@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -17,33 +16,9 @@ import (
 type AccountProvider interface {
 	Authorize(context.Context, store.Account, string) error
 	Admit(context.Context, *sql.Tx, store.Job) error
-	// Credits is how many of the account's daily cloud generations the job uses.
-	Credits(store.Job) int
-}
-
-// Refunder gives back what Admit charged for a job.
-type Refunder interface {
-	Refund(context.Context, store.Job) error
-}
-
-// refund gives back what a job was charged when it ends without a result or leaves its provider,
-// so a retry, which is charged again, isn't charged twice.
-func (q *Queue) refund(job store.Job) {
-	if provider, ok := q.providers[job.Route()].(Refunder); ok {
-		if err := provider.Refund(context.WithoutCancel(q.ctx), job); err != nil {
-			slog.Warn("Refund a job that never ran", "job", job.ID, "error", err)
-		}
-	}
 }
 
 var ErrInvalidJob = errors.New("Invalid generation request")
-
-var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reached")
-
-// CloudResetsAt is when the daily cloud limit next resets; its days run in UTC.
-func CloudResetsAt(now time.Time) time.Time {
-	return now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
-}
 
 var ErrUnknownModel = errors.New("There is no such model")
 
@@ -102,9 +77,7 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	return q.admit(ctx, a, jobs, link)
 }
 
-// admit prepares the jobs, then charges and saves them in one transaction. A cloud job that the
-// account's daily limit, counting the batch's earlier jobs, leaves no room for takes its prepared
-// local fallback's place when its provider offers one.
+// admit prepares the jobs, then checks and saves them in one transaction.
 func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
 	if err := q.ctx.Err(); err != nil {
 		return err
@@ -112,17 +85,16 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	fallbacks := make([]*store.Job, len(jobs))
 	for i, job := range jobs {
-		prepared, local, err := q.prepareWithFallback(ctx, a, job)
+		prepared, err := q.checked(ctx, a, job)
 		if err != nil {
 			return err
 		}
-		jobs[i], fallbacks[i] = prepared, local
+		jobs[i] = prepared
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	saved, err := q.db.CreateJobBatch(ctx, jobs, q.charge(fallbacks), link)
+	saved, err := q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
 	if err != nil {
 		return err
 	}
@@ -197,48 +169,35 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 	}
 }
 
-// prepareWithFallback prepares a job and, for a cloud job, the local job that takes its place
-// past the account's daily limit.
-func (q *Queue) prepareWithFallback(ctx context.Context, a store.Account, job store.Job) (store.Job, *store.Job, error) {
+// checked prepares a job for a provider Studio has.
+func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	prepared, err := q.prepare(ctx, a, job)
 	if err != nil {
-		return job, nil, err
-	}
-	if q.providers[job.Route()] == nil {
-		return job, nil, ErrUnknownKind
-	}
-	if local, ok := q.fallback(ctx, a, prepared, FallbackLimit); ok {
-		return prepared, &local, nil
-	}
-	return prepared, nil, nil
-}
-
-// charge admits each job inside the saving transaction, so later jobs count the credits earlier
-// ones use; a cloud job past the limit takes its prepared fallback's place when it has one.
-func (q *Queue) charge(fallbacks []*store.Job) func(context.Context, *sql.Tx, int, store.Job) (store.Job, error) {
-	return func(ctx context.Context, tx *sql.Tx, i int, job store.Job) (store.Job, error) {
-		provider, ok := q.providers[job.Route()].(AccountProvider)
-		if !ok {
-			return job, nil
-		}
-		err := provider.Admit(ctx, tx, job)
-		if errors.Is(err, ErrDailyLimit) && fallbacks[i] != nil {
-			return *fallbacks[i], nil
-		}
 		return job, err
 	}
+	if q.providers[job.Route()] == nil {
+		return job, ErrUnknownKind
+	}
+	return prepared, nil
 }
 
-// Check runs every admission check Admit does, the cloud daily limit and its fallback included,
-// without queueing: it charges the job in a transaction it then rolls back.
+// admitJob runs a job's provider's own checks inside the saving transaction.
+func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) (store.Job, error) {
+	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
+		return job, provider.Admit(ctx, tx, job)
+	}
+	return job, nil
+}
+
+// Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
-	prepared, local, err := q.prepareWithFallback(ctx, a, job)
+	prepared, err := q.checked(ctx, a, job)
 	if err != nil {
 		return err
 	}
 	prepared.CreatedAt = time.Now().UnixMilli()
 	return q.db.DryRun(ctx, func(tx *sql.Tx) error {
-		_, err := q.charge([]*store.Job{local})(ctx, tx, 0, prepared)
+		_, err := q.admitJob(ctx, tx, 0, prepared)
 		return err
 	})
 }
@@ -249,13 +208,6 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, ErrUnknownKind
 	}
 	return q.prepare(ctx, a, job)
-}
-
-func (q *Queue) Credits(job store.Job) int {
-	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
-		return provider.Credits(job)
-	}
-	return 0
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {

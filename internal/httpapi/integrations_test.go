@@ -115,7 +115,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 401).Body.Close()
 }
 
-func TestCloudQuotaAndGatewayJobs(t *testing.T) {
+func TestCloudGatewayJobs(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/assets/video" && r.Header.Get("Authorization") != "Bearer fixture" {
@@ -148,7 +148,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 2}},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 	})
 	models := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/cloud/models", "", nil, 200))
 	if len(models.Data) != 2 {
@@ -171,23 +171,11 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 		eventOf(t, ev, "job.done")
 	}
-	usage := readJSON[struct{ Used, Limit int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
-	if usage.Used != 0 || usage.Limit != 2 {
-		t.Fatalf("unexpected cloud usage: %+v", usage)
-	}
-	estimate := readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
+	estimate := readJSON[struct{ Samples int }](t, request(t, f, "POST", "/api/estimate",
 		`{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 200))
-	if estimate.Samples != 3 || estimate.Credits != 1 {
+	if estimate.Samples != 3 {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
-	// Several images on a cloud model are each charged.
-	estimate = readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
-		`{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","count":3}}`, nil, 200))
-	if estimate.Credits != 3 {
-		t.Fatalf("unexpected cloud estimate for three images: %+v", estimate)
-	}
-	// A person's cloud jobs are uncounted, so the day's limit never refuses them.
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 202).Body.Close()
 }
 
 func TestCloudReferencesReachGrok(t *testing.T) {
@@ -217,7 +205,7 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5}},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 	})
 	models := readJSON[struct {
 		Data []struct {
@@ -318,7 +306,7 @@ func TestChatOnCloudModels(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
-		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
 	// Chat lists only the gateway's cloud/ aliases, not the provider models behind them.
@@ -367,10 +355,6 @@ func TestChatOnCloudModels(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"briefly"}`, nil, 202).Body.Close()
 	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || effort.Load() != "none" {
 		t.Fatalf("thinking off reached the gateway as %q: %s", effort.Load(), turn.data)
-	}
-	// Chat's text replies on cloud models leave the daily cloud limit untouched.
-	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
-		t.Fatalf("cloud chat replies counted %d against the daily limit", usage.Used)
 	}
 }
 
@@ -472,7 +456,7 @@ func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"cloud": cloud.Plugin{}},
 		map[string]config.Plugin{"cloud": {Enabled: true, Settings: map[string]any{
-			"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD_KEY", "daily-limit": 5,
+			"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD_KEY",
 			"text-credits": []map[string]string{{"kind": "deepseek", "url": upstream.URL + "/user/balance", "api-key-env": "STUDIO_TEST_CREDITS_KEY"}},
 			"dashboards":   []map[string]string{{"label": "Gateway", "url": "https://gateway.example.org/usage"}},
 		}}})

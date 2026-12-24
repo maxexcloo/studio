@@ -96,9 +96,9 @@ models: { embedding: fixture-embed }
 plugins:
   chat: { enabled: true }
   civitai: { enabled: true, url: "${upstream.origin}/civitai", api-key-env: PROVIDER_TOKEN }
-  cloud: { enabled: true, url: "${upstream.origin}/cloud", api-key-env: PROVIDER_TOKEN, daily-limit: 10 }
+  cloud: { enabled: true, url: "${upstream.origin}/cloud", api-key-env: PROVIDER_TOKEN }
   compare: { enabled: true }
-  dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
+  dream: { enabled: true, image-daily-limit: 4, models: [fixture-image] }
   reddit: { enabled: true, redlib-url: "${redlib.origin}", redlib-link-url: "${redlib.origin}" }
   taste: { enabled: true }
 `;

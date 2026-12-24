@@ -187,8 +187,6 @@ func (p *Upscale) Authorize(context.Context, store.Account, string) error { retu
 
 func (p *Upscale) Admit(context.Context, *sql.Tx, store.Job) error { return nil }
 
-func (p *Upscale) Credits(store.Job) int { return 0 }
-
 // check reads an upscale's request and source and that its model can make it.
 func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
 	if job.ParentID == nil {

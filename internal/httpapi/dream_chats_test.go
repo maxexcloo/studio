@@ -21,7 +21,7 @@ func TestDreamAttachesAChatToAProject(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image"}, "image-daily-limit": 1}}, "taste": {Enabled: true}})
+		map[string]config.Plugin{"chat": {Enabled: true}, "dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image"}, "image-daily-limit": 1}}, "taste": {Enabled: true}})
 	ev := stream(t, f, "")
 	id := readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":"fixture-chat"}`, nil, 201)).ID
 	project := readJSON[struct{ ID int64 }](t, request(t, f, "POST", dreamAPI+"/projects",

@@ -116,7 +116,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		Models:     config.Models{Embedding: "fixture"},
 		Plugins: map[string]config.Plugin{
 			"taste": {Enabled: true},
-			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-model"}, "image-daily-limit": 20}},
+			"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-model"}, "image-daily-limit": 20}},
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)

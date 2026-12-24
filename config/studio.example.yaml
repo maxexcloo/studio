@@ -180,8 +180,6 @@
 #     url: https://cloud-gateway.example.org
 #     # Environment variable holding the gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Daily cloud runs per account from Chat, MCP and Dream. (app)
-#     daily-limit: 10
 #     # Allowed hosts for downloading cloud-generated media. (app)
 #     media-hosts: [media.example.org]
 #     # Optional text provider balance endpoints.
@@ -226,14 +224,11 @@
 #   dream:
 #     # Makes new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
-#     # Image models Dream may use. (app)
-#     image-models: [image-model]
-#     # Video models Dream may use, best first. (app)
-#     video-models: [video-model]
-#     # Where Dream makes its images: on Radiance or in the cloud. (app)
-#     images: radiance
-#     # Where Dream makes its videos: on Radiance or in the cloud. (app)
-#     videos: radiance
+#     # The image and video models Dream may use, local and cloud. (app)
+#     models: [image-model, video-model]
+#     # The share of the cloud provider's quota used, in percent, at which Dream turns to local
+#     # models only. (app)
+#     stops-cloud-at: 50
 #     # Dream's daily images for each account; 0 makes none. (app)
 #     image-daily-limit: 12
 #     # Dream's daily videos for each account; 0 makes none. (app)

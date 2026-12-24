@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"cmp"
-	"context"
 	"log/slog"
 	"math"
 	"net/http"
@@ -39,8 +38,7 @@ type serviceDiagnostic struct {
 	Queued   int `json:"queued"`
 	Running  int `json:"running"`
 	// Paused is an administrator's pause on the service: Studio sends it nothing new.
-	Paused bool        `json:"paused,omitempty"`
-	Usage  *cloudUsage `json:"usage,omitempty"`
+	Paused bool `json:"paused,omitempty"`
 }
 
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
@@ -95,9 +93,8 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 	for i := range rows {
 		rows[i].Paused = slices.Contains(holds, serviceKinds[rows[i].ID])
 	}
-	if cloud, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
+	if _, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"
-		rows[3].Usage = cloudUsageOf(ctx, cloud, session.Account)
 	}
 	plugin.JSON(w, 200, rows)
 }
@@ -191,7 +188,7 @@ func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, repeat, ok := jobInput(w, r)
+	job, _, ok := jobInput(w, r)
 	if !ok {
 		return
 	}
@@ -210,8 +207,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		// Wait is how long the account's work ahead of the job is expected to run.
 		Wait    float64 `json:"wait,omitempty"`
 		Samples int     `json:"samples"`
-		Credits int     `json:"credits,omitempty"`
-	}{Samples: len(history), Credits: a.Queue.Credits(job) * repeat}
+	}{Samples: len(history)}
 	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
@@ -229,30 +225,6 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		result.Wait = math.Round(wait)
 	}
 	plugin.JSON(w, 200, result)
-}
-
-type cloudUsage struct {
-	Used     int       `json:"used"`
-	Limit    int       `json:"limit"`
-	ResetsAt time.Time `json:"resetsAt"`
-}
-
-// cloudUsageOf reads the account's daily cloud usage from the Cloud plugin. Status leaves it out,
-// rather than failing, when the plugin can't answer.
-func cloudUsageOf(ctx context.Context, cloud plugin.Contribution, a store.Account) *cloudUsage {
-	if cloud.Cloud == nil || cloud.Cloud.Usage == nil {
-		return nil
-	}
-	used, limit, err := cloud.Cloud.Usage(ctx, a.ID)
-	if err != nil {
-		slog.Warn("read cloud usage for Status", "error", err)
-		return nil
-	}
-	return &cloudUsage{
-		Used:     used,
-		Limit:    limit,
-		ResetsAt: time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour),
-	}
 }
 
 // usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no

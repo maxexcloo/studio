@@ -197,7 +197,6 @@ func (q *Queue) Resume() error {
 				job.Status = "failed"
 				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Route())
 				err = q.update(&run{job: job}, job, "job.failed")
-				q.refund(job)
 			}
 		default:
 			q.launch(job)
@@ -256,7 +255,6 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 				held := &run{job: job}
 				err = q.update(held, job, "job.cancelled")
 				job = held.job
-				q.refund(job)
 			}
 			q.creating.Unlock()
 			return job, err
@@ -817,14 +815,6 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return err
 	}
 	// One Studio's stop cut resumes as it was, keeping its charge.
-	defer func() {
-		active.mu.Lock()
-		ended := active.job
-		active.mu.Unlock()
-		if (ended.Status == "failed" || ended.Status == "cancelled") && q.ctx.Err() == nil {
-			q.refund(ended)
-		}
-	}()
 	provider := q.providers[job.Route()]
 	var batch *media.Batch
 	var reporter *Reporter

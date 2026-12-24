@@ -61,8 +61,6 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 		return false
 	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), errors.As(err, new(ConflictError)):
 		status = http.StatusConflict
-	case errors.Is(err, queue.ErrDailyLimit):
-		status = http.StatusTooManyRequests
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		status = http.StatusForbidden
 	case queue.Refusal(err), errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)), errors.As(err, new(InputError)):

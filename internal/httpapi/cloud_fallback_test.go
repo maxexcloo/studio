@@ -22,8 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A cloud job the provider's limit refuses runs on the local model instead, whoever started it; only
-// what an agent starts (here MCP) counts against the day's limit and queues locally once it is used.
+// A cloud job the provider's limit refuses runs on the local model instead, whoever started it.
 func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	t.Parallel()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,13 +37,10 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	local := httptest.NewServer(radiancefake.New())
 	defer local.Close()
 	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1}},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 		"mcp":   {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 	})
 	localFallback(t, f, "grok-imagine-image", radiancefake.ImageModel)
-	usage := func() int {
-		return readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used
-	}
 	ev := stream(t, f, "")
 	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect":"1:1"}}`
 	own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
@@ -52,9 +48,6 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &moved); err != nil || moved.ID != own.ID ||
 		moved.Model != radiancefake.ImageModel || moved.Fallback != "Switched to Fixture Image at the cloud limit" {
 		t.Fatalf("a person's cloud job the provider's limit refused did not rerun locally: %+v %v", moved, err)
-	}
-	if used := usage(); used != 0 {
-		t.Fatalf("a person's cloud jobs should not count against the daily limit: %d", used)
 	}
 	// Only a failed cloud video may be asked for again locally.
 	request(t, f, "POST", fmt.Sprintf("/api/jobs/%d/local", own.ID), "", nil, 409).Body.Close()
@@ -95,29 +88,13 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	if done.Fallback != "Switched to Fixture Image at the cloud limit" || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
-	if used := usage(); used != 0 {
-		t.Fatalf("the refused job's credit was not refunded: %d", used)
-	}
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE cloud_usage SET count=1")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	admitted, err := f.db.Job(t.Context(), 1, generate())
-	if err != nil || admitted.Model != radiancefake.ImageModel || admitted.Fallback == "" {
-		t.Fatalf("an agent's job past the daily limit should queue locally: %+v %v", admitted, err)
-	}
-	if own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202)); own.Model != "grok-imagine-image" || own.Fallback != "" {
-		t.Fatalf("a person's job past the daily limit should still run on the cloud: %+v", own)
-	}
 	// A cloud job makes one result, so a count makes that many jobs.
 	if jobs := generateCount(3); len(jobs) != 3 {
 		t.Fatalf("a count of 3 on a cloud model made %d jobs", len(jobs))
 	}
 }
 
-// Once every Grok account has used most of its week, Dream's cloud work runs on the local fallback.
+// Once Grok's week is used past Stops Cloud At, Dream makes its cards on local models and says so.
 func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	t.Parallel()
 	cliproxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,9 +111,9 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	local := httptest.NewServer(radiancefake.New())
 	defer local.Close()
 	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5,
+		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD",
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud"}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 1}},
 		"taste": {Enabled: true},
 	})
 	credits := readJSON[struct {
@@ -157,18 +134,20 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].Media) != 1 {
 		t.Fatalf("held cloud work did not run locally: %+v", cards)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].Media[0].ID), "", nil, 200))
-	if item.Fallback != "Switched to Fixture Image at the cloud limit" {
-		t.Fatalf("the hold was not recorded: %q", item.Fallback)
-	}
-	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
-		t.Fatalf("held work should not use the daily limit: %+v", usage)
+	state := readJSON[struct {
+		Cloud *struct {
+			Today    int
+			Held     bool
+			ResetsAt string
+		}
+	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+	if state.Cloud == nil || !state.Cloud.Held || state.Cloud.Today != 0 || state.Cloud.ResetsAt == "" {
+		t.Fatalf("Dream's status should say it is running locally until the quota resets: %+v", state.Cloud)
 	}
 }
 
 // A cloud edit falls back with its picture only to a local model that edits: the one its Library
-// record names, else the closest that does, whether refused while running or past the limit at
-// admission.
+// record names, else the closest that does.
 func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -190,7 +169,7 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 		}))
 		defer local.Close()
 		f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
-			"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1}},
+			"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 			"mcp":   {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 		})
 		localFallback(t, f, "grok-imagine-image-2.0", tc.model)
@@ -214,21 +193,6 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 			!slices.Equal(referencesOf(t, f, done.ID), []store.Reference{{ID: picture, Role: "reference"}}) || edits.Load() != 1 {
 			t.Fatalf("a refused edit should rerun on a local model that edits, with its picture: %+v %v", done, err)
 		}
-		if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(t.Context(), "UPDATE cloud_usage SET count=1")
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		reply := edit("make it winter")
-		var out struct{ Jobs []struct{ ID int64 } }
-		if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil || len(out.Jobs) != 1 {
-			t.Fatalf("edit past the limit was not queued: %+v", reply)
-		}
-		admitted, err := f.db.Job(t.Context(), 1, out.Jobs[0].ID)
-		if err != nil || !named(admitted.Model) || len(referencesOf(t, f, admitted.ID)) != 1 {
-			t.Fatalf("an edit past the limit should queue locally with its picture: %+v %v", admitted, err)
-		}
 	}
 }
 
@@ -244,7 +208,7 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	local := httptest.NewServer(radiancefake.New())
 	defer local.Close()
 	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5}},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 	})
 	account, err := f.db.EnabledAccount(t.Context(), 1)
 	if err != nil {
@@ -271,9 +235,6 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 		if done := refused(origin, nil); done.Model != radiancefake.InpaintModel {
 			t.Fatalf("a refused %q job should run on the account's own default: %+v", origin, done)
 		}
-	}
-	if used := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used; used != 0 {
-		t.Fatalf("refused jobs were not refunded: %d", used)
 	}
 	// A comparison's side keeps its model, so it fails rather than compare another's results.
 	side, err := f.queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0",

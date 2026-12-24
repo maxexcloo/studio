@@ -38,7 +38,7 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		pluginsBefore(t, db, p.name, p.dir, "")
 	}
 	for query, want := range map[string]int64{
-		"SELECT day FROM cloud_usage":                                                        20797,
+		"SELECT count(*) FROM sqlite_master WHERE name='cloud_usage'":                        0,
 		"SELECT day FROM dream_quota_resets":                                                 2,
 		"SELECT expires_at FROM mcp_upload_claims":                                           1700000000000,
 		"SELECT count(*) FROM chat_messages WHERE value->>'$.role' IS NULL AND content='hi'": 1,

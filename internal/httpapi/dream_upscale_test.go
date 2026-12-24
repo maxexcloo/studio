@@ -19,7 +19,7 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 0,
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "image-daily-limit": 0,
 			"video-daily-limit": 0, "unseen-limit": 60, "idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})

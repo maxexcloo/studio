@@ -33,10 +33,8 @@ func (Plugin) Description() string {
 func (Plugin) Needs() []string { return []string{"taste"} }
 
 type settings struct {
-	ImageModels []string `yaml:"image-models" options:"models:image+cloud" unset:"Every Model in Library" doc:"Image models Dream may use." example:"[image-model]" app:"true"`
-	VideoModels []string `yaml:"video-models" options:"models:video+cloud" unset:"Every Model in Library" doc:"Video models Dream may use, best first." example:"[video-model]" app:"true"`
-	Images      string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
-	Videos      string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
+	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"The image and video models Dream may use, local and cloud." example:"[image-model, video-model]" app:"true"`
+	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"The share of the cloud provider's quota used, in percent, at which Dream turns to local models only." default:"50" app:"true"`
 	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true" required:"true"`
 	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true" required:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
@@ -78,13 +76,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if len(cfg.ImageModels)+len(cfg.VideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
+	if len(cfg.DreamModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
-	}
-	for _, where := range []string{cfg.Images, cfg.Videos} {
-		if where != string(store.ProviderRadiance) && where != string(store.ProviderCloud) {
-			return plugin.Contribution{}, errors.New("images and videos must be radiance or cloud")
-		}
 	}
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")
@@ -233,26 +226,29 @@ func (s *service) judgeLoRAs(ctx context.Context, model string) {
 	}
 }
 
-// runs reports whether Dream makes the kind on the provider: with a configured model, or on
-// Radiance with the kind's daily limit set, when Radiance's own models stand in.
+// runs reports whether Dream makes the kind on the provider: in the cloud with a chosen cloud model
+// of the kind; on Radiance with the kind's daily limit set and a local model chosen, or none chosen
+// at all, when Radiance's own models stand in.
 func (s *service) runs(kind string, provider store.Provider) bool {
+	if provider == store.ProviderCloud {
+		return len(s.models(kind, provider)) > 0
+	}
 	limit := s.ImageLimit
 	if kind == "video" {
 		limit = s.VideoLimit
 	}
-	return len(s.models(kind, provider)) > 0 || provider == store.ProviderRadiance && limit > 0
+	return limit > 0 && (len(s.DreamModels) == 0 || len(s.models(kind, provider)) > 0)
 }
 
-// models are the kind's models Dream may use on the provider: one list holds Radiance's and the
-// cloud's, told apart by the cloud's family.
+// models are the kind's models Dream may use on the provider, from the one list that holds the
+// local and cloud models of both kinds: the cloud's of the kind, or every local one, which
+// Radiance's catalogue tells apart when Dream picks from it. Unset, Dream uses every local model and
+// none in the cloud.
 func (s *service) models(kind string, provider store.Provider) []string {
-	listed := s.ImageModels
-	if kind == "video" {
-		listed = s.VideoModels
-	}
 	var out []string
-	for _, id := range listed {
-		if strings.HasPrefix(id, radiance.CloudFamily+"-") == (provider == store.ProviderCloud) {
+	for _, id := range s.DreamModels {
+		cloud := strings.HasPrefix(id, radiance.CloudFamily+"-")
+		if cloud == (provider == store.ProviderCloud) && (!cloud || strings.HasPrefix(id, radiance.CloudFamily+"-"+kind)) {
 			out = append(out, id)
 		}
 	}

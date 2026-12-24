@@ -143,7 +143,7 @@ func ToolRefusal(err error) string {
 		return "Studio could not find that item"
 	case errors.As(err, &field):
 		return field.Field + ": " + err.Error()
-	case errors.Is(err, queue.ErrDailyLimit), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
+	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
 		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
 		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
 		return err.Error()
