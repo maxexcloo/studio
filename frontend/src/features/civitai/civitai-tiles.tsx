@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Bookmark, Check, Download, Heart, Play, ThumbsUp, WandSparkles } from "lucide";
+import { Bookmark, Check, Download, Play, ThumbsUp, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -205,8 +205,8 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
               {props.item.duration ? duration(props.item.duration) : ""}
             </span>
           </Show>
-          <span class={PILL} title="Reactions">
-            <Icon of={Heart} />
+          <span class={PILL} title="Likes">
+            <Icon of={ThumbsUp} />
             {compact(reactions(props.item.stats))}
           </span>
           <Show when={props.item.generation?.prompt}>
@@ -394,7 +394,7 @@ export function FeedCard(
             </span>
           </Show>
           <span class="flex items-center gap-1" title="Likes">
-            <Icon of={model() ? ThumbsUp : Heart} />
+            <Icon of={ThumbsUp} />
             {compact(model() ? (model()!.stats?.thumbsUpCount ?? 0) : reactions(item()!.stats))}
           </span>
         </span>
