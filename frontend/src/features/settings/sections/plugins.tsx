@@ -236,28 +236,37 @@ function Setting(props: {
     if (typed !== undefined) set(Math.min(s().max ?? Infinity, Math.max(s().min ?? 0, typed)));
     typed = undefined;
   };
-  const hint = () => (
-    <>
-      {s().description}
-      {s().restart && !locked() ? " Applies once Studio restarts." : ""}
-      {props.unavailable ? " Cloud models are unavailable." : ""}
-      {props.waits ? ` ${props.waits}` : ""}
-      <Show when={page()}>
-        {(href) => (
-          <>
-            {" "}
-            <a class="underline" href={href()} aria-label={`${label()} Settings`}>
-              Settings
-            </a>
-          </>
-        )}
-      </Show>
-      <Show when={locked()}>
-        {" "}
-        <Locked />
-      </Show>
-    </>
-  );
+  // A setting whose label says it all has no description, and no hint unless something else needs saying.
+  const said = () =>
+    s().description ||
+    (s().restart && !locked()) ||
+    props.unavailable ||
+    props.waits ||
+    page() ||
+    locked();
+  const hint = () =>
+    said() && (
+      <>
+        {s().description}
+        {s().restart && !locked() ? " Applies once Studio restarts." : ""}
+        {props.unavailable ? " Cloud models are unavailable." : ""}
+        {props.waits ? ` ${props.waits}` : ""}
+        <Show when={page()}>
+          {(href) => (
+            <>
+              {" "}
+              <a class="underline" href={href()} aria-label={`${label()} Settings`}>
+                Settings
+              </a>
+            </>
+          )}
+        </Show>
+        <Show when={locked()}>
+          {" "}
+          <Locked />
+        </Show>
+      </>
+    );
   const value = () => s().value ?? s().default;
   // A list with choices names how many it holds, unset a model list holding every local model.
   const shown = () => {
@@ -430,7 +439,7 @@ function ZoneSelect(props: {
       <PickerChip
         label={props.label}
         tall
-        fill
+        select
         size="md"
         disabled={props.disabled}
         useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}

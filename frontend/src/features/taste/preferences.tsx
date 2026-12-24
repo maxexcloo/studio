@@ -23,13 +23,13 @@ export function PromptRules(props: Props) {
     <>
       <Rule
         title="Always"
-        hint="Every prompt Studio writes includes these."
+        hint="In every prompt Studio writes."
         side={props.prefs.likes}
         onSave={(likes) => props.onSave({ likes })}
       />
       <Rule
         title="Never"
-        hint="Studio leaves these out everywhere."
+        hint="Left out everywhere."
         side={props.prefs.dislikes}
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
@@ -46,10 +46,7 @@ export function TastePreferences(props: Props) {
     <>
       {/* The full width of a two-column dialog, above Likes and Dislikes. */}
       <div class="md:col-span-2">
-        <Group
-          title="Use Taste In"
-          hint="Where Likes and Dislikes apply; Prompt Rules and learnt avoidances apply everywhere."
-        >
+        <Group title="Use Taste In" hint="Where Likes and Dislikes apply.">
           <div class="py-3">
             <Chips
               label="Use Taste In"

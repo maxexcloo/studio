@@ -13,6 +13,7 @@ import (
 
 // Setting is one key of studio.yaml, defined by the field that holds it: its key from the yaml
 // tag, its kind from the type, and doc, default, example, app, live, options, needs, required, min and max from its tags.
+// hint:"-" keeps the doc out of the app, for a setting whose label already says it.
 // App settings (text, number, switch or list) may also be set in the app; a value in the file wins.
 type Setting struct {
 	Key         string `json:"key"`
@@ -113,10 +114,12 @@ func leaves(prefix string, t reflect.Type) []Setting {
 			out = append(out, leaves(prefix+f.name+".", inner)...)
 			continue
 		}
-		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), Description: f.Tag.Get("doc"),
-			App: f.Tag.Get("app") == "true", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
+		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), App: f.Tag.Get("app") == "true", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
 		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
+		}
+		if f.Tag.Get("hint") != "-" {
+			s.Description = f.Tag.Get("doc")
 		}
 		s.Options, s.Needs, s.Unset = f.Tag.Get("options"), f.Tag.Get("needs"), f.Tag.Get("unset")
 		s.Required = f.Tag.Get("required") == "true"

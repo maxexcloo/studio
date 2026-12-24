@@ -123,7 +123,7 @@ export default function About() {
         </Row>
       </Group>
       <Group title="Support">
-        <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">
+        <Row label="Copy Diagnostics" hint="No prompts, images or names.">
           <CopyButton text={diagnostics.data ? text() : ""} variant="secondary">
             Copy
           </CopyButton>

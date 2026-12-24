@@ -41,4 +41,6 @@ export const loraLine = (l: { description?: string; triggers?: string[] }) =>
 
 /** A saved record's version and last save, as its row ends: "v3 · Updated 6 Dec". */
 export const savedLine = (e?: Pick<LibraryEntry, "savedAt" | "version">) =>
-  e?.savedAt ? `v${e.version} · Updated ${shortDate(new Date(e.savedAt))}` : "";
+  e?.savedAt
+    ? `v${e.version} · Updated\u00a0${shortDate(new Date(e.savedAt)).replaceAll(" ", "\u00a0")}`
+    : "";

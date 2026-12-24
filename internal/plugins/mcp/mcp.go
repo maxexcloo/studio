@@ -28,7 +28,7 @@ var schema embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Lets MCP clients make and manage media with a token from Settings, and Chat call outside MCP servers."
+	return "Connects MCP clients and outside MCP servers."
 }
 
 type service struct {
