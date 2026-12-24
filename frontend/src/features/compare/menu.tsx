@@ -126,21 +126,6 @@ export function useComparisonMenu() {
           navigate("/create");
         },
       },
-      ...(c.setId && c.variants?.some((v) => v.jobId !== undefined)
-        ? [
-            {
-              label: "Show in Gallery",
-              description: "Shows its results.",
-              icon: icon(Images),
-              onSelect: () => {
-                const to = kind === "video" ? "video" : "image";
-                openNarrowed(navigate, to, () =>
-                  narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } }),
-                );
-              },
-            },
-          ]
-        : []),
       {
         divider: true,
         label: "Rename…",
@@ -154,6 +139,22 @@ export function useComparisonMenu() {
             run: (title) => void rename.mutate({ id: c.id, title }),
           }),
       },
+      ...(c.setId && c.variants?.some((v) => v.jobId !== undefined)
+        ? [
+            {
+              divider: true,
+              label: "Show in Gallery",
+              description: "Shows its results.",
+              icon: icon(Images),
+              onSelect: () => {
+                const to = kind === "video" ? "video" : "image";
+                openNarrowed(navigate, to, () =>
+                  narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } }),
+                );
+              },
+            },
+          ]
+        : []),
       {
         divider: true,
         label: "Archive",
