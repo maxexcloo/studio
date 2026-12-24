@@ -63,8 +63,6 @@ const HOMES: Record<string, string> = {
   gallery: "upkeep",
   radiance: "workers",
 };
-/** Where Dream makes each kind, which shows with Dream's models. */
-const WITH_MODELS = new Set(["plugins.dream.images", "plugins.dream.videos"]);
 /** Whether a setting holds something: a number of 0 is none. */
 const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
 /**
@@ -78,7 +76,7 @@ function usePlace() {
     if (block === "plugins" && field === "enabled") return "plugins";
     if (block === "plugins" && !hasPlugin(me, plugin)) return s.required ? "plugins" : undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
-    if (s.options?.startsWith("models:") || WITH_MODELS.has(s.key)) return "models";
+    if (s.options?.startsWith("models:")) return "models";
     return HOMES[block] ?? "plugins";
   };
 }
@@ -245,6 +243,13 @@ function Setting(props: {
     </>
   );
   const value = () => s().value ?? s().default;
+  // A list with choices names how many it holds, unset a model list holding every local model.
+  const shown = () => {
+    if (s().kind !== "list" || !props.choices) return effective(s(), !!props.agent);
+    const set = Array.isArray(s().value) ? (s().value as string[]) : [];
+    const chosen = set.length || (props.models?.filter((m) => !m.cloud).length ?? 0);
+    return `${chosen} of ${props.choices.length}`;
+  };
   const modelName = useModelNameOrId();
   // A model the setting doesn't offer still reads by its name, as another setting may name it.
   const named = (models: MediaModel[], id: string) =>
@@ -267,7 +272,7 @@ function Setting(props: {
                   when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <RowValue text={effective(s(), !!props.agent)} />
+                      <RowValue text={shown()} />
                       <Button
                         size="sm"
                         variant="secondary"

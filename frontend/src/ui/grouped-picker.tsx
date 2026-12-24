@@ -37,6 +37,8 @@ export function GroupedPicker<T>(props: {
   loadingLabel?: string;
   /** Shown when nothing matches. */
   empty: string;
+  /** What ends a group's heading, such as its Select All. */
+  action?: (group: readonly [string, T[]]) => JSX.Element;
   children: (item: () => T) => JSX.Element;
 }) {
   const [q, setQ] = createSignal("");
@@ -55,7 +57,7 @@ export function GroupedPicker<T>(props: {
           fallback={<Empty compact>{props.empty}</Empty>}
         >
           {(group) => (
-            <PickerGroup label={group()[0]}>
+            <PickerGroup label={group()[0]} action={props.action?.(group())}>
               <For each={group()[1]} keyed={props.id}>
                 {props.children}
               </For>
