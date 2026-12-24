@@ -38,7 +38,6 @@ func (s *service) runLink(ctx context.Context, account, group int64) (string, er
 // account is available, and whether the run still has work to finish. only names one result, or 0 for all.
 func (s *service) run(ctx context.Context, token string, only int64) (items []store.Media, running bool, err error) {
 	var account, group int64
-	var ids []int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=? AND created_at>?
 			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_runs.account_id AND disabled=0 AND deleted=0)`,
@@ -55,21 +54,21 @@ func (s *service) run(ctx context.Context, token string, only int64) (items []st
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		ids, err := store.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id int64
 			return id, rows.Scan(&id)
 		})
+		if err != nil {
+			return err
+		}
+		byID, err := store.MediaByID(ctx, tx, account, ids)
+		for _, id := range ids {
+			if m, ok := byID[id]; ok {
+				items = append(items, m)
+			}
+		}
 		return err
 	})
-	for _, id := range ids {
-		if err != nil {
-			break
-		}
-		var item store.Media
-		if item, err = s.Store.Media(ctx, account, id); err == nil {
-			items = append(items, item)
-		}
-	}
 	if err == nil && len(items) == 0 && (!running || only != 0) {
 		err = sql.ErrNoRows
 	}

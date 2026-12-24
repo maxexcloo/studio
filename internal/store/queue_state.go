@@ -180,7 +180,7 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 // order, the accounts taking turns within each step of it, the account served least recently
 // first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
+	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
 		row_number() OVER (PARTITION BY account_id, `+laneOf("jobs")+` ORDER BY `+jobLine+`),
 		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, `+jobLine)
 }
