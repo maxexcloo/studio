@@ -6,7 +6,7 @@ test("Continue From Here branches an earlier step into a trail of its own that o
   page,
 }) => {
   await freshTrail(page);
-  const first = unique("A paper boat");
+  const first = unique("Paper Boat");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1, { timeout: 15_000 });
   const second = `${first} at sea`;

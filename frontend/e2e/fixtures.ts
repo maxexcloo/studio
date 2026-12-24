@@ -266,8 +266,12 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
   };
 }
 
-/** A name no other spec or seeded record shares; no commas, so as a prompt it is also the title. */
-export const unique = (words: string) => `${words} ${randomUUID().slice(0, 8)}`;
+/**
+ * A name no other spec or seeded record shares. As a prompt it is also the title when it is up to
+ * six words in Title Case with no commas or leading article; its last word starts with a digit, as
+ * a title would capitalise a letter.
+ */
+export const unique = (words: string) => `${words} 7${randomUUID().slice(0, 7)}`;
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 

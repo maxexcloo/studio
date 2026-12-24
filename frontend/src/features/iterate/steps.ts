@@ -56,7 +56,7 @@ export type Trail = {
   covers: number[];
   /** Its first step's set, whose title names it; none until that step has a result. */
   first?: number;
-  /** Every step's name, which a search matches. */
+  /** Every step's name and prompt, which a search matches. */
   text: string;
   /** Whether a step is being made. */
   making: boolean;
@@ -79,7 +79,7 @@ export function useSteps() {
     const found = new Map<string, Trail>();
     // Read only once loaded, as reading a query still loading suspends the whole page.
     for (const set of (sets.isSuccess && sets.data) || []) {
-      const { id, originRef: ref = "", name, latest, cover, pinned, model } = set;
+      const { id, originRef: ref = "", name, prompt = "", latest, cover, pinned, model } = set;
       const t = found.get(ref);
       const covers = t?.covers ?? [];
       const models = t?.models ?? [];
@@ -90,7 +90,7 @@ export function useSteps() {
         latest: t?.latest ?? latest,
         covers: cover && covers.length < COVERS ? [...covers, cover] : covers,
         first: id,
-        text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
+        text: `${t?.text ?? ""}\n${name}\n${prompt}`.toLowerCase(),
         making: false,
         pinned: !!t?.pinned || !!pinned,
         videos: !!t?.videos || set.hasVideo,

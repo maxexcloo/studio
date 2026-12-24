@@ -10,7 +10,7 @@ test("Delete Step deletes its pictures and keeps the rest of the trail", async (
   request,
 }) => {
   await freshTrail(page);
-  const first = unique("A clay jug");
+  const first = unique("Clay Jug");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1, { timeout: 15_000 });
   const next = `${first} in blue`;
@@ -32,7 +32,7 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
   request,
 }) => {
   await freshTrail(page);
-  const first = unique("A tin whistle");
+  const first = unique("Tin Whistle");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1, { timeout: 15_000 });
   const next = `${first} in red`;
