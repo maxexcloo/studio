@@ -1,10 +1,10 @@
-import { useNavigate } from "@solidjs/router";
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
+import { useAppNavigate } from "../../lib/navigate";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { useLoraStrength, useLoraTitle } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
@@ -296,7 +296,7 @@ function Generation(props: {
   followUps?: () => StoreJob[];
 }) {
   const me = useMe();
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const run = useRunCall();
   const [editing, setEditing] = createSignal(false);
   const [details, setDetails] = createSignal(false);

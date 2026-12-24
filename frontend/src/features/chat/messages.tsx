@@ -45,7 +45,7 @@ export const NEW_CHAT = "No Messages";
 // Rows a chat mounts as it opens, then small batches as the reader nears the top so scrolling up
 // avoids one-by-one synchronous layout loops.
 const OPENING = 6;
-const MORE = 6;
+const MORE = 2;
 /** Where the batch before `at` starts: up to MORE messages, ending at the first that ran tools, whose results are a card of tiles. */
 function batchStart(list: ChatMessage[], at: number) {
   let first = at;
