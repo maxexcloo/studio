@@ -35,7 +35,7 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 type Status = "waiting" | "failed";
 
-/** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide hold, Radiance, each Radiance service's health and load with its controls, and studio-agent. */
+/** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide hold, Radiance, each Radiance service's health and load with its controls. */
 export default function Workers() {
   const navigate = useNavigate();
   const services = useServices();

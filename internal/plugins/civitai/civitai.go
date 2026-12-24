@@ -177,7 +177,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Tasks:      tasks,
 		Tools:      s.tools(),
 		Installs:   &plugin.Installs{Civitai: s.installLink},
-		Connections: []plugin.Connection{{URL: cfg.URL, Uses: "Civitai's models, pictures and imports", Key: cfg.KeyEnv,
+		Connections: []plugin.Connection{{Name: "Civitai", URL: cfg.URL, Uses: "Models, Pictures & Imports", Key: cfg.KeyEnv,
 			Settings: []string{"plugins.civitai.url"},
 			Health:   func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) }}},
 		Routes: []plugin.Route{

@@ -74,16 +74,20 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	// A model file no fleet entry loads is orphaned, at the top of the folder or nested in it.
 	files := apitest.ReadJSON[struct {
 		Files []struct {
-			Name     string
-			Orphaned bool
+			Name, Item string
+			Orphaned   bool
 		}
 	}](t, apitest.Request(t, f, "GET", "/api/library/files", "", nil, 200))
-	orphaned := map[string]bool{}
+	orphaned, items := map[string]bool{}, map[string]string{}
 	for _, file := range files.Files {
-		orphaned[file.Name] = file.Orphaned
+		orphaned[file.Name], items[file.Name] = file.Orphaned, file.Item
 	}
 	if !maps.Equal(orphaned, map[string]bool{".v2/stray.rad": true, ".v2/video.rad": false, "new.rad": true, "video.rad": false}) {
 		t.Fatalf("files: %+v", files.Files)
+	}
+	// A file names the Library model it holds, and a stray one none.
+	if items[".v2/video.rad"] != "fixture-video" || items["new.rad"] != "" {
+		t.Fatalf("files' models: %v", items)
 	}
 	if len(current.Models) != 2 || current.Models[0].Problem != "Model files missing" || current.Models[1].State != "cold" {
 		t.Fatalf("fleet: %+v", current)

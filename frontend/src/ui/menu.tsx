@@ -259,8 +259,27 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     </Show>
                   </span>
                   {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
-                  <Show when={item().checked}>
-                    <Icon of={Check} class="ml-auto" />
+                  <Show
+                    when={item().toggle}
+                    fallback={
+                      <Show when={item().checked}>
+                        <Icon of={Check} class="ml-auto" />
+                      </Show>
+                    }
+                  >
+                    {/* The checkbox's box, as the row itself is the control. */}
+                    <span
+                      class={[
+                        "ml-auto flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
+                        item().checked
+                          ? "border-transparent bg-accent text-accent-foreground"
+                          : "border-muted",
+                      ]}
+                    >
+                      <Show when={item().checked}>
+                        <Icon of={Check} class="size-3" />
+                      </Show>
+                    </span>
                   </Show>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted tabular-nums">{item().hint}</span>
@@ -419,6 +438,18 @@ export function MoreButton(props: ButtonProps & { for?: string }) {
     </Button>
   );
 }
+
+/** A row of a menu shown as a small button in its header, reached by its arrow keys as the rows are. */
+export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect: () => void }) => (
+  <DropdownMenu.Item
+    onSelect={() => props.onSelect()}
+    onPointerUp={swallowClick}
+    class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover focus-visible:status-focused pointer-coarse:touch-target"
+  >
+    {props.icon}
+    <DropdownMenu.ItemLabel>{props.label}</DropdownMenu.ItemLabel>
+  </DropdownMenu.Item>
+);
 
 /** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {

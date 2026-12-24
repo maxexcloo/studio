@@ -180,7 +180,7 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 		return
 	}
 	id := strings.TrimSuffix(path.Base(name), path.Ext(name))
-	if referenced(f)[filepath.Clean(file)] || slices.ContainsFunc(f.Models, func(m agent.FleetModel) bool {
+	if referenced(f)[filepath.Clean(file)] != "" || slices.ContainsFunc(f.Models, func(m agent.FleetModel) bool {
 		return m.Name == id || strings.HasSuffix(m.Model, "/"+path.Base(name))
 	}) {
 		return

@@ -56,7 +56,7 @@ export function useAttachments(
       const a: Attachment = { key: keySeq++, name: file.name };
       const image = file.type.startsWith("image/");
       if (image && !readsImages()) {
-        toast.error(`This chat model can't read images, so ${file.name} wasn't attached.`);
+        toast.error(`This text model can't read images, so ${file.name} wasn't attached.`);
         continue;
       }
       if (image) {
@@ -81,7 +81,7 @@ export function useAttachments(
       } else {
         const pdf = isPdf(file);
         if (pdf && !readsDocuments()) {
-          toast.error(`This chat model can't read PDFs, so ${file.name} wasn't attached.`);
+          toast.error(`This text model can't read PDFs, so ${file.name} wasn't attached.`);
           continue;
         }
         if (file.size > MAX_FILE) {

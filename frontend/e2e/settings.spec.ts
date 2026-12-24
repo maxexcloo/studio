@@ -276,7 +276,7 @@ test("A plugin that is off shows what it can't start without, and its switch wai
   await expect(page.getByText("Set Redlib URL first.")).toHaveCount(0);
 });
 
-test("Connections names each outside service by its host, says which don't answer and holds their addresses @shared", async ({
+test("Connections names each outside service, says which don't answer and holds their addresses @shared", async ({
   page,
 }) => {
   await page.route("**/api/admin/connections/health", async (route) => {
@@ -292,11 +292,12 @@ test("Connections names each outside service by its host, says which don't answe
     });
   });
   await open(page, "/administration/connections");
-  await expect(page.getByText("Not answering: upstream returned HTTP 503")).toHaveCount(1);
+  await expect(page.getByText(/^Not answering: upstream returned HTTP 503/)).toHaveCount(1);
   await expect(page.getByText("Redlib URL", { exact: true })).toBeVisible();
-  await expect(page.getByText("Local models", { exact: true })).toBeVisible();
+  await expect(page.getByText("Local Models", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
   // Each says whether it takes a key, by the variable that holds it.
-  await expect(page.getByText("Key", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Key from \w+|No key/).first()).toBeVisible();
   // Where a service is reached shows here, not again on Plugins.
   await open(page, "/administration/plugins");
   await expect(page.getByRole("switch", { name: "Reddit", exact: true })).toBeVisible();

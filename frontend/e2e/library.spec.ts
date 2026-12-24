@@ -31,8 +31,8 @@ test("Administration opens on Library's sections and each one has its own addres
     exact: true,
   });
   await expect(nav.getByRole("heading", { level: 3 })).toHaveText([
+    "Administration",
     "Library",
-    "Studio",
     "Monitoring",
   ]);
   for (const [section, address] of [
@@ -296,6 +296,30 @@ test("Files filters by family, status and type, and Use Default shows every file
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Name A–Z");
   await expect(models).toHaveText(["harbour-image.safetensors", "harbour-video.safetensors"]);
+});
+
+test("A file opens the LoRA it holds @shared", async ({ page, request }) => {
+  const id = `anchor-${Date.now()}`;
+  await request.put(`/api/library/items/loras/${id}`, {
+    data: { name: "Harbour Anchor", data: { family: "SDXL" } },
+  });
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  const name = `${id}.safetensors`;
+  const file = { directory: "loras", name, path: `/loras/${name}`, size: 1024, item: id };
+  await page.route("**/api/library/files", (route) =>
+    route.fulfill({
+      json: { files: [{ ...file, modified: Date.now() }], downloads: [], disks: [] },
+    }),
+  );
+  await open(page, "/administration/files");
+  await expect(library(page).getByText(/^Harbour Anchor · /)).toBeVisible();
+  await library(page).getByText(name, { exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Harbour Anchor",
+  );
 });
 
 test("Files selects several files and deletes them together @shared", async ({ page }) => {

@@ -19,11 +19,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// listedFile is a file beside Radiance; Orphaned marks a model file no fleet entry loads, known
+// listedFile is a file beside Radiance; Item is the ID of the Library model or LoRA it holds, where there is one, and Orphaned marks a model file no fleet entry loads, known
 // only while the fleet file can be read.
 type listedFile struct {
 	agent.File
-	Orphaned bool `json:"orphaned,omitempty"`
+	Item     string `json:"item,omitempty"`
+	Orphaned bool   `json:"orphaned,omitempty"`
 }
 
 type fileListing struct {
@@ -150,10 +151,13 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
 		if file.Directory == modelKind {
 			// Radiance names a model's file by base name, so it can match only a top-level file exactly.
-			id = cmp.Or(byFile[file.Name], byFile[path.Base(file.Name)], id)
-			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && !loaded[file.Path]
+			id = cmp.Or(byFile[file.Name], loaded[file.Path], byFile[path.Base(file.Name)], id)
+			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && loaded[file.Path] == ""
 		}
-		r := records[file.Directory+"/"+id]
+		r, recorded := records[file.Directory+"/"+id]
+		if recorded || file.Directory == modelKind && (known[id] != nil || families[id] != "") {
+			out.Files[n].Item = id
+		}
 		if file.Directory == "loras" {
 			r.kind = "lora"
 		} else if card := known[id]; r.kind == "" && card != nil {

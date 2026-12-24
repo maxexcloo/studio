@@ -3,6 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { playWhileSeen } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -10,7 +11,6 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { type Choice, Select } from "../../ui/select";
-import { playWhileSeen } from "../../ui/video-controls";
 
 /** A side's name, in a row above its media. */
 export const LABEL = "flex h-8 shrink-0 items-center gap-2 text-xs font-medium";

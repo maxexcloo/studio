@@ -3,7 +3,6 @@ import { SquareCheck } from "lucide";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import { useDismiss } from "../../lib/back";
-import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
@@ -60,19 +59,15 @@ export const selectable = (selection: Selection, id: string, onOpen?: () => void
       }
     : { onOpen };
 
-/** The selection's bar at the list's foot, with the bulk actions that apply once anything is ticked. */
+/** The selection's bar, floating over the list's foot, with the bulk actions that apply once anything is ticked. */
 export const Selected = (props: {
   selection: Selection;
   total: number;
   children?: JSX.Element;
 }) => (
   <Show when={props.selection.selecting()}>
-    <div
-      class={[
-        "sticky bottom-(--kb) mt-3 pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--kb)))]",
-        desktop() ? "bg-overlay" : "bg-background",
-      ]}
-    >
+    {/* Held above the keyboard, or clear of the home indicator, with the rows passing beneath it. */}
+    <div class="pointer-events-none sticky bottom-(--kb) z-(--layer-raised) mt-3 pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
       <SelectionBar
         inline
         count={props.selection.selected().length}

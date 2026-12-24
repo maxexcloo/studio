@@ -2,7 +2,7 @@ import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { duration } from "../lib/format";
-import { watchSeen } from "../lib/seen";
+import { play, playWhileSeen } from "../lib/play";
 import { withKeys } from "../lib/shortcuts";
 import { doubleTapper, TAP_SLOP } from "../lib/taps";
 import { Icon } from "./icon";
@@ -25,45 +25,6 @@ export const SKIP = 5;
 export const skip = (v: HTMLVideoElement, by: number) => {
   v.currentTime = Math.min(Math.max(v.currentTime + by, 0), v.duration || 0);
 };
-
-/**
- * Plays a video. Autoplay may be refused; falling back to muted keeps it moving. A pause also rejects
- * a play still starting, which stays paused. A video that failed to load is loaded again, so Play retries it.
- */
-export const play = (v: HTMLVideoElement) => {
-  if (v.error) v.load();
-  void v.play().catch((error: unknown) => {
-    if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
-    v.muted = true;
-    return v.play().catch(() => {});
-  });
-};
-
-/**
- * Keeps a video from playing unseen (`lib/seen.ts`): it pauses as it leaves sight, however it was
- * started, and plays on when it is back. Returns what stops this.
- */
-export function playWhileSeen(v: HTMLVideoElement) {
-  let seen = true;
-  // Paused here, so it plays on once seen again.
-  let held = false;
-  const hold = () => {
-    if (seen || v.paused) return;
-    held = true;
-    v.pause();
-  };
-  v.addEventListener("play", hold);
-  const stop = watchSeen(v, (now) => {
-    seen = now;
-    if (!now) return hold();
-    if (held) play(v);
-    held = false;
-  });
-  return () => {
-    v.removeEventListener("play", hold);
-    stop();
-  };
-}
 
 /** A video or clip's playing state, time and length as it plays; it plays only while seen. */
 export function usePlayback(video: () => HTMLVideoElement | undefined) {

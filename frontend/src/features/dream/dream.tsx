@@ -1,11 +1,13 @@
 import { useNavigate } from "@solidjs/router";
-import { Settings2, Sparkles, ArchiveRestore, Undo2, Pause, Play } from "lucide";
+import { ArchiveRestore, Settings2, Sparkles, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import { recordVisit, useDreamState, usePause } from "../../queries/dream";
+import { recordVisit } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
@@ -22,8 +24,6 @@ function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
   const status = useStatusActions();
-  const state = useDreamState();
-  const pause = usePause();
   return (
     <>
       <Menu
@@ -31,16 +31,6 @@ function DreamMenu() {
         header={<DreamStatus />}
         trigger={(p) => <MoreButton {...p} />}
         items={[
-          // Unless an administrator set whether Dream runs.
-          ...(state.data.locked?.includes("paused")
-            ? []
-            : [
-                {
-                  label: state.data.paused ? "Resume" : "Pause",
-                  icon: <Icon of={state.data.paused ? Play : Pause} class="fill-current" />,
-                  onSelect: () => pause.mutate(!state.data.paused),
-                },
-              ]),
           {
             label: "Discards",
             description: "Results you passed.",
@@ -65,14 +55,6 @@ function DreamMenu() {
               ]
             : []),
           ...status.rows().filter((r) => r.label > "Settings"),
-          // The deck's bar, with its own Undo, hides once every card is reviewed.
-          {
-            label: "Undo",
-            icon: <Icon of={Undo2} />,
-            disabled: !lastJudged(),
-            divider: true,
-            onSelect: undoLast,
-          },
         ]}
       />
       {status.confirm()}
@@ -103,7 +85,20 @@ export default function Dream() {
         <Toolbar
           placed
           noun="Dream"
-          start={<KindMenu />}
+          start={
+            <>
+              <KindMenu />
+              <Button
+                variant="ghost"
+                label="Undo"
+                keys={SHORTCUTS.Deck.undo.keys}
+                disabled={!lastJudged()}
+                onClick={undoLast}
+              >
+                <Icon of={Undo2} />
+              </Button>
+            </>
+          }
           filters={
             <Loading>
               <DeckFilters />

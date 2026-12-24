@@ -36,7 +36,7 @@ export type Section = {
   id: string;
   title: string;
   /** The heading it sits under; none in a list without groups. */
-  group: "" | "Library" | "Studio" | "Monitoring";
+  group: "" | "Administration" | "Library" | "Monitoring";
   /** After a divider, apart from the list above. */
   apart?: boolean;
   icon: IconNode;
@@ -163,8 +163,69 @@ export const SETTINGS: Section[] = [
   },
 ];
 
-/** Administration: Studio's own, for administrators only; Library's records, then Studio's settings, each A–Z. */
+/** Administration: Studio's own, for administrators only: its groups A–Z and each group's pages A–Z, then About. */
 export const ADMINISTRATION: Section[] = [
+  {
+    id: "assistant",
+    title: "Assistant",
+    group: "Administration",
+    icon: Bot,
+    view: of(models, (m) => m.Assistant),
+  },
+  {
+    id: "connections",
+    title: "Connections",
+    group: "Administration",
+    icon: Cable,
+    view: lazy(() => import("./sections/connections")),
+  },
+  {
+    id: "dream",
+    title: "Dream",
+    group: "Administration",
+    icon: WandSparkles,
+    plugins: ["dream"],
+    view: of(models, (m) => m.StudioDream),
+  },
+  {
+    id: "generation",
+    title: "Generation",
+    group: "Administration",
+    icon: Box,
+    view: of(models, (m) => m.Generation),
+  },
+  {
+    id: "groups",
+    title: "Groups",
+    group: "Administration",
+    icon: UsersRound,
+    wide: true,
+    accounts: true,
+    view: lazy(() => import("./sections/groups")),
+  },
+  {
+    id: "plugins",
+    title: "Plugins",
+    group: "Administration",
+    icon: Puzzle,
+    view: lazy(() => import("./sections/plugins")),
+  },
+  {
+    id: "upkeep",
+    title: "Upkeep",
+    group: "Administration",
+    icon: Wrench,
+    view: of(upkeep, (m) => m.default),
+  },
+  {
+    id: "users",
+    title: "Users",
+    group: "Administration",
+    icon: User,
+    wide: true,
+    accounts: true,
+    view: lazy(() => import("./sections/users")),
+  },
   {
     id: "files",
     title: "Files",
@@ -212,60 +273,6 @@ export const ADMINISTRATION: Section[] = [
     ),
   },
   {
-    id: "assistant",
-    title: "Assistant",
-    group: "Studio",
-    icon: Bot,
-    view: of(models, (m) => m.Assistant),
-  },
-  {
-    id: "connections",
-    title: "Connections",
-    group: "Studio",
-    icon: Cable,
-    view: lazy(() => import("./sections/connections")),
-  },
-  {
-    id: "dream",
-    title: "Dream",
-    group: "Studio",
-    icon: WandSparkles,
-    plugins: ["dream"],
-    view: of(models, (m) => m.StudioDream),
-  },
-  {
-    id: "generation",
-    title: "Generation",
-    group: "Studio",
-    icon: Box,
-    view: of(models, (m) => m.Generation),
-  },
-  {
-    id: "groups",
-    title: "Groups",
-    group: "Studio",
-    icon: UsersRound,
-    wide: true,
-    accounts: true,
-    view: lazy(() => import("./sections/groups")),
-  },
-  {
-    id: "plugins",
-    title: "Plugins",
-    group: "Studio",
-    icon: Puzzle,
-    view: lazy(() => import("./sections/plugins")),
-  },
-  {
-    id: "users",
-    title: "Users",
-    group: "Studio",
-    icon: User,
-    wide: true,
-    accounts: true,
-    view: lazy(() => import("./sections/users")),
-  },
-  {
     id: "performance",
     title: "Performance",
     group: "Monitoring",
@@ -282,13 +289,6 @@ export const ADMINISTRATION: Section[] = [
       () => import("../dream/quality"),
       (m) => m.Quality,
     ),
-  },
-  {
-    id: "upkeep",
-    title: "Upkeep",
-    group: "Monitoring",
-    icon: Wrench,
-    view: of(upkeep, (m) => m.default),
   },
   {
     id: "usage",
