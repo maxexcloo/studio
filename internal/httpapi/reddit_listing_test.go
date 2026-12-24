@@ -28,7 +28,7 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := make(chan string, 8)
+	asked, sorted := make(chan string, 8), make(chan string, 8)
 	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/r/pics+earthporn/top.rss":
@@ -38,6 +38,10 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		case r.URL.Path == "/r/pics/comments/1ybrmel.rss":
 			w.Header().Set("Content-Type", "application/rss+xml")
 			w.Write(thread)
+		case r.URL.Path == "/r/pics/comments/1ybrmel":
+			// The post's page, which threads its comments in the order asked; missing, the feed's stand.
+			sorted <- r.URL.RawQuery
+			w.WriteHeader(404)
 		case r.URL.Path == "/img/ai.png":
 			text := "parameters\x00a moth at a lamp\nSteps: 9, Seed: 5, Model: sdxl"
 			w.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00" + string(rune(len(text))) + "tEXt" + text + "\x00\x00\x00\x00"))
@@ -92,6 +96,14 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		t.Fatalf("post = %+v", shown)
 	}
 	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=..%2Fx", "", nil, 400).Body.Close()
+	if query := <-sorted; query != "" {
+		t.Fatalf("best comments asked Redlib for %q", query)
+	}
+	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=new", "", nil, 200).Body.Close()
+	if query := <-sorted; query != "sort=new" {
+		t.Fatalf("newest comments asked Redlib for %q", query)
+	}
+	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=random", "", nil, 400).Body.Close()
 
 	part := request(t, f, "GET", page.Items[0].Media[0].File, "", map[string]string{"Range": "bytes=0-9"}, 206)
 	body, _ := io.ReadAll(part.Body)

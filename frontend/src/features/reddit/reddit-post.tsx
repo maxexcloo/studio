@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowBigUp, Bookmark, Check, Clock, Download, ExternalLink, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
+import type { CommentSort, RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/reddit";
 import { Button } from "../../ui/button";
@@ -12,6 +12,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
+import { SortMenu } from "../../ui/sort-menu";
 import { lengthOf } from "../browse/clip-length";
 import { Embedded } from "../browse/embedded";
 import { Posted } from "../browse/posted";
@@ -163,6 +164,15 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
   );
 }
 
+const COMMENT_SORTS: { value: CommentSort | "best"; label: string }[] = [
+  { value: "best", label: "Best" },
+  { value: "top", label: "Top" },
+  { value: "new", label: "New" },
+  { value: "controversial", label: "Controversial" },
+  { value: "old", label: "Old" },
+  { value: "qa", label: "Q&A" },
+];
+
 /**
  * Everything about a post beside its media, in the main viewer's order: its title, who and where,
  * its flair and text, the settings it shares, its figures, then its comments.
@@ -180,15 +190,22 @@ export function PostDetails(props: {
   onLeave: () => void;
   onOpen: (place: string) => void;
 }) {
-  let thread!: HTMLDivElement;
+  let threadEl!: HTMLDivElement;
   createEffect(
     () => props.comments,
     (asked) => {
-      if (asked) thread.scrollIntoView({ block: "start" });
+      if (asked) threadEl.scrollIntoView({ block: "start" });
     },
   );
   const detail = useRedditPost(() => props.post);
   const metadata = usePostMetadata(props);
+  const [sort, setSort] = createSignal<CommentSort | "best">("best");
+  // Best is the post's own read, which the rest of its details share; another order is its own.
+  const thread = useRedditPost(
+    () => props.post,
+    () => true,
+    () => (sort() === "best" ? undefined : (sort() as CommentSort)),
+  );
   // The listing's copy shows at once; the post's own page fills in what it left out.
   const full = () => detail.data?.post;
   const text = () => props.post.text ?? full()?.text;
@@ -246,31 +263,36 @@ export function PostDetails(props: {
           )}
         </Show>
       </div>
-      <div ref={thread}>
-        <DetailSection title="Comments">
+      <div ref={threadEl}>
+        <DetailSection
+          title="Comments"
+          action={
+            <SortMenu groups={[COMMENT_SORTS]} value={sort()} fallback="best" onChange={setSort} />
+          }
+        >
           <Show
-            when={!detail.isPending}
+            when={!thread.isPending}
             fallback={<LoadingState compact label="Loading Comments" />}
           >
             <Show
-              when={detail.data?.comments?.length}
+              when={thread.data?.comments?.length}
               fallback={
                 <Empty
                   compact
                   action={
-                    detail.isError && (
-                      <Button variant="secondary" onClick={() => void detail.refetch()}>
+                    thread.isError && (
+                      <Button variant="secondary" onClick={() => void thread.refetch()}>
                         Try Again
                       </Button>
                     )
                   }
                 >
-                  {detail.isError ? "Couldn't load comments." : "No Comments"}
+                  {thread.isError ? "Couldn't load comments." : "No Comments"}
                 </Empty>
               }
             >
               <ul class="-ml-3">
-                <For each={detail.data?.comments ?? []}>
+                <For each={thread.data?.comments ?? []}>
                   {(c) => <Comment comment={c} reddit={props.reddit} onLeave={props.onLeave} />}
                 </For>
               </ul>

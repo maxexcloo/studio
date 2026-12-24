@@ -1262,7 +1262,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/reddit/posts/{id}": {
     params: { "id": string; };
-    query: { "subreddit"?: string; };
+    query: { "sort"?: string; "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };

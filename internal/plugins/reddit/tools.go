@@ -21,6 +21,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "user":{"type":"string","description":"comments: the user's name, without u/."},
 "id":{"type":"string","description":"post: the post's ID."},
 "subreddit":{"type":"string","description":"post: its subreddit, where known."},
+"sort":{"enum":["confidence","top","new","controversial","old","qa"],"description":"post: the comments' order; best (confidence) when left out."},
 "query":{"type":"string","description":"subreddits: part of a name."},
 "list":{"type":"string","description":"bookmarks: only this collection."}`, `"action"`),
 			Description: "Browse Reddit: list a subreddit's, user's, feed's or search's posts, read a post with its comments, list a user's comments, find subreddits, and list the user's feeds and bookmarks. A post's media are numbered from 0 in order."},
@@ -99,6 +100,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		After     string `json:"after"`
 		ID        string `json:"id"`
 		Subreddit string `json:"subreddit"`
+		Sort      string `json:"sort"`
 		User      string `json:"user"`
 		Query     string `json:"query"`
 		List      string `json:"list"`
@@ -121,7 +123,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		shown, err := invoke[struct {
 			Post     *post
 			Comments []comment
-		}](ctx, s.post, a, http.MethodGet, "/?"+url.Values{"subreddit": {args.Subreddit}}.Encode(), map[string]string{"id": args.ID}, nil)
+		}](ctx, s.post, a, http.MethodGet, "/?"+url.Values{"subreddit": {args.Subreddit}, "sort": {args.Sort}}.Encode(), map[string]string{"id": args.ID}, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +235,7 @@ func (s *service) findPost(ctx context.Context, id, subreddit string) (*post, er
 	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
 		return nil, plugin.ToolError{Message: "Choose a Reddit post"}
 	}
-	shown, _, err := s.fetchPost(ctx, id, subreddit)
+	shown, _, err := s.fetchPost(ctx, id, subreddit, "")
 	if err != nil {
 		return nil, plugin.ToolError{Message: err.Error()}
 	}
