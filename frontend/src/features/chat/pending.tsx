@@ -73,7 +73,7 @@ export function Pending(props: { job: StoreJob; index: number }) {
         title="Show in Activity"
         // Out of view its sheen, glow and spinner rest: a run's tiles each animate, and every one
         // still in the thread restyled on each frame of a scroll.
-        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-focus"
+        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none [content-visibility:auto] focus-visible:status-focused-field"
       >
         <Show when={active()}>
           {/* The status holds the spinner. */}

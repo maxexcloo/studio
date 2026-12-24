@@ -34,7 +34,7 @@ export function InlineVideo(props: {
             type="button"
             aria-label="Play"
             title="Play"
-            class="absolute inset-0 grid cursor-pointer place-items-center outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+            class="absolute inset-0 grid cursor-pointer place-items-center outline-none focus-visible:status-focused-inset"
             onClick={() => setPlaying(props.key)}
           >
             <span class="grid size-14 place-items-center rounded-full bg-scrim text-on-media">
@@ -49,7 +49,7 @@ export function InlineVideo(props: {
         type="button"
         aria-label="Open in Viewer"
         title="Open in Viewer"
-        class="absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
+        class="absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:status-focused-field"
         onClick={(e: MouseEvent) => {
           setPlaying(undefined);
           props.onExpand(e);

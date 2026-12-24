@@ -55,7 +55,7 @@ export function CharacterGrid(props: {
         }
       >
         {(c) => (
-          <div class="group relative aspect-square overflow-hidden rounded-tile bg-media after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-focus-visible:ring-2 has-focus-visible:ring-focus">
+          <div class="group relative aspect-square overflow-hidden rounded-tile bg-media after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-focus-visible:status-focused-field">
             <button
               type="button"
               aria-label={c().name}

@@ -28,7 +28,7 @@ const Step = (props: {
     aria-label={props.label}
     title={props.label}
     class={[
-      "absolute inset-y-0 my-auto grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus",
+      "absolute inset-y-0 my-auto grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:status-focused-field",
       props.class,
     ]}
     onClick={() => props.onClick()}
@@ -102,7 +102,7 @@ export function InlineGallery(props: {
                 <button
                   type="button"
                   aria-label={name(s(), i())}
-                  class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+                  class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:status-focused-inset"
                   onClick={(e: MouseEvent) => props.onOpen(i(), e)}
                 >
                   {props.children(i)}
