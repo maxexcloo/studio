@@ -29,15 +29,15 @@ import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
 import { pagePlace } from "../shell/pages";
-import { useExtendViewer, useOpenViewer } from "../viewer/link";
+import { opening, useExtendViewer, useOpenViewer } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
 import { newest } from "./lineage";
 
 const height = () => (desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
-// Tiles a card mounts a frame once their items are read; the rest hold their place until their
-// turn, so a run of many never makes a long frame.
+// Tiles a card mounts a frame; the rest hold their place until their turn, so a run of many never
+// makes a long frame.
 const STEP = 8;
 // A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
 const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
@@ -232,12 +232,18 @@ export function Results(props: {
   const made = createMemo(() => [
     ...props.media.map((m) => ({
       id: m.id,
+      kind: m.kind,
+      width: m.width,
+      height: m.height,
       ratio: ratioOf(m.width, m.height),
     })),
     ...jobs().flatMap((j) =>
       j?.status === "done"
         ? (j.results ?? []).map((r) => ({
             id: r.id,
+            kind: r.kind,
+            width: r.width,
+            height: r.height,
             ratio: ratioOf(r.width, r.height),
           }))
         : [],
@@ -246,10 +252,7 @@ export function Results(props: {
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
   const [mounted, setMounted] = createSignal(STEP, { ownedWrite: true });
   createEffect(
-    () => {
-      const next = made()[mounted()];
-      return !!next && hydrated(next.id);
-    },
+    () => mounted() < made().length,
     (more) => {
       if (!more) return;
       const frame = requestAnimationFrame(() => setMounted((n) => n + STEP));
@@ -281,8 +284,12 @@ export function Results(props: {
     made().find((m) => m.id === pointed())?.id ??
     made()[0]?.id ??
     (undefined as number | undefined);
-  const at = (e: Event) =>
-    cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
+  const tile = (e: Event) =>
+    made().find(
+      (m) =>
+        m.id === Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id),
+    );
+  const at = (e: Event) => cachedMedia(tile(e)?.id ?? NaN);
   const point = (e: Event) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
     if (id) setPointed(Number(id));
@@ -319,8 +326,9 @@ export function Results(props: {
           onPointerOver={point}
           onFocusIn={point}
           onClick={(e) => {
-            const m = at(e);
-            if (m) return follow(e, () => openViewer(m, sequence()));
+            // A tile opens from what the card knows, before its item's record has arrived.
+            const m = tile(e);
+            if (m) return follow(e, () => (opening.set(m.id, m), openViewer(m, sequence())));
             const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
             if (job) openActivity(Number(job));
           }}
@@ -352,13 +360,14 @@ export function Results(props: {
               >
                 <Made
                   id={m().id}
+                  kind={m().kind}
                   ratio={m().ratio}
                   small={props.small}
                   ready={hydrated(m().id)}
                   marked={!props.small && made().length > 1 && target() === m().id}
                   star={actions.star}
                   hide={actions.hide}
-                  href={(m) => openViewer.href(m, sequence())}
+                  href={openViewer.href(m(), sequence())}
                 />
               </Show>
             )}
@@ -446,9 +455,14 @@ function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) 
   );
 }
 
-/** A made item as a compact tile: its thumbnail and, for a video, its length. */
+/**
+ * A made item as a compact tile: its thumbnail and, for a video, its length. The thumbnail and the
+ * tap need only its ID, so they start at once; its record adds the blurred stand-in, the label
+ * and Like and Dislike as it arrives.
+ */
 function Made(props: {
   id: number;
+  kind: string;
   ratio: number;
   small?: boolean;
   ready: boolean;
@@ -456,64 +470,61 @@ function Made(props: {
   star: (m: StoreMedia) => void;
   hide: (m: StoreMedia) => void;
   /** Its viewer's address. */
-  href: (m: StoreMedia) => string;
+  href: string;
 }) {
   const item = useShownItem(
     () => props.id,
     () => !!cachedMedia(props.id) || props.ready,
   );
-  const clip = useHoverPlay(() => item.data?.kind === "video");
+  const m = () => (item.isSuccess ? item.data : undefined);
+  const clip = useHoverPlay(() => props.kind === "video");
   return (
     <Slot ratio={props.ratio} small={props.small}>
-      <Show
-        when={item.isSuccess && item.data}
-        fallback={<div class="size-full rounded-tile bg-default" />}
+      <a
+        href={props.href}
+        ref={ownControls}
+        data-id={props.id}
+        draggable="false"
+        aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
+        class={[
+          "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:ring-2 focus-visible:ring-focus",
+          { "ring-2 ring-foreground/40": props.marked },
+        ]}
+        style={{ background: m() && warmedPlaceholderOf(m()!) }}
+        onPointerEnter={clip.enter}
+        onPointerLeave={clip.leave}
       >
-        {(m) => (
-          <a
-            href={props.href(m())}
-            ref={ownControls}
-            data-id={m().id}
-            draggable="false"
-            aria-label={mediaLabel(m())}
-            class={[
-              "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
-              { "ring-2 ring-foreground/40": props.marked },
-            ]}
-            style={{ background: warmedPlaceholderOf(m()) }}
-            onPointerEnter={clip.enter}
-            onPointerLeave={clip.leave}
-          >
-            <img
-              src={thumbUrl(m())}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable="false"
-              class={[
-                "size-full object-cover select-none",
-                { "opacity-40": m().verdict === "hide" },
-              ]}
-            />
-            <HoverClip src={displayUrl(m())} playing={clip.playing()} />
-            <TileHead
-              shown="always"
-              actions="never"
-              badges={
-                <Show when={m().kind === "video"}>
-                  <span class={PILL}>{duration(m().duration)}</span>
-                </Show>
-              }
-            />
-            <Show when={!props.small}>
-              <TileFoot
-                caption="never"
-                buttons={<TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />}
+        <img
+          src={thumbUrl(props)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          class={["size-full object-cover select-none", { "opacity-40": m()?.verdict === "hide" }]}
+        />
+        <HoverClip src={displayUrl(props)} playing={clip.playing()} />
+        <Show when={m()}>
+          {(m) => (
+            <>
+              <TileHead
+                shown="always"
+                actions="never"
+                badges={
+                  <Show when={m().kind === "video"}>
+                    <span class={PILL}>{duration(m().duration)}</span>
+                  </Show>
+                }
               />
-            </Show>
-          </a>
-        )}
-      </Show>
+              <Show when={!props.small}>
+                <TileFoot
+                  caption="never"
+                  buttons={<TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />}
+                />
+              </Show>
+            </>
+          )}
+        </Show>
+      </a>
     </Slot>
   );
 }

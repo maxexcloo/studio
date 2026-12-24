@@ -25,6 +25,7 @@ import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import {
   acceptable,
   closeViewer,
+  opening,
   scopeFilter,
   setAcceptable,
   viewerPath,
@@ -45,6 +46,29 @@ import {
 import { useCompared, useComparing } from "./strip";
 import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
+
+/** An item's record before it arrives, but for what a tile knew of it. */
+const BLANK: StoreMedia = {
+  caption: "",
+  createdAt: 0,
+  duration: 0,
+  height: 1,
+  id: 0,
+  kind: "image",
+  loraNames: null,
+  mime: "",
+  model: "",
+  modelName: "",
+  notes: "",
+  origin: "",
+  prompt: "",
+  review: "",
+  settings: {},
+  tags: null,
+  title: "",
+  verdict: "",
+  width: 1,
+};
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -139,11 +163,32 @@ export default function Viewer() {
     pswp?.goTo(i);
   };
 
-  // Opens once the list first loads, as a tap would; a later list (a search applying) only extends it.
-  const listed = createMemo<boolean>((was) => !!was || !source.isPending);
+  // Opens as soon as the item is known, its own record read alongside the list on a slow
+  // connection, rather than once the whole list has loaded; the list extends it as it arrives. A
+  // tile's tap opens it at once on what the tile knew, its thumbnail sharpening in place, and the
+  // record swaps in when it comes.
+  const [known, setKnown] = createSignal<StoreMedia>();
+  const hinted = opening.get(untrack(id));
+  opening.clear();
+  const stand: StoreMedia | undefined = hinted && { ...BLANK, ...hinted };
+  if (!cachedMedia(untrack(id)))
+    fetchItem(untrack(id)).then(
+      (m) => {
+        setKnown(m);
+        if (pswp && stand && items[pswp.currIndex] === stand) place(m, true);
+      },
+      () => {},
+    );
+  const listed = createMemo<boolean>(
+    (was) => !!was || !source.isPending || !!cachedMedia(untrack(id)) || !!known() || !!stand,
+  );
   createEffect(listed, (ready) => {
     if (!ready) return;
-    const start = untrack(paged).find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
+    const start =
+      untrack(paged).find((m) => m.id === untrack(id)) ??
+      cachedMedia(untrack(id)) ??
+      untrack(known) ??
+      stand;
     let close: (() => void) | undefined,
       stale = false;
     // With what has loaded by then: pages arriving before it opens have no viewer to extend.
