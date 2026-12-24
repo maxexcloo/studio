@@ -90,7 +90,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
         <Button
           size="sm"
           variant="ghost"
-          class="text-muted"
+          tone="muted"
           onClick={() => setTicked(new Set(all() ? [] : props.choose.options.keys()))}
         >
           {all() ? "Select None" : "Select All"}
@@ -126,7 +126,8 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    class="-my-1 text-muted"
+                    class="-my-1"
+                    tone="muted"
                     aria-label={`${groupAll(group().rows) ? "Select None" : "Select All"} in ${group().label}`}
                     onClick={() => setGroup(group().rows, !groupAll(group().rows))}
                   >

@@ -123,7 +123,8 @@ export function StepView(props: {
                 <Button
                   variant="ghost"
                   size="sm"
-                  class="-my-1.5 -ml-3 min-w-0 text-muted"
+                  class="-my-1.5 -ml-3 min-w-0"
+                  tone="muted"
                   onClick={() => source().open()}
                 >
                   <Icon of={CornerLeftUp} />
@@ -180,7 +181,8 @@ export function StepView(props: {
                   variant="ghost"
                   size="sm"
                   label={buttonLabel(item.label)}
-                  class={["-my-2 -mr-2 shrink-0 md:-my-1.5", item.danger && "text-danger"]}
+                  class="-my-2 -mr-2 shrink-0 md:-my-1.5"
+                  tone={item.danger ? "danger" : undefined}
                   onClick={() => item.onSelect?.()}
                 >
                   {item.icon}

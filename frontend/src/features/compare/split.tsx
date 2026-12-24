@@ -203,7 +203,7 @@ export function Split(props: {
               label="Zoom Out"
               keys={SHORTCUTS.Compare.zoomOut.keys}
               disabled={view().z === 1}
-              class="text-current"
+              tone="current"
               onClick={zoomOut}
             >
               <Icon of={Minus} />
@@ -213,7 +213,8 @@ export function Split(props: {
               size="sm"
               label="Fit"
               keys={SHORTCUTS.Compare.fit.keys}
-              class="w-14 text-current tabular-nums"
+              class="w-14 tabular-nums"
+              tone="current"
               onClick={zoomFit}
             >
               {Math.round(view().z * 100)}%
@@ -224,7 +225,7 @@ export function Split(props: {
               label="Zoom In"
               keys={SHORTCUTS.Compare.zoomIn.keys}
               disabled={view().z === 16}
-              class="text-current"
+              tone="current"
               onClick={zoomIn}
             >
               <Icon of={Plus} />

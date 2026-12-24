@@ -155,7 +155,8 @@ export const ShowMore = (props: {
   <Button
     variant="ghost"
     size="sm"
-    class={["-ml-3 text-muted", props.class]}
+    class={["-ml-3", props.class]}
+    tone="muted"
     aria-expanded={props.expanded ? "true" : "false"}
     onClick={() => props.onToggle()}
   >

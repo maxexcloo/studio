@@ -97,7 +97,8 @@ export const BulkButton = (props: {
   <Button
     variant="ghost"
     size="sm"
-    class={["shrink-0", props.danger && "text-danger"]}
+    class="shrink-0"
+    tone={props.danger ? "danger" : undefined}
     aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
     disabled={props.disabled}
     onClick={() => props.onClick()}

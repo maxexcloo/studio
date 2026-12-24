@@ -149,7 +149,8 @@ export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) =
   <Button
     size="sm"
     variant="ghost"
-    class="-mr-2 text-muted"
+    class="-mr-2"
+    tone="muted"
     disabled={props.disabled}
     onClick={() => props.onClick()}
   >

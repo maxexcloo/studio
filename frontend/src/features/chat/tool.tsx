@@ -305,7 +305,8 @@ function Generation(props: {
     <Button
       variant="ghost"
       size="sm"
-      class={["text-muted", alone && "-ml-3"]}
+      class={alone ? "-ml-3" : undefined}
+      tone="muted"
       aria-expanded={details()}
       onClick={() => setDetails((d) => !d)}
     >
@@ -435,7 +436,8 @@ function Generation(props: {
                   variant="ghost"
                   size="sm"
                   label="More"
-                  class="-my-1 -mr-1 shrink-0 text-muted"
+                  class="-my-1 -mr-1 shrink-0"
+                  tone="muted"
                 >
                   <Icon of={Ellipsis} />
                 </Button>
