@@ -212,7 +212,7 @@ export default function Viewer() {
     const viewer = new PhotoSwipe(
       viewerOptions(
         items.map(slide),
-        items.indexOf(start),
+        items.findIndex((m) => m.id === start.id),
         () => (wide() ? PANEL : 0),
         // The bars count as shown until the opening ends, as they come in with it. Hiding them gives
         // their space to the media on desktop; a phone keeps it, so a tap never resizes a zoomed slide.
