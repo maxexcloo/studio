@@ -166,6 +166,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel && picked.Jobs[0].Model != radiancefake.FramesVideoModel {
 		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
+	var sung struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"la la la","kind":"audio","models":[%q],"seconds":30,"settings":{"instructions":"folk"}}`, radiancefake.MusicModel), &sung)
+	if job, err := f.DB.JobRequest(t.Context(), 1, sung.Jobs[0].ID); err != nil || job.Kind != "audio" || !strings.Contains(string(job.Request), `"instructions":"folk"`) {
+		t.Fatalf("generate did not queue the song with its style: %+v, %v", job, err)
+	}
 	// A song goes only to a video model whose card takes one.
 	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture"))})
