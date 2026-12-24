@@ -108,6 +108,7 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 
 		for _, style := range systemTemplates {
 			current, _ := builtIn(style.ID)
+			current.Review = true
 			wording, _ := json.Marshal(current)
 			var raw []byte
 			err := tx.QueryRowContext(ctx, "SELECT entry FROM library_style_seeds WHERE id=?", style.ID).Scan(&raw)

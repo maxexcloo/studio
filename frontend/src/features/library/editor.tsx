@@ -21,11 +21,14 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { useCloudKind } from "./cloud-fields";
 import { Fields } from "./fields";
 import type { RecordData } from "./parts";
+import { reviewedLine } from "./review";
 import { Versions } from "./versions";
 
 type Request = {
   entry: LibraryEntry;
   isNew?: boolean;
+  /** A new record read from a file, which starts Not Reviewed like anything else brought in. */
+  imported?: boolean;
   versions?: boolean;
   /** The fields Fill In Details found or suggested, named in a line above the form. */
   filled?: Pick<LibraryFilled, "found" | "suggested">;
@@ -97,8 +100,11 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
   const ready = () => !!entry.name.trim() && !taken() && !save.isPending;
-  const submit = () => {
-    if (ready()) void save.mutate({ ...snapshot(entry), id: id() }).then(props.onClose, () => {});
+  // What an administrator writes by hand is reviewed; a save otherwise keeps the record's review.
+  const reviewing = () => !isNew() && editable() && !props.request.entry.reviewed;
+  const submit = (review = isNew() && !props.request.imported) => {
+    if (ready())
+      void save.mutate({ ...snapshot(entry), id: id(), review }).then(props.onClose, () => {});
   };
   const verb = () => (isNew() ? "New" : editable() ? "Edit" : "");
   const title = () => `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
@@ -126,9 +132,19 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             <Button variant="tertiary" onClick={() => props.onClose()}>
               Cancel
             </Button>
-            <Button type="submit" form="record-editor" disabled={!ready()}>
+            <Button
+              type="submit"
+              form="record-editor"
+              variant={reviewing() ? "secondary" : "primary"}
+              disabled={!ready()}
+            >
               {isNew() ? "Create" : "Save"}
             </Button>
+            <Show when={reviewing()}>
+              <Button disabled={!ready()} onClick={() => submit(true)}>
+                Save & Mark Reviewed
+              </Button>
+            </Show>
           </Show>
         </DialogFooter>
       }
@@ -144,6 +160,9 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
       >
         <Show when={save.error}>
           {(error) => <ErrorMessage boxed>{error().message}</ErrorMessage>}
+        </Show>
+        <Show when={editable() && props.request.entry.version > 0}>
+          <p class="text-sm text-muted">{reviewedLine(props.request.entry)}</p>
         </Show>
         <Show when={props.request.filled}>
           {(f) => (

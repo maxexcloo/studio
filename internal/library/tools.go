@@ -37,13 +37,13 @@ func (l library) tools() map[string]plugin.Tool {
 		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold the templates: Improve Prompt (data.kind improve), Animate with its modifiers (data.kind animate) and change (data.kind change, with an optional data.group)."},
 `+queryField+`,
 "id":{"type":"string","description":"Read one record with its version history."},
-`+readAction(`"duplicates","export"`, "Leave out to search or read; duplicates lists models sharing a name; export links the collection's records as a file.")+``, `"kind"`)
+`+readAction(`"duplicates","unreviewed","export"`, "Leave out to search or read; duplicates lists models sharing a name; unreviewed lists records no administrator has reviewed yet, which choosers leave out; export links the collection's records as a file.")+``, `"kind"`)
 	}
 	tools := map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library, read one record with its history, list duplicate models or export a collection: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise","fill"`, "save, patch or delete a record at the version you read; revert restores an older version; fill reads a LoRA's file and source and returns its record with empty fields filled, unsaved, to save at the version it returns; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise","fill","review"`, "save, patch or delete a record at the version you read; review marks it reviewed after the user has read it through; revert restores an older version; fill reads a LoRA's file and source and returns its record with empty fields filled, unsaved, to save at the version it returns; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
@@ -205,6 +205,8 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	switch args.Action {
 	case "duplicates":
 		return plugin.Invoke(ctx, l.duplicates, a, http.MethodGet, "/", map[string]string{"kind": args.Kind}, nil)
+	case "unreviewed":
+		return unreviewed(ctx, l.Store, owner, args.Kind, a)
 	case "export":
 		// An MCP client receives this as a link it can open without signing in.
 		return map[string]string{"archive": exportPath + args.Kind}, nil
@@ -255,6 +257,8 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 		return plugin.Invoke(ctx, l.normaliseRoute, a, http.MethodPost, "/", nil, nil)
 	case "fill":
 		return plugin.Invoke(ctx, l.fill, a, http.MethodPost, "/", map[string]string{"id": args.ID}, nil)
+	case "review":
+		return plugin.Invoke(ctx, l.markReviewed, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID}, nil)
 	}
 	return l.record(ctx, a, args.Kind, args)
 }

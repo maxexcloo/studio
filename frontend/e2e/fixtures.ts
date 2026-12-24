@@ -215,7 +215,7 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
       },
     ],
   ] as const)
-    await json(api.put(`/api/library/items/${path}`, { data }));
+    await json(api.put(`/api/library/items/${path}`, { data: { ...data, review: true } }));
   const uploads = [];
   for (const [name, colour] of [
     ["Coast.png", [38, 104, 156]],

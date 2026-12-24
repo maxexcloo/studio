@@ -11,9 +11,10 @@ import { confirmAction } from "../../ui/dialogs";
 import { Menu } from "../../ui/menu";
 import { useInstalls } from "../civitai/civitai-actions";
 import { dataOf } from "./parts";
+import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 
-/** What a LoRA selection can do at once: Update, Fill In Details, Uncensored, Family and Delete. */
+/** What a LoRA selection can do at once: Update, Fill In Details, Mark Reviewed, Uncensored, Family and Delete. */
 export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const save = useSaveItem();
   const remove = useDeleteItem();
@@ -72,6 +73,7 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
           Fill In Details
         </BulkButton>
       </Show>
+      <MarkReviewed records={props.loras} onDone={props.onDone} />
       <BulkButton
         pressed={uncensored()}
         onClick={() => {

@@ -31,6 +31,7 @@ import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
+import { reviewFacet, reviewMatches, unreviewed } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
@@ -52,6 +53,7 @@ export function Loras() {
   const [filter, setFilter] = kept("loras:filter", { family: "", role: "", uncensored: "" });
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
+  const [reviewed, setReviewed] = kept("loras:reviewed", "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
@@ -111,6 +113,7 @@ export function Loras() {
           (!family() || dataOf(l).family === family()) &&
           (!role() || dataOf(l).role === role()) &&
           (!uncensored() || !!l.uncensored === (uncensored() === "yes")) &&
+          (!isAdmin(me) || reviewMatches(l, reviewed())) &&
           (!status() ||
             (status() === "available"
               ? !l.installed
@@ -195,6 +198,7 @@ export function Loras() {
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
     return [
+      isAdmin(me) && unreviewed(l) && "Not Reviewed",
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
       savedLine(l),
@@ -247,6 +251,7 @@ export function Loras() {
           },
         ]
       : []),
+    ...(isAdmin(me) ? [reviewFacet(loras.data ?? [], reviewed(), setReviewed)] : []),
     {
       title: "Status",
       value: status(),
@@ -304,9 +309,12 @@ export function Loras() {
         }
         filters={
           <FilterPopup
-            active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}
+            active={
+              +!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored() + +!!reviewed()
+            }
             onReset={() => {
               setStatus("");
+              setReviewed("");
               setRating("");
               setFilter({ family: "", role: "", uncensored: "" });
             }}
@@ -320,7 +328,7 @@ export function Loras() {
         when={shown().length}
         fallback={
           <Empty>
-            {q().trim() || rating() || status() || family() || role() || uncensored()
+            {q().trim() || rating() || status() || family() || role() || uncensored() || reviewed()
               ? "No Matches"
               : "No LoRAs"}
           </Empty>

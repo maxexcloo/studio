@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import {
+  BadgeCheck,
   Copy,
   CopyPlus,
   Download,
@@ -16,7 +17,13 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
-import { loadedIds, type LibraryKind, useDeleteItem, useSaveItem } from "../../queries/library";
+import {
+  loadedIds,
+  type LibraryKind,
+  useDeleteItem,
+  useMarkReviewed,
+  useSaveItem,
+} from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -24,6 +31,7 @@ import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
+import { unreviewed } from "./review";
 
 /** Downloads a record as the JSON the Library stores. */
 function exportEntry(e: LibraryEntry) {
@@ -53,7 +61,11 @@ export function useImportRecord(kind: string): () => MenuItem[] {
   const read = useMutation(() => ({
     mutationFn: (file: File) => readEntry(file, kind),
     onSuccess: (e: LibraryEntry) =>
-      openEditor({ entry: { ...blank(kind, e), id: e.id, name: e.name }, isNew: true }),
+      openEditor({
+        entry: { ...blank(kind, e), id: e.id, name: e.name },
+        isNew: true,
+        imported: true,
+      }),
   }));
   const item: MenuItem = {
     label: "Import Record…",
@@ -78,6 +90,7 @@ export function useRecordMenu() {
   const navigate = useNavigate();
   const remove = useDeleteItem();
   const save = useSaveItem();
+  const mark = useMarkReviewed();
   const me = useMe();
   return (
     e: LibraryEntry,
@@ -104,6 +117,12 @@ export function useRecordMenu() {
           for (let n = 2; taken.has(id); n++) id = `${e.id}-copy-${n}`;
           openEditor({ entry: { ...blank(e.kind, e), id }, isNew: true });
         },
+      });
+    if (edit && unreviewed(e))
+      own.push({
+        label: "Mark Reviewed",
+        icon: <Icon of={BadgeCheck} />,
+        onSelect: () => void mark.mutate(e).catch(() => {}),
       });
     if (edit && e.version > 1)
       own.push({
@@ -164,7 +183,9 @@ export function useRecordMenu() {
                   void remove
                     .mutate(e)
                     .then(() =>
-                      undoable(`Deleted ${e.name}`, () => save.mutate({ ...e, version: 0 })),
+                      undoable(`Deleted ${e.name}`, () =>
+                        save.mutate({ ...e, version: 0, review: !!e.reviewed }),
+                      ),
                     );
                 },
               },

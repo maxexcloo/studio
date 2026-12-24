@@ -1,0 +1,57 @@
+import { Show } from "solid-js";
+
+import type { LibraryEntry } from "../../api/types.gen";
+import { shortDate } from "../../lib/format";
+import { useMarkReviewed } from "../../queries/library";
+import type { FilterFacet } from "../../ui/filter-popup";
+import { BulkButton } from "./selection";
+
+/** A record no administrator has reviewed yet; what has no record has nothing to review. */
+export const unreviewed = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
+  !!e?.version && !e.reviewed;
+
+/** Who reviewed a record and when, for its editor. */
+export const reviewedLine = (e: Pick<LibraryEntry, "reviewed">) =>
+  e.reviewed
+    ? `Reviewed${e.reviewed.by ? ` by ${e.reviewed.by}` : ""} ${shortDate(new Date(e.reviewed.at))}.`
+    : "Not reviewed yet.";
+
+/** Whether a record passes the Reviewed filter's choice. */
+export const reviewMatches = (e: LibraryEntry | undefined, value: string) =>
+  !value || unreviewed(e) === (value === "no");
+
+/** The Reviewed filter, for administrators, naming how many records wait. */
+export const reviewFacet = (
+  records: (LibraryEntry | undefined)[],
+  value: string,
+  onChange: (value: string) => void,
+): FilterFacet => ({
+  title: "Reviewed",
+  value,
+  options: [
+    { value: "yes", label: "Reviewed" },
+    { value: "no", label: `${records.filter(unreviewed).length} Not Reviewed` },
+  ],
+  onChange,
+});
+
+/** Mark Reviewed for a selection, while any of it waits. */
+export function MarkReviewed(props: {
+  records: (LibraryEntry | undefined)[];
+  onDone?: () => void;
+}) {
+  const mark = useMarkReviewed();
+  const waiting = () => props.records.filter(unreviewed) as LibraryEntry[];
+  return (
+    <Show when={waiting().length}>
+      <BulkButton
+        onClick={() => {
+          for (const r of waiting()) void mark.mutate(r).catch(() => {});
+          props.onDone?.();
+        }}
+      >
+        Mark Reviewed
+      </BulkButton>
+    </Show>
+  );
+}
