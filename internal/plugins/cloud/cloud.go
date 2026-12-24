@@ -26,7 +26,7 @@ var migration embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Makes images and videos with cloud models through a gateway."
+	return "Makes images and videos with cloud models."
 }
 
 type cloud struct {
@@ -51,9 +51,9 @@ type provider struct {
 }
 
 type settings struct {
-	URL        string           `yaml:"url" doc:"OpenAI-compatible cloud gateway for image and video generation." example:"https://cloud-gateway.example.org" app:"true"`
+	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for images and video." example:"https://cloud-gateway.example.org" app:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
-	Hosts      []string         `yaml:"media-hosts" doc:"Allowed hosts for downloading cloud-generated media." example:"[media.example.org]" app:"true"`
+	Hosts      []string         `yaml:"media-hosts" doc:"Hosts cloud media may download from." example:"[media.example.org]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`

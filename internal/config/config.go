@@ -56,11 +56,11 @@ type Auth struct {
 }
 
 type Radiance struct {
-	URL       string `yaml:"url" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
+	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
 	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key. Unset, Studio sends no key." example:"RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
-	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How Studio shares Radiance's cards: side-by-side keeps text and embeddings on one and images on the other, full-speed gives each model both, and automatic chooses by the work waiting." default:"automatic" app:"true" live:"true"`
+	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards." default:"automatic" app:"true" live:"true"`
 }
 
 // The ways Studio shares Radiance's cards, radiance.gpu-use's values.
@@ -71,51 +71,51 @@ const (
 )
 
 type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
+	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and reads images." example:"cloud/text-model" app:"true"`
 	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true" live:"true"`
 }
 
 type Agent struct {
-	URL                           string `yaml:"url" doc:"The address of studio-agent running beside Radiance." example:"http://localhost:8790" app:"true"`
+	URL                           string `yaml:"url" hint:"-" doc:"The address of studio-agent running beside Radiance." example:"http://localhost:8790" app:"true"`
 	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and studio-agent share, with url." example:"STUDIO_AGENT_KEY"`
-	ModelDir                      string `yaml:"model-dir" doc:"The folder holding Radiance's models, when Studio runs studio-agent itself." example:"/models" app:"true"`
-	LoRADir                       string `yaml:"lora-dir" doc:"The folder holding Radiance's LoRAs, when Studio runs studio-agent itself." example:"/models/loras" app:"true"`
-	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, which administrators can then edit, when Studio runs studio-agent itself; optional." example:"/models/radiance.yaml" app:"true"`
+	ModelDir                      string `yaml:"model-dir" doc:"Radiance's models, when Studio runs studio-agent." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's LoRAs, when Studio runs studio-agent." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, when Studio runs studio-agent." example:"/models/radiance.yaml" app:"true"`
 	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
 	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
 	APIKey, HFToken, CivitaiToken string `yaml:"-"`
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions and tags media, describes imports and reviews Dream." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" options:"models:embedding" doc:"Finds Similar items and teaches Taste, which needs it." example:"embedding-model" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions, describes imports and reviews Dream." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"Finds Similar items and teaches Taste." example:"embedding-model" app:"true"`
 }
 
 type Generation struct {
-	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself before it switches to the closest working model, which gets as many; 0 leaves retries to people." default:"1" app:"true"`
-	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again; each retry on a model waits twice as long as the last." default:"30" app:"true"`
-	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait their turn in Activity." default:"1" app:"true"`
-	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait their turn in Activity." default:"1" app:"true"`
-	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait their turn in Activity." default:"4" app:"true"`
-	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting stops or refused requests; 0 never pauses." default:"5" app:"true"`
-	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"How long a model stays paused after repeated failures before Studio tries it again; an administrator may resume it sooner." default:"30" app:"true"`
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"Retries before switching to the closest model." default:"1" app:"true"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Doubles with each retry on a model." default:"30" app:"true"`
+	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
+	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
+	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many images, and videos, run at once." default:"4" app:"true"`
+	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"Failures in a row that pause a model; 0 never." default:"5" app:"true"`
+	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Until Studio tries a paused model again." default:"30" app:"true"`
 }
 
 type Gallery struct {
-	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives unrated, unused composer and MCP results after this many days. 0 keeps them." default:"0" app:"true"`
+	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives unused, unrated results; 0 keeps them." default:"0" app:"true"`
 }
 
 type Background struct {
-	Window       string `yaml:"window" doc:"When captions and Dream reviews run each day; the same start and end, such as 00:00-00:00, any time." default:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
-	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside a set window too. 0 keeps them to the window." default:"15" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
+	Window       string `yaml:"window" doc:"When background work runs; 00:00-00:00, always." default:"01:00-07:00" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Also runs after this long unused; 0 never." default:"15" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests a minute." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
-	Captions       bool `yaml:"captions" doc:"Captions, titles and tags gallery media with the vision model." default:"true" app:"true"`
-	Titles         bool `yaml:"titles" doc:"Titles, captions and tags finished results from their prompts with a text model until captions reach them." default:"true" app:"true"`
-	Embeddings     bool `yaml:"embeddings" doc:"Embeds gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Reviews Dream project results and checks every Dream image for faults with the vision model." default:"true" app:"true"`
-	DreamProposals bool `yaml:"dream-proposals" doc:"Suggests projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
+	Captions       bool `yaml:"captions" doc:"Titles and tags media with the vision model." default:"true" app:"true"`
+	Titles         bool `yaml:"titles" doc:"Titles new results from prompts until captioned." default:"true" app:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar." default:"true" app:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
+	DreamProposals bool `yaml:"dream-proposals" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`

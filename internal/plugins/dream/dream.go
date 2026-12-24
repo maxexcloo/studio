@@ -28,22 +28,22 @@ var errQuota = errors.New("Dream daily limit reached")
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Makes new images and videos while Radiance is idle, guided by Taste."
+	return "Makes new work while Radiance is idle."
 }
 
 func (Plugin) Needs() []string { return []string{"taste"} }
 
 type settings struct {
-	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"The image and video models Dream may use, local and cloud." example:"[image-model, video-model]" app:"true"`
-	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"The share of the cloud provider's quota used, in percent, at which Dream turns to local models only." default:"50" app:"true"`
-	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." default:"200" app:"true"`
-	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." default:"100" app:"true"`
+	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"Image and video models Dream may use." example:"[image-model, video-model]" app:"true"`
+	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent at which Dream goes local only." default:"50" app:"true"`
+	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Each account's daily images; 0 makes none." default:"200" app:"true"`
+	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Each account's daily videos; 0 makes none." default:"100" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
-	Override        string `yaml:"override" options:"values:on,off" doc:"Turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
-	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The highest unseen count anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
-	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Idle minutes before Dream starts or changes the loaded model." default:"10" app:"true"`
-	QualitySteering bool   `yaml:"quality-steering" doc:"Draws a model less often once Dream's own checks of its images keep marking them poorly; Administration's Quality shows the marks either way." default:"true" app:"true"`
-	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"The cloud text model that writes Dream's prompts." example:"cloud/text-model" app:"true"`
+	Override        string `yaml:"override" options:"values:on,off" doc:"On or off for everyone; unset, each chooses." example:"off" app:"true"`
+	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen anyone can pause at; 0 never." default:"1000" app:"true"`
+	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Before Dream starts or swaps the loaded model." default:"10" app:"true"`
+	QualitySteering bool   `yaml:"quality-steering" doc:"Uses Dream's checks to draw poor models less." default:"true" app:"true"`
+	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

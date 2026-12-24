@@ -50,14 +50,12 @@
 #   url: http://localhost:8000
 #   # The environment variable holding Radiance's API key. Unset, Studio sends no key.
 #   api-key-env: RADIANCE_API_KEY
-#   # How Studio shares Radiance's cards: side-by-side keeps text and embeddings on one and images
-#   # on the other, full-speed gives each model both, and automatic chooses by the work waiting.
-#   # (app)
+#   # How models share Radiance's cards. (app)
 #   gpu-use: automatic
 
 # # The text models that write for Studio itself; each is optional.
 # assistant:
-#   # Writes next steps and outlines, and reads images where it can. (app)
+#   # Writes next steps and reads images. (app)
 #   model: cloud/text-model
 #   # Writes suggestions, titles and Dream's prompts. (app)
 #   away-model: text-chat
@@ -71,12 +69,11 @@
 #   url: http://localhost:8790
 #   # The environment variable holding the key Studio and studio-agent share, with url.
 #   api-key-env: STUDIO_AGENT_KEY
-#   # The folder holding Radiance's models, when Studio runs studio-agent itself. (app)
+#   # Radiance's models, when Studio runs studio-agent. (app)
 #   model-dir: /models
-#   # The folder holding Radiance's LoRAs, when Studio runs studio-agent itself. (app)
+#   # Radiance's LoRAs, when Studio runs studio-agent. (app)
 #   lora-dir: /models/loras
-#   # Radiance's fleet file, which administrators can then edit, when Studio runs studio-agent
-#   # itself; optional. (app)
+#   # Radiance's fleet file, when Studio runs studio-agent. (app)
 #   radiance-config: /models/radiance.yaml
 #   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
 #   hf-token-env: HF_TOKEN
@@ -85,37 +82,31 @@
 
 # # The Radiance models Studio's own AI work uses; each is optional.
 # models:
-#   # Captions and tags media, describes imports and reviews Dream. (app)
+#   # Captions, describes imports and reviews Dream. (app)
 #   vision: vision-chat
-#   # Finds Similar items and teaches Taste, which needs it. (app)
+#   # Finds Similar items and teaches Taste. (app)
 #   embedding: embedding-model
 
 # # How Studio treats generations that fail.
 # generation:
-#   # How many times Studio runs a failed generation again by itself before it switches to the
-#   # closest working model, which gets as many; 0 leaves retries to people. (app)
+#   # Retries before switching to the closest model. (app)
 #   retry-attempts: 1
-#   # How long Studio waits before running a failed generation again; each retry on a model waits
-#   # twice as long as the last. (app)
+#   # Doubles with each retry on a model. (app)
 #   retry-delay-seconds: 30
-#   # How many upscales Studio sends Radiance at once; the rest wait their turn in Activity. (app)
+#   # How many run at once. (app)
 #   upscale-runs: 1
-#   # How many audio generations Studio sends Radiance at once; the rest wait their turn in
-#   # Activity. (app)
+#   # How many run at once. (app)
 #   audio-runs: 1
-#   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait their
-#   # turn in Activity. (app)
+#   # How many images, and videos, run at once. (app)
 #   cloud-runs: 4
-#   # How many failures in a row pause a model's work for everyone, not counting stops or refused
-#   # requests; 0 never pauses. (app)
+#   # Failures in a row that pause a model; 0 never. (app)
 #   pause-after-failures: 5
-#   # How long a model stays paused after repeated failures before Studio tries it again; an
-#   # administrator may resume it sooner. (app)
+#   # Until Studio tries a paused model again. (app)
 #   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
 # gallery:
-#   # Archives unrated, unused composer and MCP results after this many days. 0 keeps them. (app)
+#   # Archives unused, unrated results; 0 keeps them. (app)
 #   archive-unrated-days: 0
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
@@ -123,28 +114,23 @@
 # # resident or a card has room for it; inside the window, captions and Dream reviews may also load
 # # the vision model in place of idle ones.
 # background:
-#   # When captions and Dream reviews run each day; the same start and end, such as 00:00-00:00, any
-#   # time. (app)
+#   # When background work runs; 00:00-00:00, always. (app)
 #   window: 01:00-07:00
 #   # The window's time zone; unset, the server's. (app)
 #   timezone: UTC
-#   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
-#   # a set window too. 0 keeps them to the window. (app)
+#   # Also runs after this long unused; 0 never. (app)
 #   idle-minutes: 15
-#   # The most background requests a minute. (app)
+#   # Background requests a minute. (app)
 #   max-per-minute: 12
-#   # Captions, titles and tags gallery media with the vision model. (app)
+#   # Titles and tags media with the vision model. (app)
 #   captions: true
-#   # Titles, captions and tags finished results from their prompts with a text model until captions
-#   # reach them. (app)
+#   # Titles new results from prompts until captioned. (app)
 #   titles: true
-#   # Embeds gallery media with the embedding model for Similar; Taste embeds what it learns from
-#   # either way. (app)
+#   # Makes gallery media findable by Similar. (app)
 #   embeddings: true
-#   # Reviews Dream project results and checks every Dream image for faults with the vision model.
-#   # (app)
+#   # Reviews Dream results and checks its images. (app)
 #   dream-reviews: true
-#   # Suggests projects to Dream's Inbox; Suggest Now still works. (app)
+#   # Suggests projects to Dream's Inbox. (app)
 #   dream-proposals: true
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›
@@ -167,26 +153,25 @@
 # # enabled.
 # plugins:
 #   chat:
-#     # Talks with local or cloud models that can make and edit media. (app)
+#     # Talks with models that make and edit media. (app)
 #     enabled: true
 #   civitai:
-#     # Browses Civitai and imports its models, LoRAs and media. (app)
+#     # Browses Civitai and imports models and media. (app)
 #     enabled: false
 #     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
-#     # Checks the Library's Civitai LoRAs for newer versions daily; Administration › LoRAs' Check
-#     # for Updates works either way. (app)
+#     # Checks Library LoRAs for new versions daily. (app)
 #     update-checks: true
 #   cloud:
-#     # Makes images and videos with cloud models through a gateway. (app)
+#     # Makes images and videos with cloud models. (app)
 #     enabled: false
-#     # OpenAI-compatible cloud gateway for image and video generation. (app)
+#     # OpenAI-compatible gateway for images and video. (app)
 #     url: https://cloud-gateway.example.org
 #     # Environment variable holding the gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Allowed hosts for downloading cloud-generated media. (app)
+#     # Hosts cloud media may download from. (app)
 #     media-hosts: [media.example.org]
 #     # Optional text provider balance endpoints.
 #     text-credits:
@@ -225,34 +210,31 @@
 #       # The header to send the token in, unprefixed, in place of Authorization; optional.
 #       metrics-header: X-Metrics-Key
 #   compare:
-#     # Runs one prompt on several models and compares the results side by side. (app)
+#     # Compares one prompt across several models. (app)
 #     enabled: true
 #   dream:
-#     # Makes new images and videos while Radiance is idle, guided by Taste. (app)
+#     # Makes new work while Radiance is idle. (app)
 #     enabled: false
-#     # The image and video models Dream may use, local and cloud. (app)
+#     # Image and video models Dream may use. (app)
 #     models: [image-model, video-model]
-#     # The share of the cloud provider's quota used, in percent, at which Dream turns to local
-#     # models only. (app)
+#     # Quota percent at which Dream goes local only. (app)
 #     stops-cloud-at: 50
-#     # Dream's daily images for each account; 0 makes none. (app)
+#     # Each account's daily images; 0 makes none. (app)
 #     daily-limit-images: 200
-#     # Dream's daily videos for each account; 0 makes none. (app)
+#     # Each account's daily videos; 0 makes none. (app)
 #     daily-limit-videos: 100
-#     # Turns Dream on or off for every account; unset leaves each account's choice. (app)
+#     # On or off for everyone; unset, each chooses. (app)
 #     override: off
-#     # The highest unseen count anyone can pause Dream at; 0 never pauses. (app)
+#     # The most unseen anyone can pause at; 0 never. (app)
 #     unseen-limit: 1000
-#     # Idle minutes before Dream starts or changes the loaded model. (app)
+#     # Before Dream starts or swaps the loaded model. (app)
 #     idle-minutes: 10
-#     # Draws a model less often once Dream's own checks of its images keep marking them poorly;
-#     # Administration's Quality shows the marks either way. (app)
+#     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true
-#     # The cloud text model that writes Dream's prompts. (app)
+#     # Writes Dream's prompts. (app)
 #     writer-model: cloud/text-model
 #   mcp:
-#     # Lets MCP clients make and manage media with a token from Settings, and Chat call outside MCP
-#     # servers. (app)
+#     # Connects MCP clients and outside MCP servers. (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP's links and encrypt
 #     # its stored tokens.
@@ -261,20 +243,20 @@
 #     # Notifies browsers and phones when work finishes. (app)
 #     enabled: true
 #   reddit:
-#     # Browses Reddit through Redlib and imports what posts hold. (app)
+#     # Browses Reddit through Redlib and imports posts. (app)
 #     enabled: false
-#     # Redlib instance URL with RSS enabled for listing and media import. (app)
+#     # A Redlib instance with RSS on. (app)
 #     redlib-url: https://redlib.example.org
-#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
+#     # Where links open; unset, reddit.com. (app)
 #     redlib-link-url: https://redlib.example.org
-#     # Subreddits Studio never lists, suggests, opens or imports from, for every account. (app)
+#     # Never listed, suggested or imported, for anyone. (app)
 #     blocked-subreddits: [example]
 #   shares:
-#     # Gives gallery items public links to a page that shows them. (app)
+#     # Gives gallery items public links. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.
 #     signing-key-env: STUDIO_SHARE_SIGNING_KEY
 #   taste:
-#     # Learns what each person likes from their ratings, for Dream and suggestions. (app)
+#     # Learns what each person likes from their ratings. (app)
 #     enabled: false
