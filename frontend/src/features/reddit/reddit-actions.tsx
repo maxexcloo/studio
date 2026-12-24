@@ -457,6 +457,7 @@ export function useReddit() {
     menu,
     newCollection,
     openRun,
+    postsToAdd,
     redlib: () => site.data?.redlibUrl,
     remove,
     renameFeed,
