@@ -260,6 +260,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 	}
 	services.share(configs)
+	if err := needs(registered, configs); err != nil {
+		return nil, err
+	}
 	services.Tools = core(services)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
@@ -332,6 +335,9 @@ func (s *Services) share(configs map[string]config.Plugin) {
 // anything, and returns the Cloud plugin's chat gateway, nil without one.
 func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
 	services.share(configs)
+	if err := needs(registered, configs); err != nil {
+		return nil, err
+	}
 	services.Publish = func(int64, string, any) error { return nil }
 	var cloud *Cloud
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -347,6 +353,22 @@ func Check(registered map[string]Plugin, configs map[string]config.Plugin, servi
 		}
 	}
 	return cloud, nil
+}
+
+// needs refuses an enabled plugin whose needs are off.
+func needs(registered map[string]Plugin, configs map[string]config.Plugin) error {
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		p, ok := registered[id].(dependent)
+		if !ok || !configs[id].Enabled {
+			continue
+		}
+		for _, need := range p.Needs() {
+			if !configs[need].Enabled {
+				return fmt.Errorf("plugins.%s: needs plugins.%s.enabled", id, need)
+			}
+		}
+	}
+	return nil
 }
 
 func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps Services) (Contribution, error) {
@@ -375,6 +397,9 @@ func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
 		if d, ok := p.(interface{ Description() string }); ok {
 			t.Description = d.Description()
 		}
+		if d, ok := p.(dependent); ok {
+			t.Needs = d.Needs()
+		}
 		types[id] = t
 	}
 	return types
@@ -384,6 +409,12 @@ func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
 // fields document themselves (config.Setting).
 type Settable interface {
 	Settings() any
+}
+
+// dependent is a plugin that can't run without others, which Needs names. One it only works better
+// with is asked for with Services.Enabled instead.
+type dependent interface {
+	Needs() []string
 }
 
 func AddProviders(providers map[string]queue.Provider, loaded map[string]Contribution) {

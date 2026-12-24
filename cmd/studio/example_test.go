@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,5 +106,16 @@ func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
 	}
 	if err := checkPlugins(cfg, plugin.Services{}); err != nil {
 		t.Error(err)
+	}
+	// A plugin another needs can't be off while that one is on.
+	for id, kind := range plugin.SettingTypes(plugins) {
+		for _, need := range kind.Needs {
+			off := cfg
+			off.Plugins = maps.Clone(cfg.Plugins)
+			off.Plugins[need] = config.Plugin{}
+			if err := checkPlugins(off, plugin.Services{}); err == nil {
+				t.Errorf("%s ran without %s", id, need)
+			}
+		}
 	}
 }

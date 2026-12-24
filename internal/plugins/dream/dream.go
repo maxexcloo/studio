@@ -29,6 +29,8 @@ func (Plugin) Description() string {
 	return "Makes new images and videos while Radiance is idle, guided by Taste."
 }
 
+func (Plugin) Needs() []string { return []string{"taste"} }
+
 type settings struct {
 	ImageModels []string `yaml:"image-models" options:"models:image+cloud" unset:"Every Model in Library" doc:"Image models Dream may use." example:"[image-model]" app:"true"`
 	VideoModels []string `yaml:"video-models" options:"models:video+cloud" unset:"Every Model in Library" doc:"Video models Dream may use, best first." example:"[video-model]" app:"true"`
@@ -74,9 +76,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	var cfg settings
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
-	}
-	if !deps.Enabled("taste") {
-		return plugin.Contribution{}, errors.New("Dream needs Taste: set plugins.taste.enabled")
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
