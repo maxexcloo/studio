@@ -31,7 +31,7 @@ export const chatAbout = (items: StoreMedia[]) =>
       .map((m) => m.id),
     files: [
       {
-        name: items.length === 1 ? `Gallery item ${items[0]!.id}` : `${items.length} gallery items`,
+        name: items.length === 1 ? items[0]!.title || "Item" : `${items.length} Items`,
         text: JSON.stringify(
           items.map((m) => ({
             mediaId: m.id,

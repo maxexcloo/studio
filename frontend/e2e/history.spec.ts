@@ -119,6 +119,7 @@ test("Forward onto a narrowing since removed steps straight back", async ({ page
   const chip = page.getByRole("button", { name: "Remove Chat Results", exact: true });
   await expect(chip).toBeVisible();
   await expect(tile(page, id!)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Found 1", exact: true })).toBeVisible();
   await chip.click();
   await expect(chip).toBeHidden();
   await page.goForward();
