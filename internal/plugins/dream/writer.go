@@ -504,7 +504,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	written, err := write(ctx, s, a, models, messages, func(written *struct {
 		Prompt string
-		Hook   string
 		Title  string
 		Aspect string
 		LoRAs  []string
@@ -513,9 +512,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
 			return wrong + " " + retry
-		}
-		if strings.TrimSpace(written.Hook) == "" {
-			return `Your reply names no "hook": choose a concept with something that makes someone stop on it.`
 		}
 		return ""
 	})
