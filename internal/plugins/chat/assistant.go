@@ -216,6 +216,7 @@ type assistantDraft struct {
 }
 
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return assistantDraft{}, store.FeatureError("promptAssistant")
 	}

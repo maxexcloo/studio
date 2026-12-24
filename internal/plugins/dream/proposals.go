@@ -697,6 +697,7 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 // checked by check (radiance.Write).
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
 	ctx = radiance.WithJob(ctx, "dream-proposal")
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err

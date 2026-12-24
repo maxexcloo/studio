@@ -479,6 +479,8 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		if len(reply.Calls) > 0 {
 			return reply, fmt.Errorf("%s ended with unfinished tool calls", c.label())
 		}
+	case "content_filter":
+		return reply, fmt.Errorf("%w: %s", ErrRefused, c.label())
 	case "tool_calls":
 		if len(reply.Calls) == 0 {
 			return reply, fmt.Errorf("%s ended without tool calls", c.label())

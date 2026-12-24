@@ -1018,6 +1018,7 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 // Radiance chat model; errNoWriter without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = radiance.WithJob(ctx, "dream")
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ctx = writerSampling(radiance.WithBackground(ctx))
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {

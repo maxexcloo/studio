@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -57,10 +58,42 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
 	gateway.Samples = db
-	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		return gateway.Chat(ctx, radiance.GatewayModel(model), messages, tools, delta)
+	// uncensored is the uncensored version of a censored model, which a refused request may retry
+	// on once; "" when ctx doesn't allow it or the gateway has none.
+	uncensored := func(ctx context.Context, model string) string {
+		if !radiance.MayUncensor(ctx) || strings.HasSuffix(model, "-uncensored") {
+			return ""
+		}
+		all, err := models(ctx)
+		if i := slices.IndexFunc(all, func(m radiance.Model) bool { return m.ID == model+"-uncensored" }); err == nil && i >= 0 {
+			return all[i].ID
+		}
+		return ""
 	}
-	shared := &plugin.Cloud{Chat: ask(client, listed, db), Converse: converse, Models: models}
+	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+		reply, err := gateway.Chat(ctx, radiance.GatewayModel(model), messages, tools, delta)
+		// A streamed reply has been shown as it came, so only one nobody watched retries.
+		if delta == nil && radiance.Declined(reply.Content, err) {
+			if other := uncensored(ctx, model); other != "" {
+				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
+				return gateway.Chat(ctx, radiance.GatewayModel(other), messages, tools, nil)
+			}
+		}
+		return reply, err
+	}
+	asked := ask(client, listed, db)
+	chat := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		reply, err := asked(ctx, model, messages)
+		failed, ok := errors.AsType[*remote.Error](err)
+		if radiance.Declined(reply, err) || ok && radiance.ContentError(failed.Status, failed.Message) {
+			if other := uncensored(ctx, model); other != "" {
+				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
+				return asked(ctx, other, messages)
+			}
+		}
+		return reply, err
+	}
+	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: models}
 	metrics, err := g.metrics()
 	if err != nil {
 		return nil, nil, err
