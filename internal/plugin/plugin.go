@@ -68,6 +68,8 @@ type Services struct {
 	Switches config.Background
 	// Posts is filled in when the Reddit plugin loads; its function stays nil otherwise.
 	Posts *Posts
+	// Servers is filled in when the MCP plugin loads; its function stays nil otherwise.
+	Servers *Servers
 	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
 	Shares *Shares
 	// Taste is filled in when the Taste plugin loads; its function stays nil otherwise.
@@ -143,6 +145,13 @@ type Posts struct {
 	Import func(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error)
 }
 
+// Servers lets Chat call the tools of an account's outside MCP servers.
+type Servers struct {
+	// Tools are the tools of the account's servers among ids, by the names Chat offers them under,
+	// and the names of the servers that didn't answer.
+	Tools func(ctx context.Context, a store.Account, ids []string) (tools map[string]Tool, away []string, err error)
+}
+
 // Shares lets core tools link a run's results for people who aren't signed in.
 type Shares struct {
 	// Run is a public link to the page that shows what a group of jobs has made so far.
@@ -183,6 +192,7 @@ type Contribution struct {
 	Library *Library
 	Cloud   *Cloud
 	Posts   *Posts
+	Servers *Servers
 	Shares  *Shares
 	Taste   *Taste
 }
@@ -292,6 +302,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Posts != nil {
 			*services.Posts = *part.Posts
 		}
+		if part.Servers != nil {
+			*services.Servers = *part.Servers
+		}
 		if part.Shares != nil {
 			*services.Shares = *part.Shares
 		}
@@ -327,7 +340,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 // share gives every plugin the same empty slots for what plugins offer each other, which each
 // owner fills in as it loads, and says which plugins are on.
 func (s *Services) share(configs map[string]config.Plugin) {
-	s.Library, s.Cloud, s.Posts, s.Shares, s.Taste = &Library{}, &Cloud{}, &Posts{}, &Shares{}, &Taste{}
+	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares, s.Taste = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}, &Taste{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled }
 }
 

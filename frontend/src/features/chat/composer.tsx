@@ -29,6 +29,7 @@ import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
 import { ChatSettingsChip } from "./settings-chip";
+import { ToolsChip } from "./tools-chip";
 
 export type Failure = { message: string; retry: () => void };
 
@@ -85,10 +86,11 @@ export function Composer(props: {
     const id = props.id;
     timer = window.setTimeout(() => saveUnsentNow(id, v), 500);
   };
-  // A new chat keeps its Thinking, Variety and Standing Instructions until it's made; its
+  // A new chat keeps its Thinking, Tools, Variety and Standing Instructions until it's made; its
   // instructions start as the account's Chat Instructions, as the server's do.
   const [freshThinking, setFreshThinking] = createSignal("");
   const [freshVariety, setFreshVariety] = createSignal("");
+  const [freshServers, setFreshServers] = createSignal<string[]>([]);
   const [freshInstructions, setFreshInstructions] = createSignal<string>();
   const change = (c: ChatChange) =>
     props.conversation && update.mutate({ id: props.conversation.id, change: c });
@@ -129,6 +131,7 @@ export function Composer(props: {
         const own: ChatChange = {
           ...(freshThinking() && { thinking: freshThinking() }),
           ...(freshVariety() && { variety: freshVariety() }),
+          ...(freshServers().length && { servers: freshServers() }),
           ...(freshInstructions() !== undefined && { instructions: freshInstructions() }),
         };
         if (Object.keys(own).length) await updateChat(made.id, own);
@@ -253,6 +256,12 @@ export function Composer(props: {
             onFiles={attach}
             images={readsImages()}
             documents={readsDocuments()}
+          />
+          <ToolsChip
+            servers={props.conversation ? (props.conversation.servers ?? []) : freshServers()}
+            onServers={(servers) =>
+              props.conversation ? change({ servers }) : setFreshServers(servers)
+            }
           />
           <ChatSettingsChip
             instructions={

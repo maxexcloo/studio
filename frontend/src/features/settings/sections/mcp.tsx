@@ -11,7 +11,7 @@ import {
   useRotateToken,
   useShowToken,
 } from "../../../queries/account";
-import { useDeployment } from "../../../queries/settings";
+import { hasPlugin, useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
@@ -20,10 +20,12 @@ import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
+import { Servers } from "./mcp-servers";
 
-/** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
+/** MCP: the endpoint AI tools connect to, the tokens they sign in with, and the servers Chat calls. */
 export default function Mcp() {
   const deployment = useDeployment();
+  const me = useMe();
   const tokens = useMcpTokens();
   const revoke = useRevokeToken();
   const rotate = useRotateToken();
@@ -49,6 +51,9 @@ export default function Mcp() {
           <CopyButton text={endpoint()} />
         </Row>
       </Group>
+      <Show when={hasPlugin(me, "chat")}>
+        <Servers />
+      </Show>
       <Group title="Tokens">
         <Preview
           items={sortedBy(tokens.data, (t) => t.label)}

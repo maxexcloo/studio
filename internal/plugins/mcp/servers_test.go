@@ -1,0 +1,100 @@
+package mcp
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// A server's tools reach Chat under its name with its token sent, their replies as plain text; the
+// token is never returned, and only an administrator reaches Studio's own network.
+func TestOutsideServerToolsReachChat(t *testing.T) {
+	ctx := t.Context()
+	db := newStore(t)
+	admin := store.Account{Role: store.Administrator}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&admin.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	outside := sdk.NewServer(&sdk.Implementation{Name: "home"}, nil)
+	outside.AddTool(&sdk.Tool{Name: "turn.on", Description: "Turn a light on.", InputSchema: json.RawMessage(`{"type":"object"}`)},
+		func(_ context.Context, r *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: `{"jobs":[{"id":1,"status":"queued"}],"got":` + string(r.Params.Arguments) + `}`}}}, nil
+		})
+	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return outside }, nil)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret-token" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	s := &service{key: []byte(strings.Repeat("k", 32)), Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}}
+	add := func(a store.Account, token string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"name": "Home Assistant", "address": upstream.URL, "token": token})
+		r := httptest.NewRequestWithContext(ctx, "POST", "/servers", strings.NewReader(string(body)))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.saveServer(w, r, a)
+		return w
+	}
+	if w := add(admin, "wrong"); w.Code != 502 {
+		t.Fatalf("a wrong token was saved: %d", w.Code)
+	}
+	if w := add(store.Account{ID: admin.ID, Role: "user"}, "secret-token"); w.Code != 502 {
+		t.Fatalf("an ordinary account reached a private address: %d", w.Code)
+	}
+	w := add(admin, "secret-token")
+	if w.Code != 200 || strings.Contains(w.Body.String(), "secret-token") {
+		t.Fatalf("saving gave %d %s", w.Code, w.Body)
+	}
+	var saved outsideServer
+	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if tools, _, err := s.chatTools(ctx, admin, nil); err != nil || len(tools) != 0 {
+		t.Fatalf("a chat with no servers was offered %v, %v", tools, err)
+	}
+	tools, away, err := s.chatTools(ctx, admin, []string{saved.ID, "gone"})
+	if err != nil || len(away) != 0 {
+		t.Fatal(away, err)
+	}
+	tool, ok := tools["home_assistant__turn_on"]
+	if !ok {
+		t.Fatalf("offered %v", tools)
+	}
+	got, err := tool.Call(ctx, admin, json.RawMessage(`{"light":"desk"}`))
+	if err != nil || got.(map[string]string)["result"] != `{"jobs":[{"id":1,"status":"queued"}],"got":{"light":"desk"}}` {
+		t.Fatalf("the call gave %v, %v", got, err)
+	}
+	upstream.Close()
+	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
+		t.Fatalf("an unreachable server was not named: %v, %v", away, err)
+	}
+}
+
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	files, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(t.Context(), "mcp", files); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}

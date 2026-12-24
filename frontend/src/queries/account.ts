@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { PushPreferences } from "../api/types.gen";
+import type { PushPreferences, StudioRequest } from "../api/types.gen";
 import { keys, queries } from "../data/core";
 import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
@@ -15,6 +15,14 @@ export const useDevices = () =>
   useQuery(() => ({ ...queries.pushDevices(), select: (push) => push.devices ?? [] }));
 export const useMcpTokens = () =>
   useQuery(() => ({ ...mcpQueries.tokens(), select: (tokens) => tokens ?? [] }));
+
+/** The outside MCP servers Chat may call; none are read while the MCP plugin is off. */
+export const useMcpServers = (enabled: () => boolean) =>
+  useQuery(() => ({
+    ...mcpQueries.servers(),
+    enabled: enabled(),
+    select: (servers) => servers ?? [],
+  }));
 
 export const useSaveNotifications = () => {
   const save = useMutation(() => ({
@@ -47,6 +55,23 @@ export const useRemoveDevice = () =>
     mutationFn: (id: string) =>
       api.request("DELETE /api/plugins/push/subscriptions/{id}", { params: { id } }),
     onSettled: settle,
+  }));
+/** Adds a server, or changes the one `id` names, once it answers. */
+export const useSaveServer = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id?: string; body: StudioRequest<"POST /api/plugins/mcp/servers"> }) =>
+      v.id
+        ? api.request("PUT /api/plugins/mcp/servers/{id}", { params: { id: v.id }, body: v.body })
+        : api.request("POST /api/plugins/mcp/servers", { body: v.body }),
+    // The token leaves the mutation cache once the dialog closes.
+    gcTime: 0,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers }),
+  }));
+export const useRemoveServer = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/plugins/mcp/servers/{id}", { params: { id } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers }),
   }));
 export const useNewToken = () =>
   useMutation(() => ({
