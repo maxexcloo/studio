@@ -12,7 +12,7 @@ import { follow, ownControls } from "../../lib/link";
 import { chatResults } from "../../queries/chat";
 import { queryClient, ready, shared } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
-import { cachedMedia, useShownItem } from "../../queries/media";
+import { cachedMedia, useItems, useShownItem } from "../../queries/media";
 import { useObserved } from "../../queries/observed";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
@@ -503,5 +503,23 @@ function Made(props: {
         </Show>
       </a>
     </Slot>
+  );
+}
+
+/** What a call found, read in full, in the order it found them. */
+export function Found(props: {
+  ids: number[];
+  itemActions?: ReturnType<typeof useItemActions>;
+  followUps?: () => StoreJob[];
+}) {
+  const items = useItems(() => props.ids);
+  return (
+    <Results
+      media={items.data ?? []}
+      jobs={[]}
+      itemActions={props.itemActions}
+      followUps={props.followUps}
+      small
+    />
   );
 }

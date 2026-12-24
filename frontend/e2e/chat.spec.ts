@@ -118,6 +118,10 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
+  // Reopened, the chat sends only what was found's IDs, and the card reads them when unfolded.
+  await page.reload();
+  await log(page).getByText("Review Images", { exact: true }).click();
+  await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
 test("A chat's Show in Gallery leads to what it made", async ({ page, request }) => {
