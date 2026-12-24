@@ -550,6 +550,9 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 			if last != nil {
 				s.title(s.Context, a, c, last.Content)
 				s.offerNext(s.Context, a, c, last.Content)
+			} else if err == nil {
+				// A reply that asked a question offers its own choices.
+				s.title(s.Context, a, c, "")
 			}
 		}
 		cancel(nil)
@@ -575,7 +578,7 @@ const maxRounds = 24
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
 
 var instruction = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
-	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, say how many you plan and ask them to confirm first. " +
+	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, ask them to confirm the number with ask first. Otherwise act on a clear request without asking; use ask only when the answer changes the result. " +
 	"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
 	"For several images, variations or a series, pass scenes with one prompt of what they share when the person leaves the scenes open, write a distinct prompt for each in one generate call's prompts when they describe them, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
 	"Give each generate call a title, the subject's short Title Case name, which groups its results (titles instead when its prompts cover several subjects; reuse a title to add to that group later), and notes, one or two sentences on what it explores and why, in the person's language; keep names they gave. " +
@@ -588,7 +591,7 @@ var instruction = "You are the Studio assistant. " + prompts.Data("gallery text 
 	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their starred results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
 	"When they ask you to learn from their ratings, search shows what they starred and hid: take what the starred results share and the hidden ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
 	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. " +
-	"A generation tool only queues the work: after calling it, say in one short sentence what you queued (\"I queued one picture of…\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
+	"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
@@ -713,7 +716,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					Name: name, Description: tool.Description, Parameters: schema,
 				}})
 			}
-			offered = append(offered, standingDefinition, memoryDefinition)
+			offered = append(offered, standingDefinition, memoryDefinition, askDefinition)
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
@@ -884,6 +887,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
+		asking := false
 		for i, call := range reply.Calls {
 			a, err = s.Store.EnabledAccount(ctx, account)
 			if err != nil {
@@ -891,7 +895,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
-			if name == standingTool {
+			if name == askTool {
+				var ok bool
+				result, ok = question(call.Function.Arguments)
+				asking = asking || ok
+			} else if name == standingTool {
 				if result, err = s.keepInstructions(ctx, account, c.ID, call.Function.Arguments); err != nil {
 					return nil, err
 				}
@@ -952,6 +960,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if err = s.save(ctx, account, c, &records, Message{Role: "tool", ToolCallID: call.ID, Content: string(raw)}); err != nil {
 				return nil, err
 			}
+		}
+		// A question waits for the person's answer, which comes as their next message.
+		if asking {
+			return nil, nil
 		}
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.

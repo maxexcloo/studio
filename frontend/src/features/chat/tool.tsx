@@ -19,6 +19,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
+import { Ask } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
@@ -185,6 +186,8 @@ export function Tools(props: {
   lost?: string;
   conversation: string;
   busy: boolean;
+  /** The newest reply, finished: a question in it still waits for its answer. */
+  answerable: boolean;
   actions: boolean;
   itemActions?: SharedActions;
   followUps?: () => StoreJob[];
@@ -206,6 +209,18 @@ export function Tools(props: {
     return runs;
   });
   const one = (call: () => RadianceChatCall) => (
+    <Show
+      when={call().function.name === "ask" && !toolOutcome(props.result(call().id)).error}
+      fallback={tool(call)}
+    >
+      <Ask
+        arguments={call().function.arguments}
+        conversation={props.conversation}
+        answerable={props.answerable}
+      />
+    </Show>
+  );
+  const tool = (call: () => RadianceChatCall) => (
     <Tool
       name={call().function.name}
       arguments={call().function.arguments}
