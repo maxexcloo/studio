@@ -39,13 +39,19 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var source int64
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
-			VALUES (?,'image','a.png',64,64,0,'image/png','a teen in a classroom','m',1) RETURNING id`, account.ID).Scan(&source)
-	}); err != nil {
-		t.Fatal(err)
+	item := func(prompt, caption string, parent *int64) *int64 {
+		var id int64
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,caption,parent_id,model,created_at)
+				VALUES (?,'image','a.png',64,64,0,'image/png',?,?,?,'m',1) RETURNING id`, account.ID, prompt, caption, parent).Scan(&id)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return &id
 	}
+	first := item("a teen in a classroom", "", nil)
+	source := item("at sunset", "", first)
+	upload := item("", "two kids on a beach", nil)
 	check := func(ctx context.Context, prompt string, parent *int64) error {
 		return q.Check(ctx, account, store.Job{Kind: "audio", Model: "music", ParentID: parent, Request: []byte(`{"prompt":"` + prompt + `"}`)})
 	}
@@ -53,10 +59,16 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	if err := check(ctx, "a teen, wearing lingerie", nil); !refused(err) {
 		t.Fatalf("prompt: %v", err)
 	}
-	if err := check(ctx, "wearing lingerie", &source); !refused(err) {
-		t.Fatalf("source: %v", err)
+	if err := check(ctx, "wearing lingerie", source); !refused(err) {
+		t.Fatalf("lineage: %v", err)
 	}
-	if err := check(ctx, "a teen playing the cello", &source); err != nil {
+	if err := check(ctx, "wearing lingerie", upload); !refused(err) {
+		t.Fatalf("upload caption: %v", err)
+	}
+	if err := q.Check(ctx, account, store.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"wearing lingerie","segments":[{"prompt":"a teen"}]}`)}); !refused(err) {
+		t.Fatalf("segment: %v", err)
+	}
+	if err := check(ctx, "a teen playing the cello", source); err != nil {
 		t.Fatalf("ordinary: %v", err)
 	}
 	turn := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:1")
