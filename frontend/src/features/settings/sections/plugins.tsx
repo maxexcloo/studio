@@ -57,18 +57,22 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
 const NONE = "unset";
 
 /** The section a block's settings show in, by key prefix; the rest show in Plugins. */
+/** The Administration page each block's settings show on; a plugin's only while it runs. */
 const HOMES: Record<string, string> = {
   agent: "workers",
+  assistant: "assistant",
   background: "upkeep",
+  civitai: "connections",
+  cloud: "connections",
+  dream: "dream",
   gallery: "upkeep",
+  models: "assistant",
   radiance: "workers",
+  reddit: "connections",
 };
 /** Whether a setting holds something: a number of 0 is none. */
 const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
-/**
- * The section a setting shows in: model choices in Models, a plugin's only while it runs, but for
- * those it can't start without, which show beside its switch.
- */
+/** The page a setting shows on; Plugins keeps only the switches and what an off plugin can't start without. */
 function usePlace() {
   const me = useMe();
   const connections = useQuery(() => settingsQueries.connections());
@@ -78,12 +82,11 @@ function usePlace() {
     if (block === "plugins" && !hasPlugin(me, plugin)) return s.required ? "plugins" : undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
     if (connections.data?.some((c) => c.settings?.includes(s.key))) return "connections";
-    if (s.options?.startsWith("models:")) return "models";
-    return HOMES[block] ?? "plugins";
+    return HOMES[block === "plugins" ? plugin : block] ?? "plugins";
   };
 }
 
-/** Plugins: which run, then each running plugin's settings. A value in studio.yaml wins and shows locked. */
+/** Plugins: which run, each linking to its page, and what an off one can't start without. A value in studio.yaml wins and shows locked. */
 export default function Plugins() {
   return <Placed section="plugins" />;
 }
@@ -219,6 +222,12 @@ function Setting(props: {
   const s = () => props.setting;
   const label = () => names(s().key).label;
   const locked = () => s().source === "file";
+  // A running plugin's switch links to the page holding its settings.
+  const page = () => {
+    const [block, plugin, field] = s().key.split(".");
+    const home = block === "plugins" && field === "enabled" && value() === true && HOMES[plugin];
+    return home ? `/administration/${home}` : undefined;
+  };
   // Number fields report their starting value as a change; only a different one saves.
   const set = (value: HttpapiAppSetting["value"]) => {
     if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
@@ -237,6 +246,16 @@ function Setting(props: {
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       {props.unavailable ? " Cloud models are unavailable." : ""}
       {props.waits ? ` ${props.waits}` : ""}
+      <Show when={page()}>
+        {(href) => (
+          <>
+            {" "}
+            <a class="underline" href={href()} aria-label={`${label()} Settings`}>
+              Settings
+            </a>
+          </>
+        )}
+      </Show>
       <Show when={locked()}>
         {" "}
         <Locked />

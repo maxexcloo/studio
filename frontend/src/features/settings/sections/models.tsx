@@ -7,7 +7,7 @@ import { Group } from "../../../ui/group";
 import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
 
-/** Models: what this account's new work starts with, over Studio's in Administration › Studio Models. */
+/** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
 export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
@@ -22,39 +22,28 @@ export default function Models() {
   );
 }
 
-/** Studio's model settings by what they serve. */
-const GROUPS: Record<string, string> = {
-  assistant: "Assistant",
-  models: "Assistant",
-  "plugins.dream": "Dream",
-};
+/** Administration › Assistant: the text and vision models that write and look for Studio itself. */
+export function Assistant() {
+  return <Placed section="assistant" groupOf={() => "Assistant"} />;
+}
 
-/** Administration › Studio Models: Studio's model settings, Generation's being what everyone's new work starts with until they choose their own. */
-export function StudioModels() {
+/** Administration › Dream: how Dream makes cards for everyone, while it runs. */
+export function StudioDream() {
+  return <Placed section="dream" />;
+}
+
+/** Administration › Generation: what everyone's new work starts with until they choose their own. */
+export function Generation() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
   return (
-    <>
-      <Placed
-        section="models"
-        titled
-        own={{
-          Generation: () => (
-            <Show when={work.data}>
-              {(w) => (
-                <Group title="Generation">
-                  <DefaultRows value={w()} onChange={set} />
-                </Group>
-              )}
-            </Show>
-          ),
-        }}
-        groupOf={(key) => {
-          const [block, plugin] = key.split(".");
-          return GROUPS[block === "plugins" ? `plugins.${plugin}` : block] ?? "Other";
-        }}
-      />
-    </>
+    <Show when={work.data}>
+      {(w) => (
+        <Group>
+          <DefaultRows value={w()} onChange={set} />
+        </Group>
+      )}
+    </Show>
   );
 }

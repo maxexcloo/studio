@@ -50,7 +50,13 @@ export default function Connections() {
     <Placed
       section="connections"
       titled
-      groupOf={(key) => list.data?.find((c) => c.settings?.includes(key))?.name ?? ""}
+      // A setting saying how to reach a service sits with it, and a plugin's others with its first.
+      groupOf={(key) =>
+        (
+          list.data?.find((c) => c.settings?.includes(key)) ??
+          list.data?.find((c) => c.plugin && key.startsWith(`plugins.${c.plugin}.`))
+        )?.name ?? ""
+      }
       lead={Object.fromEntries(
         [...new Set((list.data ?? []).map((c) => c.name))].map((n) => [n, rows(n)]),
       )}
