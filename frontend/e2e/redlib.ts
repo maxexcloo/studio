@@ -63,6 +63,13 @@ const listingPage = (path: string) =>
   `</p><div id="sub_details">` +
   `<label>Members</label><div title="2400">2.4k</div></div></div>`;
 
+/** A user's page: their posts, then who they are. */
+const userPage = (path: string) =>
+  `<div id="posts"></div><aside><div class="panel" id="user"><h1 id="user_title">Robin</h1>` +
+  `<p id="user_name">u/${path.split("/")[2]}</p><div id="user_description">I photograph herons at dawn.` +
+  `</div><div id="user_details"><label>Karma</label><label>Created</label><div>48213</div>` +
+  `<div>Mar 02 '19</div></div></div></aside>`;
+
 /** A search's communities: one subreddit, whatever is asked. */
 const communitiesPage =
   `<a class="search_subreddit" href="/r/herons"><p><span class="search_subreddit_name">r/herons` +
@@ -106,6 +113,7 @@ function serve({ pathname: path, searchParams }: URL, response: ServerResponse) 
   if (path.endsWith(".rss")) return feed(response, postsAt(path).map(postItem));
   if (searchParams.get("type") === "communities") return page(response, communitiesPage);
   if (/^\/(?:r\/[\w+]+\/?)?(?:\w+)?$/.test(path)) return page(response, listingPage(path));
+  if (/^\/user\/\w+(?:\/\w+)?$/.test(path)) return page(response, userPage(path));
   if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });

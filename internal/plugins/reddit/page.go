@@ -28,6 +28,8 @@ type subredditInfo struct {
 	Description string `json:"description"`
 	Icon        string `json:"icon,omitempty"`
 	Members     int    `json:"members"`
+	// Karma is a user's, whose page says it in place of members.
+	Karma int `json:"karma,omitempty"`
 }
 
 // extras are a post's details from its page.
@@ -249,6 +251,17 @@ func readPage(body io.Reader) (pageDetails, error) {
 					members := find(details, func(n *html.Node) bool { return n.Data == "div" && attr(n, "title") != "" })
 					if count := titleNumber(members); count != nil {
 						page.about.Members = *count
+					}
+				}
+				return
+			case attr(n, "id") == "user" && hasClass(n, "panel"):
+				page.about = &subredditInfo{Name: strings.TrimPrefix(nodeText(byID(n, "user_name")), "u/"),
+					Description: nodeText(byID(n, "user_description")), Icon: iconPath(byID(n, "user_icon"))}
+				// Its details are two labels, then karma and the date it began.
+				if details := byID(n, "user_details"); details != nil {
+					karma := find(details, func(c *html.Node) bool { return c != details && c.Data == "div" })
+					if karma != nil {
+						page.about.Karma, _ = strconv.Atoi(strings.ReplaceAll(nodeText(karma), ",", ""))
 					}
 				}
 				return
