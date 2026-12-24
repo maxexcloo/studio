@@ -20,7 +20,7 @@ const toolPage = 20
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"civitai": {Title: "Civitai", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["models","model","media","metadata","comments","base_models","bookmarks","follows","pages","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made; comments on a model or media; base_models names the base_model filters; bookmarks lists saved items and lists; follows the creators followed; pages the saved pages; sync the link to the user's Civitai account."},
+"action":{"enum":["models","model","media","metadata","comments","base_models","bookmarks","follows","pages","hidden","sync"],"description":"models searches models; model reads one with its versions; media lists images or videos; metadata reads how one was made; comments on a model or media; base_models names the base_model filters; bookmarks lists saved items and lists; follows the creators followed; pages the saved pages; hidden what the user hid; sync the link to the user's Civitai account."},
 "id":{"type":"integer","description":"model, metadata and comments: the model or media."},
 "query":{"type":"string","description":"models: words to search for."},
 "kind":{"type":"string","description":"models: model, lora, locon, dora, embedding, controlnet, upscaler, vae or workflow; media: image or video; comments: model or media."},
@@ -221,10 +221,12 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.listFollows, a, http.MethodGet, "/", nil, nil)
 	case "pages":
 		return plugin.Invoke(ctx, s.listPages, a, http.MethodGet, "/", nil, nil)
+	case "hidden":
+		return plugin.Invoke(ctx, s.listHides, a, http.MethodGet, "/", nil, nil)
 	case "sync":
 		return plugin.Invoke(ctx, s.sync, a, http.MethodGet, "/", nil, nil)
 	}
-	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "bookmarks", "follows", "pages", "sync"})
+	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "bookmarks", "follows", "pages", "hidden", "sync"})
 }
 
 func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
