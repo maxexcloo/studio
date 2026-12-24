@@ -73,17 +73,26 @@ func (s *service) tools() map[string]plugin.Tool {
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
 			Description: "Keep a Dream card's result and queue new seeds of it, which join the user's gallery as they finish."},
-		"project": {Title: "Dream Project", Call: s.projectTool("list", "get", "results"), InputSchema: plugin.Schema(`
-"action":{"enum":["list","get","results"],"description":"List projects, read one, or read its results."},
+		"project": {Title: "Dream Project", Call: s.projectTool("list", "get", "results", "sources"), InputSchema: plugin.Schema(`
+"action":{"enum":["list","get","results","sources"],"description":"List projects, read one, read its results, or read what was added to it from Civitai, Reddit or the gallery."},
 `+project+`,
 "archived":{"type":"boolean","description":"list: archived projects instead."},
 "cursor":{"type":"string","description":"results: the nextCursor of the previous page."}`, `"action"`),
-			Description: "List the user's Dream projects, read one with its brief and limits, or read its results."},
-		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
-"action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
+			Description: "List the user's Dream projects, read one with its brief and limits, read its results, or read its sources."},
+		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo", "add_source", "remove_source"), InputSchema: plugin.Schema(`
+"action":{"enum":["create","update","undo","add_source","remove_source"],"description":"Create a project, update one at the version you read, undo its last change, or add or remove a source."},
 `+project+`,
-`+fields, `"action"`),
-			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change. Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
+`+fields+`,
+"source":{"type":"object","additionalProperties":false,"description":"add_source: what was added. Import a Civitai or Reddit picture, video or post first and give its media; install a LoRA or model first and give its ID.","properties":{
+"kind":{"enum":["image","video","post","lora","model"],"description":"What it is."},
+"site":{"enum":["gallery","civitai","reddit"],"description":"Where it came from."},
+"title":{"type":"string","description":"Its title on its site."},
+"link":{"type":"string","description":"Its HTTPS page on its site."},
+"media":{"type":"array","items":{"type":"integer"},"description":"image, video or post: the gallery items imported for it."},
+"name":{"type":"string","description":"lora or model: its ID here; leave out for one not installed."},
+"picture":{"type":"string","description":"lora or model: an HTTPS link to its picture on its site."}},"required":["kind","site"]},
+"sourceId":{"type":"integer","description":"remove_source: the source, from sources."}`, `"action"`),
+			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
 	}
@@ -188,10 +197,12 @@ func (s *service) projectTool(actions ...string) func(context.Context, store.Acc
 func (s *service) projectAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		projectInput
-		Action   string `json:"action"`
-		ID       int64  `json:"id"`
-		Archived bool   `json:"archived"`
-		Cursor   string `json:"cursor"`
+		Action   string      `json:"action"`
+		ID       int64       `json:"id"`
+		Archived bool        `json:"archived"`
+		Cursor   string      `json:"cursor"`
+		Source   sourceInput `json:"source"`
+		SourceID int64       `json:"sourceId"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -239,6 +250,12 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		return saved, err
 	case "undo":
 		return call(s.undoProject, http.MethodPost, "/", id, nil)
+	case "sources":
+		return call(s.projectSources, http.MethodGet, "/", id, nil)
+	case "add_source":
+		return call(s.addSource, http.MethodPost, "/", id, args.Source)
+	case "remove_source":
+		return call(s.removeSource, http.MethodDelete, "/", map[string]string{"id": id["id"], "source": strconv.FormatInt(args.SourceID, 10)}, nil)
 	case "delete":
 		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
 	}

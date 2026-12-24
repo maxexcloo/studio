@@ -143,6 +143,7 @@ export function mediaOffer(
         : []),
     ],
     usePrompt: prompt ? () => keep.handoff.usePrompt(item) : undefined,
+    project: keep.handoff.mediaToProject([item]),
     goTo: goTo(
       creator,
       item.kind === "video" ? "videos" : "images",
@@ -170,6 +171,8 @@ export function modelOffer(
     lead: ExternalAction[];
     onMore?: (tab: "images" | "videos") => void;
     usePrompt?: () => void;
+    /** The version shown, else its newest. */
+    version?: CivitaiModelVersion;
   },
 ): Offer {
   const ref: Ref = { kind: "model", id: m.id, name: m.name };
@@ -194,6 +197,7 @@ export function modelOffer(
         : []),
     ],
     usePrompt: keep.usePrompt,
+    project: keep.handoff.modelToProject(m, keep.version ?? m.modelVersions?.[0]),
     goTo: goTo(creator, "models", pageOf(modelEntry(m))),
   };
 }

@@ -190,6 +190,7 @@ export function CivitaiModel(props: Props) {
       saved: page.lists,
       hides,
       lead,
+      version: page.current(),
       onMore: (tab) =>
         page.leave({
           tab,

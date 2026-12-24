@@ -26,6 +26,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
@@ -66,7 +67,7 @@ export const divide = (list: ItemAction[]): ItemAction[] =>
   );
 
 // Audio has no picture to make from or ask about, only the waveform or cover standing in for one.
-const PICTURE_ONLY = ["animate", "chat", "edit", "upscale"];
+const PICTURE_ONLY = ["animate", "chat", "edit", "project", "upscale"];
 
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
@@ -76,6 +77,7 @@ export function useItemActions(options: Options = {}) {
   const rating = useRating(),
     del = useDelete(),
     collections = useCollectionItems(),
+    toProject = useAddToProject(),
     copy = copyActions();
 
   const star = (m: StoreMedia) => rating.star(m);
@@ -162,6 +164,11 @@ export function useItemActions(options: Options = {}) {
           return collections({ ids: [m.id] });
         },
       },
+      ...toProject(galleryToAdd([m])).map((row) => ({
+        ...row,
+        id: "project",
+        group: "discover" as const,
+      })),
       ...(hasPlugin(me, "chat")
         ? [
             {

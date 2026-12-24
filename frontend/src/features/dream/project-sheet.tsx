@@ -15,14 +15,16 @@ import {
   useProject,
   useProjectChats,
   useProjectResults,
+  useProjectSources,
   useProposals,
+  useRemoveSource,
   useSaveProject,
 } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Group, Preview } from "../../ui/group";
+import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -198,6 +200,7 @@ function Body(props: { project: DreamProject }) {
           {count(waiting(), "Suggestion")} Waiting
         </Button>
       </Show>
+      <Sources project={p().id} />
       <section class="space-y-2">
         <h3 class="text-xs text-muted">Results</h3>
         <Guard compact what="the results">
@@ -264,5 +267,61 @@ function Body(props: { project: DreamProject }) {
       </section>
       <ProjectChanges project={p()} />
     </div>
+  );
+}
+
+const SITES: Record<string, string> = { civitai: "Civitai", gallery: "Gallery", reddit: "Reddit" };
+
+/** What was added to the project from Civitai, Reddit or the gallery; Remove keeps what it brought. */
+function Sources(props: { project: number }) {
+  const navigate = useNavigate();
+  const sources = useProjectSources(() => props.project);
+  const remove = useRemoveSource();
+  return (
+    <Show when={sources.data?.length}>
+      <section class="space-y-1">
+        <h3 class="text-xs text-muted">Sources</h3>
+        <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+          <Preview items={sources.data ?? []}>
+            {(s) => (
+              <RecordRow
+                name={s.title || SITES[s.site]!}
+                flags={[SITES[s.site]]}
+                meta={s.note}
+                cover={s.media?.[0]}
+                lead={
+                  <Show when={!s.media?.length && s.picture}>
+                    {(src) => (
+                      <img
+                        src={src()}
+                        alt=""
+                        loading="lazy"
+                        class="size-10 shrink-0 rounded-sm object-cover"
+                      />
+                    )}
+                  </Show>
+                }
+                onOpen={
+                  s.media?.length
+                    ? () => navigate(`/${s.kind === "video" ? "videos" : "images"}/${s.media![0]}`)
+                    : s.link
+                      ? () => void window.open(s.link, "_blank", "noopener,noreferrer")
+                      : undefined
+                }
+                trailing={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => remove.mutate({ project: props.project, source: s.id })}
+                  >
+                    Remove
+                  </Button>
+                }
+              />
+            )}
+          </Preview>
+        </div>
+      </section>
+    </Show>
   );
 }

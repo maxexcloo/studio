@@ -30,6 +30,7 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import type { ExternalAction } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
@@ -196,6 +197,21 @@ export function useReddit() {
     if (!left.length) done(count(chosen.length, "post"), items);
     return left;
   };
+  const toProject = useAddToProject();
+  /** Posts to add to a project, each with its images and videos imported as it is added. */
+  const postsToAdd = (posts: RedditPost[]): ToAdd => ({
+    title: posts[0]?.title ?? "",
+    sources: () =>
+      Promise.all(
+        posts.map(async (p) => ({
+          kind: "post",
+          site: "reddit",
+          title: p.title,
+          link: `https://www.reddit.com${postPath(p)}`,
+          media: (await takeAll(p)).map((m) => m.id),
+        })),
+      ),
+  });
   /** Imports an image or video and carries it into the composer. */
   const use = (p: RedditPost, index: number, how: Use) =>
     take(p, index).then(
@@ -378,6 +394,7 @@ export function useReddit() {
           : []),
       ],
       usePrompt: p.metadata?.prompt ? () => usePrompt(p.metadata!) : undefined,
+      project: media.length ? toProject(postsToAdd([p])) : undefined,
       goTo: [
         ...(p.subreddit
           ? [

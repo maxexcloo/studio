@@ -63,4 +63,11 @@ export const dreamViews = {
         }),
       queryKey: dreamKeys.results(id),
     }),
+  /** What was added to a project from Civitai, Reddit or the gallery, newest first. */
+  sources: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}/sources", { params: { id: String(id) } }),
+      queryKey: dreamKeys.sources(id),
+    }),
 };

@@ -252,6 +252,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/dream/projects/{id}/sources/{source}": {
+    params: { "id": string; "source": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/mcp/servers/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1146,6 +1154,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
+    transport: "json";
+  };
+  "GET /api/plugins/dream/projects/{id}/sources": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "sources": Array<DreamSource> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/quality": {
@@ -2228,6 +2244,14 @@ export interface StudioRoutes {
     response: DreamProject;
     transport: "json";
   };
+  "POST /api/plugins/dream/projects/{id}/sources": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: DreamSourceInputInput;
+    response: DreamSource;
+    transport: "json";
+  };
   "POST /api/plugins/dream/projects/{id}/undo": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3223,6 +3247,10 @@ export type DreamSameness = { "likes": Array<number> | null; "results": Array<nu
 export type DreamSizes = { "image"?: Array<string>; "video"?: Array<string>; };
 
 export type DreamSizesInput = { "image"?: Array<string> | null; "video"?: Array<string> | null; };
+
+export type DreamSource = { "createdAt": number; "id": number; "kind": string; "link"?: string; "media": Array<number> | null; "name"?: string; "note": string; "picture"?: string; "site": string; "title": string; };
+
+export type DreamSourceInputInput = { "kind": string; "link"?: string; "media"?: Array<number> | null; "name"?: string; "picture"?: string; "site": string; "title"?: string; };
 
 export type DreamSpan = { "max"?: number; "min"?: number; };
 

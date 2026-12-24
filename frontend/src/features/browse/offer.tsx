@@ -48,6 +48,8 @@ export type Offer = {
   feeds?: MenuItem[];
   hides: Hideable[];
   usePrompt?: () => void;
+  /** Add to Project's row, none while Dream is off. */
+  project?: MenuItem[];
   /** Go To's rows: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
 };
@@ -87,11 +89,12 @@ export const dislikeRows = (o: Offer): MenuItem[] =>
 /** Select, which a listing's menus end with. */
 export type Select = { onSelect: () => void };
 
-/** ⋯'s rows: Use Prompt, then Go To, then Select in a listing. */
+/** ⋯'s rows: Use Prompt and Add to Project, then Go To, then Select in a listing. */
 export const moreRows = (o: Offer, select?: Select): MenuItem[] => [
   ...(o.usePrompt
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : []),
+  ...(o.project ?? []),
   ...group(
     o.goTo.length ? [{ label: "Go To", icon: <Icon of={ArrowRight} />, items: o.goTo }] : [],
   ),
