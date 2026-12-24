@@ -6,7 +6,8 @@ import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
-import { FilterPopup, FilterSection } from "../../ui/filter-popup";
+import { FilterPopup } from "../../ui/filter-popup";
+import { Section } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
@@ -46,7 +47,7 @@ function Typed(props: { label: string; value: string; onChange: (v: string) => v
     },
   );
   return (
-    <FilterSection title={props.label}>
+    <Section title={props.label}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -62,7 +63,7 @@ function Typed(props: { label: string; value: string; onChange: (v: string) => v
           onBlur={apply}
         />
       </form>
-    </FilterSection>
+    </Section>
   );
 }
 
@@ -163,39 +164,39 @@ export function Filters(props: { mine: Mine }) {
         />
       </Show>
       <Show when={!scoped()}>
-        <FilterSection title="Base Model">
+        <Section title="Base Model">
           <Bases mine={props.mine} />
-        </FilterSection>
+        </Section>
       </Show>
       <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
-      <FilterSection title="Rating">
+      <Section title="Rating">
         <Several
           label="Rating"
           options={ratings()}
           value={view.ratings}
           onChange={(ratings) => setView({ ratings })}
         />
-      </FilterSection>
+      </Section>
       <Show when={view.tab === "videos"}>
-        <FilterSection title="Length">
+        <Section title="Length">
           <Several
             label="Length"
             options={LENGTHS}
             value={view.lengths}
             onChange={(lengths) => setView({ lengths })}
           />
-        </FilterSection>
+        </Section>
       </Show>
       <Show when={!isMedia()}>
         <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
-        <FilterSection title="Type">
+        <Section title="Type">
           <Several
             label="Type"
             options={TYPES}
             value={view.types}
             onChange={(types) => setView({ types })}
           />
-        </FilterSection>
+        </Section>
       </Show>
     </FilterPopup>
   );

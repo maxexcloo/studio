@@ -133,7 +133,6 @@ export function ProjectLimits(props: {
     c().transparent === undefined ? "any" : c().transparent ? "on" : "off";
   return (
     <div class="space-y-4">
-      <h3 class="text-xs text-muted">Generation Limits</h3>
       <Labelled label="Aspects">
         <Chips
           label="Aspects"

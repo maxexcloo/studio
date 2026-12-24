@@ -24,7 +24,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Group, Preview, RecordRow } from "../../ui/group";
+import { Group, Preview, RecordRow, Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -148,33 +148,29 @@ function Body(props: { project: DreamProject }) {
         </Show>
       </Group>
       <Show when={chats().length}>
-        <section class="space-y-1">
-          <h3 class="text-xs text-muted">Chats</h3>
-          <div role="list" class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-            <Preview items={chats()}>
-              {(c) => (
-                <div role="listitem" class="flex items-center gap-2 py-2">
-                  <a
-                    href={`/chat/${c.chatId}`}
-                    class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
-                  >
-                    {c.title}
-                  </a>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => attach.mutate({ chat: c.chatId })}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              )}
-            </Preview>
-          </div>
-        </section>
+        <Group title="Chats">
+          <Preview items={chats()}>
+            {(c) => (
+              <div class="flex items-center gap-2 py-2">
+                <a
+                  href={`/chat/${c.chatId}`}
+                  class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
+                >
+                  {c.title}
+                </a>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => attach.mutate({ chat: c.chatId })}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+          </Preview>
+        </Group>
       </Show>
-      <section class="space-y-1">
-        <h3 class="text-xs text-muted">Creative Brief</h3>
+      <Section title="Creative Brief">
         <For each={brief()} fallback={<Empty compact>No Brief</Empty>}>
           {([label, value]) => (
             <p class="text-sm">
@@ -183,14 +179,13 @@ function Body(props: { project: DreamProject }) {
             </p>
           )}
         </For>
-      </section>
+      </Section>
       <Show when={limits().length}>
-        <section class="space-y-1">
-          <h3 class="text-xs text-muted">Generation Limits</h3>
+        <Section title="Generation Limits">
           <div class="flex flex-wrap gap-1.5">
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
-        </section>
+        </Section>
       </Show>
       <Show when={waiting()}>
         <Button
@@ -201,8 +196,7 @@ function Body(props: { project: DreamProject }) {
         </Button>
       </Show>
       <Sources project={p().id} />
-      <section class="space-y-2">
-        <h3 class="text-xs text-muted">Results</h3>
+      <Section title="Results">
         <Guard compact what="the results">
           <div class="grid grid-cols-4 gap-1">
             <For
@@ -264,7 +258,7 @@ function Body(props: { project: DreamProject }) {
             </div>
           </Show>
         </Guard>
-      </section>
+      </Section>
       <ProjectChanges project={p()} />
     </div>
   );
@@ -279,49 +273,46 @@ function Sources(props: { project: number }) {
   const remove = useRemoveSource();
   return (
     <Show when={sources.data?.length}>
-      <section class="space-y-1">
-        <h3 class="text-xs text-muted">Sources</h3>
-        <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-          <Preview items={sources.data ?? []}>
-            {(s) => (
-              <RecordRow
-                name={s.title || SITES[s.site]!}
-                flags={[SITES[s.site]]}
-                meta={s.note}
-                cover={s.media?.[0]}
-                lead={
-                  <Show when={!s.media?.length && s.picture}>
-                    {(src) => (
-                      <img
-                        src={src()}
-                        alt=""
-                        loading="lazy"
-                        class="size-10 shrink-0 rounded-sm object-cover"
-                      />
-                    )}
-                  </Show>
-                }
-                onOpen={
-                  s.media?.length
-                    ? () => navigate(`/${s.kind === "video" ? "videos" : "images"}/${s.media![0]}`)
-                    : s.link
-                      ? () => void window.open(s.link, "_blank", "noopener,noreferrer")
-                      : undefined
-                }
-                trailing={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => remove.mutate({ project: props.project, source: s.id })}
-                  >
-                    Remove
-                  </Button>
-                }
-              />
-            )}
-          </Preview>
-        </div>
-      </section>
+      <Group title="Sources">
+        <Preview items={sources.data ?? []}>
+          {(s) => (
+            <RecordRow
+              name={s.title || SITES[s.site]!}
+              flags={[SITES[s.site]]}
+              meta={s.note}
+              cover={s.media?.[0]}
+              lead={
+                <Show when={!s.media?.length && s.picture}>
+                  {(src) => (
+                    <img
+                      src={src()}
+                      alt=""
+                      loading="lazy"
+                      class="size-10 shrink-0 rounded-sm object-cover"
+                    />
+                  )}
+                </Show>
+              }
+              onOpen={
+                s.media?.length
+                  ? () => navigate(`/${s.kind === "video" ? "videos" : "images"}/${s.media![0]}`)
+                  : s.link
+                    ? () => void window.open(s.link, "_blank", "noopener,noreferrer")
+                    : undefined
+              }
+              trailing={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => remove.mutate({ project: props.project, source: s.id })}
+                >
+                  Remove
+                </Button>
+              }
+            />
+          )}
+        </Preview>
+      </Group>
     </Show>
   );
 }
