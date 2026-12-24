@@ -127,3 +127,40 @@ export const toolTitle = (name: string) =>
         .join(" "),
     )
     .join(" · ");
+
+type Link = { label: string; href: string };
+
+/** The most records one call opens; more are the model's to name. */
+const MOST = 6;
+
+/**
+ * What a call's result opens in Studio: a comparison it ran or read, or a Dream project, each by
+ * its name, as Studio's own screens show them.
+ */
+export function toolLinks(name: string, content: string | undefined): Link[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(content ?? "");
+  } catch {
+    return [];
+  }
+  if (!isRecord(value) || typeof value.error === "string") return [];
+  const records = (list: unknown, one: Record<string, unknown>) =>
+    (Array.isArray(list) ? list : [one]).filter(
+      (r): r is { id: number; name?: string; title?: string } =>
+        isRecord(r) && typeof r.id === "number",
+    );
+  if (name === "variants" || name === "comparisons")
+    return records(value.comparisons, value)
+      .slice(0, MOST)
+      .map((c) => ({
+        label: Array.isArray(value.comparisons) && c.title ? c.title : "Open Comparison",
+        href: `/compare/${c.id}`,
+      }));
+  if (name === "project" || name === "edit_project")
+    return records(value.projects, value)
+      .filter((p) => p.name)
+      .slice(0, MOST)
+      .map((p) => ({ label: p.name!, href: `/dream-settings/projects?project=${p.id}` }));
+  return [];
+}
