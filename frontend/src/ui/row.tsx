@@ -38,7 +38,9 @@ export const Row = (props: {
     <div
       class={[
         "flex items-center justify-between gap-4",
-        props.dense ? "min-h-8 py-1 text-sm" : "min-h-13 py-2 md:min-h-12",
+        props.dense
+          ? "min-h-8 py-1 text-sm pointer-coarse:min-h-11 pointer-coarse:py-0"
+          : "min-h-13 py-2 md:min-h-12",
         props.stack && (props.hint ? STACK_HINTED : STACK).row,
         props.class,
       ]}
