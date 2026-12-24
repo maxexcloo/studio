@@ -82,7 +82,12 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if found.Total != 1 {
 		t.Fatalf("search by the saved view: %+v", found)
 	}
-	call("gallery", `{"action":"delete_view","view":"Images"}`, &struct{}{})
+	call("gallery", `{"action":"rename_view","view":"images","name":"Pictures"}`, &view)
+	call("search", `{"view":"Pictures"}`, &found)
+	if view.Name != "Pictures" || found.Total != 1 {
+		t.Fatalf("rename_view lost the view's filters: %+v %+v", view, found)
+	}
+	call("gallery", `{"action":"delete_view","view":"Pictures"}`, &struct{}{})
 	if views, err := f.DB.Views(t.Context(), 1); err != nil || len(views) != 0 {
 		t.Fatalf("delete_view left %+v %v", views, err)
 	}
@@ -103,7 +108,11 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
 	}
-	call("delete_character", `{"name":"Ada"}`, &struct{}{})
+	call("characters", `{"action":"save","name":"Ada","new_name":"Ida"}`, &saved)
+	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 1 || saved.Name != "Ida" || saved.Face != made.ID {
+		t.Fatalf("renaming Ada should keep one character with her face: %+v %+v %v", saved, characters, err)
+	}
+	call("delete_character", `{"name":"Ida"}`, &struct{}{})
 	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 0 {
 		t.Fatalf("delete_character left %+v %v", characters, err)
 	}
