@@ -103,7 +103,10 @@ export function PickerChip(props: ChipProps) {
               {props.text}
             </span>
             <Show when={!props.panel}>
-              <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+              <Icon
+                of={ChevronDown}
+                class={["shrink-0", props.select ? "text-field-placeholder" : "opacity-60"]}
+              />
             </Show>
           </Show>
         </Button>

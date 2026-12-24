@@ -12,6 +12,7 @@ const WORDS: Record<string, string> = {
   lora: "LoRA",
   loras: "LoRAs",
   mcp: "MCP",
+  per: "per",
   url: "URL",
 };
 /**

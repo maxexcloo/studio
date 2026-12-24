@@ -49,7 +49,7 @@ export function CharacterGrid(props: {
       role="group"
       aria-label="Characters"
       class={[
-        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 select-none",
+        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-1.5 select-none",
         SCROLLS,
       ]}
     >

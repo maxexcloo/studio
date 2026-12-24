@@ -271,7 +271,7 @@ export function Deck(props: {
 
   return (
     // The card sits on the media gutter, in Dream and in Review alike.
-    <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+    <div class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
       {/* Full Screen takes the whole screen, over Studio's own bars. */}
       <div
         ref={pinch}

@@ -22,7 +22,11 @@ const shown = (
   value: number | undefined,
   unit?: string,
   format: (value: number) => string = figure,
-): Stat => [label, value ? format(value) : undefined, value || undefined, unit];
+): Stat => {
+  // A figure that would read as zero says nothing.
+  const text = value ? format(value) : "";
+  return Number(text) === 0 ? [label, undefined, undefined, unit] : [label, text, value, unit];
+};
 const seconds = (label: string, ms: number | undefined) =>
   shown(label, ms === undefined ? undefined : ms / 1000, "s");
 const failed = (share: number) => shown("Failed", share * 100, "%", tenth);
