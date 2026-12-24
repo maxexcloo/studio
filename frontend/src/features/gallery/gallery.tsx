@@ -71,8 +71,12 @@ export function Gallery(props: { kind: Kind }) {
     () => JSON.stringify([c().view, filterOf(props.kind, c(), transient(props.kind))]),
     () => !!transient(props.kind).jump,
   );
-  const total = () =>
-    timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
+  // Chat's results list their own items, which the timeline doesn't narrow to.
+  const total = () => {
+    const ids = transient(props.kind).ids;
+    if (ids) return ids.split(",").filter(Number).length;
+    return timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
+  };
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
   // Review replaces the grid before the timeline loads.
   // Undefined until the first timeline arrives, then the last one while another loads: whether the

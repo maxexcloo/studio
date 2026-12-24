@@ -487,5 +487,5 @@ test("Chat About These hands Chat every selected item @shared", async ({ page, r
     "placeholder",
     "What should change in these?",
   );
-  await expect(page.getByText("2 gallery items")).toBeVisible();
+  await expect(page.getByText("2 Items", { exact: true })).toBeVisible();
 });
