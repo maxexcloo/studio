@@ -110,7 +110,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	}
 	apitest.Exec(t, f, "UPDATE media SET hidden = 0 WHERE id = ?", first.Items[0].ID)
 	sets := apitest.ReadJSON[apitest.Pages[store.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[0].ID != *apitest.NamedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
+	if len(sets.Items) != 2 || sets.Items[0].ID != *apitest.NamedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum Trees at Dusk" ||
 		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
 		t.Fatalf("sets by size: %+v", sets)
 	}
@@ -517,7 +517,7 @@ func TestSetTitles(t *testing.T) {
 	}
 	apitest.Request(t, f, "PUT", "/api/sets/999999", `{"title":"Lost"}`, nil, 404).Body.Close()
 	apitest.Request(t, f, "PUT", walk, `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
-	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
+	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum Trees" {
 		t.Fatalf("cleared set title: %+v", set)
 	}
 	apitest.Request(t, f, "PUT", walk, `{"title":"Morning Walk"}`, nil, 200).Body.Close()
@@ -754,7 +754,7 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	page := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, d.Fixture, "GET", "/api/media", "", nil, 200))
 	mu.Lock()
 	defer mu.Unlock()
-	if item.Title != "Open Book" || len(page.Items) != 2 || page.Items[1].Title != "" || clouds != 1 || !slices.Equal(local, []string{radiancefake.ChatModel}) {
+	if item.Title != "Open Book" || len(page.Items) != 2 || page.Items[1].Caption != "" || clouds != 1 || !slices.Equal(local, []string{radiancefake.ChatModel}) {
 		t.Fatalf("outlined %q, listed %d items, after asking the cloud model %d times and Radiance %v", item.Title, len(page.Items), clouds, local)
 	}
 }
