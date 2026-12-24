@@ -98,6 +98,10 @@ func TestModelFileDownloads(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 409).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/39/install", "", nil, 400).Body.Close()
+	// Library's one way in hands a Civitai link to the same install, by version.
+	request(t, f, "POST", "/api/library/install", `{"link":"https://civitai.com/models/7?modelVersionId=38"}`, nil, 409).Body.Close()
+	request(t, f, "POST", "/api/library/install", `{"link":"https://civitai.com/api/download/models/39"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/library/install", `{"link":"https://example.com/x.safetensors"}`, nil, 400).Body.Close()
 
 	link := `{"url":"` + upstream.URL + `/org/repo/resolve/main/other.safetensors","directory":"loras"}`
 	request(t, f, "POST", "/api/library/files", link, nil, 202).Body.Close()

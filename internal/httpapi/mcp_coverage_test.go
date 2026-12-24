@@ -189,6 +189,7 @@ var reach = map[string]string{
 	"POST /api/plugins/dream/accounts/{id}/resume":  "no: an administrator holding another account's Dream from Administration › Accounts",
 
 	"POST /api/library/files":                           "library_files",
+	"POST /api/library/install":                         "install",
 	"DELETE /api/library/files/{directory}/{name...}":   "library_files",
 	"PATCH /api/library/files/{directory}/{name...}":    "library_files",
 	"PUT /api/library/files/{directory}/{name...}":      "no: streams a model file from the browser",

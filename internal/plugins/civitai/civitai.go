@@ -177,6 +177,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Tasks:      tasks,
 		Tools:      s.tools(),
 		Health:     func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) },
+		Installs:   &plugin.Installs{Civitai: s.installLink},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},

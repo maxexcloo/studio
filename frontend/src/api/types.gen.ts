@@ -1772,6 +1772,14 @@ export interface StudioRoutes {
     response: LibraryFilled;
     transport: "json";
   };
+  "POST /api/library/install": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryInstallFormInput;
+    response: AgentDownload;
+    transport: "json";
+  };
   "POST /api/library/loras/activation": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3193,6 +3201,8 @@ export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraD
 export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
+
+export type LibraryInstallFormInput = { "kind"?: string; "link": string; };
 
 export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
 
