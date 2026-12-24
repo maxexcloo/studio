@@ -958,8 +958,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			if images, ok := result.(plugin.Images); ok {
 				result = images.Value
+				// An outside tool may return pictures to a model that can't read them.
 				for _, image := range images.Images {
-					seen = append(seen, "data:"+image.MIME+";base64,"+base64.StdEncoding.EncodeToString(image.Data))
+					if model.Capabilities.ImageInput {
+						seen = append(seen, "data:"+image.MIME+";base64,"+base64.StdEncoding.EncodeToString(image.Data))
+					}
 				}
 			}
 			raw, err := json.Marshal(result)

@@ -32,8 +32,10 @@ const (
 	maxToolName = 64
 	// maxToolText bounds what one call adds to a chat's context, in characters.
 	maxToolText = 40_000
-	listTime    = 15 * time.Second
-	callTime    = 2 * time.Minute
+	// maxToolImages bounds the pictures one call shows the model.
+	maxToolImages = 4
+	listTime      = 15 * time.Second
+	callTime      = 2 * time.Minute
 )
 
 var errServer = errors.New("Server not found")
@@ -269,13 +271,26 @@ func (s *service) outsideCall(o outsideServer, name string) func(context.Context
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, plugin.ToolError{Message: o.Name + " took too long to answer"}
+		}
 		if err != nil {
 			slog.Warn("MCP server call failed", "account", a.ID, "server", o.ID, "tool", name, "error", err)
 			return nil, plugin.ToolError{Message: o.Name + " couldn't run this tool"}
 		}
 		text := resultText(result)
 		if result.IsError {
-			return nil, plugin.ToolError{Message: radiance.Truncate(text, 1000)}
+			return nil, plugin.ToolError{Message: o.Name + ": " + radiance.Truncate(text, 1000)}
+		}
+		// Pictures it returns reach a model that reads them, as Studio's own tools' do.
+		var images []plugin.Image
+		for _, content := range result.Content {
+			if image, ok := content.(*sdk.ImageContent); ok && len(images) < maxToolImages {
+				images = append(images, plugin.Image{MIME: image.MIMEType, Data: image.Data})
+			}
+		}
+		if len(images) > 0 {
+			return plugin.Images{Value: map[string]string{"result": text}, Images: images}, nil
 		}
 		return map[string]string{"result": text}, nil
 	}

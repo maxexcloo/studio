@@ -32,6 +32,10 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 		func(_ context.Context, r *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: `{"jobs":[{"id":1,"status":"queued"}],"got":` + string(r.Params.Arguments) + `}`}}}, nil
 		})
+	outside.AddTool(&sdk.Tool{Name: "snapshot", Description: "A camera's picture.", InputSchema: json.RawMessage(`{"type":"object"}`)},
+		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.ImageContent{MIMEType: "image/png", Data: []byte("png")}}}, nil
+		})
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return outside }, nil)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret-token" {
@@ -79,6 +83,11 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if err != nil || got.(map[string]string)["result"] != `{"jobs":[{"id":1,"status":"queued"}],"got":{"light":"desk"}}` {
 		t.Fatalf("the call gave %v, %v", got, err)
 	}
+	// A picture a tool returns reaches the model.
+	shot, err := tools["home_assistant__snapshot"].Call(ctx, admin, nil)
+	if images, ok := shot.(plugin.Images); err != nil || !ok || len(images.Images) != 1 || images.Images[0].MIME != "image/png" {
+		t.Fatalf("the picture call gave %v, %v", shot, err)
+	}
 	// Settings lists every tool, and one turned off leaves Chat.
 	r := httptest.NewRequestWithContext(ctx, "GET", "/servers/"+saved.ID+"/tools", nil)
 	r.SetPathValue("id", saved.ID)
@@ -95,7 +104,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("choosing gave %d %s", w.Code, w.Body)
 	}
-	if tools, _, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(tools) != 0 {
+	if tools, _, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(tools) != 1 {
 		t.Fatalf("a tool turned off was offered: %v, %v", tools, err)
 	}
 	upstream.Close()
