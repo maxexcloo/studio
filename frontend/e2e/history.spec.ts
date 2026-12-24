@@ -159,7 +159,7 @@ test("Details' model opens the gallery filtered to it, and Back returns to the v
   await open(page, "/images");
   await tile(page, id!).click();
   await viewerReady(page);
-  const model = viewer(page).getByTitle("Show in Gallery", { exact: true });
+  const model = page.getByTitle("Show in Gallery", { exact: true });
   const name = (await model.textContent())!.trim();
   await model.click();
   await expect(viewer(page)).toBeHidden();

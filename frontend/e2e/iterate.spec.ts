@@ -482,7 +482,7 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   await withActions(page, "Generated 1 Image");
   await log(page)
     .getByRole("toolbar", { name: "Result Actions", exact: true })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await pick(page, "Continue in Iterate");
   await expect(page).toHaveURL(/\/iterate$/);
