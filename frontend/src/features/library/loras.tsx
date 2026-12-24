@@ -292,7 +292,7 @@ export function Loras() {
         q={q()}
         onQ={setQ}
         noun="LoRAs"
-        count={count(shown().length, "LoRA")}
+        count={shown().length ? count(shown().length, "LoRA") : undefined}
         select={
           <Show when={isAdmin(me)}>
             <SelectButton selection={selection} disabled={!shown().length} />

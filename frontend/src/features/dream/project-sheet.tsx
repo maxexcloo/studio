@@ -161,11 +161,6 @@ function Body(props: { project: DreamProject }) {
       <Group title="Settings">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
         <SwitchRow
-          label="Higher Priority"
-          checked={p().favoured}
-          onChange={(favoured) => set({ favoured })}
-        />
-        <SwitchRow
           label="Add & Try by Itself"
           hint="Installs what's added and tries it first."
           checked={!p().tryOff}
@@ -179,6 +174,11 @@ function Body(props: { project: DreamProject }) {
             onChange={(on) => set({ localTaste: !on })}
           />
         </Show>
+        <SwitchRow
+          label="Higher Priority"
+          checked={p().favoured}
+          onChange={(favoured) => set({ favoured })}
+        />
       </Group>
       <Show when={chats().length}>
         <Group title="Chats">
