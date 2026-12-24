@@ -9,10 +9,16 @@ import (
 	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/store"
-	"modernc.org/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 var registrations atomic.Uint64
+
+var registered = func() driver.Driver {
+	db, _ := sql.Open("sqlite", "")
+	defer db.Close()
+	return db.Driver()
+}()
 
 type Counts struct {
 	Queries atomic.Uint64
@@ -43,7 +49,8 @@ type connection struct {
 }
 
 func (d countingDriver) Open(dsn string) (driver.Conn, error) {
-	conn, err := (&sqlite.Driver{}).Open(dsn)
+	// The registered driver carries the functions Studio's store adds to SQLite.
+	conn, err := registered.Open(dsn)
 	if err != nil {
 		return nil, err
 	}

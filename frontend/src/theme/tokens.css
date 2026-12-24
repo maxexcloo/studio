@@ -118,7 +118,7 @@
   --color-accent-soft-foreground: var(--accent-soft-foreground);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
-  --color-star: var(--brand);
+  --color-star: var(--star);
   --color-segment: var(--segment);
   --color-segment-foreground: var(--foreground);
   --color-border: var(--border);

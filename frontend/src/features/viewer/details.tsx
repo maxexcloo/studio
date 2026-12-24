@@ -2,10 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { follow } from "../../lib/link";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
@@ -22,9 +20,8 @@ import { NameOrId } from "../../ui/stored-id";
 import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
-import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
-import { Lineage, MadeWith } from "./lineage";
-import { useOpenViewer } from "./link";
+import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
+import { Lineage } from "./lineage";
 import { useUpscaleNames } from "./upscale";
 
 /** The item's details, once its versions first land, so nothing moves down when they do. */
@@ -41,7 +38,6 @@ export function Details(props: { item: StoreMedia }) {
 /** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
-  const openViewer = useOpenViewer();
   const models = useModels(),
     modelName = useModelNameOrId(),
     cloud = useCloudModels();
@@ -50,12 +46,6 @@ function Body(props: { item: StoreMedia }) {
   const p = () => props.item.settings;
   // The item whose whole caption shows.
   const [more, setMore] = createSignal<number>();
-  // Deleted or missing reference thumbnails drop cleanly instead of showing broken-image icons.
-  const [brokenRefs, setBrokenRefs] = createSignal<number[]>([]);
-  const refs = () =>
-    referencesOf(props.item)
-      .map((g) => ({ ...g, ids: g.ids.filter((id) => !brokenRefs().includes(id)) }))
-      .filter((g) => g.ids.length);
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
@@ -225,40 +215,6 @@ function Body(props: { item: StoreMedia }) {
           </Show>
         </Section>
       </Show>
-      <Show when={refs().length}>
-        <Section title="References">
-          <div class="flex flex-wrap gap-x-4 gap-y-2">
-            <For each={refs()} keyed={(g) => g.role}>
-              {(g) => (
-                <div>
-                  <div class="flex flex-wrap gap-2">
-                    <For each={g().ids}>
-                      {(id) => (
-                        <a
-                          href={openViewer.href({ id, kind: "image" })}
-                          onClick={(e) => follow(e, () => openViewer({ id, kind: "image" }))}
-                          draggable="false"
-                          aria-label={`Open ${g().role}`}
-                        >
-                          <img
-                            src={thumbUrl({ id })}
-                            alt=""
-                            onError={() =>
-                              setBrokenRefs((ids) => (ids.includes(id) ? ids : [...ids, id]))
-                            }
-                            class="size-12 rounded-sm bg-default object-cover"
-                          />
-                        </a>
-                      )}
-                    </For>
-                  </div>
-                  <p class="mt-1 text-xs text-muted">{g().role}</p>
-                </div>
-              )}
-            </For>
-          </div>
-        </Section>
-      </Show>
       <Show when={props.item.model}>
         <Section title="Generation" copy={{ text: text(generation()), label: "Copy Generation" }}>
           {rows(generation())}
@@ -284,7 +240,6 @@ function Body(props: { item: StoreMedia }) {
         )}
       </Show>
       <Lineage item={props.item} />
-      <MadeWith item={props.item} />
       <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
         {rows(output())}
       </Section>
