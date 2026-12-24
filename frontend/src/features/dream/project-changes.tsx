@@ -19,6 +19,7 @@ const FIELDS: Record<string, string> = {
   favoured: "Higher Priority",
   localTaste: "Contribute to Taste",
   name: "Name",
+  tryOff: "Add & Try by Itself",
 };
 
 /** A text's new words against its old, removed words struck. */

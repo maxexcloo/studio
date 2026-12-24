@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A LoRA added to a project joins its preferred LoRAs; a picture added becomes what its ideas start
@@ -17,6 +20,10 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	s := &service{Store: db, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	recordLoRA(t, db, "coral-v2")
 	var p project
 	var media int64
 	err := db.Write(ctx, func(tx *sql.Tx) (err error) {
@@ -45,6 +52,40 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	}
 	lora := add(`{"kind":"lora","site":"civitai","title":"Coral","name":"coral-v2"}`)
 	add(`{"kind":"image","site":"civitai","title":"Dusk","media":[` + strconv.FormatInt(media, 10) + `]}`)
+	add(`{"kind":"lora","site":"civitai","title":"Kelp","name":"kelp"}`)
+	// Each is tried as the project's: the first LoRA at two strengths, the picture from its recipe,
+	// and the second LoRA at two strengths and against the first.
+	tried := func() []string {
+		t.Helper()
+		var out []string
+		_ = db.Read(ctx, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx, `SELECT source || ' ' || subject FROM dream_cards WHERE project_id=? AND status='pending' ORDER BY id`, p.ID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var line string
+				_ = rows.Scan(&line)
+				out = append(out, line)
+			}
+			return rows.Err()
+		})
+		return out
+	}
+	// Kelp is still downloading, so it waits until its record lands.
+	want := []string{"comparison strength:coral-v2", "revisit "}
+	if got := tried(); !slices.Equal(got, want) {
+		t.Errorf("tried %q, want %q", got, want)
+	}
+	recordLoRA(t, db, "kelp")
+	if err := s.tryLanded(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "comparison strength:kelp", "comparison lora:kelp")
+	if got := tried(); !slices.Equal(got, want) {
+		t.Errorf("tried %q once it landed, want %q", got, want)
+	}
 	var lines []string
 	err = db.Read(ctx, func(tx *sql.Tx) (err error) {
 		if p, err = getProject(ctx, tx, a.ID, p.ID); err != nil {
@@ -53,7 +94,7 @@ func TestSourcesJoinTheProject(t *testing.T) {
 		lines, err = sourceLines(ctx, tx, a.ID, p.ID)
 		return err
 	})
-	if err != nil || !slices.Equal(p.Brief.LoRAs, []string{"coral-v2"}) || lora.Note != "Joined the project's LoRAs" {
+	if err != nil || !slices.Equal(p.Brief.LoRAs, []string{"coral-v2", "kelp"}) || lora.Note != "Joined the project's LoRAs" {
 		t.Fatalf("the LoRA should join the project's: %+v %+v %v", p.Brief, lora, err)
 	}
 	if !slices.Equal(lines, []string{"Dusk: glowing coral at dusk"}) {
@@ -68,7 +109,42 @@ func TestSourcesJoinTheProject(t *testing.T) {
 		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}
 	_ = db.Read(ctx, func(tx *sql.Tx) (err error) { p, err = getProject(ctx, tx, a.ID, p.ID); return err })
-	if !slices.Equal(p.Brief.LoRAs, []string{"coral-v2"}) {
+	if !slices.Equal(p.Brief.LoRAs, []string{"coral-v2", "kelp"}) {
 		t.Errorf("removing a source should keep what it brought: %+v", p.Brief)
+	}
+}
+
+// With Add & Try by Itself off, a source is added and nothing is tried.
+func TestSourcesWaitWithTryingOff(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	var p project
+	err := db.Write(ctx, func(tx *sql.Tx) (err error) {
+		input := projectInput{Name: "Reef", Enabled: true, TryOff: true, Brief: brief{Description: "a moonlit reef"}}
+		p, err = writeProject(ctx, tx, a.ID, 0, input, change{by: "you"})
+		return err
+	})
+	if err != nil || !p.TryOff {
+		t.Fatalf("the project should keep its switch: %+v %v", p, err)
+	}
+	r := httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader(`{"kind":"lora","site":"civitai","title":"Coral","name":"coral-v2"}`))
+	r.SetPathValue("id", strconv.FormatInt(p.ID, 10))
+	w := httptest.NewRecorder()
+	s.addSource(w, r, a)
+	var cards int
+	_ = db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_cards WHERE project_id=?", p.ID).Scan(&cards)
+	})
+	if w.Code != 201 || cards != 0 {
+		t.Errorf("nothing should be tried: %d %s, %d cards", w.Code, w.Body, cards)
+	}
+}
+
+func recordLoRA(t *testing.T, db *store.Store, id string) {
+	t.Helper()
+	if err := library.Import(t.Context(), db, []library.Entry{{Kind: "loras", ID: id, Name: id, Data: []byte(`{}`)}}); err != nil {
+		t.Fatal(err)
 	}
 }

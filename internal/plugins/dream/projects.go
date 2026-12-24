@@ -87,6 +87,7 @@ type options struct {
 	Constraints constraints `json:"constraints"`
 	// AnimationTheme is the motion direction for the project's animated images.
 	AnimationTheme string `json:"animationTheme,omitempty"`
+	TryOff         bool   `json:"tryOff,omitempty"`
 }
 
 type projectStats struct {
@@ -105,6 +106,9 @@ type project struct {
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
+	// TryOff turns off Add & Try by Itself: what is added to the project is neither installed nor
+	// tried by itself.
+	TryOff bool `json:"tryOff"`
 	// LocalTaste keeps the project's verdicts out of the account's taste.
 	LocalTaste bool  `json:"localTaste"`
 	Favoured   bool  `json:"favoured"`
@@ -132,6 +136,7 @@ type projectInput struct {
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
+	TryOff         bool        `json:"tryOff,omitempty"`
 	LocalTaste     bool        `json:"localTaste,omitempty"`
 	// Favoured doubles the project's share of project turns.
 	Favoured bool  `json:"favoured,omitempty"`
@@ -172,13 +177,13 @@ func validSizes(values []string) bool {
 
 func (f projectInput) options() string {
 	raw, _ := json.Marshal(options{LoRAs: f.Brief.LoRAs, Constraints: f.Constraints,
-		AnimationTheme: f.AnimationTheme})
+		AnimationTheme: f.AnimationTheme, TryOff: f.TryOff})
 	return string(raw)
 }
 
 func (p project) input() projectInput {
 	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints,
-		AnimationTheme: p.AnimationTheme, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
+		AnimationTheme: p.AnimationTheme, TryOff: p.TryOff, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
 }
 
 const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.local_taste,p.favoured,p.enabled,p.archived,p.version"
@@ -210,7 +215,7 @@ func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return p, err
 	}
-	p.Brief.LoRAs, p.Constraints, p.AnimationTheme = o.LoRAs, o.Constraints, o.AnimationTheme
+	p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff
 	if stats != nil {
 		err = json.Unmarshal(stats, &p.Stats)
 	}
@@ -622,11 +627,11 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 			if err := json.Unmarshal(raw, &o); err != nil {
 				return err
 			}
-			p.Brief.LoRAs, p.Constraints, p.AnimationTheme = o.LoRAs, o.Constraints, o.AnimationTheme
+			p.Brief.LoRAs, p.Constraints, p.AnimationTheme, p.TryOff = o.LoRAs, o.Constraints, o.AnimationTheme, o.TryOff
 			c.Before, c.Created, c.Fields = p.input(), c.Version == 0, []string{}
 			before := fields(c.Before, false)
 			if !c.Created {
-				for _, key := range []string{"name", "brief", "constraints", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
+				for _, key := range []string{"name", "brief", "constraints", "animationTheme", "tryOff", "localTaste", "favoured", "enabled", "archived"} {
 					if string(before[key]) != string(after[key]) {
 						c.Fields = append(c.Fields, key)
 					}
@@ -656,5 +661,6 @@ func fields(p projectInput, archived bool) map[string]json.RawMessage {
 	_ = json.Unmarshal(raw, &out)
 	out["archived"], _ = json.Marshal(archived)
 	out["localTaste"], _ = json.Marshal(p.LocalTaste)
+	out["tryOff"], _ = json.Marshal(p.TryOff)
 	return out
 }

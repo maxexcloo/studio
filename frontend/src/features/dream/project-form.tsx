@@ -155,6 +155,7 @@ export function ProjectForm(props: {
       },
       constraints: f.constraints,
       localTaste: p?.localTaste,
+      tryOff: p?.tryOff,
       version: p?.version,
     };
     if (props.accept) {
