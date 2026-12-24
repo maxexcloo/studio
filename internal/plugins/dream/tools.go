@@ -94,8 +94,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "picture":{"type":"string","description":"lora or model: an HTTPS link to its picture on its site."}},"required":["kind","site"]},
 "sourceId":{"type":"integer","description":"remove_source: the source, from sources."}`, `"action"`),
 			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
-		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
-			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
+		"delete_project": {Title: "Delete Dream Project", Mutates: true, Call: s.projectTool("delete"),
+			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project; its results stay in the gallery, and edit_project undo brings it back. Only when the user asks."},
 	}
 }
 

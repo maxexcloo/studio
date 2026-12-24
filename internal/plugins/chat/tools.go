@@ -54,6 +54,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
 "scope":{"enum":["image","set"],"description":"Like this item, or like its whole set."},
+"generation_model":{"type":"string","description":"The model to run them on; omit for the item's own."},
 "count":{"type":"integer","minimum":1,"maximum":4,"description":"New results to make for this request; omit for two."}`, `"id"`),
 			Description: "Queue new results like a gallery item, or like its whole set, from freshly written variations of its prompt."},
 	}
@@ -196,10 +197,15 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args MoreInput
-	if err := plugin.Arguments(raw, &args); err != nil {
+	var input struct {
+		MoreInput
+		GenerationModel string `json:"generation_model"`
+	}
+	if err := plugin.Arguments(raw, &input); err != nil {
 		return nil, err
 	}
+	args := input.MoreInput
+	args.GenerationModel = input.GenerationModel
 	model, err := s.writer(ctx, a, args.Model)
 	if err != nil {
 		return refused(nil, err)
