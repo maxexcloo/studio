@@ -524,7 +524,7 @@ export default function Civitai() {
             fallback={
               <Show
                 when={!more.hasNextPage || paused()}
-                fallback={<LoadingState label="Searching" />}
+                fallback={!more.isFetchNextPageError && <LoadingState label="Searching" />}
               >
                 {/* One block: what was found, how far it read, and reading on. */}
                 <Empty
@@ -556,7 +556,7 @@ export default function Civitai() {
             />
           </Show>
           <Show when={!entries().length && !paused()}>
-            <More query={more} />
+            <More query={more} quiet />
           </Show>
         </Show>
       </Show>

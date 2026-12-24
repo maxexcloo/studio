@@ -9,6 +9,7 @@ import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { DetailLink, Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
@@ -161,7 +162,9 @@ export function Details(props: {
           <Show when={props.card.prompt}>
             {(prompt) => (
               <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
-                <p class="text-sm leading-relaxed select-text">{prompt()}</p>
+                <LongText of={props.card.id} class="select-text">
+                  {prompt()}
+                </LongText>
               </Section>
             )}
           </Show>

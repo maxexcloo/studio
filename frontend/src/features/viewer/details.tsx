@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
@@ -13,8 +13,8 @@ import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
-import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { Row } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
 import { TagList } from "../../ui/tag-list";
@@ -44,9 +44,6 @@ function Body(props: { item: StoreMedia }) {
   const me = useMe();
   const admin = () => isAdmin(me);
   const p = () => props.item.settings;
-  // The item whose whole caption shows.
-  const [more, setMore] = createSignal<number>();
-  const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
@@ -153,20 +150,16 @@ function Body(props: { item: StoreMedia }) {
         </div>
         <Show when={props.item.notes}>
           <div class="flex items-start justify-between gap-2">
-            <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+            <LongText of={props.item.id} class="whitespace-pre-line text-muted">
+              {props.item.notes}
+            </LongText>
             <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
           </div>
         </Show>
         <Show when={props.item.caption}>
-          <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
+          <LongText of={props.item.id} class="mt-2 text-muted">
             {props.item.caption}
-          </p>
-          <Show when={props.item.caption.length > 240}>
-            <ShowMore
-              expanded={expanded()}
-              onToggle={() => setMore(expanded() ? undefined : props.item.id)}
-            />
-          </Show>
+          </LongText>
         </Show>
         <Show when={props.item.tags?.length}>
           <div class="mt-2">
@@ -187,14 +180,14 @@ function Body(props: { item: StoreMedia }) {
       {/* A sound's words are on its stage. */}
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
-          <p class="text-sm leading-relaxed">{props.item.prompt}</p>
+          <LongText of={props.item.id}>{props.item.prompt}</LongText>
           <Show when={p().negative}>
             {(negative) => (
               <div class="mt-2 flex items-start justify-between gap-2">
-                <p class="text-sm text-muted">
+                <LongText of={props.item.id} class="text-muted">
                   <span class="text-foreground">Negative: </span>
                   {negative()}
-                </p>
+                </LongText>
                 <CopyButton text={negative()} label="Copy Negative Prompt" class="-my-1 -mr-2" />
               </div>
             )}
@@ -206,12 +199,12 @@ function Body(props: { item: StoreMedia }) {
           title="Sent Prompt"
           copy={{ text: p().sent || props.item.prompt, label: "Copy Sent Prompt" }}
         >
-          <p class="text-sm leading-relaxed">{p().sent || props.item.prompt}</p>
+          <LongText of={props.item.id}>{p().sent || props.item.prompt}</LongText>
           <Show when={p().sentNegative}>
-            <p class="mt-2 text-sm text-muted">
+            <LongText of={props.item.id} class="mt-2 text-muted">
               <span class="text-foreground">Negative: </span>
               {p().sentNegative}
-            </p>
+            </LongText>
           </Show>
         </Section>
       </Show>

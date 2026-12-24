@@ -10,8 +10,8 @@ import { revealed } from "./clip";
 /** The media's bottom left corner, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>
   alone
-    ? "absolute bottom-6 left-3 z-(--layer-raised) mb-(--safe-bottom)"
-    : "absolute bottom-6 left-3 z-(--layer-raised)";
+    ? "absolute bottom-7 left-3 z-(--layer-raised) mb-(--safe-bottom)"
+    : "absolute bottom-7 left-3 z-(--layer-raised)";
 
 /** A comparison's sides: what it asks, the setting they vary, each side by its value, and the one shown. */
 export type Sides = {
@@ -58,8 +58,8 @@ export function Corners(props: {
                   MEDIA_CONTROL,
                   corner(props.alone),
                   revealed(props.controls),
-                  // Clear of a clip's Mute and Play at the bottom right.
-                  "max-w-[calc(100%-9rem)] gap-1.5 px-4 text-sm",
+                  // Clear of a clip's controls at the bottom right.
+                  "max-w-[calc(100%-13.25rem)] gap-1.5 px-4 text-sm",
                 ]}
               >
                 <span class="text-xs opacity-70">{s().axis}</span>

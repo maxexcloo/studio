@@ -12,6 +12,7 @@ import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { Progress } from "../../ui/progress";
 import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
@@ -238,9 +239,8 @@ export function CivitaiModel(props: Props) {
 }
 
 /**
- * A model's Details, in the main viewer's order: its name, what it is and its figures, its
- * description, tags and creator, then its trigger words and one Version group: the version with
- * whether this Studio has it and that version's facts. Its files' names and hashes show only to an
+ * A model's Details: its name, what it is and its figures, its creator, description and tags, then
+ * its trigger words and the shown version's facts; the version is picked in the bar pinned under them. Its files' names and hashes show only to an
  * administrator.
  */
 function ModelDetails(props: { page: Page; heading?: boolean }) {
@@ -265,20 +265,6 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             .join(" · ")}
         </p>
       </div>
-      <Show when={m().description}>
-        <DetailSection title="Description">
-          <div class="text-muted">
-            <Markdown text={m().description!} />
-          </div>
-        </DetailSection>
-      </Show>
-      <Show when={m().tags?.length}>
-        <DetailSection title="Tags">
-          <TagList items={m().tags!.toSorted(collate)}>
-            {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
-          </TagList>
-        </DetailSection>
-      </Show>
       <Show when={m().creator}>
         {(c) => (
           <DetailSection title="Creator">
@@ -290,6 +276,23 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             </div>
           </DetailSection>
         )}
+      </Show>
+      <Show when={m().description}>
+        <DetailSection title="Description">
+          <LongText of={m().id} class="text-muted">
+            <Markdown text={m().description!} />
+          </LongText>
+        </DetailSection>
+      </Show>
+      <Show when={m().tags?.length}>
+        <TagList items={m().tags!.toSorted(collate)}>
+          {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
+        </TagList>
+      </Show>
+      <Show when={p().saved()}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[p().ref()]} />
+        </DetailSection>
       </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
@@ -316,7 +319,57 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
         </DetailSection>
       </Show>
       <DetailSection title="Version">
-        <div class="flex items-center gap-3 pb-1">
+        <div class="tabular-nums">
+          <Facts
+            rows={[
+              ["Base Model", p().current()?.baseModel],
+              ["Licence", m().licence ?? "No restrictions listed"],
+              [
+                "Published",
+                p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
+              ],
+              ["Scan", p().file() && scan(p().file()!)],
+              [
+                "Size",
+                p().file() &&
+                  [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format]
+                    .filter(Boolean)
+                    .join(" · "),
+              ],
+            ]}
+          />
+        </div>
+        {/* Names and hashes are for an administrator: the file once, or each of several with its size. */}
+        <Show when={p().admin() && p().current()?.files}>
+          {(files) => (
+            <For each={files()} keyed={(f) => f.name}>
+              {(f) => (
+                <p class="pt-1 break-all">
+                  {f().name}
+                  <span class="text-muted">
+                    {[files().length > 1 && bytes(f().sizeKB * 1024), f().hashes.SHA256]
+                      .filter(Boolean)
+                      .map((x) => ` · ${x}`)
+                      .join("")}
+                  </span>
+                </p>
+              )}
+            </For>
+          )}
+        </Show>
+      </DetailSection>
+      <Comments kind="model" id={p().ref().id} />
+    </div>
+  );
+}
+
+/** The version, how it is installing, then Install and Save on it, pinned under a model's Details. */
+function ModelActions(props: { page: Page }) {
+  const p = () => props.page;
+  return (
+    <Show when={p().m()}>
+      <div class="w-full space-y-2">
+        <div class="flex items-center gap-3">
           <Select
             label="Version"
             class="min-w-0 flex-1"
@@ -340,13 +393,13 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           </Show>
         </div>
         <Show when={!p().installed() && p().canInstall() && p().older()}>
-          {(old) => <p class="pb-1 text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
+          {(old) => <p class="text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
         </Show>
         <Show when={p().install.download()}>
           {(d) => (
-            <div class="space-y-1 pb-1">
+            <div class="space-y-1">
               <Show when={d().state === "downloading"}>
-                <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
+                <Progress value={p().install.percent()} label={`Downloading ${p().m()!.name}`} />
               </Show>
               <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
                 {d().error ??
@@ -357,91 +410,40 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             </div>
           )}
         </Show>
-        <div class="tabular-nums">
-          <Facts
-            rows={[
-              ["Base Model", p().current()?.baseModel],
-              [
-                "Published",
-                p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
-              ],
-              [
-                "Size",
-                p().file() &&
-                  [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format]
-                    .filter(Boolean)
-                    .join(" · "),
-              ],
-              ["Scan", p().file() && scan(p().file()!)],
-              ["Licence", m().licence ?? "No restrictions listed"],
-            ]}
-          />
-        </div>
-        {/* Names and hashes are for an administrator: the file once, or each of several with its size. */}
-        <Show when={p().admin() && p().current()?.files}>
-          {(files) => (
-            <For each={files()} keyed={(f) => f.name}>
-              {(f) => (
-                <p class="pt-1 break-all">
-                  {f().name}
-                  <span class="text-muted">
-                    {[files().length > 1 && bytes(f().sizeKB * 1024), f().hashes.SHA256]
-                      .filter(Boolean)
-                      .map((x) => ` · ${x}`)
-                      .join("")}
-                  </span>
-                </p>
-              )}
-            </For>
-          )}
-        </Show>
-      </DetailSection>
-      <Show when={p().saved()}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[p().ref()]} />
-        </DetailSection>
-      </Show>
-      <Comments kind="model" id={p().ref().id} />
-    </div>
-  );
-}
-
-/** Install and Save, pinned under a model's Details. */
-function ModelActions(props: { page: Page }) {
-  const p = () => props.page;
-  return (
-    <Show when={p().m()}>
-      <Show
-        when={p().installed()}
-        fallback={
-          <Show when={p().canInstall() && p().current()}>
-            {(v) => (
-              <InstallButton
-                version={v().id}
-                replaces={p().older()?.libraryId}
-                label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
-              />
+        <div class="flex gap-2 *:min-w-0 *:flex-1">
+          <Show
+            when={p().installed()}
+            fallback={
+              <Show when={p().canInstall() && p().current()}>
+                {(v) => (
+                  <InstallButton
+                    version={v().id}
+                    replaces={p().older()?.libraryId}
+                    label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
+                  />
+                )}
+              </Show>
+            }
+          >
+            {(id) => (
+              <Show when={p().admin()}>
+                <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
+                  <Icon of={Library} />
+                  Show in Library
+                </Button>
+              </Show>
             )}
           </Show>
-        }
-      >
-        {(id) => (
-          <Show when={p().admin()}>
-            <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
-              <Icon of={Library} />
-              Show in Library
-            </Button>
-          </Show>
-        )}
-      </Show>
-      <Button
-        variant="secondary"
-        aria-pressed={p().saved() ? "true" : "false"}
-        onClick={() => p().save()}
-      >
-        <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
-        {p().saved() ? "Saved" : "Save"}
-      </Button>
+          <Button
+            variant="secondary"
+            aria-pressed={p().saved() ? "true" : "false"}
+            onClick={() => p().save()}
+          >
+            <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
+            {p().saved() ? "Saved" : "Save"}
+          </Button>
+        </div>
+      </div>
     </Show>
   );
 }

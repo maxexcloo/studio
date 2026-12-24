@@ -91,12 +91,7 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
   return (
     <>
       {v}
-      <VideoControls
-        video={v}
-        muted={sound.muted}
-        onMute={(muted) => saveSound({ muted })}
-        class="right-3 bottom-8"
-      />
+      <VideoControls video={v} muted={sound.muted} onMute={(muted) => saveSound({ muted })} />
     </>
   );
 }

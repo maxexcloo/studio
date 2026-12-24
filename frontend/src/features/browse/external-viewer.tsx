@@ -367,7 +367,7 @@ export function ExternalViewer(props: {
                   muted={sound.muted}
                   onMute={(muted) => saveSound({ muted })}
                   skipKeys={{ back: "Shift+ArrowLeft", forward: "Shift+ArrowRight" }}
-                  class="pointer-events-auto right-3 bottom-6"
+                  class="pointer-events-auto"
                 />
               </MediaBox>
             )}

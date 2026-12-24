@@ -41,7 +41,7 @@ export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
         // Enter on a phone's keyboard puts it away.
         if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
       }}
-      class="relative min-w-0 flex-1 md:max-w-xl"
+      class="relative min-w-0 flex-1"
     >
       <Field
         label="Search Civitai"

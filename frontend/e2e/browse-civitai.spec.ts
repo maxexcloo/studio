@@ -46,17 +46,21 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(browser(page)).toBeVisible();
 });
 
-test("A model's Details lead with its tags, and pin Save under what scrolls", async ({ page }) => {
+test("A model's Details lead with its creator, and pin its version and Save under what scrolls", async ({
+  page,
+}) => {
   const model = await openModel(page);
   const top = async (name: string) =>
     (await model.getByRole("heading", { name, exact: true }).boundingBox())!.y;
-  // One Version group holds the version, its facts and its file.
-  expect(await top("Tags")).toBeLessThan(await top("Version"));
+  // One Version group holds the version's facts and its file.
+  expect(await top("Creator")).toBeLessThan(await top("Version"));
   await expect(model.getByRole("heading", { name: /^(File|Stats)$/ })).toHaveCount(0);
   // Pinned at the foot, wherever the info is scrolled to.
   const save = (await model.getByRole("button", { name: /^Saved?$/ }).boundingBox())!;
   const panel = (await model.boundingBox())!;
   expect(save.y + save.height).toBeGreaterThan(panel.y + panel.height - 48);
+  const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
+  expect(save.y - (version.y + version.height)).toBeLessThan(24);
 });
 
 test("A long list of tags folds to two rows behind Show All", async ({ page }) => {
@@ -201,8 +205,9 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 
-test("A Civitai image's prompt goes to Composer, and the browser returns where it was", async ({
+test("A Civitai image's prompt goes to Composer, and Back opens the image again", async ({
   page,
+  browserName,
 }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
@@ -219,9 +224,14 @@ test("A Civitai image's prompt goes to Composer, and the browser returns where i
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
   );
+  // An iPhone keeps no history of its own to step back through.
+  if (isPhone(page) && browserName === "webkit") return;
+  // Back opens the image it was used from, then its listing.
   await page.goBack();
-  await page.getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Civitai", exact: true }).click();
+  await expect(viewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\/\d+/);
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
   await expectTab(page, "Images");
 });
 

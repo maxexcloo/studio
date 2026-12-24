@@ -7,7 +7,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Screen } from "../../ui/screen";
 import { Frame } from "./frame";
-import { browsing, places, setBrowsing, viewing } from "./open";
+import { browsing, openLink, places, setBrowsing, viewing } from "./open";
 
 import "./browse.css";
 
@@ -30,11 +30,15 @@ export function Browser() {
   // Studio's own actions that open another page, such as the composer, leave Browse for it; the
   // pages beneath only replace their address, which keeps it.
   useBeforeLeave((e) => !e.options?.replace && browsing() && setBrowsing(undefined));
-  // Back from that page opens the source it left again.
+  // Back from that page opens the source it left again, and the item that was open there.
   let last: ReturnType<typeof source>;
   useReopen(
     () => !!(last = source() ?? last) && !!source(),
-    () => setBrowsing(last),
+    () => {
+      const at = last && places()[last];
+      if (last && at && /\/(\d+|comments\/\w+)(\?|$)/.test(at)) openLink(last, at);
+      else setBrowsing(last);
+    },
   );
   return (
     <Show when={source()}>
