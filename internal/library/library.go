@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io/fs"
 	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -44,10 +46,16 @@ type library struct {
 	// titles are the names of what the downloads Studio started bring, by download ID, from their
 	// source's metadata, until a Library record names them.
 	titles *sync.Map
+	// hub is Hugging Face's API, which New's search reads.
+	hub *remote.Client
 }
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
-	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}}
+	hub, err := remote.New("https://huggingface.co", "", 20*time.Second)
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
+	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub}
 	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export, Install: l.install}
 	tasks := []func(context.Context){l.normaliseOnStart}
 	if l.Agent != nil {
@@ -69,6 +77,8 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/downloads", Handler: l.downloads},
 			{Method: "POST", Path: "/files", Handler: l.addFile},
 			{Method: "POST", Path: "/install", Handler: l.install},
+			{Method: "GET", Path: "/huggingface", Handler: l.searchHub},
+			{Method: "GET", Path: "/huggingface/files", Handler: l.hubRepoFiles},
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
 			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: l.renameFile},
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: l.uploadFile},

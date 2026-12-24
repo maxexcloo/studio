@@ -1,0 +1,52 @@
+package library
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/models":
+			if r.URL.Query().Get("filter") != "lora" {
+				t.Errorf("a LoRA search asks for %q", r.URL.RawQuery)
+			}
+			w.Write([]byte(`[
+{"id":"ink/wash","downloads":9,"gated":false,"tags":["lora","license:apache-2.0","base_model:flux/dev","base_model:adapter:flux/dev"],"siblings":[{"rfilename":"README.md"},{"rfilename":"wash.safetensors"},{"rfilename":"images/a b.webp"}]},
+{"id":"ink/notes","downloads":3,"tags":[],"siblings":[{"rfilename":"README.md"}]}]`))
+		case "/api/models/ink/wash/tree/main":
+			w.Write([]byte(`[{"type":"file","path":"wash.safetensors","size":2048},{"type":"file","path":"README.md","size":10},{"type":"file","path":"wash.ckpt","size":9},{"type":"directory","path":"q"}]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	hub, _ := remote.New(upstream.URL, "", time.Second)
+	l := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")}, hub: hub}
+	admin := store.Account{Role: store.Administrator}
+
+	w := httptest.NewRecorder()
+	l.searchHub(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)
+	var found hubSearch
+	json.Unmarshal(w.Body.Bytes(), &found)
+	if len(found.Repos) != 1 || found.Repos[0].Repo != "ink/wash" || found.Repos[0].Licence != "apache-2.0" || len(found.Repos[0].Bases) != 1 || found.Repos[0].Gated || found.Repos[0].Picture != "https://huggingface.co/ink/wash/resolve/main/images/a%20b.webp" {
+		t.Fatalf("search found %s", w.Body)
+	}
+
+	w = httptest.NewRecorder()
+	l.hubRepoFiles(w, httptest.NewRequest("GET", "/?repo=ink/wash", nil), admin)
+	var files hubFiles
+	json.Unmarshal(w.Body.Bytes(), &files)
+	if len(files.Files) != 2 || files.Files[0].Refused != "" || files.Files[1].Refused == "" || files.Files[0].Size != 2048 || files.Files[0].Link != "https://huggingface.co/ink/wash/resolve/main/wash.safetensors" {
+		t.Fatalf("files listed %s", w.Body)
+	}
+}

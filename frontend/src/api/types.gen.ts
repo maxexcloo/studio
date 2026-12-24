@@ -692,6 +692,22 @@ export interface StudioRoutes {
     response: LibrarySuggestedEntry;
     transport: "json";
   };
+  "GET /api/library/huggingface": {
+    params: Record<string, never>;
+    query: { "kind"?: string; "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryHubSearch;
+    transport: "json";
+  };
+  "GET /api/library/huggingface/files": {
+    params: Record<string, never>;
+    query: { "repo"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryHubFiles;
+    transport: "json";
+  };
   "GET /api/library/items/{kind}": {
     params: { "kind": string; };
     query: { "after"?: string; "limit"?: string; "q"?: string; };
@@ -3327,6 +3343,14 @@ export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraD
 export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
+
+export type LibraryHubFile = { "link": string; "name": string; "refused"?: string; "size": number; };
+
+export type LibraryHubFiles = { "files": Array<LibraryHubFile> | null; };
+
+export type LibraryHubRepo = { "bases"?: Array<string>; "downloads": number; "gated"?: boolean; "licence"?: string; "link": string; "picture"?: string; "repo": string; };
+
+export type LibraryHubSearch = { "repos": Array<LibraryHubRepo> | null; };
 
 export type LibraryInstallFormInput = { "kind"?: string; "link": string; };
 

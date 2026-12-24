@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/solid-query";
 import { Upload } from "lucide";
-import { createSignal, createUniqueId, Show } from "solid-js";
+import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_LINK } from "../../api/types.gen";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
+import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
 import { useDownload, useInstall, useUploadFile } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -20,6 +21,7 @@ import { fileTitle, FOLDERS } from "../activity/transfers";
 import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
+import { SourceSearch } from "./source-search";
 
 const KINDS = { loras: "lora", models: "model" } as const;
 
@@ -34,10 +36,14 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
   const upload = useUploadFile();
   const me = useMe();
   const mine = useMine();
-  const [url, setUrl] = createSignal("");
+  // The field takes a link, or words to search Civitai and Hugging Face for.
+  const [url, q, setUrl] = createSearch();
+  const searched = () => (q() && !/^https?:\/\//.test(q()) ? q() : undefined);
   const [file, setFile] = createSignal<File | null>(null);
   const [picked, setFolder] = createSignal("loras");
-  const folder = () => (props.kind ? `${props.kind}s` : picked());
+  // A LoRA no model here runs turns the dialog to finding that model first.
+  const [as, setAs] = createSignal(untrack(() => props.kind));
+  const folder = () => (as() ? `${as()}s` : picked());
   const [name, setName] = createSignal("");
   const form = createUniqueId();
   const kind = () => (name() ? undefined : KINDS[folder() as keyof typeof KINDS]);
@@ -70,7 +76,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     const m = ready(model),
       v = version();
     if (!link() || !m || !v) return;
-    if (!installable(m.type)) return props.kind ? "Studio installs LoRAs from Civitai" : undefined;
+    if (!installable(m.type)) return as() ? "Studio installs LoRAs from Civitai" : undefined;
     if (v.earlyAccess) return "This version is in early access on Civitai";
   };
   const preview = () => {
@@ -79,6 +85,13 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     if (!link() || !m || !v) return;
     const f = v.files?.find((f) => f.install);
     return [m.name, v.name, v.baseModel, f && bytes(f.sizeKB * 1024)].filter(Boolean).join(" · ");
+  };
+  // The base model a Civitai LoRA is made for, when no model here runs it.
+  const unserved = () => {
+    const m = ready(model),
+      v = version();
+    if (link() && m && v && installable(m.type) && v.baseModel && !mine.takers(v.baseModel).length)
+      return v.baseModel;
   };
   const installing = () => {
     const m = ready(model);
@@ -117,7 +130,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     <Modal
       open={props.open}
       onOpenChange={props.onClose}
-      title={props.kind === "model" ? "New Model" : props.kind === "lora" ? "New LoRA" : "New File"}
+      title={as() === "model" ? "New Model" : as() === "lora" ? "New LoRA" : "New File"}
       size="md"
       footer={
         <DialogFooter>
@@ -143,21 +156,43 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
           fallback={
             <>
               <TextField
-                label="Link"
+                label="Link or Search"
                 placeholder={
-                  props.kind === "model"
-                    ? "https://huggingface.co/…"
-                    : "https://civitai.com/models/…"
+                  kind() === "lora" && hasPlugin(me, "civitai")
+                    ? "Paste a link, or search Civitai and Hugging Face"
+                    : "Paste a link, or search Hugging Face"
                 }
                 maxLength={MAX_LINK}
                 value={url()}
                 onChange={setUrl}
               />
+              <Show when={searched()}>
+                {(words) => <SourceSearch q={words()} kind={kind()} onPick={setUrl} />}
+              </Show>
               <Show when={preview()}>
                 {(p) => (
                   <Labelled label="From Civitai">
                     <p class="text-sm">{p()}</p>
                     <Show when={problem()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
+                    <Show when={!problem() && unserved()}>
+                      {(base) => (
+                        <div class="flex items-center gap-2">
+                          <p class="min-w-0 flex-1 text-sm text-muted">
+                            No model here runs {base()} LoRAs yet
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setAs("model");
+                              setUrl(base());
+                            }}
+                          >
+                            Find a Model
+                          </Button>
+                        </div>
+                      )}
+                    </Show>
                   </Labelled>
                 )}
               </Show>
@@ -188,7 +223,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
             </Labelled>
           )}
         </Show>
-        <Show when={!props.kind}>
+        <Show when={!as()}>
           <Labelled label="Folder">
             <Select
               label="Folder"

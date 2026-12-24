@@ -65,6 +65,12 @@ func (l library) tools() map[string]plugin.Tool {
 "link":{"type":"string","description":"An HTTPS link: a Civitai model page or download link, or a file's, such as on Hugging Face."},
 "kind":{"enum":["lora","model"],"description":"Whether it is a LoRA or a model; not needed for a Civitai link."}`, `"link"`),
 			Description: "Install a model or LoRA from its link, as Library's New does: Studio downloads it and records it Not Reviewed; a LoRA is filled in from its file, and a model joins Radiance if Radiance can serve it. Only when the user asks; Activity follows the download, so never poll."}
+		tools["hugging_face"] = plugin.Tool{Title: "Hugging Face", Admin: true, Call: l.hubTool, InputSchema: plugin.Schema(`
+"action":{"enum":["search","files"],"description":"search finds repositories, most downloaded first; files lists a repository's files Radiance can load, with their sizes and links."},
+"query":{"type":"string","description":"search: what to look for."},
+"kind":{"enum":["lora","model"],"description":"search: LoRAs only, or anything."},
+"repo":{"type":"string","description":"files: the repository, as owner/name."}`, `"action"`),
+			Description: "Search Hugging Face for a model or LoRA, then list a repository's files, as Library's New does; install one by its link with install."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
 			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","suggest_fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; suggest_fleet works out an entry for a file in the models folder, by its path, from its size and the cards; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
 `+queryField+`,
@@ -462,6 +468,22 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		return rows.Err()
 	})
 	return out, err
+}
+
+func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action string `json:"action"`
+		Query  string `json:"query"`
+		Kind   string `json:"kind"`
+		Repo   string `json:"repo"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Action == "files" {
+		return plugin.Invoke(ctx, l.hubRepoFiles, a, http.MethodGet, "/?"+url.Values{"repo": {args.Repo}}.Encode(), nil, nil)
+	}
+	return plugin.Invoke(ctx, l.searchHub, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}, "kind": {args.Kind}}.Encode(), nil, nil)
 }
 
 func (l library) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
