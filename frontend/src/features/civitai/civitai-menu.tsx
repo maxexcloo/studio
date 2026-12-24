@@ -83,9 +83,18 @@ const hideable = (hides: Hides, h: Omit<Hideable, "hidden">): Hideable => ({
 });
 
 /** Go To's rows: the creator's listing of this kind, then its page on Civitai. */
-const goTo = (creator: string | undefined, tab: Tab, page: string): MenuItem[] => [
+const goTo = (
+  creator: string | undefined,
+  tab: Tab,
+  page: string,
+  post?: { id: number; name: string },
+): MenuItem[] => [
   ...(creator
     ? [{ label: creator, icon: <Icon of={User} />, onSelect: () => showOnly({ tab, creator }) }]
+    : []),
+  // The post of several it came in, its images and videos listed together.
+  ...(post
+    ? [{ label: "Whole Post", icon: <Icon of={Images} />, onSelect: () => showOnly({ tab, post }) }]
     : []),
   {
     label: "Open on Civitai",
@@ -138,6 +147,9 @@ export function mediaOffer(
       creator,
       item.kind === "video" ? "videos" : "images",
       civitaiPage(item.source, mature(item.nsfwLevel)),
+      item.postId && (post?.length ?? 0) > 1
+        ? { id: item.postId, name: creator ? `${creator}'s Post` : "Post" }
+        : undefined,
     ),
   };
 }
