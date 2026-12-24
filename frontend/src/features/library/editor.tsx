@@ -38,7 +38,9 @@ const FIELD: Record<string, string> = {
   description: "Description",
   family: "Family",
   name: "Name",
+  role: "Role",
   source: "Source",
+  tags: "Tags",
   triggers: "Trigger Words",
 };
 const listed = (keys: string[]) =>
