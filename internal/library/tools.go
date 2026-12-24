@@ -66,7 +66,7 @@ func (l library) tools() map[string]plugin.Tool {
 "kind":{"enum":["lora","model"],"description":"Whether it is a LoRA or a model; not needed for a Civitai link."}`, `"link"`),
 			Description: "Install a model or LoRA from its link, as Library's New does: Studio downloads it and records it Not Reviewed; a LoRA is filled in from its file, and a model joins Radiance if Radiance can serve it. Only when the user asks; Activity follows the download, so never poll."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
-			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
+			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","suggest_fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; suggest_fleet works out an entry for a file in the models folder, by its path, from its size and the cards; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
 `+queryField+`,
 "url":{"type":"string","description":"download: an HTTPS link, such as a Hugging Face or Civitai file's."},
 "directory":{"enum":["loras","models"],"description":"download, remove, rename and checksum: the file's folder."},
@@ -74,6 +74,7 @@ func (l library) tools() map[string]plugin.Tool {
 "new_name":{"type":"string","description":"rename: the file's new name."},
 "sha256":{"type":"string","description":"download: the checksum its source publishes."},
 "id":{"type":"string","description":"cancel: the download."},
+"path":{"type":"string","description":"suggest_fleet: the model file's path, as list gives it."},
 "version":{"type":"string","description":"set_fleet and remove_fleet: the version fleet returned."},
 "entry":{"type":"object","description":"set_fleet: the entry's fields as fleet lists them (model, pool, tp, aliases, priority, pin, loraDir, maxLoras, variants, metadata)."}`, `"action"`),
 			Description: "Install, rename or remove model and LoRA files, follow or cancel their downloads, check a file's checksum, or edit Radiance's fleet file. Only when the user asks; never poll."}
@@ -107,6 +108,7 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 		URL       string          `json:"url"`
 		Directory string          `json:"directory"`
 		Name      string          `json:"name"`
+		Path      string          `json:"path"`
 		SHA256    string          `json:"sha256"`
 		ID        string          `json:"id"`
 		NewName   string          `json:"new_name"`
@@ -155,6 +157,8 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, l.checksum, a, http.MethodPost, "/", nil, map[string]string{"directory": args.Directory, "name": args.Name})
 	case "fleet":
 		return plugin.Invoke(ctx, l.fleet, a, http.MethodGet, "/", nil, nil)
+	case "suggest_fleet":
+		return plugin.Invoke(ctx, l.suggestFleet, a, http.MethodGet, "/?path="+url.QueryEscape(args.Path), nil, nil)
 	case "set_fleet":
 		var change map[string]any
 		if len(args.Entry) > 0 {
@@ -170,7 +174,7 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "remove_fleet":
 		return plugin.Invoke(ctx, l.removeFleetModel, a, http.MethodDelete, "/?version="+url.QueryEscape(args.Version), map[string]string{"name": args.Name}, nil)
 	}
-	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "checksum", "fleet", "set_fleet", "remove_fleet"})
+	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "checksum", "fleet", "suggest_fleet", "set_fleet", "remove_fleet"})
 }
 
 type recordArgs struct {

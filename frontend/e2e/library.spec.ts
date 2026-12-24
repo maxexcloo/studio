@@ -513,3 +513,51 @@ test("An upload from New LoRA says when it lands, by its name without the extens
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
   await expect(page.getByText("harbour-ink is ready", { exact: true })).toBeVisible();
 });
+
+test("Add to Radiance starts from the entry Studio works out for the file, which Copy Entry copies @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  await page.route("**/api/library/fleet", (route) =>
+    route.fulfill({ json: { version: "1", models: [] } }),
+  );
+  await page.route("**/api/library/files", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          {
+            directory: "models",
+            name: "harbour-wan.rad",
+            path: "/models/harbour-wan.rad",
+            size: 40e9,
+            modified: Date.now(),
+            orphaned: true,
+          },
+        ],
+        downloads: [],
+        disks: [{ directories: ["models"], free: 1 << 30, total: 2 ** 31 }],
+      },
+    }),
+  );
+  await page.route("**/api/library/fleet/suggest?**", (route) =>
+    route.fulfill({
+      json: {
+        entry: { name: "harbour-wan", model: "/models/harbour-wan.rad", tp: 2 },
+        text: "harbour-wan:\n    model: /models/harbour-wan.rad\n    tp: 2\n",
+        why: [
+          "Its file is 40.0 GB, so it needs about 48.0 GB loaded; each card holds about 32.0 GB, so it takes 2 cards.",
+        ],
+      },
+    }),
+  );
+  await open(page, "/administration/files");
+  await page.getByRole("button", { name: "More for harbour-wan.rad", exact: true }).click();
+  await pick(page, "Add to Radiance…");
+  const dialog = page.getByRole("dialog", { name: "Add to Radiance", exact: true });
+  await expect(dialog.getByText(/so it takes 2 cards\.$/)).toBeVisible();
+  await expect(dialog.getByRole("spinbutton", { name: "Cards" })).toHaveValue("2");
+  await expect(dialog.getByRole("button", { name: "Copy Entry", exact: true })).toBeVisible();
+});

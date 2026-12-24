@@ -1,9 +1,10 @@
-import { createSignal, createUniqueId, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { LibraryFleetModel } from "../../api/types.gen";
 import { words } from "../../lib/format";
-import { useSaveFleetModel } from "../../queries/fleet";
+import { useFleetSuggestion, useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Labelled } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -32,6 +33,17 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
   const [loraDir, setLoraDir] = createSignal(entry?.loraDir ?? "");
   const [pin, setPin] = createSignal(entry?.pin ?? false);
   const [error, setError] = createSignal("");
+  // A file to add starts from the entry Studio works out for it.
+  const suggestion = useFleetSuggestion(() => ("file" in edit ? edit.file.path : undefined));
+  createEffect(
+    () => suggestion.data?.entry,
+    (s) => {
+      if (!s) return;
+      setTp(s.tp ?? 1);
+      setLoraDir(s.loraDir ?? "");
+      setSlots(s.maxLoras ?? 0);
+    },
+  );
   const form = createUniqueId();
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
@@ -69,6 +81,16 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
       }
     >
       <form id={form} class="space-y-4" onSubmit={submit}>
+        <Show when={suggestion.data}>
+          {(s) => (
+            <div class="flex items-start gap-2 rounded-md bg-default px-3 py-2 text-sm">
+              <div class="min-w-0 flex-1 space-y-1">
+                <For each={s().why}>{(line) => <p>{line}</p>}</For>
+              </div>
+              <CopyButton text={s().text} label="Copy Entry" />
+            </div>
+          )}
+        </Show>
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
         <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
         {!entry && (
