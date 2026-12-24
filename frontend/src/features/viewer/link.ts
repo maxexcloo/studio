@@ -25,13 +25,17 @@ const idList = (ids: number[]) => {
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
   `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}&ids=${idList(scope.ids)}` : ""}`;
 
-/** The scope a viewer route was opened with. */
+/** The scope a viewer route was opened with. Every card of a long chat asks as the address moves, so the last is kept. */
+let read: { search: string; scope: ViewerScope | undefined } | undefined;
 export const viewerScope = (search: string): ViewerScope | undefined => {
+  if (read?.search === search) return read.scope;
   const p = new URLSearchParams(search),
     from = p.get("from");
-  return from
+  const scope = from
     ? { from, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
     : undefined;
+  read = { search, scope };
+  return scope;
 };
 /** The page's address, which stays the one a viewer opened over while it is open. */
 export const pagePath = (location: { pathname: string; search: string }) =>
@@ -77,14 +81,20 @@ export function useOpenViewer() {
   return Object.assign(open, { href });
 }
 
+const extended = new WeakMap<number[], string>();
+
 /** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */
 export function useExtendViewer(ids: () => number[]) {
   const navigate = useNavigate(),
     location = useLocation();
   // The address is followed too, so a result that finishes while the viewer is opening still joins.
   createEffect(
-    () => [ids(), viewerScope(location.search)] as const,
-    ([all, scope]) => {
+    () => [ids(), location.search] as const,
+    ([all, search]) => {
+      // Every card of a chat shares its list, which is checked once for each address.
+      if (extended.get(all) === search) return;
+      extended.set(all, search);
+      const scope = viewerScope(search);
       if (!scope?.ids.length) return;
       const have = new Set(all);
       if (!scope.ids.every((id) => have.has(id))) return;

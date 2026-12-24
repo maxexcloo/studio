@@ -10,7 +10,7 @@ import { cachedJob, keys, queries, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { chatResults } from "../../queries/chat";
-import { queryClient, ready } from "../../queries/client";
+import { queryClient, ready, shared } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { useObserved } from "../../queries/observed";
@@ -77,10 +77,13 @@ async function fetchMediaBatch(ids: number[]) {
   return { attempted: new Set(ids), found };
 }
 
-/**
- * Fetches missing jobs in batched `GET /api/jobs?id=...` calls and subscribes to `queueJobs` only
- * while at least one requested job is still unsettled, so historical cards incur zero SSE churn.
- */
+/** The queue's jobs by the ID each first ran under, read once for every card. */
+const queued = shared(() => {
+  const queue = useObserved(() => queries.queueJobs());
+  return createMemo(() => newest(queue.isSuccess ? queue.data : []));
+});
+
+/** Each asked job as it stands now: read in batches, then followed through the queue and the cache. */
 export function useJobs(ids: () => number[]) {
   const unique = createMemo(() => [...new Set(ids())]);
   const batch = useObserved(() => {
@@ -91,31 +94,9 @@ export function useJobs(ids: () => number[]) {
       queryFn: () => fetchJobsBatch(initial),
     };
   });
-  const [liveDone, setLiveDone] = createSignal(false);
-  createEffect(unique, () => void setLiveDone(false));
-  // Disable queueJobs subscription once every job in this batch is finished (done/cancelled/failed without retry) or absent after batch load.
-  const needsLive = createMemo(() => {
-    const list = unique();
-    if (!list.length) return false;
-    if (!batch.isSuccess) return true;
-    if (liveDone()) return false;
-    const loaded = batch.data;
-    return list.some((id) => {
-      const job = cachedJob(queryClient, loaded?.[id]?.id ?? id) ?? loaded?.[id];
-      return !!job && !settled(job);
-    });
-  });
-  const queue = useObserved(() => {
-    const initial = new Set(unique());
-    return {
-      ...queries.queueJobs(),
-      enabled: needsLive(),
-      select: (list: StoreJob[]) => list.filter((x) => initial.has(x.retryOf ?? x.id)),
-    };
-  });
   const resolved = createMemo(
     () => {
-      const live = newest(queue.isSuccess ? queue.data : []);
+      const live = queued()();
       const loaded = batch.isSuccess ? batch.data : undefined;
       return ids().map((id) => {
         const known = [live.get(id), loaded?.[id]].filter((j) => !!j);
@@ -129,22 +110,27 @@ export function useJobs(ids: () => number[]) {
     },
     { equals: same },
   );
-  createEffect(
-    () =>
-      needsLive() &&
-      batch.isSuccess &&
-      queue.isSuccess &&
-      (queue.data?.length ?? 0) === 0 &&
-      resolved().every((j) => !j || settled(j)),
-    (done) => {
-      if (done) setLiveDone(true);
-    },
-  );
   return {
     list: resolved,
     loading: () => unique().length > 0 && batch.isPending,
   };
 }
+
+/**
+ * The chat the page shows, kept while another page or the list shows, and its results oldest
+ * first, read once for all its cards.
+ */
+const openChat = shared(() => {
+  const id = createMemo<string | undefined>(
+    (was) => /^\/chat\/([^/]+)/.exec(pagePlace())?.[1] ?? was,
+  );
+  const results = useQuery(
+    () => ({ ...chatResults(id() ?? "new"), enabled: !!id() && id() !== "new" }),
+    () => queryClient,
+  );
+  const ids = createMemo(() => ready(results)?.ids ?? [], { equals: same });
+  return { id, results: ids };
+});
 
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
 function useBatchMedia(ids: () => number[]) {
@@ -274,19 +260,13 @@ export function Results(props: {
   // The viewer steps from a card's items on through the chat's other results, oldest first; what a
   // call found steps through itself alone.
   // A card stays its chat's while another page or the list shows.
-  const chat = createMemo<string | undefined>((was) =>
-    props.small ? undefined : (/^\/chat\/([^/]+)/.exec(pagePlace())?.[1] ?? was),
-  );
-  const others = useQuery(() => ({
-    ...chatResults(chat() ?? "new"),
-    enabled: !!chat() && chat() !== "new",
-  }));
+  const chat = () => (props.small ? undefined : openChat().id());
   // Every card shares the chat's own list while it holds the card's items, so their tiles' links
   // are one list joined once.
   const sequence = createMemo(
     () => {
       const own = made().map((m) => m.id);
-      const rest = (chat() && ready(others)?.ids) || [];
+      const rest = (chat() && openChat().results()) || [];
       if (!rest.length) return own;
       const all = new Set(rest);
       return own.every((id) => all.has(id))

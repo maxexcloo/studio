@@ -80,7 +80,12 @@ const refreshing = new WeakSet<Promise<unknown>>();
 export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) => T) {
   const query = client.getQueryCache().find<T>({ exact: true, queryKey: key });
   if (!query) return;
-  const apply = () => client.setQueryData<T>(key, (data) => data && change(data));
+  // A change that leaves the data as it was tells no reader.
+  const apply = () => {
+    const data = client.getQueryData<T>(key);
+    const next = data && change(data);
+    if (next !== data) client.setQueryData<T>(key, next);
+  };
   if (query.state.data !== undefined) apply();
   const fetching =
     beside.get(query.queryHash) ??
