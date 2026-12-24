@@ -166,6 +166,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel && picked.Jobs[0].Model != radiancefake.FramesVideoModel {
 		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
+	var sung struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"la la la","kind":"audio","models":[%q],"seconds":30,"settings":{"instructions":"folk"}}`, radiancefake.MusicModel), &sung)
+	if job, err := f.DB.JobRequest(t.Context(), 1, sung.Jobs[0].ID); err != nil || job.Kind != "audio" || !strings.Contains(string(job.Request), `"instructions":"folk"`) {
+		t.Fatalf("generate did not queue the song with its style: %+v, %v", job, err)
+	}
 	// A song goes only to a video model whose card takes one.
 	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture"))})
@@ -193,8 +198,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
-	ok("gallery", fmt.Sprintf(`{"action":"hide","ids":[%d]}`, uploaded.Media.ID), &acted)
-	ok("search", `{"verdict":"hide","origins":["upload"]}`, &found)
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("search", `{"verdict":"disliked","origins":["upload"]}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
@@ -268,6 +273,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("edit_project", fmt.Sprintf(`{"action":"update","id":%d,"version":1,"name":"Shore"}`, project.ID), &renamed)
 	if renamed.Name != "Shore" || !renamed.Enabled || !renamed.Favoured || renamed.Brief.Description != "Quiet beaches" {
 		t.Fatalf("edit_project's update replaced the project: %+v", renamed)
+	}
+	var twin struct{ Close struct{ ID int64 } }
+	ok("edit_project", `{"action":"create","name":"Shore Again","brief":{"description":"Quiet beaches"}}`, &twin)
+	if twin.Close.ID != project.ID {
+		t.Fatalf("edit_project's create didn't name the project most like it: %+v", twin)
 	}
 	var edited map[string]any
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true},{"kind":"words","id":"chrome","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)

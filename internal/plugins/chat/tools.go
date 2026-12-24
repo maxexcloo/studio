@@ -20,13 +20,12 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_negative": {Title: "Suggest Negative", Description: "Write a negative prompt for a generation prompt. Returns the text; queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("negative")},
 		"suggest_loras": {Title: "Suggest LoRAs", Description: "Pick up to three LoRAs from the generation model's catalogue that suit a prompt. Returns the picks; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
-		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Rewrite a generation prompt so its model renders it well, keeping its intent, following the model's prompting guide and an Improve Prompt style. Returns the text; queues nothing.", InputSchema: plugin.Schema(
+		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Rewrite a generation prompt so its model renders it well, keeping its intent, following the model's prompting guide and an Improve Prompt style, or so its result avoids a problem found in it. Returns the text; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve), or off for add-ons alone."},
 "add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons: guides follows the model's prompting guide, negative also writes a negative prompt, or an Improve Prompt add-on style id. Omit for guides alone."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the generation uses as references, for the writer to see."},
-"context":{"type":"string","description":"What the user is after, for the writer to follow."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
-		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found. Returns the text; queues nothing.", InputSchema: plugin.Schema(
-			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
+"context":{"type":"string","description":"What the user is after, for the writer to follow."},
+"issue":{"type":"string","description":"What went wrong in this prompt's result, such as a problem inspect_image found, for the rewrite to fix instead; style and add-ons are then left out."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
 		"draft_guide": {Title: "Draft Guide", Admin: true, Call: s.draftGuideTool, InputSchema: plugin.Schema(
 			writerProperty+`,"generation_model":{"type":"string","description":"The model that has no prompting guide."},"notes":{"type":"string","description":"What its source page says about prompting it."}`, `"generation_model"`),
 			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
@@ -55,6 +54,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
 "scope":{"enum":["image","set"],"description":"Like this item, or like its whole set."},
+"generation_model":{"type":"string","description":"The model to run them on; omit for the item's own."},
 "count":{"type":"integer","minimum":1,"maximum":4,"description":"New results to make for this request; omit for two."}`, `"id"`),
 			Description: "Queue new results like a gallery item, or like its whole set, from freshly written variations of its prompt."},
 	}
@@ -98,7 +98,11 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 		if err != nil {
 			return refused(nil, err)
 		}
-		return refused(s.assist(ctx, a, assistantInput{Action: action, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel,
+		do := action
+		if do == "rewrite" && args.Issue != "" {
+			do = "fix"
+		}
+		return refused(s.assist(ctx, a, assistantInput{Action: do, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel,
 			TemplateID: args.Style, Issue: args.Issue, ReferenceIDs: args.References, Context: args.Context, AddOns: args.AddOns}))
 	}
 }
@@ -193,10 +197,15 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args MoreInput
-	if err := plugin.Arguments(raw, &args); err != nil {
+	var input struct {
+		MoreInput
+		GenerationModel string `json:"generation_model"`
+	}
+	if err := plugin.Arguments(raw, &input); err != nil {
 		return nil, err
 	}
+	args := input.MoreInput
+	args.GenerationModel = input.GenerationModel
 	model, err := s.writer(ctx, a, args.Model)
 	if err != nil {
 		return refused(nil, err)

@@ -269,6 +269,9 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		items := make([]bookmarkEdit, len(args.IDs))
 		for i, id := range args.IDs {
 			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note}
+			if args.Action == "bookmark" && args.Kind == "media" {
+				items[i].Prompt = s.mediaPrompt(ctx, a, id)
+			}
 		}
 		body := map[string]any{"items": items, "remove": args.Action == "unbookmark", "add": args.Add, "from": args.From}
 		if _, err := plugin.Invoke(ctx, s.changeBookmarks, a, http.MethodPost, "/", nil, body); err != nil {
@@ -329,4 +332,20 @@ func (s *service) installTool(ctx context.Context, a store.Account, raw json.Raw
 		path += "?" + url.Values{"replaces": {args.Replaces}}.Encode()
 	}
 	return plugin.Invoke(ctx, s.install, a, http.MethodPost, path, map[string]string{"id": strconv.FormatInt(args.Version, 10)}, nil)
+}
+
+// mediaPrompt is what a Civitai image or video was made from, which the screen sends with a bookmark
+// so Taste learns from it, or "" when Civitai doesn't say.
+func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
+	levels, _ := ratingLevels("", a)
+	items, err := s.readMedia(ctx, url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, levels)
+	if err != nil {
+		return ""
+	}
+	for _, record := range items.Items {
+		if record.ID == id && record.Generation != nil {
+			return record.Generation.Prompt
+		}
+	}
+	return ""
 }

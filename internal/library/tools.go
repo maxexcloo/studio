@@ -252,7 +252,7 @@ func (l library) record(ctx context.Context, a store.Account, kind string, args 
 	case "delete":
 		return plugin.Invoke(ctx, l.item, a, http.MethodDelete, fmt.Sprintf("/?version=%d", args.Version), values, nil)
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
