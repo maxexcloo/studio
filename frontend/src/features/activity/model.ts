@@ -224,17 +224,21 @@ export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
   ((e.varied || origin(job)) && job.title && jobTitle(job)) ||
   `${job.kind === "video" ? "Video" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
-/** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
+const PHASES: Record<string, string> = { decoding: "Decoding", encoding: "Encoding" };
+
+/** One state for a running job: loading its model, starting, or its step or a video's phase, how long it has run and any time left. */
 export function runState(
   progress: number,
   steps: number,
   left?: string,
   loading = false,
   ran?: string,
+  phase?: string,
 ) {
+  // Every step done, Radiance decodes then encodes a video, saying which; an image just finishes.
+  const after = PHASES[phase ?? ""] ?? (progress >= 100 && "Finishing");
+  if (after) return [after, ran].filter(Boolean).join(" · ");
   if (progress <= 0) return loading ? "Loading Model" : "Starting…";
-  // Every step done, Radiance decodes or encodes the result and Studio saves it.
-  if (progress >= 100) return ["Finishing", ran].filter(Boolean).join(" · ");
   return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, ran, left]
     .filter(Boolean)
     .join(" · ");

@@ -69,10 +69,10 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       addPreview(client, event.payload);
       break;
     case "job.step": {
-      // Between saves only the progress comes, on the job as last heard.
+      // Between saves only the progress and phase come, on the job as last heard.
       const job = cachedJob(client, event.payload.id);
       if (job?.status === "running")
-        upsertJob(client, { ...job, progress: event.payload.progress });
+        upsertJob(client, { ...job, progress: event.payload.progress, phase: event.payload.phase });
       break;
     }
     case "media.created":

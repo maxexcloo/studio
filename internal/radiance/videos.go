@@ -29,6 +29,8 @@ type Video struct {
 	// StepsDone and StepsTotal count a job's steps, which a clip upscale reports instead of progress.
 	StepsDone  int `json:"steps_done"`
 	StepsTotal int `json:"steps_total"`
+	// Phase is what an in-progress video is doing: "sampling", "decoding" or "encoding".
+	Phase string `json:"phase"`
 }
 
 // StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so

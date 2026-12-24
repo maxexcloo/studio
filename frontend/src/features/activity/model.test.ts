@@ -71,6 +71,9 @@ test("a running job shows one state", () => {
   expect(runState(0, 50, undefined, true)).toBe("Loading Model");
   expect(runState(0, 50)).toBe("Starting…");
   expect(runState(100, 50, undefined, false, "0:42")).toBe("Finishing · 0:42");
+  expect(runState(99, 50, undefined, false, "0:42", "decoding")).toBe("Decoding · 0:42");
+  expect(runState(99, 50, undefined, false, undefined, "encoding")).toBe("Encoding");
+  expect(runState(40, 50, undefined, false, undefined, "sampling")).toBe("Step 20 of 50");
   expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
 });
 
