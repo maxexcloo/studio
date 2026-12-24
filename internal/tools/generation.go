@@ -118,7 +118,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"How far an edit moves from its first reference, below 1 starting from it, on a model whose models entry has strength; only when asked."},
 "sampler":{"type":"string","description":"A sampler the model lists."},
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
-"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background, feather (a mask's soft edge in pixels), or for audio instructions (a voice's manner or music's style) and voice (one of the model's voices from models); the named arguments above replace their own."}`
+"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background, feather (a mask's soft edge in pixels), or for audio instructions (a voice's manner or music's style) and voice (one of the model's voices or builtInVoices from models); the named arguments above replace their own."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -912,7 +912,8 @@ type modelEntry struct {
 	Guides []string `json:"guides,omitempty"`
 	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for.
 	DefaultFor []string `json:"defaultFor,omitempty"`
-	// Voices are the library voices a speech model offers, which generate's voice setting names.
+	// Voices are the library voices a speech model offers, which generate's voice setting names
+	// besides the model's own (Capabilities.BuiltInVoices).
 	Voices []string `json:"voices,omitempty"`
 	// kin is the model and the rest of its family, whose guides it follows without its own.
 	kin []string

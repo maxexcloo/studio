@@ -18,14 +18,17 @@ const (
 	PlainAudioModel = "fixture-audio-plain"
 )
 
-// Voices are SpeechModel's library voices.
-var Voices = []string{"Harbour", "Lighthouse"}
+// Voices are SpeechModel's library voices, and BuiltInVoices its own.
+var (
+	Voices        = []string{"Harbour", "Lighthouse"}
+	BuiltInVoices = []string{"Coral", "Wren"}
+)
 
 var audioCards = []card{
 	{ID: MusicModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "music", "audio_max_seconds": 360,
-		"audio_instructions": true, "audio_instructions_required": true, "audio_voice": false, "audio_voice_library": false, "audio_max_references": 0}, Metadata: map[string]any{"display_name": "Fixture Music3"}},
+		"audio_instructions": true, "audio_instructions_required": true, "audio_voice": false, "audio_voices": []string{}, "audio_voice_free": false, "audio_voice_library": false, "audio_max_references": 0}, Metadata: map[string]any{"display_name": "Fixture Music3"}},
 	{ID: SpeechModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "speech", "audio_max_seconds": 41,
-		"audio_instructions": true, "audio_instructions_required": false, "audio_voice": true, "audio_voice_library": true, "audio_max_references": 2}},
+		"audio_instructions": true, "audio_instructions_required": false, "audio_voice": true, "audio_voices": BuiltInVoices, "audio_voice_free": false, "audio_voice_library": true, "audio_max_references": 2}},
 	{ID: PlainAudioModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true}},
 }
 
@@ -63,10 +66,10 @@ func speech(w http.ResponseWriter, r *http.Request) {
 
 func voices(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("model") != SpeechModel {
-		respond(w, http.StatusOK, map[string]any{"voices": []string{}})
+		respond(w, http.StatusOK, map[string]any{"voices": []string{}, "builtin": []string{}})
 		return
 	}
-	respond(w, http.StatusOK, map[string]any{"voices": Voices})
+	respond(w, http.StatusOK, map[string]any{"voices": Voices, "builtin": BuiltInVoices})
 }
 
 // tone is a second of 16-bit mono PCM at rate as a WAV file: a 440 Hz tone growing from quiet to
