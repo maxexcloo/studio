@@ -116,3 +116,45 @@ test("Taste's tidy-ups wait beside Dream's, and Edit changes what one adds @shar
   });
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
 });
+
+test("A new project's suggestion shows what it fixes and the pictures it holds @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/dream/inbox?*", (route) =>
+    route.fulfill({
+      json: {
+        proposals: [
+          {
+            createdAt: 1,
+            draft: {
+              brief: { description: "Harbours after dark" },
+              constraints: {},
+              enabled: true,
+              name: "Harbour Nights",
+            },
+            evidence: [],
+            examples: [
+              "A trawler under floodlights",
+              "Rain on an empty quay",
+              "A crane against the stars",
+              "Nets mended by lamplight",
+              "Fog over moored boats",
+            ],
+            id: 9501,
+            kind: "project",
+            scope: "Fixed: harbours at night; open: boats, weather and people",
+            status: "pending",
+            title: "Harbour Nights",
+            why: "From 14 liked harbour pictures",
+          },
+        ],
+      },
+    }),
+  );
+  await open(page, "/dream-settings/suggestions");
+  const card = page.getByRole("article").filter({ hasText: "Harbour Nights" });
+  await expect(
+    card.getByText("Fixed: harbours at night; open: boats, weather and people"),
+  ).toBeVisible();
+  await expect(card.getByRole("listitem")).toHaveCount(5);
+});

@@ -3132,6 +3132,8 @@ export type DreamCardJob = { "id": number; "label"?: string; "media": Array<Stor
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; };
 
+export type DreamCloseProject = { "archived": boolean; "id": number; "name": string; };
+
 export type DreamCloudStatus = { "held": boolean; "resetsAt"?: string; "today": number; };
 
 export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
@@ -3158,7 +3160,7 @@ export type DreamPersonal = { "exploration": string; "images": boolean; "mixComp
 
 export type DreamPersonalInput = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "unseen": number; "version": number; };
+export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "unseen": number; "version": number; };
 
 export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "created"?: boolean; "fields": Array<string> | null; "undoable": boolean; "undone"?: boolean; "version": number; "why"?: string; };
 
@@ -3168,7 +3170,7 @@ export type DreamProjectInputInput = { "animationTheme"?: string; "brief": Dream
 
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 
-export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
+export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamQualityFinding = { "better": string; "gap": number; "of": number; "others": number; };
 

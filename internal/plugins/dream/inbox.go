@@ -17,34 +17,43 @@ import (
 // proposal is a change Dream or a chat suggests in the Inbox: a new project (project), a brief
 // edit (brief) or a project's pacing (pacing). Draft is the project as accepting would leave it.
 type proposal struct {
-	ID         int64        `json:"id"`
-	Kind       string       `json:"kind"`
-	Title      string       `json:"title"`
-	Why        string       `json:"why,omitempty"`
-	ProjectID  *int64       `json:"projectId,omitempty"`
-	Draft      projectInput `json:"draft"`
-	Evidence   []int64      `json:"evidence"`
-	Status     string       `json:"status"`
-	Reason     string       `json:"reason,omitempty"`
-	CreatedAt  int64        `json:"createdAt"`
-	AppliedID  *int64       `json:"appliedId,omitempty"`
+	ID        int64        `json:"id"`
+	Kind      string       `json:"kind"`
+	Title     string       `json:"title"`
+	Why       string       `json:"why,omitempty"`
+	ProjectID *int64       `json:"projectId,omitempty"`
+	Draft     projectInput `json:"draft"`
+	Evidence  []int64      `json:"evidence"`
+	Status    string       `json:"status"`
+	Reason    string       `json:"reason,omitempty"`
+	CreatedAt int64        `json:"createdAt"`
+	AppliedID *int64       `json:"appliedId,omitempty"`
+	// Examples are pictures a new project's brief holds, and Scope says what it fixes and leaves open.
+	Examples []string `json:"examples,omitempty"`
+	Scope    string   `json:"scope,omitempty"`
+	// MergeID is the project a merge folds into ProjectID's, archiving it.
+	MergeID    *int64 `json:"mergeId,omitempty"`
 	appliedRev *int64
 	key        string
 	by         string
 }
 
 const (
-	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key,proposed_by"
+	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key,proposed_by,examples,scope,merge_id"
 	maxReason      = 200
 	snooze         = 14 * 24 * time.Hour
 )
 
 func scanProposal(row interface{ Scan(...any) error }) (proposal, error) {
 	var p proposal
-	var body, evidence []byte
-	err := row.Scan(&p.ID, &p.Kind, &p.Title, &p.Why, &p.ProjectID, &body, &evidence, &p.Status, &p.Reason, &p.CreatedAt, &p.AppliedID, &p.appliedRev, &p.key, &p.by)
+	var body, evidence, examples []byte
+	err := row.Scan(&p.ID, &p.Kind, &p.Title, &p.Why, &p.ProjectID, &body, &evidence, &p.Status, &p.Reason, &p.CreatedAt, &p.AppliedID, &p.appliedRev, &p.key, &p.by,
+		&examples, &p.Scope, &p.MergeID)
 	if err == nil {
 		err = json.Unmarshal(body, &p.Draft)
+	}
+	if err == nil {
+		err = json.Unmarshal(examples, &p.Examples)
 	}
 	if err == nil {
 		err = json.Unmarshal(evidence, &p.Evidence)
@@ -78,11 +87,13 @@ func (s *service) inbox(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 // dropStale removes the account's waiting suggestions that can no longer be accepted: each holds
-// its project as it was, so one whose project has since changed or gone would only fail.
+// its project as it was, so one whose project has since changed or gone would only fail. Only a
+// restore suggests a project that is archived, and a merge's other project must still be there.
 func dropStale(ctx context.Context, tx *sql.Tx, account int64) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM dream_proposals WHERE account_id=? AND status='pending' AND project_id IS NOT NULL
-		AND NOT EXISTS(SELECT 1 FROM dream_projects p WHERE p.id=dream_proposals.project_id AND NOT p.archived
-			AND p.version=json_extract(dream_proposals.body,'$.version'))`, account)
+		AND (NOT EXISTS(SELECT 1 FROM dream_projects p WHERE p.id=dream_proposals.project_id AND p.archived=(dream_proposals.kind='restore')
+			AND p.version=json_extract(dream_proposals.body,'$.version'))
+		OR merge_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_projects p WHERE p.id=dream_proposals.merge_id AND NOT p.archived))`, account)
 	return err
 }
 
@@ -103,9 +114,13 @@ func addProposal(ctx context.Context, tx *sql.Tx, account int64, p proposal) (pr
 		p.Evidence = []int64{}
 	}
 	evidence, _ := json.Marshal(p.Evidence)
-	stored, err := scanProposal(tx.QueryRowContext(ctx, `INSERT INTO dream_proposals(account_id,project_id,body,created_at,kind,key,title,why,evidence,proposed_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING `+proposalFields, account, p.ProjectID, string(body), time.Now().UnixMilli(),
-		p.Kind, p.key, p.Title, p.Why, string(evidence), p.by))
+	if p.Examples == nil {
+		p.Examples = []string{}
+	}
+	examples, _ := json.Marshal(p.Examples)
+	stored, err := scanProposal(tx.QueryRowContext(ctx, `INSERT INTO dream_proposals(account_id,project_id,body,created_at,kind,key,title,why,evidence,proposed_by,examples,scope,merge_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING `+proposalFields, account, p.ProjectID, string(body), time.Now().UnixMilli(),
+		p.Kind, p.key, p.Title, p.Why, string(evidence), p.by, string(examples), p.Scope, p.MergeID))
 	return stored, err == nil, err
 }
 
@@ -154,7 +169,7 @@ func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store
 			if _, err := tx.ExecContext(ctx, "UPDATE dream_proposals SET status='accepted' WHERE id=?", id); err != nil {
 				return err
 			}
-			stored, err := writeProject(ctx, tx, a.ID, projectID, p.Draft, change{by: p.by, why: p.Why})
+			stored, err := acceptProposal(ctx, tx, a.ID, projectID, p, input.Draft != nil)
 			if err != nil {
 				return err
 			}
@@ -242,13 +257,17 @@ func (s *service) undoProposal(w http.ResponseWriter, r *http.Request, a store.A
 			if current.Archived || current.Version != *p.appliedRev {
 				return errConflict
 			}
-			if p.ProjectID == nil {
+			if p.ProjectID == nil || p.Kind == "restore" {
 				if err := archiveProject(ctx, tx, a.ID, current.ID, change{by: "you", why: "Undid " + p.Title}); err != nil {
 					return err
 				}
 				current, err = getProject(ctx, tx, a.ID, current.ID)
 			} else {
 				current, err = revertProject(ctx, tx, a.ID, current.ID)
+			}
+			// Undoing a merge brings its other project back.
+			if err == nil && p.MergeID != nil {
+				_, err = revertProject(ctx, tx, a.ID, *p.MergeID)
 			}
 			if err != nil {
 				return err
@@ -273,4 +292,25 @@ func (s *service) undoProposal(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		plugin.JSON(w, http.StatusOK, p)
 	}
+}
+
+// acceptProposal applies an accepted suggestion: a restore brings its archived project back, then
+// takes any edits; a merge writes the joined brief into one project and archives the other; any
+// other writes its draft.
+func acceptProposal(ctx context.Context, tx *sql.Tx, account, id int64, p proposal, edited bool) (project, error) {
+	by := change{by: p.by, why: p.Why}
+	if p.Kind == "restore" {
+		restored, err := revertProject(ctx, tx, account, id)
+		if err != nil || !edited {
+			return restored, err
+		}
+		p.Draft.Version = restored.Version
+	}
+	stored, err := writeProject(ctx, tx, account, id, p.Draft, by)
+	if err == nil && p.MergeID != nil {
+		if err = archiveProject(ctx, tx, account, *p.MergeID, by); err == nil {
+			stored, err = getProject(ctx, tx, account, stored.ID)
+		}
+	}
+	return stored, err
 }

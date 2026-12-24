@@ -20,7 +20,7 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 	ctx := t.Context()
 	s, a, _ := fakeChat(t, "resident",
 		`{"field":"styles","text":"long exposure","why":"They share long exposures"}`,
-		`{"name":"Harbour Nights","description":"a working harbour after dark","styles":"sodium light","why":"From the chat"}`)
+		`{"name":"Harbour Nights","description":"a working harbour after dark","styles":"sodium light","scope":"Fixed: harbours at night; open: boats, weather, people","examples":["a trawler unloading under floodlights","rain on an empty quay","a crane against the stars","fishers mending nets by lamplight","fog rolling over moored boats"],"why":"From the chat"}`)
 	s.Enabled = func(name string) bool { return name == "chat" }
 	s.Publish = func(int64, string, any) error { return nil }
 	s.scheduler = newScheduler()
@@ -69,7 +69,7 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 	if !strings.HasPrefix(edit.key, "kept:") || edit.Draft.Brief.Styles != "long exposure" || len(edit.Evidence) != keptLeast {
 		t.Fatalf("the liked results should propose a brief edit: %+v", edit)
 	}
-	if made.key != "chat:c1" || made.Kind != "project" || made.Title != "Harbour Nights" || len(made.Evidence) != 4 {
+	if made.key != "chat:c1" || made.Kind != "project" || made.Title != "Harbour Nights" || len(made.Evidence) != 4 || len(made.Examples) != 5 {
 		t.Fatalf("the liked chat should propose a project: %+v", made)
 	}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {

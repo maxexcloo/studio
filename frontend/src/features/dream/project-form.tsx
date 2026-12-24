@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 
@@ -18,6 +19,7 @@ import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { BriefField } from "./brief-field";
 import { ProjectLimits } from "./project-limits";
 
@@ -112,10 +114,25 @@ export function ProjectForm(props: {
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
+  const navigate = useNavigate();
   const save = useMutation(() => ({
     mutationFn: saveProject,
     meta: { inlineError: true },
-    onSuccess: () => props.onClose(),
+    onSuccess: (saved) => {
+      props.onClose();
+      // A new project says which one is already close, to open instead; it never blocks.
+      const near = "close" in saved ? saved.close : undefined;
+      if (near)
+        toast(`Close to “${near.name}”`, {
+          duration: 8000,
+          action: near.archived
+            ? undefined
+            : {
+                label: "Open",
+                onClick: () => navigate(`/dream-settings/projects?project=${near.id}`),
+              },
+        });
+    },
   }));
   const close = () => {
     save.reset();
