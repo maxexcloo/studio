@@ -65,6 +65,10 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	// Again as it runs, as a rewrite may have added to the prompt, and work admitted before the
 	// check runs again.
 	if err := q.checkAdult(ctx, job.AccountID, job, params); err != nil {
+		// The job keeps no run, so its conversation's latest run stands for the turn it came from.
+		if run, ok := q.latestRuns.Load(job.Origin + ":" + job.OriginRef); ok && job.OriginRef != "" {
+			q.refusedRuns.Store(run, true)
+		}
 		return job, err
 	}
 	if q.expandHook == nil {
@@ -318,6 +322,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 	}
 	if run := Run(ctx); run != "" {
+		if from := From(ctx); from.Ref != "" {
+			q.latestRuns.Store(from.Kind+":"+from.Ref, run)
+		}
 		if _, refused := q.refusedRuns.Load(run); refused {
 			return job, FieldError{"request.prompt", safety.ErrRefused}
 		}

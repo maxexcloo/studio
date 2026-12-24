@@ -226,11 +226,12 @@ func sexualCJK(runs []string) bool {
 // dropping accents from Latin, Greek and Cyrillic letters, with ñ written ny so niña and Nina differ.
 func normalise(text string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(norm.NFKC.String(text)) {
+	for _, r := range latinLookalikes.Replace(strings.ToLower(norm.NFKC.String(text))) {
 		switch {
 		case r == 'ñ':
 			b.WriteString("ny")
-		case unicode.Is(unicode.Mn, r):
+		// Marks, and invisible characters such as a zero-width space or soft hyphen.
+		case unicode.Is(unicode.Mn, r), unicode.Is(unicode.Cf, r):
 		case r > unicode.MaxASCII && unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic):
 			for _, d := range norm.NFD.String(string(r)) {
 				if !unicode.Is(unicode.Mn, d) {
@@ -248,6 +249,13 @@ func normalise(text string) string {
 func cjk(r rune) bool {
 	return r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
 }
+
+// latinLookalikes are Greek letters and Latin small capitals written for Latin letters. Studio
+// matches no Greek words, so they are always folded.
+var latinLookalikes = strings.NewReplacer(
+	"α", "a", "β", "b", "γ", "y", "ε", "e", "ζ", "z", "η", "n", "ι", "i", "κ", "k", "ν", "v", "ο", "o", "ρ", "p", "τ", "t", "υ", "u", "χ", "x", "ω", "w",
+	"ά", "a", "έ", "e", "ή", "n", "ί", "i", "ό", "o", "ύ", "u", "ώ", "w",
+	"ᴀ", "a", "ʙ", "b", "ᴄ", "c", "ᴅ", "d", "ᴇ", "e", "ꜰ", "f", "ɢ", "g", "ʜ", "h", "ɪ", "i", "ᴊ", "j", "ᴋ", "k", "ʟ", "l", "ᴍ", "m", "ɴ", "n", "ᴏ", "o", "ᴘ", "p", "ʀ", "r", "ꜱ", "s", "ᴛ", "t", "ᴜ", "u", "ᴠ", "v", "ᴡ", "w", "ʏ", "y", "ᴢ", "z")
 
 // lookalikes are Cyrillic letters written for Latin ones in a word that mixes them.
 var lookalikes = strings.NewReplacer("а", "a", "е", "e", "о", "o", "р", "p", "с", "c", "у", "y", "х", "x", "і", "i", "ј", "j", "к", "k", "м", "m", "т", "t", "в", "b", "н", "h")

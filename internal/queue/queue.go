@@ -54,6 +54,9 @@ type Queue struct {
 	// refusedRuns are the runs, such as a chat's turn, a job was refused in for sexualising someone
 	// not clearly an adult, so rewording it in the same run gets nowhere.
 	refusedRuns sync.Map
+	// latestRuns are each conversation's latest run, by origin and reference, so a refusal as a job
+	// runs refuses the rest of its turn too.
+	latestRuns sync.Map
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
 	// they were last here (attended, in Unix milliseconds), and quietTimer, which q.mu guards, looks
 	// again once it has passed.
