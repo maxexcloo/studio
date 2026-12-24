@@ -30,7 +30,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 		"search": {Title: "Search Gallery", Call: s.search, InputSchema: plugin.Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
 "kind":{"enum":["image","video"],"description":"Only images or videos."},
-"verdict":{"enum":["star","hide","neutral"],"description":"Only starred, only hidden or only unmarked items; hidden items are left out otherwise."},
+"verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
@@ -46,7 +46,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"Only one collection, by name."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
-"sort":{"enum":["newest","oldest","starred","shuffle"],"description":"Order; defaults to newest. shuffle takes a seed."},
+"sort":{"enum":["newest","oldest","liked","shuffle"],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed."},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
@@ -64,7 +64,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["star","hide","clear_mark","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
+"action":{"enum":["like","dislike","unrate","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
 "title":{"type":"string","description":"details and set: the new title."},
 "notes":{"type":"string","description":"details and set: the new notes."},
@@ -78,7 +78,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action"`),
-			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue (which removes any star), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
+			Description: "Act on gallery items: like or dislike, unrate, report an issue (which drops any like), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -247,7 +247,12 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	}
 	text(&filter.Search, args.Query)
 	text(&filter.Kind, args.Kind)
-	text(&filter.Verdict, args.Verdict)
+	if args.Verdict != "" {
+		filter.Verdict = verdicts[args.Verdict]
+		if args.Verdict == "like" || args.Verdict == "dislike" || filter.Verdict == "" {
+			return filter, invalid("verdict is liked, disliked or unrated")
+		}
+	}
 	text(&filter.Review, args.Review)
 	if args.Set > 0 {
 		filter.Set = args.Set
@@ -258,6 +263,9 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 			return filter, err
 		}
 		filter.Collection = c.ID
+	}
+	if args.Sort == "liked" {
+		args.Sort = "starred"
 	}
 	text(&filter.Sort, args.Sort)
 	text(&filter.Seed, args.Seed)
@@ -303,7 +311,7 @@ func collectionNamed(collections []store.Collection, name string) (store.Collect
 // see what made it. A page of whole items, each with its caption, tags and full prompt, fills a
 // model's context.
 func brief(m store.Media) map[string]any {
-	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": m.Verdict,
+	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": rating[m.Verdict],
 		"prompt": radiance.Truncate(m.Prompt, 240), "model": m.Model}
 	if len(m.Settings.LoRAs) > 0 {
 		media["settings"] = map[string]any{"loras": m.Settings.LoRAs}
@@ -437,7 +445,11 @@ func refusalText(err error) string {
 	return "Studio could not find or change this item"
 }
 
-var galleryActions = []string{"star", "hide", "clear_mark", "report", "viewed", "details", "review", "save_frame", "video_edit",
+// verdicts and rating put the screen's Like and Dislike in place of the stored verdict.
+var verdicts = map[string]string{"like": "star", "dislike": "hide", "unrate": "neutral", "liked": "star", "disliked": "hide", "unrated": "neutral"}
+var rating = map[string]string{"star": "liked", "hide": "disliked", "neutral": "unrated"}
+
+var galleryActions = []string{"like", "dislike", "unrate", "report", "viewed", "details", "review", "save_frame", "video_edit",
 	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "delete_view", "set"}
 
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -487,11 +499,9 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	}
 	yes := true
 	switch args.Action {
-	case "star", "hide":
-		return verdict(&args.Action)
-	case "clear_mark":
-		neutral := "neutral"
-		return verdict(&neutral)
+	case "like", "dislike", "unrate":
+		value := verdicts[args.Action]
+		return verdict(&value)
 	case "report":
 		issue, err := store.CleanIssue(args.Issue)
 		if err != nil {

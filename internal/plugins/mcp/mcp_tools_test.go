@@ -193,8 +193,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
-	ok("gallery", fmt.Sprintf(`{"action":"hide","ids":[%d]}`, uploaded.Media.ID), &acted)
-	ok("search", `{"verdict":"hide","origins":["upload"]}`, &found)
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("search", `{"verdict":"disliked","origins":["upload"]}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}

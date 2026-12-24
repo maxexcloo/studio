@@ -138,7 +138,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
-"only":{"enum":["hidden"],"description":"set: only its hidden items."},
+"only":{"enum":["disliked"],"description":"set: only its disliked items."},
 "add":{"type":"string","description":"Text to add to the end of each item's prompt."},
 "swap":{"type":"object","additionalProperties":false,"description":"Replace from with to in each item's prompt.","properties":{"from":{"type":"string"},"to":{"type":"string"}},"required":["from","to"]},
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
@@ -1402,11 +1402,11 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		return nil, err
 	}
 	if args.Set != 0 {
-		if len(args.IDs) > 0 || args.Only != "" && args.Only != "hidden" {
-			return nil, invalid("give ids or a set, and only hidden or nothing")
+		if len(args.IDs) > 0 || args.Only != "" && args.Only != "disliked" {
+			return nil, invalid("give ids or a set, and only disliked or nothing")
 		}
 		filter := store.GalleryFilter{Set: args.Set}
-		if args.Only == "hidden" {
+		if args.Only == "disliked" {
 			filter.Verdict = "hide"
 		}
 		items, err := s.Store.Gallery(ctx, a.ID, filter, nil, queue.MaxReuse+1)
