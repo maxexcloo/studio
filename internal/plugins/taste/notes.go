@@ -119,8 +119,8 @@ func (s *service) removeNote(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-const noteSchema = `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you they want in generated pictures and video, which Dream draws on; list the notes; or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
-"action":{"type":"string","enum":["add","list","delete"]},"text":{"type":"string","description":"For add: the note, in one sentence."},"id":{"type":"integer","description":"For delete: the note's ID."}}}`
+const noteSchema = `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you they want in generated pictures and video, which Dream draws on; list the notes; or edit or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
+"action":{"type":"string","enum":["add","list","edit","delete"]},"text":{"type":"string","description":"For add and edit: the note, in one sentence."},"id":{"type":"integer","description":"For edit and delete: the note's ID."}}}`
 
 type noteAction struct {
 	Action string `json:"action"`
@@ -132,6 +132,8 @@ func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (
 	switch n.Action {
 	case "add":
 		return s.addNote(ctx, a.ID, n.Text)
+	case "edit":
+		return s.updateNote(ctx, a.ID, n.ID, n.Text)
 	case "delete":
 		if err := s.deleteNote(ctx, a.ID, n.ID); err != nil {
 			return nil, err
@@ -145,5 +147,5 @@ func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (
 		})
 		return notes, err
 	}
-	return nil, plugin.Choose([]string{"add", "list", "delete"})
+	return nil, plugin.Choose([]string{"add", "list", "edit", "delete"})
 }

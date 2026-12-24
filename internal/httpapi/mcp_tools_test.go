@@ -213,12 +213,38 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if one.Job.ID != listed.Jobs[0].ID {
 		t.Fatalf("queue should read one job by its ID: %+v", one)
 	}
-	var comparison struct{ JobIDs []int64 }
+	var comparison struct {
+		ID     int64
+		JobIDs []int64
+	}
 	ok("variants", fmt.Sprintf(`{"action":"run","prompt":"a gum tree","vary":{"axis":"seed","values":[1,2,3],"base":{"kind":"image","model":%q}}}`,
 		radiancefake.ImageModel), &comparison)
 	if len(comparison.JobIDs) != 3 {
 		t.Fatalf("compare run: %+v", comparison)
 	}
+	// A comparison is managed as its page does.
+	ok("variants", fmt.Sprintf(`{"action":"rename","id":%d,"title":"Seeds"}`, comparison.ID), &map[string]any{})
+	ok("variants", fmt.Sprintf(`{"action":"archive","id":%d}`, comparison.ID), &map[string]any{})
+	if reply := call("variants", fmt.Sprintf(`{"action":"rename","id":%d,"title":"Archived"}`, comparison.ID)); !reply.IsError {
+		t.Fatal("an archived comparison should refuse a rename")
+	}
+	ok("variants", fmt.Sprintf(`{"action":"restore","id":%d}`, comparison.ID), &map[string]any{})
+	var compared struct{ Title string }
+	ok("comparisons", fmt.Sprintf(`{"action":"get","id":%d}`, comparison.ID), &compared)
+	if compared.Title != "Seeds" {
+		t.Fatalf("rename and restore: %+v", compared)
+	}
+	var added struct{ JobIDs []int64 }
+	ok("variants", fmt.Sprintf(`{"action":"add","id":%d,"variants":[{"kind":"image","model":%q,"settings":{"seed":4}}]}`, comparison.ID, radiancefake.ImageModel), &added)
+	if len(added.JobIDs) != 1 {
+		t.Fatalf("add should queue one variant: %+v", added)
+	}
+	var allocation struct{ ImageLimit *int }
+	ok("judge_dream", `{"action":"allocation","allocation":{"imageLimit":3}}`, &allocation)
+	if allocation.ImageLimit == nil || *allocation.ImageLimit != 3 {
+		t.Fatalf("judge_dream allocation: %+v", allocation)
+	}
+	ok("judge_dream", `{"action":"withdraw_failed"}`, &map[string]any{})
 	var state map[string]any
 	ok("dream", `{"action":"status"}`, &state)
 	var project struct {
@@ -331,6 +357,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("edit_taste", `{"note":{"action":"list"}}`, &notes)
 	if len(notes) != 1 || notes[0].Text != "No text in images" {
 		t.Fatalf("edit_taste did not keep the note: %+v", notes)
+	}
+	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"edit","id":%d,"text":"No words in images"}}`, note.ID), &note)
+	ok("edit_taste", `{"note":{"action":"list"}}`, &notes)
+	if len(notes) != 1 || notes[0].Text != "No words in images" {
+		t.Fatalf("edit_taste did not edit the note: %+v", notes)
 	}
 	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"delete","id":%d}}`, note.ID), &map[string]any{})
 	for arguments, refusal := range map[string]string{

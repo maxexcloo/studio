@@ -48,19 +48,23 @@ func (s *service) tools() map[string]plugin.Tool {
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; discards defaults to image."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
-		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings"),
+		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
 			InputSchema: plugin.Schema(`
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, write notes, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
 `+card+`,
 "reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
 "settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
-"media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward."},
+"media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward; keep_discard: the discarded result."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
 "notes":{"type":"string","description":"notes: the card's notes."},
-"proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."}`, `"action"`),
-			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss or clear Inbox suggestions, and change the user's Dream settings."},
+"proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."},
+"allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0 to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
+"kind":{"enum":["image","video"],"description":"reset_limit: the kind."}`, `"action"`),
+			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
+		"delete_discards": {Title: "Delete Dream Discards", Mutates: true, Destructive: true, MCPOnly: true, Call: s.dreamTool("delete_discards"),
+			InputSchema: plugin.Schema("", ""), Description: "Delete every result the user passed on in Dream, and its files, for good. Only when the user asks."},
 		"dream_variations": {Title: "Dream Variations", Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
@@ -102,6 +106,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Reason   string            `json:"reason"`
 		Settings json.RawMessage   `json:"settings"`
 		Draft    json.RawMessage   `json:"draft"`
+		Alloc    json.RawMessage   `json:"allocation"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -144,6 +149,18 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		return call(s.clearInbox, http.MethodPost, "/", nil, map[string]string{"reason": args.Reason})
 	case "settings":
 		return call(s.configure, http.MethodPut, "/", nil, args.Settings)
+	case "suggest":
+		return call(s.suggest, http.MethodPost, "/", nil, nil)
+	case "allocation":
+		return call(s.setAllocation, http.MethodPut, "/", nil, args.Alloc)
+	case "reset_limit":
+		return call(s.resetLimit, http.MethodPost, "/", nil, map[string]string{"kind": args.Kind})
+	case "withdraw_failed":
+		return call(s.withdrawFailed, http.MethodPost, "/", nil, nil)
+	case "keep_discard":
+		return call(s.acceptDiscard, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.Media, 10)}, nil)
+	case "delete_discards":
+		return call(s.deleteDiscards, http.MethodDelete, "/", nil, nil)
 	case "accept", "dismiss":
 		return call(s.decideProposal, http.MethodPut, "/", proposal, map[string]any{"action": args.Action, "reason": args.Reason, "draft": args.Draft})
 	}
