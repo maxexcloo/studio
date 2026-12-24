@@ -2,22 +2,23 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, open, unique, upload } from "./fixtures";
 
-/** Answers the deck with `count` ready cards of the item, prompted `prompt 1` onwards. */
+/** Answers the deck with `count` ready cards of the item, or one of each item, prompted `prompt 1` onwards. */
 export async function routeCards(
   page: Page,
   api: APIRequestContext,
-  id: number,
+  id: number | number[],
   kind: string,
   prompt: string,
-  count = 1,
+  count = Array.isArray(id) ? id.length : 1,
 ) {
-  const media = { ...(await (await api.get(`/api/media/${id}`)).json()), kind };
+  const media = await Promise.all(
+    [id].flat().map(async (n) => ({ ...(await (await api.get(`/api/media/${n}`)).json()), kind })),
+  );
   const card = {
     choices: null,
     createdAt: 1,
     format: "single",
     inputs: {},
-    jobs: [{ id: 1, model: "fixture-image", media: [media] }],
     kind,
     members: 1,
     provider: "radiance",
@@ -33,7 +34,13 @@ export async function routeCards(
           ...card,
           id: 9001 + i,
           prompt: `${prompt} ${i + 1}`,
-          jobs: [{ ...card.jobs[0], media: [{ ...media, title: `${prompt} ${i + 1}` }] }],
+          jobs: [
+            {
+              id: 1,
+              model: "fixture-image",
+              media: [{ ...media[i % media.length], title: `${prompt} ${i + 1}` }],
+            },
+          ],
         })),
       },
     }),

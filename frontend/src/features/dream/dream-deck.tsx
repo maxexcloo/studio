@@ -144,10 +144,11 @@ export function DreamDeck() {
   const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   // Only while Dream shows; mounted ahead and hidden, it fetches nothing ahead.
   createEffect(() => shown().slice(1, page() === "dream" ? 7 : 1), prefetchCards);
+  // The next card's clip loads itself, so these are the ones after it.
   createEffect(
     () =>
       entries()
-        .slice(1, page() === "dream" ? 4 : 1)
+        .slice(2, page() === "dream" ? 5 : 2)
         .flatMap((e) => (e.media?.kind === "video" ? [e.media] : [])),
     (clips) => void loadAhead(clips),
   );
