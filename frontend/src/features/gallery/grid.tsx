@@ -1,5 +1,14 @@
 import { PenLine } from "lucide";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { nextScrollFrame } from "../../lib/scroll-frame";
@@ -14,6 +23,7 @@ import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
+import type { Motion } from "./deal";
 import { openRename } from "./dialogs";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
@@ -72,6 +82,10 @@ type GridProps = {
   onOpen?: (m: StoreMedia) => void;
   /** Accepts an item held back from the gallery: Accept takes Dislike's place on its tile and joins its menu. */
   onAccept?: (m: StoreMedia) => void;
+  /** The folded run or chat dealt out in place, by its tile's item. */
+  pile?: number;
+  /** A dealt-out pile's last tile loaded, and what loads its next page once that tile is drawn. */
+  dealtEnd?: { id: number; load: () => void };
 };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -116,7 +130,9 @@ export function Grid(props: GridProps) {
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
   let font = 0,
-    made: readonly unknown[] = [];
+    made: readonly unknown[] = [],
+    motion: Motion | undefined,
+    dealing: typeof import("./deal") | undefined;
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
     if (prev?.rows.length && !shown()) return prev;
@@ -142,7 +158,7 @@ export function Grid(props: GridProps) {
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
     // jump's newer pages arrive above it even at its top.
     const top = Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0);
-    return untrack(() =>
+    const next = untrack(() =>
       layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
         gap,
         line,
@@ -150,6 +166,9 @@ export function Grid(props: GridProps) {
         even: even && large,
       }),
     );
+    // A pile dealt out or folded moves the tiles on from where they were.
+    motion = prev && dealing?.motionOf(prev, next);
+    return next;
   });
   const rows = () => built().rows;
   // A tile's Differences line, as tall as the layout made room for under its picture.
@@ -208,6 +227,32 @@ export function Grid(props: GridProps) {
     placed = next;
     return [...next.values()];
   });
+
+  createEffect(
+    () => !dealing && cells().some((c) => stacked(c.item)),
+    (piled) => void (piled && import("./deal").then((d) => (dealing = d))),
+  );
+  createEffect(built, (next) => {
+    const m = motion;
+    if (m?.to !== next) return;
+    motion = undefined;
+    dealing!.deal(grid, m, (id) => placed.get(id)?.box);
+  });
+  // The pile keeps its place on screen as it deals out or folds.
+  createEffect(
+    () => props.pile,
+    (now, was) => {
+      const id = now ?? was;
+      if (id !== undefined && now !== was) pin(id);
+    },
+  );
+  createEffect(
+    () => {
+      const end = props.dealtEnd;
+      return end && tiles().some((t) => t.item.id === end.id) ? end : undefined;
+    },
+    (end) => end?.load(),
+  );
 
   // The grid's top in what scrolls: the window's when the page scrolls with it.
   const measure = (s: HTMLElement) => {
@@ -384,28 +429,34 @@ export function Grid(props: GridProps) {
           )}
         </For>
         <For each={tiles()} keyed={(t) => t.item.id}>
-          {(t) => (
-            <Tile
-              item={t().item}
-              box={t().box}
-              show={show()}
-              // A run's tile is told by the run: its title, and its notes where it has them.
-              title={inRuns(t().item) ? t().item.setTitle : undefined}
-              detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
-              runTime={tileTime(t().item)}
-              byDay={props.days}
-              selecting={selecting(props.kind)}
-              selected={selection(props.kind).has(t().item.id)}
-              eager={t().box.top < fold}
-              upscale={upscaling().get(t().item.id)}
-              held={rating.held(t().item)}
-              badge={differs().get(t().item.id)?.badge}
-              line={lineOf(t().item.id, t().box.width)}
-              onStar={rating.star}
-              onHide={rating.hide}
-              onAccept={props.onAccept}
-            />
-          )}
+          {(t) => {
+            const id = untrack(() => t().item.id);
+            const el = (
+              <Tile
+                item={t().item}
+                box={t().box}
+                show={show()}
+                // A run's tile is told by the run: its title, and its notes where it has them.
+                title={inRuns(t().item) ? t().item.setTitle : undefined}
+                detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
+                runTime={tileTime(t().item)}
+                byDay={props.days}
+                selecting={selecting(props.kind)}
+                selected={selection(props.kind).has(t().item.id)}
+                eager={t().box.top < fold}
+                upscale={upscaling().get(t().item.id)}
+                held={rating.held(t().item)}
+                badge={differs().get(t().item.id)?.badge}
+                line={lineOf(t().item.id, t().box.width)}
+                onStar={rating.star}
+                onHide={rating.hide}
+                onAccept={props.onAccept}
+                open={props.pile === t().item.id}
+              />
+            ) as HTMLElement;
+            onCleanup(() => motion && dealing!.putBack(grid, motion, el, id));
+            return el;
+          }}
         </For>
       </div>
       <details.Sheet />

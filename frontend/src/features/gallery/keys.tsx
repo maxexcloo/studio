@@ -6,7 +6,7 @@ import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
 import { selectAll } from "./select-all";
 import { selecting, setSelecting } from "./selection-state";
-import { type Kind } from "./state";
+import { setPile, type Kind } from "./state";
 
 /** Gallery keys, answered only by the gallery on screen; without `grid` (Review's own deck) only Search. */
 export function GalleryKeys(props: { kind: Kind; search: () => void; grid?: boolean }) {
@@ -39,7 +39,10 @@ export function GalleryKeys(props: { kind: Kind; search: () => void; grid?: bool
         if (m) rating.hide(m);
       },
     },
-    { ...k.exit, run: () => setSelecting(props.kind, false) },
+    {
+      ...k.exit,
+      run: () => (selecting(props.kind) ? setSelecting(props.kind, false) : setPile(props.kind)),
+    },
     {
       ...k.remove,
       run: () => {

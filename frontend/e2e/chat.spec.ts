@@ -1,5 +1,5 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick, searchGallery, shown, viewerReady } from "./helpers";
+import { chooseView, pick, searchGallery, shown, viewButton, viewerReady } from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -154,6 +154,8 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await expect(page).toHaveURL(/\/images$/);
   const tiles = page.locator(`a[data-id]:not([role="log"] *)${shown}`);
   await expect(tiles).toHaveCount(1);
+  // Narrowed from elsewhere, the gallery leads its chips with a way back.
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
   // The run's chip lists the chat's runs, and widens to the whole chat.
   await page.getByRole("button", { name: `Run: ${second}`, exact: true }).click();
   await expect(page.getByRole("menuitemradio", { name: first })).toBeVisible();
@@ -163,12 +165,14 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await page.getByRole("button", { name: `Remove Chat: ${title}`, exact: true }).click();
 
   await chooseView(page, "Chats");
-  // The chat folds into its newest result, which deals the chat out.
+  // The chat folds into its newest result, which deals out in place the chat's results the search
+  // finds.
   await searchGallery(page, second);
   await expect(tiles).toHaveCount(1);
   await expect(tiles.getByLabel("2 Items", { exact: true })).toBeVisible();
   await tiles.click();
-  await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
+  await expect(tiles).toHaveAttribute("aria-expanded", "true");
+  await expect(viewButton(page)).toHaveAccessibleName(/^Chats/);
 });
 
 test("A chat attaches to a project from its menu, and the project lists it with Remove @shared", async ({
