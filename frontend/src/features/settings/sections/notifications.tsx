@@ -45,7 +45,11 @@ const EVENTS: {
     label: "Dream Paused",
     hint: "When Dream waits for your review.",
   },
-  { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
+  {
+    key: "jobFailed",
+    label: "Failed",
+    hint: "When a generation fails after its retries, or a model pauses.",
+  },
   {
     key: "jobDone",
     label: "Finished",

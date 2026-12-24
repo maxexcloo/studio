@@ -150,13 +150,11 @@ export default function Dream() {
         </Show>
         <SwitchRow
           label="Make Images"
-          hint="Dream's cards include images."
           checked={value("images")}
           onChange={(images) => save.mutate({ images })}
         />
         <SwitchRow
           label="Make Videos"
-          hint="Dream's cards include videos."
           checked={value("videos")}
           onChange={(videos) => save.mutate({ videos })}
         />

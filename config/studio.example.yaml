@@ -124,7 +124,7 @@
 #   # The window's time zone. (app)
 #   timezone: UTC
 #   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
-#   # the window too. 0 keeps them to the window.
+#   # a set window too. 0 keeps them to the window.
 #   idle-minutes: 15
 #   # The most background requests a minute.
 #   max-per-minute: 12

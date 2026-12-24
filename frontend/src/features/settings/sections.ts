@@ -20,6 +20,7 @@ import {
   Plug,
   Puzzle,
   ScanSearch,
+  Server,
   Sparkles,
   User,
   Users,
@@ -298,7 +299,7 @@ export const ADMINISTRATION: Section[] = [
     id: "workers",
     title: "Workers",
     group: "Studio",
-    icon: Cpu,
+    icon: Server,
     view: lazy(() => import("./sections/workers")),
   },
 ];
