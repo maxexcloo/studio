@@ -142,15 +142,26 @@ function Settings(props: {
     const found = health.data?.data?.find((h) => h.plugin === plugin);
     return found && !found.healthy ? found.detail : undefined;
   };
-  // What a plugin that is off still waits for: the settings it can't start without, while none is set.
+  const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
+  // What a plugin's switch waits for: the plugins that need it while it is on; while it is off, the
+  // plugins it needs, then the settings it can't start without, while none is set.
   const waits = (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
-    if (block !== "plugins" || field !== "enabled" || s.value === true) return undefined;
+    if (block !== "plugins" || field !== "enabled") return undefined;
+    const switches = (settings.data ?? []).filter((o) => /^plugins\.[^.]+\.enabled$/.test(o.key));
+    if (on(s)) {
+      const needing = switches.filter((o) => on(o) && o.requires?.includes(plugin));
+      return needing.length
+        ? `Turn off ${needing.map((o) => names(o.key).label).join(" and ")} first.`
+        : undefined;
+    }
+    const off = switches.filter((o) => !on(o) && s.requires?.includes(o.key.split(".")[1]));
+    if (off.length) return `Turn on ${off.map((o) => names(o.key).label).join(" and ")} first.`;
     const required = (settings.data ?? []).filter(
       (r) => r.required && r.key.startsWith(`plugins.${plugin}.`),
     );
     return required.length && !required.some(filled)
-      ? required.map((r) => names(r.key).label)
+      ? `Set ${required.map((r) => names(r.key).label).join(" or ")} first.`
       : undefined;
   };
   return (
@@ -210,8 +221,8 @@ function Setting(props: {
   unavailable?: boolean;
   /** studio-agent runs beside Radiance, with folders of its own. */
   agent?: boolean;
-  /** The settings a plugin's switch waits for, one of which turns it on. */
-  waits?: string[];
+  /** What a plugin's switch waits for before it can change. */
+  waits?: string;
   /** What a running plugin's service answered, when it isn't answering. */
   down?: string;
 }) {
@@ -239,7 +250,7 @@ function Setting(props: {
       {s().description}
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       {props.unavailable ? " Cloud models are unavailable." : ""}
-      {props.waits ? ` Set ${props.waits.join(" or ")} first.` : ""}
+      {props.waits ? ` ${props.waits}` : ""}
       {props.down ? ` Not answering: ${props.down}.` : ""}
       <Show when={locked()}>
         {" "}

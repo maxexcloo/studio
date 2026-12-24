@@ -25,6 +25,8 @@ type Setting struct {
 	Options string `json:"options,omitempty"`
 	// Needs names the plugin a setting means nothing without; the app hides it while that plugin is off.
 	Needs string `json:"needs,omitempty"`
+	// Requires names the plugins a plugin's switch needs on first.
+	Requires []string `json:"requires,omitempty"`
 	// Required marks the settings a plugin can't start without one of; the app offers them beside
 	// the plugin's switch while it is off.
 	Required bool `json:"required,omitempty"`
@@ -45,6 +47,8 @@ type PluginType struct {
 	On       bool
 	// Description says what the plugin does, as its enabled setting's.
 	Description string
+	// Needs names the plugins that must also be on.
+	Needs []string
 }
 
 // Settings lists every key: Config's, then each plugin's Plugin fields and the fields of its
@@ -55,7 +59,7 @@ func Settings(plugins map[string]PluginType) []Setting {
 		prefix := "plugins." + id + "."
 		for _, s := range leaves(prefix, reflect.TypeFor[Plugin]()) {
 			if s.Key == prefix+"enabled" {
-				s.Default = plugins[id].On
+				s.Default, s.Requires = plugins[id].On, plugins[id].Needs
 				s.Description = cmp.Or(plugins[id].Description, s.Description)
 			}
 			settings = append(settings, s)
