@@ -207,6 +207,19 @@ export function showSimilar(m: StoreMedia) {
   choose(kind, { view: "all" });
   clearFilters(kind);
 }
+/** Opens the gallery filtered to one model or LoRA, as Details' and Library's links do. */
+export function showFacet(
+  navigate: (to: string) => void,
+  kind: Kind,
+  facet: "model" | "lora",
+  value: string,
+) {
+  setTransient(kind, {});
+  choose(kind, { view: "all" });
+  clearFilters(kind);
+  choose(kind, { [facet]: [value] });
+  navigate(GALLERIES[kind]);
+}
 /** Opens the plain list narrowed by `t`, as a run's or a chat's results, until its chip is removed. */
 export function narrow(kind: Kind, t: Transient) {
   choose(kind, { view: "all" });

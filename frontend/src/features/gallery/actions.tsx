@@ -5,6 +5,7 @@ import {
   Download,
   Flag,
   FolderPlus,
+  IterationCw,
   Maximize2,
   MessageSquare,
   Pencil,
@@ -27,7 +28,9 @@ import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
+import { newTrail } from "../iterate/trail";
 import { openReport } from "../viewer/report";
+import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { useItemJobs, writingLabel, type Options } from "./item-jobs";
@@ -179,6 +182,23 @@ export function useItemActions(options: Options = {}) {
               onSelect: () => {
                 chatAbout([m]);
                 navigate("/chat");
+              },
+            },
+          ]
+        : []),
+      // A picture starts a new trail, so the next typed change builds on it; on a trail, its own
+      // Continue From Here does that.
+      ...(m.kind === "image" && !options.trail
+        ? [
+            {
+              id: "iterate",
+              group: "discover" as const,
+              label: "Continue in Iterate",
+              description: ABOUT.iterate,
+              icon: icon(IterationCw),
+              onSelect: () => {
+                newTrail(m.id);
+                navigate("/iterate");
               },
             },
           ]

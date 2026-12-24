@@ -1,20 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { Clapperboard, GitBranch, IterationCw, Maximize2, Shuffle, Sparkles, Pencil } from "lucide";
+import { Clapperboard, GitBranch, Maximize2, Shuffle, Sparkles, Pencil } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
-import { newTrail } from "../iterate/trail";
 import { useOpenViewer } from "../viewer/link";
 import { showVersions } from "../viewer/strip";
 
@@ -189,22 +186,6 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
     ];
   };
   const openViewer = useOpenViewer();
-  const navigate = useAppNavigate();
-  // A picture starts a new Iterate trail, so the next typed change builds on it.
-  const iterate = (): MenuItem[] =>
-    props.m.kind === "image"
-      ? [
-          {
-            label: "Continue in Iterate",
-            description: ABOUT.iterate,
-            icon: <Icon of={IterationCw} />,
-            onSelect: () => {
-              newTrail(props.m.id);
-              navigate("/iterate");
-            },
-          },
-        ]
-      : [];
   return (
     <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
       <Rerun
@@ -250,17 +231,16 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
       <Menu
         label="More"
         placement="bottom-start"
-        items={() => [
-          ...iterate(),
-          ...without(props.actions.all(props.m), (a) => SHOWN.has(a.id)).map((a, i) =>
-            i || iterate().length
+        items={() =>
+          without(props.actions.all(props.m), (a) => SHOWN.has(a.id)).map((a, i) =>
+            i
               ? a
               : Object.defineProperties({} as typeof a, {
                   ...Object.getOwnPropertyDescriptors(a),
                   divider: { value: false, enumerable: true },
                 }),
-          ),
-        ]}
+          )
+        }
         trigger={(t) => <MoreButton {...t} size="sm" tone="muted" />}
       />
       {props.end}

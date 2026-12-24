@@ -13,6 +13,7 @@ import { confirmAction } from "../../ui/dialogs";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import { runTitle, type Entry } from "./model";
@@ -35,8 +36,12 @@ export function RunGroup(props: {
     clear = useGroupClearFailed();
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
-  // A chat's run opens its chat.
-  const chat = () => props.entry.jobs[0].origin === "chat" && props.entry.jobs[0].originRef;
+  // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
+  const originThread = useOriginThread();
+  const thread = () => {
+    const t = originThread(props.entry.jobs[0]);
+    return t?.href.startsWith("/") ? t : undefined;
+  };
   const named = useModelName();
   // A run on one model names it here rather than on each of its jobs. What it is cuts off where the
   // line is short; how far along it is always shows.
@@ -59,11 +64,15 @@ export function RunGroup(props: {
     <div data-order={props.drag?.at()}>
       <Group
         title={
-          <Show when={chat()} fallback={<span class="flex">{title()}</span>}>
-            {(ref) => (
+          <Show when={thread()} fallback={<span class="flex">{title()}</span>}>
+            {(t) => (
               <a
-                href={`/chat/${ref()}`}
-                onClick={() => props.ctx.close()}
+                href={t().href}
+                title={t().label}
+                onClick={() => {
+                  t().open?.();
+                  props.ctx.close();
+                }}
                 class="flex hover:underline"
               >
                 {title()}

@@ -8,6 +8,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL } from "../../ui/tile-corners";
+import { addReference, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
 
 /** A character's pictures in the order a model's slots take them: face, full body, scene. */
@@ -27,6 +28,13 @@ export const withoutCharacter = (c: StoreCharacter, prompt: string) =>
   prompt.startsWith(c.appearance.trim())
     ? prompt.slice(c.appearance.trim().length).trimStart()
     : prompt;
+
+/** Use in Composer: the image draft takes the character's pictures and starts with its appearance. */
+export function composeWith(c: StoreCharacter) {
+  switchKind("image");
+  for (const id of picturesOf(c)) addReference(id);
+  updateDraft({ prompt: withCharacter(c, draft().prompt) });
+}
 
 /** The account's characters as tiles: a tap adds one, or takes it back once added. */
 export function CharacterGrid(props: {
