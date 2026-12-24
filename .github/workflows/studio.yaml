@@ -202,15 +202,20 @@ jobs:
           done
           exit 1
 
-  # Functional browser specs against Studio and the fake Radiance, one job per project.
+  # Functional browser specs against Studio and the fake Radiance; the two slowest projects run in halves.
   browser:
-    name: Browser (${{ matrix.project }})
+    name: Browser (${{ matrix.project }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, phone, phone-webkit]
+        include:
+          - { project: desktop, shard: 1/2 }
+          - { project: desktop, shard: 2/2 }
+          - { project: phone, shard: 1/1 }
+          - { project: phone-webkit, shard: 1/2 }
+          - { project: phone-webkit, shard: 2/2 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -231,15 +236,16 @@ jobs:
       # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
       - env:
           PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
           WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
-        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"}
+        run: frontend/e2e/container.sh --project "$PROJECT" --shard "$SHARD" ${WORKERS:+--workers "$WORKERS"}
       - name: Check Server Contract
-        if: matrix.project == 'desktop'
+        if: matrix.project == 'desktop' && matrix.shard == '1/2'
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
         run: npm run test:server --prefix frontend
       - uses: actions/cache/save@v6
-        if: github.event_name == 'push' && matrix.project == 'desktop'
+        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/2'
         with:
           key: browser-${{ github.sha }}
           path: |
