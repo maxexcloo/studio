@@ -7,6 +7,7 @@ import { api } from "../../api/client";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { cachedJob, keys, queries, upsertJob } from "../../data/core";
+import { eachFrame } from "../../lib/each-frame";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { chatResults } from "../../queries/chat";
@@ -33,9 +34,9 @@ import { Pending, pendingOf, Slot } from "./pending";
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
-// Tiles a card mounts a frame; the rest hold their place until their turn, so a run of many never
-// makes a long frame.
-const STEP = 8;
+// Tiles a card mounts at a turn; every card's tiles share each frame's turns and the rest hold their
+// place, so a thread mounting many cards at once never makes a long frame.
+const STEP = 4;
 // A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
 const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
 // A job event reaches every card in a chat; a card whose own jobs didn't change stays as it was.
@@ -244,14 +245,10 @@ export function Results(props: {
     { equals: (a, b) => a.length === b.length && a.every((m, i) => m.id === b[i]!.id) },
   );
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
-  const [mounted, setMounted] = createSignal(STEP, { ownedWrite: true });
+  const [mounted, setMounted] = createSignal(0, { ownedWrite: true });
   createEffect(
     () => mounted() < made().length,
-    (more) => {
-      if (!more) return;
-      const frame = requestAnimationFrame(() => setMounted((n) => n + STEP));
-      return () => cancelAnimationFrame(frame);
-    },
+    (more) => (more ? eachFrame(() => setMounted((n) => n + STEP)) : undefined),
   );
   // The viewer steps from a card's items on through the chat's other results, oldest first; what a
   // call found steps through itself alone.
