@@ -14,6 +14,9 @@ import { toast } from "../../ui/toast";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
+/** A file as people read it: its name without the extension. */
+export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");
+
 /** A download or upload: its name and state over a progress bar and a detail line, then its icon actions, as a job's row has. */
 function TransferRow(props: {
   name: string;
@@ -68,7 +71,7 @@ function DownloadRow(props: { download: AgentDownload }) {
     retry.mutate({ url: d().url, directory: d().directory, name: d().name, sha256: d().sha256 });
   return (
     <TransferRow
-      name={d().name}
+      name={fileTitle(d().name)}
       state={
         d().reconnecting
           ? "Reconnecting"
@@ -84,7 +87,9 @@ function DownloadRow(props: { download: AgentDownload }) {
             : undefined
       }
       progress={
-        d().state === "done" ? undefined : { value: pct(), label: `Downloading ${d().name}` }
+        d().state === "done"
+          ? undefined
+          : { value: pct(), label: `Downloading ${fileTitle(d().name)}` }
       }
       detail={
         d().error ??
@@ -157,10 +162,12 @@ function UploadRow(props: { upload: Upload }) {
   const u = () => props.upload;
   return (
     <TransferRow
-      name={u().name}
+      name={fileTitle(u().name)}
       state={u().error ? "Failed" : `${u().sent}%`}
       tone={u().error ? "danger" : undefined}
-      progress={u().error ? undefined : { value: u().sent, label: `Uploading ${u().name}` }}
+      progress={
+        u().error ? undefined : { value: u().sent, label: `Uploading ${fileTitle(u().name)}` }
+      }
       detail={u().error ?? "Uploading"}
     >
       <Show
@@ -189,9 +196,9 @@ export function DownloadNotices(props: { downloads: AgentDownload[] }) {
       for (const d of list) {
         if (d.state === "downloading") running.add(d.id);
         else if (running.delete(d.id)) {
-          if (d.state === "done") toast.success(`${d.name} is ready`);
+          if (d.state === "done") toast.success(`${fileTitle(d.name)} is ready`);
           if (d.state === "failed")
-            toast.error(`${d.name} didn't download`, {
+            toast.error(`${fileTitle(d.name)} didn't download`, {
               action: {
                 label: "Retry",
                 onClick: () =>

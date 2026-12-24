@@ -14,7 +14,8 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { FOLDERS } from "../activity/transfers";
+import { toast } from "../../ui/toast";
+import { fileTitle, FOLDERS } from "../activity/transfers";
 import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
@@ -88,11 +89,14 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     const chosen = file(),
       v = version(),
       to = kind();
-    if (chosen)
-      upload
-        .mutate({ directory: folder(), name: name() || chosen.name, file: chosen })
-        .catch(() => {});
-    else if (installing() && to)
+    if (chosen) {
+      const named = name() || chosen.name;
+      // Activity shows its progress; a notice tells when it lands, wherever the person is.
+      upload.mutate({ directory: folder(), name: named, file: chosen }).then(
+        () => toast.success(`${fileTitle(named)} is ready`),
+        () => {},
+      );
+    } else if (installing() && to)
       install
         .mutate({
           link:
