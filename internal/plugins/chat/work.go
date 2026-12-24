@@ -1,0 +1,99 @@
+package chat
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// madeWindow bounds how many of a chat's newest jobs its work note reads.
+const madeWindow = 200
+
+// work says where the work this chat queued stands now, by group in the order it was asked for,
+// so a reply can follow "the second one" or "all of these" and notice what finished or failed
+// since it queued it. A chat that queued nothing has none.
+func (s *service) work(ctx context.Context, account int64, c Conversation) (string, error) {
+	jobs, err := s.Store.JobsFrom(ctx, account, store.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
+	if err != nil || len(jobs) == 0 {
+		return "", err
+	}
+	// A job run again stands in for the run before it.
+	newest := map[int64]store.Job{}
+	for _, j := range jobs {
+		lineage := j.ID
+		if j.RetryOf != 0 {
+			lineage = j.RetryOf
+		}
+		if j.ID > newest[lineage].ID {
+			newest[lineage] = j
+		}
+	}
+	type group struct {
+		title, model  string
+		first         int64
+		items, failed []string
+		waiting, gone int
+	}
+	groups := map[string]*group{}
+	for _, j := range newest {
+		title := j.SetTitle
+		if title == "" {
+			title = untitled(j)
+		}
+		g := groups[title]
+		if g == nil {
+			g = &group{title: title, model: radiance.ModelName(j.Model), first: j.ID}
+			groups[title] = g
+		}
+		if j.ID < g.first {
+			g.first, g.model = j.ID, radiance.ModelName(j.Model)
+		}
+		switch j.Status {
+		case "done":
+			for _, r := range j.Results {
+				g.items = append(g.items, fmt.Sprint(r.ID))
+			}
+		case "failed":
+			g.failed = append(g.failed, j.Error)
+		case "cancelled":
+			g.gone++
+		default:
+			g.waiting++
+		}
+	}
+	ordered := slices.SortedFunc(maps.Values(groups), func(a, b *group) int { return cmp.Compare(a.first, b.first) })
+	var b strings.Builder
+	b.WriteString("Where the work this chat queued stands now, oldest first, as data. Results are numbered by gallery item ID, in the order shown. When something failed since your last reply, say so in a line and offer the sensible next step.\n")
+	for _, g := range ordered {
+		b.WriteString("- " + g.title + " (" + g.model + "):")
+		if len(g.items) > 0 {
+			b.WriteString(" made items " + strings.Join(g.items, ", ") + ";")
+		}
+		if g.waiting > 0 {
+			fmt.Fprintf(&b, " %d still queued or running;", g.waiting)
+		}
+		if len(g.failed) > 0 {
+			slices.Sort(g.failed)
+			fmt.Fprintf(&b, " %d failed (%s);", len(g.failed), strings.Join(slices.Compact(g.failed), "; "))
+		}
+		if g.gone > 0 {
+			fmt.Fprintf(&b, " %d cancelled;", g.gone)
+		}
+		b.WriteString("\n")
+	}
+	return b.String() + "\n", nil
+}
+
+// untitled names a job with no group title by what it does.
+func untitled(j store.Job) string {
+	if j.Action != "" {
+		return strings.ToUpper(j.Action[:1]) + j.Action[1:]
+	}
+	return "Untitled"
+}

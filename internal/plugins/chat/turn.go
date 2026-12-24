@@ -647,7 +647,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + varied + models + steering}
+	work, err := s.work(ctx, account, c)
+	if err != nil {
+		return nil, err
+	}
+	// What changes from turn to turn comes last, so the rest stays cached.
+	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + varied + models + steering + work}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering
