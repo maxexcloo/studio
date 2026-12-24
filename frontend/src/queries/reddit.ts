@@ -22,6 +22,9 @@ export const useRedditPost = (
     ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
     enabled: !!post() && enabled(),
   }));
+/** A user's comments, page by page, while `name` is set. */
+export const useRedditUserComments = (name: () => string | undefined) =>
+  useObservedPages(() => ({ ...redditQueries.userComments(name() ?? ""), enabled: !!name() }));
 /** The post a Reddit share link points to, which only Reddit's redirect names. */
 export const useResolveShare = () =>
   useMutation(() => ({

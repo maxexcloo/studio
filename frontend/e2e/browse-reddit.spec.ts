@@ -586,3 +586,14 @@ test("A user's page says who they are: their description, and their karma beside
   await expect(browser(page).getByText("I photograph herons at dawn.")).toBeVisible();
   if (!isPhone(page)) await expect(browser(page).getByText(/^48(\.2)?K karma$/i)).toBeVisible();
 });
+
+test("A user's comments open from their page, and each opens the post it answers", async ({
+  page,
+}) => {
+  await open(page, "/browse/reddit/user/robin/submitted");
+  await (await placeAction(page, "Comments")).click();
+  const sheet = page.getByRole("dialog", { name: "u/robin · Comments" });
+  await expect(sheet.getByText("The light on its wings!")).toBeVisible();
+  await sheet.getByRole("button", { name: "A heron at dawn", exact: true }).click();
+  await expect(page).toHaveURL(/\/comments\/heron1/);
+});

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,6 +208,38 @@ func readComment(n *html.Node, depth int) (comment, bool) {
 	return c, true
 }
 
+// userComment is the post a link on a user's page of comments names: /r/<sub>/comments/<id>/….
+var userComment = regexp.MustCompile(`^/r/([A-Za-z0-9_-]{1,40})/comments/([a-z0-9]{1,16})/`)
+
+// readUserComment reads one comment on a user's page of comments, with the post it answers.
+func readUserComment(n *html.Node) (comment, bool) {
+	link, body := byClass(n, "comment_link"), byClass(n, "comment_body")
+	if link == nil || body == nil {
+		return comment{}, false
+	}
+	found := userComment.FindStringSubmatch(attr(link, "href"))
+	if found == nil {
+		return comment{}, false
+	}
+	text := inner(body)
+	// Its body sits in a paragraph, which a parser closes before the block of text it holds.
+	for next := body.NextSibling; strings.TrimSpace(text) == "" && next != nil; next = next.NextSibling {
+		if next.Type == html.ElementNode && hasClass(next, "md") {
+			var b strings.Builder
+			_ = html.Render(&b, next)
+			text = b.String()
+		}
+	}
+	c := comment{Body: text, Score: titleNumber(byClass(n, "comment_score")),
+		Post: &commentedPost{ID: found[2], Subreddit: found[1], Title: nodeText(link)}}
+	if at := byClass(n, "created"); at != nil {
+		if posted, err := time.Parse("Jan 2 2006, 15:04:05 MST", attr(at, "title")); err == nil {
+			c.Created = posted.Unix()
+		}
+	}
+	return c, true
+}
+
 // iconPath is a subreddit's icon through Studio, or empty.
 func iconPath(n *html.Node) string {
 	if n == nil {
@@ -231,6 +264,11 @@ func readPage(body io.Reader) (pageDetails, error) {
 			case n.Data == "div" && hasClass(n, "post"):
 				// A post's own page leaves out its ID.
 				page.posts[attr(n, "id")] = readExtras(n)
+				return
+			case n.Data == "div" && hasClass(n, "user-comment"):
+				if c, ok := readUserComment(n); ok {
+					page.comments = append(page.comments, c)
+				}
 				return
 			case n.Data == "div" && hasClass(n, "comment"):
 				if c, ok := readComment(n, depth); ok {

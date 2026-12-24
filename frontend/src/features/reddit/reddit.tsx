@@ -23,6 +23,7 @@ import { asked, setAsked, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { useReddit } from "./reddit-actions";
 import { SortControls, usePlaceActions, Where, type SavedSort } from "./reddit-bar";
+import { UserComments } from "./reddit-comments";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
@@ -411,6 +412,7 @@ export default function Reddit() {
           />
         )}
       </Show>
+      <UserComments onOpen={setLinked} />
       <Dialogs reddit={reddit} />
     </Frame>
   );
