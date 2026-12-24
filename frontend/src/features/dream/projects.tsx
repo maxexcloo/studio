@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
+import { ExternalLink, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -31,6 +31,7 @@ import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet } from "./project-sheet";
+import { savePrefs } from "./state";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -193,6 +194,19 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             },
             { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
             { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: open },
+            // Its waiting results are judged in the deck, narrowed to it by the deck's own filter.
+            ...(p().unseen
+              ? [
+                  {
+                    label: "Show in Dream",
+                    icon: <Icon of={WandSparkles} />,
+                    onSelect: () => {
+                      savePrefs({ kind: "", source: "", model: "", project: String(p().id) });
+                      navigate("/dream");
+                    },
+                  },
+                ]
+              : []),
             {
               label: "Delete",
               icon: <Icon of={Trash2} />,
