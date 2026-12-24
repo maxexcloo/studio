@@ -23,13 +23,13 @@ export function PromptRules(props: Props) {
     <>
       <Rule
         title="Always"
-        hint="Every prompt Studio writes includes these."
+        hint="In every prompt Studio writes."
         side={props.prefs.likes}
         onSave={(likes) => props.onSave({ likes })}
       />
       <Rule
         title="Never"
-        hint="Studio leaves these out everywhere."
+        hint="Left out everywhere."
         side={props.prefs.dislikes}
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
