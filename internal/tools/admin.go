@@ -20,8 +20,11 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Call: s.maintenance, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's schema versions, how much work is unfinished and each account's failed and stopped work."},
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Call: s.maintenance, InputSchema: plugin.Schema(`
+"action":{"enum":["status","pause_service","resume_service","stop_service","resume_model","describe_gallery"],"description":"status reads schema versions, unfinished work, failed work by account and paused models (the default); pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery."},
+"service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
+"model":{"type":"string","description":"resume_model: the paused model."}`, ""),
+			Description: "Read Studio's health and unfinished work, or, only when asked, pause, resume or stop a Radiance service, resume a paused model or start describing the gallery."},
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
 			InputSchema: plugin.Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
 			Description: "Clear failed and stopped work from the queue for one account or everyone. Only when the user asks."},
@@ -38,8 +41,37 @@ func (s services) adminTools() map[string]plugin.Tool {
 }
 
 func (s services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
+	var args struct {
+		Action  string `json:"action"`
+		Service string `json:"service"`
+		Model   string `json:"model"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	switch args.Action {
+	case "", "status":
+	case "pause_service", "resume_service", "stop_service":
+		if args.Service != "image" && args.Service != "video" {
+			return nil, invalid("choose the image or video service")
+		}
+		if args.Action == "stop_service" {
+			return s.Queue.StopService(ctx, args.Service)
+		}
+		paused := args.Action == "pause_service"
+		return map[string]bool{"paused": paused}, s.Queue.PauseService(ctx, args.Service, paused)
+	case "resume_model":
+		if err := s.Queue.ResumeModel(ctx, args.Model); err != nil {
+			return nil, err
+		}
+		return map[string]any{"paused": s.Queue.Paused()}, nil
+	case "describe_gallery":
+		if !s.Gallery.Configured() {
+			return nil, plugin.ToolError{Message: "Gallery descriptions need a vision or embedding model"}
+		}
+		return s.Gallery.CatchUp(ctx)
+	default:
+		return nil, plugin.Choose([]string{"status", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery"})
 	}
 	versions, err := s.Store.SchemaVersions(ctx)
 	if err != nil {
@@ -50,7 +82,7 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		return nil, err
 	}
 	failed, err := s.Store.FailedCounts(ctx, a.ID)
-	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed}, err
+	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}, err
 }
 
 func (s services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

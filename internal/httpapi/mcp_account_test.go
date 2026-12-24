@@ -69,6 +69,18 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 			t.Fatalf("%s %s should be refused: %+v", tool, refused, reply)
 		}
 	}
+	var work store.WorkOverrides
+	call("accounts", fmt.Sprintf(`{"action":"set_work","account":%d,"work":{"imageCount":3}}`, other.ID), &work)
+	if work.ImageCount == nil || *work.ImageCount != 3 {
+		t.Fatalf("set_work should set the account's own count: %+v", work)
+	}
+	var held struct{ Paused bool }
+	call("maintenance", `{"action":"pause_service","service":"video"}`, &held)
+	call("maintenance", `{"action":"resume_service","service":"video"}`, &held)
+	if held.Paused {
+		t.Fatalf("the video service should be resumed: %+v", held)
+	}
+	call("delete_account", fmt.Sprintf(`{"account":%d,"gallery":true}`, other.ID), &struct{ Removed int64 }{})
 	// Deleting is its own destructive tool, so the everyday one refuses it.
 	for _, refused := range []string{fmt.Sprintf(`{"action":"delete_user","account":%d}`, other.ID), `{"action":"delete_group","group_id":"spare"}`} {
 		if reply := call("accounts", refused, nil); !reply.IsError {
