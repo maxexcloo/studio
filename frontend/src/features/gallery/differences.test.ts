@@ -79,7 +79,7 @@ test("edits of one picture show the words each prompt adds, and side by side eve
   expect(parts[1].map((p) => p.text)).toEqual(["red boat", "4 Steps", "Seed 2"]);
 });
 
-test("a tile's line gives values, without the model a pinned caption names", () => {
+test("a tile's line gives values", () => {
   const cells = [{ modelName: "Kromoss" }, { modelName: "MOSS Turbo", width: 512 }].map(
     (change, i) => ({
       type: "media" as const,
@@ -88,5 +88,4 @@ test("a tile's line gives values, without the model a pinned caption names", () 
   );
   const { parts } = differences(cells).get(2)!;
   expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512 × \d+$/);
-  expect(lineOf(parts, true)).toMatch(/^512 × \d+$/);
 });

@@ -14,9 +14,9 @@ export type DeckMenus = {
   animate?: () => MenuItem[];
   edit: () => MenuItem[];
   recreate: () => MenuItem[];
-  /** Upscale's settings and results, which holding Upscale opens. */
-  upscale: () => MenuItem[];
-  /** Upscales the result with the remembered settings; none for a clip already as large as it gets. */
+  /** None for a clip already as large as it gets. */
+  upscale?: () => MenuItem[];
+  /** U: upscales the result with the remembered settings. */
   upscaleNow?: () => void;
   /** Asks for the result's suggestions as its Animate, Edit or Recreate menu is about to open. */
   want: (mode: Mode) => void;
@@ -118,7 +118,7 @@ export function useDeckMenus(options: { onCompose?: () => void } = {}) {
     animate: media.kind === "image" ? () => menus.animate(media) : undefined,
     edit: () => menus.edit(media),
     recreate: () => menus.recreate(media),
-    upscale: () => menus.upscale(media),
+    upscale: menus.upscale.available(media) ? () => menus.upscale(media) : undefined,
     upscaleNow: menus.upscale.available(media)
       ? () => void upscale(media, choices.sizeRequest())
       : undefined,

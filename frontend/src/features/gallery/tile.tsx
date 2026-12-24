@@ -270,24 +270,16 @@ export function Tile(props: {
           />
         </Show>
         <TileFoot
-          // Without a picture to tell it by, a sound keeps its caption where nothing hovers.
-          caption={
-            audio() && props.show.captions !== "always"
-              ? desktop()
-                ? "hover"
-                : "always"
-              : props.show.captions
-          }
+          // Without a picture to tell it by, a sound always has its caption.
+          caption={audio() ? "always" : props.show.captions}
           plain={audio()}
           title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
           detail={props.detail}
           lead={
             !desktop() &&
-            props.show.captions !== "always" &&
-            props.show.badges !== "never" &&
-            !audio() &&
+            props.show.differences !== "never" &&
             props.badge && (
-              <span class={`${PILL} min-w-0`}>
+              <span class={`${PILL} max-w-full self-start`}>
                 <span class="truncate">{props.badge}</span>
               </span>
             )

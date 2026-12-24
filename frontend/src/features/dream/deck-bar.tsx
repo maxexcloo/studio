@@ -15,8 +15,15 @@ const NAMED = [
   ["Animate", "animate", Clapperboard],
   ["Edit", "edit", Pencil],
   ["Recreate", "recreate", RefreshCw],
+  ["Upscale", "upscale", Maximize2],
 ] as const;
-const MODES = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
+/** The menus that hold suggestions, and what each asks for. */
+const MODES = {
+  animate: "motion",
+  edit: "edit",
+  recreate: "recreate",
+  upscale: undefined,
+} as const;
 
 /**
  * A verdict's light, which a drag toward it shows on its button: in it, under the icon, or round
@@ -41,11 +48,11 @@ const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hove
 const ROUND = { "--field-radius": "9999px" };
 
 /**
- * A deck's bar, one row at every width: the create menus and Upscale named on desktop and quiet icons on
+ * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on
  * phones, as in the viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
  * colour, its thumb filled once given, Pass in red (which dislikes; Review calls it Dislike), and the
- * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
- * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
+ * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Holding or
+ * right-clicking Pass offers its reasons. Each create
  * trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
@@ -87,7 +94,10 @@ export function DeckBar(props: {
                 <For each={NAMED}>
                   {([label, key, icon]) => {
                     // A menu's suggestions are asked for as it is about to open.
-                    const want = () => m().want(MODES[key]);
+                    const want = () => {
+                      const mode = MODES[key];
+                      if (mode) m().want(mode);
+                    };
                     return (
                       <span class="flex" onPointerOver={want} onFocusIn={want} onClick={want}>
                         <Menu
@@ -109,16 +119,6 @@ export function DeckBar(props: {
                     );
                   }}
                 </For>
-                <ContextMenu items={() => m().upscale()}>
-                  <NamedAction
-                    data-menu="upscale"
-                    label="Upscale"
-                    icon={<Icon of={Maximize2} />}
-                    keys={SHORTCUTS.Deck.upscale.keys}
-                    disabled={!m().upscaleNow}
-                    onClick={() => m().upscaleNow?.()}
-                  />
-                </ContextMenu>
               </>
             )}
           </Show>
