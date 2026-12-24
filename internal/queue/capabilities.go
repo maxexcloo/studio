@@ -206,9 +206,11 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	// A card from before Radiance stated audio_kind isn't offered for audio.
 	case m.Capabilities.Audio && m.Capabilities.AudioKind != "":
 		a := m.Capabilities.AudioCapabilities
+		// A cold model's card stays as its last load wrote it: one from before Radiance listed voices takes any name.
+		free := a.AudioVoiceFree || a.AudioVoice && a.AudioVoices == nil
 		return Capabilities{Kind: "audio", AudioKind: a.AudioKind, MaxSeconds: a.AudioMaxSeconds, Instructions: a.AudioInstructions,
 			InstructionsRequired: a.AudioInstructionsRequired, Voice: a.AudioVoice, BuiltInVoices: a.AudioVoices,
-			VoiceFree: a.AudioVoiceFree, VoiceLibrary: a.AudioVoiceLibrary}
+			VoiceFree: free, VoiceLibrary: a.AudioVoiceLibrary}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat", Vision: m.Capabilities.ImageInput}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:

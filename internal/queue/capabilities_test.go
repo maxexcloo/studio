@@ -127,3 +127,20 @@ func TestALibrarySizeWinsOverTheCards(t *testing.T) {
 		t.Errorf("with a record, default size %q, want the record's", got)
 	}
 }
+
+func TestAVoiceTakesAnyNameUnlessTheCardListsThem(t *testing.T) {
+	for card, want := range map[string]bool{
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true}`:                                                  true,
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true,"audio_voices":[],"audio_voice_free":true}`:        true,
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true,"audio_voices":["Wren"],"audio_voice_free":false}`: false,
+		`{"audio_generation":true,"audio_kind":"music","audio_voice":false}`:                                                  false,
+	} {
+		var m radiance.Model
+		if err := json.Unmarshal([]byte(`{"id":"voice","capabilities":`+card+`}`), &m); err != nil {
+			t.Fatal(err)
+		}
+		if got := queue.ModelCapabilities(m); got.Kind != "audio" || got.VoiceFree != want {
+			t.Errorf("%s: got %+v, want any name %v", card, got, want)
+		}
+	}
+}
