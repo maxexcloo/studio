@@ -250,8 +250,8 @@ const SCREENS: Screen[] = [
   [
     "shortcuts",
     async (c) => {
-      await account(c.page);
-      await c.page.getByRole("menuitem", { name: "Keyboard Shortcuts…" }).click();
+      await gallery(c.page);
+      await c.page.keyboard.press("?");
       await expect(dialog(c.page, "Keyboard Shortcuts")).toBeVisible();
     },
     "desktop",
