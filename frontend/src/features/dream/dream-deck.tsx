@@ -18,6 +18,7 @@ import { useModelName } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
+import { loadAhead } from "./clip-ahead";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -143,6 +144,14 @@ export function DreamDeck() {
   const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   // Only while Dream shows; mounted ahead and hidden, it fetches nothing ahead.
   createEffect(() => shown().slice(1, page() === "dream" ? 7 : 1), prefetchCards);
+  // The next card's clip loads itself, so these are the ones after it.
+  createEffect(
+    () =>
+      entries()
+        .slice(2, page() === "dream" ? 5 : 2)
+        .flatMap((e) => (e.media?.kind === "video" ? [e.media] : [])),
+    (clips) => void loadAhead(clips),
+  );
   // Studio sends the newest 20 ready cards; when they run out while it still counts some, fetch on,
   // once per count, so a count the feed can't meet never loops.
   const count = useDreamCount();
