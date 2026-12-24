@@ -3320,7 +3320,7 @@ export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: n
 
 export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
 
-export type RedditSubredditInfo = { "description": string; "icon"?: string; "members": number; "name": string; };
+export type RedditSubredditInfo = { "description": string; "icon"?: string; "karma"?: number; "members": number; "name": string; };
 
 export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
 

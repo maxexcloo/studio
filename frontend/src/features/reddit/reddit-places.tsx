@@ -144,7 +144,13 @@ export function PlacesMenu(props: {
         count={onSaved() ? props.count : undefined}
         image={!spot().q ? props.about?.icon : undefined}
         detail={
-          !spot().q && props.about?.members ? `${compact(props.about.members)} members` : undefined
+          spot().q || !props.about
+            ? undefined
+            : props.about.karma
+              ? `${compact(props.about.karma)} karma`
+              : props.about.members
+                ? `${compact(props.about.members)} members`
+                : undefined
         }
         items={() => [...places(), ...actions()]}
       />

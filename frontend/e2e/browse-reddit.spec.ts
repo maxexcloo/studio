@@ -578,3 +578,11 @@ test("A profile that lists nothing shows its user's posts from a search, and say
   await expect(browser(page).locator("[data-post]").first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/user\/hidden\/submitted/);
 });
+
+test("A user's page says who they are: their description, and their karma beside their name", async ({
+  page,
+}) => {
+  await open(page, "/browse/reddit/user/robin/submitted");
+  await expect(browser(page).getByText("I photograph herons at dawn.")).toBeVisible();
+  if (!isPhone(page)) await expect(browser(page).getByText(/^48(\.2)?K karma$/i)).toBeVisible();
+});

@@ -37,6 +37,18 @@ func TestPagesAddWhatTheFeedLeavesOut(t *testing.T) {
 	}
 }
 
+func TestUserPagesSayWhoTheyAre(t *testing.T) {
+	page, err := readPage(strings.NewReader(`<aside><div class="panel" id="user"><img id="user_icon" src="/style/u/icon.png?s=1">
+<h1 id="user_title">Robin</h1><p id="user_name">u/robin</p><div id="user_description">I photograph herons.</div>
+<div id="user_details"><label>Karma</label><label>Created</label><div>48213</div><div>Mar 02 '19</div></div></div></aside>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.about == nil || *page.about != (subredditInfo{Name: "robin", Description: "I photograph herons.", Icon: "/api/plugins/reddit/file/style/u/icon.png?s=1", Karma: 48213}) {
+		t.Errorf("about = %+v", page.about)
+	}
+}
+
 func TestPagesThreadComments(t *testing.T) {
 	reply := func(author, class, body, replies string) string {
 		return `<div class="comment"><p class="comment_score" title="4">4</p><details><summary><a class="comment_author ` + class + `">u/` + author +
