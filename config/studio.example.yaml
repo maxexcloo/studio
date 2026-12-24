@@ -116,7 +116,8 @@
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
 # # and Dream reviews and proposals), which yields to people and runs only while its model is
-# # resident or a card has room for it.
+# # resident or a card has room for it; inside the window, captions and Dream reviews may also load
+# # the vision model in place of idle ones.
 # background:
 #   # When captions and Dream reviews run each day. Unset, any time. (app)
 #   window: 01:00-07:00

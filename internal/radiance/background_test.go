@@ -193,6 +193,38 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 	}
 }
 
+// Inside the window vision work loads its model in place of idle ones, but not of running or waiting ones.
+func TestVisionLoadsInPlaceOfIdleModelsInsideTheWindow(t *testing.T) {
+	window := Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}
+	idle := FleetModel{ID: "image", State: "resident", TP: 2}
+	running, waiting := idle, idle
+	running.InFlight, waiting.Waiting = 1, 1
+	for _, c := range []struct {
+		name   string
+		window Window
+		hour   int
+		work   Work
+		other  FleetModel
+		goes   bool
+	}{
+		{"inside the window", window, 2, Vision, idle, true},
+		{"beside a running model", window, 2, Vision, running, false},
+		{"beside a model waited for", window, 2, Vision, waiting, false},
+		{"once idle outside the window", window, 12, Vision, idle, false},
+		{"without a window", Window{}, 2, Vision, idle, false},
+		{"for an embedding", window, 2, Embedding, idle, false},
+		{"for text", window, 2, Text, idle, false},
+	} {
+		b := NewBackground(func(context.Context) (Fleet, error) {
+			return Fleet{Models: []FleetModel{{ID: "small", State: "cold"}, c.other}, Cards: []FleetCard{{}, {}}}, nil
+		}, c.window, 60)
+		b.now = func() time.Time { return time.Date(2026, 12, 6, c.hour, 0, 0, 0, time.UTC) }
+		if wait, why := b.check(t.Context(), c.work, "small"); (wait == 0) != c.goes {
+			t.Errorf("%s: waits %v because %q", c.name, wait, why)
+		}
+	}
+}
+
 func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
