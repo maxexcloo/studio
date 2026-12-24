@@ -20,7 +20,7 @@ test("A project's waiting results open in the deck, narrowed to it @shared", asy
     route.fulfill({ json: { projects: [project] } }),
   );
   await open(page, "/dream-settings/projects");
-  await page.getByRole("button", { name: `${project.name} Actions` }).click();
+  await page.getByRole("button", { name: `More for ${project.name}` }).click();
   const deck = page.waitForRequest(
     (r) =>
       new URL(r.url()).pathname === "/api/plugins/dream/cards" &&
