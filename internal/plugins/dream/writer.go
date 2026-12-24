@@ -918,9 +918,21 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 		*frame = &item
 	}
+	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
+	// takes the rest of the tries, so the clip still gets its motion.
+	seeing := true
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if reply, ok, err := s.seeingReply(ctx, models, brief, messages); err != nil || ok {
-			return reply, err
+		if seeing {
+			looking, cancel := context.WithTimeout(ctx, writerWait/2)
+			reply, ok, err := s.seeingReply(looking, models, brief, messages)
+			cancel()
+			if err == nil && ok {
+				return reply, nil
+			}
+			if err != nil {
+				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
+			}
+			seeing = false
 		}
 		return s.writerReply(ctx, a, models, messages)
 	}
