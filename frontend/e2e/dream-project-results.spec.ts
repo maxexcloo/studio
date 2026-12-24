@@ -12,7 +12,7 @@ test("A project's waiting results open in the deck, narrowed to it @shared", asy
     id: 9311,
     localTaste: false,
     name: unique("Coast"),
-    stats: {},
+    stats: { discarded: 0, kept: 0, liked: 0, missed: 0, review: null, share: 0 },
     unseen: 2,
     version: 1,
   };
