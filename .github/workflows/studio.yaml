@@ -22,7 +22,8 @@ env:
   AGENT_IMAGE: ghcr.io/${{ github.repository }}-agent
 
 jobs:
-  # A pull request builds the images only when it changes what they're built from, such as a base image.
+  # A pull request builds the images only when it changes what they're built from, such as a base image, and runs
+  # the browser specs of what it changes; main runs them all before a release.
   changes:
     name: Changes
     if: github.event_name == 'pull_request'
@@ -32,6 +33,7 @@ jobs:
       pull-requests: read
     outputs:
       image: ${{ steps.compare.outputs.image }}
+      specs: ${{ steps.compare.outputs.specs }}
     steps:
       - id: compare
         env:
@@ -42,6 +44,23 @@ jobs:
           files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
           grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          # The main screens' specs always run, then those named for each part or spec changed; new packages run them all.
+          specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
+          while read -r name; do
+            case "$name" in
+              auth) specs+=" share sign-in" ;;
+              browse | civitai | reddit) specs+=" browse" ;;
+              dream) specs+=" deck dream" ;;
+              gallery) specs+=" gallery review tile-thumbs" ;;
+              library) specs+=" library workflows" ;;
+              settings) specs+=" settings upkeep" ;;
+              shell) specs+=" history page top-tap" ;;
+              viewer) specs+=" mask-paint upscale viewer" ;;
+              activity | chat | compare | composer | iterate | taste | *.spec) specs+=" $name" ;;
+            esac
+          done < <(sed -nE 's#^(frontend/src/features|frontend/src/features/plugins|internal/plugins|internal)/([a-z]+)/.*#\2#p; s#^frontend/e2e/([a-z-]+)\.spec\.ts$#\1.spec#p' <<< "$files" | sort -u)
+          if grep -qxE 'frontend/(package(-lock)?\.json|playwright\.config\.ts)|go\.(mod|sum)|\.github/workflows/studio\.yaml' <<< "$files"; then specs=; fi
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
@@ -202,15 +221,20 @@ jobs:
           done
           exit 1
 
-  # Functional browser specs against Studio and the fake Radiance, one job per project.
+  # Functional browser specs against Studio and the fake Radiance; on main the two slowest projects run in halves.
   browser:
-    name: Browser (${{ matrix.project }})
+    name: Browser (${{ matrix.project }}${{ matrix.shard && format(' {0}', matrix.shard) }})
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, phone, phone-webkit]
+        include: >-
+          ${{ fromJSON(github.event_name == 'push'
+          && '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone"},{"project":"phone-webkit","shard":"1/2"},{"project":"phone-webkit","shard":"2/2"}]'
+          || '[{"project":"desktop"},{"project":"phone"},{"project":"phone-webkit"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -231,15 +255,19 @@ jobs:
       # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
       - env:
           PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          SPECS: ${{ needs.changes.outputs.specs }}
           WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
-        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"}
+        run: |
+          read -ra specs <<< "$SPECS"
+          frontend/e2e/container.sh --project "$PROJECT" ${SHARD:+--shard "$SHARD"} ${WORKERS:+--workers "$WORKERS"} "${specs[@]}"
       - name: Check Server Contract
-        if: matrix.project == 'desktop'
+        if: matrix.project == 'desktop' && matrix.shard != '2/2'
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
         run: npm run test:server --prefix frontend
       - uses: actions/cache/save@v6
-        if: github.event_name == 'push' && matrix.project == 'desktop'
+        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/2'
         with:
           key: browser-${{ github.sha }}
           path: |
