@@ -204,7 +204,9 @@ export function Deck(props: {
   };
   const report = () => {
     const m = media();
-    if (m) openReport(m);
+    if (!m) return;
+    setLiked(false);
+    openReport(m);
   };
 
   /** A card's face: the top one live, the rest as they arrived. */

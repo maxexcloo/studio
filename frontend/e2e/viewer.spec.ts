@@ -37,6 +37,21 @@ test("Report records its reasons and fixes the image as a new version @shared", 
     .toContain(`${prompt}, a natural, well-formed face, natural hands with five fingers`);
 });
 
+test("A like comes off as Report opens, and returns on Cancel @shared", async ({
+  page,
+  request,
+}) => {
+  const { media } = await viewNew(page, request);
+  await request.put(`/api/media/${media}/verdict`, { data: { verdict: "star" } });
+  await expect(action(page, "Undo Like")).toBeVisible();
+  const verdict = async () => (await (await request.get(`/api/media/${media}`)).json()).verdict;
+  const dialog = page.getByRole("dialog", { name: "Report", exact: true });
+  await viewerAction(page, "Report…");
+  await expect.poll(verdict).toBe("neutral");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.poll(verdict).toBe("star");
+});
+
 test("R runs the shown image again and P recreates it in the composer @shared", async ({
   page,
   request,

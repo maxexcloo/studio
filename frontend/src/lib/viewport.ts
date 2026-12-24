@@ -61,7 +61,13 @@ export function trackKeyboard() {
     last = now;
     root.setProperty("--visual-viewport-height", `${vv.height}px`);
     root.setProperty("--vvtop", `${vv.offsetTop}px`);
-    root.setProperty("--kb", `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
+    // Only what a keyboard or its bar covers: iOS moves the viewport as a scroll bounces past an end
+    // too, and what sits above the keyboard mustn't follow that.
+    const covered = innerHeight - vv.height;
+    root.setProperty(
+      "--kb",
+      `${covered > 40 ? Math.max(0, covered - Math.max(0, vv.offsetTop)) : 0}px`,
+    );
     // Turning the phone starts the measure again.
     if (vv.width !== width) full = 0;
     width = vv.width;

@@ -5,7 +5,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
 import { setHandover } from "../../lib/handover";
-import { desktop } from "../../lib/viewport";
+import { desktop, keyboard } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -149,6 +149,16 @@ export function Thread(props: { id: string }) {
       else if (live()) markAway();
       seenUnread();
     });
+    // iOS moves the page beneath an open keyboard as it scrolls, and the box would trail after it, so
+    // dragging the thread closes the keyboard, as in Messages.
+    pane.addEventListener(
+      "touchmove",
+      () => {
+        const field = document.activeElement;
+        if (keyboard() && field instanceof HTMLElement && box.contains(field)) field.blur();
+      },
+      { passive: true },
+    );
     follow.observe(content);
     follow.observe(pane);
     // On a phone the box is fixed over the window's foot, so the thread clears its height itself.

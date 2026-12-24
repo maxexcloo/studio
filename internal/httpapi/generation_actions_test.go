@@ -224,6 +224,9 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if starred.Issue != "Hands: six fingers" || starred.Verdict != "star" {
 		t.Fatalf("a star changed the report: %+v", starred)
 	}
+	if again := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Face"}`, nil, 200)); again.Verdict != "neutral" {
+		t.Fatalf("a report kept the like: %+v", again)
+	}
 }
 
 func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {

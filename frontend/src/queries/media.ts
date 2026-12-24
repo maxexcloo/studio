@@ -191,7 +191,7 @@ export const useShowUpscale = () =>
 
 /**
  * Like and Dislike over Studio's verdicts; Dislike drops any like. Each toggles back to neutral. Report
- * records an issue on its own.
+ * records an issue and takes off any like.
  */
 export function useRating() {
   const verdict = useVerdict(),

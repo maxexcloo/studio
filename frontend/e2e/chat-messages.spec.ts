@@ -365,3 +365,37 @@ test("A viewer open on a chat's result pages on to results that finish later", a
     await expect(page).toHaveURL(new RegExp(`/chat/${id}$`), { timeout: 500 });
   }).toPass();
 });
+
+test("The message box stays put while the thread scrolls", async ({ page, request }) => {
+  const chat = await createChat(request, "Still Box");
+  for (let i = 0; i < 4; i++) {
+    await request.post(`/api/plugins/chat/conversations/${chat.id}/messages`, {
+      data: { content: `fixture:reply ${`A long line about a quiet harbour ${i}. `.repeat(120)}` },
+    });
+    await expect
+      .poll(async () => {
+        const thread = await request.get(`/api/plugins/chat/conversations/${chat.id}`);
+        return ((await thread.json()) as { messages: unknown[] }).messages.length;
+      })
+      .toBe(2 * (i + 1));
+  }
+  await openChat(page, chat);
+  await expect(log(page).locator("[data-message]").last()).toBeVisible();
+  // Every place the box had, frame by frame, up through the thread and back past its end.
+  const places = await messageBox(page).evaluate(async (field) => {
+    const seen = new Set<string>();
+    const pane = field.closest("form")!.closest(".composer-dock")!.parentElement!;
+    const inner = [...pane.querySelectorAll<HTMLElement>(".pane")].find(
+      (p) => getComputedStyle(p).overflowY === "auto",
+    );
+    const scroller = inner ?? document.scrollingElement!;
+    for (const by of [...Array<number>(60).fill(-60), ...Array<number>(70).fill(60)]) {
+      scroller.scrollBy(0, by);
+      await new Promise((r) => requestAnimationFrame(r));
+      const { top, height } = field.getBoundingClientRect();
+      seen.add(`${Math.round(top)} ${Math.round(height)}`);
+    }
+    return [...seen];
+  });
+  expect(places).toHaveLength(1);
+});
