@@ -1388,14 +1388,6 @@ export interface StudioRoutes {
     response: StoreWorkDefaults;
     transport: "json";
   };
-  "GET /api/shares/{token}": {
-    params: { "token": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "createdAt": number; "duration": number; "file": string; "fileName": string; "height": number; "kind": string; "mime": string; "thumbnail": string; "title": string; "width": number; };
-    transport: "json";
-  };
   "GET /api/shares/{token}/{part}": {
     params: { "part": string; "token": string; };
     query: Record<string, never>;

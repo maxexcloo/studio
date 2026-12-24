@@ -89,7 +89,6 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		},
 		Mounts: []plugin.Mount{
 			{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
-			{Pattern: "GET /api/shares/{token}", Handler: http.HandlerFunc(s.public)},
 			{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
 			{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
 		},
@@ -228,16 +227,9 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
-	base := "/api/shares/" + token
 	switch r.PathValue("part") {
 	case "file", "thumb":
 		s.serve(w, r, item, r.PathValue("part") == "thumb")
-	case "":
-		plugin.JSON(w, http.StatusOK, map[string]any{
-			"title": title(item), "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
-			"mime": item.MIME, "fileName": media.FileName(item), "createdAt": item.CreatedAt,
-			"file": base + "/file", "thumbnail": base + "/thumb",
-		})
 	default:
 		plugin.Problem(w, http.StatusNotFound, "Share route not found")
 	}

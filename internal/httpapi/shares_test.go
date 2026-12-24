@@ -2,7 +2,6 @@ package httpapi_test
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -41,7 +40,7 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
 	}
 	public := f.guest()
-	request(t, public, "GET", "/api/shares/unsigned-token", "", nil, 200).Body.Close()
+	request(t, public, "GET", "/api/shares/unsigned-token/file", "", nil, 200).Body.Close()
 	path := strings.TrimPrefix(link.URL, f.url)
 	response := request(t, public, "GET", path, "", nil, 200)
 	page, _ := io.ReadAll(response.Body)
@@ -50,10 +49,8 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 		t.Fatal("unexpected public page")
 	}
 	sharePath := strings.Replace(path, "/share/", "/api/shares/", 1)
-	publicMedia := readJSON[map[string]json.RawMessage](t, request(t, public, "GET", sharePath, "", nil, 200))
-	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil || publicMedia["fileName"] == nil || publicMedia["createdAt"] == nil {
-		t.Fatal("unexpected public metadata")
-	}
+	// A link opens its page, file and thumbnail only; there is no metadata to read.
+	request(t, public, "GET", sharePath, "", nil, 404).Body.Close()
 	request(t, public, "GET", sharePath+"/file", "", map[string]string{"Range": "bytes=0-6"}, 206).Body.Close()
 	// The shared file and the owner's clean copy leave the prompt out; the owner's download keeps it.
 	filePath := fmt.Sprintf("/api/media/%d/file", item.ID)
