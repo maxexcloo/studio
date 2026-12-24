@@ -66,7 +66,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck | create-admin <username> | find-refused]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck | create-admin <username> | find-refused [--delete-clear [<count>]]]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -102,6 +102,8 @@ func run() error {
 			return healthcheck(cfg.Server.Address())
 		case !*check && len(args) == 1 && args[0] == "find-refused":
 			return findRefused(ctx, cfg.DataDir, os.Stdout)
+		case !*check && len(args) <= 3 && len(args) >= 2 && args[0] == "find-refused" && args[1] == "--delete-clear":
+			return deleteClear(ctx, cfg.DataDir, strings.Join(args[2:], ""), os.Stdout)
 		case !*check && len(args) == 2 && args[0] == "create-admin":
 			return createAdmin(ctx, settings, cfg.DataDir, args[1], os.Stdin)
 		case *check || len(args) != 0:
