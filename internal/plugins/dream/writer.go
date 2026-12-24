@@ -257,8 +257,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		"Treat liked prompts as evidence of taste, never templates to paraphrase. Avoid recent ideas and disliked subjects, including renamed or reworded versions of the same scene.",
 		"Keep the kinds of subjects, medium or visual treatment they like, then vary the scene, action and composition. Treat recurring props and settings as incidental. Respect what they avoid, even when an example contains it.",
 		"Change at least two open visual choices from recent ideas: the subject or role, relationships, outfit, setting, action, or composition. Give the scene a distinct viewpoint, subject position and silhouette. A new model, LoRA, light or wording alone is not a new concept.",
-		"Choose the medium, framing, palette, garments and light the scene calls for. Where their taste and the brief leave it open, vary beyond candid photos, and repeat camera specifications only where the scene needs them.",
-		"Give people believable expressions that suit the moment and vary from recent ideas, such as concentration, surprise, a laugh or open curiosity. Don't default to a calm face, a closed-lip smile or a sly, knowing look. Avoid exaggerated or contorted expressions, grimaces, gaping mouths and tongues unless their taste or the brief asks for one.",
+		"Choose the shot for what the moment means: make one or two deliberate choices among framing and distance, angle, lens and depth of field, a light with a visible source, what sits in the foreground and background, and color, worded as the model's guide prefers rather than as a list of film terms. Choose the medium, palette and garments the scene calls for, in the look their taste favors, and repeat camera specifications only where the scene needs them.",
+		"Make each person someone: a want, a mood, a habit or a small contradiction that shows in what they do, how they hold themselves and what they wear, shown through action and detail the model can draw and never named as a trait.",
+		"Give faces life: play the expression and gaze given below to fit what is happening, readable at a glance, and keep the main person's face in view unless the brief says otherwise. Avoid exaggerated or contorted expressions, grimaces, gaping mouths and tongues unless their taste or the brief asks for one.",
 	)
 	if w.kind == "video" {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
@@ -266,6 +267,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`,
+		`In "hook", say in a few words what makes someone stop on the idea: something happening, about to happen or just happened, tension, humor, surprise, tenderness or a detail worth a second look. Choose a concept that has one. Now and then a quiet, simple picture is right, where their taste likes them; its hook says why.`,
 		`In "title", name what is particular about the idea in two to five plain words in title case, such as "Street Food at Dusk" or "Fisherman Mending Nets", without the medium, camera or style.`,
 		"Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
 		prompts.AmericanEnglish, contentRule(w.explicit))
@@ -284,7 +286,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination unlike the project's recent ideas. Taste and liked prompts only fill in what the brief leaves open.")
 	}
 	idea = append(idea, "For one open visual choice: "+visualDirections[w.direction%len(visualDirections)])
-	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
+	shape := `{"concepts": ["<three concepts>"], "hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
 	if len(w.offered) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
 	}
@@ -294,7 +296,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		if len(w.cast) > 0 {
 			cast = ", unlike these people already cast: " + strings.Join(w.cast, "; ")
 		}
-		idea = append(idea, `Where the idea shows a person, give them a face, hair and build of their own inside what their taste and the basis say of people`+cast+`. Sketch them in "person" in a few words (age, face, hair, build), with nothing of the scene; leave it empty where the idea shows no person.`)
+		idea = append(idea, `Where the idea shows a person, give them a face, hair and build of their own inside what their taste and the basis say of people`+cast+`. Sketch them in "person" in a few words (age, face, hair, build and one trait that shows in how they carry themselves), with nothing of the scene; leave it empty where the idea shows no person.`)
 	}
 	var user []string
 	add := func(heading string, lines []string, limit int) {
@@ -361,6 +363,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Action != "" {
 		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
+	}
+	if l.Expression != "" {
+		idea = append(idea, "Where the idea shows a person, give them "+l.Expression+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
 	}
 	if l.Lighting != "" {
 		idea = append(idea, "Light it with "+l.Lighting+", unless the medium rules that out.")
@@ -499,6 +504,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	written, err := write(ctx, s, a, models, messages, func(written *struct {
 		Prompt string
+		Hook   string
 		Title  string
 		Aspect string
 		LoRAs  []string
@@ -507,6 +513,9 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
 			return wrong + " " + retry
+		}
+		if strings.TrimSpace(written.Hook) == "" {
+			return `Your reply names no "hook": choose a concept with something that makes someone stop on it.`
 		}
 		return ""
 	})

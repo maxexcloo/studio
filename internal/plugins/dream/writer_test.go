@@ -128,7 +128,7 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 
 func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+	s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A red boat in fog."}`, `{"hook":"a storm coming","prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
 		liked: []taste.Liked{{Prompt: "A cat"}}, recent: []string{"A red boat in fog"}}
 	c := card{Prompt: w.template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
@@ -160,11 +160,11 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 	t.Parallel()
 	for _, model := range []string{"cloud/text", ""} {
-		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var asked int
 		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 			asked++
-			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
+			return `{"hook":"a storm coming","prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
 		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
@@ -177,7 +177,7 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 	t.Parallel()
 	for _, uncensored := range []bool{true, false} {
-		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var used []string
 		s.WriterModel = "cloud/writer-uncensored"
 		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -185,7 +185,7 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 			if radiance.MaxTokens(ctx) != writerTokens {
 				t.Errorf("the writer model should get the writer's token cap")
 			}
-			return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
+			return radiance.ChatMessage{Content: `{"hook":"a storm coming","prompt":"A glassblower shapes a vase at a furnace."}`}, nil
 		}}
 		a.Access.Features = map[string]bool{"uncensoredModels": uncensored}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
@@ -203,8 +203,8 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 		replies     []string
 		asked       int
 	}{
-		{"no resident chat model", "cold", []string{`{"prompt":"A lighthouse."}`}, 0},
-		{"two unusable replies", "resident", []string{"Sorry, I can't.", `{"prompt":"A clown."}`}, 2},
+		{"no resident chat model", "cold", []string{`{"hook":"a storm coming","prompt":"A lighthouse."}`}, 0},
+		{"two unusable replies", "resident", []string{"Sorry, I can't.", `{"hook":"a storm coming","prompt":"A clown."}`}, 2},
 	} {
 		s, a, sent := fakeChat(t, test.state, test.replies...)
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
@@ -339,7 +339,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 
 func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A lantern in fog at dawn."}`)
+	s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A lantern in fog at dawn."}`)
 	w := writing{kind: "image", model: "editor", mode: "edit", change: "Move it to another time of day.", source: "A lantern in fog."}
 	c := card{Prompt: "A lantern in fog.\nChange: Another time of day."}
 	s.writeChange(t.Context(), a, &c, w)
@@ -349,7 +349,7 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Change: Move it to another time of day.") || !strings.Contains((*sent)[0], "edits the source image") {
 		t.Fatalf("the writer should be given the change and the mode: %v", *sent)
 	}
-	unchanged, a, _ := fakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
+	unchanged, a, _ := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"a lantern in fog"}`)
 	c.Prompt = "template"
 	unchanged.writeChange(t.Context(), a, &c, w)
 	if c.Prompt != "template" {
@@ -359,7 +359,7 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 
 func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"prompt":"A dancer in a red dress."}`)
+	s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"hook":"a storm coming","prompt":"A dancer in a red dress."}`)
 	w := writing{kind: "image", model: "editor", mode: "recreate", source: "A dancer in a red dress.",
 		shots: []string{"Move the scene to a jazz club, midnight.", "Move the scene to a diner, the small hours."}}
 	c := withInputs(card{}, inputs{Prompts: []string{"first", "second"}})
@@ -385,7 +385,7 @@ var h3Reply = written(h3Prompt)
 
 // written is a writer's reply holding prompt.
 func written(prompt string) string {
-	reply, _ := json.Marshal(map[string]string{"prompt": prompt})
+	reply, _ := json.Marshal(map[string]string{"hook": "a storm coming", "prompt": prompt})
 	return string(reply)
 }
 
@@ -468,12 +468,12 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}, {Name: "grain", Weight: .5}}
 	known := library.LoRAs{"ink": {Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
 	for reply, want := range map[string]string{
-		`{"prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
-		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
-		`{"prompt":"An ink drawing of a heron.","loras":["ink","grain"]}`:        `[{"name":"ink","weight":0.8}]`,
-		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow","grain"]}`: `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
-		`{"prompt":"A lighthouse in a storm.","loras":[]}`:                       "null",
-		`{"prompt":"A lighthouse in a storm.","loras":["unknown"]}`:              "null",
+		`{"hook":"a storm coming","prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
+		`{"hook":"a storm coming","prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
+		`{"hook":"a storm coming","prompt":"An ink drawing of a heron.","loras":["ink","grain"]}`:        `[{"name":"ink","weight":0.8}]`,
+		`{"hook":"a storm coming","prompt":"An ink drawing of a heron.","loras":["ink","glow","grain"]}`: `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
+		`{"hook":"a storm coming","prompt":"A lighthouse in a storm.","loras":[]}`:                       "null",
+		`{"hook":"a storm coming","prompt":"A lighthouse in a storm.","loras":["unknown"]}`:              "null",
 	} {
 		s, a, sent := fakeChat(t, "resident", reply)
 		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}, known: known}
@@ -521,7 +521,7 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 // A taste idea casting someone new adds them to Taste's cast.
 func TestWriteIdeaCastsSomeoneNew(t *testing.T) {
 	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A potter laughs at a wheel.","person":"a woman in her forties with a grey bob"}`)
+	s, a, sent := fakeChat(t, "resident", `{"hook":"a storm coming","prompt":"A potter laughs at a wheel.","person":"a woman in her forties with a grey bob"}`)
 	var added []string
 	s.Taste = &plugin.Taste{AddCast: func(_ context.Context, _ *sql.Tx, _ int64, sketch string) error {
 		added = append(added, sketch)

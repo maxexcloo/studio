@@ -170,6 +170,9 @@ func (b Brief) Instruction() string {
 		add("Play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")
 	}
 	shots := b.shots()
+	if b.Plan != nil && seconds < LongSeconds {
+		add(b.budget(seconds))
+	}
 	if seconds >= LongSeconds {
 		add(fmt.Sprintf("This is a long clip, a whole scene rather than a moment: give it %d to %d beats that build on one another (establish, a want, an obstacle, an escalation, a turn, a closing button), about one every 5 seconds, each a new visible event rather than more of the last. The model makes it in overlapping stretches from this one prompt, so keep every person's look and outfit, the place and the light the same throughout, name them again in the same words after each cut, and keep each spoken line inside one shot.", max(3, shots-2), max(4, shots)))
 	}
@@ -277,6 +280,28 @@ func (b Brief) speechRule() string {
 		return "This clip has no dialogue unless the theme or request asks for it: carry it on performance and sound. " + never
 	}
 	return "This clip has speech, used as " + p.Speech + ". Give it to whoever is visibly in frame, in the form that fits how many are there, as the moment the story turns on rather than a comment on it. " + never + " If nobody in frame could plausibly make a sound, use no speech."
+}
+
+// budget is how much a short clip of Dream's holds, so it plays as a self-contained scene that fits
+// its length, like a short-form clip: about one action every 3 seconds, a camera move every 5 and,
+// with sound, a spoken line every 5.
+func (b Brief) budget(seconds float64) string {
+	actions := max(1, int(math.Round(seconds/3)))
+	moves := max(1, int(seconds/5))
+	text := fmt.Sprintf("Make it a self-contained scene that plays on its own, like a short-form clip, needing nothing before or after it: it opens on something already under way, develops once, and ends on a payoff or a natural close. Budget it to the %s seconds: about %d distinct %s and at most %d camera %s",
+		strconv.FormatFloat(seconds, 'f', -1, 64), actions, plural(actions, "action", "actions"), moves, plural(moves, "move", "moves"))
+	if b.Audio {
+		lines := max(1, int(seconds/5))
+		text += fmt.Sprintf(", with at most %d spoken %s", lines, plural(lines, "line", "lines"))
+	}
+	return text + "; never a static pose and never a crammed plot."
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // h3CutTime is an example cut time for a clip of seconds, in H3's MM:SS.mmm, about two fifths in.

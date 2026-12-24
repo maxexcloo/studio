@@ -38,6 +38,25 @@ var (
 	}}
 	// Actions are what the subject is caught doing, so a writer left to itself doesn't stand everyone
 	// still looking at the camera.
+	// Expressions are a face and a small gesture with it, each readable at a glance.
+	Expressions = Axis{"expression", []string{
+		"a wide, delighted grin with crinkled eyes", "a teasing half-smile with one eyebrow raised", "lips pressed together, holding back a laugh",
+		"a startled look, one hand flying to the chest", "a dreamy, faraway look, chin resting on a hand", "an open-mouthed laugh, head thrown back",
+		"a mock-offended frown, arms folded", "a shy smile, glancing down and tucking hair behind an ear", "a confident look, chin slightly raised",
+		"a playful pout, cheek puffed out", "wide-eyed wonder at something just seen", "a satisfied, private little smile",
+		"a sleepy, heavy-lidded look mid-yawn", "a conspiratorial grin, finger to the lips", "a flustered blush, hand half covering the mouth",
+		"a determined look, jaw set", "an amused smirk at a private joke", "a warm, open smile, as if greeting a friend",
+		"a surprised laugh caught mid-breath", "a thoughtful look, biting the end of a pen", "a cheeky wink",
+		"a soft, tender look at something held", "an exasperated eye-roll with a smile", "a bright, beaming smile, both hands raised",
+		"a curious head tilt, eyes narrowed with interest", "a relieved exhale, eyes briefly closed", "a calm, steady look",
+		"a sheepish grin after a small mistake", "a proud smile, showing something off", "a pensive look out of a window",
+	}}
+	// Gazes are where a person looks, which decides how the picture meets whoever sees it.
+	Gazes = Axis{"gaze", []string{
+		"looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action",
+		"looking at someone just out of frame", "eyes on what their hands are doing", "looking off into the distance",
+		"eyes closed", "looking up toward the light",
+	}}
 	Actions = Axis{"action", []string{
 		"tying a shoelace", "laughing at something out of frame", "running to catch something", "carrying more than they can hold",
 		"climbing over a railing", "dancing with no one watching", "eating with their hands", "shaking off an umbrella",
