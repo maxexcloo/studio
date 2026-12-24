@@ -1,6 +1,7 @@
 package civitai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -34,19 +35,19 @@ func (s *service) tools() map[string]plugin.Tool {
 "page":{"type":"integer","description":"models and media: the page, where no cursor is given."}`, `"action"`),
 			Description: "Browse Civitai: search models and read one, list images and videos with their prompts and how one was made, read comments, and list the user's bookmarks, lists, followed creators and saved pages."},
 		"civitai_save": {Title: "Save from Civitai", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["bookmark","unbookmark","create_list","rename_list","delete_list","follow","unfollow","save_page","delete_page","sync","import"],"description":"bookmark saves items, with a note, adding them to list add and taking them out of from (both moves them); unbookmark removes them; create_list, rename_list or delete_list (its items stay saved); follow or unfollow a creator; save_page saves or renames a listing; delete_page; sync the user's Civitai account now; import an image or video into the gallery with its prompt."},
-"kind":{"enum":["model","media"],"description":"bookmark and unbookmark: what the ids are."},
+"action":{"enum":["bookmark","unbookmark","create_list","rename_list","delete_list","follow","unfollow","save_page","delete_page","sync","import","hide","unhide"],"description":"bookmark saves items, with a note, adding them to list add and taking them out of from (both moves them); unbookmark removes them; hide keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list (its items stay saved); follow or unfollow a creator; save_page saves or renames a listing; delete_page; sync the user's Civitai account now; import an image or video into the gallery with its prompt."},
+"kind":{"enum":["model","media","creator"],"description":"bookmark and unbookmark: what the ids are, model or media; hide and unhide: what id or username names."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":200,"description":"bookmark and unbookmark: the models or media."},
 "note":{"type":"string","description":"bookmark: replaces the items' note."},
 "add":{"type":"integer","description":"bookmark: the list to add them to."},
 "from":{"type":"integer","description":"bookmark: the list to take them out of."},
 "list":{"type":"integer","description":"rename_list and delete_list: the list."},
-"name":{"type":"string","description":"create_list, rename_list and save_page: the name."},
-"username":{"type":"string","description":"follow and unfollow: the creator."},
+"name":{"type":"string","description":"create_list, rename_list and save_page: the name; hide: what the Hidden list calls it."},
+"username":{"type":"string","description":"follow, unfollow, hide and unhide: the creator."},
 "page":{"type":"string","description":"save_page and delete_page: the page's ID, letters, digits, - and _; a new one saves a new page."},
 "path":{"type":"string","description":"save_page: the listing, /models, /images or /videos with its filters, such as /models?username=someone&types=lora."},
-"id":{"type":"integer","description":"import: the image or video."}`, `"action"`),
-			Description: "Bookmark Civitai models, images and videos and sort them into lists, follow creators, save listings as pages, sync with the user's Civitai account, or import an image or video into the gallery with its prompt and settings."},
+"id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media."}`, `"action"`),
+			Description: "Bookmark or hide Civitai models, images and videos and sort them into lists, hide creators, follow creators, save listings as pages, sync with the user's Civitai account, or import an image or video into the gallery with its prompt and settings."},
 		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, MCPOnly: true, Call: s.installTool, InputSchema: plugin.Schema(`
 "action":{"enum":["install","check_updates"],"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs."},
 "version":{"type":"integer","description":"install: the model version, from civitai's model action."},
@@ -290,10 +291,20 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.deletePage, a, http.MethodDelete, "/", map[string]string{"id": args.Page}, nil)
 	case "sync":
 		return plugin.Invoke(ctx, s.syncNow, a, http.MethodPost, "/", nil, nil)
+	case "hide", "unhide":
+		key := args.Username
+		if args.Kind != "creator" {
+			key = strconv.FormatInt(args.ID, 10)
+		}
+		hidden := map[string]string{"kind": args.Kind, "key": key}
+		if args.Action == "unhide" {
+			return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", hidden, nil)
+		}
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
 	case "import":
 		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
 	}
-	return nil, plugin.Choose([]string{"bookmark", "unbookmark", "create_list", "rename_list", "delete_list", "follow", "unfollow",
+	return nil, plugin.Choose([]string{"bookmark", "unbookmark", "create_list", "rename_list", "delete_list", "follow", "unfollow", "hide", "unhide",
 		"save_page", "delete_page", "sync", "import"})
 }
 

@@ -154,9 +154,8 @@ test("Civitai saves an image to a new collection, which Saved narrows to", async
   await showTab(page, "Images");
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
-  // One Save in the menu: Saved, the collections and a new one, a step in.
-  await expect(page.getByRole("menuitem", { name: /^Save/ })).toHaveCount(1);
-  await page.getByRole("menuitem", { name: "Save to Collection", exact: true }).click();
+  // Like holds Saved, the collections and a new one.
+  await page.getByRole("menuitem", { name: "Like", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save to Collection", exact: true });
   const name = unique("Herons");
@@ -213,13 +212,14 @@ test("A Civitai image's prompt goes to Composer, and Back opens the image again"
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  // Once over the listing's own, in the viewer's bar; Details repeat none of it.
+  // In the viewer's ⋯; Details repeat none of it.
   await expect(viewer(page)).toBeAttached();
-  const use = page
-    .getByRole("button", { name: "Use Prompt", exact: true })
-    .and(page.locator(":not([data-tile] *)"));
-  await expect(use).toHaveCount(1);
-  await use.click();
+  await page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Use Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
@@ -456,8 +456,8 @@ test("Civitai's feed sits under a header of two lines, on every tab", async ({ p
     const card = browser(page).locator("[data-tile]").first();
     await expect(
       card
-        .getByRole("button", { name: "Save", exact: true })
-        .or(card.getByRole("button", { name: "Saved", exact: true })),
+        .getByRole("button", { name: "Like", exact: true })
+        .or(card.getByRole("button", { name: "Undo Like", exact: true })),
     ).toBeVisible();
     await expectCompact(page);
   }

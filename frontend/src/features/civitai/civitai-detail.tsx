@@ -21,13 +21,15 @@ import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
 import { toast } from "../../ui/toast";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
+import { useHides } from "../browse/hides";
+import type { Offer } from "../browse/offer";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { FollowChip } from "./civitai-following";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
-import { mediaActs, moreActs, openAct, saveAct } from "./civitai-menu";
+import { mediaFirst, modelOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
 import { shownUrl } from "./civitai-viewer";
@@ -157,15 +159,15 @@ export function CivitaiModel(props: Props) {
         .join(" · "),
     })),
   );
-  const actions = (i: number): ExternalAction[] => {
+  const hides = useHides("civitai");
+  const offer = (i: number): Offer => {
     const id = samples()[i]?.id;
     const sample = id ? ready(full)?.find((x) => x.id === id) : undefined;
     const state = page.install.download()?.state;
-    return [
+    const lead: ExternalAction[] = [
       ...(page.installed()
         ? [
             {
-              group: "main" as const,
               label: "Show in Library",
               icon: <Icon of={Library} />,
               run: () => page.inLibraryPage(page.installed()!),
@@ -174,7 +176,6 @@ export function CivitaiModel(props: Props) {
         : page.canInstall()
           ? [
               {
-                group: "main" as const,
                 label: page.older() ? "Update" : "Install",
                 icon: <Icon of={Download} />,
                 busy: page.install.running() || state === "done",
@@ -182,20 +183,20 @@ export function CivitaiModel(props: Props) {
               },
             ]
           : []),
-      ...(sample
-        ? mediaActs(sample, { handoff: props.handoff, saved: page.lists }).filter(
-            (a) => a.group === "make",
-          )
-        : []),
-      saveAct(page.lists, page.ref()),
-      ...moreActs((tab) =>
+      ...(sample ? mediaFirst(sample, props.handoff).filter((a) => a.label === "Recreate") : []),
+    ];
+    return modelOffer(page.m()!, {
+      handoff: props.handoff,
+      saved: page.lists,
+      hides,
+      lead,
+      onMore: (tab) =>
         page.leave({
           tab,
           version: { id: page.current()!.id, name: `${page.m()!.name} ${page.current()!.name}` },
         }),
-      ),
-      openAct(page.page()),
-    ];
+      usePrompt: sample?.generation?.prompt ? () => props.handoff.usePrompt(sample) : undefined,
+    });
   };
   return (
     <Show
@@ -230,7 +231,7 @@ export function CivitaiModel(props: Props) {
         items={items()}
         start={0}
         onClose={props.onClose}
-        actions={actions}
+        offer={offer}
         details={() => <ModelDetails page={page} heading />}
         detailActions={() => <ModelActions page={page} />}
       />

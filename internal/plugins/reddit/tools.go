@@ -1,6 +1,7 @@
 package reddit
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -23,19 +24,19 @@ func (s *service) tools() map[string]plugin.Tool {
 "list":{"type":"string","description":"bookmarks: only this collection."}`, `"action"`),
 			Description: "Browse Reddit: list a subreddit's, user's, feed's or search's posts, read a post with its comments, find subreddits, and list the user's feeds and bookmarks. A post's media are numbered from 0 in order."},
 		"reddit_save": {Title: "Save from Reddit", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["bookmark","unbookmark","rename_collection","delete_collection","save_feeds","import"],"description":"bookmark saves a post, subreddit or user, a post to collection list; unbookmark removes one; rename_collection moves a collection's posts to name; delete_collection removes a collection and its saved posts; save_feeds replaces the user's feeds; import saves one image or video of a post to the gallery."},
-"kind":{"enum":["post","subreddit","user"],"description":"bookmark and unbookmark: what id names."},
-"id":{"type":"string","description":"bookmark, unbookmark and import: the post's ID, or the subreddit or user's name."},
+"action":{"enum":["bookmark","unbookmark","rename_collection","delete_collection","save_feeds","import","hide","unhide"],"description":"bookmark saves a post, subreddit or user, a post to collection list; unbookmark removes one; hide keeps a post, subreddit or user out of the user's listings, and unhide brings it back; rename_collection moves a collection's posts to name; delete_collection removes a collection and its saved posts; save_feeds replaces the user's feeds; import saves one image or video of a post to the gallery."},
+"kind":{"enum":["post","subreddit","user"],"description":"bookmark, unbookmark, hide and unhide: what id names."},
+"id":{"type":"string","description":"bookmark, unbookmark, hide, unhide and import: the post's ID, or the subreddit or user's name."},
 "subreddit":{"type":"string","description":"bookmark and import: the post's subreddit, where known."},
 "list":{"type":"string","description":"The collection; bookmark: Saved when left out; unbookmark: every collection when left out."},
-"name":{"type":"string","description":"rename_collection: the new name."},
+"name":{"type":"string","description":"rename_collection: the new name; hide: what the Hidden list calls it, id when left out."},
 "index":{"type":"integer","minimum":0,"description":"import: which of the post's media, from 0."},
 "feeds":{"type":"array","maxItems":100,"description":"save_feeds: every feed, in order, as feeds lists them with the changes made; one left out is deleted.","items":{"type":"object","additionalProperties":false,"properties":{
 "id":{"type":"string","description":"Lowercase letters, digits, - and _."},
 "name":{"type":"string"},
 "subreddits":{"type":"array","items":{"type":"string"},"maxItems":100},
 "user":{"type":"string","description":"Instead of subreddits: one user's posts."}},"required":["id","name"]}}`, `"action"`),
-			Description: "Bookmark Reddit posts, subreddits and users and sort posts into collections, rename or delete a collection, change the user's feeds, or import one image or video of a post into the gallery. The import tool takes a post's link to import all of it."},
+			Description: "Bookmark or hide Reddit posts, subreddits and users and sort posts into collections, rename or delete a collection, change the user's feeds, or import one image or video of a post into the gallery. The import tool takes a post's link to import all of it."},
 	}
 }
 
@@ -192,6 +193,11 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodPut, collection, bookmark, body)
 	case "unbookmark":
 		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, collection, bookmark, nil)
+	case "hide":
+		hidden := map[string]string{"kind": args.Kind, "key": args.ID}
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, args.ID)})
+	case "unhide":
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", map[string]string{"kind": args.Kind, "key": args.ID}, nil)
 	case "rename_collection":
 		return plugin.Invoke(ctx, s.renameCollection, a, http.MethodPut, "/", map[string]string{"name": args.List}, map[string]string{"name": args.Name})
 	case "delete_collection":
@@ -214,7 +220,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 			"index": args.Index, "kind": each.Kind, "path": each.Path, "title": shown.Title, "author": shown.Author,
 			"subreddit": shown.Subreddit, "caption": each.Caption})
 	}
-	return nil, plugin.Choose([]string{"bookmark", "unbookmark", "rename_collection", "delete_collection", "save_feeds", "import"})
+	return nil, plugin.Choose([]string{"bookmark", "unbookmark", "rename_collection", "delete_collection", "save_feeds", "import", "hide", "unhide"})
 }
 
 // findPost reads the post a tool names, as Studio shows it.

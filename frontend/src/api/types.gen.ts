@@ -172,6 +172,14 @@ export interface StudioRoutes {
     response: { "items": Array<string> | null; };
     transport: "json";
   };
+  "DELETE /api/plugins/civitai/hides/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<PluginHidden> | null; };
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/lists/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -272,7 +280,7 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
-    request: { "post"?: RedditPostInput | null; };
+    request: { "post"?: RedditPostInput | null; "prompt"?: string; };
     response: void;
     transport: "json";
   };
@@ -282,6 +290,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "DELETE /api/plugins/reddit/hides/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
@@ -908,6 +924,14 @@ export interface StudioRoutes {
     response: { "items": Array<string> | null; };
     transport: "json";
   };
+  "GET /api/plugins/civitai/hides": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<PluginHidden> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
     query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "limit"?: string; "modelId"?: string; "page"?: string; "period"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
@@ -1187,6 +1211,14 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
+  };
+  "GET /api/plugins/reddit/hides": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<PluginHidden> | null; };
+    transport: "json";
   };
   "GET /api/plugins/reddit/listing": {
     params: Record<string, never>;
@@ -2556,6 +2588,14 @@ export interface StudioRoutes {
     response: { "items": Array<string> | null; };
     transport: "json";
   };
+  "PUT /api/plugins/civitai/hides/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: PluginHideInput;
+    response: { "items": Array<PluginHidden> | null; };
+    transport: "json";
+  };
   "PUT /api/plugins/civitai/lists/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2664,7 +2704,7 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
-    request: { "post"?: RedditPostInput | null; };
+    request: { "post"?: RedditPostInput | null; "prompt"?: string; };
     response: void;
     transport: "json";
   };
@@ -2682,6 +2722,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "feeds": Array<RedditFeedInput> | null; };
     response: { "items": Array<RedditFeed> | null; };
+    transport: "json";
+  };
+  "PUT /api/plugins/reddit/hides/{kind}/{key}": {
+    params: { "key": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: PluginHideInput;
+    response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
   "PUT /api/queue": {
@@ -2719,6 +2767,7 @@ export interface StudioEventMap {
   "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": Record<string, never>;
   "civitai.follows.changed": { "action": string; "username": string; };
+  "civitai.hides.changed": PluginHideChange;
   "civitai.pages.changed": { "action": string; "id": string; };
   "civitai.sync.changed": Record<string, never>;
   "civitai.updates.checked": Record<string, never>;
@@ -2770,6 +2819,7 @@ export interface StudioEventMap {
   "queue.state": StoreQueueState;
   "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; } | { "action": string; "list": string; };
   "reddit.feeds.changed": { "action": string; };
+  "reddit.hides.changed": PluginHideChange;
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
@@ -2799,6 +2849,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.turn",
   "civitai.bookmark.changed",
   "civitai.follows.changed",
+  "civitai.hides.changed",
   "civitai.pages.changed",
   "civitai.sync.changed",
   "civitai.updates.checked",
@@ -2850,6 +2901,7 @@ export const STUDIO_EVENT_NAMES = [
   "queue.state",
   "reddit.bookmark.changed",
   "reddit.feeds.changed",
+  "reddit.hides.changed",
   "reference.saved",
   "reset",
   "session.revoked",
@@ -2956,7 +3008,7 @@ export type ChatVersions = { "count": number; "ids": Array<number> | null; "inde
 
 export type CivitaiBookmark = { "id": number; "kind": string; "lists": Array<number> | null; "note"?: string; "savedAt": number; };
 
-export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null | null; "note"?: string | null; };
+export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null | null; "note"?: string | null; "prompt"?: string; };
 
 export type CivitaiBookmarkList = { "id": number; "name": string; };
 
@@ -3177,6 +3229,12 @@ export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?
 export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
+
+export type PluginHidden = { "hiddenAt": number; "key": string; "kind": string; "name": string; "thumbnail"?: string; };
+
+export type PluginHideChange = { "action": string; "key": string; "kind": string; };
+
+export type PluginHideInput = { "name": string; "prompt"?: string; "thumbnail"?: string; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 

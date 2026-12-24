@@ -17,9 +17,9 @@ import type { MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 
-/** Something to save: a model, or an image or video. */
-export type Ref = { kind: "model" | "media"; id: number; name: string };
-const edit = ({ kind, id }: Ref) => ({ kind, id });
+/** Something to save: a model, or an image or video, whose prompt teaches Taste once saved. */
+export type Ref = { kind: "model" | "media"; id: number; name: string; prompt?: string };
+const edit = ({ kind, id, prompt }: Ref) => ({ kind, id, prompt });
 
 /** What the account saved, and saving, removing and listing more. */
 export function useSaved() {

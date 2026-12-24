@@ -1,17 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  ArrowRight,
-  Bookmark,
   Download,
   ExternalLink,
   Image as ImageIcon,
   Images,
-  Link,
-  ListPlus,
   Rss,
-  Star,
   User,
-  WandSparkles,
   type IconNode,
 } from "lucide";
 import { createMemo, createSignal, flush } from "solid-js";
@@ -19,7 +13,6 @@ import { createMemo, createSignal, flush } from "solid-js";
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
 import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/reddit/queries";
-import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
@@ -37,8 +30,10 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { menuOf, type Act } from "../browse/actions";
 import { importEach } from "../browse/bulk-import";
+import type { ExternalAction } from "../browse/external-viewer";
+import { useHides } from "../browse/hides";
+import { menuOf, type Hideable, type Offer, type Select } from "../browse/offer";
 import { setBrowsing } from "../browse/open";
 import { USES, useImported, type Use } from "../browse/use";
 import { usePrompt as promptDraft } from "../composer/draft";
@@ -48,6 +43,9 @@ import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./red
 
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
+
+/** What a post was made from, as it says, or else its title, which teaches Taste. */
+const promptOf = (p: RedditPost) => p.metadata?.prompt || p.title;
 
 /** The subreddit and the author a post can be followed by, named as the post writes them. */
 export const followable = (p: RedditPost): Member[] => [
@@ -97,6 +95,7 @@ export function useReddit() {
   const bookmarks = useRedditBookmarks();
   const feedList = useRedditFeeds();
   const saveFeeds = useSaveFeeds();
+  const hides = useHides("reddit");
   const add = useRedditSave();
   const remove = useRedditUnsave();
 
@@ -119,12 +118,6 @@ export function useReddit() {
   const follows = (m: Member) => marks().some((b) => b.kind === m.kind && b.id === mark(m).id);
   const follow = (m: Member) => void (follows(m) ? remove(mark(m)) : add(mark(m)));
 
-  /** Follow or Unfollow for a subreddit or user, as a menu's row. */
-  const followRow = (m: Member): MenuItem => ({
-    label: `${follows(m) ? "Unfollow" : "Follow"} ${memberLabel(m)}`,
-    icon: icon(Star),
-    onSelect: () => follow(m),
-  });
   /** The feeds, and one of every subreddit followed; a lone one is its own page. */
   const places = createMemo((): RedditFeed[] => {
     const subreddits = members("subreddit").map((m) => m.name);
@@ -136,7 +129,7 @@ export function useReddit() {
   /** Saves a post, or takes it out of every collection with Undo. */
   const toggleSaved = (p: RedditPost) => {
     const at = saved().get(p.id);
-    if (!at) return void add({ kind: "post", id: p.id, post: p });
+    if (!at) return void add({ kind: "post", id: p.id, post: p, prompt: promptOf(p) });
     void remove({ kind: "post", id: p.id });
     undoable("Removed from Saved", () => {
       for (const list of at.lists) void add({ kind: "post", id: p.id, list, post: at.post });
@@ -145,7 +138,7 @@ export function useReddit() {
   const collect = (p: RedditPost, list: string) =>
     void (saved().get(p.id)?.lists.includes(list)
       ? remove({ kind: "post", id: p.id, list })
-      : add({ kind: "post", id: p.id, list, post: p }));
+      : add({ kind: "post", id: p.id, list, post: p, prompt: promptOf(p) }));
 
   const view = (id: number, kind?: string) => {
     setBrowsing(undefined);
@@ -296,146 +289,125 @@ export function useReddit() {
     setBusy(false);
   };
   /**
-   * What is done with a post's image or video at `index`, for its viewer's bar and its menu alike:
-   * importing it, making from it, saving it, then where it leads.
+   * What a post offers for its image or video at `index`, for its viewer's bar, its tile and its menu
+   * alike: importing it and making from it, then liking, hiding and where it leads.
    */
-  const acts = (p: RedditPost, index = 0): Act[] => {
+  const offer = (p: RedditPost, index = 0): Offer => {
     const media = p.media ?? [];
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
-    const kept = saved().has(p.id);
+    const author = p.author && p.author !== "[deleted]" ? p.author : undefined;
     const uses = (...wanted: Use[]) =>
-      wanted
-        .filter(() => media.length)
-        .filter((u) => image || u === "reference")
-        .map((wanted): Act => {
-          const u = USES.find((x) => x.use === wanted)!;
-          return {
-            group: "make",
-            label: u.label,
-            icon: icon(u.icon),
-            busy: busy(),
-            run: guard(() => use(p, index, wanted)),
-          };
-        });
-    return [
-      ...(item
-        ? [
-            {
-              group: "main" as const,
-              label: "Show in Gallery",
-              icon: icon(ImageIcon),
-              run: () => view(item, media[index]?.kind),
-            },
-          ]
-        : media.length
+      (image ? wanted : []).map((wanted): ExternalAction => {
+        const u = USES.find((x) => x.use === wanted)!;
+        return {
+          label: u.label,
+          icon: icon(u.icon),
+          busy: busy(),
+          run: guard(() => use(p, index, wanted)),
+        };
+      });
+    const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });
+    const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
+    return {
+      source: "reddit",
+      first: [
+        ...(item
           ? [
               {
-                group: "main" as const,
-                label: "Import",
-                icon: icon(Download),
-                busy: busy(),
-                run: guard(() => importOne(p, index)),
+                label: "Show in Gallery",
+                icon: icon(ImageIcon),
+                run: () => view(item, media[index]?.kind),
+              },
+            ]
+          : media.length
+            ? [
+                {
+                  label: "Import",
+                  icon: icon(Download),
+                  busy: busy(),
+                  run: guard(() => importOne(p, index)),
+                },
+              ]
+            : []),
+        ...(media.length > 1
+          ? [
+              allImported(p)
+                ? { label: "Show Run", icon: icon(Images), run: () => openRun(p) }
+                : {
+                    label: "Import All",
+                    icon: icon(Images),
+                    busy: busy(),
+                    run: guard(() => importAll(p)),
+                  },
+            ]
+          : []),
+        ...uses("reference", "recreate", "animate"),
+      ],
+      saved: saved().has(p.id),
+      toggleSave: () => toggleSaved(p),
+      collections: collectionItems(p),
+      follows: followable(p).map((m) => ({
+        name: memberLabel(m),
+        following: follows(m),
+        toggle: () => follow(m),
+      })),
+      feeds: community ? feedItems(p.subreddit) : undefined,
+      hides: [
+        hideable({
+          kind: "post",
+          key: p.id,
+          role: "item",
+          name: p.title,
+          thumbnail: media[0]?.thumbnail,
+          prompt: promptOf(p),
+        }),
+        ...(author
+          ? [hideable({ kind: "user", key: author, role: "creator", name: `u/${author}` })]
+          : []),
+        ...(community
+          ? [
+              hideable({
+                kind: "subreddit",
+                key: p.subreddit,
+                role: "place",
+                name: `r/${p.subreddit}`,
+              }),
+            ]
+          : []),
+      ],
+      usePrompt: p.metadata?.prompt ? () => usePrompt(p.metadata!) : undefined,
+      goTo: [
+        ...(p.subreddit
+          ? [
+              {
+                label: community ? `r/${p.subreddit}` : "Profile",
+                icon: icon(Rss),
+                onSelect: () => open(`/r/${p.subreddit}`),
               },
             ]
           : []),
-      ...(media.length > 1
-        ? [
-            allImported(p)
-              ? {
-                  group: "main" as const,
-                  label: "Show Run",
-                  icon: icon(Images),
-                  run: () => openRun(p),
-                }
-              : {
-                  group: "main" as const,
-                  label: `Import All ${media.length}`,
-                  icon: icon(Images),
-                  busy: busy(),
-                  run: guard(() => importAll(p)),
-                },
-          ]
-        : []),
-      ...(p.metadata?.prompt
-        ? [
-            {
-              group: "make" as const,
-              label: "Use Prompt",
-              icon: icon(WandSparkles),
-              run: () => usePrompt(p.metadata!),
-            },
-          ]
-        : []),
-      ...uses("reference", "recreate", "animate"),
-      {
-        group: "save",
-        label: kept ? "Saved" : "Save",
-        icon: <Icon of={Bookmark} class={{ "fill-star text-star": kept }} />,
-        on: kept,
-        run: () => toggleSaved(p),
-        row: { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
-      },
-      {
-        group: "browse",
-        label: "Open on Reddit",
-        icon: icon(ExternalLink),
-        run: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
-        row: {
-          label: "Go To",
-          icon: icon(ArrowRight),
-          items: [
-            ...(p.subreddit
-              ? [
-                  {
-                    label: community ? `r/${p.subreddit}` : "Profile",
-                    icon: icon(Rss),
-                    onSelect: () => open(`/r/${p.subreddit}`),
-                  },
-                ]
-              : []),
-            ...(p.author && p.author !== "[deleted]"
-              ? [
-                  {
-                    label: `u/${p.author}`,
-                    icon: icon(User),
-                    onSelect: () => open(memberPath({ kind: "user", name: p.author })),
-                  },
-                ]
-              : []),
-            {
-              label: "Open on Reddit",
-              icon: icon(ExternalLink),
-              onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
-            },
-            ...followable(p).map((m, i) => ({ ...followRow(m), divider: !i })),
-          ],
-        },
-      },
-    ];
+        ...(author
+          ? [
+              {
+                label: `u/${author}`,
+                icon: icon(User),
+                onSelect: () => open(memberPath({ kind: "user", name: author })),
+              },
+            ]
+          : []),
+        { label: "Open on Reddit", icon: icon(ExternalLink), onSelect: page },
+      ],
+    };
   };
-  /** A post's menu, in its viewer's order; `select` joins a listing's. */
-  const menu = (p: RedditPost, index = 0, select?: MenuItem): MenuItem[] =>
-    menuOf(acts(p, index), select, [
-      ...(p.subreddit && !p.subreddit.startsWith("u_")
-        ? [
-            {
-              label: "Add Subreddit to Feed",
-              icon: icon(ListPlus),
-              items: feedItems(p.subreddit),
-            },
-          ]
-        : []),
-      {
-        label: "Copy Link",
-        icon: icon(Link),
-        onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
-      },
-    ]);
+  /** A post's menu, as its viewer's bar; `select` joins a listing's. */
+  const menu = (p: RedditPost, index = 0, select?: Select): MenuItem[] =>
+    menuOf(offer(p, index), select);
 
   return {
-    acts,
+    offer,
+    hides,
     add,
     bookmarks,
     collections,

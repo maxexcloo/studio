@@ -122,10 +122,12 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.Problem(w, 400, "Choose a Reddit post, user or subreddit")
 		return
 	}
-	action, snapshot := "saved", ""
+	action, snapshot, prompt := "saved", "", ""
 	if r.Method == http.MethodPut && r.ContentLength != 0 {
 		var input struct {
 			Post *post `json:"post,omitempty"`
+			// Prompt is what the post was made from, which teaches Taste.
+			Prompt string `json:"prompt,omitempty"`
 		}
 		if !plugin.Decode(w, r, &input) {
 			return
@@ -138,19 +140,29 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 			encoded, _ := json.Marshal(input.Post)
 			snapshot = string(encoded)
 		}
+		prompt = input.Prompt
 	}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if r.Method == http.MethodDelete {
 			action = "removed"
-			_, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND (?='' OR list=?) AND kind=? AND id=?", a.ID, list, list, kind, id)
-			return err
+			if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND (?='' OR list=?) AND kind=? AND id=?", a.ID, list, list, kind, id); err != nil || kind != "post" {
+				return err
+			}
+			// A post still in another collection is still liked.
+			var kept bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?)", a.ID, id).Scan(&kept); err != nil || kept {
+				return err
+			}
+			return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", kind, id, "", false)
 		}
 		if list == "" {
 			list = "Saved"
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
-			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, list, kind, id, time.Now().UnixMilli(), snapshot)
-		return err
+		if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
+			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, list, kind, id, time.Now().UnixMilli(), snapshot); err != nil || kind != "post" {
+			return err
+		}
+		return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", kind, id, prompt, true)
 	})
 	if err != nil {
 		plugin.Internal(w, err)

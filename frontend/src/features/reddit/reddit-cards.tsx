@@ -1,6 +1,5 @@
 import {
   ArrowBigUp,
-  Bookmark,
   Check,
   Download,
   EyeOff,
@@ -18,7 +17,7 @@ import { compact, duration } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/reddit";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
@@ -26,8 +25,9 @@ import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
 import { lengthOf } from "../browse/clip-length";
 import { InlineGallery } from "../browse/inline-gallery";
+import { hideItem } from "../browse/offer";
 import { Posted } from "../browse/posted";
-import { ComfyMark, ImportedMark, PromptMark, TileSave } from "../browse/tile-save";
+import { BrowseThumbs, ComfyMark, ImportedMark, PromptMark } from "../browse/tile-thumbs";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags } from "./reddit-meta";
 import {
@@ -249,10 +249,11 @@ export function PostTile(props: CardProps & { square: boolean }) {
           }
           buttons={
             <Show when={!props.selecting}>
-              <TileSave
+              <BrowseThumbs
                 saved={saved()}
                 actions={tiles().actions}
-                onToggle={() => props.reddit.toggleSaved(props.post)}
+                onLike={() => props.reddit.toggleSaved(props.post)}
+                onDislike={() => hideItem(props.reddit.offer(props.post))}
               />
             </Show>
           }
@@ -422,12 +423,19 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Show>
           <Button
             variant="ghost"
-            label={saved() ? "Saved" : "Save"}
+            label={saved() ? "Undo Like" : "Like"}
             aria-pressed={saved() ? "true" : "false"}
             data-mark
             onClick={() => props.reddit.toggleSaved(props.post)}
           >
-            <Icon of={Bookmark} class={{ "fill-star text-star": saved() }} />
+            <Icon of={LIKE} class={{ "fill-star text-star": saved() }} />
+          </Button>
+          <Button
+            variant="ghost"
+            label="Dislike"
+            onClick={() => hideItem(props.reddit.offer(props.post, at()))}
+          >
+            <Icon of={DISLIKE} />
           </Button>
           <Menu
             label="Post"

@@ -94,10 +94,11 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   const collection = unique("Waders");
   const own = await openOwn(page);
   const tile = browser(page).locator(`[data-post=slow4${own}]`);
-  await tile.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(tile.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+  const like = tile.getByRole("button", { name: "Like", exact: true });
+  if (await like.isVisible()) await like.click();
+  await expect(tile.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
   await post(page, "A slow egret").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Save to Collection", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Like", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
   await page
     .getByRole("dialog", { name: "New Collection", exact: true })
@@ -119,12 +120,25 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   await expect(tile).toBeVisible();
 });
 
+test("Dislike hides a post from the listing, and Undo brings it back", async ({ page }) => {
+  test.skip(isPhone(page), "A phone's tiles hold no buttons");
+  const own = await openOwn(page);
+  const tile = browser(page).locator(`[data-post=slow4${own}]`);
+  await tile.getByRole("button", { name: "Dislike", exact: true }).click();
+  await expect(tile).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(tile).toBeVisible();
+});
+
 test("A picture's own prompt goes to the composer @shared", async ({ page }) => {
   await openPost(page, "A flock over the bay");
-  // Once, in the viewer's bar, from what the picture's own file says.
-  const use = page.getByRole("button", { name: "Use Prompt", exact: true });
-  await expect(use).toHaveCount(1);
-  await use.click();
+  // In the viewer's ⋯, from what the picture's own file says.
+  await page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Use Prompt", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a flock over the bay, dusk",
@@ -281,7 +295,7 @@ test("A Reddit post's link given to Import opens the post in Reddit @shared", as
 test("A gallery post imports all its pictures, then opens as its run @shared", async ({ page }) => {
   await openOwn(page);
   await post(page, "A flock over the bay").click();
-  await page.getByRole("button", { name: "Import All 2", exact: true }).click();
+  await page.getByRole("button", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   await action(page, "Show Run").click();
   await expect(browser(page)).toHaveCount(0);
@@ -311,21 +325,21 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
 }) => {
   await openPost(page, "A heron at dawn");
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
-  // Importing it, making from it, saving it, then where it leads, as its menu lists them. Another
-  // test may have imported or saved this post already.
-  const names = [
-    /^(Import|Show in Gallery)$/,
-    /^Reference$/,
-    /^Recreate$/,
-    /^Animate$/,
-    /^Saved?$/,
-    /^Open on Reddit$/,
-  ];
-  await expect(bar.getByRole("button")).toHaveCount(names.length);
-  const shown = await bar
-    .getByRole("button")
-    .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent ?? ""));
-  shown.forEach((name, i) => expect(name.trim()).toMatch(names[i]!));
+  // Its first part A–Z, then Like, Dislike and ⋯, as its menu lists them. Another test may have
+  // imported this post already.
+  const shown = (
+    await bar
+      .getByRole("button")
+      .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") || b.textContent || ""))
+  ).map((name) => name.trim());
+  expect(shown).toEqual([
+    ...(shown.includes("Import")
+      ? ["Animate", "Import", "Recreate", "Reference"]
+      : ["Animate", "Recreate", "Reference", "Show in Gallery"]),
+    "Like",
+    "Dislike",
+    "More",
+  ]);
   // Desktop shows each action's name beside its icon; a phone's bar is icons only.
   await expect(bar.getByText("Reference", { exact: true })).toHaveCount(isMobile ? 0 : 1);
   // One row: every action sits on the same line.

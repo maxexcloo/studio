@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, Maximize, X } from "lucide";
+import { Ellipsis, Info, Maximize, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
@@ -9,7 +9,8 @@ import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, Icon, LIKE } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { play, SKIP, skip, VideoControls } from "../../ui/video-controls";
@@ -26,6 +27,7 @@ import {
 } from "../viewer/slides";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { noteLength } from "./clip-length";
+import { dislikeRows, firstPart, likeRows, moreRows, type Offer } from "./offer";
 import { setViewing } from "./open";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
@@ -52,8 +54,6 @@ export type ExternalAction = {
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
-  /** Its kind: the bar divides making from it (`main`, `make`) from the item's own (`save`, `browse`). */
-  group?: "main" | "make" | "save" | "browse";
 };
 
 const typing = (t: EventTarget | null) =>
@@ -92,8 +92,10 @@ const slide = (m: ExternalItem): SlideData =>
 export function ExternalViewer(props: {
   items: ExternalItem[];
   start: number;
-  /** The bar's actions for the item at `index`. */
-  actions: (index: number) => ExternalAction[];
+  /** The bar's actions for the item at `index`, by name. */
+  actions?: (index: number) => ExternalAction[];
+  /** What a browsed item offers in their place: its first part by name, then Like, Dislike and ⋯. */
+  offer?: (index: number) => Offer;
   details?: (index: number) => JSX.Element;
   /** What Details does with the item, pinned under them while they scroll. */
   detailActions?: (index: number) => JSX.Element;
@@ -125,9 +127,11 @@ export function ExternalViewer(props: {
   /** The first item's key, which tells a list that grew from another one. */
   let shownKey: string | undefined;
   const item = () => props.items[index()];
-  const actions = () => props.actions(index());
-  /** Where the item's own actions start, after those that make from it. */
-  const own = () => actions().findIndex((a) => a.group === "save" || a.group === "browse");
+  const offer = () => props.offer?.(index());
+  const actions = () => {
+    const o = offer();
+    return o ? firstPart(o) : (props.actions?.(index()) ?? []);
+  };
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -436,7 +440,7 @@ export function ExternalViewer(props: {
             class={[
               "pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]",
               // With no action to hold, the bar goes and the media takes its room.
-              { hidden: !actions().length },
+              { hidden: !actions().length && !offer() },
             ]}
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
@@ -445,25 +449,61 @@ export function ExternalViewer(props: {
               <div class="flex-1 basis-0" />
               <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
                 <For each={actions()} keyed={(a) => a.label}>
-                  {(a, i) => (
+                  {(a) => (
+                    <NamedAction
+                      label={a().label}
+                      icon={a().icon}
+                      iconed
+                      // A portrait tablet has no room for eight names.
+                      compact={!roomy()}
+                      aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
+                      data-mark
+                      disabled={a().busy}
+                      onClick={() => a().run()}
+                    />
+                  )}
+                </For>
+                <Show when={offer()}>
+                  {(o) => (
                     <>
-                      <Show when={i() === own() && own() > 0}>
+                      <Show when={actions().length}>
                         <BarDivider />
                       </Show>
-                      <NamedAction
-                        label={a().label}
-                        icon={a().icon}
-                        iconed
-                        // A portrait tablet has no room for eight names.
-                        compact={!roomy()}
-                        aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
-                        data-mark
-                        disabled={a().busy}
-                        onClick={() => a().run()}
+                      <Menu
+                        label="Like"
+                        placement="top-end"
+                        items={likeRows(o())}
+                        trigger={(p) => (
+                          <ActionButton {...p} label="Like" on={o().saved} mark>
+                            <Show when={o().saved} fallback={<Icon of={LIKE} />}>
+                              <Icon of={LIKE} class="pop fill-star text-star" />
+                            </Show>
+                          </ActionButton>
+                        )}
+                      />
+                      <Menu
+                        label="Dislike"
+                        placement="top-end"
+                        items={dislikeRows(o())}
+                        trigger={(p) => (
+                          <ActionButton {...p} label="Dislike">
+                            <Icon of={DISLIKE} />
+                          </ActionButton>
+                        )}
+                      />
+                      <Menu
+                        label="More"
+                        placement="top-end"
+                        items={moreRows(o())}
+                        trigger={(p) => (
+                          <ActionButton {...p} label="More">
+                            <Icon of={Ellipsis} />
+                          </ActionButton>
+                        )}
                       />
                     </>
                   )}
-                </For>
+                </Show>
               </div>
               {/* Zoom at the right while there is room, as the main viewer's. */}
               <div class="flex flex-1 basis-0 justify-end">

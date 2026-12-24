@@ -35,6 +35,8 @@ func (Plugin) Description() string {
 
 type service struct {
 	plugin.Services
+	// hiding keeps what each account hid from its listings.
+	hiding plugin.Hides
 	client *remote.Client
 	// files streams media from Redlib for as long as the viewer plays it.
 	files   *http.Client
@@ -114,8 +116,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
+	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"}}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Health: s.health,
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Health: s.health,
 		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
@@ -133,6 +136,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/collections/{name}", Handler: s.renameCollection},
 			{Method: "DELETE", Path: "/collections/{name}", Handler: s.deleteCollection},
+			{Method: "GET", Path: "/hides", Handler: s.listHides},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
 		}}, nil
 }
 

@@ -31,6 +31,8 @@ import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { BackButton } from "../browse/back-button";
 import { Frame } from "../browse/frame";
+import { useHides } from "../browse/hides";
+import { hideItem, menuOf } from "../browse/offer";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { useHandoff, useInstalls } from "./civitai-actions";
@@ -48,7 +50,8 @@ import {
   modelActs,
   pageOf,
   refOf,
-  tileMenu,
+  hiddenEntry,
+  offerOf,
   type Entry,
 } from "./civitai-menu";
 import { useMine } from "./civitai-mine";
@@ -293,14 +296,16 @@ export default function Civitai() {
       ? !!mine.owned() && (!mine.owned()!.length || !owned.isPending)
       : !!source().data?.pages;
   const savedEntries = useSavedEntries(saved, () => view.tab === "saved");
+  const hides = useHides("civitai");
+  const keep = { handoff, saved, hides };
   const entries = createMemo((): Entry[] =>
     view.tab === "saved"
       ? savedEntries
           .entries()
           .map((e) => (e.kind === "model" ? modelEntry(e.model) : mediaEntry(e.item)))
-      : isMedia()
-        ? shownMedia().map(mediaEntry)
-        : shownModels().map(modelEntry),
+      : (isMedia() ? shownMedia().map(mediaEntry) : shownModels().map(modelEntry)).filter(
+          (e) => !hiddenEntry(hides, e),
+        ),
   );
   const viewable = () => entries().flatMap((e) => ("item" in e ? [e.item] : []));
 
@@ -350,7 +355,8 @@ export default function Civitai() {
       selected() || ev.shiftKey || ev.metaKey || ev.ctrlKey
         ? toggle(e().key, ev.shiftKey)
         : openEntry(e()),
-    onSave: () => saved.toggle(refOf(e())),
+    onLike: () => saved.toggle(refOf(e())),
+    onDislike: () => hideItem(offerOf(e(), keep)),
   });
 
   /** Lists a model's images or videos, which Back returns from. */
@@ -365,12 +371,8 @@ export default function Civitai() {
   const menu = () => {
     const e = held();
     return e
-      ? tileMenu(e, {
-          handoff,
-          saved,
-          model: leadOf(e),
+      ? menuOf(offerOf(e, { ...keep, lead: leadOf(e), onMore: moreOf(e) }), {
           onSelect: () => toggle(e.key),
-          onMore: moreOf(e),
         })
       : [];
   };
@@ -413,12 +415,7 @@ export default function Civitai() {
                     onInstall={installOf(e())}
                     busy={handoff.busy()}
                     menu={() =>
-                      tileMenu(e(), {
-                        handoff,
-                        saved,
-                        model: leadOf(e()),
-                        onMore: moreOf(e()),
-                      })
+                      menuOf(offerOf(e(), { ...keep, lead: leadOf(e()), onMore: moreOf(e()) }))
                     }
                     onImport={() => handoff.use(mediaOf(e())!, "import")}
                     onPrompt={() => handoff.usePrompt(mediaOf(e())!)}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,6 +80,8 @@ type bookmarkEdit struct {
 	ID    int64    `json:"id"`
 	Note  *string  `json:"note,omitempty"`
 	Lists *[]int64 `json:"lists,omitempty"`
+	// Prompt is what an image or video was made from, which teaches Taste once it is saved.
+	Prompt string `json:"prompt,omitempty"`
 }
 
 // changeBookmarks saves or removes items together, and adds them to one list or takes them out of
@@ -107,7 +110,13 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 				if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_bookmarks WHERE account_id=? AND kind=? AND id=?", a.ID, item.Kind, item.ID); err != nil {
 					return err
 				}
+				if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), "", false); err != nil {
+					return err
+				}
 				continue
+			}
+			if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), item.Prompt, true); err != nil {
+				return err
 			}
 			// A batch keeps its order, the first the newest.
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO civitai_bookmarks(account_id,kind,id,saved_at) VALUES (?,?,?,?)`,
