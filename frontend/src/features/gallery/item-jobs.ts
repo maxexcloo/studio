@@ -14,7 +14,13 @@ import { noop, ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { type MediaModel, useCloudModels, useMediaModels, useModels } from "../../queries/models";
+import {
+  type MediaModel,
+  offered,
+  useCloudModels,
+  useMediaModels,
+  useModels,
+} from "../../queries/models";
 import {
   hasPlugin,
   useMe,
@@ -363,7 +369,7 @@ function useRerun() {
     // An item with no model, or one whose models are still loading, runs as it is.
     const runsAsIs = !m.model || (own ? canRun(own) : !local.isSuccess || !cloud.isSuccess);
     // Speech and music take different text, so a clip runs only on models of its own kind.
-    const others = list.filter(
+    const others = offered(list).filter(
       (x) =>
         x.id !== m.model &&
         canRun(x) &&

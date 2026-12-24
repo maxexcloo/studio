@@ -817,7 +817,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; "unreviewed"?: boolean; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/models/times": {
@@ -3050,7 +3050,7 @@ export type CloudCreditAmount = { "available": number; "balance"?: number; "curr
 
 export type CloudDashboard = { "label": string; "url": string; };
 
-export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; };
+export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
 
 export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
 
@@ -3216,7 +3216,7 @@ export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creato
 
 export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
 
-export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "video"?: string; };
+export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "unreviewed"?: boolean; "video"?: string; };
 
 export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
 

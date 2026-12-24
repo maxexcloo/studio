@@ -83,7 +83,7 @@ export function ProjectLimits(props: {
   const limitNames = useLimitNames();
   const loraItems = (have: string[], add: (v: string[]) => void): MenuItem[] =>
     (loras.data ?? [])
-      .filter((l) => !have.includes(l.id))
+      .filter((l) => !have.includes(l.id) && (!l.version || !!l.reviewed))
       .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }))
       .sort((a, b) => collate(a.label, b.label));
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
@@ -104,7 +104,11 @@ export function ProjectLimits(props: {
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   // The limit covers a project's clips too, so video models are offered beside image ones.
   const offered = () =>
-    (models.data ?? []).filter((m) => KINDS.includes(m.capabilities.kind as Kind));
+    (models.data ?? []).filter(
+      (m) =>
+        KINDS.includes(m.capabilities.kind as Kind) &&
+        (!m.unreviewed || !!c().models?.includes(m.id)),
+    );
   const names = () => Object.fromEntries(offered().map((m) => [m.id, m.name]));
   // The models' IDs under their families, as model menus list them.
   const families = () => {

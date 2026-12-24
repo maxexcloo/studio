@@ -55,8 +55,8 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
       }
     : blank;
 
-function useAnimateOffered() {
-  const templates = useTemplates("animate");
+function useAnimateOffered(saved: () => string = () => "") {
+  const templates = useTemplates("animate", () => [saved()]);
   return () => (templates.data ?? []).filter((t) => !t.modifier);
 }
 /** The template a project saved, by its ID or, as older ones were, by its instruction. */
@@ -70,7 +70,7 @@ const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : 
  * by its instruction reads as its template, and one no longer offered stays as the current choice.
  */
 export function useAnimateChoices(saved: () => string) {
-  const offered = useAnimateOffered();
+  const offered = useAnimateOffered(saved);
   const value = () => named(offered(), saved())?.id ?? saved();
   // Ungrouped templates follow Automatic; the rest sit under their group's heading, both A–Z.
   const options = () => [

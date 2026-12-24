@@ -81,12 +81,21 @@ export const likePrompt = (prompt: string, kind: PromptKind, field: PromptField 
     .request("POST /api/prompts", { query: { field, kind }, body: { prompt } })
     .then(() => toast("Pinned in Recent"));
 
-/** Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change templates. */
-export const useTemplates = (kind: "animate" | "change" | "improve") =>
-  useQuery(() => ({
-    ...libraryQueries.templates(kind),
-    select: (r) => r.items ?? [],
-  }));
+/**
+ * Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change
+ * templates. One no administrator has reviewed is left out unless `keep` names it, as already chosen.
+ */
+export const useTemplates = (
+  kind: "animate" | "change" | "improve",
+  keep: () => string[] = () => [],
+) =>
+  useQuery(() => {
+    const kept = keep();
+    return {
+      ...libraryQueries.templates(kind),
+      select: (r) => (r.items ?? []).filter((t) => !t.unreviewed || kept.includes(t.id)),
+    };
+  });
 export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>
   api.request("POST /api/plugins/chat/assistant", { body: input, signal });
 /** Has Studio write an Iterate step and queue it; its `chat.trail-step` event brings the outcome. */

@@ -12,6 +12,7 @@ import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { Controls } from "../../ui/toolbar";
 import { loraLine } from "../library/parts";
+import { NotReviewed } from "../library/review";
 import { draft } from "./draft";
 import { LoraChoice } from "./lora-choice";
 import { SCROLLS } from "./picker";
@@ -67,8 +68,9 @@ export function LoraChoices(props: {
   const titleOf = useLoraTitle();
   const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
-  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
-  const offered = createMemo(() =>
+  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit, nor
+  // one no administrator has reviewed unless it is chosen.
+  const candidates = createMemo(() =>
     props.all.filter(
       (l) =>
         !l.hidden &&
@@ -76,6 +78,9 @@ export function LoraChoices(props: {
         (browse.scope === "all" || props.usable(l.name)) &&
         (l.role !== "edit" || props.chosen(l.name) || editing(draft(), current())),
     ),
+  );
+  const offered = createMemo(() =>
+    candidates().filter((l) => !l.unreviewed || props.chosen(l.name)),
   );
   const families = createMemo(() =>
     [...new Set(offered().map((l) => l.family))]
@@ -177,6 +182,7 @@ export function LoraChoices(props: {
           </ul>
         </div>
       </Show>
+      <NotReviewed count={candidates().length - offered().length} section="loras" />
     </div>
   );
 }
