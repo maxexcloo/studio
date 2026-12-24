@@ -25,8 +25,9 @@ type held struct {
 }
 
 func (h held) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
-	reporter.Submitted()
+	// Recorded before the queue hears of the submit, so the next job's start can't overtake it.
 	h.started <- job
+	reporter.Submitted()
 	select {
 	case <-h.finish[job.Model]:
 	case <-ctx.Done():
