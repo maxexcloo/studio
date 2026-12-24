@@ -19,6 +19,7 @@ var titleInstruction = prompts.Lines("Title this conversation in at most six wor
 // title names a conversation after its first reply with the assistant model, unless someone named it.
 func (s *service) title(ctx context.Context, a store.Account, c Conversation, reply string) {
 	ctx = radiance.WithJob(ctx, "title")
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	var first string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT m.content FROM chat_conversations c JOIN chat_messages m ON m.conversation_id = c.id

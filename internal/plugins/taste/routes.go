@@ -144,6 +144,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	ctx := radiance.WithJob(r.Context(), "taste-ideas")
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	cloud := radiance.CloudModel(input.Model)
 	reads := false
 	if cloud {
