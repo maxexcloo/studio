@@ -62,29 +62,19 @@ func (s *service) verifyLink(w http.ResponseWriter, r *http.Request, kind, objec
 
 func (s *service) export(w http.ResponseWriter, r *http.Request) {
 	object := r.URL.Query().Get("object")
-	account, _, ok := s.verifyTransfer(w, r, "export", object)
+	id, _, ok := s.verifyTransfer(w, r, "export", object)
 	if !ok {
 		return
 	}
-	var ids []int64
-	for value := range strings.SplitSeq(object, ",") {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		ids = append(ids, id)
-	}
-	if !store.ValidSelection(ids) {
+	account, err := s.Store.EnabledAccount(r.Context(), id)
+	if err != nil || s.Admin == nil || s.Admin.Export == nil {
 		http.NotFound(w, r)
 		return
 	}
-	items, err := s.Store.VisibleMedia(r.Context(), account, ids)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	s.Media.Export(r.Context(), w, "Studio Export", media.Items(items))
+	// The link carries the export route's own query, so it packs what the screens' export would.
+	r = r.Clone(r.Context())
+	r.URL.RawQuery = object
+	s.Admin.Export(w, r, account)
 }
 
 // libraryExport serves a Library collection's records to the account whose token signed the link.

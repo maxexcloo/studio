@@ -1,12 +1,14 @@
 package mcp_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -434,6 +436,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("result", fmt.Sprintf(`{"action":"export","ids":[%d]}`, uploaded.Media.ID), &archive)
 	if !strings.HasPrefix(archive.Archive, f.URL+"/mcp/export?") {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
+	}
+	ok("result", `{"action":"export","everything":true}`, &archive)
+	res, err := http.Get(archive.Archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipped, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !bytes.HasPrefix(zipped, []byte("PK")) {
+		t.Fatalf("the whole gallery's export link answered %d, %d bytes", res.StatusCode, len(zipped))
 	}
 	var taste struct {
 		Preferences struct {

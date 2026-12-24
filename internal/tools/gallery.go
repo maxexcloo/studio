@@ -62,10 +62,11 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link."},
-"show":{"enum":["original","upscale"],"description":"get: each item's original, or its upscale, in its place."},
-`+galleryIDs, `"action","ids"`),
-			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
+"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
+"everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
+"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
+			Description: "Read gallery items with their links, an item's versions, or a link to download items, or the whole gallery, as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
 "action":{"enum":["like","dislike","unrate","show_upscale","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
@@ -364,6 +365,7 @@ type galleryArgs struct {
 	Set        int64           `json:"set"`
 	Pinned     *bool           `json:"pinned"`
 	Upscale    *int64          `json:"upscale"`
+	Everything bool            `json:"everything"`
 }
 
 func selection(ids []int64) error {
@@ -378,20 +380,29 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if err := selection(args.IDs); err != nil {
+	if args.Action == "export" && args.Everything {
+		if len(args.IDs) > 0 {
+			return nil, invalid("give ids or everything, not both")
+		}
+	} else if err := selection(args.IDs); err != nil {
 		return nil, err
 	}
 	switch args.Action {
 	case "export":
-		items, err := s.Store.VisibleMedia(ctx, a.ID, args.IDs)
-		if err != nil {
-			return nil, err
+		// The screens' own export route packs it; upscaled is always named, so the link says what it holds.
+		query := url.Values{"upscaled": {strconv.FormatBool(args.Show == "upscale")}}
+		if !args.Everything {
+			items, err := s.Store.VisibleMedia(ctx, a.ID, args.IDs)
+			if err != nil {
+				return nil, err
+			}
+			ids := make([]string, 0, len(items))
+			for _, item := range items {
+				ids = append(ids, strconv.FormatInt(item.ID, 10))
+			}
+			query.Set("ids", strings.Join(ids, ","))
 		}
-		ids := make([]string, 0, len(items))
-		for _, item := range items {
-			ids = append(ids, strconv.FormatInt(item.ID, 10))
-		}
-		return map[string]string{"archive": "/api/gallery/export?ids=" + url.QueryEscape(strings.Join(ids, ","))}, nil
+		return map[string]string{"archive": "/api/gallery/export?" + query.Encode()}, nil
 	case "versions":
 		if len(args.IDs) != 1 {
 			return nil, invalid("give versions one item")
