@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 
 import type { StoreGalleryFilterInput, StorePreferences } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
@@ -336,7 +337,12 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           class={SHOW_TRIGGER}
         >
           <span class="truncate">{label()}</span>
-          <Show when={total() !== undefined}>
+          {/* A phone has no room for the count beside a long view's name, but for what a search found or Review has left. */}
+          <Show
+            when={
+              total() !== undefined && (desktop() || c().view === "review" || label() === "Found")
+            }
+          >
             <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
               {c().view === "review" ? `${total()} Left` : total()}
             </span>
