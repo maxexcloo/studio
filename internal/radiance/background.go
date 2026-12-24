@@ -96,9 +96,10 @@ func (w Window) next(now time.Time) time.Time {
 // request at a time, only to a model the fleet shows resident while no model is loading, waiting
 // for room or waited for (vision also only while no model runs anything, and inside the window or
 // once nobody has used Studio for the idle time), at most the rate cap, and backing off while
-// Radiance is busy. A model that failed to load holds nothing, whatever waits for it. It
-// never makes Radiance park or evict a model: only an embedding or vision model may load, and only
-// while that evicts nothing. It waits while the fleet can't be read.
+// Radiance is busy. A model that failed to load holds nothing, whatever waits for it. Only an
+// embedding or vision model may load, and only while that evicts nothing, except that inside a set
+// window vision work may have Radiance park idle models for it. It waits while the fleet can't be
+// read.
 type Background struct {
 	load   func(context.Context) (Fleet, error)
 	window Window
@@ -246,7 +247,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		case m.Adapter:
 		case m.ID == model || slices.Contains(m.Aliases, model):
 			found = true
-			if m.State != "resident" && (work == Text || !fleet.room(m, work)) {
+			if m.State != "resident" && !b.parks(m, work) && (work == Text || !fleet.room(m, work)) {
 				return b.poll, m.ID + " is " + m.State
 			}
 			if m.Waiting > 0 {
@@ -266,6 +267,12 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		return b.poll, model + " is not in Radiance's fleet"
 	}
 	return 0, ""
+}
+
+// parks reports whether work may load m though Radiance parks idle models for it: vision work inside
+// a set window, once check finds nothing running or waited for. Studio being idle isn't enough.
+func (b *Background) parks(m FleetModel, work Work) bool {
+	return work == Vision && b.window.Location != nil && b.window.open(b.now()) && (m.State == "cold" || m.State == "parked")
 }
 
 // embeddingRoom is the free memory a card needs before background work loads an embedding model
