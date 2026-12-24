@@ -21,7 +21,7 @@ const isMedia = (value: unknown): value is StoreMedia =>
 /**
  * Reads a tool message's JSON: Studio's tools return media as `{ media, file, thumbnail }` links
  * (search, result, queue), a search's `nextCursor` when more match, and queued work as `jobs`
- * (generate, edit_image, animate and the rest).
+ * (generate, edit, animate and the rest).
  */
 export function toolOutcome(content: string | undefined): ToolOutcome {
   const outcome: ToolOutcome = { media: [], more: false, jobs: [] };
@@ -114,7 +114,7 @@ export function toolSummary(json: string | undefined): [string, string][] {
 }
 
 /**
- * A tool's name as people read it: `edit_image` is Edit Image, and an outside server's
+ * A tool's name as people read it: `edit_library` is Edit Library, and an outside server's
  * `home_assistant__turn_on` is Home Assistant · Turn On.
  */
 export const toolTitle = (name: string) =>

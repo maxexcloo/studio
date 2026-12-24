@@ -25,7 +25,7 @@ const FIELDS: Record<string, Fields & { verbs: [string, string] }> = {
     items: "ids",
     verbs: ["Animating", "Animated"],
   },
-  edit_image: {
+  edit: {
     prompt: "change",
     model: "generation_model",
     count: 100,
@@ -49,9 +49,12 @@ const FIELDS: Record<string, Fields & { verbs: [string, string] }> = {
   },
 };
 
-/** What a call that made something did, as it runs and once it has: Generating, Generated. */
-export const callVerbs = (name: string): [string, string] =>
-  FIELDS[name]?.verbs ?? ["Making", "Made"];
+/**
+ * What a call that made something did, as it runs and once it has: Generating, Generated. An
+ * animation of clips alone continues them: Extending, Extended.
+ */
+export const callVerbs = (name: string, extending = false): [string, string] =>
+  extending ? ["Extending", "Extended"] : (FIELDS[name]?.verbs ?? ["Making", "Made"]);
 
 /** The most a call's count may be, zero for a tool without one. */
 export const maxCount = (name: string) => FIELDS[name]?.count ?? 0;
@@ -131,7 +134,7 @@ export function withInputs(
       a.prompts = after.prompts;
     } else a[key] = after.prompts[0] || undefined;
     // A change in the person's words replaces an edit's template.
-    if (name === "edit_image" && a[key]) delete a.template;
+    if (name === "edit" && a[key]) delete a.template;
   }
   if (before.model !== after.model) {
     if (name === "generate") delete a.model;

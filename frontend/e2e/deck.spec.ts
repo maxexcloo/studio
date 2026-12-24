@@ -213,7 +213,11 @@ for (const kind of ["image", "video"]) {
     );
     const media = front.locator("img, video").last(),
       badge = front.getByRole("button", { name: "New Ideas", exact: true }),
-      animate = page.getByRole("button", { name: "Animate", exact: true });
+      // A clip's Animate continues it, so it is named Extend.
+      animate = page.getByRole("button", {
+        name: kind === "video" ? "Extend" : "Animate",
+        exact: true,
+      });
     await expect(badge).toBeVisible();
     // The deck shuffles its cards, so the spec reads which one is on top.
     const next = (await front.textContent())!.includes("A swiped card 1") ? 2 : 1;

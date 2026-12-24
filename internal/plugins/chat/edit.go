@@ -10,8 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// EditInput changes one gallery image with a change template or the user's words. Edit keeps the
-// image as the reference; recreate reruns its rewritten prompt with the same seed.
+// EditInput changes one gallery image or video with a change template or the user's words. Edit
+// keeps the item as the reference (a clip on a video model that takes one); recreate reruns its
+// rewritten prompt with the same seed.
 type EditInput struct {
 	ID              int64  `json:"id"`
 	Model           string `json:"model,omitempty"`
@@ -28,8 +29,9 @@ type editResult struct {
 	Jobs   []store.Job `json:"jobs"`
 }
 
-// Edit rewrites the image's prompt through the prompt assistant, then queues the change. When the
-// assistant fails or changes nothing, nothing is queued.
+// Edit rewrites the item's prompt through the prompt assistant, then queues the change. When the
+// assistant fails or changes nothing, nothing is queued. An image's edit runs on the Edit menu's
+// model; a video's on its own model unless another is named.
 func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (editResult, error) {
 	if input.Mode == "" {
 		input.Mode = "edit"
@@ -41,10 +43,10 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if err != nil {
 		return editResult{}, err
 	}
-	if item.Kind != "image" {
-		return editResult{}, plugin.ToolError{Message: "Choose an available image"}
+	if item.Kind != "image" && item.Kind != "video" {
+		return editResult{}, plugin.ToolError{Message: "Choose an available image or video"}
 	}
-	if input.GenerationModel == "" && input.Mode == "edit" {
+	if input.GenerationModel == "" && input.Mode == "edit" && item.Kind == "image" {
 		prefs, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return editResult{}, err
@@ -57,15 +59,19 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		input.GenerationModel = item.Model
 	}
 	if input.GenerationModel == "" {
-		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images"}
+		return editResult{}, plugin.ToolError{Message: "This " + item.Kind + " has no model: name a generation model that edits it"}
 	}
 	if input.Mode == "edit" {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
 			return editResult{}, err
 		}
-		if c, err := s.generation(ctx, models, input.GenerationModel); err != nil || !c.Edit {
+		c, err := s.generation(ctx, models, input.GenerationModel)
+		if item.Kind == "image" && (err != nil || !c.Edit) {
 			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
+		}
+		if item.Kind == "video" && (err != nil || c.Kind != "video" || c.VideoClips == 0) {
+			return editResult{}, plugin.ToolError{Message: "Choose a video model that takes a clip"}
 		}
 	}
 	model, err := s.writer(ctx, a, input.Model)
@@ -79,7 +85,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	var prompt string
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
-		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the image shows"}
+		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
 	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff}
 	if input.Mode == "edit" {

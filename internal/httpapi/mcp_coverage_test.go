@@ -116,10 +116,10 @@ var reach = map[string]string{
 
 	"POST /api/plugins/chat/assistant":                                       "rewrite_prompt",
 	"POST /api/plugins/chat/assistant/inspect":                               "inspect_image",
-	"POST /api/plugins/chat/assistant/trail-step":                            "no: a step of an Iterate trail on screen; edit_image and more_like_this make the same results outside one",
+	"POST /api/plugins/chat/assistant/trail-step":                            "no: a step of an Iterate trail on screen; edit and more_like_this make the same results outside one",
 	"POST /api/plugins/chat/animate":                                         "animate",
 	"POST /api/plugins/chat/animate/prompts":                                 "no: a preview of Animate's motion prompts; a client writes its own and passes them to animate",
-	"POST /api/plugins/chat/edit":                                            "edit_image",
+	"POST /api/plugins/chat/edit":                                            "edit",
 	"POST /api/plugins/chat/more":                                            "more_like_this",
 	"POST /api/plugins/chat/files":                                           "no: a Chat attachment; upload adds a file for MCP",
 	"POST /api/plugins/chat/conversations":                                   "no: Chat's own conversation; an MCP client keeps its own",

@@ -139,6 +139,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
     i.onSelect && !i.disabled ? { ...i, onSelect: onModel(i.label) } : i;
   const models = runAgain?.items?.filter((i) => i.label !== "Choose…").map(row) ?? [];
   const runnable = sel.picked.some((m) => m.prompt);
+  const more = base.find((i) => i.label === "More Like This" && !i.disabled);
   return [
     runAgain?.items
       ? {
@@ -162,6 +163,8 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
       disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
       onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
     },
+    // More Like This writes for each item from its own prompt.
+    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
   ];
 };
 

@@ -27,7 +27,7 @@ import { askMask } from "../composer/mask-ask";
 import { newTrail } from "../iterate/trail";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
-import { useEditMenu, useEditSettings } from "./edit-menu";
+import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";
 import {
   useItemChoices,
   whileWriting,
@@ -46,7 +46,7 @@ const MORE_COUNTS = [1, 2, 3, 4];
 const [likeThis, setLikeThis] = persisted("more-like-this", { count: 4 });
 
 /**
- * The submenus of an item's actions: Animate, Edit, Recreate, Upscale and Discover, one
+ * The submenus of an item's actions: Animate (Extend on a clip), Edit, Recreate, Upscale and Discover, one
  * definition for tiles, the viewer, the selection and Dream's deck. `want` asks for an item's
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
@@ -59,6 +59,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     review = useReviewFirst(),
     choices = useItemChoices(),
     editing = useEditSettings(),
+    clipEditor = useClipEditor(),
     recreating = useRecreateSettings(),
     enhance = useEnhance(),
     templates = useTemplates("change");
@@ -100,18 +101,20 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       settings: () => recreating(m),
     });
   };
-  // An edit the assistant writes runs on the Edit menu's model, keeping the image; with Review
-  // Prompt on, its proposal opens for review first.
+  // An edit the assistant writes runs on the Edit menu's model, keeping the image, or a clip's on a
+  // video model that takes it; with Review Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
-    if (!model || !hasPlugin(me, "chat")) return "change" in ask && edit(m, ask.change);
+    const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
+    const run = (prompt: string) =>
+      m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
+    if (!model || !hasPlugin(me, "chat")) return "change" in ask && run(ask.change);
     if (review.first())
       return reviewPrompt({
-        kind: "image",
-        write: () =>
-          proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel(m) }),
-        run: (prompt) => edit(m, prompt),
-        settings: () => editing(m),
+        kind: m.kind,
+        write: () => proposeChange(m, ask, model, contextOf(m), { generationModel }),
+        run,
+        settings: () => (m.kind === "video" ? [] : editing(m)),
       });
     void whileWriting(
       m.id,
@@ -123,7 +126,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           id: m.id,
           mode: "edit",
           model,
-          generationModel: choices.editModel(m),
+          generationModel,
         },
       }),
     ).then(
@@ -146,6 +149,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const moreLikeThis = (m: StoreMedia): MenuItem => {
     const row: MenuItem = {
       label: "More Like This",
+      description: "Writes variations of its prompt.",
       icon: <Icon of={Sparkles} />,
       disabled: !m.prompt || !writer(),
     };
@@ -232,11 +236,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),
+      moreLikeThis: hasPlugin(me, "chat") ? moreLikeThis : undefined,
       keys: options.keys === "viewer",
     }),
-    // An item's menus list these as rows of their own, beside Add to Collection.
+    // An item's menus list this as a row of its own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
-      ...(hasPlugin(me, "chat") ? [{ ...moreLikeThis(m), id: "discover-more" }] : []),
       {
         id: "discover-similar",
         label: "Similar",

@@ -69,9 +69,26 @@ export function useEditSettings() {
 }
 
 /**
+ * The video model a clip's change runs on: its own where it takes a clip, else the Animate menu's,
+ * else the first ready one; none while no video model takes a clip.
+ */
+export function useClipEditor() {
+  const choices = useItemChoices(),
+    media = useMediaModels();
+  return (m: StoreMedia) => {
+    const takers = offered(media.loaded("video")).filter((x) => !!x.caps.videoClips);
+    return (
+      takers.find((x) => x.id === m.model) ??
+      takers.find((x) => x.id === choices.videoModel(m)) ??
+      firstReady(takers)
+    )?.id;
+  };
+}
+
+/**
  * An item's Edit menu. An image: Model; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer and Iterate. A video: new versions of
- * it, then its frame.
+ * suggestions and Refresh; then the composer and Iterate. A video: the change templates and
+ * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
   options: Options;
@@ -91,8 +108,35 @@ export function useEditMenu(ctx: {
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame(),
-    takesReferences = useTakesReferences();
+    takesReferences = useTakesReferences(),
+    clipEditor = useClipEditor();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
+  // The change templates for an action, run by the assistant, and Custom…; none without it.
+  const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
+    ideaSections(
+      ctx.writing()
+        ? templateGroups(
+            ctx.templates().filter((t) => allows(t, "edit")),
+            (t) => ctx.change(m, { template: t.id }),
+          )
+        : [],
+      ideas,
+      {
+        label: "Custom…",
+        description: "Makes a change you describe.",
+        icon: icon(PenLine),
+        onSelect: () =>
+          askText({
+            title: "Custom Change",
+            label: "Change",
+            action: "Edit",
+            placeholder: "Make it night, keep the framing",
+            long: true,
+            enter: true,
+            run: (change) => ctx.change(m, { change }),
+          }),
+      },
+    );
   // There only where the composer's model takes a reference.
   const reference = (m: StoreMedia): MenuItem[] =>
     takesReferences()
@@ -106,10 +150,12 @@ export function useEditMenu(ctx: {
         ]
       : [];
   const video = (m: StoreMedia): MenuItem[] => [
-    ...VIDEO_EDITS.map(([label, id, of, description]) => ({
+    ...(clipEditor(m) ? changes(m, { options: [], refresh: [] }) : []),
+    ...VIDEO_EDITS.map(([label, id, of, description], i) => ({
       label,
       description,
       icon: icon(of),
+      divider: i === 0 && !!clipEditor(m),
       onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
     })),
     // Its frame's two rows are one group, whichever leads it.
@@ -137,29 +183,9 @@ export function useEditMenu(ctx: {
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
     const ideas =
       suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
-    const groups = ctx.writing()
-      ? templateGroups(
-          ctx.templates().filter((t) => allows(t, "edit")),
-          (t) => ctx.change(m, { template: t.id }),
-        )
-      : [];
     return [
       ...settings(m),
-      ...ideaSections(groups, ideas, {
-        label: "Custom…",
-        description: "Makes a change you describe.",
-        icon: icon(PenLine),
-        onSelect: () =>
-          askText({
-            title: "Custom Change",
-            label: "Change",
-            action: "Edit",
-            placeholder: "Make it night, keep the framing",
-            long: true,
-            enter: true,
-            run: (change) => ctx.change(m, { change }),
-          }),
-      }),
+      ...changes(m, ideas),
       {
         divider: true,
         label: "Edit in Composer",
