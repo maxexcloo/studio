@@ -289,6 +289,11 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
         </TagList>
       </Show>
+      <Show when={p().saved()}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[p().ref()]} />
+        </DetailSection>
+      </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
           title="Trigger Words"
@@ -318,10 +323,12 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           <Facts
             rows={[
               ["Base Model", p().current()?.baseModel],
+              ["Licence", m().licence ?? "No restrictions listed"],
               [
                 "Published",
                 p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
               ],
+              ["Scan", p().file() && scan(p().file()!)],
               [
                 "Size",
                 p().file() &&
@@ -329,8 +336,6 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
                     .filter(Boolean)
                     .join(" · "),
               ],
-              ["Scan", p().file() && scan(p().file()!)],
-              ["Licence", m().licence ?? "No restrictions listed"],
             ]}
           />
         </div>
@@ -353,11 +358,6 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           )}
         </Show>
       </DetailSection>
-      <Show when={p().saved()}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[p().ref()]} />
-        </DetailSection>
-      </Show>
       <Comments kind="model" id={p().ref().id} />
     </div>
   );

@@ -298,6 +298,8 @@ export function VideoControls(props: {
           {SKIP} s
         </span>
       </Show>
+      {/* A soft shade under the bar, so it reads on a light frame too. */}
+      <span class="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-shade/40 to-transparent" />
       <div
         role="slider"
         tabindex="0"
@@ -320,12 +322,10 @@ export function VideoControls(props: {
           seek(time() + (e.key === "ArrowLeft" ? -1 : 1));
         }}
         class={[
-          "group/seek pointer-events-auto absolute inset-x-3 bottom-0 h-6 cursor-pointer touch-none rounded-sm select-none focus-visible:status-focused pointer-coarse:h-11",
+          "group/seek pointer-events-auto absolute inset-x-[min(--spacing(3),8%)] bottom-0 h-6 cursor-pointer touch-none rounded-sm select-none focus-visible:status-focused pointer-coarse:h-11",
           props.lift,
         ]}
       >
-        {/* A soft shade under the bar, so it reads on a light frame too. */}
-        <span class="pointer-events-none absolute -inset-x-3 bottom-0 h-10 bg-linear-to-t from-shade/40 to-transparent" />
         {/* Thin at rest; it doubles under the pointer or a drag. */}
         <span class="absolute inset-x-0 bottom-[10.5px] h-[3px] overflow-hidden rounded-full bg-on-media/25 transition-transform duration-(--duration-fast) group-hover/seek:scale-y-200 group-focus-visible/seek:scale-y-200 group-data-scrubbing/seek:scale-y-200 motion-reduce:transition-none">
           <span

@@ -21,6 +21,8 @@ export function More(props: {
   searching?: boolean;
   /** Reads on wherever the end is, for a search whose few matches may be taller than the view. */
   ahead?: boolean;
+  /** Shows no spinner, where the wait is already said in the listing's place. */
+  quiet?: boolean;
   /** How far it has read, beside Search More. */
   note?: string;
   /** What scrolls the listing, where that isn't the page's pane. */
@@ -73,9 +75,11 @@ export function More(props: {
                 </Show>
               }
             >
-              <Spinner />
-              <Show when={props.searching}>
-                <span class="text-sm text-muted">Searching</span>
+              <Show when={!props.quiet}>
+                <Spinner />
+                <Show when={props.searching}>
+                  <span class="text-sm text-muted">Searching</span>
+                </Show>
               </Show>
             </Show>
           }

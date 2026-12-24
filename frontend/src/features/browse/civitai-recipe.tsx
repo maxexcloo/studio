@@ -97,13 +97,13 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       ? props.item.duration || lengthOf(String(props.item.id))
       : undefined;
   const generation = (): [string, string | number | undefined][] => [
+    ["Guidance", made()?.guidance],
     ["Made With", made()?.tool],
     ["Model", used().length ? undefined : made()?.model],
-    ["Steps", made()?.steps],
     ["Sampler", made()?.sampler],
     ["Scheduler", made()?.scheduler],
-    ["Guidance", made()?.guidance],
     ["Seed", made()?.seed],
+    ["Steps", made()?.steps],
   ];
   return (
     <div class="flex flex-col pb-4 text-sm">
@@ -146,6 +146,23 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           </DetailSection>
         )}
       </Show>
+      <Show when={saved.of(ref())}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[ref()]} />
+        </DetailSection>
+      </Show>
+      <Show when={props.item.width}>
+        <DetailSection title="File">
+          <div class="tabular-nums">
+            <Facts
+              rows={[
+                ["Length", length() && duration(length()!)],
+                ["Size", `${props.item.width} × ${props.item.height}`],
+              ]}
+            />
+          </div>
+        </DetailSection>
+      </Show>
       <Show when={generation().some(([, value]) => value)}>
         <DetailSection title="Generation">
           <div class="tabular-nums">
@@ -180,18 +197,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           <InstallMissing versions={[...new Set(missing())]} />
         </DetailSection>
       </Show>
-      <Show when={props.item.width}>
-        <DetailSection title="File">
-          <div class="tabular-nums">
-            <Facts
-              rows={[
-                ["Size", `${props.item.width} × ${props.item.height}`],
-                ["Length", length() && duration(length()!)],
-              ]}
-            />
-          </div>
-        </DetailSection>
-      </Show>
       <DetailSection title="Stats">
         <div class="tabular-nums">
           <Facts
@@ -206,11 +211,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           />
         </div>
       </DetailSection>
-      <Show when={saved.of(ref())}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[ref()]} />
-        </DetailSection>
-      </Show>
       <Comments kind="media" id={props.item.id} />
     </div>
   );
