@@ -218,6 +218,7 @@ var reach = map[string]string{
 	"PUT /api/plugins/mcp/servers/{id}":         "no: an outside MCP server's address and credentials for Chat (#4555)",
 	"DELETE /api/plugins/mcp/servers/{id}":      "no: an outside MCP server's address and credentials for Chat (#4555)",
 	"PUT /api/plugins/mcp/servers/{id}/default": "no: which outside MCP servers a new chat in Studio starts with, part of their setup (#4555)",
+	"PUT /api/plugins/mcp/servers/{id}/shared":  "no: an administrator offering their outside MCP server, with its credentials, to everyone's chats (#4555)",
 	"PUT /api/plugins/mcp/servers/{id}/tools":   "no: which of an outside MCP server's tools Chat may call, beside its credentials (#4555)",
 
 	"POST /api/plugins/push/seen":                 "no: clears the app badge, the device's own state",

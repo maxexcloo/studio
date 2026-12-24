@@ -116,6 +116,29 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"default":true`) {
 		t.Fatalf("ticking gave %d %s", w.Code, w.Body)
 	}
+	// A server an administrator offers to everyone reaches another account's chats, unchangeable there.
+	other := store.Account{Role: "user"}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('other','Other','user') RETURNING id").Scan(&other.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r = httptest.NewRequestWithContext(ctx, "PUT", "/servers/"+saved.ID+"/shared", strings.NewReader(`{"shared":true}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetPathValue("id", saved.ID)
+	w = httptest.NewRecorder()
+	s.shareServer(w, r, admin)
+	if w.Code != 200 {
+		t.Fatalf("sharing gave %d %s", w.Code, w.Body)
+	}
+	theirs, err := s.outsideServers(ctx, other.ID)
+	if err != nil || len(theirs) != 1 || theirs[0].Mine || !theirs[0].Shared || theirs[0].Default {
+		t.Fatalf("the other account sees %+v, %v", theirs, err)
+	}
+	// It answers them with the tool its owner left on.
+	if tools, away, err = s.chatTools(ctx, other, []string{saved.ID}); err != nil || len(away) != 0 || len(tools) != 1 {
+		t.Fatalf("the other account's chat was offered %v, away %v, %v", tools, away, err)
+	}
 	upstream.Close()
 	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
 		t.Fatalf("an unreachable server was not named: %v, %v", away, err)

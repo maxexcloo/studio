@@ -51,20 +51,25 @@ type outsideServer struct {
 	Tools map[string]string `json:"tools"`
 	// Default ticks the server for every new chat.
 	Default bool `json:"default"`
-	sealed  []byte
+	// Shared says an administrator offers the server to everyone; Mine that this account added it,
+	// so may change it.
+	Shared bool `json:"shared"`
+	Mine   bool `json:"mine"`
+	sealed []byte
 }
 
 func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideServer, error) {
 	list := []outsideServer{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed,tools,ticked FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,address,sealed,tools,ticked AND account_id=?1,shared,account_id=?1 FROM mcp_servers
+			WHERE account_id=?1 OR shared ORDER BY name COLLATE NOCASE,id`, account)
 		if err != nil {
 			return err
 		}
 		list, err = store.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
 			var o outsideServer
 			var tools string
-			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools, &o.Default); err != nil {
+			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools, &o.Default, &o.Shared, &o.Mine); err != nil {
 				return o, err
 			}
 			o.Kept = o.sealed != nil
@@ -114,9 +119,9 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	added := saved.ID == ""
 	if added {
-		saved.ID, saved.Tools = rand.Text(), map[string]string{}
+		saved.ID, saved.Tools, saved.Mine = rand.Text(), map[string]string{}, true
 	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID }); i >= 0 {
-		saved.sealed, saved.Tools, saved.Default = list[i].sealed, list[i].Tools, list[i].Default
+		saved.sealed, saved.Tools, saved.Default, saved.Shared, saved.Mine = list[i].sealed, list[i].Tools, list[i].Default, list[i].Shared, list[i].Mine
 	} else {
 		plugin.Problem(w, 404, errServer.Error())
 		return
@@ -187,11 +192,12 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.RoundTripper.RoundTrip(r)
 }
 
-// connect opens a session with a server. Only administrators reach addresses inside Studio's own
-// network, and the token never follows a redirect to another host.
+// connect opens a session with a server. Only administrators' servers reach addresses inside
+// Studio's own network, and the token never follows a redirect to another host.
 func (s *service) connect(ctx context.Context, a store.Account, o outsideServer) (*sdk.ClientSession, error) {
 	client := remote.PublicMediaClient()
-	if a.Role == store.Administrator {
+	// A shared server is an administrator's, which may be inside Studio's network.
+	if a.Role == store.Administrator || o.Shared {
 		client = &http.Client{Transport: http.DefaultTransport}
 	}
 	client.CheckRedirect = remote.FollowSameHost

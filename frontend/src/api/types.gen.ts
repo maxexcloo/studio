@@ -2748,6 +2748,14 @@ export interface StudioRoutes {
     response: McpOutsideServer;
     transport: "json";
   };
+  "PUT /api/plugins/mcp/servers/{id}/shared": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "shared": boolean; };
+    response: McpOutsideServer;
+    transport: "json";
+  };
   "PUT /api/plugins/mcp/servers/{id}/tools": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3310,7 +3318,7 @@ export type LibraryTemplate = { "actions"?: Array<string>; "description": string
 
 export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
 
-export type McpOutsideServer = { "address": string; "default": boolean; "id": string; "kept": boolean; "name": string; "tools": Record<string, string> | null; };
+export type McpOutsideServer = { "address": string; "default": boolean; "id": string; "kept": boolean; "mine": boolean; "name": string; "shared": boolean; "tools": Record<string, string> | null; };
 
 export type McpServerTool = { "changes": boolean; "description"?: string; "name": string; "title"?: string; };
 

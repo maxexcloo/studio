@@ -95,6 +95,16 @@ export const useTickServer = () =>
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers, exact: true }),
   }));
+/** Offers an administrator's own server to everyone's chats, or stops offering it. */
+export const useShareServer = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; on: boolean }) =>
+      api.request("PUT /api/plugins/mcp/servers/{id}/shared", {
+        params: { id: v.id },
+        body: { shared: v.on },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers, exact: true }),
+  }));
 export const useRemoveServer = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>

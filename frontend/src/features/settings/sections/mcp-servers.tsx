@@ -6,8 +6,10 @@ import {
   useMcpServers,
   useRemoveServer,
   useSaveServer,
+  useShareServer,
   useTickServer,
 } from "../../../queries/account";
+import { isAdmin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Preview, RecordRow } from "../../../ui/group";
@@ -21,12 +23,41 @@ export function Servers() {
   const servers = useMcpServers(() => true);
   const remove = useRemoveServer();
   const tick = useTickServer();
+  const share = useShareServer();
+  const me = useMe();
   const [editing, setEditing] = createSignal<McpOutsideServer>();
   const [open, setOpen] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const [removing, setRemoving] = createSignal<McpOutsideServer>();
   const [listing, setListing] = createSignal<string>();
   const listed = () => servers.data?.find((s) => s.id === listing());
+  // Another account's shared server is theirs to change.
+  const mine = (server: McpOutsideServer) => [
+    {
+      label: "Tick for New Chats",
+      checked: server.default,
+      onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
+    },
+    ...(isAdmin(me)
+      ? [
+          {
+            label: "Offer to Everyone",
+            checked: server.shared,
+            onSelect: () =>
+              void share.mutate({ id: server.id, on: !server.shared }).catch(() => {}),
+          },
+        ]
+      : []),
+    { label: "Tools…", icon: <Icon of={Wrench} />, onSelect: () => setListing(server.id) },
+    { label: "Edit…", icon: <Icon of={Pencil} />, onSelect: () => edit(server) },
+    {
+      label: "Remove",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      divider: true,
+      onSelect: () => setRemoving(server),
+    },
+  ];
   const edit = (server?: McpOutsideServer) => {
     setEditing(server);
     setOpened((n) => n + 1);
@@ -47,33 +78,9 @@ export function Servers() {
           {(server) => (
             <RecordRow
               name={server.name}
-              flags={[server.default && "New Chats"]}
+              flags={[server.default && "New Chats", server.shared && "Everyone"]}
               meta={new URL(server.address).host}
-              menu={[
-                {
-                  label: "Tick for New Chats",
-                  checked: server.default,
-                  onSelect: () =>
-                    void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
-                },
-                {
-                  label: "Tools…",
-                  icon: <Icon of={Wrench} />,
-                  onSelect: () => setListing(server.id),
-                },
-                {
-                  label: "Edit…",
-                  icon: <Icon of={Pencil} />,
-                  onSelect: () => edit(server),
-                },
-                {
-                  label: "Remove",
-                  icon: <Icon of={Trash2} />,
-                  danger: true,
-                  divider: true,
-                  onSelect: () => setRemoving(server),
-                },
-              ]}
+              menu={server.mine ? mine(server) : undefined}
             />
           )}
         </Preview>
