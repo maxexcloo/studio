@@ -38,6 +38,9 @@ type Client struct {
 	Fits *store.Store
 	// Samples records how chat, embedding and mask requests ran; nil records nothing.
 	Samples *store.Store
+	// Turn waits until a chat or vision request for model may go and names the model to ask, such
+	// as a pool's member that fits beside people's work; nil sends it at once to model.
+	Turn func(ctx context.Context, model string) (string, error)
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration
@@ -317,4 +320,12 @@ func Size(value string) (int, int) {
 	w, _ := strconv.Atoi(width)
 	h, _ := strconv.Atoi(height)
 	return w, h
+}
+
+// turn waits for a chat or vision request's turn and names the model it asks (Turn).
+func (c *Client) turn(ctx context.Context, model string) (string, error) {
+	if c.Turn == nil {
+		return model, nil
+	}
+	return c.Turn(ctx, model)
 }

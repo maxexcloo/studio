@@ -84,7 +84,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
-	if err := q.expandHook(ctx, a, &job, params); err != nil {
+	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
 	}
 	job.Request, err = json.Marshal(params)
@@ -318,7 +318,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	}
 	if q.prepareHook != nil {
 		_, sized := params["size"]
-		if err := q.prepareHook(ctx, a, &job, params); err != nil {
+		if err := q.prepareHook(forWork(ctx), a, &job, params); err != nil {
 			return job, err
 		}
 		if !sized {
