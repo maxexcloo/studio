@@ -420,7 +420,10 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
     page.getByRole("switch", { name: "Hold Generations", exact: true }),
   ).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "Show", exact: true })).toBeVisible();
+  // The page's Show menu picks which jobs the Jobs group lists.
+  await page.getByRole("button", { name: "Running & Waiting", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Failed & Stopped", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Failed & Stopped", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(

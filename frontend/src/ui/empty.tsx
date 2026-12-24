@@ -1,15 +1,18 @@
 import type { JSX } from "@solidjs/web";
-import { LoaderCircle } from "lucide";
+import { type IconNode, LoaderCircle } from "lucide";
 import { Show } from "solid-js";
 
 import { Icon } from "./icon";
 
 /**
  * An empty state's one short Title Case line, centred both ways; `compact` fits it into a popup or
- * list. Only a failure takes an `action` (Try Again).
+ * list. Only a failure takes an `action` (Try Again). A data page with nothing yet gives its `icon`
+ * and a `hint` on what will fill it, as the page's one state.
  */
 export const Empty = (props: {
   children?: JSX.Element;
+  icon?: IconNode;
+  hint?: string;
   action?: JSX.Element;
   class?: string;
   compact?: boolean;
@@ -21,7 +24,13 @@ export const Empty = (props: {
       props.class,
     ]}
   >
-    <p class="max-w-sm text-balance">{props.children}</p>
+    <Show when={props.icon}>{(icon) => <Icon of={icon()} class="size-8" />}</Show>
+    <p class={["max-w-sm text-balance", props.hint && "font-medium text-foreground"]}>
+      {props.children}
+    </p>
+    <Show when={props.hint}>
+      <p class="-mt-2 max-w-sm text-balance">{props.hint}</p>
+    </Show>
     <Show when={props.action}>{props.action}</Show>
   </div>
 );

@@ -1,8 +1,10 @@
+import { ScanSearch } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamModelQuality, DreamQualityFinding } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { useQuality } from "../../queries/dream";
+import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { type Stat, StatTable } from "../../ui/stat-table";
 
@@ -36,11 +38,20 @@ export function Quality() {
   const models = () => sortedBy(quality.data?.models, (m) => m.modelName);
   const found = () => models().filter((m) => m.findings?.length);
   return (
-    <>
+    <Show
+      when={quality.isPending || models().length}
+      fallback={
+        <Empty
+          icon={ScanSearch}
+          hint="Dream's images over 30 days, each marked from 1 to 10 by the vision model, show here."
+        >
+          No Images Checked
+        </Empty>
+      }
+    >
       <Group
         title="Marks"
         hint="Dream's images over 30 days, each marked from 1 to 10 by the vision model."
-        empty={!models().length && "No Images Checked"}
       >
         <StatTable
           sorted="Name"
@@ -60,6 +71,6 @@ export function Quality() {
           </For>
         </Group>
       </Show>
-    </>
+    </Show>
   );
 }

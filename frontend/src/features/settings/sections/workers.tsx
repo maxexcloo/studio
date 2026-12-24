@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import type { JSX } from "@solidjs/web";
+import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
@@ -19,10 +19,12 @@ import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
-import { Group, PageControls, Preview, RecordRow } from "../../../ui/group";
+import { Group, Preview, RecordRow } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
+import { ShowMenu } from "../../../ui/show-menu";
 import { SwitchRow } from "../../../ui/switch";
+import { Toolbar } from "../../../ui/toolbar";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { gib } from "./measures";
 import { Placed } from "./plugins";
@@ -62,28 +64,33 @@ export default function Workers() {
   const [status, setStatus] = createSignal<Status>("waiting");
   return (
     <>
-      <Unfinished
-        status={status()}
-        head={
-          <PageControls
-            onRefresh={() => {
+      <Toolbar
+        noun="Workers"
+        start={
+          <ShowMenu
+            value={status()}
+            options={[
+              { value: "waiting", label: "Running & Waiting" },
+              { value: "failed", label: "Failed & Stopped" },
+            ]}
+            onChange={(v) => setStatus(v as Status)}
+          />
+        }
+        tools={
+          <Button
+            variant="ghost"
+            label="Refresh"
+            onClick={() => {
               void jobs.refetch();
               void services.refetch();
               void cards.refetch();
             }}
           >
-            <Segmented
-              label="Show"
-              value={status()}
-              onChange={setStatus}
-              options={[
-                { value: "waiting", label: "Running & Waiting" },
-                { value: "failed", label: "Failed & Stopped" },
-              ]}
-            />
-          </PageControls>
+            <Icon of={RefreshCw} />
+          </Button>
         }
       />
+      <Unfinished status={status()} />
       <Placed
         section="workers"
         titled
@@ -250,7 +257,7 @@ export default function Workers() {
 }
 
 /** Each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
-function Unfinished(props: { status: Status; head: JSX.Element }) {
+function Unfinished(props: { status: Status }) {
   const status = () => props.status;
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
@@ -299,7 +306,7 @@ function Unfinished(props: { status: Status; head: JSX.Element }) {
   );
   return (
     <Group
-      head={props.head}
+      title="Jobs"
       empty={
         !shown().length &&
         (status() === "failed" ? "Nothing Failed or Stopped" : "Nothing Running or Waiting")

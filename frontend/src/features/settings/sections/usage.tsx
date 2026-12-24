@@ -1,3 +1,4 @@
+import { ChartColumn, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
@@ -9,12 +10,15 @@ import { queryClient } from "../../../queries/client";
 import { KINDS } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Group, PageControls } from "../../../ui/group";
+import { Empty } from "../../../ui/empty";
+import { type FilterFacet, FilterFacets, FilterPopup } from "../../../ui/filter-popup";
+import { Group } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
-import { Select } from "../../../ui/select";
+import { ShowMenu } from "../../../ui/show-menu";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
+import { Toolbar } from "../../../ui/toolbar";
 import { originName } from "../../gallery/origins";
 
 type Sort = "failed" | "name" | "results" | "time";
@@ -37,6 +41,7 @@ const [sorting, setSorting] = persisted("settings-usage-sort", {
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
+  const [kind, setKind] = createSignal("");
   const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
@@ -56,6 +61,7 @@ export default function Usage() {
       }
     >();
     for (const u of usage.data ?? []) {
+      if (kind() && u.kind !== kind()) continue;
       const key = `${u.kind}\n${u.model}`;
       const t = by.get(key) ?? {
         model: u.model,
@@ -99,73 +105,116 @@ export default function Usage() {
       .map(([origin, t]) => ({ origin, ...t }))
       .sort((a, b) => b.outputs - a.outputs || collate(originName(a.origin), originName(b.origin)));
   });
+  const facets = (): FilterFacet[] => [
+    {
+      title: "Account",
+      value: owner(),
+      options: sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
+        value: String(a.id),
+        label: a.name,
+      })),
+      onChange: setOwner,
+    },
+    {
+      title: "Kind",
+      value: kind(),
+      // The kinds this period made, A–Z.
+      options: sortedBy(
+        [...new Set((usage.data ?? []).map((u) => u.kind))].map((value) => ({
+          value,
+          label: KINDS[value] ?? value,
+        })),
+        (o) => o.label,
+      ),
+      onChange: setKind,
+    },
+  ];
+  const reset = () => {
+    setOwner("");
+    setKind("");
+  };
   return (
     <>
-      <PageControls
-        onRefresh={() => {
-          void usage.refetch();
-          void queryClient.refetchQueries({ queryKey: cloudQueries.credits().queryKey });
-        }}
+      <Toolbar
+        noun="Usage"
+        start={
+          <ShowMenu
+            label="Period"
+            value={days()}
+            options={["7", "30", "90"].map((value) => ({ value, label: `${value} Days` }))}
+            onChange={setDays}
+          />
+        }
+        filters={
+          <FilterPopup active={facets().filter((f) => f.value).length} onReset={reset}>
+            <FilterFacets facets={facets()} />
+          </FilterPopup>
+        }
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="results"
+          />
+        }
+        tools={
+          <Button
+            variant="ghost"
+            label="Refresh"
+            onClick={() => {
+              void usage.refetch();
+              void queryClient.refetchQueries({ queryKey: cloudQueries.credits().queryKey });
+            }}
+          >
+            <Icon of={RefreshCw} />
+          </Button>
+        }
+      />
+      <Show
+        when={usage.isPending || rows().length}
+        fallback={
+          owner() || kind() ? (
+            <Empty>No Matches</Empty>
+          ) : (
+            <Empty icon={ChartColumn} hint={`What everyone makes over ${days()} days shows here.`}>
+              No Usage Yet
+            </Empty>
+          )
+        }
       >
-        <Segmented
-          label="Period"
-          value={days()}
-          onChange={setDays}
-          options={["7", "30", "90"].map((value) => ({
-            value,
-            label: `${value} Days`,
-          }))}
-        />
-        <Select
-          label="Account"
-          value={owner()}
-          options={[
-            { value: "", label: "Everyone" },
-            ...sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
-              value: String(a.id),
-              label: a.name,
-            })),
-          ]}
-          onChange={setOwner}
-        />
-        <SortMenu
-          groups={SORTS}
-          value={sorting.by}
-          onChange={(by) => setSorting({ by })}
-          descending={sorting.descending}
-          onDescending={(descending) => setSorting({ descending })}
-          fallback="results"
-        />
-      </PageControls>
-      <Group title="By Model" empty={!rows().length && "No Results"}>
-        <StatTable
-          rows={rows().map((r) => ({
-            key: `${r.kind}\n${r.model}`,
-            name: r.name,
-            flag: KINDS[r.kind] ?? r.kind,
-            stats: [
-              ["Results", number(r.outputs)],
-              ["Liked", r.starred ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
-              ["Failed", number(r.failed)],
-              // Under half a second rounds to nothing.
-              ["GPU Time", r.ms >= 500 ? long(r.ms) : undefined],
-            ],
-          }))}
-        />
-      </Group>
-      <Show when={origins().length}>
-        <Group title="By Origin">
+        <Group title="By Model">
           <StatTable
-            rows={origins().map((o) => ({
-              key: o.origin,
-              name: originName(o.origin),
+            rows={rows().map((r) => ({
+              key: `${r.kind}\n${r.model}`,
+              name: r.name,
+              flag: KINDS[r.kind] ?? r.kind,
               stats: [
-                ["Results", number(o.outputs)],
-                ["Failed", number(o.failed)],
+                ["Results", number(r.outputs)],
+                ["Liked", r.starred ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
+                ["Failed", number(r.failed)],
+                // Under half a second rounds to nothing.
+                ["GPU Time", r.ms >= 500 ? long(r.ms) : undefined],
               ],
             }))}
           />
         </Group>
+        <Show when={origins().length}>
+          <Group title="By Origin">
+            <StatTable
+              rows={origins().map((o) => ({
+                key: o.origin,
+                name: originName(o.origin),
+                stats: [
+                  ["Results", number(o.outputs)],
+                  ["Failed", number(o.failed)],
+                ],
+              }))}
+            />
+          </Group>
+        </Show>
       </Show>
       <Show when={hasPlugin(me, "cloud")}>
         <CloudCredits />
