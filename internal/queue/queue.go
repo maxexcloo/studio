@@ -90,7 +90,9 @@ type Queue struct {
 	// turns is when a model of each account's last took a turn.
 	turns    map[int64]time.Time
 	deferred map[int64]deferral
-	wg       sync.WaitGroup
+	// stopped counts how often each Dream job gave way after Radiance started it (yieldDream).
+	stopped map[int64]int
+	wg      sync.WaitGroup
 }
 
 type run struct {
@@ -112,8 +114,8 @@ type run struct {
 	sent      time.Time
 	expansion *expansion
 	finishing bool
-	// requeue stops a request Radiance hasn't started and puts it back to wait: Dream's, which a
-	// person's work needs the GPUs for, or a video while an image waits.
+	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
+	// GPUs for, or a video Radiance hasn't started while an image waits.
 	requeue bool
 	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
 	// but hasn't started.
@@ -149,7 +151,7 @@ var deadlines = map[string]time.Duration{
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}}
+		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}}
 }
 
 func (q *Queue) Resume() error {
@@ -357,7 +359,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 			turnWaits = q.modelWaitsDB(holder, ownWork(job))
 		}
 		if job.Background() {
-			ownWaits = q.ownWorkWaitsDB() || q.quietHolds()
+			ownWaits = q.ownWorkWaitsDB() || q.quietHolds(job)
 		}
 		if job.Kind == "video" {
 			imagesWait = q.imagesWaitDB(job.Background())
@@ -429,10 +431,16 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
 			slog.Error("update generation job", "id", job.ID, "error", err)
 		}
+		active.mu.Lock()
+		ended := active.job.Status != "queued"
+		active.mu.Unlock()
 		q.mu.Lock()
 		if paced(job) {
 			q.lastModel = active.model
 			q.fleetDirty = true
+		}
+		if ended {
+			delete(q.stopped, job.ID)
 		}
 		delete(q.deferred, job.ID)
 		delete(q.active, job.ID)
@@ -574,10 +582,15 @@ func (q *Queue) Unattended(ctx context.Context) bool {
 
 // quietHolds reports whether anyone's own work changed or they were here within the quiet time,
 // and looks again once it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
-func (q *Queue) quietHolds() bool {
+func (q *Queue) quietHolds(job store.Job) bool {
 	if q.quiet <= 0 {
 		return false
 	}
+	// A job stopped for people's work waits twice as long each time, up to eight times, so it
+	// starts only once the quiet is likely to last long enough for it to finish.
+	q.mu.Lock()
+	quiet := q.quiet << min(q.stopped[job.ID], 3)
+	q.mu.Unlock()
 	changed, err := q.lastHere(q.ctx)
 	if err != nil {
 		if q.ctx.Err() == nil {
@@ -585,7 +598,7 @@ func (q *Queue) quietHolds() bool {
 		}
 		return true
 	}
-	wait := time.Until(time.UnixMilli(changed).Add(q.quiet))
+	wait := time.Until(time.UnixMilli(changed).Add(quiet))
 	if wait <= 0 {
 		return false
 	}
@@ -619,10 +632,13 @@ func (q *Queue) imagesWaitDB(dream bool) bool {
 	return waits || err != nil
 }
 
-// yieldDream stops Dream's requests Radiance hasn't started, which may load a model, so a person's
-// new work has the GPUs; each goes back to wait as it was. A video Radiance hasn't taken, as its
-// model has yet to load, is one of them. What Radiance has started finishes, as stopping it throws
-// away its steps and sending it again loads its model again.
+// dreamFinishing is how near its end a running Dream request may be and still finish when a
+// person's work needs the GPUs: stopping it later would throw away more than the person waits.
+const dreamFinishing = time.Minute
+
+// yieldDream stops Dream's requests, so a person's new work has the GPUs; each goes back to wait
+// as it was, counting as neither a failure nor a try. One Radiance has started finishes only when
+// its progress says it ends within dreamFinishing. q.mu must not be held.
 func (q *Queue) yieldDream() {
 	q.mu.Lock()
 	var dream []*run
@@ -634,13 +650,29 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		untaken := active.job.Untaken()
-		if (active.job.Status == "queued" || active.held || untaken) && !active.finishing {
+		stop := !active.finishing && !nearlyDone(active.job, active.sent)
+		if stop {
 			active.requeue = true
 			active.cancel()
 		}
+		started, id := stop && !active.sent.IsZero(), active.job.ID
 		active.mu.Unlock()
+		if started {
+			q.mu.Lock()
+			q.stopped[id]++
+			q.mu.Unlock()
+		}
 	}
+}
+
+// nearlyDone reports whether a running job's progress since it was sent says it ends within
+// dreamFinishing.
+func nearlyDone(job store.Job, sent time.Time) bool {
+	if job.Status != "running" || job.Progress <= 0 || sent.IsZero() {
+		return false
+	}
+	left := time.Since(sent) * time.Duration(100-job.Progress) / time.Duration(job.Progress)
+	return left < dreamFinishing
 }
 
 // routeFull reports whether a job's route has as many runs in flight as it takes, so the job waits
