@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -377,5 +378,36 @@ func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 	turn := say(t, s, a, turns, "Hi")
 	if turn["status"] != "failed" || turn["error"] != errBlank.Error() || len(asked) != 2 || asked[1] != blankNudge {
 		t.Fatalf("an empty reply should be asked for once, then fail: %v %q", turn, asked)
+	}
+}
+
+// A question with choices ends the reply until the person answers, and a malformed one goes back
+// to the model.
+func TestChatAskEndsTheReply(t *testing.T) {
+	var rounds int
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if len(tools) == 0 {
+			return radiance.ChatMessage{Role: "assistant", Content: `{"title":"Poster"}`}, nil
+		}
+		rounds++
+		arguments := `{"question":"Which shape?","choices":["Square"]}`
+		if rounds > 1 {
+			arguments = `{"question":"Which shape?","choices":["Square","Portrait"]}`
+		}
+		return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: fmt.Sprint(rounds), Type: "function", Function: radiance.ChatFunction{Name: askTool, Arguments: arguments}}}}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	turn := say(t, s, a, turns, "Make a poster")
+	s.wg.Wait()
+	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	if err != nil || turn["status"] != "idle" || rounds != 2 {
+		t.Fatalf("turn %v after %d rounds, %v", turn, rounds, err)
+	}
+	if last := records[len(records)-1]; last.Role != "tool" || !strings.Contains(last.Content, "asked") {
+		t.Fatalf("the reply should end on the question: %+v", last)
 	}
 }

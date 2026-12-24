@@ -193,3 +193,20 @@ test("A call on two subjects shows each subject's results under its own heading 
     log(page).getByRole("heading", { name: "Kettles · 1 Image", exact: true }),
   ).toBeVisible();
 });
+
+test("A question's choices answer it with a press, and go once answered @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Question");
+  await openChat(page, { id, title });
+  await say(
+    page,
+    `fixture:tool ask ${JSON.stringify({ question: "Which shape?", choices: ["Square", "Portrait"] })}`,
+  );
+  await expect(log(page).getByText("Which shape?", { exact: true })).toBeVisible();
+  await log(page).getByRole("button", { name: "Portrait", exact: true }).click();
+  // The pick shows as the person's message, and the choices go.
+  await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
+  await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeHidden();
+});

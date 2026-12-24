@@ -134,6 +134,7 @@ export function Reply(props: {
         }
         conversation={props.id}
         busy={props.busy}
+        answerable={props.last && !props.busy}
         actions={tap.shows()}
         itemActions={props.itemActions}
         followUps={props.followUps}
