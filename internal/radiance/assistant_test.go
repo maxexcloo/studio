@@ -133,3 +133,16 @@ func TestAskVisionFallsBackOnGatewayOutage(t *testing.T) {
 		t.Fatalf("a rejected key should return its error: %v %v", ok, err)
 	}
 }
+
+// A caller whose own time is already spent rests nothing: only CloudWait running out is an outage.
+func TestCloudAskOutOfItsCallersTimeRestsNothing(t *testing.T) {
+	a := &Assistant{Model: "cloud/text", CloudChat: func(ctx context.Context, _ string, _ []ChatMessage) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+	defer cancel()
+	if _, ok, err := a.AskCloud(ctx, nil); ok || err == nil || a.CloudOut() {
+		t.Fatalf("a caller out of time should rest nothing: %v %v out=%v", ok, err, a.CloudOut())
+	}
+}

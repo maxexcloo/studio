@@ -174,6 +174,10 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 			rest, out = cloudOut(err)
 		}
 	}
+	if err != nil && ctx.Err() != nil {
+		// The caller's own time ran out, which says nothing about the cloud model.
+		return "", false, ctx.Err()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
