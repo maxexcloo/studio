@@ -316,35 +316,40 @@ export function useReddit() {
     const image = media[index]?.kind === "image";
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
     const author = p.author && p.author !== "[deleted]" ? p.author : undefined;
+    const kind = media[index]?.kind;
+    // Edit takes a picture or a clip; the rest take a picture.
     const uses = (...wanted: Use[]) =>
-      (image ? wanted : []).map((wanted): ExternalAction => {
-        const u = USES.find((x) => x.use === wanted)!;
-        return {
-          label: u.label,
-          icon: icon(u.icon),
-          busy: busy(),
-          run: guard(() => use(p, index, wanted)),
-          // Animate and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
-          ...((wanted === "animate" || wanted === "recreate") && {
-            items: () =>
-              make(
-                wanted,
-                {
-                  kind: "image",
-                  prompt: p.metadata?.prompt ?? "",
-                  width: media[index]?.width,
-                  height: media[index]?.height,
-                },
-                () => take(p, index),
-              ),
-          }),
-        };
-      });
+      wanted
+        .filter((w) => (w === "edit" ? !!kind : image))
+        .map((wanted): ExternalAction => {
+          const u = USES.find((x) => x.use === wanted)!;
+          return {
+            label: u.label,
+            icon: icon(u.icon),
+            busy: busy(),
+            run: guard(() => use(p, index, wanted)),
+            // Animate, Edit and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
+            ...((wanted === "animate" || wanted === "edit" || wanted === "recreate") && {
+              items: () =>
+                make(
+                  wanted,
+                  {
+                    kind: kind === "video" ? "video" : "image",
+                    prompt: p.metadata?.prompt ?? "",
+                    width: media[index]?.width,
+                    height: media[index]?.height,
+                  },
+                  () => take(p, index),
+                ),
+            }),
+          };
+        });
     const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
       source: "reddit",
-      first: [
+      first: uses("reference", "edit", "recreate", "animate"),
+      imports: [
         ...(item
           ? [
               {
@@ -375,7 +380,6 @@ export function useReddit() {
                   },
             ]
           : []),
-        ...uses("reference", "recreate", "animate"),
       ],
       saved: saved().has(p.id),
       toggleSave: () => toggleSaved(p),

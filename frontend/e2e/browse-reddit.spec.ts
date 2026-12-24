@@ -383,8 +383,8 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   ).map((name) => name.trim());
   expect(shown).toEqual([
     ...(shown.includes("Import")
-      ? ["Animate", "Import", "Recreate", "Reference"]
-      : ["Animate", "Recreate", "Reference", "Show in Gallery"]),
+      ? ["Animate", "Edit", "Import", "Recreate", "Reference"]
+      : ["Animate", "Edit", "Recreate", "Reference", "Show in Gallery"]),
     "Like",
     "Dislike",
     "More",

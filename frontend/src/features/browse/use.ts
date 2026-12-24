@@ -1,17 +1,24 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Download, ImagePlus, RefreshCw, type IconNode } from "lucide";
+import { Clapperboard, Download, ImagePlus, Pencil, RefreshCw, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { toast } from "../../ui/toast";
-import { addItemReference, animate, recreate, referenceFailed } from "../composer/draft";
+import {
+  addItemReference,
+  animate,
+  editPicture,
+  recreate,
+  referenceFailed,
+} from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { setBrowsing } from "./open";
 
-export type Use = "import" | "animate" | "recreate" | "reference";
+export type Use = "import" | "animate" | "edit" | "recreate" | "reference";
 export const USES: { use: Use; label: string; icon: IconNode }[] = [
   { use: "import", label: "Import", icon: Download },
   { use: "animate", label: "Animate", icon: Clapperboard },
+  { use: "edit", label: "Edit", icon: Pencil },
   { use: "recreate", label: "Recreate", icon: RefreshCw },
   { use: "reference", label: "Reference", icon: ImagePlus },
 ];
@@ -28,6 +35,7 @@ export function useImported() {
   createEffect(ai.available, () => {});
   const carry = (item: StoreMedia, use: Use) => {
     if (use === "animate") animate(item);
+    else if (use === "edit") void editPicture(item).catch(referenceFailed);
     else if (use === "recreate") recreate(item);
     else void addItemReference(item).catch(referenceFailed);
     setBrowsing(undefined);

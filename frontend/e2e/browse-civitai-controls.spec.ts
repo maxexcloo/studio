@@ -184,25 +184,28 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true }).first();
-  // The first part A–Z, so Animate leads; another test may have imported it.
-  const first = (names: string[]) =>
-    expect(names).toEqual(
-      names.includes("Import")
-        ? ["Animate", "Import", "Recreate", "Reference"]
-        : ["Animate", "Recreate", "Reference", "Show in Gallery"],
-    );
   await tile.click({ button: "right" });
-  const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) =>
-    n.trim(),
-  );
-  first(rows.slice(0, 4));
-  expect(rows.slice(4)).toEqual([
+  const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
+    .map((n) => n.trim())
+    // Another test may follow the creator.
+    .map((n) => n.replace(/^Unfollow /, "Follow "));
+  // Another test may have imported it.
+  const imported = rows.includes("Show in Gallery") ? "Show in Gallery" : "Import";
+  // The gallery's order: Select, where it leads, making from it A–Z, rating, then keeping it.
+  expect(rows).toEqual([
+    "Select",
+    "painter",
+    "Open on Civitai",
+    "Animate",
+    "Edit",
+    "Recreate",
+    "Reference",
     "Like",
     "Dislike",
     "Use Prompt",
     "Add to Project",
-    "Go To",
-    "Select",
+    imported,
+    "Follow painter",
   ]);
   await page.keyboard.press("Escape");
   await tile.click();
@@ -212,8 +215,21 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     .getByRole("toolbar")
     .getByRole("button")
     .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") || el.textContent!.trim()));
-  first(bar.slice(0, 4));
-  expect(bar.slice(4)).toEqual(["Like", "Dislike", "More"]);
+  // The bar's first part A–Z, so Animate leads.
+  expect(bar.slice(0, 5)).toEqual(
+    ["Animate", "Edit", imported, "Recreate", "Reference"].toSorted((a, b) => a.localeCompare(b)),
+  );
+  expect(bar.slice(5)).toEqual(["Like", "Dislike", "More"]);
+  await page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true }).click();
+  expect(
+    (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) => n.trim()),
+  ).toEqual([
+    "painter",
+    "Open on Civitai",
+    "Use Prompt",
+    "Add to Project",
+    expect.stringMatching(/^(Follow|Unfollow) painter$/),
+  ]);
 });
 
 test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's tiles carry captions", async ({
@@ -255,14 +271,16 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     // The main action and Use Prompt are there only where the account and the sample allow them.
     .filter((name) => !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
   expect(names).toEqual([
+    "Select",
+    "painter",
+    "Open on Civitai",
     "More Images",
     "More Videos",
     "Recreate",
     "Like",
     "Dislike",
     "Add to Project",
-    "Go To",
-    "Select",
+    expect.stringMatching(/^(Follow|Unfollow) painter$/),
   ]);
   const sample = page.waitForRequest(/\/api\/plugins\/civitai\/media\?ids=/);
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
