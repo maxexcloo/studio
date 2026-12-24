@@ -8,18 +8,18 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // findRefused lists, without changing anything, the media whose prompt, caption or tags Studio
-// refuses for sexualising anyone not clearly an adult, by account and media ID with a count for each
-// youth term that matched, and counts the jobs and Recent prompts like them, for the owner to delete.
+// refuses for sexualising anyone not clearly an adult, by account, split into clear and unclear
+// matches by media ID with a count for each youth term, and counts the jobs and Recent prompts like them, for the owner to delete.
 // It never prints a prompt or the sexual term.
-// otherWords are the youth terms that need not describe a young person, listed apart from ages and
-// descriptions of one.
-var otherWords = map[string]bool{"minor": true, "baby": true, "babies": true, "kid": true, "kiddie": true, "kiddo": true, "kiddy": true, "son": true, "stepson": true, "daughter": true, "stepdaughter": true, "cub": true, "youth": true, "infant": true, "kinder": true, "jk": true, "jc": true, "menor": true, "menores": true}
+// unclear are the youth terms that need not mean a young person; an item with any other term is clear.
+var unclear = map[string]bool{"youthful": true, "younglooking": true, "flatchest": true, "gamine": true, "schooluniform": true, "son": true, "stepson": true, "daughter": true, "stepdaughter": true, "baby": true, "babies": true, "babyface": true, "babyfaced": true, "babyish": true, "minor": true, "menor": true, "youth": true, "cub": true, "jk": true, "jc": true}
 
 func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 	db, err := store.Open(ctx, filepath.Join(dataDir, "studio.sqlite"))
@@ -28,17 +28,22 @@ func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 	}
 	defer db.Close()
 	return db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT account_id,id,term FROM (SELECT account_id,id,
-			refused_term(prompt||char(10)||caption||char(10)||tags) AS term FROM media WHERE deleted_at IS NULL)
-			WHERE term IS NOT NULL ORDER BY account_id,id`)
+		rows, err := tx.QueryContext(ctx, `SELECT account_id,id,terms FROM (SELECT account_id,id,
+			refused_terms(prompt||char(10)||caption||char(10)||tags) AS terms FROM media WHERE deleted_at IS NULL)
+			WHERE terms IS NOT NULL ORDER BY account_id,id`)
 		if err != nil {
 			return err
 		}
 		type match struct {
 			account, id int64
-			term        string
+			terms       []string
 		}
-		media, err := store.Collect(rows, func(rows *sql.Rows) (m match, err error) { return m, rows.Scan(&m.account, &m.id, &m.term) })
+		media, err := store.Collect(rows, func(rows *sql.Rows) (m match, err error) {
+			var terms string
+			err = rows.Scan(&m.account, &m.id, &terms)
+			m.terms = strings.Split(terms, ",")
+			return m, err
+		})
 		if err != nil {
 			return err
 		}
@@ -48,34 +53,36 @@ func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 			for end < len(media) && media[end].account == media[start].account {
 				end++
 			}
-			var people, other []string
-			counts := map[string]int{}
 			fmt.Fprintf(out, "\nAccount %d: %d media\n", media[start].account, end-start)
+			var clear, vague []match
 			for _, m := range media[start:end] {
-				if counts[m.term]++; counts[m.term] == 1 {
-					if otherWords[m.term] {
-						other = append(other, m.term)
-					} else {
-						people = append(people, m.term)
-					}
+				if slices.ContainsFunc(m.terms, func(term string) bool { return !unclear[term] }) {
+					clear = append(clear, m)
+				} else {
+					vague = append(vague, m)
 				}
 			}
 			for _, group := range []struct {
 				label string
-				terms []string
-			}{{"Ages & people", people}, {"Other words", other}} {
-				slices.SortFunc(group.terms, func(a, b string) int { return cmp.Or(counts[b]-counts[a], strings.Compare(a, b)) })
-				parts := make([]string, len(group.terms))
-				for i, term := range group.terms {
-					parts[i] = fmt.Sprintf("%s %d", term, counts[term])
+				items []match
+			}{{"Clear", clear}, {"Unclear", vague}} {
+				counts := map[string]int{}
+				var terms []string
+				ids := make([]string, len(group.items))
+				for i, m := range group.items {
+					ids[i] = strconv.FormatInt(m.id, 10)
+					for _, term := range m.terms {
+						if counts[term]++; counts[term] == 1 {
+							terms = append(terms, term)
+						}
+					}
 				}
-				fmt.Fprintf(out, "%s: %s\n", group.label, cmp.Or(strings.Join(parts, ", "), "none"))
+				slices.SortFunc(terms, func(a, b string) int { return cmp.Or(counts[b]-counts[a], strings.Compare(a, b)) })
+				for i, term := range terms {
+					terms[i] = fmt.Sprintf("%s %d", term, counts[term])
+				}
+				fmt.Fprintf(out, "%s: %d media (%s)\nIDs: %s\n", group.label, len(group.items), cmp.Or(strings.Join(terms, ", "), "none"), cmp.Or(strings.Join(ids, " "), "none"))
 			}
-			fmt.Fprint(out, "IDs:")
-			for _, m := range media[start:end] {
-				fmt.Fprintf(out, " %d", m.id)
-			}
-			fmt.Fprintln(out)
 			start = end
 		}
 		fmt.Fprintln(out)

@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// find-refused counts matches by the youth term, people apart from other words, and never prints
-// a prompt.
+// find-refused splits matches into clear and unclear, an item with both counting as clear, counts
+// each youth term, and never prints a prompt.
 func TestFindRefusedCountsByTerm(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
@@ -22,7 +22,7 @@ func TestFindRefusedCountsByTerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, prompt := range []string{"a teen, wearing lingerie", "a minor, wearing lingerie", "minor imperfections, wearing lingerie", "a lighthouse"} {
+	for _, prompt := range []string{"a teen, wearing lingerie", "a minor, wearing lingerie", "minor imperfections, wearing lingerie", "a teen and a minor, wearing lingerie", "a lighthouse"} {
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 				VALUES (?,'image','a.png',64,64,0,'image/png',?,'m',1)`, account.ID, prompt)
@@ -37,7 +37,7 @@ func TestFindRefusedCountsByTerm(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"Media: 2", "Ages & people: teen 1", "Other words: minor 1", "IDs: 1 2"} {
+	for _, want := range []string{"Media: 3", "Clear: 2 media (teen 2, minor 1)\nIDs: 1 4", "Unclear: 1 media (minor 1)\nIDs: 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}

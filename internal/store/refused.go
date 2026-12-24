@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"strings"
 
 	"modernc.org/sqlite"
 
@@ -18,11 +19,11 @@ func init() {
 		prompt, _ := args[0].(string)
 		return safety.Refused(prompt), nil
 	})
-	// `refused_term(text)` is the youth term that makes it refused, or NULL.
-	sqlite.MustRegisterDeterministicScalarFunction("refused_term", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	// `refused_terms(text)` are the youth terms that make it refused, joined by commas, or NULL.
+	sqlite.MustRegisterDeterministicScalarFunction("refused_terms", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		text, _ := args[0].(string)
-		if term := safety.Term(text); term != "" {
-			return term, nil
+		if terms := safety.Terms(text); len(terms) > 0 {
+			return strings.Join(terms, ","), nil
 		}
 		return nil, nil
 	})
