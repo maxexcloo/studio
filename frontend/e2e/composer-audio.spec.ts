@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, generate, open, test, unique } from "./fixtures";
 import { shown } from "./helpers";
 
@@ -23,7 +25,7 @@ test("Music takes lyrics and the style its card requires, and the song joins the
   await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
-test("The speech composer's chip row holds still once it settles @shared", async ({ page }) => {
+async function openSpeech(page: Page) {
   await open(page, "/audio");
   await page.getByRole("textbox", { name: "Lyrics", exact: true }).click();
   await page
@@ -36,7 +38,23 @@ test("The speech composer's chip row holds still once it settles @shared", async
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(picker).toBeHidden();
-  const row = page.getByRole("group", { name: "Generation Inputs", exact: true });
+  return page.getByRole("group", { name: "Generation Inputs", exact: true });
+}
+
+test("The voice picker lists the library's voices and the model's own @shared", async ({
+  page,
+}) => {
+  const row = await openSpeech(page);
+  await row.getByRole("button", { name: /Default Voice/ }).click();
+  const voices = page.getByRole("dialog", { name: "Voice", exact: true });
+  for (const name of ["Coral", "Harbour", "Lighthouse"])
+    await expect(voices.getByRole("button", { name, exact: true })).toBeVisible();
+  await voices.getByRole("button", { name: "Wren", exact: true }).click();
+  await expect(row.getByRole("button", { name: /Voice · Wren/ })).toBeVisible();
+});
+
+test("The speech composer's chip row holds still once it settles @shared", async ({ page }) => {
+  const row = await openSpeech(page);
   await expect(row.getByRole("button", { name: /Default Voice/ })).toBeVisible();
   // Every frame for a second draws the row the same.
   const layouts = await row.evaluate(
