@@ -260,7 +260,8 @@ jobs:
           WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
         run: |
           read -ra specs <<< "$SPECS"
-          frontend/e2e/container.sh --project "$PROJECT" ${SHARD:+--shard "$SHARD"} ${WORKERS:+--workers "$WORKERS"} "${specs[@]}"
+          # The specs go first, as --project takes every word after it.
+          frontend/e2e/container.sh "${specs[@]}" --project "$PROJECT" ${SHARD:+--shard "$SHARD"} ${WORKERS:+--workers "$WORKERS"}
       - name: Check Server Contract
         if: matrix.project == 'desktop' && matrix.shard != '2/2'
         env:
