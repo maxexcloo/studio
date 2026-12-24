@@ -30,7 +30,11 @@ test("Administration opens on Library's sections and each one has its own addres
     name: "Administration Sections",
     exact: true,
   });
-  await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["Library", "Studio"]);
+  await expect(nav.getByRole("heading", { level: 3 })).toHaveText([
+    "Library",
+    "Studio",
+    "Monitoring",
+  ]);
   for (const [section, address] of [
     ["Templates", "templates"],
     ["LoRAs", "loras"],
