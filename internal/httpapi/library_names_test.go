@@ -30,9 +30,9 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 		exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,?)", item[1])
 	}
 	exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,'film-grain-qwen')")
-	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
 	var facets store.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))

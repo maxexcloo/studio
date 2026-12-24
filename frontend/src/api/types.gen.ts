@@ -92,6 +92,46 @@ export interface StudioRoutes {
     response: StoreJob;
     transport: "json";
   };
+  "DELETE /api/library/downloads/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: AgentDownload;
+    transport: "json";
+  };
+  "DELETE /api/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "directory": string; "name": string; };
+    transport: "json";
+  };
+  "DELETE /api/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: { "version"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
+  "DELETE /api/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: { "version"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/library/loras/activation": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; };
+    response: RadianceAdapterAction;
+    transport: "json";
+  };
   "DELETE /api/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -202,46 +242,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
-    transport: "json";
-  };
-  "DELETE /api/plugins/library/downloads/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: AgentDownload;
-    transport: "json";
-  };
-  "DELETE /api/plugins/library/files/{directory}/{name...}": {
-    params: { "directory": string; "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "directory": string; "name": string; };
-    transport: "json";
-  };
-  "DELETE /api/plugins/library/fleet/models/{name}": {
-    params: { "name": string; };
-    query: { "version"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryFleetFile;
-    transport: "json";
-  };
-  "DELETE /api/plugins/library/items/{kind}/{id...}": {
-    params: { "id": string; "kind": string; };
-    query: { "version"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
-  "DELETE /api/plugins/library/loras/activation": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "id": string; };
-    response: RadianceAdapterAction;
     transport: "json";
   };
   "DELETE /api/plugins/mcp/servers/{id}": {
@@ -602,6 +602,110 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "mask"?: string; "settings": StoreSettings; };
+    transport: "json";
+  };
+  "GET /api/library/duplicates/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, Array<LibraryEntry> | null> | null;
+    transport: "json";
+  };
+  "GET /api/library/export/{kind}": {
+    params: { "kind": string; };
+    query: { "after"?: string; "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+    transport: "json";
+  };
+  "GET /api/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFileListing;
+    transport: "json";
+  };
+  "GET /api/library/fleet": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
+  "GET /api/library/items/{kind}": {
+    params: { "kind": string; };
+    query: { "after"?: string; "limit"?: string; "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryEntry> | null; "nextCursor": string; };
+    transport: "json";
+  };
+  "GET /api/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryEntry;
+    transport: "json";
+  };
+  "GET /api/library/loras": {
+    params: Record<string, never>;
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
+    transport: "json";
+  };
+  "GET /api/library/loras/info": {
+    params: Record<string, never>;
+    query: { "id"?: string; "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
+    transport: "json";
+  };
+  "GET /api/library/loras/usage": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraUse> | null; };
+    transport: "json";
+  };
+  "GET /api/library/models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<{ "model": JSONValue; "name": string; "uncensored"?: boolean; }> | null; };
+    transport: "json";
+  };
+  "GET /api/library/normalise": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryNormalisation;
+    transport: "json";
+  };
+  "GET /api/library/templates/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryTemplate> | null; };
+    transport: "json";
+  };
+  "GET /api/library/versions/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: { "before"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "before": number; "versions": Array<LibraryEntryVersion> | null; };
     transport: "json";
   };
   "GET /api/me": {
@@ -1012,110 +1116,6 @@ export interface StudioRoutes {
     response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
     transport: "json";
   };
-  "GET /api/plugins/library/duplicates/{kind}": {
-    params: { "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: Record<string, Array<LibraryEntry> | null> | null;
-    transport: "json";
-  };
-  "GET /api/plugins/library/export/{kind}": {
-    params: { "kind": string; };
-    query: { "after"?: string; "q"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/files": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryFileListing;
-    transport: "json";
-  };
-  "GET /api/plugins/library/fleet": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryFleetFile;
-    transport: "json";
-  };
-  "GET /api/plugins/library/items/{kind}": {
-    params: { "kind": string; };
-    query: { "after"?: string; "limit"?: string; "q"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<LibraryEntry> | null; "nextCursor": string; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/items/{kind}/{id...}": {
-    params: { "id": string; "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryEntry;
-    transport: "json";
-  };
-  "GET /api/plugins/library/loras": {
-    params: Record<string, never>;
-    query: { "model"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/loras/info": {
-    params: Record<string, never>;
-    query: { "id"?: string; "model"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/loras/usage": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<LibraryLoraUse> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/models": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "data": Array<{ "model": JSONValue; "name": string; "uncensored"?: boolean; }> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/normalise": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryNormalisation;
-    transport: "json";
-  };
-  "GET /api/plugins/library/templates/{kind}": {
-    params: { "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<LibraryTemplate> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/library/versions/{kind}/{id...}": {
-    params: { "id": string; "kind": string; };
-    query: { "before"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "before": number; "versions": Array<LibraryEntryVersion> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/mcp/servers": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1484,6 +1484,14 @@ export interface StudioRoutes {
     response: StoreJob;
     transport: "json";
   };
+  "PATCH /api/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
+    response: AgentFile;
+    transport: "json";
+  };
   "PATCH /api/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1506,14 +1514,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "title"?: string | null; };
     response: void;
-    transport: "json";
-  };
-  "PATCH /api/plugins/library/files/{directory}/{name...}": {
-    params: { "directory": string; "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "name": string; };
-    response: AgentFile;
     transport: "json";
   };
   "PATCH /api/plugins/taste/accounts/{id}/profile": {
@@ -1722,6 +1722,62 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: StoreJob;
+    transport: "json";
+  };
+  "POST /api/library/checksums": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name": string; };
+    response: { "sha256": string; };
+    transport: "json";
+  };
+  "POST /api/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+    response: AgentDownload;
+    transport: "json";
+  };
+  "POST /api/library/loras/activation": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; };
+    response: RadianceAdapterAction;
+    transport: "json";
+  };
+  "POST /api/library/merge/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
+    response: LibraryEntry;
+    transport: "json";
+  };
+  "POST /api/library/normalise": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryNormalisation;
+    transport: "json";
+  };
+  "POST /api/library/radiance/models/{name}/{action}": {
+    params: { "action": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/library/templates/restore/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "version": number; };
+    response: LibraryEntry;
     transport: "json";
   };
   "POST /api/media/bulk": {
@@ -2108,62 +2164,6 @@ export interface StudioRoutes {
     response: { "since": number | null; };
     transport: "json";
   };
-  "POST /api/plugins/library/checksums": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "directory": string; "name": string; };
-    response: { "sha256": string; };
-    transport: "json";
-  };
-  "POST /api/plugins/library/files": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
-    response: AgentDownload;
-    transport: "json";
-  };
-  "POST /api/plugins/library/loras/activation": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "id": string; };
-    response: RadianceAdapterAction;
-    transport: "json";
-  };
-  "POST /api/plugins/library/merge/{kind}": {
-    params: { "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
-    response: LibraryEntry;
-    transport: "json";
-  };
-  "POST /api/plugins/library/normalise": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LibraryNormalisation;
-    transport: "json";
-  };
-  "POST /api/plugins/library/radiance/models/{name}/{action}": {
-    params: { "action": string; "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
-  "POST /api/plugins/library/templates/restore/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "version": number; };
-    response: LibraryEntry;
-    transport: "json";
-  };
   "POST /api/plugins/mcp/servers": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2444,6 +2444,30 @@ export interface StudioRoutes {
     response: StoreView;
     transport: "json";
   };
+  "PUT /api/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: Blob;
+    response: AgentFile;
+    transport: "json";
+  };
+  "PUT /api/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryFleetChangeInput;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
+  "PUT /api/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryEntryInput;
+    response: LibraryEntry;
+    transport: "json";
+  };
   "PUT /api/me/features": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2602,30 +2626,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: DreamPersonalInput | Record<string, JSONValue> | null;
     response: DreamAccountState;
-    transport: "json";
-  };
-  "PUT /api/plugins/library/files/{directory}/{name...}": {
-    params: { "directory": string; "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: Blob;
-    response: AgentFile;
-    transport: "json";
-  };
-  "PUT /api/plugins/library/fleet/models/{name}": {
-    params: { "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: LibraryFleetChangeInput;
-    response: LibraryFleetFile;
-    transport: "json";
-  };
-  "PUT /api/plugins/library/items/{kind}/{id...}": {
-    params: { "id": string; "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: LibraryEntryInput;
-    response: LibraryEntry;
     transport: "json";
   };
   "PUT /api/plugins/mcp/servers/{id}": {

@@ -35,7 +35,7 @@ func TestPoolsListOnceWithTheirMetadata(t *testing.T) {
 			Model struct{ ID string }
 			Name  string
 		}
-	}](t, request(t, f, "GET", "/api/plugins/library/models", "", nil, 200))
+	}](t, request(t, f, "GET", "/api/library/models", "", nil, 200))
 	if len(library.Data) != 1 || library.Data[0].Model.ID != "pool-x" || library.Data[0].Name != "Pool X" {
 		t.Fatalf("Library's Models lists a pool once, as /api/models does: %+v", library.Data)
 	}

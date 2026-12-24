@@ -31,7 +31,7 @@ import (
 func libraryStudio(t *testing.T, url string) fixture {
 	t.Helper()
 	return pluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
+		map[string]config.Plugin{"chat": {Enabled: true}})
 }
 
 // switchesOn runs every background task, as Studio does by default.
@@ -49,7 +49,6 @@ func pluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	if _, ok := registered["library"]; !ok {
 		registered["library"] = library.Plugin{}
 	}
-	flags["library"] = config.Plugin{Enabled: true}
 	// Studio fills each plugin setting left unset with its default, as main does.
 	for _, s := range config.Settings(plugin.SettingTypes(registered)) {
 		id, key, _ := strings.Cut(strings.TrimPrefix(s.Key, "plugins."), ".")
@@ -141,7 +140,7 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	base := "/api/plugins/library"
+	base := "/api/library"
 	target := base + "/items/models/qwen-image-2.1-iq8r"
 	if seeded := readJSON[libraryItem](t, request(t, f, "GET", target, "", nil, 200)); seeded.Version != 1 {
 		t.Fatal("model record not seeded")

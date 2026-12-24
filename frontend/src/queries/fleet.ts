@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { LibraryFleetChangeInput } from "../api/types.gen";
-import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
+import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";
@@ -20,7 +20,7 @@ export const useFleet = () => {
 export const useSaveFleetModel = () =>
   useMutation(() => ({
     mutationFn: (body: LibraryFleetChangeInput) =>
-      api.request("PUT /api/plugins/library/fleet/models/{name}", {
+      api.request("PUT /api/library/fleet/models/{name}", {
         params: { name: body.name },
         body,
       }),
@@ -29,7 +29,7 @@ export const useSaveFleetModel = () =>
 export const useRemoveFleetModel = () =>
   useMutation(() => ({
     mutationFn: (p: { name: string; version: string }) =>
-      api.request("DELETE /api/plugins/library/fleet/models/{name}", {
+      api.request("DELETE /api/library/fleet/models/{name}", {
         params: { name: p.name },
         query: { version: p.version },
       }),
@@ -39,7 +39,7 @@ export const useRemoveFleetModel = () =>
 export const useRenameFile = () =>
   useMutation(() => ({
     mutationFn: (p: { directory: string; name: string; to: string }) =>
-      api.request("PATCH /api/plugins/library/files/{directory}/{name...}", {
+      api.request("PATCH /api/library/files/{directory}/{name...}", {
         params: { directory: p.directory, name: p.name },
         body: { name: p.to },
       }),
@@ -48,5 +48,5 @@ export const useRenameFile = () =>
 export const useVerifyFile = () =>
   useMutation(() => ({
     mutationFn: (f: { directory: string; name: string }) =>
-      api.request("POST /api/plugins/library/checksums", { body: f }),
+      api.request("POST /api/library/checksums", { body: f }),
   }));

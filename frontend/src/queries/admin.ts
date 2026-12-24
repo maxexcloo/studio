@@ -42,8 +42,8 @@ export const useNormalise = () =>
   useMutation(() => ({
     mutationFn: (apply: boolean) =>
       apply
-        ? api.request("POST /api/plugins/library/normalise")
-        : api.request("GET /api/plugins/library/normalise"),
+        ? api.request("POST /api/library/normalise")
+        : api.request("GET /api/library/normalise"),
     onSuccess: (result) => {
       if (result.applied && result.mapped?.length) void queryClient.invalidateQueries();
     },
@@ -205,7 +205,7 @@ export const useServiceAction = () =>
 export const useModelAction = () =>
   useMutation(() => ({
     mutationFn: (p: { name: string; action: "park" | "unload" }) =>
-      api.request("POST /api/plugins/library/radiance/models/{name}/{action}", { params: p }),
+      api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.services }),
   }));
 export const useRestart = () =>

@@ -43,7 +43,7 @@ func actionStudioAt(t *testing.T, url string) fixture {
 	t.Helper()
 	return pluginStudio(t, url,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
+		map[string]config.Plugin{"chat": {Enabled: true}, "compare": {Enabled: true},
 			"taste": {Enabled: true}})
 }
 
@@ -155,7 +155,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("animating via composer reference should like the image, got verdict %q", animated.Verdict)
 	}
 
-	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
+	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	if len(themes.Items) == 0 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
@@ -323,7 +323,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 			Name         string
 			Uses, Latest int64
 		}
-	}](t, request(t, f, "GET", "/api/plugins/library/loras/usage", "", nil, 200))
+	}](t, request(t, f, "GET", "/api/library/loras/usage", "", nil, 200))
 	if len(usage.Items) != 2 || usage.Items[0].Name != radiancefake.Adapter || usage.Items[0].Uses != 2 || usage.Items[0].Latest == 0 {
 		t.Fatalf("each LoRA should count its runs and name the newest: %+v", usage.Items)
 	}
@@ -343,7 +343,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		return readJSON[draft](t, request(t, f, "POST", assistant, body, nil, status))
 	}
 
-	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/improve", "", nil, 200))
+	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
 	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
@@ -357,9 +357,9 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	rewrite(`,"templateId":"change:relight"`, 400)
 	rewrite(`,"templateId":"improve:enhance","mode":"edit"`, 400)
 
-	request(t, f, "PUT", "/api/plugins/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
-	changes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
+	request(t, f, "PUT", "/api/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
+	changes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	groups := map[string]library.TemplateGroup{}
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group

@@ -4,6 +4,7 @@ import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core"
 import { api, restarting, StudioError, studioFetch } from "../api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
+import { applyLibraryEvent } from "./cache/library-events.ts";
 import { refreshSoon } from "./cache/lists.ts";
 import { keys } from "./cache/queries.ts";
 import { share } from "./cache/share.ts";
@@ -58,7 +59,7 @@ export function startSync(client: QueryClient) {
     receive: (event) =>
       notifyManager.batch(() => {
         gather(event);
-        for (const apply of [applyEvent, applyComposerEvent, registry.handle])
+        for (const apply of [applyEvent, applyComposerEvent, applyLibraryEvent, registry.handle])
           try {
             apply(client, event);
           } catch (error) {

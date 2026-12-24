@@ -24,7 +24,7 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "shares": shares.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "shares": {Enabled: true}})
-	request(t, f, "PUT", "/api/plugins/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject."}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject."}}`, nil, 201).Body.Close()
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25", "X-Studio-Conversation-Id": "reply"}

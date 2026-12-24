@@ -440,7 +440,7 @@ const SCREENS: Screen[] = [
         const response = await route.fetch();
         await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
       });
-      await c.page.route("**/api/plugins/library/fleet", (route) =>
+      await c.page.route("**/api/library/fleet", (route) =>
         route.fulfill({ json: { version: "1", models: [] } }),
       );
       const file = (directory: string, name: string, type: string, family: string) => ({
@@ -453,7 +453,7 @@ const SCREENS: Screen[] = [
         family,
         orphaned: false,
       });
-      await c.page.route("**/api/plugins/library/files", (route) =>
+      await c.page.route("**/api/library/files", (route) =>
         route.fulfill({
           json: {
             files: [
@@ -479,7 +479,7 @@ const SCREENS: Screen[] = [
   [
     "administration-loading",
     async (c) => (
-      await held(c.page, /\/api\/plugins\/library\/items/),
+      await held(c.page, /\/api\/library\/items/),
       open(c.page, "/administration/templates")
     ),
   ],

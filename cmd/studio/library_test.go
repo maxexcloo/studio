@@ -4,14 +4,14 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func TestLibraryRunsInEveryStudio(t *testing.T) {
-	registered, configs, err := withLibrary(config.Config{})
-	if err != nil || registered["library"] == nil || !configs["library"].Enabled {
-		t.Fatalf("Library isn't loaded by default: %v", err)
+	if err := checkPlugins(config.Config{}, plugin.Services{}); err != nil {
+		t.Fatalf("Library didn't load by default: %v", err)
 	}
-	if _, _, err := withLibrary(config.Config{Plugins: map[string]config.Plugin{"library": {Enabled: true}}}); err == nil {
+	if err := checkPlugins(config.Config{Plugins: map[string]config.Plugin{"library": {Enabled: true}}}, plugin.Services{}); err == nil {
 		t.Fatal("plugins.library was accepted")
 	}
 }

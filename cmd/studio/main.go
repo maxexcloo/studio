@@ -224,11 +224,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
-	registered, configs, err := withLibrary(cfg)
-	if err != nil {
-		return err
-	}
-	enabled, err := plugin.Load(ctx, registered, configs, services, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, withLibrary(cfg), cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}
@@ -344,29 +340,18 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 // checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
 func checkPlugins(cfg config.Config, services plugin.Services) error {
 	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
-	registered, configs, err := withLibrary(cfg)
-	if err != nil {
-		return err
-	}
-	gateway, err := plugin.Check(registered, configs, services)
+	gateway, err := plugin.Check(withLibrary(cfg), cfg.Plugins, services)
 	if err == nil {
 		err = assistantCloud(cfg, gateway)
 	}
 	return err
 }
 
-// withLibrary adds Library, which every Studio runs, to the configured plugins.
-func withLibrary(cfg config.Config) (map[string]plugin.Plugin, map[string]config.Plugin, error) {
-	if _, ok := cfg.Plugins["library"]; ok {
-		return nil, nil, errors.New("plugins.library: Library is part of every Studio; its setting is library.adapter-paths")
-	}
-	registered, configs := maps.Clone(plugins), maps.Clone(cfg.Plugins)
+// withLibrary is the compiled-in plugins with Library, part of every Studio.
+func withLibrary(cfg config.Config) map[string]plugin.Plugin {
+	registered := maps.Clone(plugins)
 	registered["library"] = library.Plugin{AdapterPaths: cfg.Library.AdapterPaths}
-	if configs == nil {
-		configs = map[string]config.Plugin{}
-	}
-	configs["library"] = config.Plugin{Enabled: true}
-	return registered, configs, nil
+	return registered
 }
 
 // assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.

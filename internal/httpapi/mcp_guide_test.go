@@ -37,7 +37,7 @@ func TestMCPDraftsAGuideWithoutSavingIt(t *testing.T) {
 	if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &drafted) != nil || drafted.Kind != "guides" || drafted.ID == "" || drafted.Data.Instruction == "" {
 		t.Fatalf("drafted guide: %+v", reply)
 	}
-	path := "/api/plugins/library/items/guides/" + drafted.ID
+	path := "/api/library/items/guides/" + drafted.ID
 	request(t, f, "GET", path, "", nil, 404).Body.Close()
 	request(t, f, "PUT", path, `{"name":"Fixture","data":{"instruction":"Lead with the subject."}}`, nil, 201).Body.Close()
 	if reply := draft(); !reply.IsError {

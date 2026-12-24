@@ -54,7 +54,7 @@ func (s *service) rewrite(p principal, value any) any {
 				return s.transferLink(p, "export", values.Get("ids"), 15*time.Minute)
 			}
 		}
-		if kind, ok := strings.CutPrefix(v, "/api/plugins/library/export/"); ok {
+		if kind, ok := strings.CutPrefix(v, "/api/library/export/"); ok {
 			return s.transferLink(p, "library", kind, 15*time.Minute)
 		}
 		if appLink.MatchString(v) {

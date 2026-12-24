@@ -1,4 +1,18 @@
 // Studio's own lint rules.
+import { readdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
+/** The web plugins, as their data folders name them. */
+const plugins = new Set(
+  readdirSync(new URL("../src/data/plugins", import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name),
+);
+/** The plugin whose screens a path is in, if any. */
+const pluginOf = (path) => {
+  const id = /\/src\/features\/([^/]+)\//.exec(path)?.[1];
+  return id && plugins.has(id) ? id : undefined;
+};
 
 export default {
   meta: { name: "studio" },
@@ -74,6 +88,22 @@ export default {
             });
           },
         };
+      },
+    },
+    // A plugin's screens never import another plugin's, so either can be off; shared pieces live in
+    // core screens, src/ui or src/lib.
+    "plugin-imports": {
+      create(context) {
+        const own = pluginOf(context.filename);
+        if (!own) return {};
+        const check = (node) => {
+          const spec = node.source?.value;
+          if (typeof spec !== "string" || !spec.startsWith(".")) return;
+          const other = pluginOf(resolve(dirname(context.filename), spec) + "/");
+          if (other && other !== own)
+            context.report({ node, message: `The ${own} plugin imports the ${other} plugin.` });
+        };
+        return { ImportDeclaration: check, ImportExpression: check, ExportNamedDeclaration: check };
       },
     },
   },
