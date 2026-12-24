@@ -89,7 +89,10 @@ type Job struct {
 	ParentID       *int64 `json:"parentId,omitempty"`
 	Status         string `json:"status"`
 	Progress       int    `json:"progress"`
-	Error          string `json:"error,omitempty"`
+	// Phase is what Radiance is doing with a running video: "sampling", "decoding" or "encoding";
+	// never stored.
+	Phase string `json:"phase,omitempty"`
+	Error string `json:"error,omitempty"`
 	// ErrorDetail is the failure as reported, before Error made it plain, for administrators only.
 	ErrorDetail string `json:"-"`
 	// Waiting is why Radiance holds the unfinished job before starting it, such as "Loading Krea 2".

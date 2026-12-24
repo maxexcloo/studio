@@ -1132,6 +1132,9 @@ func (q *Queue) update(active *run, job store.Job, event string) error {
 	if err != nil {
 		return err
 	}
+	if updated.Status == "running" {
+		updated.Phase = job.Phase
+	}
 	active.job = updated
 	// An overdue load keeps its deferral while it runs (waitsForLoad).
 	if updated.Status != "queued" && updated.Status != "running" {

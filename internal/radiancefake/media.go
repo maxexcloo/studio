@@ -205,6 +205,7 @@ type video struct {
 	Progress int               `json:"progress"`
 	Done     int               `json:"steps_done"`
 	Total    int               `json:"steps_total"`
+	Phase    string            `json:"phase,omitempty"`
 	Seconds  string            `json:"seconds"`
 	Size     string            `json:"size"`
 	Seed     uint64            `json:"seed"`
@@ -297,13 +298,17 @@ func (v *videoJobs) status(w http.ResponseWriter, r *http.Request) {
 	if found {
 		switch job.Status {
 		case "queued":
-			job.Status, job.Progress, job.Done, job.Total = "in_progress", 50, 1, 4
+			job.Status, job.Progress, job.Done, job.Total, job.Phase = "in_progress", 50, 1, 4, "sampling"
 		case "in_progress":
-			if job.fail {
-				job.Status = "failed"
+			switch {
+			case job.fail:
+				job.Status, job.Phase = "failed", ""
 				job.Error = map[string]string{"message": "fixture video generation failed"}
-			} else {
-				job.Status, job.Progress, job.Done = "completed", 100, 4
+			case job.Phase == "sampling":
+				// Every step done, Radiance writes the MP4.
+				job.Progress, job.Done, job.Phase = 100, 4, "encoding"
+			default:
+				job.Status, job.Phase = "completed", ""
 			}
 		}
 		v.jobs[id] = job

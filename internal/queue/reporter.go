@@ -63,15 +63,33 @@ func (r *Reporter) Progress(progress int) error {
 		r.run.job = job
 		if time.Since(r.run.stepped) >= stepEvery {
 			r.run.stepped = time.Now()
-			q.hub.Publish(job.AccountID, "job.step", struct {
-				ID       int64 `json:"id"`
-				Progress int   `json:"progress"`
-			}{job.ID, progress})
+			q.hub.Publish(job.AccountID, "job.step", step{job.ID, progress, job.Phase})
 		}
 		return nil
 	}
 	r.run.saved = time.Now()
 	return q.update(r.run, job, "job.progress")
+}
+
+// step is a running job's progress between saves, and its phase.
+type step struct {
+	ID       int64  `json:"id"`
+	Progress int    `json:"progress"`
+	Phase    string `json:"phase,omitempty"`
+}
+
+// Phase tells the account's screens what a running video is doing (store.Job's Phase) as soon
+// as it changes.
+func (r *Reporter) Phase(phase string) {
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	job := r.run.job
+	if job.Status != "running" || r.run.finishing || job.Phase == phase {
+		return
+	}
+	job.Phase = phase
+	r.run.job = job
+	r.queue.hub.Publish(job.AccountID, "job.step", step{job.ID, job.Progress, phase})
 }
 
 // progressEvery is how often a run's progress is written, with the whole job; between writes,
