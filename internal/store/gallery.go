@@ -621,6 +621,8 @@ type GallerySet struct {
 	ID int64 `json:"id"`
 	// Name is the set's title, else its earliest item's title or prompt.
 	Name string `json:"name"`
+	// Prompt is its earliest item's.
+	Prompt string `json:"prompt,omitempty"`
 	// Title is the set's own title, when it has one.
 	Title string `json:"title,omitempty"`
 	// Notes say what the set was for, as whoever made it wrote them.
@@ -672,7 +674,7 @@ func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	from, args := setsFrom(account, filter)
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
-	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
+	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
 		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
@@ -683,7 +685,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	}
 	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
-		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
+		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Prompt, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
 	})
 }

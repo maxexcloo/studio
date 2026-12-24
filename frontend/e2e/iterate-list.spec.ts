@@ -13,7 +13,7 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   page,
 }) => {
   const tag = unique("Sorted").replace(/\W/g, "");
-  for (const name of [`${tag} apple`, `${tag} banana`]) {
+  for (const name of [`${tag} Apple`, `${tag} Banana`]) {
     await freshTrail(page);
     await send(page, name);
     await expect(pictures(page, name)).toHaveCount(1, { timeout: 15_000 });
@@ -23,10 +23,10 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await list.getByRole("textbox", { name: "Search Iterate", exact: true }).fill(tag);
   const rows = list.locator("[data-trail]").filter({ hasText: tag });
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText(`${tag} banana`);
+  await expect(rows.first()).toContainText(`${tag} Banana`);
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Name A–Z");
-  await expect(rows.first()).toContainText(`${tag} apple`);
+  await expect(rows.first()).toContainText(`${tag} Apple`);
   const filters = list.getByRole("button", { name: "Filters", exact: true });
   await filters.click();
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
@@ -37,10 +37,10 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await panel.getByRole("button", { name: "Use Default", exact: true }).click();
   await closeFilters(panel);
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText(`${tag} apple`);
+  await expect(rows.first()).toContainText(`${tag} Apple`);
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Recently Active");
-  await expect(rows.first()).toContainText(`${tag} banana`);
+  await expect(rows.first()).toContainText(`${tag} Banana`);
 });
 
 test("A new session opens on the list, and the trail opened then stays open", async ({
@@ -48,7 +48,7 @@ test("A new session opens on the list, and the trail opened then stays open", as
   page,
 }) => {
   await freshTrail(page);
-  const name = unique("A paper lantern");
+  const name = unique("Paper Lantern");
   await send(page, name);
   const other = await browser.newContext({
     baseURL: process.env.STUDIO_URL,

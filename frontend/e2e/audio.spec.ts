@@ -5,7 +5,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   page,
   request,
 }) => {
-  const lyrics = unique("Lanterns on the water");
+  const lyrics = unique("Lanterns on the Water");
   const [clip] = (
     await generate(
       request,
@@ -54,7 +54,7 @@ test("An audio clip's Recreate runs it again and opens it in the composer @share
   page,
   request,
 }) => {
-  const lyrics = unique("Harbour bells at noon");
+  const lyrics = unique("Harbour Bells at Noon");
   const [clip] = (
     await generate(request, { prompt: lyrics, instructions: "Folk" }, "done", {
       kind: "audio",

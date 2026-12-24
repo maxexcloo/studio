@@ -143,7 +143,7 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   request,
 }) => {
   const title = unique("Kite Turns");
-  const [first, second] = [unique("A grey kite"), unique("A pink kite")];
+  const [first, second] = [unique("Grey Kite"), unique("Pink Kite")];
   const id = await chatRuns(request, title, [first, second]);
   await openChat(page, { id, title });
   const reply = log(page).locator("[data-message]").last();
