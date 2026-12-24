@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
@@ -82,4 +83,24 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 	if len(listing.Downloads) != 1 || listing.Downloads[0].ID != started.ID {
 		t.Fatalf("downloads: %+v", listing)
 	}
+	// Once the file is in, it is checked, renamed and removed as Library › Files does.
+	deadline := time.Now().Add(10 * time.Second)
+	for listing.Downloads[0].State != agent.Done {
+		if time.Now().After(deadline) {
+			t.Fatalf("the download did not finish: %+v", listing.Downloads[0])
+		}
+		time.Sleep(20 * time.Millisecond)
+		call("library_files", `{"action":"list"}`, &listing)
+	}
+	var sum struct{ SHA256 string }
+	call("library_files", `{"action":"checksum","directory":"loras","name":"fixture.safetensors"}`, &sum)
+	if len(sum.SHA256) != 64 {
+		t.Fatalf("checksum: %+v", sum)
+	}
+	var renamed struct{ Name string }
+	call("library_files", `{"action":"rename","directory":"loras","name":"fixture.safetensors","new_name":"renamed.safetensors"}`, &renamed)
+	if renamed.Name != "renamed.safetensors" {
+		t.Fatalf("rename: %+v", renamed)
+	}
+	call("library_files", `{"action":"remove","directory":"loras","name":"renamed.safetensors"}`, &map[string]any{})
 }

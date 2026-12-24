@@ -43,7 +43,7 @@ func (l library) tools() map[string]plugin.Tool {
 		"library": {Title: "Library", Call: l.tool(l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library, read one record with its history, list duplicate models or export a collection: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge"`, "save, patch or delete a record at the version you read; revert restores an older version; merge folds the duplicate models library lists (sources) into the record.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise"`, "save, patch or delete a record at the version you read; revert restores an older version; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
@@ -55,34 +55,64 @@ func (l library) tools() map[string]plugin.Tool {
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
 			Description: "List the LoRAs a model can use or read one."},
 	}
+	tools["fleet"] = plugin.Tool{Title: "Fleet", Admin: true, Mutates: true, Call: l.fleetTool, InputSchema: plugin.Schema(`
+"action":{"enum":["load","park","unload","pin","unpin","lora_on","lora_off"],"description":"Load, park, unload, pin or unpin a Radiance model, or turn a LoRA Studio manages on or off in Radiance."},
+"name":{"type":"string","description":"The model or LoRA."}`, `"action","name"`),
+		Description: "Load, park, unload, pin or unpin a Radiance model, or turn a managed LoRA on or off. Only when the user asks."}
 	// Model and LoRA files are managed only where Studio runs beside Radiance's files.
 	if l.Agent != nil {
-		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, MCPOnly: true, Call: l.filesTool,
-			InputSchema: plugin.Schema(readAction(`"list","download","cancel"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download.")+`,
+		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
+			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
 `+queryField+`,
 "url":{"type":"string","description":"download: an HTTPS link, such as a Hugging Face or Civitai file's."},
-"directory":{"enum":["loras","models"],"description":"download: where the file goes."},
-"name":{"type":"string","description":"download: the file's name, when the link doesn't end in one."},
+"directory":{"enum":["loras","models"],"description":"download, remove, rename and checksum: the file's folder."},
+"name":{"type":"string","description":"The file's name, or set_fleet and remove_fleet: the entry's."},
+"new_name":{"type":"string","description":"rename: the file's new name."},
 "sha256":{"type":"string","description":"download: the checksum its source publishes."},
-"id":{"type":"string","description":"cancel: the download."}`, `"action"`),
-			Description: "Install model and LoRA files, follow their downloads or cancel one. Only when the user asks; never poll."}
+"id":{"type":"string","description":"cancel: the download."},
+"version":{"type":"string","description":"set_fleet and remove_fleet: the version fleet returned."},
+"entry":{"type":"object","description":"set_fleet: the entry's fields as fleet lists them (model, pool, tp, aliases, priority, pin, loraDir, maxLoras, variants, metadata)."}`, `"action"`),
+			Description: "Install, rename or remove model and LoRA files, follow or cancel their downloads, check a file's checksum, or edit Radiance's fleet file. Only when the user asks; never poll."}
 	}
 	return tools
 }
 
-func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) fleetTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Action    string `json:"action"`
-		Query     string `json:"query"`
-		URL       string `json:"url"`
-		Directory string `json:"directory"`
-		Name      string `json:"name"`
-		SHA256    string `json:"sha256"`
-		ID        string `json:"id"`
+		Action string `json:"action"`
+		Name   string `json:"name"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	switch args.Action {
+	case "lora_on", "lora_off":
+		method := http.MethodPost
+		if args.Action == "lora_off" {
+			method = http.MethodDelete
+		}
+		return plugin.Invoke(ctx, l.changeAdapter, a, method, "/", nil, map[string]string{"id": args.Name})
+	}
+	return plugin.Invoke(ctx, l.modelAction, a, http.MethodPost, "/", map[string]string{"name": args.Name, "action": args.Action}, nil)
+}
+
+func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action    string          `json:"action"`
+		Query     string          `json:"query"`
+		URL       string          `json:"url"`
+		Directory string          `json:"directory"`
+		Name      string          `json:"name"`
+		SHA256    string          `json:"sha256"`
+		ID        string          `json:"id"`
+		NewName   string          `json:"new_name"`
+		Version   string          `json:"version"`
+		Entry     json.RawMessage `json:"entry"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	file := map[string]string{"directory": args.Directory, "name": args.Name}
 	switch args.Action {
 	case "list":
 		listed, err := plugin.Invoke(ctx, l.files, a, http.MethodGet, "/", nil, nil)
@@ -113,8 +143,30 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 			map[string]string{"url": args.URL, "directory": args.Directory, "name": args.Name, "sha256": args.SHA256})
 	case "cancel":
 		return plugin.Invoke(ctx, l.cancelDownload, a, http.MethodDelete, "/", map[string]string{"id": args.ID}, nil)
+	case "remove":
+		return plugin.Invoke(ctx, l.removeFile, a, http.MethodDelete, "/", file, nil)
+	case "rename":
+		return plugin.Invoke(ctx, l.renameFile, a, http.MethodPatch, "/", file, map[string]string{"name": args.NewName})
+	case "checksum":
+		return plugin.Invoke(ctx, l.checksum, a, http.MethodPost, "/", nil, map[string]string{"directory": args.Directory, "name": args.Name})
+	case "fleet":
+		return plugin.Invoke(ctx, l.fleet, a, http.MethodGet, "/", nil, nil)
+	case "set_fleet":
+		var change map[string]any
+		if len(args.Entry) > 0 {
+			if err := json.Unmarshal(args.Entry, &change); err != nil {
+				return nil, plugin.ToolError{Message: "Give the entry as an object"}
+			}
+		}
+		if change == nil {
+			change = map[string]any{}
+		}
+		change["version"] = args.Version
+		return plugin.Invoke(ctx, l.setFleetModel, a, http.MethodPut, "/", map[string]string{"name": args.Name}, change)
+	case "remove_fleet":
+		return plugin.Invoke(ctx, l.removeFleetModel, a, http.MethodDelete, "/?version="+url.QueryEscape(args.Version), map[string]string{"name": args.Name}, nil)
 	}
-	return nil, plugin.Choose([]string{"list", "download", "cancel"})
+	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "checksum", "fleet", "set_fleet", "remove_fleet"})
 }
 
 type recordArgs struct {
@@ -197,6 +249,10 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 	case "revert":
 		return plugin.Invoke(ctx, l.revert, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID},
 			map[string]int64{"version": args.Version, "from": args.From})
+	case "restore_template":
+		return plugin.Invoke(ctx, l.restoreTemplate, a, http.MethodPost, "/", map[string]string{"id": args.ID}, map[string]int64{"version": args.Version})
+	case "normalise":
+		return plugin.Invoke(ctx, l.normaliseRoute, a, http.MethodPost, "/", nil, nil)
 	}
 	return l.record(ctx, a, args.Kind, args)
 }
