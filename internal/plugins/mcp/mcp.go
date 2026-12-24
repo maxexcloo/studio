@@ -58,7 +58,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
 		Migrations: files, Init: s.init, Events: []string{"server.changed", "token.changed"},
-		Servers: &plugin.Servers{Tools: s.chatTools},
+		Servers: &plugin.Servers{Tools: s.chatTools, Allow: s.allowTool},
 		Tools:   s.tools(),
 		Mounts: []plugin.Mount{
 			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: s.authenticate(http.HandlerFunc(s.serve))},

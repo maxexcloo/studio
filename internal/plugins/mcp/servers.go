@@ -216,6 +216,12 @@ func toolPrefix(name string) string {
 
 var notFunctionName = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
 
+// chatName is the name Chat offers a server's tool under.
+func chatName(o outsideServer, tool string) string {
+	name := toolPrefix(o.Name) + notFunctionName.ReplaceAllString(tool, "_")
+	return name[:min(len(name), maxToolName)]
+}
+
 // serverTools are a server's tools as Chat offers them.
 func (s *service) serverTools(ctx context.Context, a store.Account, o outsideServer) (map[string]plugin.Tool, error) {
 	ctx, cancel := context.WithTimeout(ctx, listTime)
@@ -237,8 +243,10 @@ func (s *service) serverTools(ctx context.Context, a store.Account, o outsideSer
 		if o.Tools[tool.Name] == "off" {
 			continue
 		}
-		name := toolPrefix(o.Name) + notFunctionName.ReplaceAllString(tool.Name, "_")
-		tools[name[:min(len(name), maxToolName)]] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema, Call: s.outsideCall(o, tool.Name)}
+		// A tool not marked as only reading waits for the person, unless they always allow it.
+		mutates := (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) && o.Tools[tool.Name] != "always"
+		tools[chatName(o, tool.Name)] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema,
+			Mutates: mutates, Call: s.outsideCall(o, tool.Name)}
 	}
 	return tools, nil
 }

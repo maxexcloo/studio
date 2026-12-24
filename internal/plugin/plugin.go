@@ -167,6 +167,8 @@ type Servers struct {
 	// Tools are the tools of the account's servers among ids, by the names Chat offers them under,
 	// and the names of the servers that didn't answer.
 	Tools func(ctx context.Context, a store.Account, ids []string) (tools map[string]Tool, away []string, err error)
+	// Allow lets Chat call the tool it offers by name among ids's servers without asking first.
+	Allow func(ctx context.Context, a store.Account, ids []string, name string) error
 }
 
 // Shares lets core tools link a run's results for people who aren't signed in.

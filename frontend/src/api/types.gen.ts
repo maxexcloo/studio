@@ -1972,6 +1972,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/calls/{callId}/allow": {
+    params: { "callId": string; "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "always": boolean; };
+    response: ChatConversation;
+    transport: "json";
+  };
   "POST /api/plugins/chat/conversations/{id}/calls/{callId}/run": {
     params: { "callId": string; "id": string; };
     query: Record<string, never>;

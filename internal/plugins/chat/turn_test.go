@@ -421,3 +421,49 @@ func TestChatPlanSteps(t *testing.T) {
 		t.Fatal("one step should go back to the model")
 	}
 }
+
+// An outside tool that changes things waits for the person, and runs once they allow it.
+func TestChatHoldsAnOutsideChange(t *testing.T) {
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: last.Content, Type: "function", Function: radiance.ChatFunction{Name: "home__on", Arguments: `{}`}}}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	ran := 0
+	s.Servers = &plugin.Servers{Tools: func(context.Context, store.Account, []string) (map[string]plugin.Tool, []string, error) {
+		return map[string]plugin.Tool{"home__on": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+				ran++
+				return map[string]string{"result": "On"}, nil
+			}}}, nil, nil
+	}}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE chat_conversations SET servers='["home"]' WHERE id='c'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	say(t, s, a, turns, "Turn on")
+	s.wg.Wait()
+	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
+		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
+	}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE chat_conversations SET allowed='home__on' WHERE id='c'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	say(t, s, a, turns, "Allow")
+	s.wg.Wait()
+	if ran != 1 || s.mayRun(t.Context(), a.ID, "c", "home__on") {
+		t.Fatalf("an allowed call ran %d times, or stayed allowed", ran)
+	}
+}

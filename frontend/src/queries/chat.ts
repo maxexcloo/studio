@@ -229,6 +229,15 @@ export const useRunCall = (inline = false) =>
         body: { arguments: v.arguments },
       }),
   }));
+/** Lets a held outside call run: once, or every time with `always`; the reply carries on. */
+export const useAllowCall = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; callId: string; always: boolean }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/calls/{callId}/allow", {
+        params: { id: v.id, callId: v.callId },
+        body: { always: v.always },
+      }),
+  }));
 /** Shows another version of a message; the thread follows it. */
 export const useShowVersion = () =>
   useMutation(() => ({

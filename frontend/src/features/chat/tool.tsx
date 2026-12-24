@@ -19,7 +19,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
-import { Own, thread } from "./ask";
+import { isHeld, Own, thread } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
@@ -212,7 +212,10 @@ export function Tools(props: {
   });
   const one = (call: () => RadianceChatCall) => (
     <Show
-      when={thread.has(call().function.name) && !toolOutcome(props.result(call().id)).error}
+      when={
+        isHeld(props.result(call().id)) ||
+        (thread.has(call().function.name) && !toolOutcome(props.result(call().id)).error)
+      }
       fallback={tool(call)}
     >
       <Own
@@ -220,6 +223,7 @@ export function Tools(props: {
         conversation={props.conversation}
         answerable={props.answerable}
         plan={props.plan}
+        held={isHeld(props.result(call().id))}
       />
     </Show>
   );
