@@ -50,6 +50,11 @@ test("Settings' and Administration's sections go A–Z within each group and the
     const titles = listed.filter((m) => m[2] === group).map((m) => m[1]!);
     expect(titles, group).toEqual([...titles].sort((a, b) => a.localeCompare(b)));
   }
+  // No two entries of a list share a name.
+  for (const list of new Set(listed.map((m) => m[2]!.split(" ")[0])))
+    expect(new Set(listed.filter((m) => m[2]!.startsWith(`${list} `)).map((m) => m[1])).size).toBe(
+      listed.filter((m) => m[2]!.startsWith(`${list} `)).length,
+    );
 });
 
 test("motion.ts times its animations by the theme's durations", () => {

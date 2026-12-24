@@ -7,7 +7,7 @@ import { Group } from "../../../ui/group";
 import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
 
-/** Models: what this account's new work starts with, over Studio's in Administration › Models. */
+/** Models: what this account's new work starts with, over Studio's in Administration › Studio Models. */
 export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
@@ -29,7 +29,7 @@ const GROUPS: Record<string, string> = {
   "plugins.dream": "Dream",
 };
 
-/** Administration › Models: Studio's model settings, Generation's being what everyone's new work starts with until they choose their own. */
+/** Administration › Studio Models: Studio's model settings, Generation's being what everyone's new work starts with until they choose their own. */
 export function StudioModels() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
