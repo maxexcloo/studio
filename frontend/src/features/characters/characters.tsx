@@ -1,0 +1,128 @@
+import { Pencil, Plus, Trash2, UserRound } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import type { StoreCharacter } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
+import { persisted } from "../../lib/persisted";
+import { matches } from "../../lib/search";
+import { byName } from "../../lib/sort";
+import { useCharacters, useDeleteCharacter } from "../../queries/characters";
+import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { Menu, MoreButton } from "../../ui/menu";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { Toolbar } from "../../ui/toolbar";
+import { CharacterForm } from "./character-form";
+
+type Sort = "name" | "created";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "created", label: "Created", order: ["Newest First", "Oldest First"] }],
+];
+const [sorting, setSorting] = persisted("characters-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
+
+/** The account's saved characters, which References adds with their appearance. */
+export function Characters() {
+  const characters = useCharacters();
+  const [editing, setEditing] = createSignal<StoreCharacter | "new">();
+  const [q, setQ] = kept("characters:q", "");
+  const all = () => characters.data ?? [];
+  const order = (by: Sort, sign: number) => (a: StoreCharacter, b: StoreCharacter) =>
+    sign * (by === "created" ? b.id - a.id : byName(a, b));
+  const shown = createMemo(() =>
+    all()
+      .filter((c) => matches(`${c.name} ${c.appearance}`, q()))
+      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
+  );
+  return (
+    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="Characters"
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="name"
+          />
+        }
+        primary={
+          <Button variant="secondary" onClick={() => setEditing("new")}>
+            <Icon of={Plus} />
+            New Character
+          </Button>
+        }
+      />
+      <Show
+        when={shown().length}
+        fallback={<Empty>{all().length ? "No Matches" : "No Characters"}</Empty>}
+      >
+        <div class="grid gap-3 md:grid-cols-2">
+          <For each={shown()} keyed={(c) => c.id}>
+            {(c) => <CharacterCard character={c()} onEdit={() => setEditing(c())} />}
+          </For>
+        </div>
+      </Show>
+      <CharacterForm character={editing()} onClose={() => setEditing(undefined)} />
+    </div>
+  );
+}
+
+function CharacterCard(props: { character: StoreCharacter; onEdit: () => void }) {
+  const remove = useDeleteCharacter();
+  const [confirming, setConfirming] = createSignal(false);
+  const c = () => props.character;
+  const pictures = () => [c().face, c().body, c().scene].filter((id): id is number => !!id);
+  return (
+    <article class="flex gap-3 rounded-lg bg-(--card-surface) p-4">
+      <button
+        type="button"
+        aria-label={`Edit ${c().name}`}
+        onClick={() => props.onEdit()}
+        class="grid size-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-md bg-default text-muted"
+      >
+        <Show when={pictures()[0]} fallback={<Icon of={UserRound} class="size-6" />}>
+          {(id) => <img src={thumbUrl({ id: id() })} alt="" class="size-full object-cover" />}
+        </Show>
+      </button>
+      <div class="min-w-0 flex-1">
+        <h3 class="truncate text-base font-medium">{c().name}</h3>
+        <p class="line-clamp-2 text-sm text-muted">{c().appearance}</p>
+      </div>
+      <Menu
+        label={`${c().name} Actions`}
+        trigger={(t) => <MoreButton {...t} for={c().name} />}
+        items={[
+          { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+          {
+            label: "Delete",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            divider: true,
+            onSelect: () => setConfirming(true),
+          },
+        ]}
+      />
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title={`Delete ${c().name}`}
+        action="Delete"
+        danger
+        onConfirm={() => remove.mutate(c().id)}
+      >
+        Its pictures stay in your gallery.
+      </Confirm>
+    </article>
+  );
+}

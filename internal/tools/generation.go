@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,7 @@ type generateArgs struct {
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
+	Character      string         `json:"character,omitempty"`
 	Roles          []string       `json:"roles,omitempty"`
 	Mask           string         `json:"mask,omitempty"`
 	Song           int64          `json:"song,omitempty"`
@@ -92,6 +94,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
+"character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its pictures join the references, so leave its looks out of the prompts."},
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
 "mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
@@ -114,6 +117,8 @@ func (s services) generationTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name every run with title and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
+		"characters": {Title: "Characters", Call: s.characters, InputSchema: plugin.Schema("", ""),
+			Description: "List the user's saved characters: each one's name, appearance and the gallery IDs of its face, full-body and scene pictures. Pass a name to generate's character to make that person."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
 "only":{"enum":["hidden"],"description":"set: only its hidden items."},
@@ -157,6 +162,25 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
+	}
+	if args.Character != "" {
+		character, err := s.Store.CharacterNamed(ctx, a.ID, args.Character)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, invalid("name a character characters lists")
+		} else if err != nil {
+			return nil, err
+		}
+		for i, prompt := range prompts {
+			prompts[i] = character.Prompt(prompt)
+		}
+		if args.Kind == "image" {
+			for _, id := range slices.Backward(character.Pictures()) {
+				if !slices.Contains(args.References, id) {
+					args.References = append([]int64{id}, args.References...)
+				}
+			}
+			args.References = args.References[:min(len(args.References), 4)]
+		}
 	}
 	if args.Kind != "image" && args.Kind != "video" || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image or video, up to ten models and a count up to %d", maxToolResults))
@@ -1431,4 +1455,8 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 		return nil, err
 	}
 	return s.queued(ctx, a, []store.Job{job})
+}
+
+func (s services) characters(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
+	return s.Store.Characters(ctx, a.ID)
 }

@@ -10,7 +10,7 @@ import { Controls } from "../../ui/toolbar";
 import { SORTS, type Sort } from "../gallery/state";
 
 export type PickerFilter = {
-  source: "gallery" | "uploads";
+  source: "gallery" | "uploads" | "characters";
   kind: string;
   verdict: string;
   sort: Sort;
@@ -64,6 +64,8 @@ export function PickerBar(props: {
   onFilters: (filters: PickerFilter) => void;
   /** The kinds Type offers, left out where only one kind of item fits. */
   types?: typeof PICTURE_TYPES;
+  /** Offers the account's characters as a source. */
+  characters?: boolean;
   /** The files Upload takes, as an input's `accept`. */
   accept: string;
   uploading?: boolean;
@@ -75,19 +77,25 @@ export function PickerBar(props: {
   const active = () =>
     Number(props.filters.source !== fresh.source) +
     Number(!!typed() && typeOf(props.filters, typed()!) !== typed()![0]!.value) +
-    Number(props.filters.verdict !== fresh.verdict);
+    Number(props.filters.source !== "characters" && props.filters.verdict !== fresh.verdict);
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
+  const media = () => props.filters.source !== "characters";
   const facets = (): FilterFacet[] => [
-    {
-      title: "Rating",
-      value: props.filters.verdict,
-      options: RATING_OPTIONS,
-      onChange: (verdict) => set({ verdict }),
-    },
+    ...(media()
+      ? [
+          {
+            title: "Rating",
+            value: props.filters.verdict,
+            options: RATING_OPTIONS,
+            onChange: (verdict: string) => set({ verdict }),
+          },
+        ]
+      : []),
     {
       title: "Source",
       value: props.filters.source,
       options: [
+        ...(props.characters ? [{ value: "characters", label: "Characters" }] : []),
         { value: "gallery", label: "Gallery" },
         { value: "uploads", label: "Uploads" },
       ],
@@ -116,12 +124,14 @@ export function PickerBar(props: {
       />
       <Controls
         sort={
-          <SortMenu
-            groups={SORTS}
-            value={props.filters.sort}
-            fallback={fresh.sort}
-            onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
-          />
+          <Show when={media()}>
+            <SortMenu
+              groups={SORTS}
+              value={props.filters.sort}
+              fallback={fresh.sort}
+              onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
+            />
+          </Show>
         }
         filters={
           <FilterPopup active={active()} onReset={reset}>

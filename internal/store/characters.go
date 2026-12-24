@@ -1,0 +1,118 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+)
+
+var (
+	ErrCharacterName    = errors.New("another character has this name")
+	ErrCharacterPicture = errors.New("choose your own images as a character's pictures")
+)
+
+// Character is a person kept the same across runs: picking one adds its pictures as references
+// and starts the prompt with its appearance.
+type Character struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Appearance string `json:"appearance"`
+	// The pictures by role, 0 where none or once deleted.
+	Face  int64 `json:"face,omitempty"`
+	Body  int64 `json:"body,omitempty"`
+	Scene int64 `json:"scene,omitempty"`
+}
+
+// Pictures are the character's pictures in the order a model's slots take them.
+func (c Character) Pictures() []int64 {
+	var ids []int64
+	for _, id := range []int64{c.Face, c.Body, c.Scene} {
+		if id != 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// Prompt starts the prompt with the character's appearance, once.
+func (c Character) Prompt(prompt string) string {
+	appearance := strings.TrimSpace(c.Appearance)
+	if appearance == "" || strings.HasPrefix(prompt, appearance) {
+		return prompt
+	}
+	return strings.TrimSpace(appearance + "\n\n" + prompt)
+}
+
+// A picture in the trash reads as none.
+const characterColumns = `c.id,c.name,c.appearance,
+	coalesce((SELECT id FROM media WHERE id=c.face AND deleted_at IS NULL),0),
+	coalesce((SELECT id FROM media WHERE id=c.body AND deleted_at IS NULL),0),
+	coalesce((SELECT id FROM media WHERE id=c.scene AND deleted_at IS NULL),0)`
+
+func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
+	var c Character
+	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene)
+	return c, err
+}
+
+func (s *Store) Characters(ctx context.Context, account int64) ([]Character, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
+}
+
+// CharacterNamed finds one of the account's characters by its name, in any case.
+func (s *Store) CharacterNamed(ctx context.Context, account int64, name string) (Character, error) {
+	return scanCharacter(s.read.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
+}
+
+// SaveCharacter adds the character, or changes the account's one of its ID.
+func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (Character, error) {
+	var taken bool
+	if err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM characters WHERE account_id=? AND name=? AND id<>?)", account, c.Name, c.ID).Scan(&taken); err != nil {
+		return Character{}, err
+	}
+	if taken {
+		return Character{}, ErrCharacterName
+	}
+	pictures := c.Pictures()
+	if len(pictures) > 0 {
+		var mine int
+		query := "SELECT count(*) FROM media WHERE account_id=? AND kind='image' AND deleted_at IS NULL AND id IN (?" + strings.Repeat(",?", len(pictures)-1) + ")"
+		args, unique := []any{account}, map[int64]bool{}
+		for _, id := range pictures {
+			args, unique[id] = append(args, id), true
+		}
+		if err := s.read.QueryRowContext(ctx, query, args...).Scan(&mine); err != nil {
+			return Character{}, err
+		}
+		if mine != len(unique) {
+			return Character{}, ErrCharacterPicture
+		}
+	}
+	picture := func(id int64) any {
+		if id == 0 {
+			return nil
+		}
+		return id
+	}
+	var err error
+	if c.ID == 0 {
+		err = s.write.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene) VALUES (?,?,?,?,?,?) RETURNING id",
+			account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene)).Scan(&c.ID)
+	} else {
+		err = s.write.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=? WHERE account_id=? AND id=? RETURNING id",
+			c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), account, c.ID).Scan(&c.ID)
+	}
+	if err != nil {
+		return Character{}, err
+	}
+	return scanCharacter(s.read.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE id=?", c.ID))
+}
+
+func (s *Store) DeleteCharacter(ctx context.Context, account, id int64) error {
+	return s.write.QueryRowContext(ctx, "DELETE FROM characters WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id)
+}

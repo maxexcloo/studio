@@ -52,6 +52,14 @@ export interface StudioRoutes {
     response: Array<QueuePausedModel> | null;
     transport: "json";
   };
+  "DELETE /api/characters/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/gallery/collections/{collection}": {
     params: { "collection": string; };
     query: Record<string, never>;
@@ -475,6 +483,14 @@ export interface StudioRoutes {
     request: void;
     response: void;
     transport: "redirect";
+  };
+  "GET /api/characters": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreCharacter> | null;
+    transport: "json";
   };
   "GET /api/diagnostics": {
     params: Record<string, never>;
@@ -1628,6 +1644,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/characters": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "appearance": string; "body"?: number; "face"?: number; "name": string; "scene"?: number; };
+    response: StoreCharacter;
+    transport: "json";
+  };
   "POST /api/estimate": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2396,6 +2420,14 @@ export interface StudioRoutes {
     response: StoreWorkDefaults;
     transport: "json";
   };
+  "PUT /api/characters/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "appearance": string; "body"?: number; "face"?: number; "name": string; "scene"?: number; };
+    response: StoreCharacter;
+    transport: "json";
+  };
   "PUT /api/gallery/collections/{collection}": {
     params: { "collection": string; };
     query: Record<string, never>;
@@ -2656,6 +2688,8 @@ export interface StudioRoutes {
 
 export interface StudioEventMap {
   "account.changed": { "accountId": number; "groupId": string; } | { "accountId": number; };
+  "character.deleted": { "id": number; };
+  "character.saved": StoreCharacter;
   "chat.conversation.changed": ChatConversation;
   "chat.conversation.deleted": { "id": string; };
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
@@ -2734,6 +2768,8 @@ export interface StudioEventMap {
 
 export const STUDIO_EVENT_NAMES = [
   "account.changed",
+  "character.deleted",
+  "character.saved",
   "chat.conversation.changed",
   "chat.conversation.deleted",
   "chat.delta",
@@ -3209,6 +3245,8 @@ export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; 
 export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "hostGib"?: number; "loadSeconds"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
 
 export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
+
+export type StoreCharacter = { "appearance": string; "body"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 

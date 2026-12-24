@@ -11,8 +11,10 @@ import {
 } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { HttpapiUploadResult, StoreMedia } from "../../api/types.gen";
+import type { HttpapiUploadResult, StoreCharacter, StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
+import { useCharacters } from "../../queries/characters";
+import { ready } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
@@ -32,6 +34,7 @@ import {
 } from "./draft";
 import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "./profile";
+import { CharacterGrid, picturesOf, withCharacter, withoutCharacter } from "./reference-characters";
 import {
   fresh,
   listOf,
@@ -169,6 +172,8 @@ function Picker(props: {
 }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
+  const saved = useCharacters();
+  const characters = () => ready(saved) ?? [];
   // The same signals for the chip's life, so reading them once loses nothing.
   const {
     search: [typed, q, setQ],
@@ -204,6 +209,12 @@ function Picker(props: {
       ? { fps, last: Math.max(0, (draft().seconds || lengths(caps).choices.at(-1) || 1) - 1) }
       : undefined;
   };
+  // Characters fill picture slots, not a video's frames.
+  const offersCharacters = () =>
+    !!characters().length && (field() === "pictures" || (field() === "references" && !video()));
+  const source = () =>
+    filters().source === "characters" && !offersCharacters() ? fresh.source : filters().source;
+  const browsed = () => ({ ...filters(), source: source() });
   const takes = (f: ReferenceField, kind: string) =>
     kind === FIELDS[f].want || (f === "song" && kind === "video");
   const label = () => (field() === "references" && video() ? "Frames" : FIELDS[field()].label);
@@ -243,6 +254,24 @@ function Picker(props: {
     }
     settle();
   };
+  // A character adds its pictures to the free slots and starts the prompt with its appearance;
+  // taken back, it takes both away again.
+  const characterPicked = (c: StoreCharacter) => draft().prompt.startsWith(c.appearance.trim());
+  const pickCharacter = (c: StoreCharacter, add: boolean) => {
+    setReplacing(null);
+    if (!add) {
+      let list = refs();
+      for (const id of picturesOf(c))
+        if (list.includes(id)) list = withoutAt(list, roles(), list.indexOf(id));
+      return updateDraft({ [field()]: list, prompt: withoutCharacter(c, draft().prompt) });
+    }
+    const added = picturesOf(c)
+      .filter((id) => !refs().includes(id))
+      .slice(0, Math.max(0, roles().length - filled()));
+    updateDraft({ [field()]: [...refs(), ...added], prompt: withCharacter(c, draft().prompt) });
+    flush();
+    settle();
+  };
   // The files the last upload refused, each with why.
   const [refused, setRefused] = createSignal<HttpapiUploadResult[]>([]);
   // Uploads go to the tab shown, into the slot being replaced or the next free ones; files dropped
@@ -267,9 +296,9 @@ function Picker(props: {
   const forget = (id: number) => forgetReference(id, rolesOf);
   // Each list stays built once shown, hidden while another is, so switching back is instant; a
   // hidden one keeps the query it was last shown with.
-  const shown = () => `${clip() ? want() : "picture"}:${filters().source}`;
+  const shown = () => `${clip() ? want() : "picture"}:${source()}`;
   const built = createMemo<string[]>((was) =>
-    was?.includes(shown()) ? was : [...(was ?? []), shown()],
+    source() === "characters" || was?.includes(shown()) ? (was ?? []) : [...(was ?? []), shown()],
   );
   return (
     <>
@@ -291,8 +320,9 @@ function Picker(props: {
               noun="References"
               q={typed()}
               onSearch={setQ}
-              filters={filters()}
+              filters={browsed()}
               onFilters={setFilters}
+              characters={offersCharacters()}
               types={clip() ? (field() === "song" ? SONG_TYPES : undefined) : PICTURE_TYPES}
               accept={field() === "song" ? "audio/*,video/*" : `${want()}/*`}
               uploading={upload.isPending}
@@ -311,7 +341,7 @@ function Picker(props: {
                 const filter = createMemo<ReturnType<typeof listOf>>((was) => {
                   const [kind] = key().split(":");
                   return on() || !was
-                    ? listOf(filters(), q(), kind === "picture" ? undefined : kind)
+                    ? listOf(browsed(), q(), kind === "picture" ? undefined : kind)
                     : was;
                 });
                 return (
@@ -335,6 +365,14 @@ function Picker(props: {
                 );
               }}
             </For>
+            <Show when={source() === "characters"}>
+              <CharacterGrid
+                characters={characters()}
+                q={typed()}
+                picked={characterPicked}
+                onPick={pickCharacter}
+              />
+            </Show>
           </>
         }
         chosen={
