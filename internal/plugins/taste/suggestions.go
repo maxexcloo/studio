@@ -202,7 +202,7 @@ func (s *service) tidy(ctx context.Context, account int64) error {
 			changed = true
 		}
 		// Each entry's first sighting, for what has matched nothing since.
-		var keys []string
+		keys := []string{}
 		for _, e := range t.entries {
 			keys = append(keys, e.key())
 		}
