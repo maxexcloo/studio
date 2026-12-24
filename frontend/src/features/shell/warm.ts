@@ -21,7 +21,8 @@ export function warmStart() {
   if (kind && !location.search) preloadGallery(kind);
 }
 
-let warmed = false;
+let warmed = false,
+  waiting = false;
 /** Whether the idle warm-up has run, on a connection that can spare it, so pages may mount ahead. */
 export const [warm, setWarm] = createSignal(false, { ownedWrite: true });
 /** The pages the page stack mounts ahead of their first visit, once the idle warm-up has run. */
@@ -65,38 +66,76 @@ function mountAhead(pages: Page[]) {
   });
 }
 /**
- * When the browser is idle, reads the code of every screen, the composer, Activity and the gallery's Filters
- * and, unless the connection is slow or saving data, each page's first data and the galleries'
- * filter counts, so a first visit shows at once.
- * Runs once; returns its cancel.
+ * Whether the connection has proved slow: the data-saving setting or a 2G or 3G link where the
+ * browser says, else measured from Studio's own recent requests, since iPhones say nothing. Slow is
+ * a first byte waited for over half a second, or larger downloads arriving under about 2 Mbps.
+ */
+export function slowLink() {
+  const connection = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } })
+    .connection;
+  if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? "")) return true;
+  const own = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+    .filter((e) => e.name.startsWith(location.origin) && e.transferSize > 0 && e.responseStart > 0)
+    .slice(-30);
+  const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  if (own.length >= 3 && median(own.map((e) => e.responseStart - e.requestStart)) > 500)
+    return true;
+  const big = own.filter((e) => e.encodedBodySize > 20_000 && e.responseEnd > e.responseStart);
+  // Bits a millisecond are kilobits a second.
+  const kbps = big.map((e) => (e.encodedBodySize * 8) / (e.responseEnd - e.responseStart));
+  return big.length >= 2 && median(kbps) < 2000;
+}
+
+/**
+ * Reads what a first visit to each screen needs, a step at a time in still, idle moments once the
+ * screen in view has nothing left loading: the code of every screen, the composer, Activity and the
+ * gallery's Filters and, while the connection hasn't proved slow, each page's first data and the
+ * galleries' filter counts, then mounts pages ahead. Runs once; returns its cancel.
  */
 export function warmPages() {
-  const run = () => {
-    if (warmed) return;
-    warmed = true;
-    const connection = (
-      navigator as { connection?: { saveData?: boolean; effectiveType?: string } }
-    ).connection;
-    const light = !!connection?.saveData || /2g/.test(connection?.effectiveType ?? "");
-    const me = { data: queryClient.getQueryData(meQuery.queryKey) };
-    // A warm-up a reload cuts short fails quietly; the screen that needs the code loads it again.
-    import("../composer/panel").catch(() => {});
-    preloadActivity();
-    const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
-    for (const p of shown) preload(p, light);
-    void screens.viewer.preload();
-    if (me.data?.role === "administrator") preloadAdministration(light);
-    void screens.settings.preload();
-    void FilterBody.preload();
-    if (light) return;
-    setWarm(true);
-    mountAhead(AHEAD.filter((p) => shown.includes(p)));
-    // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
-    for (const kind of ["image", "video"] as const)
-      void queryClient.prefetchQuery({
-        ...queries.facets(listFilter(kind)),
-        gcTime: Infinity,
-      });
+  if (warmed || waiting) return () => {};
+  waiting = true;
+  const me = { data: queryClient.getQueryData(meQuery.queryKey) };
+  const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
+  // A warm-up a reload cuts short fails quietly; the screen that needs the code loads it again.
+  const steps: (() => void)[] = [
+    () => void import("../composer/panel").catch(() => {}),
+    preloadActivity,
+    ...shown.map((p) => () => preload(p, slowLink())),
+    () => me.data?.role === "administrator" && preloadAdministration(slowLink()),
+    () => void screens.settings.preload(),
+    () => void FilterBody.preload(),
+    () => {
+      if (slowLink()) return;
+      setWarm(true);
+      mountAhead(AHEAD.filter((p) => shown.includes(p)));
+      // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
+      for (const kind of ["image", "video"] as const)
+        void queryClient.prefetchQuery({ ...queries.facets(listFilter(kind)), gcTime: Infinity });
+    },
+  ];
+  // The viewer's code comes first and at once: a tap on a tile is the likeliest next step.
+  const first = whenIdle(() => void screens.viewer.preload());
+  let cancel = () => {};
+  const next = () => {
+    cancel = whenStill(() => {
+      // What is on screen comes first: nothing more starts while it still loads.
+      if (queryClient.isFetching()) {
+        const timer = setTimeout(next, 500);
+        cancel = () => clearTimeout(timer);
+        return;
+      }
+      // Begun, it runs to its end; another caller's would only repeat it.
+      warmed = true;
+      steps.shift()?.();
+      if (steps.length) next();
+    });
   };
-  return whenIdle(run);
+  next();
+  return () => {
+    first();
+    if (warmed) return;
+    cancel();
+    waiting = false;
+  };
 }
