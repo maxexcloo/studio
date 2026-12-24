@@ -251,6 +251,13 @@ export const ADMINISTRATION: Section[] = [
     ),
   },
   {
+    id: "connections",
+    title: "Connections",
+    group: "Studio",
+    icon: Cable,
+    view: lazy(() => import("./sections/connections")),
+  },
+  {
     id: "groups",
     title: "Groups",
     group: "Studio",
@@ -258,13 +265,6 @@ export const ADMINISTRATION: Section[] = [
     wide: true,
     accounts: true,
     view: lazy(() => import("./sections/groups")),
-  },
-  {
-    id: "connections",
-    title: "Connections",
-    group: "Studio",
-    icon: Cable,
-    view: lazy(() => import("./sections/connections")),
   },
   {
     id: "studio-models",
