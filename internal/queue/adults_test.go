@@ -3,9 +3,12 @@ package queue_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
@@ -35,6 +38,15 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 		q.Wait()
 		db.Close()
 	}()
+	// As Library adds a LoRA's trigger words, after admission.
+	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+		var prompt string
+		_ = json.Unmarshal(params["prompt"], &prompt)
+		if strings.Contains(prompt, "trigger") {
+			params["prompt"], _ = json.Marshal(prompt + ", a teen")
+		}
+		return nil
+	})
 	account, err := db.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -80,5 +92,22 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	}
 	if err := check(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:2"), "a lighthouse at dusk", nil); err != nil {
 		t.Fatalf("next turn: %v", err)
+	}
+	// A refusal as the job runs refuses the rest of its turn too.
+	later := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:3")
+	job, err := q.Admit(later, account, store.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"trigger, wearing lingerie"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if got, _ := db.Job(ctx, account.ID, job.ID); got.Status == "failed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job never failed")
+		}
+	}
+	if err := check(later, "a lighthouse at dusk", nil); !refused(err) {
+		t.Fatalf("after a refusal as the job ran: %v", err)
 	}
 }
