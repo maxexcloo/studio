@@ -34,6 +34,9 @@ func Migrate(ctx context.Context, db *store.Store) error {
 // Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
 type Plugin struct{ AdapterPaths map[string]string }
 
+// Core makes Library part of every Studio rather than a plugin.
+func (Plugin) Core() bool { return true }
+
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string

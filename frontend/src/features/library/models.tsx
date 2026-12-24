@@ -271,7 +271,7 @@ export function Models() {
               {
                 label: "Export Models",
                 icon: <Icon of={Download} />,
-                onSelect: () => location.assign("/api/plugins/library/export/models"),
+                onSelect: () => location.assign("/api/library/export/models"),
               },
               ...importRecord(),
             ]}

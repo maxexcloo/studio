@@ -255,7 +255,10 @@ type Contribution struct {
 	Tasks      []func(context.Context)
 	// Health asks the outside service the plugin depends on whether it answers, nil for a plugin
 	// with none. Its error is shown to administrators only.
-	Health  func(context.Context) error
+	Health func(context.Context) error
+	// Core marks a part of every Studio (Library): it can't be turned off, isn't listed as a plugin
+	// and serves below /api/<id>. Load sets it.
+	Core    bool
 	Library *Library
 	Cloud   *Cloud
 	Posts   *Posts
@@ -339,16 +342,17 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			hub.DisconnectAccount(account)
 		}
 	}
-	services.share(configs)
-	if err := needs(registered, configs); err != nil {
+	ids, err := order(registered, configs)
+	if err != nil {
+		return nil, err
+	}
+	services.share(registered, configs)
+	if err := needs(registered, services.Enabled); err != nil {
 		return nil, err
 	}
 	services.Tools = core(services)
-	for _, id := range slices.Sorted(maps.Keys(configs)) {
+	for _, id := range ids {
 		cfg := configs[id]
-		if !cfg.Enabled {
-			continue
-		}
 		var declared []string
 		deps := services
 		deps.Context = ctx
@@ -362,7 +366,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if err != nil {
 			return nil, err
 		}
-		declared = part.Events
+		declared, part.Core = part.Events, isCore(registered[id])
 		if part.Library != nil {
 			*services.Library = *part.Library
 		}
@@ -416,27 +420,56 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	return loaded, nil
 }
 
+// order lists the parts of every Studio, then the enabled plugins, each A–Z. A part of every
+// Studio can't be configured.
+func order(registered map[string]Plugin, configs map[string]config.Plugin) ([]string, error) {
+	var core, on []string
+	for _, id := range slices.Sorted(maps.Keys(registered)) {
+		if isCore(registered[id]) {
+			if _, ok := configs[id]; ok {
+				return nil, fmt.Errorf("plugins.%s: %s is part of every Studio", id, id)
+			}
+			core = append(core, id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		if configs[id].Enabled {
+			on = append(on, id)
+		}
+	}
+	return append(core, on...), nil
+}
+
+// core is a part of every Studio rather than a plugin, which Core says.
+type core interface{ Core() bool }
+
+func isCore(p Plugin) bool {
+	c, ok := p.(core)
+	return ok && c.Core()
+}
+
 // share gives every plugin the same empty slots for what plugins offer each other, which each
-// owner fills in as it loads, and says which plugins are on.
-func (s *Services) share(configs map[string]config.Plugin) {
+// owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
+func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
 	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
 	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
-	s.Enabled = func(id string) bool { return configs[id].Enabled }
+	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
 }
 
 // Check configures every enabled plugin as Load does, without migrating, starting or serving
 // anything, and returns the Cloud plugin's chat gateway, nil without one.
 func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
-	services.share(configs)
-	if err := needs(registered, configs); err != nil {
+	ids, err := order(registered, configs)
+	if err != nil {
+		return nil, err
+	}
+	services.share(registered, configs)
+	if err := needs(registered, services.Enabled); err != nil {
 		return nil, err
 	}
 	services.Publish = func(int64, string, any) error { return nil }
 	var cloud *Cloud
-	for _, id := range slices.Sorted(maps.Keys(configs)) {
-		if !configs[id].Enabled {
-			continue
-		}
+	for _, id := range ids {
 		part, err := configure(registered, id, configs[id], services)
 		if err != nil {
 			return nil, err
@@ -449,14 +482,14 @@ func Check(registered map[string]Plugin, configs map[string]config.Plugin, servi
 }
 
 // needs refuses an enabled plugin whose needs are off.
-func needs(registered map[string]Plugin, configs map[string]config.Plugin) error {
-	for _, id := range slices.Sorted(maps.Keys(configs)) {
+func needs(registered map[string]Plugin, enabled func(string) bool) error {
+	for _, id := range slices.Sorted(maps.Keys(registered)) {
 		p, ok := registered[id].(dependent)
-		if !ok || !configs[id].Enabled {
+		if !ok || !enabled(id) {
 			continue
 		}
 		for _, need := range p.Needs() {
-			if !configs[need].Enabled {
+			if !enabled(need) {
 				return fmt.Errorf("plugins.%s: needs plugins.%s.enabled", id, need)
 			}
 		}
@@ -480,6 +513,9 @@ func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps 
 func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
 	types := map[string]config.PluginType{}
 	for id, p := range registered {
+		if isCore(p) {
+			continue
+		}
 		var t config.PluginType
 		if s, ok := p.(Settable); ok {
 			t.Settings = s.Settings()

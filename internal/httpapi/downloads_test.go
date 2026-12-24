@@ -61,12 +61,12 @@ func TestModelFileDownloads(t *testing.T) {
 	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
 
 	plugins := map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}}
-	flags := map[string]config.Plugin{"library": {Enabled: true},
+	flags := map[string]config.Plugin{
 		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}}
 
 	unavailable := pluginStudio(t, "http://127.0.0.1:1", plugins, flags)
-	request(t, unavailable, "GET", "/api/plugins/library/files", "", nil, 503).Body.Close()
-	request(t, unavailable, "POST", "/api/plugins/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras"}`, nil, 503).Body.Close()
+	request(t, unavailable, "GET", "/api/library/files", "", nil, 503).Body.Close()
+	request(t, unavailable, "POST", "/api/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras"}`, nil, 503).Body.Close()
 	request(t, unavailable, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 503).Body.Close()
 
 	f := pluginStudio(t, "http://127.0.0.1:1", plugins, flags, func(s *plugin.Services) {
@@ -100,12 +100,12 @@ func TestModelFileDownloads(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/39/install", "", nil, 400).Body.Close()
 
 	link := `{"url":"` + upstream.URL + `/org/repo/resolve/main/other.safetensors","directory":"loras"}`
-	request(t, f, "POST", "/api/plugins/library/files", link, nil, 202).Body.Close()
+	request(t, f, "POST", "/api/library/files", link, nil, 202).Body.Close()
 	done("other.safetensors")
-	request(t, f, "POST", "/api/plugins/library/files", `{"url":"http://example.com/x.safetensors","directory":"loras"}`, nil, 400).Body.Close()
-	request(t, f, "POST", "/api/plugins/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras","name":"../x.safetensors"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/library/files", `{"url":"http://example.com/x.safetensors","directory":"loras"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras","name":"../x.safetensors"}`, nil, 400).Body.Close()
 
-	listing := readJSON[agent.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	listing := readJSON[agent.Listing](t, request(t, f, "GET", "/api/library/files", "", nil, 200))
 	if len(listing.Files) != 2 || len(listing.Downloads) != 2 {
 		t.Fatalf("unexpected listing: %+v", listing)
 	}
@@ -113,13 +113,13 @@ func TestModelFileDownloads(t *testing.T) {
 	if !slices.ContainsFunc(listing.Files, func(file agent.File) bool { return bytes.Contains(file.Metadata, []byte(`"modelId":`)) }) {
 		t.Fatalf("no metadata beside the installed LoRA: %+v", listing.Files)
 	}
-	uploaded := readJSON[agent.File](t, request(t, f, "PUT", "/api/plugins/library/files/loras/uploaded.safetensors", weights, nil, 201))
+	uploaded := readJSON[agent.File](t, request(t, f, "PUT", "/api/library/files/loras/uploaded.safetensors", weights, nil, 201))
 	if data, err := os.ReadFile(filepath.Join(loras, "uploaded.safetensors")); err != nil || string(data) != weights || uploaded.Size != int64(len(weights)) {
 		t.Fatalf("upload not stored: %+v %v", uploaded, err)
 	}
-	request(t, f, "PUT", "/api/plugins/library/files/loras/uploaded.safetensors", weights, nil, 409).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/loras/other", `{"name":"Other","data":{"strength":0.7}}`, nil, 201).Body.Close()
-	moved := readJSON[agent.File](t, request(t, f, "PATCH", "/api/plugins/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
+	request(t, f, "PUT", "/api/library/files/loras/uploaded.safetensors", weights, nil, 409).Body.Close()
+	request(t, f, "PUT", "/api/library/items/loras/other", `{"name":"Other","data":{"strength":0.7}}`, nil, 201).Body.Close()
+	moved := readJSON[agent.File](t, request(t, f, "PATCH", "/api/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
 	// The record follows its file, keeping the old name as an alias.
 	var record string
 	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
@@ -128,14 +128,14 @@ func TestModelFileDownloads(t *testing.T) {
 		t.Fatalf("renamed LoRA's record: %q %v", record, err)
 	}
 	eventOf(t, events, "library.file.removed")
-	read := readJSON[map[string]string](t, request(t, f, "POST", "/api/plugins/library/checksums", `{"directory":"loras","name":"`+moved.Name+`"}`, nil, 200))
+	read := readJSON[map[string]string](t, request(t, f, "POST", "/api/library/checksums", `{"directory":"loras","name":"`+moved.Name+`"}`, nil, 200))
 	if read["sha256"] != hex.EncodeToString(sum[:]) {
 		t.Fatalf("checksum %v", read)
 	}
-	request(t, f, "DELETE", "/api/plugins/library/files/loras/styles/other.safetensors", "", nil, 200).Body.Close()
+	request(t, f, "DELETE", "/api/library/files/loras/styles/other.safetensors", "", nil, 200).Body.Close()
 	eventOf(t, events, "library.file.removed")
-	request(t, f, "DELETE", "/api/plugins/library/files/loras/styles/other.safetensors", "", nil, 404).Body.Close()
-	request(t, f, "DELETE", "/api/plugins/library/downloads/"+installed.ID, "", nil, 200).Body.Close()
+	request(t, f, "DELETE", "/api/library/files/loras/styles/other.safetensors", "", nil, 404).Body.Close()
+	request(t, f, "DELETE", "/api/library/downloads/"+installed.ID, "", nil, 200).Body.Close()
 
 	err = f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "UPDATE accounts SET role='user', group_id='user'")
@@ -144,11 +144,11 @@ func TestModelFileDownloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "GET", "/api/plugins/library/files", "", nil, 403).Body.Close()
-	request(t, f, "POST", "/api/plugins/library/files", link, nil, 403).Body.Close()
-	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/files/loras/denied.safetensors", weights, nil, 403).Body.Close()
-	request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 403).Body.Close()
+	request(t, f, "GET", "/api/library/files", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/library/files", link, nil, 403).Body.Close()
+	request(t, f, "DELETE", "/api/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
+	request(t, f, "PUT", "/api/library/files/loras/denied.safetensors", weights, nil, 403).Body.Close()
+	request(t, f, "GET", "/api/library/fleet", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
 }
 
@@ -177,14 +177,14 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close(); upstream.Close() })
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"library": library.Plugin{}},
-		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
+		map[string]config.Plugin{}, func(s *plugin.Services) {
 			s.Agent = agent.NewClient(api.URL, "fixture-key")
 		})
 	for id, name := range map[string]string{"styled": "Styled Look", "absent": "Absent"} {
-		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{"family":"flux"}}`, nil, 201).Body.Close()
+		request(t, f, "PUT", "/api/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{"family":"flux"}}`, nil, 201).Body.Close()
 	}
 
-	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	got := []string{}
 	for _, e := range list.Items {
 		got = append(got, fmt.Sprintf("%s=%s v%d installed:%v", e.ID, e.Name, e.Version, e.Installed != nil && *e.Installed))
@@ -194,8 +194,8 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		t.Fatalf("listed %v, want %v", got, want)
 	}
 
-	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Gum Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-video", `{"name":"Fixture Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/fixture-image", `{"name":"Gum Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/fixture-video", `{"name":"Fixture Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	// fixture-video-frames has no record, so its type comes from the card Studio last saw; a model
 	// file's family is only ever its card's.
 	// Each model carries the Library record's name, else its ID read as words.
@@ -206,7 +206,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	if named["fixture-image"] != "Gum Image" || named["fixture-video-frames"] != "Fixture Video Frames" {
 		t.Fatalf("model names: %v", named)
 	}
-	files := readJSON[agent.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	files := readJSON[agent.Listing](t, request(t, f, "GET", "/api/library/files", "", nil, 200))
 	got = nil
 	for _, file := range files.Files {
 		got = append(got, fmt.Sprintf("%s/%s %s %s", file.Directory, file.Name, file.Type, file.Family))
@@ -254,13 +254,13 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 	api := httptest.NewServer(sidecar.Handler())
 	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"library": {Enabled: true},
+		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
 	events := stream(t, f, "")
 	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
 	eventOf(t, events, "civitai.updates.checked")
-	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	bySource := map[string]*library.Source{}
 	for _, item := range list.Items {
 		bySource[item.ID] = item.Source
@@ -309,7 +309,7 @@ func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
 	api := httptest.NewServer(sidecar.Handler())
 	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"library": {Enabled: true},
+		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
 	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
@@ -321,7 +321,7 @@ func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
 	until(t, events, func(ev event) bool {
 		return ev.kind == "library.download" && bytes.Contains(ev.data, []byte(`"state":"done"`))
 	})
-	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	var data struct {
 		VersionID int64
 		Strength  float64

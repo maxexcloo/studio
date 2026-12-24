@@ -3,7 +3,6 @@ package httpapi
 import (
 	"database/sql"
 	"errors"
-	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -52,7 +51,11 @@ type API struct {
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
 
 func (a API) Handler() http.Handler {
-	a.pluginNames = slices.AppendSeq([]string{}, maps.Keys(a.Plugins))
+	for id, part := range a.Plugins {
+		if !part.Core {
+			a.pluginNames = append(a.pluginNames, id)
+		}
+	}
 	slices.Sort(a.pluginNames)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
@@ -205,8 +208,12 @@ func (a API) Handler() http.Handler {
 		for _, mount := range part.Mounts {
 			mux.Handle(mount.Pattern, mount.Handler)
 		}
+		prefix := "/api/plugins/" + id
+		if part.Core {
+			prefix = "/api/" + id
+		}
 		for _, route := range part.Routes {
-			mux.HandleFunc(route.Method+" /api/plugins/"+id+route.Path,
+			mux.HandleFunc(route.Method+" "+prefix+route.Path,
 				a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
 					route.Handler(w, r, session.Account)
 				}))

@@ -6,7 +6,6 @@ export const catalogue: Catalogue = {
   civitai: () => import("./civitai/index.ts"),
   compare: () => import("./compare/index.ts"),
   dream: () => import("./dream/index.ts"),
-  library: () => import("./library/index.ts"),
   mcp: () => import("./mcp/index.ts"),
   reddit: () => import("./reddit/index.ts"),
   shares: () => import("./shares/index.ts"),

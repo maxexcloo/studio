@@ -63,7 +63,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 		defer mu.Unlock()
 		return described, wrote, instruction + "\n" + description
 	}
-	library := "/api/plugins/library/items/"
+	library := "/api/library/items/"
 	// A model without a family files its guide under its own ID.
 	request(t, f, "PUT", library+"guides/"+radiancefake.InpaintModel, `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
 	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},

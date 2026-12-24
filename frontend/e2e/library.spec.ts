@@ -122,7 +122,7 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
     });
     await route.fulfill({ response, json: models });
   });
-  await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
     route.fulfill({
       json: {
         items: ["Harbour Light", "Reef Glow"].map((name, i) => ({
@@ -197,7 +197,7 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
     await route.fulfill({ response, json: models });
   });
   let saved: { data?: { defaults?: unknown } } = {};
-  await page.route("**/api/plugins/library/items/models/fixture-image", (route) => {
+  await page.route("**/api/library/items/models/fixture-image", (route) => {
     if (route.request().method() !== "PUT") return route.continue();
     saved = route.request().postDataJSON();
     return route.fulfill({ status: 409, json: { error: "Not saved" } });
@@ -224,7 +224,7 @@ test("Files filters by family, status and type, and Use Default shows every file
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
-  await page.route("**/api/plugins/library/fleet", (route) =>
+  await page.route("**/api/library/fleet", (route) =>
     route.fulfill({ json: { version: "1", models: [] } }),
   );
   const file = (
@@ -243,7 +243,7 @@ test("Files filters by family, status and type, and Use Default shows every file
     family,
     orphaned,
   });
-  await page.route("**/api/plugins/library/files", (route) =>
+  await page.route("**/api/library/files", (route) =>
     route.fulfill({
       json: {
         files: [

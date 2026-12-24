@@ -60,7 +60,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	f := pluginStudio(t, provider.URL,
 		map[string]plugin.Plugin{"library": library.Plugin{AdapterPaths: map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
 		map[string]config.Plugin{}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
-	base := "/api/plugins/library"
+	base := "/api/library"
 	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
 	duplicates := readJSON[map[string][]libraryItem](t, request(t, f, "GET", base+"/duplicates/models", "", nil, 200))
@@ -121,7 +121,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	f := pluginStudio(t, provider.URL,
 		map[string]plugin.Plugin{"library": library.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{
-			"library": {Enabled: true},
+
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": provider.URL}},
 		})

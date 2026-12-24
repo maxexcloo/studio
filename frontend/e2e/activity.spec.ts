@@ -308,7 +308,7 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
-  await page.route("**/api/plugins/library/files", (route) =>
+  await page.route("**/api/library/files", (route) =>
     route.fulfill({
       json: {
         files: [],

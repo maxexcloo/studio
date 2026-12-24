@@ -166,8 +166,8 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 		}
 		return strings.Join(got, ", ")
 	}
-	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
 	// A name that runs on a parent model isn't listed; a cold card Radiance has never listed
 	// capabilities for is listed as unknown, and takes work, which Radiance loads it for.
@@ -201,7 +201,7 @@ func TestLoRAsFollowTheirModelsAdapterBases(t *testing.T) {
 	f := libraryStudio(t, upstream.URL)
 	for model, want := range map[string]string{radiancefake.ImageModel: radiancefake.Adapter, radiancefake.ColdModel: radiancefake.OtherAdapter} {
 		loras := readJSON[struct{ Data []struct{ ID string } }](t,
-			request(t, f, "GET", "/api/plugins/library/loras?model="+model, "", nil, 200))
+			request(t, f, "GET", "/api/library/loras?model="+model, "", nil, 200))
 		if got := fmt.Sprint(loras.Data); got != "[{"+want+"}]" {
 			t.Errorf("%s lists %s", model, got)
 		}
@@ -213,9 +213,9 @@ func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ImageModel, `{"name":"Fixture Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/models/"+radiancefake.ImageModel, `{"name":"Fixture Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
 	exec(t, f, "UPDATE library_item_versions SET saved_at = 1700000000000 WHERE id = ?", radiancefake.ImageModel)
-	items := readJSON[struct{ Items []struct{ SavedAt int64 } }](t, request(t, f, "GET", "/api/plugins/library/items/models", "", nil, 200))
+	items := readJSON[struct{ Items []struct{ SavedAt int64 } }](t, request(t, f, "GET", "/api/library/items/models", "", nil, 200))
 	if items.Items[0].SavedAt != 1700000000000 {
 		t.Fatalf("saved times: %+v", items.Items)
 	}

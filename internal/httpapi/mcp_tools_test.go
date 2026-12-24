@@ -38,7 +38,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{},
 			"dream": dream.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
+			"chat": {Enabled: true}, "compare": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
 			"taste": {Enabled: true}})
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))

@@ -271,7 +271,7 @@ export function Loras() {
               {
                 label: "Export LoRAs",
                 icon: <Icon of={Download} />,
-                onSelect: () => location.assign("/api/plugins/library/export/loras"),
+                onSelect: () => location.assign("/api/library/export/loras"),
               },
               ...importRecord(),
             ]}

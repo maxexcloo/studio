@@ -269,11 +269,11 @@ func TestStudioListLatency(t *testing.T) {
 		{"jobs pages 1-10", nil},
 		{"jobs failed", []string{"/api/jobs?status=failed"}},
 		{"jobs queued,running", []string{"/api/jobs?status=queued,running"}},
-		{"library models", []string{"/api/plugins/library/models"}},
-		{"library loras", []string{"/api/plugins/library/loras?model=" + model}},
-		{"library styles", []string{"/api/plugins/library/templates/improve"}},
-		{"library items loras", []string{"/api/plugins/library/items/loras"}},
-		{"library items styles", []string{"/api/plugins/library/items/styles"}},
+		{"library models", []string{"/api/library/models"}},
+		{"library loras", []string{"/api/library/loras?model=" + model}},
+		{"library styles", []string{"/api/library/templates/improve"}},
+		{"library items loras", []string{"/api/library/items/loras"}},
+		{"library items styles", []string{"/api/library/items/styles"}},
 	}
 	// Cold: the first request to each route after the server starts, in this order.
 	cold := map[string]time.Duration{}

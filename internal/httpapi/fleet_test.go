@@ -40,11 +40,11 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := pluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{"library": {Enabled: true}},
+	f := pluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
 		func(s *plugin.Services) { s.Agent = client })
 
-	request(t, f, "POST", "/api/plugins/library/radiance/models/fixture-video/load", "", nil, 204).Body.Close()
-	request(t, f, "POST", "/api/plugins/library/radiance/models/fixture-video/explode", "", nil, 404).Body.Close()
+	request(t, f, "POST", "/api/library/radiance/models/fixture-video/load", "", nil, 204).Body.Close()
+	request(t, f, "POST", "/api/library/radiance/models/fixture-video/explode", "", nil, 404).Body.Close()
 	if actions, _ := fleet.Admin(); !slices.Equal(actions, []string{"fixture-video/load"}) {
 		t.Fatalf("Radiance saw %v", actions)
 	}
@@ -59,11 +59,11 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"gone-model", "fixture-parked", "grok-imagine-image"} {
-		request(t, f, "PUT", "/api/plugins/library/items/models/"+id, `{"name":"Kept","data":{"kind":"image"}}`, nil, 201).Body.Close()
+		request(t, f, "PUT", "/api/library/items/models/"+id, `{"name":"Kept","data":{"kind":"image"}}`, nil, 201).Body.Close()
 	}
-	current := readJSON[view](t, request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 200))
+	current := readJSON[view](t, request(t, f, "GET", "/api/library/fleet", "", nil, 200))
 	ids := []string{}
-	for _, e := range readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/library/items/models", "", nil, 200)).Items {
+	for _, e := range readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", "/api/library/items/models", "", nil, 200)).Items {
 		ids = append(ids, e.ID)
 	}
 	if slices.Contains(ids, "gone-model") || !slices.Contains(ids, "fixture-parked") || !slices.Contains(ids, "grok-imagine-image") {
@@ -75,7 +75,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 			Name     string
 			Orphaned bool
 		}
-	}](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	}](t, request(t, f, "GET", "/api/library/files", "", nil, 200))
 	orphaned := map[string]bool{}
 	for _, file := range files.Files {
 		orphaned[file.Name] = file.Orphaned
@@ -87,7 +87,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 		t.Fatalf("fleet: %+v", current)
 	}
 	add := `{"version":"` + current.Version + `","model":"` + models + `/new.rad","tp":1,"metadata":{"family":"flux"}}`
-	added := readJSON[view](t, request(t, f, "PUT", "/api/plugins/library/fleet/models/new-model", add, nil, 200))
+	added := readJSON[view](t, request(t, f, "PUT", "/api/library/fleet/models/new-model", add, nil, 200))
 	if _, reloads := fleet.Admin(); len(added.Models) != 3 || reloads != 1 {
 		t.Fatalf("added %+v after %d reloads", added, reloads)
 	}
@@ -95,7 +95,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	// Radiance's check refuses before anything is written.
 	fleet.Refuse("bad entry")
 	edit := `{"version":"` + added.Version + `","model":"` + models + `/new.rad","pin":true}`
-	request(t, f, "PUT", "/api/plugins/library/fleet/models/new-model", edit, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/library/fleet/models/new-model", edit, nil, 400).Body.Close()
 	raw, _ := os.ReadFile(file)
 	if strings.Contains(string(raw), "pin") || !strings.Contains(string(raw), "new-model") {
 		t.Fatalf("the refused edit stayed:\n%s", raw)

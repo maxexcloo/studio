@@ -3,9 +3,9 @@ import { createEffect, createMemo } from "solid-js";
 
 import { api } from "../api/client";
 import type { LibraryEntry } from "../api/types.gen";
+import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
-import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
 import { queryClient, ready, shared } from "./client";
 import { useLikeRates } from "./dream";
 import { gated } from "./gate";
@@ -197,7 +197,7 @@ export const useSaveItem = (inline = false) =>
   useMutation(() => ({
     meta: { inlineError: inline },
     mutationFn: (item: LibraryEntry) =>
-      api.request("PUT /api/plugins/library/items/{kind}/{id...}", {
+      api.request("PUT /api/library/items/{kind}/{id...}", {
         params: { kind: item.kind, id: item.id },
         body: item,
       }),
@@ -207,7 +207,7 @@ export const useSaveItem = (inline = false) =>
 export const useRestoreStyle = () =>
   useMutation(() => ({
     mutationFn: (item: Pick<LibraryEntry, "id" | "version">) =>
-      api.request("POST /api/plugins/library/templates/restore/{id}", {
+      api.request("POST /api/library/templates/restore/{id}", {
         params: { id: item.id },
         body: { version: item.version },
       }),
@@ -218,11 +218,11 @@ export const useDeleteItem = () =>
     mutationFn: async (item: Pick<LibraryEntry, "kind" | "id" | "version">) => {
       // A LoRA file listed without a record has only the file to delete.
       if (item.kind === "loras" && !item.version)
-        await api.request("DELETE /api/plugins/library/files/{directory}/{name...}", {
+        await api.request("DELETE /api/library/files/{directory}/{name...}", {
           params: { directory: "loras", name: `${item.id}.safetensors` },
         });
       else
-        await api.request("DELETE /api/plugins/library/items/{kind}/{id...}", {
+        await api.request("DELETE /api/library/items/{kind}/{id...}", {
           params: { kind: item.kind, id: item.id },
           query: { version: String(item.version) },
         });
@@ -233,10 +233,10 @@ export const useDeleteItem = () =>
 export const useDownload = () =>
   useMutation(() => ({
     mutationFn: (body: { url: string; directory: string; name?: string; sha256?: string }) =>
-      api.request("POST /api/plugins/library/files", { body }),
+      api.request("POST /api/library/files", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
-const uploadRoute = "PUT /api/plugins/library/files/{directory}/{name...}";
+const uploadRoute = "PUT /api/library/files/{directory}/{name...}";
 /** Sends a file from this device into a folder beside Radiance; Activity shows its progress and any failure. */
 export const useUploadFile = () =>
   useMutation(() => ({
@@ -254,19 +254,19 @@ export const useUploadFile = () =>
 export const useStopDownload = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
-      api.request("DELETE /api/plugins/library/downloads/{id}", { params: { id } }),
+      api.request("DELETE /api/library/downloads/{id}", { params: { id } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 export const useDeleteFile = () =>
   useMutation(() => ({
     mutationFn: (f: { directory: string; name: string }) =>
-      api.request("DELETE /api/plugins/library/files/{directory}/{name...}", { params: f }),
+      api.request("DELETE /api/library/files/{directory}/{name...}", { params: f }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 export const useRadianceAction = () =>
   useMutation(() => ({
     mutationFn: (p: { name: string; action: "load" | "park" | "unload" | "pin" | "unpin" }) =>
-      api.request("POST /api/plugins/library/radiance/models/{name}/{action}", { params: p }),
+      api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
   }));
 export const useCheckUpdates = () =>
@@ -281,7 +281,7 @@ export const useMerge = () =>
       target: { id: string; version: number };
       sources: { id: string; version: number }[];
     }) =>
-      api.request("POST /api/plugins/library/merge/{kind}", {
+      api.request("POST /api/library/merge/{kind}", {
         params: { kind: p.kind },
         body: { target: p.target, sources: p.sources },
       }),
@@ -295,7 +295,7 @@ export const useLoraActivation = () =>
   useMutation(() => ({
     mutationFn: (p: { id: string; load: boolean }) =>
       p.load
-        ? api.request("POST /api/plugins/library/loras/activation", { body: { id: p.id } })
-        : api.request("DELETE /api/plugins/library/loras/activation", { body: { id: p.id } }),
+        ? api.request("POST /api/library/loras/activation", { body: { id: p.id } })
+        : api.request("DELETE /api/library/loras/activation", { body: { id: p.id } }),
     onSuccess: refresh,
   }));

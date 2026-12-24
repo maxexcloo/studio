@@ -375,7 +375,7 @@ test("A LoRA installs from its tile's menu, and its tile says how far it is @sha
     received: 42,
     total: 100,
   };
-  await page.route("**/api/plugins/library/files", (route) =>
+  await page.route("**/api/library/files", (route) =>
     route.fulfill({ json: { files: [], downloads: started ? [download] : [] } }),
   );
   await page.route("**/api/plugins/civitai/model-versions/70/install", (route) => {

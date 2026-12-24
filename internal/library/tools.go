@@ -258,7 +258,7 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 }
 
 // exportPath is where a collection's export is served, before its kind.
-const exportPath = "/api/plugins/library/export/"
+const exportPath = "/api/library/export/"
 
 // patch merges changes into a record's data, as a JSON merge patch, and saves it at the version
 // read, answering with the saved record and what changed.

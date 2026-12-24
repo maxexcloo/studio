@@ -34,7 +34,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1",
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}})
 	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
@@ -402,7 +402,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}, "library": {Enabled: true}})
+			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
@@ -437,7 +437,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"library": {Enabled: true},
+		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
 		Data: json.RawMessage(`{"modelId":42,"versionId":11}`)}}); err != nil {
@@ -448,7 +448,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	eventOf(t, ev, "civitai.updates.checked")
 	checked := calls.Load()
 
-	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	if len(list.Items) != 1 || list.Items[0].ID != "fixture_v11" || !list.Items[0].Outdated || list.Items[0].Latest.VersionID != 12 {
 		t.Fatalf("LoRA not marked outdated by the SDXL update: %+v", list.Items)
 	}

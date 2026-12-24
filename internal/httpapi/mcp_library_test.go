@@ -35,7 +35,7 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(files.URL, "fixture-key") })
-	request(t, f, "PUT", "/api/plugins/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject.","negative":"blurry"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject.","negative":"blurry"}}`, nil, 201).Body.Close()
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}

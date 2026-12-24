@@ -4,7 +4,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -90,7 +89,7 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 		request(t, f, "GET", "/api/plugins/"+path, "", nil, 404).Body.Close()
 	}
 	me := readJSON[struct{ EnabledPlugins []string }](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if !slices.Equal(me.EnabledPlugins, []string{"library"}) {
+	if len(me.EnabledPlugins) != 0 {
 		t.Fatalf("the web app is told %v run", me.EnabledPlugins)
 	}
 	health := readJSON[struct{ Data []any }](t, request(t, f, "GET", "/api/admin/plugins/health", "", nil, 200))

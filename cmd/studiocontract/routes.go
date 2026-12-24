@@ -41,7 +41,12 @@ func (g *generator) routes(pkg *packages.Package) []route {
 					if fields["Handler"] == nil {
 						return true
 					}
-					pattern := literal(pkg, fields["Method"]) + " /api/plugins/" + pkg.Name + literal(pkg, fields["Path"])
+					// A plugin serves below /api/plugins/<id>, a part of every Studio below /api/<id>.
+					prefix := " /api/" + pkg.Name
+					if strings.HasPrefix(pkg.PkgPath, module+"/internal/plugins/") {
+						prefix = " /api/plugins/" + pkg.Name
+					}
+					pattern := literal(pkg, fields["Method"]) + prefix + literal(pkg, fields["Path"])
 					list = append(list, route{pattern, pkg, fields["Handler"]})
 				case module + "/internal/plugin.Mount":
 					if fields["Handler"] == nil {
@@ -112,7 +117,7 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.input = map[string]bool{"FormData": true}
 		w.output = map[string]bool{"void": true}
-	case path == "/mcp/upload" && method == "POST", path == "/api/plugins/library/files/{directory}/{name...}" && method == "PUT",
+	case path == "/mcp/upload" && method == "POST", path == "/api/library/files/{directory}/{name...}" && method == "PUT",
 		path == "/api/plugins/chat/files" && method == "POST":
 		w.input = map[string]bool{"Blob": true}
 	case path == "/mcp/upload":

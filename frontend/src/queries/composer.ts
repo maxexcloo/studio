@@ -11,8 +11,8 @@ import type {
   StorePromptRecord,
   StudioRequest,
 } from "../api/types.gen";
+import { libraryQueries } from "../data/cache/library";
 import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
-import { libraryQueries } from "../data/plugins/library/queries";
 import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
 import { useTextModel } from "./chat";
