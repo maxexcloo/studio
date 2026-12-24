@@ -25,10 +25,35 @@ var (
 	ErrShortPassword = fmt.Errorf("Choose a password of at least %d characters", minPassword)
 	ErrLongPassword  = errors.New("Choose a password of at most 72 bytes")
 	ErrUsername      = errors.New("Choose a username of letters, digits, dots, dashes or underscores")
+	ErrTooManyTries  = errors.New("Too many wrong passwords. Try again later.")
 )
 
-// checking runs password checks one at a time, so guesses can't run in parallel.
+// checking runs password checks one at a time, so guesses can't run in parallel, and guards each
+// Service's failures.
 var checking sync.Mutex
+
+type failure struct {
+	count int
+	until time.Time
+}
+
+// failed counts a wrong password for name. From the fifth in a row, the username refuses sign-in
+// for a minute, doubling with each one after up to an hour; the right password clears the count.
+func (s *Service) failed(name string, now time.Time) {
+	if len(s.failures) > 10000 {
+		for key, f := range s.failures {
+			if now.After(f.until) {
+				delete(s.failures, key)
+			}
+		}
+	}
+	f := s.failures[name]
+	f.count++
+	if f.count >= 5 {
+		f.until = now.Add(min(time.Minute<<min(f.count-5, 6), time.Hour))
+	}
+	s.failures[name] = f
+}
 
 // dummyHash is compared against when an account does not exist, so missing accounts take the same
 // bcrypt work as existing ones.
@@ -110,13 +135,18 @@ func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, passwo
 }
 
 // SignInWithPassword signs a local account in or, beside single sign-on, an administrator with a
-// password. A wrong username or password waits a second.
+// password. A wrong username or password waits a second, and from the fifth in a row the username
+// refuses sign-in for a while (failed).
 func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, username, password string) error {
 	if s.mode != "local" && !s.passwords {
 		return ErrWrongPassword
 	}
 	checking.Lock()
 	name, _ := Username(username)
+	if time.Now().Before(s.failures[name].until) {
+		checking.Unlock()
+		return ErrTooManyTries
+	}
 	account, hash, err := s.db.PasswordAccount(r.Context(), PasswordIdentity(name))
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && hash == "":
@@ -126,6 +156,12 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || s.passwords && account.Role != store.Administrator {
 			err = ErrWrongPassword
 		}
+	}
+	switch {
+	case errors.Is(err, ErrWrongPassword):
+		s.failed(name, time.Now())
+	case err == nil:
+		delete(s.failures, name)
 	}
 	checking.Unlock()
 	if errors.Is(err, ErrWrongPassword) {
