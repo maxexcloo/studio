@@ -86,6 +86,7 @@ export function ComposerDrawer(props: {
           }}
         >
           <TextArea
+            hideLabel
             label={text().label}
             ref={(el) => (prompt = el)}
             value={draft().prompt}

@@ -149,6 +149,7 @@ export function Details(props: {
       </Section>
       <Section title="Card Notes">
         <TextArea
+          hideLabel
           label="Card Notes"
           value={text()}
           onChange={type}

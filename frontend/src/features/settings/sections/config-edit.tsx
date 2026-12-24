@@ -149,6 +149,7 @@ export function EditSetting(props: {
               }
             >
               <TextArea
+                hideLabel
                 label={props.label}
                 value={text()}
                 onChange={setText}

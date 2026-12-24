@@ -18,6 +18,7 @@ export function Instructions() {
   return (
     <div class="flex items-start gap-1">
       <TextArea
+        hideLabel
         label={music() ? "Style" : "Instructions"}
         value={draft().instructions ?? ""}
         onChange={(instructions) => updateDraft({ instructions })}

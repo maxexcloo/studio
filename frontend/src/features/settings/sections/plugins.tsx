@@ -327,6 +327,7 @@ function Setting(props: {
                         when={s().options === "timezone"}
                         fallback={
                           <Select
+                            hideLabel
                             label={label()}
                             disabled={locked()}
                             value={typeof s().value === "string" ? (s().value as string) : NONE}

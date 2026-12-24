@@ -77,6 +77,7 @@ export function Side(props: {
     <Group title={props.title} plain>
       <div ref={box} class="space-y-3">
         <TextArea
+          hideLabel
           label={props.title}
           value={text()}
           onChange={type}

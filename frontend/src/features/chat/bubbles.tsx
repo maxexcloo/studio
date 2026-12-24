@@ -295,6 +295,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
       >
         <div class="w-full max-w-17/20 space-y-2">
           <TextArea
+            hideLabel
             label="Edit Message"
             value={text()}
             onChange={setText}

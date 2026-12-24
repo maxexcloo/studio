@@ -205,6 +205,7 @@ function Expanded(props: PanelProps) {
       <Show when={caps()?.negative}>
         <div class="flex items-start gap-1">
           <TextArea
+            hideLabel
             label="Negative Prompt"
             value={draft().negative}
             onChange={(negative) => updateDraft({ negative })}

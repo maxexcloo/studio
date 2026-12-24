@@ -68,6 +68,7 @@ export function BriefField(props: {
         </Show>
       </div>
       <TextArea
+        hideLabel
         label={props.label}
         value={props.value}
         onChange={props.onChange}

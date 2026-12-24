@@ -151,6 +151,7 @@ export function AccountForm(props: {
                 </div>
                 <Labelled label="Group">
                   <Select
+                    hideLabel
                     label="Group"
                     value={group()}
                     options={props.groups}

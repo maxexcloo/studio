@@ -56,6 +56,7 @@ export function UpscaleAfter() {
         <div class="grid grid-cols-2 gap-2 *:min-w-0">
           <Labelled label="Model">
             <Select
+              hideLabel
               label="Upscale Model"
               value={after.engine() ?? ""}
               options={models()}
@@ -64,6 +65,7 @@ export function UpscaleAfter() {
           </Labelled>
           <Labelled label="Size">
             <Select
+              hideLabel
               label="Upscale Size"
               value={after.size()}
               options={after.sizes()}
