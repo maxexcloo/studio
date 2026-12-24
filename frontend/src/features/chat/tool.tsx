@@ -23,6 +23,7 @@ import { Own, thread } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
+import { Lines, Links } from "./links";
 import { Results, useJobs } from "./results";
 import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
@@ -222,7 +223,7 @@ export function Tools(props: {
       />
     </Show>
   );
-  const tool = (call: () => RadianceChatCall) => (
+  const tool = (call: () => RadianceChatCall) => [
     <Tool
       name={call().function.name}
       arguments={call().function.arguments}
@@ -234,8 +235,9 @@ export function Tools(props: {
       actions={props.actions}
       itemActions={props.itemActions}
       followUps={props.followUps}
-    />
-  );
+    />,
+    <Links name={call().function.name} result={props.result(call().id)} />,
+  ];
   return (
     <For each={runs()} keyed={(run) => run.calls[0]!.id}>
       {(run) => (
@@ -266,22 +268,6 @@ export function Tools(props: {
     </For>
   );
 }
-
-/** Named lines, as a call's arguments or what it read. */
-const Lines = (props: { lines: [string, string][] }) => (
-  <Show when={props.lines.length}>
-    <dl class="space-y-0.5 text-xs">
-      <For each={props.lines}>
-        {([key, value]) => (
-          <div class="flex gap-3">
-            <dt class="w-24 shrink-0 text-muted">{key}</dt>
-            <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-          </div>
-        )}
-      </For>
-    </dl>
-  </Show>
-);
 
 /**
  * A call that makes something as one card: what it is making or made, with its model and shape,

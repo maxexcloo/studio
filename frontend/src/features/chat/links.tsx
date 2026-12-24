@@ -1,0 +1,40 @@
+import { useNavigate } from "@solidjs/router";
+import { createMemo, For, Show } from "solid-js";
+
+import { Button } from "../../ui/button";
+import { toolLinks } from "./tools";
+
+/** A call's records as buttons that open them. */
+export function Links(props: { name: string; result?: string }) {
+  const navigate = useNavigate();
+  const links = createMemo(() => toolLinks(props.name, props.result));
+  return (
+    <Show when={links().length}>
+      <div class="flex flex-wrap gap-1.5">
+        <For each={links()} keyed={(l) => l.href}>
+          {(link) => (
+            <Button size="sm" variant="secondary" onClick={() => navigate(link().href)}>
+              {link().label}
+            </Button>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}
+
+/** Named lines, as a call's arguments or what it read. */
+export const Lines = (props: { lines: [string, string][] }) => (
+  <Show when={props.lines.length}>
+    <dl class="space-y-0.5 text-xs">
+      <For each={props.lines}>
+        {([key, value]) => (
+          <div class="flex gap-3">
+            <dt class="w-24 shrink-0 text-muted">{key}</dt>
+            <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+          </div>
+        )}
+      </For>
+    </dl>
+  </Show>
+);
