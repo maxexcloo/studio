@@ -300,6 +300,21 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
 	}
 	// A prompt lacking what their taste always includes is refused, naming it, until it has it.
+	// An administrator works on another account's taste and Dream, as Administration › Accounts does.
+	other, err := f.DB.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok("edit_taste", fmt.Sprintf(`{"account":%d,"likes":{"text":"coastlines","refs":[]}}`, other.ID), &edited)
+	var theirs struct {
+		Preferences struct{ Likes struct{ Text string } }
+	}
+	ok("taste", fmt.Sprintf(`{"account":%d}`, other.ID), &theirs)
+	if theirs.Preferences.Likes.Text != "coastlines" {
+		t.Fatalf("another account's taste: %+v", theirs)
+	}
+	ok("reset_taste", fmt.Sprintf(`{"account":%d}`, other.ID), &struct{}{})
+	ok("judge_dream", fmt.Sprintf(`{"action":"resume","account":%d}`, other.ID), &struct{}{})
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[{"kind":"words","id":"film grain","always":true}]}}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "Always include these, worded to suit the prompt: film grain") {
 		t.Fatalf("the instructions lack what the user always includes: %s", instructions)
