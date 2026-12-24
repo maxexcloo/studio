@@ -82,7 +82,7 @@ var (
 	subRoute     = regexp.MustCompile(`^/r/([A-Za-z0-9_+-]+)(?:/(` + listingSorts + `))?$`)
 	userRoute    = regexp.MustCompile(`^/u(?:ser)?/([A-Za-z0-9_-]{1,20})(?:/(?:submitted|overview))?$`)
 	searchRoute  = regexp.MustCompile(`^(/r/[A-Za-z0-9_+-]+)?/search$`)
-	afterID      = regexp.MustCompile(`^t3_[a-z0-9]{1,16}$`)
+	afterID      = regexp.MustCompile(`^t[13]_[a-z0-9]{1,16}$`)
 	permalink    = regexp.MustCompile(`^/(r|u|user)/([A-Za-z0-9_-]+)/comments/([a-z0-9]{1,16})(?:/|$)`)
 	// A post's media, in order, before its text: images, and videos with their poster.
 	mediaTags = regexp.MustCompile(`<img src="([^"]+)"|<video[^>]*?poster="([^"]*)"[^>]*><source src="([^"]+)"`)
@@ -212,6 +212,14 @@ type comment struct {
 	// OP marks the post's own author.
 	OP       bool              `json:"op,omitempty"`
 	Metadata *media.AIMetadata `json:"metadata,omitempty"`
+	// The post a user's comment answers, on their page of comments.
+	Post *commentedPost `json:"post,omitempty"`
+}
+
+type commentedPost struct {
+	ID        string `json:"id"`
+	Subreddit string `json:"subreddit"`
+	Title     string `json:"title"`
 }
 
 // rssDate reads an RSS date, in Unix seconds, or 0.

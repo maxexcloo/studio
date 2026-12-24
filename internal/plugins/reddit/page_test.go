@@ -49,6 +49,25 @@ func TestUserPagesSayWhoTheyAre(t *testing.T) {
 	}
 }
 
+func TestUserPagesListTheirCommentsWithTheirPosts(t *testing.T) {
+	page, err := readPage(strings.NewReader(`<div id="posts"><div class="comment user-comment"><div class="comment_left">
+<p class="comment_score" title="12">12</p></div><details class="comment_right" open><summary class="comment_data">
+<a class="comment_link" href="/r/birds/comments/heron1/a_heron/#c1" title="A heron at dawn">A heron at dawn</a>
+<span class="created" title="Dec 19 2026, 22:51:28 UTC">4m</span></summary><p class="comment_body"><div class="md"><p>Lovely light.</p></div></p></details></div></div>
+<footer><a href="?sort=new&t=&after=t1_c1" accesskey="N">NEXT</a></footer>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.comments) != 1 || page.next != "t1_c1" {
+		t.Fatalf("page = %+v", page)
+	}
+	c := page.comments[0]
+	if c.Post == nil || *c.Post != (commentedPost{ID: "heron1", Subreddit: "birds", Title: "A heron at dawn"}) ||
+		c.Score == nil || *c.Score != 12 || c.Created != 1797720688 || !strings.Contains(c.Body, "Lovely light.") {
+		t.Errorf("comment = %+v (post %+v)", c, c.Post)
+	}
+}
+
 func TestPagesThreadComments(t *testing.T) {
 	reply := func(author, class, body, replies string) string {
 		return `<div class="comment"><p class="comment_score" title="4">4</p><details><summary><a class="comment_author ` + class + `">u/` + author +

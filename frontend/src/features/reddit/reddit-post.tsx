@@ -33,7 +33,7 @@ const BLOCKS: Record<string, string> = {
 };
 
 /** Reddit's HTML rebuilt from the few elements its Markdown makes, so nothing else in it runs. */
-function Rich(props: { html: string; onOpen?: (url: string) => boolean }) {
+export function Rich(props: { html: string; onOpen?: (url: string) => boolean }) {
   const build = (node: Node): JSX.Element => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
     if (!(node instanceof HTMLElement)) return null;
@@ -92,7 +92,7 @@ function Rich(props: { html: string; onOpen?: (url: string) => boolean }) {
 }
 
 /** Follows a Reddit link within Studio where it names a place to list. */
-const follow = (close: () => void) => (url: string) => {
+export const follow = (close: () => void) => (url: string) => {
   if (!/^https:\/\/(?:www\.|old\.)?reddit\.com\/(?:r|u|user)\/[\w+-]+\/?$/.test(url)) return false;
   close();
   openText(url);

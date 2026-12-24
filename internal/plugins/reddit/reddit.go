@@ -130,6 +130,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/posts/{id}", Handler: s.post},
+			{Method: "GET", Path: "/users/{name}/comments", Handler: s.userComments},
 			{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},

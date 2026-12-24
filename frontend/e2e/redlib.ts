@@ -63,9 +63,16 @@ const listingPage = (path: string) =>
   `</p><div id="sub_details">` +
   `<label>Members</label><div title="2400">2.4k</div></div></div>`;
 
+/** A comment on a user's page of comments, under the post it answers. */
+const userComment =
+  `<div class="comment user-comment"><div class="comment_left"><p class="comment_score" title="12">12</p>` +
+  `</div><details class="comment_right" open><summary class="comment_data"><a class="comment_link" ` +
+  `href="/r/birds/comments/heron1/post/#c1" title="A heron at dawn">A heron at dawn</a></summary>` +
+  `<p class="comment_body"><div class="md"><p>The light on its wings!</p></div></p></details></div>`;
+
 /** A user's page: their posts, then who they are. */
 const userPage = (path: string) =>
-  `<div id="posts"></div><aside><div class="panel" id="user"><h1 id="user_title">Robin</h1>` +
+  `<div id="posts">${path.endsWith("/comments") ? userComment : ""}</div><aside><div class="panel" id="user"><h1 id="user_title">Robin</h1>` +
   `<p id="user_name">u/${path.split("/")[2]}</p><div id="user_description">I photograph herons at dawn.` +
   `</div><div id="user_details"><label>Karma</label><label>Created</label><div>48213</div>` +
   `<div>Mar 02 '19</div></div></div></aside>`;

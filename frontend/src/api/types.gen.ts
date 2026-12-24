@@ -1292,6 +1292,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/reddit/users/{name}/comments": {
+    params: { "name": string; };
+    query: { "after"?: string; "sort"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<RedditComment> | null; "next"?: string; };
+    transport: "json";
+  };
   "GET /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3304,7 +3312,9 @@ export type RadianceFleetCard = { "card": number; "free_bytes": number; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 
-export type RedditComment = { "author": string; "body": string; "created": number; "depth": number; "metadata"?: MediaAIMetadata; "op"?: boolean; "score"?: number; };
+export type RedditComment = { "author": string; "body": string; "created": number; "depth": number; "metadata"?: MediaAIMetadata; "op"?: boolean; "post"?: RedditCommentedPost; "score"?: number; };
+
+export type RedditCommentedPost = { "id": string; "subreddit": string; "title": string; };
 
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 

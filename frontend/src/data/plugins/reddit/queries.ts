@@ -24,6 +24,7 @@ export const redditKeys = {
   bookmarks: ["plugin", "reddit", "bookmarks"],
   feeds: ["plugin", "reddit", "feeds"],
   listing: (path: string) => ["plugin", "reddit", "listing", path],
+  userComments: (name: string) => ["plugin", "reddit", "user-comments", name],
   metadata: (path: string) => ["plugin", "reddit", "metadata", path],
   post: (id: string) => ["plugin", "reddit", "post", id],
   site: ["plugin", "reddit", "site"],
@@ -45,6 +46,19 @@ export const redditQueries = {
       // Long enough to leave for Studio and come back to the same posts; Refresh asks again.
       staleTime: 30 * 60_000,
       gcTime: 60 * 60_000,
+    }),
+  /** A user's comments, newest first, each with the post it answers, page by page. */
+  userComments: (name: string) =>
+    infiniteQueryOptions({
+      getNextPageParam: (last: { next?: string }) => last.next || undefined,
+      initialPageParam: "",
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/plugins/reddit/users/{name}/comments", {
+          params: { name },
+          query: pageParam ? { after: pageParam } : {},
+        }),
+      queryKey: redditKeys.userComments(name),
+      staleTime: 30 * 60_000,
     }),
   /** The account's saved posts, by collection, subreddits and users, newest first. */
   bookmarks: () =>

@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
   Star,
   Trash2,
+  MessageSquare,
 } from "lucide";
 import { Show } from "solid-js";
 
@@ -19,6 +20,7 @@ import type { MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { setAsking, type Reddit } from "./reddit-actions";
+import { showComments } from "./reddit-comments";
 import { PlacesMenu } from "./reddit-places";
 import { go, listing, open, path, prefs, savePrefs, spot } from "./reddit-state";
 import {
@@ -204,6 +206,15 @@ export function usePlaceActions(reddit: Reddit) {
               icon: <Icon of={Star} class={{ "fill-current": reddit.follows(m) }} />,
               onSelect: () => reddit.follow(m),
             },
+            ...(m.kind === "user"
+              ? [
+                  {
+                    label: "Comments",
+                    icon: <Icon of={MessageSquare} />,
+                    onSelect: () => showComments(m.name),
+                  },
+                ]
+              : []),
             ...(m.kind === "subreddit"
               ? [
                   {

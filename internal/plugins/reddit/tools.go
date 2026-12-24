@@ -15,14 +15,15 @@ import (
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"reddit": {Title: "Reddit", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["listing","post","subreddits","feeds","bookmarks"],"description":"listing lists a page of posts; post reads one with its comments; subreddits finds subreddits by name; feeds lists the user's feeds; bookmarks the saved posts, subreddits and users."},
+"action":{"enum":["listing","post","comments","subreddits","feeds","bookmarks"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; bookmarks the saved posts, subreddits and users."},
 "path":{"type":"string","description":"listing: the page, such as /r/pics, /r/pics/top?t=week, /r/a+b/new, /u/someone or /search?q=words."},
-"after":{"type":"string","description":"listing: the next of the previous page."},
+"after":{"type":"string","description":"listing and comments: the next of the previous page."},
+"user":{"type":"string","description":"comments: the user's name, without u/."},
 "id":{"type":"string","description":"post: the post's ID."},
 "subreddit":{"type":"string","description":"post: its subreddit, where known."},
 "query":{"type":"string","description":"subreddits: part of a name."},
 "list":{"type":"string","description":"bookmarks: only this collection."}`, `"action"`),
-			Description: "Browse Reddit: list a subreddit's, user's, feed's or search's posts, read a post with its comments, find subreddits, and list the user's feeds and bookmarks. A post's media are numbered from 0 in order."},
+			Description: "Browse Reddit: list a subreddit's, user's, feed's or search's posts, read a post with its comments, list a user's comments, find subreddits, and list the user's feeds and bookmarks. A post's media are numbered from 0 in order."},
 		"reddit_save": {Title: "Save from Reddit", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
 "action":{"enum":["bookmark","unbookmark","rename_collection","delete_collection","save_feeds","import","hide","unhide"],"description":"bookmark saves a post, subreddit or user, a post to collection list; unbookmark removes one; hide keeps a post, subreddit or user out of the user's listings, and unhide brings it back; rename_collection moves a collection's posts to name; delete_collection removes a collection and its saved posts; save_feeds replaces the user's feeds; import saves one image or video of a post to the gallery."},
 "kind":{"enum":["post","subreddit","user"],"description":"bookmark, unbookmark, hide and unhide: what id names."},
@@ -98,6 +99,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		After     string `json:"after"`
 		ID        string `json:"id"`
 		Subreddit string `json:"subreddit"`
+		User      string `json:"user"`
 		Query     string `json:"query"`
 		List      string `json:"list"`
 	}
@@ -131,6 +133,18 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 			comments[i].Body = radiance.Truncate(plainText(comments[i].Body), 500)
 		}
 		return map[string]any{"post": shortPost(*shown.Post, 3000), "comments": comments}, nil
+	case "comments":
+		page, err := invoke[struct {
+			Items []comment
+			Next  string
+		}](ctx, s.userComments, a, http.MethodGet, "/?"+url.Values{"after": {args.After}}.Encode(), map[string]string{"name": args.User}, nil)
+		if err != nil {
+			return nil, err
+		}
+		for i := range page.Items {
+			page.Items[i].Body = radiance.Truncate(plainText(page.Items[i].Body), 500)
+		}
+		return map[string]any{"items": page.Items, "next": page.Next}, nil
 	case "subreddits":
 		return plugin.Invoke(ctx, s.subreddits, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}}.Encode(), nil, nil)
 	case "feeds":
