@@ -158,6 +158,8 @@ var systemTemplates = []Template{
 	// Edit & Recreate: Clean Up
 	{ID: "change:repair-detail", Name: "Fix Flaws", Description: "Repairs one visible flaw.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
 		Instruction: `Find the most noticeable rendering flaw, such as malformed hands, distorted faces, broken reflections, doubled edges, or garbled text, and describe the smallest fix that makes it look natural. Preserve identity, pose, lighting, framing, surrounding details, and any intended wording verbatim.`},
+	{ID: "change:fix-pose", Name: "Fix Pose", Description: "Fixes how people sit and stand.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
+		Instruction: `Find where a person is placed as no real body could be: weight resting on nothing, a limb or body passing through furniture, a wall, or another person, a twist or bend a body can't hold, or a size that doesn't fit the furniture or room. Describe the smallest fix: one natural posture with their weight on something that can carry it. Preserve identity, outfit, expression, lighting, framing, place, and surrounding details.`},
 	{ID: "change:clean-up", Name: "Clean Up", Description: "Removes background clutter.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
 		Instruction: `Remove the secondary objects or background clutter that compete with the main subject, rebuilding the covered surfaces to match the surrounding texture, perspective, and light. Keep everything that defines the location, every prop in use, and the subject, framing, and lighting untouched.`},
 
