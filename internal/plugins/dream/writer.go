@@ -289,7 +289,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	shape += "}"
 	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`,
-		`In "title", name who or what the prompt shows and what they are doing in two to six plain words in title case, such as "Fisherman Mending Nets at Dawn", without the medium, camera or style.`)
+		`In "title", name what is particular about the idea in two to five plain words in title case, such as "Street Food at Dusk" or "Fisherman Mending Nets", without the medium, camera or style.`)
 	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
 		prompts.AmericanEnglish, prompts.JSON(shape))
 	if w.kind != "video" {

@@ -28,7 +28,7 @@ export function Review(props: {
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
-    title: titleOf(m.prompt),
+    title: m.title || titleOf(m.prompt),
     caption: m.modelName,
     media: m,
   });
