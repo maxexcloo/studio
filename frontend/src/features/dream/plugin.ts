@@ -11,7 +11,7 @@ export default {
   tab: { icon: WandSparkles, label: "Dream" },
   screen: lazy(() => import("./dream")),
   preload: () => {
-    void queryClient.prefetchQuery(dreamQueries.cards(prefs.kind));
+    void queryClient.prefetchQuery(dreamQueries.cards(prefs));
     void queryClient.prefetchQuery(dreamQueries.state());
     import("../../data/plugins/dream/views")
       .then((m) => queryClient.prefetchQuery(m.dreamViews.projects()))

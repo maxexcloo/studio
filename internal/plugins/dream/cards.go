@@ -22,24 +22,26 @@ type card struct {
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
 	// revisit, change, remaster, animate, extend or love); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
-	Source     string         `json:"source"`
-	Question   string         `json:"question,omitempty"`
-	Axis       string         `json:"axis,omitempty"`
-	Subject    string         `json:"subject,omitempty"`
-	Kind       string         `json:"kind"`
-	Status     string         `json:"status"`
-	Prompt     string         `json:"prompt"`
-	Reason     string         `json:"reason"`
-	Error      string         `json:"error,omitempty"`
-	Verdict    string         `json:"verdict,omitempty"`
-	CreatedAt  int64          `json:"createdAt"`
-	SourceID   *int64         `json:"sourceId,omitempty"`
-	ParentCard *int64         `json:"parentCardId,omitempty"`
-	Jobs       []cardJob      `json:"jobs"`
-	Provider   store.Provider `json:"provider"`
-	ProjectID  *int64         `json:"projectId,omitempty"`
-	Notes      string         `json:"notes,omitempty"`
-	PassReason string         `json:"passReason,omitempty"`
+	Source string `json:"source"`
+	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.
+	SourceGroup string         `json:"sourceGroup,omitempty"`
+	Question    string         `json:"question,omitempty"`
+	Axis        string         `json:"axis,omitempty"`
+	Subject     string         `json:"subject,omitempty"`
+	Kind        string         `json:"kind"`
+	Status      string         `json:"status"`
+	Prompt      string         `json:"prompt"`
+	Reason      string         `json:"reason"`
+	Error       string         `json:"error,omitempty"`
+	Verdict     string         `json:"verdict,omitempty"`
+	CreatedAt   int64          `json:"createdAt"`
+	SourceID    *int64         `json:"sourceId,omitempty"`
+	ParentCard  *int64         `json:"parentCardId,omitempty"`
+	Jobs        []cardJob      `json:"jobs"`
+	Provider    store.Provider `json:"provider"`
+	ProjectID   *int64         `json:"projectId,omitempty"`
+	Notes       string         `json:"notes,omitempty"`
+	PassReason  string         `json:"passReason,omitempty"`
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
@@ -86,6 +88,40 @@ type cardJob struct {
 type cardPage struct {
 	Cards      []card `json:"cards"`
 	NextCursor string `json:"nextCursor,omitempty"`
+	// Facets is what the deck's ready cards of the kind differ by, for its Filters.
+	Facets *deckFacets `json:"facets,omitempty"`
+}
+
+// deckFacets is what the deck's ready cards differ by: where they came from (a key of
+// sourceGroups), their models and their projects.
+type deckFacets struct {
+	Sources  []string `json:"sources"`
+	Models   []string `json:"models"`
+	Projects []int64  `json:"projects"`
+}
+
+// sourceGroups gathers card sources as the deck's Filters offer them.
+var sourceGroups = map[string][]string{
+	"ideas":       {"explore", "taste", "steer"},
+	"likes":       {"love", "revisit", "series", "change", "animate", "remaster", "extend"},
+	"comparisons": {"comparison"},
+	"projects":    {"project"},
+}
+
+func groupOf(source string) string {
+	for group, sources := range sourceGroups {
+		if slices.Contains(sources, source) {
+			return group
+		}
+	}
+	return ""
+}
+
+// deckFilter narrows the deck: by kind, where cards came from, model and project, oldest first if asked.
+type deckFilter struct {
+	kind, source, model string
+	project             int64
+	oldest              bool
 }
 
 // apart counts a card apart from the feed's other ready cards, against its own unseen limit: a
@@ -108,10 +144,22 @@ func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store
 func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Account, view string, projectID int64) {
 	const limit = 20
 	query := r.URL.Query()
-	kind := query.Get("kind")
-	if kind != "" && kind != "image" && kind != "video" {
+	f := deckFilter{kind: query.Get("kind"), source: query.Get("source"), model: query.Get("model"), project: projectID, oldest: view == "active" && query.Get("sort") == "oldest"}
+	if f.kind != "" && f.kind != "image" && f.kind != "video" {
 		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
 		return
+	}
+	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
+		plugin.Problem(w, http.StatusBadRequest, "Choose ideas, likes, comparisons or projects")
+		return
+	}
+	if text := query.Get("project"); text != "" && view == "active" {
+		number, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || number <= 0 {
+			plugin.Problem(w, http.StatusBadRequest, "Invalid Dream project")
+			return
+		}
+		f.project = number
 	}
 	cursor := int64(math.MaxInt64)
 	if view == "active" {
@@ -133,9 +181,14 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 				return err
 			}
 		}
-		out.Cards, err = readCards(r.Context(), tx, a.ID, view, kind, projectID, cursor, limit+1)
+		out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1)
 		if err != nil {
 			return err
+		}
+		if view == "active" {
+			if out.Facets, err = readFacets(r.Context(), tx, a.ID, f.kind); err != nil {
+				return err
+			}
 		}
 		return embedMedia(r.Context(), tx, a.ID, out.Cards)
 	})
@@ -151,7 +204,44 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
-func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string, projectID, cursor int64, limit int) ([]card, error) {
+// readFacets reads what the ready cards of a kind differ by.
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*deckFacets, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,coalesce(c.project_id,0),coalesce(j.model,'') FROM dream_cards c
+		LEFT JOIN dream_jobs d ON d.card_id=c.id AND d.active=1 LEFT JOIN jobs j ON j.id=d.job_id
+		WHERE c.account_id=?1 AND c.status='ready' AND (?2='' OR c.kind=?2)`, account, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := deckFacets{Sources: []string{}, Models: []string{}, Projects: []int64{}}
+	for rows.Next() {
+		var source, model string
+		var project int64
+		if err := rows.Scan(&source, &project, &model); err != nil {
+			return nil, err
+		}
+		if g := groupOf(source); g != "" && !slices.Contains(out.Sources, g) {
+			out.Sources = append(out.Sources, g)
+		}
+		if model != "" && !slices.Contains(out.Models, model) {
+			out.Models = append(out.Models, model)
+		}
+		if project != 0 && !slices.Contains(out.Projects, project) {
+			out.Projects = append(out.Projects, project)
+		}
+	}
+	slices.Sort(out.Sources)
+	slices.Sort(out.Models)
+	slices.Sort(out.Projects)
+	return &out, rows.Err()
+}
+
+func readCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]card, error) {
+	sources := ""
+	if f.source != "" {
+		raw, _ := json.Marshal(sourceGroups[f.source])
+		sources = string(raw)
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
 		c.provider,c.project_id,c.notes,c.pass_reason,c.inputs,
 		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
@@ -159,9 +249,11 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5
+		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND (?4=0 OR c.project_id=?4)
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY -c.id LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		AND (?7='' OR c.source IN (SELECT value FROM json_each(?7)))
+		AND (?8='' OR EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND j.model=?8))
+		ORDER BY iif(?9, c.id, -c.id) LIMIT ?6`, account, f.kind, view, f.project, cursor, limit, sources, f.model, f.oldest)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +264,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 			&c.Provider, &c.ProjectID, &c.Notes, &c.PassReason, &inputs, &jobs, &choices); err != nil {
 			return c, err
 		}
-		c.Inputs = inputs
+		c.Inputs, c.SourceGroup = inputs, groupOf(c.Source)
 		var jobRows []struct {
 			cardJob
 			MediaIDs []int64 `json:"mediaIds"`

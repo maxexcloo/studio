@@ -5,6 +5,14 @@ import { queryOptions } from "../../cache/options.ts";
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
 export type DreamCards = StudioResponse<"GET /api/plugins/dream/cards">;
 export type DreamKind = "image" | "video";
+/** What the deck shows: a kind or both (`""`), its filters (`""` for any) and its order. */
+export type DeckView = {
+  kind: DreamKind | "";
+  source: string;
+  model: string;
+  project: string;
+  sort: "mixed" | "newest" | "oldest";
+};
 export type { DreamCard };
 
 // Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
@@ -31,10 +39,14 @@ export const cardSeen = new Map<number, number>();
 export const likeRateMinimum = 10;
 
 export const dreamQueries = {
-  cards: (kind: DreamKind) =>
+  cards: ({ kind, source, model, project, sort }: DeckView) =>
     queryOptions({
-      queryFn: () => api.request("GET /api/plugins/dream/cards", { query: { kind } }),
-      queryKey: [...dreamKeys.cards, kind],
+      // A mixed deck is shuffled as it is dealt, from Studio's newest.
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/cards", {
+          query: { kind, source, model, project, sort: sort === "oldest" ? sort : "" },
+        }),
+      queryKey: [...dreamKeys.cards, kind, source, model, project, sort],
     }),
   /**
    * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.

@@ -45,7 +45,11 @@ func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
 "action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results."},
-"kind":{"enum":["image","video"],"description":"cards or discards: only this kind; discards defaults to image."},
+"kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
+"source":{"enum":["ideas","likes","comparisons","projects"],"description":"cards: only those from new ideas, from liked results, comparisons or projects."},
+"model":{"type":"string","description":"cards: only those made with this model ID."},
+"project":{"type":"integer","description":"cards: only this project's."},
+"sort":{"enum":["newest","oldest"],"description":"cards: newest (default) or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
@@ -95,6 +99,10 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	var args struct {
 		Action   string            `json:"action"`
 		Kind     string            `json:"kind"`
+		Source   string            `json:"source"`
+		Model    string            `json:"model"`
+		Project  int64             `json:"project"`
+		Sort     string            `json:"sort"`
 		Cursor   string            `json:"cursor"`
 		Card     int64             `json:"card"`
 		Winner   int64             `json:"winner"`
@@ -125,7 +133,11 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "status":
 		return call(s.state, http.MethodGet, "/", nil, nil)
 	case "cards":
-		return call(s.cards, http.MethodGet, "/?kind="+args.Kind, nil, nil)
+		query := url.Values{"kind": {args.Kind}, "source": {args.Source}, "model": {args.Model}, "sort": {args.Sort}}
+		if args.Project != 0 {
+			query.Set("project", strconv.FormatInt(args.Project, 10))
+		}
+		return call(s.cards, http.MethodGet, "/?"+query.Encode(), nil, nil)
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
 		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
 	case "more":

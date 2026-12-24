@@ -47,6 +47,17 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 	if !slices.Equal(feed, []string{"explore", "series", "comparison"}) {
 		t.Fatalf("the feed should deal comparison %d and the set among the single results, newest first: %v", comparison, feed)
 	}
+	asked := func(query string) []string {
+		return read(func(w *httptest.ResponseRecorder) {
+			s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		})
+	}
+	if got := asked("source=likes"); !slices.Equal(got, []string{"series"}) {
+		t.Fatalf("the feed narrowed to results from likes should hold only the set: %v", got)
+	}
+	if got := asked("sort=oldest"); !slices.Equal(got, []string{"comparison", "series", "explore"}) {
+		t.Fatalf("the feed should deal oldest first when asked: %v", got)
+	}
 	var counts deckCounts
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { counts, err = s.deck(ctx, tx, a.ID); return }); err != nil {
 		t.Fatal(err)
