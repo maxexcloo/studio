@@ -82,7 +82,7 @@ func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
 			t.Errorf("local model without reasoning/grammar should not get forced hints")
 		}
 		_ = Fit(ctx, cloudAlias)
-		return `{"prompt":""}`, nil
+		return `{"prompt":"", "note":"a lighthouse keeper"}`, nil
 	}, func(w *struct{ Prompt string }) string {
 		if w.Prompt == "" {
 			return "Your reply had no prompt."
@@ -95,6 +95,9 @@ func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
 	logged := logs.String()
 	if !strings.Contains(logged, "cloud/deepseek-flash") || !strings.Contains(logged, "Your reply had no prompt.") {
 		t.Fatalf("ErrUnusable log should include model and problem: %s", logged)
+	}
+	if strings.Contains(logged, "lighthouse") {
+		t.Fatalf("ErrUnusable log should leave out the reply's text: %s", logged)
 	}
 }
 
