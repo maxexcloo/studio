@@ -412,6 +412,7 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {
   await open(page, "/administration/performance");
+  await page.getByRole("button", { name: "Run Benchmark", exact: true }).click();
   await page.getByRole("button", { name: "Run Smoke Test", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
   // Select All ticks every model and turns into Select None, which clears them.

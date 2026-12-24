@@ -1,259 +1,256 @@
-import { X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
-import type { StoreBenchmark, StoreSuite } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
-import {
-  useBenchmarks,
-  useDeleteBenchmark,
-  usePerformance,
-  useRunBenchmark,
-  useStopBenchmark,
-} from "../../../queries/admin";
+import { kept } from "../../../lib/entry";
+import { count } from "../../../lib/format";
+import { persisted } from "../../../lib/persisted";
+import { matches } from "../../../lib/search";
+import { collate } from "../../../lib/sort";
+import { usePerformance } from "../../../queries/admin";
 import { KINDS, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { chooseMany } from "../../../ui/dialogs";
-import { Group, PageControls, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { byFamily } from "../../../ui/menu-items";
-import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
-import { StatTable } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
-import { averages, benchmarkResult, benchmarkRun, fleetTimes, JOBS, traffic } from "./measures";
+import { FacetChips } from "../../../ui/active-filters";
+import { type FilterFacet, FilterFacets, FilterPopup } from "../../../ui/filter-popup";
+import { Group } from "../../../ui/group";
+import { ShowMenu } from "../../../ui/show-menu";
+import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
+import { StatTable, type StatRow } from "../../../ui/stat-table";
+import { Toolbar } from "../../../ui/toolbar";
+import {
+  BenchmarkResults,
+  RunBenchmark,
+  RunsUnderWay,
+  SUITES,
+  useResultSuites,
+} from "./benchmarks";
+import { averages, fleetTimes, JOBS, traffic } from "./measures";
 
-const SUITES: Record<StoreSuite, string> = {
-  betterbench: "BetterBench",
-  media: "Smoke Test",
-  mediabench: "MediaBench",
-  qualitybench: "QualityBench",
+type Sort = "name" | "runs" | "average" | "slow";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "name", label: "Name" }],
+  [{ value: "runs", label: "Runs", order: ["Most Runs", "Fewest Runs"] }],
+  [{ value: "average", label: "Average", order: ["Shortest Average", "Longest Average"] }],
+  [{ value: "slow", label: "Slow", order: ["Shortest Slow", "Longest Slow"] }],
+];
+/** The column each sort reads in a table, the first one the table has. */
+const COLUMNS: Record<Exclude<Sort, "name">, string[]> = {
+  runs: ["Runs", "Requests"],
+  average: ["Median", "Average"],
+  slow: ["Slow"],
 };
-/** What each benchmark tests on the models picked, which run one after another. */
-const TESTS: Record<StoreSuite, string> = {
-  betterbench: "Measures the speed of the text models picked.",
-  media: "Runs a quick test on the image and video models picked.",
-  mediabench: "Measures the speed, memory and quality of the media models picked.",
-  qualitybench: "Scores the answers of the text models picked.",
-};
+const [sorting, setSorting] = persisted("performance-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
+const PERIODS = ["7", "30"].map((value) => ({ value, label: `${value} Days` }));
+const NO_FILTERS = { kind: "", family: "", where: "" };
 
-/** Performance: how fast each model runs here, benchmarks, the cloud gateway's and Radiance's own timings, A–Z, then running a benchmark. */
+/** Performance: how fast each model runs here, Radiance's own timings, the cloud gateway's and benchmarks. */
 export default function Performance() {
-  const [days, setDays] = createSignal("30");
+  const [show, setShow] = kept("performance:show", "");
+  const [days, setDays] = kept("performance:days", "30");
+  const [q, setQ] = kept("performance:q", "");
+  const [filters, setFilters] = kept("performance:filters", NO_FILTERS);
   const performance = usePerformance(() => Number(days()));
+  const models = useModels();
   const me = useMe();
+  const suites = useResultSuites();
+  const modelOf = createMemo(() => new Map((models.data ?? []).map((m) => [m.id, m])));
+  // A text model's runs are recorded by job, so its kind is its card's.
+  const kindOf = (model: string, kind?: string) =>
+    KINDS[kind ?? ""] ?? KINDS[modelOf().get(model)?.capabilities.kind ?? ""] ?? "";
+  const familyOf = (model: string) => modelOf().get(model)?.familyName ?? "";
+  const whereOf = (model: string) => (model.startsWith("cloud/") ? "cloud" : "local");
+  const keep = (model: string, name: string, kind?: string) =>
+    matches(name, q()) &&
+    (!filters().kind || kindOf(model, kind) === filters().kind) &&
+    (!filters().family || familyOf(model) === filters().family) &&
+    (!filters().where || whereOf(model) === filters().where);
+  // Every table sorts at once: by the sort's column where it has one, else by name.
+  const sort = (rows: StatRow[]) => {
+    const value = (r: StatRow, label: string) => r.stats.find(([l]) => l === label)?.[2];
+    const by = sorting.by;
+    const label =
+      by === "name"
+        ? undefined
+        : COLUMNS[by].find((l) => rows.some((r) => value(r, l) !== undefined));
+    if (!label)
+      return {
+        rows: rows.toSorted((a, b) => (sorting.descending ? -1 : 1) * collate(a.name, b.name)),
+        sorted: "Name",
+      };
+    // Most runs first, and the shortest times; the other direction turns them over.
+    const sign = (by === "runs" ? -1 : 1) * (sorting.descending ? -1 : 1);
+    const missing = sign > 0 ? Infinity : -Infinity;
+    return {
+      rows: rows.toSorted(
+        (a, b) =>
+          sign * ((value(a, label) ?? missing) - (value(b, label) ?? missing)) ||
+          collate(a.name, b.name),
+      ),
+      sorted: label,
+    };
+  };
+  const averaged = () =>
+    sort(
+      (performance.data?.models ?? [])
+        .filter((m) => keep(m.model, m.modelName, m.kind))
+        .map((m) => ({
+          key: `${m.kind} ${m.model}`,
+          name: m.modelName,
+          flag: JOBS[m.kind] ?? KINDS[m.kind] ?? m.kind,
+          stats: averages(m),
+        })),
+    );
   const fleet = () =>
-    (performance.data?.fleet ?? []).filter((f) => fleetTimes(f).some(([, value]) => value));
+    sort(
+      (performance.data?.fleet ?? [])
+        .filter((f) => fleetTimes(f).some(([, v]) => v) && keep(f.model, f.modelName))
+        .map((f) => ({ key: f.model, name: f.modelName, stats: fleetTimes(f) })),
+    );
+  const gateway = () =>
+    sort(
+      (performance.data?.gateway?.models ?? [])
+        .filter((t) => keep(t.model, t.modelName ?? ""))
+        .map((t) => ({ key: t.model, name: t.modelName ?? "", stats: traffic(t) })),
+    );
+  // What Show offers: only what has something to show.
+  const views = () => [
+    { value: "", label: "All" },
+    ...(performance.data?.models?.length ? [{ value: "averages", label: "Averages" }] : []),
+    ...(performance.data?.gateway ? [{ value: "gateway", label: "Cloud Gateway" }] : []),
+    ...((performance.data?.fleet ?? []).some((f) => fleetTimes(f).some(([, v]) => v))
+      ? [{ value: "fleet", label: "Radiance Now" }]
+      : []),
+    ...suites().map((s) => ({ value: s, label: SUITES[s] })),
+  ];
+  const view = () => (views().some((v) => v.value === show()) ? show() : "");
+  const shows = (key: string) => !view() || view() === key;
+  const choices = (of: (model: string) => string, values: string[]) =>
+    [...new Set(values.map(of).filter(Boolean))].sort(collate).map((v) => ({ value: v, label: v }));
+  const allModels = () => [
+    ...(performance.data?.models ?? []).map((m) => m.model),
+    ...(performance.data?.fleet ?? []).map((f) => f.model),
+    ...(performance.data?.gateway?.models ?? []).map((t) => t.model),
+  ];
+  const facets = (): FilterFacet[] =>
+    [
+      {
+        key: "kind" as const,
+        title: "Kind",
+        options: [
+          ...new Set([
+            ...(performance.data?.models ?? []).map((m) => kindOf(m.model, m.kind)),
+            ...allModels().map((m) => kindOf(m)),
+          ]),
+        ]
+          .filter(Boolean)
+          .sort(collate)
+          .map((v) => ({ value: v, label: v })),
+      },
+      { key: "family" as const, title: "Family", options: choices(familyOf, allModels()) },
+      ...(hasPlugin(me, "cloud")
+        ? [
+            {
+              key: "where" as const,
+              title: "Runs",
+              options: [
+                { value: "local", label: "Local" },
+                { value: "cloud", label: "Cloud" },
+              ],
+            },
+          ]
+        : []),
+    ]
+      .filter((f) => f.options.length > 1 || filters()[f.key])
+      .map((f) => ({
+        title: f.title,
+        value: filters()[f.key],
+        options: f.options,
+        onChange: (v: string) => setFilters({ ...filters(), [f.key]: v }),
+      }));
+  const active = () => Object.values(filters()).filter(Boolean).length;
+  // The models the tables shown list, once each, for the count beside search.
+  const listed = () =>
+    new Set(
+      [
+        ...(shows("averages") ? averaged().rows : []),
+        ...(shows("gateway") ? gateway().rows : []),
+        ...(shows("fleet") ? fleet().rows : []),
+      ].map((r) => r.name),
+    ).size;
+  const narrowed = () => !!q().trim() || !!active();
   return (
     <>
-      <PageControls>
-        <Segmented
-          label="Period"
-          value={days()}
-          onChange={setDays}
-          options={["7", "30"].map((value) => ({
-            value,
-            label: `${value} Days`,
-          }))}
-        />
-      </PageControls>
-      <Group
-        title="Averages"
-        hint={`Times include any wait at Radiance${
-          hasPlugin(me, "cloud") ? " or the cloud" : ""
-        }. Slow is the time 95% of runs finish within.`}
-        empty={!performance.data?.models?.length && "No Runs"}
-      >
-        <StatTable
-          sorted="Name"
-          rows={sortedBy(performance.data?.models, (m) => m.modelName).map((m) => ({
-            key: `${m.kind} ${m.model}`,
-            name: m.modelName,
-            flag: JOBS[m.kind] ?? KINDS[m.kind] ?? m.kind,
-            stats: averages(m),
-          }))}
-        />
-      </Group>
-      <Suite suite="betterbench" />
-      <Show when={performance.data?.gateway}>
-        {(gateway) => (
+      <Toolbar
+        noun="Models"
+        q={q()}
+        onQ={setQ}
+        count={count(listed(), "Model")}
+        start={
+          <>
+            <ShowMenu value={view()} options={views()} onChange={setShow} />
+            <ShowMenu label="Period" value={days()} options={PERIODS} onChange={setDays} />
+          </>
+        }
+        filters={
+          <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
+            <FilterFacets facets={facets()} />
+          </FilterPopup>
+        }
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            fallback="name"
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+          />
+        }
+        primary={<RunBenchmark />}
+      />
+      <FacetChips facets={facets()} />
+      <div class="space-y-4">
+        <RunsUnderWay />
+        <Show when={shows("averages")}>
+          <Group
+            title="Averages"
+            hint={`Times include any wait at Radiance${
+              hasPlugin(me, "cloud") ? " or the cloud" : ""
+            }. Slow is the time 95% of runs finish within.`}
+            empty={
+              !averaged().rows.length &&
+              (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
+            }
+          >
+            <StatTable sorted={averaged().sorted} rows={averaged().rows} />
+          </Group>
+        </Show>
+        <Show when={performance.data?.gateway && shows("gateway")}>
           <Group
             title="Cloud Gateway"
             hint="Every client's requests since the gateway started."
             empty={
-              !gateway().models?.length &&
-              (gateway().available ? "No Requests" : "Metrics Unavailable")
+              !gateway().rows.length &&
+              (narrowed() && performance.data?.gateway?.models?.length
+                ? "No Matches"
+                : performance.data?.gateway?.available
+                  ? "No Requests"
+                  : "Metrics Unavailable")
             }
           >
-            <StatTable
-              sorted="Name"
-              rows={sortedBy(gateway().models, (t) => t.modelName ?? "").map((t) => ({
-                key: t.model,
-                name: t.modelName ?? "",
-                stats: traffic(t),
-              }))}
-            />
+            <StatTable sorted={gateway().sorted} rows={gateway().rows} />
           </Group>
-        )}
-      </Show>
-      <Suite suite="mediabench" />
-      <Suite suite="qualitybench" />
-      <Show when={fleet().length}>
-        <Group title="Radiance Now" hint="Each model's last load, park and restore.">
-          <StatTable
-            sorted="Name"
-            rows={sortedBy(fleet(), (f) => f.modelName).map((f) => ({
-              key: f.model,
-              name: f.modelName,
-              stats: fleetTimes(f),
-            }))}
-          />
-        </Group>
-      </Show>
-      <RunBenchmark />
-    </>
-  );
-}
-
-/** A benchmark's results, while it has some or is installed. */
-function Suite(props: { suite: "betterbench" | "mediabench" | "qualitybench" }) {
-  const benchmarks = useBenchmarks();
-  const remove = useDeleteBenchmark();
-  const [deleting, setDeleting] = createSignal<StoreBenchmark>();
-  const results = () => (benchmarks.data?.results ?? []).filter((b) => b.suite === props.suite);
-  return (
-    <Show when={results().length || benchmarks.data?.runner.installed?.includes(props.suite)}>
-      <Group title={SUITES[props.suite]} empty={!results().length && "No Results"}>
-        <StatTable
-          sorted="Ran"
-          rows={results().map((b) => ({
-            key: String(b.id),
-            name: b.modelName,
-            flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
-            stats: benchmarkResult(b),
-            trailing: (
-              <Button
-                size="sm"
-                variant="ghost"
-                label="Delete Result"
-                disabled={remove.isPending}
-                onClick={() => setDeleting(b)}
-              >
-                <Icon of={X} />
-              </Button>
-            ),
-          }))}
-        />
-      </Group>
-      <Confirm
-        open={!!deleting()}
-        onOpenChange={(open) => !open && setDeleting(undefined)}
-        title="Delete Benchmark Result"
-        action="Delete"
-        danger
-        onConfirm={() => remove.mutate(deleting()!.id)}
-      >
-        <p>The result and its details are removed.</p>
-      </Confirm>
-    </Show>
-  );
-}
-
-const STATUSES: Record<string, string> = {
-  failed: "Failed",
-  queued: "Waiting",
-  running: "Running",
-  stopped: "Stopped",
-};
-
-/**
- * Runs a benchmark installed beside Studio on Radiance's chat models, or Studio's own media test on
- * its image and video models: several models run in turn, each a row with who asked and how it went.
- */
-function RunBenchmark() {
-  const benchmarks = useBenchmarks();
-  const run = useRunBenchmark();
-  const stop = useStopBenchmark();
-  const models = useModels();
-  const [quick, setQuick] = createSignal(true);
-  const runner = () => benchmarks.data?.runner;
-  const installed = () => runner()?.installed ?? [];
-  const runs = () => runner()?.runs ?? [];
-  const choose = (suite: StoreSuite) =>
-    chooseMany({
-      title: "Choose Models",
-      action: "Run",
-      options: byFamily(
-        (models.data ?? [])
-          .filter(
-            (m) =>
-              !m.id.startsWith("cloud/") &&
-              (suite === "media"
-                ? m.capabilities.kind === "image" || m.capabilities.kind === "video"
-                : m.capabilities.kind === "chat"),
-          )
-          .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
-        (m) => ({
-          label: m.name,
-          run: () => run.mutate({ model: m.id, quick: quick(), suite }),
-        }),
-      ),
-    });
-  return (
-    <Show when={installed().length}>
-      <Group title="Run Benchmark">
-        <Show when={installed().some((suite) => suite !== "media")}>
-          <SwitchRow
-            label="Quick"
-            hint="Runs fewer tests; a full run can take hours."
-            checked={quick()}
-            onChange={setQuick}
-          />
         </Show>
-        <For each={installed()}>
-          {(suite) => (
-            <Row label={SUITES[suite]} hint={TESTS[suite]}>
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`Run ${SUITES[suite]}`}
-                onClick={() => choose(suite)}
-              >
-                Run
-              </Button>
-            </Row>
-          )}
+        <Show when={fleet().rows.length && shows("fleet")}>
+          <Group title="Radiance Now" hint="Each model's last load, park and restore.">
+            <StatTable sorted={fleet().sorted} rows={fleet().rows} />
+          </Group>
+        </Show>
+        <For each={suites().filter(shows)}>
+          {(suite) => <BenchmarkResults suite={suite} keep={keep} sort={sort} />}
         </For>
-        <Preview
-          items={runs()}
-          action={
-            runs().some((r) => r.status === "queued" || r.status === "running") && (
-              <Button
-                size="sm"
-                variant="secondary"
-                title="Stops the benchmark runs still waiting or running."
-                disabled={stop.isPending}
-                onClick={() => stop.mutate()}
-              >
-                Stop
-              </Button>
-            )
-          }
-        >
-          {(r) => (
-            <RecordRow
-              name={r.modelName ?? ""}
-              flags={[SUITES[r.suite], STATUSES[r.status]]}
-              meta={[r.requester, r.error || benchmarkRun(r), dateTime(r.at)]
-                .filter(Boolean)
-                .join(" · ")}
-              wrapMeta
-            />
-          )}
-        </Preview>
-      </Group>
-    </Show>
+      </div>
+    </>
   );
 }
