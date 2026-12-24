@@ -456,7 +456,7 @@ test("Civitai's listing sits under Studio's top bar and the gallery's toolbar, o
   }
 });
 
-test("A creator's listing names them in the places and keeps the header compact, and one press leaves it", async ({
+test("A creator's listing names them in the places with their models' count, keeps the header compact, and one press leaves it", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -469,6 +469,10 @@ test("A creator's listing names them in the places and keeps the header compact,
   await expect(panel).toBeHidden();
   await expectCompact(page);
   await expect(places(page)).toHaveAccessibleName("Places: painter");
+  // Civitai's own count of their models, and their page there among the place's actions.
+  if (!isPhone(page)) await expect(places(page)).toContainText("12 models");
+  await expect(await placeAction(page, "Open on Civitai")).toBeVisible();
+  await page.keyboard.press("Escape");
   await showPlace(page, "Everything");
   await expect(page).not.toHaveURL(/creator=painter/);
 });

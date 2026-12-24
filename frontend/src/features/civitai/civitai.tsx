@@ -19,6 +19,7 @@ import {
   useCivitaiMedia,
   useCivitaiModels,
   useCivitaiOwnedModels,
+  useCivitaiCreator,
 } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -244,6 +245,7 @@ export default function Civitai() {
   }));
   const following = useFollowing();
   const here = useCivitaiPlace({ saved, following, listing });
+  const creator = useCivitaiCreator(() => (view.saved ? undefined : view.creator || undefined));
   const creators = () => (view.following ? following.names() : undefined);
   const models = useCivitaiModels(
       modelQuery,
@@ -443,6 +445,12 @@ export default function Civitai() {
         <PlaceMenu
           title={here.title()}
           count={view.saved && !savedEntries.pending() ? entries().length : undefined}
+          image={creator.data?.image}
+          detail={
+            creator.data
+              ? `${creator.data.modelCount} ${creator.data.modelCount === 1 ? "model" : "models"}`
+              : undefined
+          }
           items={here.items}
         />
       }

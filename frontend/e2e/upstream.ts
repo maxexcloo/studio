@@ -76,6 +76,14 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
   if (path === "/trpc/collection.getAllUser")
     return json(response, { result: { data: { json: [] } } });
   if (path === "/models") return json(response, { items: [model], metadata: {} });
+  // Creators match by part of their name.
+  if (path === "/creators")
+    return json(response, {
+      items: [
+        { username: "painter", modelCount: 12 },
+        { username: "painterly", modelCount: 3 },
+      ].filter((c) => c.username.includes((query.get("query") ?? "").toLowerCase())),
+    });
   if (path === "/models/7") return json(response, model);
   if (path === "/model-versions/70")
     return json(response, { ...version, modelId: 7, model: { name: "Ink Wash", type: "LORA" } });

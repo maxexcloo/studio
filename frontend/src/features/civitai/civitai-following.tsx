@@ -1,4 +1,4 @@
-import { UserCheck, UserPlus } from "lucide";
+import { ExternalLink, UserCheck, UserPlus } from "lucide";
 
 import { api } from "../../api/client";
 import { civitaiKeys } from "../../data/plugins/civitai/queries";
@@ -57,6 +57,17 @@ export const followAction = (following: Following): MenuItem[] =>
           label: following.has(view.creator) ? "Unfollow" : "Follow",
           icon: <Icon of={following.has(view.creator) ? UserCheck : UserPlus} />,
           onSelect: () => toggleFollow(view.creator),
+        },
+        {
+          label: "Open on Civitai",
+          icon: <Icon of={ExternalLink} />,
+          href: `https://civitai.com/user/${encodeURIComponent(view.creator)}`,
+          onSelect: () =>
+            void window.open(
+              `https://civitai.com/user/${encodeURIComponent(view.creator)}`,
+              "_blank",
+              "noopener,noreferrer",
+            ),
         },
       ]
     : [];
