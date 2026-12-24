@@ -59,6 +59,8 @@ func TestPersonsTextStopsDream(t *testing.T) {
 	f := newAffinityFixture(t)
 	dream := f.admit("warm", "dream")
 	f.next()
+	// Only a run sent to Radiance gives way, and the fixture reports the start just before the send.
+	<-f.q.activeRun(dream.ID).submitted
 	got, done, err := f.q.TextTurn(t.Context(), "cold")
 	if err != nil || got != "cold" {
 		t.Fatalf("the person's request = %q, %v", got, err)
