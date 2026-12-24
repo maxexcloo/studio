@@ -216,10 +216,6 @@ const withSample = (v: CivitaiModelVersion, then: (item: CivitaiItem) => void) =
   );
 };
 
-/** Use Prompt from a model's first sample, where it has one. */
-export const samplePrompt = (v: CivitaiModelVersion, handoff: Handoff) =>
-  v.images?.[0]?.hasPositivePrompt ? withSample(v, (item) => handoff.usePrompt(item)) : undefined;
-
 /** A model's main action, as its viewer's bar leads with it: where it is in the Library, or installing or updating it. */
 function modelMain(
   m: Model,

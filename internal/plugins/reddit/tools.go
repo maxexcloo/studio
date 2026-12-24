@@ -42,21 +42,6 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-// invoke calls one of the plugin's handlers as the screens do and reads its answer as T.
-func invoke[T any](ctx context.Context, handler func(http.ResponseWriter, *http.Request, store.Account), a store.Account,
-	method, path string, values map[string]string, body any) (T, error) {
-	var out T
-	answer, err := plugin.Invoke(ctx, handler, a, method, path, values, body)
-	if err != nil {
-		return out, err
-	}
-	raw, err := json.Marshal(answer)
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
-}
-
 // toolPost is a post as a tool lists it.
 type toolPost struct {
 	ID        string      `json:"id"`
@@ -110,7 +95,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	switch args.Action {
 	case "listing":
-		page, err := invoke[listingPage](ctx, s.listing, a, http.MethodGet, "/?"+url.Values{"path": {args.Path}, "after": {args.After}}.Encode(), nil, nil)
+		page, err := plugin.InvokeAs[listingPage](ctx, s.listing, a, http.MethodGet, "/?"+url.Values{"path": {args.Path}, "after": {args.After}}.Encode(), nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +105,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "next": page.Next}, nil
 	case "post":
-		shown, err := invoke[struct {
+		shown, err := plugin.InvokeAs[struct {
 			Post     *post
 			Comments []comment
 		}](ctx, s.post, a, http.MethodGet, "/?"+url.Values{"subreddit": {args.Subreddit}, "sort": {args.Sort}}.Encode(), map[string]string{"id": args.ID}, nil)
@@ -136,7 +121,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"post": shortPost(*shown.Post, 3000), "comments": comments}, nil
 	case "comments":
-		page, err := invoke[struct {
+		page, err := plugin.InvokeAs[struct {
 			Items []comment
 			Next  string
 		}](ctx, s.userComments, a, http.MethodGet, "/?"+url.Values{"after": {args.After}}.Encode(), map[string]string{"name": args.User}, nil)
@@ -152,7 +137,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "feeds":
 		return plugin.Invoke(ctx, s.listFeeds, a, http.MethodGet, "/", nil, nil)
 	case "bookmarks":
-		saved, err := invoke[struct{ Items []bookmark }](ctx, s.bookmarks, a, http.MethodGet, "/?"+url.Values{"list": {args.List}}.Encode(), nil, nil)
+		saved, err := plugin.InvokeAs[struct{ Items []bookmark }](ctx, s.bookmarks, a, http.MethodGet, "/?"+url.Values{"list": {args.List}}.Encode(), nil, nil)
 		if err != nil {
 			return nil, err
 		}
