@@ -1,6 +1,7 @@
 // The gallery's filter labels, its choices as list query parameters, and saved views' stored form.
-import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
+import type { StoreGalleryFilterInput, StoreMedia, StoreView } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
+import { chatOf, ofChats } from "./stack";
 import {
   choices,
   choose,
@@ -88,6 +89,16 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
 
 /** The list query for the gallery as it stands: its choices and any narrowing. */
 export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transient(kind));
+
+/** The items a folded run or chat deals out, filtered and sorted as the gallery is. */
+export const pileFilter = (m: StoreMedia) => {
+  const kind = m.kind as Kind;
+  return filterOf(
+    kind,
+    { ...choices(kind), view: "all" },
+    ofChats(m) ? { thread: chatOf(m) } : { set: { id: m.setId!, title: "" } },
+  );
+};
 
 /** The Rating filter in force: none in View › Liked, which is a rating already. */
 export const ratingOf = (c: Choices) => (c.view === "liked" ? "" : c.rating);

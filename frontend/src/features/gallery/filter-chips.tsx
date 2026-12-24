@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide";
 import { For, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
+import { ios } from "../../lib/viewport";
 import { ready } from "../../queries/client";
 import { useModelNameOrId } from "../../queries/models";
 import { runTitle, useThreadRuns } from "../../queries/runs";
@@ -108,9 +109,12 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           variant="ghost"
           size="sm"
           label="Back"
+          // Back to where the narrowing came from, which drops it (`memory.ts`); iOS, which keeps
+          // one entry, drops it here, as does a link opened directly.
           onClick={() => {
-            leave(() => {});
-            unnarrow(props.kind);
+            const kind = props.kind;
+            leave(() => unnarrow(kind));
+            if (ios) unnarrow(kind);
           }}
         >
           <Icon of={ArrowLeft} />

@@ -16,8 +16,8 @@ export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
 export const BAND = 800;
 
-/** A grid tile: a finished result. */
-export type Cell = { type: "media"; item: StoreMedia };
+/** A grid tile: a finished result, and the pile it was dealt out from, whose day it keeps. */
+export type Cell = { type: "media"; item: StoreMedia; from?: StoreMedia };
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
 type Placed = { cell: Cell; box: Box };
@@ -116,7 +116,7 @@ export function layout(
     const line = w >= LINE_MIN_WIDTH && lines.get(cell.item.id);
     return line ? lineHeight * wraps(line, w) : 0;
   };
-  const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
+  const keyOf = (cell: Cell) => (days ? dayKey((cell.from ?? cell.item).createdAt) : "");
   const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${even}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)

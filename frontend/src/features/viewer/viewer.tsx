@@ -33,7 +33,7 @@ import {
 } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
-import { usePosition } from "./position";
+import { usePosition, viewerFilter } from "./position";
 import {
   modal,
   besideMedia,
@@ -83,7 +83,9 @@ export default function Viewer() {
     (was) => viewerScope(location.search) ?? was,
   );
   const scope = () => untrack(scoped);
-  const source = useMediaList(() => scopeFilter(scoped()) ?? listFilter(kind()));
+  const source = useMediaList(
+    () => scopeFilter(scoped()) ?? viewerFilter(kind(), Number(params.id)) ?? listFilter(kind()),
+  );
   // A changed list keeps the last one until it loads.
   const paged = createMemo<StoreMedia[]>((was) =>
     source.isPending ? (was ?? []) : loaded(source),

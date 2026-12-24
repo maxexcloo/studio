@@ -56,7 +56,7 @@ export const SHORTCUTS = {
     selectAll: { keys: "Mod+a", label: "Select All" },
     like: { keys: RATING_KEYS.like, label: "Like the Focused Item" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike the Focused Item" },
-    exit: { keys: "Escape", label: "Exit Selection" },
+    exit: { keys: "Escape", label: "Exit Selection, or Fold the Open Run or Chat" },
     remove: { keys: "Delete or Backspace", label: "Delete Selected" },
   },
   Compare: {

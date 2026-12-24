@@ -7,10 +7,9 @@ import type { StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
-import { runTitle } from "../../queries/runs";
 import { Icon } from "../../ui/icon";
 import { PILL } from "../../ui/tile-corners";
-import { choices, choose, setTransient, type Kind } from "./state";
+import { choices, pile, setPile, type Kind } from "./state";
 
 /** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
@@ -37,21 +36,10 @@ export const chatOf = (m: StoreMedia) =>
     ? { origin: ["chat"], ref: m.originRef, title: m.originDetail }
     : undefined;
 
-/**
- * Deals a stacked run or chat out: its items show in the gallery's grid, and Back folds it again.
- * A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
- */
-export function dealOut(m: StoreMedia) {
+/** Deals a folded run or chat out in place in the grid, or folds it again when it is the one open. */
+export function togglePile(m: StoreMedia) {
   const kind = m.kind as Kind;
-  const from = ofChats(m) ? "chats" : "runs";
-  const chat = chatOf(m);
-  const narrowing = {
-    ...(chat && { thread: { ...chat, from } }),
-    ...(!ofChats(m) && { set: { id: m.setId!, title: runTitle(m), from } }),
-  };
-  choose(kind, { view: "all" });
-  setTransient(kind, narrowing);
-  window.scrollTo({ top: 0 });
+  setPile(kind, pile(kind)?.id === m.id ? undefined : m);
 }
 
 /** How many items a stacked tile stands for. */

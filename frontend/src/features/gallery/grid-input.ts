@@ -13,7 +13,7 @@ import {
   setSelection,
   toggleSelected,
 } from "./selection-state";
-import { comparisonOf, dealOut, stacked } from "./stack";
+import { comparisonOf, stacked, togglePile } from "./stack";
 import { choices, columnsOf, setColumns, type Scope } from "./state";
 
 /**
@@ -49,7 +49,7 @@ export function useGridInput(
     const opens = open();
     if (opens) opens(m);
     else if (comparison) navigate(comparison);
-    else if (stacked(m)) dealOut(m);
+    else if (stacked(m)) togglePile(m);
     else navigate(viewerPath(m), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.

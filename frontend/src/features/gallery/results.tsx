@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
+import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
 import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
@@ -23,17 +24,18 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
-import { filterOf, narrowed } from "./filters";
+import { filterOf, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
-import { Scrubber } from "./scrubber";
 import { selecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
 import {
   byDay,
   choices,
   columnsOf,
+  pile,
+  setPile,
   setTransient,
   transient,
   type Kind,
@@ -41,6 +43,8 @@ import {
 } from "./state";
 import { galleryShow } from "./view-menu";
 
+// The scrubber shows only on long lists by date, so its code waits for one.
+const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
 const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
 const ACTIVE = ["queued", "running", "cancelling"];
@@ -74,17 +78,52 @@ export function Results(props: {
     ),
     prefs = usePreferences(),
     models = useModels();
-  const items = createMemo(() =>
+  const listedItems = createMemo(() =>
     ids().length
       ? (listed.data ?? [])
       : [...(jumped() ? newer.items().reverse() : []), ...list.items()],
+  );
+  // The run or chat dealt out in place, and its items; without one, the list's own query.
+  const opened = () => {
+    const p = pile(props.kind);
+    return p && (c().view === "runs" || c().view === "chats") ? p : undefined;
+  };
+  const dealt = useMediaList(() =>
+    opened() ? pileFilter(opened()!) : filterOf(props.kind, c(), transient(props.kind)),
+  );
+  // Its items follow its tile, all but the one the tile shows.
+  const fanned = createMemo(() => {
+    const p = opened();
+    return p ? dealt.items().filter((m) => m.id !== p.id) : [];
+  });
+  const items = createMemo(() => {
+    const all = listedItems(),
+      at = all.findIndex((m) => m.id === opened()?.id);
+    return at < 0 ? all : [...all.slice(0, at + 1), ...fanned(), ...all.slice(at + 1)];
+  });
+  // A pile folds as the list changes under it; Back and Escape (`keys.tsx`) fold it too.
+  createEffect(
+    () => JSON.stringify(filterOf(props.kind, c(), transient(props.kind))),
+    (_, was) => void (was && setPile(props.kind)),
+  );
+  useBack(
+    () => !!opened(),
+    () => setPile(props.kind),
   );
   createEffect(items, warmPlaceholders);
   // An upscale shows on the tile it upscales, not as a tile of its own.
   const upscales = createMemo(
     () => new Map((upscaling.isSuccess ? upscaling.data : []).map((j) => [j.parentId!, j])),
   );
-  const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
+  const cells = createMemo((): Cell[] => {
+    const from = opened(),
+      dealtIds = new Set(fanned().map((m) => m.id));
+    return items().map((item) => ({
+      type: "media" as const,
+      item,
+      ...(dealtIds.has(item.id) && { from }),
+    }));
+  });
   // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
   // other pages' code and data are fetched, so they don't compete with the first screen.
   const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
@@ -112,6 +151,9 @@ export function Results(props: {
   // over it) is hidden.
   const shown = () => desktop() || props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 3 && byDay(c());
+  const moreDealt = () => {
+    if (dealt.hasNextPage && !dealt.isFetchingNextPage) void dealt.fetchNextPage();
+  };
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -234,6 +276,8 @@ export function Results(props: {
               pane={props.pane}
               onEnd={more}
               onStart={moreNewer}
+              pile={opened()?.id}
+              dealtEnd={fanned().length ? { id: fanned().at(-1)!.id, load: moreDealt } : undefined}
               jump={jumped()?.day}
               ref={(g) => (grid = g)}
             />
@@ -256,13 +300,15 @@ export function Results(props: {
         </Show>
       </Show>
       <Show when={scrubbing()}>
-        <Scrubber
-          days={c().sort === "oldest" ? [...props.days!].reverse() : props.days!}
-          scroller={props.scroller}
-          shown={shown()}
-          place={(top) => grid?.place(top)}
-          jump={jump}
-        />
+        <Loading fallback={null}>
+          <Scrubber
+            days={c().sort === "oldest" ? [...props.days!].reverse() : props.days!}
+            scroller={props.scroller}
+            shown={shown()}
+            place={(top) => grid?.place(top)}
+            jump={jump}
+          />
+        </Loading>
       </Show>
       <Show when={selecting(props.kind)}>
         {/* Its own boundary, so Select takes effect at once rather than once the bar's code arrives. */}
