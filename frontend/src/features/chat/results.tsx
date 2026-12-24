@@ -9,15 +9,12 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { cachedJob, keys, queries, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
-import { desktop } from "../../lib/viewport";
 import { chatResults } from "../../queries/chat";
 import { queryClient, ready } from "../../queries/client";
-import { useCancel, usePreviews } from "../../queries/jobs";
+import { useCancel } from "../../queries/jobs";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { useObserved } from "../../queries/observed";
 import { ContextMenu } from "../../ui/context-menu";
-import { Spinner } from "../../ui/empty";
-import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { newTab } from "../../ui/menu";
@@ -25,16 +22,15 @@ import { group } from "../../ui/menu-items";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
-import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
 import { pagePlace } from "../shell/pages";
-import { opening, useExtendViewer, useOpenViewer } from "../viewer/link";
+import { opening, useExtendViewer, useOpenViewer, viewerPath } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
 import { newest } from "./lineage";
+import { Pending, pendingOf, Slot } from "./pending";
 
-const height = () => (desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
 // Tiles a card mounts a frame; the rest hold their place until their turn, so a run of many never
@@ -42,6 +38,8 @@ const CHUNK = 100;
 const STEP = 8;
 // A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
 const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
+// A job event reaches every card in a chat; a card whose own jobs didn't change stays as it was.
+const same = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Each asked job as it stands now, by the ID asked for: its newest retry where it ran again. */
 async function fetchJobsBatch(ids: number[]) {
@@ -115,19 +113,22 @@ export function useJobs(ids: () => number[]) {
       select: (list: StoreJob[]) => list.filter((x) => initial.has(x.retryOf ?? x.id)),
     };
   });
-  const resolved = createMemo(() => {
-    const live = newest(queue.isSuccess ? queue.data : []);
-    const loaded = batch.isSuccess ? batch.data : undefined;
-    return ids().map((id) => {
-      const known = [live.get(id), loaded?.[id]].filter((j) => !!j);
-      const now = known.reduce<StoreJob | undefined>(
-        (a, b) => (a && a.id > b.id ? a : b),
-        undefined,
-      );
-      // The cache holds its latest state once it has left the queue's list.
-      return cachedJob(queryClient, now?.id ?? id) ?? now;
-    });
-  });
+  const resolved = createMemo(
+    () => {
+      const live = newest(queue.isSuccess ? queue.data : []);
+      const loaded = batch.isSuccess ? batch.data : undefined;
+      return ids().map((id) => {
+        const known = [live.get(id), loaded?.[id]].filter((j) => !!j);
+        const now = known.reduce<StoreJob | undefined>(
+          (a, b) => (a && a.id > b.id ? a : b),
+          undefined,
+        );
+        // The cache holds its latest state once it has left the queue's list.
+        return cachedJob(queryClient, now?.id ?? id) ?? now;
+      });
+    },
+    { equals: same },
+  );
   createEffect(
     () =>
       needsLive() &&
@@ -197,8 +198,9 @@ export function Results(props: {
       onJob: (j) => setQueued((q) => [...q, j.id]),
     });
   const ownJobs = useJobs(() => (props.resolvedJobs ? queued() : [...props.jobs, ...queued()]));
-  const baseJobs = createMemo(() =>
-    props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs.list()] : ownJobs.list(),
+  const baseJobs = createMemo(
+    () => (props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs.list()] : ownJobs.list()),
+    { equals: same },
   );
   const baseMadeIds = createMemo(() => {
     const ids = new Set<number>(props.media.map((m) => m.id));
@@ -228,28 +230,37 @@ export function Results(props: {
     return picked;
   });
   const followUpJobs = useJobs(extraIds);
-  const jobs = createMemo(() => [...baseJobs(), ...followUpJobs.list()]);
+  const jobs = createMemo(() => [...baseJobs(), ...followUpJobs.list()], { equals: same });
   const reading = () => (props.resolvedJobs ? !!props.reading?.() : ownJobs.loading());
-  const made = createMemo(() => [
-    ...props.media.map((m) => ({
-      id: m.id,
-      kind: m.kind,
-      width: m.width,
-      height: m.height,
-      ratio: ratioOf(m.width, m.height),
-    })),
-    ...jobs().flatMap((j) =>
-      j?.status === "done"
-        ? (j.results ?? []).map((r) => ({
-            id: r.id,
-            kind: r.kind,
-            width: r.width,
-            height: r.height,
-            ratio: ratioOf(r.width, r.height),
-          }))
-        : [],
-    ),
-  ]);
+  const made = createMemo(
+    () => [
+      ...props.media.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        width: m.width,
+        height: m.height,
+        ratio: ratioOf(m.width, m.height),
+      })),
+      ...jobs().flatMap((j) =>
+        j?.status === "done"
+          ? (j.results ?? []).map((r) => ({
+              id: r.id,
+              kind: r.kind,
+              width: r.width,
+              height: r.height,
+              ratio: ratioOf(r.width, r.height),
+            }))
+          : [],
+      ),
+    ],
+    {
+      equals: (a, b) =>
+        same(
+          a.map((m) => m.id),
+          b.map((m) => m.id),
+        ),
+    },
+  );
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
   const [mounted, setMounted] = createSignal(STEP, { ownedWrite: true });
   createEffect(
@@ -262,17 +273,34 @@ export function Results(props: {
   );
   // The viewer steps from a card's items on through the chat's other results, oldest first; what a
   // call found steps through itself alone.
-  const chat = () => (props.small ? undefined : /^\/chat\/([^/]+)/.exec(pagePlace())?.[1]);
+  // A card stays its chat's while another page or the list shows.
+  const chat = createMemo<string | undefined>((was) =>
+    props.small ? undefined : (/^\/chat\/([^/]+)/.exec(pagePlace())?.[1] ?? was),
+  );
   const others = useQuery(() => ({
     ...chatResults(chat() ?? "new"),
     enabled: !!chat() && chat() !== "new",
   }));
-  const sequence = createMemo(() => {
-    const own = made().map((m) => m.id);
-    const rest = (chat() && ready(others)?.ids) || [];
-    return rest.length ? [...new Set([...rest, ...own])].sort((a, b) => a - b) : own;
-  });
+  // Every card shares the chat's own list while it holds the card's items, so their tiles' links
+  // are one list joined once.
+  const sequence = createMemo(
+    () => {
+      const own = made().map((m) => m.id);
+      const rest = (chat() && ready(others)?.ids) || [];
+      if (!rest.length) return own;
+      const all = new Set(rest);
+      return own.every((id) => all.has(id))
+        ? rest
+        : [...new Set([...rest, ...own])].sort((a, b) => a - b);
+    },
+    { equals: same },
+  );
   useExtendViewer(sequence);
+  // Its chat's address, not the page's, so a tile's link stays as it was while the address moves.
+  const href = (m: Pick<StoreMedia, "id" | "kind">) =>
+    chat()
+      ? viewerPath(m, { from: `/chat/${chat()}`, ids: sequence() })
+      : openViewer.href(m, sequence());
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [jobFor, setJobFor] = createSignal<number>();
   const cancel = useCancel();
@@ -301,7 +329,7 @@ export function Results(props: {
         items={() =>
           menuFor()
             ? [
-                ...newTab(openViewer.href(menuFor()!, sequence())),
+                ...newTab(href(menuFor()!)),
                 ...group(
                   without(actions.context(menuFor()!), (i) => i.label === "Chat About This"),
                 ),
@@ -368,7 +396,7 @@ export function Results(props: {
                   marked={!props.small && made().length > 1 && target() === m().id}
                   star={actions.star}
                   hide={actions.hide}
-                  href={openViewer.href(m(), sequence())}
+                  href={href(m())}
                 />
               </Show>
             )}
@@ -421,37 +449,6 @@ export function Results(props: {
           </div>
         )}
       </Show>
-    </div>
-  );
-}
-
-/** A result still to come per image a waiting or running run makes; one for a video or a run that ended. */
-const pendingOf = (x: StoreJob) =>
-  Array.from(
-    {
-      length:
-        x.kind === "video" || (x.status !== "queued" && x.status !== "running")
-          ? 1
-          : (x.requestSummary?.count ?? 1),
-    },
-    (_, i) => i,
-  );
-
-/** A tile's place in the grid: the row's height at the tile's own shape, or a square in the small grid. */
-function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
-  return (
-    <div
-      class={props.small ? "relative aspect-square" : "relative shrink-0"}
-      style={
-        props.small
-          ? undefined
-          : {
-              width: `${Math.round(height() * props.ratio)}px`,
-              height: `${height()}px`,
-            }
-      }
-    >
-      {props.children}
     </div>
   );
 }
@@ -531,63 +528,6 @@ function Made(props: {
           )}
         </Show>
       </a>
-    </Slot>
-  );
-}
-
-const statusLabel = (job: StoreJob) => {
-  const { line, progress, retryAt, status, waiting } = job;
-  if (status === "failed") return retryAt ? "Retrying…" : "Failed";
-  if (status === "cancelled") return "Stopped";
-  if (status === "cancelling") return "Stopping";
-  if (status === "running")
-    return progress >= 100
-      ? "Finishing"
-      : progress > 0
-        ? `${Math.round(progress)}%`
-        : waiting || "Starting…";
-  return line ? `${waiting || "Waiting"} · ${line} in Line` : waiting || "Waiting";
-};
-
-/** One result still to come: its partial preview, status and progress; it opens Activity, which holds Stop and Retry. */
-function Pending(props: { job: StoreJob; index: number }) {
-  const previews = usePreviews(() => props.job.id);
-  const failed = () => props.job.status === "failed";
-  const active = () => props.job.status !== "failed" && props.job.status !== "cancelled";
-  const preview = () => (props.job.status === "running" ? previews()[props.index] : undefined);
-  return (
-    <Slot ratio={ratio(props.job.requestSummary?.aspectRatio ?? "1:1")}>
-      <div
-        role="button"
-        tabindex="0"
-        data-job={props.job.status === "cancelled" ? undefined : props.job.id}
-        aria-label={`${statusLabel(props.job)} · Show in Activity`}
-        title="Show in Activity"
-        // Out of view its sheen, glow and spinner rest: a run's tiles each animate, and every one
-        // still in the thread restyled on each frame of a scroll.
-        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <Show when={active()}>
-          {/* The status holds the spinner. */}
-          <GeneratingPreview src={preview()} progress={props.job.progress} showSpinner={false} />
-        </Show>
-        <div class="absolute inset-x-(--tile-inset) top-(--tile-inset) flex">
-          <span class={`${PILL} min-w-0`}>
-            <Show when={active()}>
-              <Spinner />
-            </Show>
-            <span class={["truncate", { "text-danger": failed() }]}>{statusLabel(props.job)}</span>
-          </span>
-        </div>
-        <p
-          class={[
-            "absolute inset-x-(--tile-inset) bottom-(--tile-inset) break-words",
-            failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
-          ]}
-        >
-          {failed() ? failure(props.job) : props.job.title}
-        </p>
-      </div>
     </Slot>
   );
 }

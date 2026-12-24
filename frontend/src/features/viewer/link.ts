@@ -10,14 +10,20 @@ type Item = Pick<StoreMedia, "id" | "kind">;
 /** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
 type ViewerScope = { from: string; ids: number[] };
 
+// Every tile of a long chat links through the same few hundred ids, so each list is joined once.
+const joined = new WeakMap<number[], string>();
+const idList = (ids: number[]) => {
+  let list = joined.get(ids);
+  if (list === undefined) joined.set(ids, (list = ids.join(",")));
+  return list;
+};
+
 /**
  * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
  * page underneath, pages through the ids given in their order and closes back to it.
  */
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
-  `${GALLERIES[m.kind as Kind]}/${m.id}${
-    scope ? `?from=${scope.from}&ids=${scope.ids.join(",")}` : ""
-  }`;
+  `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}&ids=${idList(scope.ids)}` : ""}`;
 
 /** The scope a viewer route was opened with. */
 export const viewerScope = (search: string): ViewerScope | undefined => {
@@ -79,7 +85,9 @@ export function useExtendViewer(ids: () => number[]) {
   createEffect(
     () => [ids(), viewerScope(location.search)] as const,
     ([all, scope]) => {
-      if (!scope?.ids.length || !scope.ids.every((id) => all.includes(id))) return;
+      if (!scope?.ids.length) return;
+      const have = new Set(all);
+      if (!scope.ids.every((id) => have.has(id))) return;
       const next = [...new Set([...scope.ids, ...all])];
       if (next.length === scope.ids.length) return;
       navigate(`${untrack(() => location.pathname)}?from=${scope.from}&ids=${next.join(",")}`, {
