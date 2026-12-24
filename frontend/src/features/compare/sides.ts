@@ -72,8 +72,12 @@ export function sidesOf(
   const label = names(c, modelName, loraTitle);
   const shown = variants.flatMap((v) => v.media ?? []);
   const facts = shown.length > 1 ? contrast(shown).parts : [];
-  const factsOf = (m: StoreMedia) =>
-    facts[shown.indexOf(m)]?.map((p) => p.text).join(" · ") || undefined;
+  // What the side's label already names isn't said again.
+  const factsOf = (m: StoreMedia, label: string) =>
+    facts[shown.indexOf(m)]
+      ?.filter((p) => !label.split(" · ").includes(p.short))
+      .map((p) => p.text)
+      .join(" · ") || undefined;
   return variants.flatMap((variant, i) => {
     const media = variant.media ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: label[i] }];
@@ -82,7 +86,7 @@ export function sidesOf(
       variant,
       media: m,
       label: media.length > 1 ? `${label[i]} · ${n + 1}` : label[i],
-      facts: factsOf(m),
+      facts: factsOf(m, label[i]!),
     }));
   });
 }

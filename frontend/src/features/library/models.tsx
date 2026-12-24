@@ -344,7 +344,7 @@ export function Models() {
           </Empty>
         }
       >
-        <Group>
+        <Group title={count(cards().length, "Local Model")}>
           <For each={framed() ? revealed.rows(cards()) : []} keyed={(m) => m.id}>
             {(m) => (
               <RecordRow

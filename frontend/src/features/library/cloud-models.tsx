@@ -52,39 +52,41 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
   };
   return (
     <Show when={!props.filtered && rows().length}>
-      <Group title={count(rows().length, "Cloud Model")}>
-        <For each={rows()} keyed={(m) => m.id}>
-          {(m) => (
-            <RecordRow
-              name={m().name}
-              meta={[
-                modelLine({
-                  // A family no model names is left out rather than shown as its stored ID.
-                  family:
-                    familyName(m().family) === m().family ? undefined : familyName(m().family),
-                  kind: m().kinds.toSorted().join(" & "),
-                  cloud: true,
-                }),
-                guideOf(m().family),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
-              menu={[
-                ...(isAdmin(me)
-                  ? [{ label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => edit(m()) }]
-                  : []),
-                {
-                  label: "Guide…",
-                  description: "How its family is prompted.",
-                  icon: <Icon of={BookOpen} />,
-                  onSelect: () => guide(m()),
-                },
-              ]}
-            />
-          )}
-        </For>
-      </Group>
+      <div class="pt-5">
+        <Group title={count(rows().length, "Cloud Model")}>
+          <For each={rows()} keyed={(m) => m.id}>
+            {(m) => (
+              <RecordRow
+                name={m().name}
+                meta={[
+                  modelLine({
+                    // A family no model names is left out rather than shown as its stored ID.
+                    family:
+                      familyName(m().family) === m().family ? undefined : familyName(m().family),
+                    kind: m().kinds.toSorted().join(" & "),
+                    cloud: true,
+                  }),
+                  guideOf(m().family),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
+                menu={[
+                  ...(isAdmin(me)
+                    ? [{ label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => edit(m()) }]
+                    : []),
+                  {
+                    label: "Guide…",
+                    description: "How its family is prompted.",
+                    icon: <Icon of={BookOpen} />,
+                    onSelect: () => guide(m()),
+                  },
+                ]}
+              />
+            )}
+          </For>
+        </Group>
+      </div>
     </Show>
   );
 }
