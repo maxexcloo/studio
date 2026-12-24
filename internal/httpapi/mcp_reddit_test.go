@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,4 +60,43 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 	if missing := call("https://www.reddit.com/r/pics/comments/zzz999/"); !missing.IsError {
 		t.Fatalf("a post Redlib doesn't have imported: %+v", missing)
 	}
+}
+
+func TestRedditImportsTakeThePostAsRedlibShowsIt(t *testing.T) {
+	thread, err := os.ReadFile("../plugins/reddit/testdata/post.rss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := os.ReadFile("../radiancefake/testdata/image.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/comments/1ybrmel.rss"):
+			w.Write(thread)
+		case strings.HasPrefix(r.URL.Path, "/img/"):
+			w.Write(picture)
+		default:
+			io.WriteString(w, `<div id="sub_meta"><p id="sub_name">r/pics</p></div>`)
+		}
+	}))
+	defer redlib.Close()
+	studio := func(blocked ...any) fixture {
+		return pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+			map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL, "blocked-subreddits": blocked}}})
+	}
+	const path = "/api/plugins/reddit/posts/1ybrmel/import"
+	open := studio()
+	item := readJSON[struct{ Title, OriginDetail string }](t, request(t, open, "POST", path, `{"index":1,"subreddit":"birds"}`, nil, 201))
+	if item.OriginDetail != "r/pics" || item.Title == "" {
+		t.Fatalf("an import should name the post's own subreddit and title: %+v", item)
+	}
+	request(t, open, "POST", path, `{"index":2}`, nil, 400).Body.Close()
+	request(t, open, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 200).Body.Close()
+
+	// A blocked subreddit's post neither imports nor answers whether it lists, whatever subreddit is named.
+	closed := studio("Pics")
+	request(t, closed, "POST", path, `{"index":0,"subreddit":"birds"}`, nil, 404).Body.Close()
+	request(t, closed, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 404).Body.Close()
 }

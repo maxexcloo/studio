@@ -110,6 +110,10 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 			io.WriteString(w, `{"id":42,"name":"Fixture","type":"LORA","nsfw":false,"modelVersions":[{"id":38,"files":[{"name":"fixture.safetensors","type":"Model"}]}]}`)
 		case "/civitai/model-versions/38":
 			io.WriteString(w, `{"id":38,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false},"files":[{"name":"fixture.safetensors","type":"Model"}]}`)
+		case "/r/AustralianPlants/comments/po12.rss":
+			io.WriteString(w, `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>Gum Tree</title>`+
+				`<link>https://redlib.example/r/AustralianPlants/comments/po12/gum/</link><author>fixture</author>`+
+				`<content:encoded><![CDATA[<a href="https://redlib.example/img/gum.png"><img src="https://redlib.example/img/gum.png"/></a>]]></content:encoded></item></channel></rss>`)
 		case "/img/gum.png":
 			w.Header().Set("Content-Type", "image/png")
 			io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
@@ -161,7 +165,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	r := "/api/plugins/reddit"
 	// Recreate With AI imports the post's image without a prompt, titled as the post.
 	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import",
-		`{"index":0,"kind":"image","path":"/img/gum.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`, nil, 201))
+		`{"index":0,"subreddit":"AustralianPlants"}`, nil, 201))
 	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {
 		t.Fatalf("unexpected Reddit import: %+v", imported)
 	}

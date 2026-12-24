@@ -2256,7 +2256,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "author": string; "caption": string; "index": number; "kind": string; "path": string; "subreddit": string; "title": string; };
+    request: { "index": number; "subreddit": string; };
     response: StoreMedia;
     transport: "json";
   };

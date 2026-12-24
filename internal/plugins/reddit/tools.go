@@ -208,17 +208,8 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return plugin.Invoke(ctx, s.saveFeeds, a, http.MethodPut, "/", nil, map[string]any{"feeds": args.Feeds})
 	case "import":
-		shown, err := s.findPost(ctx, args.ID, args.Subreddit)
-		if err != nil {
-			return nil, err
-		}
-		if args.Index < 0 || args.Index >= len(shown.Media) {
-			return nil, plugin.ToolError{Message: "Choose one of the post's images or videos, numbered from 0"}
-		}
-		each := shown.Media[args.Index]
-		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": shown.ID}, map[string]any{
-			"index": args.Index, "kind": each.Kind, "path": each.Path, "title": shown.Title, "author": shown.Author,
-			"subreddit": shown.Subreddit, "caption": each.Caption})
+		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": args.ID},
+			map[string]any{"index": args.Index, "subreddit": args.Subreddit})
 	}
 	return nil, plugin.Choose([]string{"bookmark", "unbookmark", "rename_collection", "delete_collection", "save_feeds", "import", "hide", "unhide"})
 }
