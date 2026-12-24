@@ -35,15 +35,9 @@ export function preloadGallery(kind: Kind) {
 const data: Record<Page, () => void> = {
   chat: PLUGINS.chat.preload,
   dream: PLUGINS.dream.preload,
-  // The account's latest trail, then its steps, which Iterate opens on.
   iterate: () =>
     void import("../iterate/trail")
-      .then(async (m) => {
-        const trails = queries.allSets(m.trails);
-        await queryClient.prefetchQuery(trails);
-        const ref = queryClient.getQueryData(trails.queryKey)?.[0]?.originRef;
-        if (ref) await queryClient.prefetchInfiniteQuery(queries.media(m.trailSteps(ref)));
-      })
+      .then((m) => queryClient.prefetchQuery(queries.allSets(m.trails)))
       .catch(() => {}),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),

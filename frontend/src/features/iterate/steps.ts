@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo } from "solid-js";
+import { createMemo } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
 import { page } from "../shell/pages";
-import { pending, seedOf, setLatestTrail, trailAfter, trails, trailSteps } from "./trail";
+import { pending, seedOf, trail, trails, trailSteps } from "./trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
 export type Slot = { job?: StoreJob; index: number };
@@ -98,23 +98,14 @@ export function useSteps() {
     }
     return [...found.values()];
   });
-  const latest = () => known()[0]?.ref;
-  createEffect(latest, (ref) => {
-    if (ref) setLatestTrail(ref);
-  });
-  // The trail is known once Studio has said which is the latest, read here rather than after the
-  // effect above, so the first request is the right trail's.
-  const list = useInfiniteQuery(() => ({
-    ...queries.media(trailSteps(trailAfter(latest()))),
-    enabled: !sets.isPending,
-  }));
+  const list = useInfiniteQuery(() => queries.media(trailSteps(trail())));
   // Steps another page or device sent, while they run: ignore unrelated non-trail jobs so chat
   // progress ticks do not rebuild Iterate's steps while Iterate is hidden.
   const queued = useQueueJobs(
     (list) => list.filter((j) => !j.action && underWay(j) && j.originRef?.startsWith("trail:")),
     () => page() === "iterate",
   );
-  const seed = () => seedOf(trailAfter(latest())) ?? 0;
+  const seed = () => seedOf(trail()) ?? 0;
   const from = useItem(seed, () => !!seed());
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => p.jobs.map((id) => queries.job(id))),
@@ -151,7 +142,7 @@ export function useSteps() {
       jobs.flatMap((q) => (q.isSuccess && q.data ? [[q.data.id, q.data] as const] : [])),
     );
     const mySets = new Set<number>();
-    const open = trailAfter(latest());
+    const open = trail();
     const own = pending().filter((p) => p.trail === open);
     const sent = own.map((p): Step => {
       const jobs = p.jobs.flatMap((id) => byId.get(id) ?? []);

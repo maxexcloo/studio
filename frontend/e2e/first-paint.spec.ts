@@ -40,7 +40,7 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
     "/images": [select, page.locator(`a[data-id]${shown}`).first()],
     "/videos": [select],
     "/create": [select, inputs],
-    "/iterate": [inputs],
+    "/iterate": [page.getByRole("textbox", { name: "Search Iterate", exact: true })],
     [`/chat/${seeded.conversation}`]: [messageBox(page)],
     "/administration/templates": [page.getByRole("textbox", { name: "Search Templates" })],
     "/settings/appearance": [page.getByRole("radio", { name: "Dark", exact: true })],

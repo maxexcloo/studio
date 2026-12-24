@@ -81,7 +81,7 @@ export function pageSwipe(
     if (!b || desktop()) return;
     const p = row[home + i]!;
     const target =
-      top ?? placeOf(key(p)) ?? (p === "chat" || p === "iterate" ? b.el.scrollHeight : 0);
+      top ?? placeOf(key(p)) ?? (/^(chat|iterate):(?!list$)/.test(key(p)) ? b.el.scrollHeight : 0);
     if (b.el.scrollTop !== target) b.el.scrollTop = target;
     const actual = b.el.scrollTop;
     if (actual === b.top) return;

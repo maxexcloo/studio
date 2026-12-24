@@ -4,7 +4,7 @@ import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { handover } from "../../lib/handover";
 import { desktop, wide } from "../../lib/viewport";
-import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
+import { useDeleteChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -54,9 +54,8 @@ export default function Chat() {
   );
 }
 
-/** The open chat: a handed-over draft starts a new one; otherwise the one picked, or the latest. */
+/** The open chat: a handed-over draft starts a new one; otherwise the one last open, or none yet. */
 function Open() {
-  const chats = useChats();
   const location = useLocation();
   const navigate = useNavigate();
   // `/chat/<id>` opens that chat, which the page keeps while another page shows.
@@ -68,9 +67,7 @@ function Open() {
     if (chat) setCurrent(chat);
   });
   // A memo, so the thread hears only a change of chat, not every route change that leaves it.
-  const id = createMemo(() =>
-    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new"),
-  );
+  const id = createMemo(() => (handover() ? "new" : (linked() ?? current() ?? "new")));
   createEffect(id, (chat) => void setShown(chat));
   // A bare `/chat` takes the address of the chat it shows; where there is no room beside it, it is the list.
   createEffect(

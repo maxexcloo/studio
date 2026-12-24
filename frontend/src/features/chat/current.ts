@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import type { ChatConversation, ChatMessage } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 
-/** The open conversation; "new" is a chat not yet started, unset opens the latest. */
+/** The open conversation; "new" is a chat not yet started, unset opens none. */
 export const [current, setCurrent] = createSignal<string>();
 /** The chat the page shows while another page or the phone list covers it, which a swipe onto Chat opens. */
 export const [shown, setShown] = createSignal<string>();
