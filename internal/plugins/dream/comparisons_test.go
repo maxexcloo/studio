@@ -425,3 +425,15 @@ func TestComparisonsLoadOnlyConfirmedLoRAStacks(t *testing.T) {
 		t.Fatalf("an unconfirmed mix should stay a comparison with and without its first LoRA: %d mixes, %d plain", mixed, plain)
 	}
 }
+
+func TestFarApartDealsUnlikeBasesNext(t *testing.T) {
+	t.Parallel()
+	got := farApart([]base{
+		{id: 1, model: "a", vector: []float32{1, 0}},
+		{id: 2, model: "a", vector: []float32{1, 0}},
+		{id: 3, model: "a", vector: []float32{0, 1}},
+	})
+	if got[0].id != 1 || got[1].id != 3 {
+		t.Fatalf("a base unlike the first should come before one the same as it: %v", []int64{got[0].id, got[1].id, got[2].id})
+	}
+}

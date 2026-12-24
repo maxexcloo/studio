@@ -92,6 +92,11 @@ type base struct {
 	roles []string
 	// dreamLiked is true when it was liked in Dream, rather than only in the gallery.
 	dreamLiked bool
+	// created, unopened and vector are when it was made, whether it was never opened and what it
+	// shows, which spread draws apart by.
+	created  int64
+	unopened bool
+	vector   []float32
 }
 
 func (b base) loras() []lora { return stackOf(b.params["loras"]) }
@@ -132,7 +137,8 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
-		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like')
+		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
+		m.created_at,m.viewed_at IS NULL,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1)
 		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
@@ -146,10 +152,11 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 	out, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
 		var settings []byte
-		var refs, roles []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamLiked); err != nil {
+		var refs, roles, vector []byte
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamLiked, &b.created, &b.unopened, &vector); err != nil {
 			return b, err
 		}
+		b.vector = store.DecodeVector(vector)
 		_ = json.Unmarshal(refs, &b.references)
 		_ = json.Unmarshal(roles, &b.roles)
 		b.params = requestOf(settings, kind)
@@ -158,9 +165,10 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 	if err != nil || len(out) <= 1 {
 		return out, err
 	}
-	// The pool is drawn at random from the account's whole history, not its newest likes; shuffling
-	// it mixes starred and Dream-liked items.
+	// The pool is drawn at random from the account's whole history, not its newest likes, and is
+	// dealt spread apart.
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	out = farApart(out)
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
@@ -908,3 +916,55 @@ func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]
 	}
 	return out, spread, rows.Err()
 }
+
+// farApart orders bases so each comes as far as it can from those before it: in what it shows (by
+// its embedding), its model and the year and month it was made, with a lead for what was never
+// opened. The first stays first.
+func farApart(bases []base) []base {
+	out := make([]base, 0, len(bases))
+	rest := slices.Clone(bases)
+	models, months := map[string]bool{}, map[string]bool{}
+	for len(rest) > 0 {
+		best, score := 0, math.Inf(-1)
+		for i, c := range rest {
+			if len(out) == 0 {
+				break
+			}
+			far := 1.0
+			for _, p := range out {
+				far = min(far, distance(c.vector, p.vector))
+			}
+			s := far
+			if c.unopened {
+				s += .25
+			}
+			if !models[c.model] {
+				s += .15
+			}
+			if !months[monthOf(c.created)] {
+				s += .15
+			}
+			if s > score {
+				best, score = i, s
+			}
+		}
+		c := rest[best]
+		out, rest = append(out, c), slices.Delete(rest, best, best+1)
+		models[c.model], months[monthOf(c.created)] = true, true
+	}
+	return out
+}
+
+// distance is how unlike two unit-length embeddings are, from 0 to 1; one missing counts as halfway.
+func distance(a, b []float32) float64 {
+	if len(a) == 0 || len(a) != len(b) {
+		return .5
+	}
+	var dot float64
+	for i := range a {
+		dot += float64(a[i]) * float64(b[i])
+	}
+	return min(1, max(0, 1-dot))
+}
+
+func monthOf(ms int64) string { return time.UnixMilli(ms).Format("2006-01") }
