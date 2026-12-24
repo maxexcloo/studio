@@ -145,7 +145,7 @@ export function SearchField(props: {
   return (
     <div
       ref={root}
-      class="relative min-w-0 flex-1 md:max-w-xl"
+      class="relative min-w-0 flex-1"
       onFocusIn={() => setActive(true)}
       onFocusOut={(e: FocusEvent) =>
         !root?.contains(e.relatedTarget as Node | null) && setActive(false)
