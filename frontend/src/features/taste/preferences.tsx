@@ -12,14 +12,13 @@ const AREAS: [string, string, string][] = [
   ["suggestions", "Suggestions", "chat"],
 ];
 
-/** What Studio always includes and never uses, then likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */
-export function TastePreferences(props: {
+type Props = {
   prefs: TasteProfile["preferences"];
   onSave: (patch: TastePreferenceEditInput) => void;
-}) {
-  const me = useMe();
-  // An area is offered only where its plugin runs; one not offered keeps its saved choice.
-  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
+};
+
+/** Always and Never: rules for every prompt Studio writes, wherever taste applies or not. */
+export function PromptRules(props: Props) {
   return (
     <>
       <Rule
@@ -34,6 +33,42 @@ export function TastePreferences(props: {
         side={props.prefs.dislikes}
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
+    </>
+  );
+}
+
+/** Where taste applies, then likes and dislikes in the person's words, with their models and LoRAs. */
+export function TastePreferences(props: Props) {
+  const me = useMe();
+  // An area is offered only where its plugin runs; one not offered keeps its saved choice.
+  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
+  return (
+    <>
+      {/* The full width of a two-column dialog, above Likes and Dislikes. */}
+      <div class="md:col-span-2">
+        <Group
+          title="Use Taste In"
+          hint="Where Likes and Dislikes apply; Prompt Rules and learnt avoidances apply everywhere."
+          plain
+        >
+          <Chips
+            label="Use Taste In"
+            options={areas().map(([, l]) => l)}
+            value={areas()
+              .filter(([a]) => props.prefs.areas?.includes(a))
+              .map(([, l]) => l)}
+            onChange={(labels) =>
+              props.onSave({
+                areas: AREAS.filter(([a, l]) =>
+                  areas().some(([x]) => x === a)
+                    ? labels.includes(l)
+                    : props.prefs.areas?.includes(a),
+                ).map(([a]) => a),
+              })
+            }
+          />
+        </Group>
+      </div>
       <Side
         title="Likes"
         side={props.prefs.likes}
@@ -46,28 +81,6 @@ export function TastePreferences(props: {
         placeholder="Oversaturated colour, text in images…"
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
-      <Group
-        title="Use Taste In"
-        hint="Where taste applies; Always, Never and learnt avoidances apply everywhere."
-        plain
-      >
-        <Chips
-          label="Use Taste In"
-          options={areas().map(([, l]) => l)}
-          value={areas()
-            .filter(([a]) => props.prefs.areas?.includes(a))
-            .map(([, l]) => l)}
-          onChange={(labels) =>
-            props.onSave({
-              areas: AREAS.filter(([a, l]) =>
-                areas().some(([x]) => x === a)
-                  ? labels.includes(l)
-                  : props.prefs.areas?.includes(a),
-              ).map(([a]) => a),
-            })
-          }
-        />
-      </Group>
     </>
   );
 }

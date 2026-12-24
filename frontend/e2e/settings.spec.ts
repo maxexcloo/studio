@@ -12,6 +12,7 @@ const SECTIONS = [
   ["settings/dream", "Dream"],
   ["settings/models", "Models"],
   ["settings/notifications", "Notifications"],
+  ["settings/prompt-rules", "Prompt Rules"],
   ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
