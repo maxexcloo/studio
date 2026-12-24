@@ -17,7 +17,7 @@ const corner = (alone: boolean) =>
 export type Sides = {
   question?: string;
   axis: string;
-  all: { label: string; judged: boolean }[];
+  all: { label: string; detail?: string; judged: boolean }[];
   shown: number;
   pick: (side: number) => void;
 };
@@ -41,8 +41,10 @@ export function Corners(props: {
           <Menu
             label={`${s().axis} Sides`}
             placement="top-start"
+            wide
             items={s().all.map((side, i) => ({
               label: side.label,
+              description: side.detail,
               section: i === 0 ? (s().question ?? s().axis) : undefined,
               checked: i === s().shown,
               disabled: side.judged,

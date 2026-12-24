@@ -57,9 +57,12 @@ export const newTab = (href: string): MenuItem[] =>
 export const LIST_ITEM =
   "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none hover:bg-default active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11";
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
-/** A menu's panel and the list inside it, shared with context menus. */
+/** A menu's panel (with its `WIDTH`) and the list inside it, shared with context menus. */
 export const PANEL =
-  "popover flex max-w-[min(100%,24rem,calc(100svw-2rem))] flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain";
+  "popover flex flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain";
+/** A menu's width at most; a `wide` menu's rows have room for two lines that would otherwise cut short. */
+export const WIDTH = "max-w-[min(100%,24rem,calc(100svw-2rem))]";
+const WIDE = "max-w-[min(100%,40rem,calc(100svw-2rem))]";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
@@ -341,6 +344,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       }}
                       class={[
                         PANEL,
+                        WIDTH,
                         "z-(--layer-submenu) max-h-[60vh] min-w-52 max-w-80 md:max-h-[calc(100svh-2rem)]",
                       ]}
                     >
@@ -438,6 +442,8 @@ export function Menu(props: {
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
   lone?: true | ((item: MenuItem) => JSX.Element);
+  /** Rows as wide as their labels and descriptions need, for choices told apart by long text. */
+  wide?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -507,6 +513,7 @@ export function Menu(props: {
                 }}
                 class={[
                   PANEL,
+                  props.wide ? WIDE : WIDTH,
                   "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
                 ]}
               >

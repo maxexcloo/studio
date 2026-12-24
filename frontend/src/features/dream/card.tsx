@@ -6,7 +6,7 @@ import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
-import { sideLabel, titleOf } from "./caption";
+import { plainPrompt, sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
@@ -48,6 +48,31 @@ export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, lor
   const name = (id: string) =>
     loraTitle(id) ?? mediaOf(card).find((m) => m.loraNames?.[id])?.loraNames?.[id] ?? id;
   return sideLabel(card.axis, label, name);
+};
+/**
+ * The rest of what matters about a comparison's side, beyond what its label says sets it apart: its
+ * model, the LoRAs it loads that the label doesn't name, with their strengths, and on a comparison of
+ * wording how its prompt opens.
+ */
+export const sideDetail = (
+  card: DreamCard,
+  media: StoreMedia,
+  label: string,
+  modelName: Named,
+  loraTitle: Titled,
+) => {
+  const loras = (media.settings.loras ?? [])
+    .map((l) => ({ ...l, title: loraTitle(l.name) ?? media.loraNames?.[l.name] ?? l.name }))
+    .filter((l) => !label.includes(l.title))
+    .map((l) => `${l.title} ${l.strength}`);
+  const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
+  return [
+    card.axis !== "model" && modelName(media.model),
+    ...loras,
+    card.axis === "wording" && `${opening}…`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 };
 /** The settings a comparison varies, as its card names them. */
 const AXES: Record<string, string> = {
