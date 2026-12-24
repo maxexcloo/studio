@@ -33,9 +33,9 @@ const NO_FILTERS = { family: "", status: "", type: "" };
 type FileFilters = typeof NO_FILTERS;
 type Sort = "name" | "size" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
-  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "name", label: "Name" }],
   [{ value: "size", label: "Size", order: ["Largest First", "Smallest First"] }],
-  [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+  [{ value: "updated", label: "Updated", order: ["Recently Updated", "Least Recently Updated"] }],
 ];
 const [sorting, setSorting] = persisted("library-files-sort", {
   by: "name" as Sort,

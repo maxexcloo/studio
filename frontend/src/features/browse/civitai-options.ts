@@ -6,13 +6,20 @@ import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { places } from "./open";
 
-/** Civitai's sorts for each kind of listing, the usual one first, with Newest, which ranks no period. */
 export const NEWEST = "Newest";
+export const OLDEST = "Oldest";
+/** Civitai's sorts for each kind of listing in pairs of the most alike, the usual pair first. */
 export const SORTS = {
-  models: ["Highest Rated", "Most Downloaded", "Most Liked", NEWEST],
-  images: ["Most Reactions", "Most Collected", "Most Comments", NEWEST],
-  videos: ["Most Reactions", "Most Collected", "Most Comments", NEWEST],
+  models: [
+    ["Highest Rated", "Most Liked"],
+    ["Most Downloaded", "Most Collected"],
+    [NEWEST, OLDEST],
+  ],
+  images: [["Most Reactions", "Most Comments"], ["Most Collected"], [NEWEST, OLDEST]],
+  videos: [["Most Reactions", "Most Comments"], ["Most Collected"], [NEWEST, OLDEST]],
 };
+/** Whether a sort ranks over a period: dates list from all time. */
+export const ranked = (sort: string) => sort !== NEWEST && sort !== OLDEST;
 /** The kinds of listing, each of which keeps a sort of its own. */
 export type Kind = keyof typeof SORTS;
 type Sorting = { sort: string; period: string };
@@ -110,7 +117,7 @@ export type View = {
   display: Layout;
   columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
-  savedSort: "newest" | "oldest" | "name" | "nameReverse" | "popular";
+  savedSort: "newest" | "oldest" | "name" | "nameReverse" | "popular" | "popularReverse";
   // The rest last until the page reloads.
   q: string;
   savedQ: string;
@@ -176,8 +183,8 @@ export const scoped = () =>
 export const kind = (): Kind => (view.tab === "saved" ? "models" : view.tab);
 /** The listing's sort; those followed list newest first. */
 export const sort = () => (view.following ? NEWEST : view.sorts[kind()].sort);
-/** The listing's period: a creator's or model's, and Newest, show from all time. */
-export const period = () => (scoped() || sort() === NEWEST ? "AllTime" : view.sorts[kind()].period);
+/** The listing's period: a creator's or model's, and Newest and Oldest, show from all time. */
+export const period = () => (scoped() || !ranked(sort()) ? "AllTime" : view.sorts[kind()].period);
 export const setSort = (sort: string, period = view.sorts[kind()].period) =>
   setView({ sorts: { ...view.sorts, [kind()]: { sort, period } } });
 /** The addresses gone through, newest last: Back returns to each before it leaves Civitai. */
@@ -242,7 +249,7 @@ export function listingName() {
     ...(media ? [] : view.types.map((t) => TYPES[t])),
     ...view.bases,
     sort() !== usual.sort && sort(),
-    period() !== (scoped() || sort() === NEWEST ? "AllTime" : usual.period) && PERIODS[period()],
+    period() !== (scoped() || !ranked(sort()) ? "AllTime" : usual.period) && PERIODS[period()],
   ]
     .filter(Boolean)
     .join(" · ")
@@ -309,7 +316,7 @@ export function place(open: Open = {}) {
     if (isMedia() && view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (view.tab !== "saved") {
     p.set("sort", sort());
-    if (sort() !== NEWEST && !scoped()) p.set("period", period());
+    if (ranked(sort()) && !scoped()) p.set("period", period());
   }
   const { model, media } = open;
   const here = view.tab;
@@ -333,7 +340,7 @@ export function openPlace(place: string) {
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
   };
   const listed = tab && tab !== "saved" ? tab : undefined;
-  const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
+  const asked = listed && SORTS[listed].flat().find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
     // My Models was a view of its own once; its address opens Models narrowed to what is installed.

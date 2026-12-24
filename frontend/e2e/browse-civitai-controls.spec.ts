@@ -17,10 +17,11 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const sort = browser(page).getByRole("button", { name: /^Sort/ });
-  // The menu stays short: a ranked sort's time ranges open beside it.
+  // No submenus: a ranked sort's Time is a section of the same menu, and picking one keeps the sort.
   const pick = async (name: string, range: string) => {
     await sort.click();
-    await page.getByRole("menuitem", { name, exact: true }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+    await sort.click();
     await page.getByRole("menuitemradio", { name: range, exact: true }).click();
   };
   await showTab(page, "Images");

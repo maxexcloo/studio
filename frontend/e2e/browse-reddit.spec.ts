@@ -187,19 +187,28 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("One sort menu picks a sort and its time range at once @shared", async ({ page }) => {
+test("One sort menu holds the sorts in pairs, with Time shown only for a ranked sort @shared", async ({
+  page,
+}) => {
   await openSource(page, "Reddit");
   const sort = browser(page).getByRole("button", { name: /^Sort/ });
   await expect(sort).toHaveText("Hot");
-  // The menu stays short: Top's time ranges open beside it.
+  // No submenus: Time joins the same menu once the sort ranks a stretch of time.
   await sort.click();
-  await expect(page.getByRole("menuitemradio")).toHaveText(["Hot", "New", "Rising"]);
-  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText([
+    "Hot",
+    "Rising",
+    "New",
+    "Top",
+    "Controversial",
+  ]);
+  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
   await expect(sort).toHaveText("Top · Week");
   await sort.click();
-  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
-  await expect(page.getByRole("menuitemradio", { name: "This Week", exact: true })).toHaveAttribute(
+  await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
+  await expect(sort).toHaveText("Top · Month");
+  await sort.click();
+  await expect(page.getByRole("menuitemradio", { name: "Top", exact: true })).toHaveAttribute(
     "aria-checked",
     "true",
   );
@@ -386,8 +395,7 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await search(page).press("Enter");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
   await browser(page).getByRole("button", { name: /^Sort/ }).click();
-  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await post(page, "A heron at dawn").click();
   await expect(viewer(page)).toBeAttached();

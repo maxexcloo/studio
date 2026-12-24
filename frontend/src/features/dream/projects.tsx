@@ -33,7 +33,7 @@ import { projectStats, ProjectSheet } from "./project-sheet";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
-  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "name", label: "Name" }],
   [{ value: "created", label: "Created", order: ["Newest First", "Oldest First"] }],
 ];
 const STATUSES = [

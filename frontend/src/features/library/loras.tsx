@@ -36,8 +36,8 @@ type Status = keyof typeof STATUSES;
 type Sort = "family" | "name" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "family", label: "Family" }],
-  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
-  [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+  [{ value: "name", label: "Name" }],
+  [{ value: "updated", label: "Updated", order: ["Recently Updated", "Least Recently Updated"] }],
 ];
 const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,

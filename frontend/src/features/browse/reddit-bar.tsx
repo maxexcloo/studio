@@ -44,20 +44,36 @@ import {
 const SAVED_SORTS: SortChoice<SavedSort>[][] = [
   [
     { value: "saved", label: "Newest Saved" },
-    { value: "new", label: "Newest" },
+    { value: "savedReverse", label: "Oldest Saved" },
+  ],
+  [
+    { value: "new", label: "Newest Posted" },
+    { value: "newReverse", label: "Oldest Posted" },
+  ],
+  [
+    { value: "top", label: "Highest Score" },
+    { value: "topReverse", label: "Lowest Score" },
   ],
   [
     { value: "title", label: "Title A–Z" },
     { value: "titleReverse", label: "Title Z–A" },
   ],
-  [{ value: "top", label: "Top" }],
 ];
-export type SavedSort = "saved" | "new" | "title" | "titleReverse" | "top";
+export type SavedSort =
+  | "saved"
+  | "savedReverse"
+  | "new"
+  | "newReverse"
+  | "top"
+  | "topReverse"
+  | "title"
+  | "titleReverse";
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort, short: the plain sorts, then each ranked sort, whose time ranges open beside it. The button
- * names the whole choice (`Top · Week`).
+ * Sort: pairs of the most alike, the usual pair first, then while a sort ranks a stretch of time, a
+ * Time section in the same menu; picking a time keeps the sort. The button names the whole choice
+ * (`Top · Week`).
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -66,40 +82,43 @@ export function SortControls(props: Sorting) {
   const ranged = (s: string) => (searching() ? s === "top" : timed(s as Sort));
   // A user's posts have no Rising, so they load Hot instead.
   const value = () => {
-    const { sort: chosen, period } = prefs.sorts[kind()];
-    const sort = user() && chosen === "rising" ? "hot" : chosen;
-    return ranged(sort) ? `${sort}:${period}` : sort;
+    const chosen = prefs.sorts[kind()].sort;
+    return user() && chosen === "rising" ? "hot" : chosen;
   };
   const groups = (): SortChoice<string>[][] => {
     const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
-    const plain = searching()
-      ? ["comments", "hot", "new", "relevance"]
-      : ["hot", "new", "rising"].filter((s) => !user() || s !== "rising");
-    return [
-      [
-        ...plain.map((s) => ({ value: s, label: names[s]! })),
-        ...(searching() ? ["top"] : ["top", "controversial"]).map((s) => ({
-          value: s,
-          label: names[s]!,
-          ranges: Object.entries(PERIODS).map(([p, name]) => ({
-            value: `${s}:${p}`,
-            label: name,
-            // Week, Month, All: the period's own name.
+    const pairs = searching()
+      ? [["relevance", "hot"], ["top", "comments"], ["new"]]
+      : user()
+        ? [
+            ["new", "hot"],
+            ["top", "controversial"],
+          ]
+        : [["hot", "rising"], ["new"], ["top", "controversial"]];
+    return pairs.map((pair) => pair.map((s) => ({ value: s, label: names[s]! })));
+  };
+  const save = (sort: string, period: string) =>
+    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort, period } } });
+  // A search's other sorts look over all time.
+  const pick = (sort: string) =>
+    save(sort, searching() && !ranged(sort) ? "all" : prefs.sorts[kind()].period);
+  const time = () =>
+    ranged(value())
+      ? {
+          // Week, Month, All: the period's own name.
+          options: Object.entries(PERIODS).map(([p, label]) => ({
+            value: p,
+            label,
             short: p[0]!.toUpperCase() + p.slice(1),
           })),
-        })),
-      ],
-    ];
-  };
-  const pick = (chosen: string) => {
-    // A search's other sorts look over all time.
-    const [sort, period = searching() ? "all" : prefs.sorts[kind()].period] = chosen.split(":");
-    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort, period } } });
-  };
+          value: prefs.sorts[kind()].period,
+          onChange: (p: string) => save(value(), p),
+        }
+      : undefined;
   return (
     <Show
       when={spot().place === SAVED}
-      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} named />}
+      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} time={time()} named />}
     >
       <SortMenu
         groups={SAVED_SORTS}

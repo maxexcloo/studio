@@ -41,9 +41,9 @@ export type Filters = Partial<Facets>;
 export type ModelSort = "Family" | "Name" | "Type" | "Updated";
 export const SORTS: SortChoice<ModelSort>[][] = [
   [{ value: "Family", label: "Family" }],
-  [{ value: "Name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "Name", label: "Name" }],
   [{ value: "Type", label: "Type" }],
-  [{ value: "Updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+  [{ value: "Updated", label: "Updated", order: ["Recently Updated", "Least Recently Updated"] }],
 ];
 
 /** Filters Administration › Models, with every facet's choices inline as chips. */

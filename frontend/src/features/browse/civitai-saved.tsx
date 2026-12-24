@@ -230,7 +230,10 @@ const SORTS: SortChoice<SavedSorting>[][] = [
     { value: "newest", label: "Newest Saved" },
     { value: "oldest", label: "Oldest Saved" },
   ],
-  [{ value: "popular", label: "Most Liked" }],
+  [
+    { value: "popular", label: "Most Liked" },
+    { value: "popularReverse", label: "Least Liked" },
+  ],
   [
     { value: "name", label: "Name A–Z" },
     { value: "nameReverse", label: "Name Z–A" },
@@ -303,13 +306,15 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
         (a, b) =>
           (view.savedSort === "popular"
             ? likes(b) - likes(a)
-            : view.savedSort === "oldest"
-              ? a.savedAt - b.savedAt
-              : view.savedSort === "newest"
-                ? b.savedAt - a.savedAt
-                : view.savedSort === "nameReverse"
-                  ? collate(name(b), name(a))
-                  : 0) || collate(name(a), name(b)),
+            : view.savedSort === "popularReverse"
+              ? likes(a) - likes(b)
+              : view.savedSort === "oldest"
+                ? a.savedAt - b.savedAt
+                : view.savedSort === "newest"
+                  ? b.savedAt - a.savedAt
+                  : view.savedSort === "nameReverse"
+                    ? collate(name(b), name(a))
+                    : 0) || collate(name(a), name(b)),
       );
   });
   return {
