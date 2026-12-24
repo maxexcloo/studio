@@ -6,12 +6,13 @@ import { Menu } from "./menu";
  * (`""`) first. Filters keep the metadata.
  */
 export const ShowMenu = (props: {
+  label?: string;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) => (
   <Menu
-    label="Show"
+    label={props.label ?? "Show"}
     placement="bottom-start"
     items={() =>
       props.options.map((o) => ({

@@ -189,7 +189,7 @@ export default function Performance() {
         start={
           <>
             <ShowMenu value={view()} options={views()} onChange={setShow} />
-            <ShowMenu value={days()} options={PERIODS} onChange={setDays} />
+            <ShowMenu label="Period" value={days()} options={PERIODS} onChange={setDays} />
           </>
         }
         filters={
