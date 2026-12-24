@@ -233,7 +233,12 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		if cloud {
 			return s.Cloud.Chat(ctx, input.Model, messages)
 		}
-		reply, err := s.Radiance.Chat(ctx, input.Model, messages, nil, nil)
+		// A local model answers without reasoning first and in a JSON object where its card offers them.
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return "", err
+		}
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, input.Model), input.Model, messages, nil, nil)
 		return reply.Content, err
 	}
 	// An idea naming what they never include is dropped, unless their own prompt names it.
