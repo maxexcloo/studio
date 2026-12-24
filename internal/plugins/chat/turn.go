@@ -641,10 +641,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + models + steering}
+	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + varied + models + steering}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content, varied = own+noTools+steering, ""
+		system.Content = own + noTools + steering
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
@@ -751,14 +751,6 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 			}
 			answer()
-			// The choices drawn for this turn go with its request rather than the system message, so
-			// each turn repeats the thread before it byte for byte and providers' prefix caches hold it.
-			for i := len(history) - 1; varied != "" && i > 0; i-- {
-				if history[i].Role == "user" {
-					history[i].Content += "\n\n" + strings.TrimSpace(varied)
-					break
-				}
-			}
 			return history
 		}
 		held := time.Now()
