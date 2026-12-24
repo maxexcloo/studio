@@ -16,6 +16,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -207,6 +208,18 @@ func (s *service) secret(w http.ResponseWriter, r *http.Request, a store.Account
 	}{string(secret)})
 }
 
+// clientIDs are the conversation and turn IDs Studio keeps from a client, such as LibreChat's UUIDs.
+var clientIDs = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+// clientID is a client's conversation or turn ID, or "" for one Studio doesn't keep, such as a
+// placeholder the client left unfilled.
+func clientID(value string) string {
+	if !clientIDs.MatchString(value) {
+		return ""
+	}
+	return value
+}
+
 func (s *service) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -214,7 +227,7 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			plugin.Problem(w, 403, "Invalid MCP origin")
 			return
 		}
-		p := principal{conversation: r.Header.Get("X-Studio-Conversation-Id"), turn: r.Header.Get("X-Studio-Turn-Id")}
+		p := principal{conversation: clientID(r.Header.Get("X-Studio-Conversation-Id")), turn: clientID(r.Header.Get("X-Studio-Turn-Id"))}
 		var id int64
 		header := strings.Fields(r.Header.Get("Authorization"))
 		if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") || !strings.HasPrefix(header[1], "studio_mcp_") {

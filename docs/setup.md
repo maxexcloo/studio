@@ -49,7 +49,7 @@ mcpServers:
       X-Studio-Turn-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
 ```
 
-The two `X-Studio` headers are optional, for any client: they file each conversation's results as their own run, and without them a client's work is filed under its token.
+The two `X-Studio` headers are optional, for any client: they file each conversation's results as their own run, and without them a client's work is filed under its token. Each is an ID of up to 128 letters, digits, dots, dashes or underscores; Studio ignores any other value.
 
 Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Streamable HTTP) with the URL above, Auth set to Bearer and the token.
 
