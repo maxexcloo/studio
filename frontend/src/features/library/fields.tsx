@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import { words } from "../../lib/format";
+import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Labelled } from "../../ui/group";
 import { Segmented } from "../../ui/segmented";
@@ -131,6 +132,12 @@ export function Fields(props: {
 }) {
   const me = useMe();
   const cloudKind = useCloudKind();
+  const models = useModels();
+  // The base models Radiance's cards take LoRAs of, and the record's own.
+  const bases = () =>
+    [...new Set([...(models.data ?? []).flatMap((m) => m.loraBases ?? []), props.data.base])]
+      .filter((b): b is string => !!b)
+      .sort();
   const d = () => props.data;
   const kind = () => d().kind ?? "improve";
   const types = () => typesFor((id) => hasPlugin(me, id));
@@ -193,11 +200,14 @@ export function Fields(props: {
           value={d().family ?? ""}
           onChange={(family) => props.set({ family: family || undefined })}
         />
-        <TextField
-          label="Base Model"
-          value={d().base ?? ""}
-          onChange={(base) => props.set({ base: base || undefined })}
-        />
+        <Labelled label="Base Model">
+          <Select
+            label="Base Model"
+            value={d().base ?? NONE}
+            options={[{ value: NONE, label: "None" }, ...bases()]}
+            onChange={(base) => props.set({ base: base || undefined })}
+          />
+        </Labelled>
         <Labelled label="Role">
           <Select
             label="Role"

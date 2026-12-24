@@ -172,6 +172,9 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.DownloadFailed(w, err)
 		return
 	}
+	if file.Directory == "loras" {
+		go l.recordNewLora(l.Context, file.Name)
+	}
 	plugin.JSON(w, 201, file)
 }
 
@@ -228,6 +231,7 @@ func (l library) follow(id string) {
 			if err := l.replaceLora(l.Context, d.Name); err != nil {
 				slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
 			}
+			l.recordNewLora(l.Context, d.Name)
 		}
 		l.announce(l.Context, d)
 	})

@@ -1,0 +1,242 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Filled is a LoRA record with its empty fields filled in, and which fields were filled: Found
+// from the source's metadata or the file's own header, Suggested where Studio worked them out.
+type Filled struct {
+	Entry     Entry    `json:"entry"`
+	Found     []string `json:"found"`
+	Suggested []string `json:"suggested"`
+}
+
+// headerBases are the Civitai base models a safetensors header's training metadata points to,
+// by words its ss_base_model_version, modelspec.architecture or ss_sd_model_name hold; the first
+// whose words all appear decides, and only a base some card takes is offered.
+var headerBases = []struct {
+	words []string
+	base  string
+}{
+	{[]string{"flux", "schnell"}, "Flux.1 S"},
+	{[]string{"flux"}, "Flux.1 D"},
+	{[]string{"pony"}, "Pony"},
+	{[]string{"illustrious"}, "Illustrious"},
+	{[]string{"xl"}, "SDXL 1.0"},
+	{[]string{"sd", "v1"}, "SD 1.5"},
+	{[]string{"diffusion", "v1"}, "SD 1.5"},
+}
+
+// fillLora fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
+// it) and the file's own safetensors header, then the base model and family the cards take. The
+// record isn't saved.
+func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
+	listing, err := l.Agent.List(ctx)
+	if err != nil {
+		return Filled{}, err
+	}
+	name := e.ID + ".safetensors"
+	var source *Source
+	for _, f := range listing.Files {
+		if f.Directory == "loras" && f.Name == name {
+			source = sourceOf(f.Metadata)
+		}
+	}
+	header, err := l.Agent.Header(ctx, "loras", name)
+	if err != nil {
+		return Filled{}, err
+	}
+	bases, err := l.loraBases(ctx)
+	if err != nil {
+		return Filled{}, err
+	}
+	data := map[string]any{}
+	_ = json.Unmarshal(e.Data, &data)
+	out := Filled{Found: []string{}, Suggested: []string{}}
+	empty := func(key string) bool {
+		v, ok := data[key]
+		return !ok || v == "" || v == nil
+	}
+	set := func(key string, value any, found bool) {
+		data[key] = value
+		if found {
+			out.Found = append(out.Found, key)
+		} else {
+			out.Suggested = append(out.Suggested, key)
+		}
+	}
+	if source == nil {
+		source = &Source{}
+	}
+	if title := firstOf(source.Name, header["modelspec.title"], header["ss_output_name"]); title != "" && (e.Name == "" || e.Name == radiance.ModelName(e.ID)) {
+		e.Name = title
+		out.Found = append(out.Found, "name")
+	}
+	if description := firstOf(source.Description, header["modelspec.description"]); description != "" && e.Description == "" {
+		e.Description = description
+		out.Found = append(out.Found, "description")
+	}
+	if empty("triggers") {
+		words := source.TriggerWords
+		if len(words) == 0 {
+			words = splitWords(header["modelspec.trigger_phrase"])
+		}
+		if len(words) > 0 {
+			set("triggers", words, true)
+		}
+	}
+	if empty("source") && source.URL != "" {
+		set("source", source.URL, true)
+	}
+	if empty("base") {
+		if source.BaseModel != "" {
+			set("base", source.BaseModel, true)
+		} else if base := headerBase(header, bases); base != "" {
+			set("base", base, false)
+		}
+	}
+	if base, _ := data["base"].(string); empty("family") && bases[base] != "" {
+		set("family", bases[base], false)
+	}
+	e.Data, _ = json.Marshal(data)
+	out.Entry = e
+	return out, nil
+}
+
+// loraBases maps each base model a card takes LoRAs of to that card's family.
+func (l library) loraBases(ctx context.Context) (map[string]string, error) {
+	raw, err := l.Radiance.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []struct {
+			Metadata struct {
+				FamilyName     string   `json:"family_name"`
+				LoRABaseModels []string `json:"lora_base_models"`
+			} `json:"metadata"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	bases := map[string]string{}
+	for _, m := range list.Data {
+		for _, base := range m.Metadata.LoRABaseModels {
+			if bases[base] == "" {
+				bases[base] = m.Metadata.FamilyName
+			}
+		}
+	}
+	return bases, nil
+}
+
+// headerBase is the base model a header's training metadata names, among those the cards take.
+func headerBase(header map[string]string, bases map[string]string) string {
+	words := strings.FieldsFunc(strings.ToLower(strings.Join([]string{header["ss_base_model_version"], header["modelspec.architecture"], header["ss_sd_model_name"]}, " ")),
+		func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, h := range headerBases {
+		if !slices.ContainsFunc(h.words, func(w string) bool {
+			return !slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, w) })
+		}) {
+			if _, taken := bases[h.base]; taken {
+				return h.base
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+func firstOf(values ...string) string {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func splitWords(phrase string) []string {
+	var words []string
+	for word := range strings.SplitSeq(phrase, ",") {
+		if word = strings.TrimSpace(word); word != "" {
+			words = append(words, word)
+		}
+	}
+	return words
+}
+
+// fill answers a LoRA record with its empty fields filled in, without saving it.
+func (l library) fill(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !l.Downloads(w, a) {
+		return
+	}
+	id := r.PathValue("id")
+	e, err := get(r.Context(), l.Store, 0, "loras", id)
+	if errors.Is(err, sql.ErrNoRows) {
+		e, err = Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, nil
+	}
+	if err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the LoRA")
+		return
+	}
+	filled, err := l.fillLora(r.Context(), e)
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	plugin.JSON(w, http.StatusOK, filled)
+}
+
+// recordNewLora saves a record for a LoRA file that arrived without one, filled in from its
+// metadata and header, so its trigger words, base model and family apply from the start.
+func (l library) recordNewLora(ctx context.Context, file string) {
+	id := strings.TrimSuffix(file, ".safetensors")
+	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	filled, err := l.fillLora(ctx, Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")})
+	var saved Entry
+	if err == nil {
+		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+			var err error
+			saved, err = save(ctx, tx, filled.Entry, 0)
+			return err
+		})
+	}
+	if err != nil {
+		slog.Warn("Studio could not fill in a new LoRA's record", "file", file, "error", err)
+		return
+	}
+	l.changed(ctx, "item.saved", saved)
+	l.applyBase(ctx, saved)
+}
+
+// applyBase writes an installed LoRA record's base model into its file's metadata, where Radiance
+// reads which models take it.
+func (l library) applyBase(ctx context.Context, e Entry) {
+	var data struct{ Base string }
+	if e.Kind != "loras" || e.Owner != 0 || l.Agent == nil || json.Unmarshal(e.Data, &data) != nil || data.Base == "" {
+		return
+	}
+	_, err := l.Agent.PatchLoRAMetadata(ctx, e.ID+".safetensors", map[string]any{"base_model": data.Base})
+	var missing *agent.Error
+	if err != nil && !(errors.As(err, &missing) && missing.Status == http.StatusNotFound) {
+		slog.Warn("Studio could not write a LoRA's base model to its metadata", "lora", e.ID, "error", err)
+	}
+}

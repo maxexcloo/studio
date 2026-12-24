@@ -67,6 +67,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: l.renameFile},
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: l.uploadFile},
 			{Method: "POST", Path: "/checksums", Handler: l.checksum},
+			{Method: "POST", Path: "/fill/loras/{id...}", Handler: l.fill},
 			{Method: "GET", Path: "/fleet", Handler: l.fleet},
 			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},

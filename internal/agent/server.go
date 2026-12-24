@@ -166,6 +166,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/files/{directory}/{name...}", s.upload)
 	mux.HandleFunc("PATCH /v1/metadata/loras/{name...}", s.patchMetadata)
 	mux.HandleFunc("POST /v1/checksums", s.checksum)
+	mux.HandleFunc("GET /v1/headers/{directory}/{name...}", s.header)
 	mux.HandleFunc("GET /v1/fleet", s.getFleet)
 	mux.HandleFunc("PUT /v1/fleet/models/{name}", s.putFleetModel)
 	mux.HandleFunc("DELETE /v1/fleet/models/{name}", s.deleteFleetModel)
