@@ -448,7 +448,7 @@ test("One press moves between Civitai, Reddit and Studio, each kept as it was", 
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Civitai opens as a feed under a header of two lines, on every tab", async ({ page }) => {
+test("Civitai's feed sits under a header of two lines, on every tab", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   for (const tab of ["Models", "Images", "Videos"]) {

@@ -1,0 +1,143 @@
+import type { JSX } from "@solidjs/web";
+import { Ellipsis, type IconNode } from "lucide";
+import { Show } from "solid-js";
+
+import { CaptionLine } from "./caption";
+import { Icon } from "./icon";
+import { reveal, type Shown } from "./tile-view";
+
+/**
+ * A tile's corners, the same on every tile (DESIGN.md): badges top left and `⋯` top right, the
+ * caption bottom left and its buttons bottom right, each on `--tile-inset`, every badge and button
+ * one height, so the caption's last line and the buttons share a line.
+ */
+
+/** A badge over a tile's picture: a length, a time, a count. */
+export const PILL =
+  "flex h-6 items-center gap-1 rounded-full bg-scrim px-2 text-xs leading-4 font-medium whitespace-nowrap text-on-media tabular-nums [&_svg]:size-3.5 [&_svg]:shrink-0";
+/** A badge of an icon alone, round. */
+export const ICON_PILL = `${PILL} w-6 shrink-0 justify-center px-0`;
+
+/** A round button over a tile's picture; `on` colours a mark that is on (Like, a saved bookmark). */
+export function TileButton(props: {
+  label: string;
+  icon: IconNode;
+  on?: string;
+  pressed?: boolean;
+  /** Only a mark, which a tap passes through to the tile. */
+  quiet?: boolean;
+  onClick: (e: MouseEvent) => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabindex="-1"
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
+      class={[
+        "grid size-6 shrink-0 cursor-pointer touch-target place-items-center rounded-full bg-scrim outline-none transition-colors duration-(--duration-fast) hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus",
+        props.quiet ? "pointer-events-none" : "pointer-events-auto",
+        props.on ? `${props.on} [&_svg]:fill-current` : "text-on-media",
+      ]}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onClick(e);
+      }}
+    >
+      <Icon of={props.icon} class="size-3.5" />
+    </button>
+  );
+}
+
+/** `⋯`, which opens the tile's own context menu at the button. */
+export const TileMore = () => (
+  <TileButton
+    label="More"
+    icon={Ellipsis}
+    onClick={(e) => {
+      const button = e.currentTarget as HTMLElement;
+      const r = button.getBoundingClientRect();
+      button.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: r.left, clientY: r.bottom }),
+      );
+    }}
+  />
+);
+
+/**
+ * The top corners: badges from the left, cut short before `⋯` at the right. Badges go what it holds
+ * (a length, a count of pictures), when (a time, an age), its figures, then marks (prompt, origin).
+ */
+export const TileHead = (props: {
+  badges?: JSX.Element;
+  shown: Shown;
+  more?: JSX.Element;
+  actions: Shown;
+}) => (
+  <div class="pointer-events-none absolute inset-x-(--tile-inset) top-(--tile-inset) flex items-start gap-1">
+    <span class={["flex min-w-0 flex-1 items-center gap-1 overflow-hidden", reveal(props.shown)]}>
+      {props.badges}
+    </span>
+    <Show when={props.more}>
+      <span class={["flex", reveal(props.actions)]}>{props.more}</span>
+    </Show>
+  </div>
+);
+
+/**
+ * The bottom corners: the caption over the foot of the picture (its title, and a fainter line of
+ * detail with a count or time at its end), and the tile's buttons, a sound's Play above them.
+ */
+export function TileFoot(props: {
+  caption: Shown;
+  title?: JSX.Element;
+  /** What kind of thing it is, at the title's end. */
+  side?: JSX.Element;
+  detail?: JSX.Element;
+  end?: JSX.Element;
+  /** A sound's tile, without a picture: its caption reads on the tile's own fill. */
+  plain?: boolean;
+  /** In the caption's place, such as a phone's badge. */
+  lead?: JSX.Element;
+  buttons?: JSX.Element;
+}) {
+  return (
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2 p-(--tile-inset) pt-6 text-left text-xs leading-4">
+      <span
+        class={[
+          "absolute inset-0 bg-linear-to-t to-transparent",
+          props.plain ? "from-default via-default/90" : "from-shade/50",
+          reveal(props.lead ? "never" : props.caption),
+        ]}
+      />
+      <Show
+        when={props.lead}
+        fallback={
+          // Its last line sits on the buttons' line.
+          <span
+            class={[
+              "relative flex min-w-0 flex-1 flex-col pb-1",
+              props.plain ? "text-foreground" : "text-on-media",
+              reveal(props.caption),
+            ]}
+          >
+            <Show when={props.title}>
+              <CaptionLine class="font-medium" left={props.title} right={props.side} />
+            </Show>
+            <Show when={props.detail || props.end}>
+              <CaptionLine
+                class={props.plain ? "text-muted" : "opacity-80"}
+                left={props.detail}
+                right={props.end}
+              />
+            </Show>
+          </span>
+        }
+      >
+        <span class="relative flex min-w-0 flex-1">{props.lead}</span>
+      </Show>
+      <span class="relative flex shrink-0 flex-col items-end gap-1">{props.buttons}</span>
+    </div>
+  );
+}

@@ -200,7 +200,7 @@ test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's
   await browser(page).getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
   await browser(page).getByRole("button", { name: "View", exact: true }).click();
-  await expect(page.getByRole("menuitemcheckbox", { name: /^Captions/ })).toBeChecked();
+  await expect(page.getByRole("menuitem", { name: /^Captions/ })).toContainText("Always");
   await page.keyboard.press("Escape");
   const x = async (role: "button" | "slider", name: string | RegExp) =>
     (await browser(page).getByRole(role, { name, exact: true }).boundingBox())!.x;

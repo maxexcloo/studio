@@ -4,20 +4,18 @@ import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { compact, duration } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
 import { scaled } from "../../theme/presets";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
-import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
-import { flush, reactions, typeName, view } from "./civitai-options";
+import { flush, reactions, shown, typeName } from "./civitai-options";
 import { InlineGallery } from "./inline-gallery";
-import { Caption, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
+import { ImportedMark, PromptMark, TileSave } from "./tile-save";
 
 type TileProps = {
   selecting: boolean;
@@ -70,8 +68,9 @@ function Tile(props: {
 }
 
 /**
- * A tile with its corners as the gallery's: pills top left, `⋯` top right on desktop and Save bottom
- * right, where Like sits, all over its picture.
+ * A tile in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right, the
+ * caption bottom left and Save bottom right, where the gallery's Like sits, as the View menu's Show
+ * says.
  */
 function Savable(
   props: TileProps & {
@@ -79,6 +78,8 @@ function Savable(
     id: string;
     /** A video's play on hover. */
     clip?: ReturnType<typeof useHoverPlay>;
+    badges: JSX.Element;
+    caption: Pick<Parameters<typeof TileFoot>[0], "title" | "side" | "detail" | "end">;
     children: JSX.Element;
   },
 ) {
@@ -99,14 +100,29 @@ function Savable(
       >
         {props.children}
       </Tile>
-      <Show when={!props.selecting}>
-        <span class="pointer-events-none absolute inset-0 z-2 [&_button]:pointer-events-auto">
-          <Show when={desktop()}>
-            <TileActions />
-          </Show>
-          <TileSave saved={props.saved} onToggle={() => props.onSave()} />
-        </span>
-      </Show>
+      <span class="pointer-events-none absolute inset-0 z-2 overflow-hidden md:rounded-tile">
+        <Show when={!props.selecting}>
+          <TileHead
+            shown={shown().badges}
+            badges={props.badges}
+            actions={shown().actions}
+            more={<TileMore />}
+          />
+        </Show>
+        <TileFoot
+          caption={shown().captions}
+          {...props.caption}
+          buttons={
+            <Show when={!props.selecting}>
+              <TileSave
+                saved={props.saved}
+                actions={shown().actions}
+                onToggle={() => props.onSave()}
+              />
+            </Show>
+          }
+        />
+      </span>
     </div>
   );
 }
@@ -121,43 +137,44 @@ export function ModelTile(
   const version = () => props.model.modelVersions?.[0];
   const cover = () => version()?.images?.[0];
   return (
-    <Savable {...props} id={`model:${props.model.id}`} label={props.model.name}>
+    <Savable
+      {...props}
+      id={`model:${props.model.id}`}
+      label={props.model.name}
+      badges={
+        <>
+          <span class={PILL} title="Downloads">
+            <Icon of={Download} />
+            {compact(props.model.stats?.downloadCount ?? 0)}
+          </span>
+          <span class={PILL} title="Likes">
+            <Icon of={ThumbsUp} />
+            {compact(props.model.stats?.thumbsUpCount ?? 0)}
+          </span>
+          <Show when={cover()?.hasPositivePrompt}>
+            <PromptMark />
+          </Show>
+          <Show when={props.have}>
+            <span class={PILL}>
+              {props.have}
+              <Show when={!props.have!.startsWith("Installing")}>
+                <Icon of={Check} />
+              </Show>
+            </span>
+          </Show>
+        </>
+      }
+      caption={{
+        title: props.model.name,
+        side: shown().badges !== "never" && (
+          <span class="opacity-80">{typeName(props.model.type)}</span>
+        ),
+        // An upscaler's base is its type again.
+        detail: version()?.baseModel !== props.model.type ? version()?.baseModel : "",
+      }}
+    >
       <span class="relative block size-full overflow-hidden bg-default">
         <Poster src={cover()?.thumbnail} />
-        <Show when={view.badges && !props.selecting}>
-          <span class={PILLS}>
-            <Show when={cover()?.hasPositivePrompt}>
-              <PromptMark />
-            </Show>
-            <Show when={props.have}>
-              <span class={PILL}>
-                {props.have}
-                <Show when={!props.have!.startsWith("Installing")}>
-                  <Icon of={Check} />
-                </Show>
-              </span>
-            </Show>
-          </span>
-        </Show>
-        <Caption
-          pinned={view.captions}
-          title={props.model.name}
-          side={view.badges && typeName(props.model.type)}
-          // An upscaler's base is its type again.
-          detail={version()?.baseModel !== props.model.type ? version()?.baseModel : ""}
-          end={
-            <>
-              <span class="flex shrink-0 items-center gap-0.5">
-                <Icon of={Download} />
-                {compact(props.model.stats?.downloadCount ?? 0)}
-              </span>
-              <span class="flex shrink-0 items-center gap-0.5">
-                <Icon of={ThumbsUp} />
-                {compact(props.model.stats?.thumbsUpCount ?? 0)}
-              </span>
-            </>
-          }
-        />
       </span>
     </Savable>
   );
@@ -175,42 +192,42 @@ export const mediaName = (item: CivitaiItem) =>
 export function MediaTile(props: TileProps & { item: CivitaiItem }) {
   const clip = useHoverPlay(() => props.item.kind === "video");
   return (
-    <Savable {...props} id={`media:${props.item.id}`} label={mediaName(props.item)} clip={clip}>
+    <Savable
+      {...props}
+      id={`media:${props.item.id}`}
+      label={mediaName(props.item)}
+      clip={clip}
+      badges={
+        <>
+          <Show when={props.item.kind === "video"}>
+            <span class={PILL} role="img" aria-label="Video" title="Video">
+              <Icon of={Play} />
+              {props.item.duration ? duration(props.item.duration) : ""}
+            </span>
+          </Show>
+          <span class={PILL} title="Reactions">
+            <Icon of={Heart} />
+            {compact(reactions(props.item.stats))}
+          </span>
+          <Show when={props.item.generation?.prompt}>
+            <PromptMark />
+          </Show>
+          <Show when={props.item.mediaId}>
+            <ImportedMark />
+          </Show>
+        </>
+      }
+      caption={{
+        title: mediaName(props.item),
+        detail: madeWith(props.item),
+      }}
+    >
       <span class="relative block size-full overflow-hidden bg-default">
         <Poster src={props.item.thumbnail} />
         {/* Civitai's small transcode, as a tile needs no more. */}
         <HoverClip
           src={props.item.url.replace("/original=true/", "/transcode=true,width=450/")}
           playing={clip.playing()}
-        />
-        <Show when={!props.selecting}>
-          <span class={PILLS}>
-            <Show when={props.item.kind === "video"}>
-              <span class={PILL} role="img" aria-label="Video" title="Video">
-                <Icon of={Play} />
-                {props.item.duration ? duration(props.item.duration) : ""}
-              </span>
-            </Show>
-            <Show when={view.badges}>
-              <Show when={props.item.generation?.prompt}>
-                <PromptMark />
-              </Show>
-              <Show when={props.item.mediaId}>
-                <ImportedMark />
-              </Show>
-            </Show>
-          </span>
-        </Show>
-        <Caption
-          pinned={view.captions}
-          title={mediaName(props.item)}
-          detail={madeWith(props.item)}
-          end={
-            <span class="flex shrink-0 items-center gap-0.5">
-              <Icon of={Heart} />
-              {compact(reactions(props.item.stats))}
-            </span>
-          }
         />
       </span>
     </Savable>

@@ -6,6 +6,7 @@ import {
   EyeOff,
   Images,
   Link as LinkIcon,
+  MessageSquare,
   Play,
   Type,
   WandSparkles,
@@ -14,24 +15,30 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
-import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
-import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { lengthOf } from "./clip-length";
 import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags, Posted } from "./reddit-meta";
-import { allImported, flush, listing, prefs, setReading, spot, veil } from "./reddit-state";
+import {
+  allImported,
+  flush,
+  listing,
+  setReading,
+  shown as tiles,
+  spot,
+  veil,
+} from "./reddit-state";
 import { memberOf } from "./redlib";
-import { Caption, ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
+import { ComfyMark, ImportedMark, PromptMark, TileSave } from "./tile-save";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
 const shapes = new Map<string, number>();
@@ -103,7 +110,7 @@ const Veil = (props: { of?: string }) => (
 function Pills(props: { post: RedditPost; madeWith?: string }) {
   const media = () => props.post.media ?? [];
   return (
-    <span class={PILLS}>
+    <>
       <Show when={media().length > 1}>
         <span class={PILL}>
           <Icon of={Images} />
@@ -116,6 +123,23 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
           <Show when={lengthOf(`${props.post.id}:0`)}>{(seconds) => duration(seconds())}</Show>
         </span>
       </Show>
+      <span class={`${PILL} min-w-0`}>
+        <span class="truncate">
+          <Posted created={props.post.created} />
+        </span>
+      </span>
+      <Show when={props.post.score !== undefined}>
+        <span class={PILL} title="Score">
+          <Icon of={ArrowBigUp} />
+          {compact(props.post.score!)}
+        </span>
+      </Show>
+      <Show when={props.post.comments}>
+        <span class={PILL} title="Comments">
+          <Icon of={MessageSquare} />
+          {compact(props.post.comments)}
+        </span>
+      </Show>
       <Show when={props.madeWith}>
         <Show when={props.madeWith === "ComfyUI"} fallback={<PromptMark />}>
           <ComfyMark />
@@ -124,7 +148,7 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
       <Show when={allImported(props.post)}>
         <ImportedMark />
       </Show>
-    </span>
+    </>
   );
 }
 
@@ -150,7 +174,7 @@ export type CardProps = {
 };
 
 /**
- * A post as a tile, its corners as the gallery's: pills top left, `⋯` top right on desktop and Save
+ * A post as a tile, in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right and Save
  * bottom right, where Like sits. `square` crops it to a grid's square; a masonry keeps the picture's
  * own shape. Its link covers the tile, and the corners keep their own press.
  */
@@ -193,15 +217,6 @@ export function PostTile(props: CardProps & { square: boolean }) {
             <HoverClip src={first()!.file} playing={clip.playing()} />
           </Show>
         </Show>
-        <Show when={!props.selecting}>
-          <Pills post={props.post} madeWith={madeWith()} />
-          <span class="pointer-events-none absolute inset-0 z-2 [&_button]:pointer-events-auto">
-            <Show when={desktop()}>
-              <TileActions />
-            </Show>
-            <TileSave saved={saved()} onToggle={() => props.reddit.toggleSaved(props.post)} />
-          </span>
-        </Show>
       </div>
       <CardLink
         href={props.reddit.link(props.post)}
@@ -213,30 +228,35 @@ export function PostTile(props: CardProps & { square: boolean }) {
         // Its focus ring sits over the picture, inside the tile.
         class="after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
       />
-      <Show when={src()}>
-        <Caption
-          pinned={prefs.captions}
+      <span class="pointer-events-none absolute inset-0 z-2">
+        <Show when={!props.selecting}>
+          <TileHead
+            shown={tiles().badges}
+            badges={<Pills post={props.post} madeWith={madeWith()} />}
+            actions={tiles().actions}
+            more={<TileMore />}
+          />
+        </Show>
+        <TileFoot
+          // A post without a picture shows its words instead.
+          caption={src() ? tiles().captions : "never"}
           title={props.post.title}
           detail={
             memberOf(spot().place) && !listing().everywhere && props.post.author
               ? `u/${props.post.author}`
               : `r/${props.post.subreddit}`
           }
-          end={
-            <>
-              <span class="shrink-0">
-                <Posted created={props.post.created} />
-              </span>
-              <Show when={props.post.score !== undefined}>
-                <span class="flex shrink-0 items-center">
-                  <Icon of={ArrowBigUp} />
-                  {compact(props.post.score!)}
-                </span>
-              </Show>
-            </>
+          buttons={
+            <Show when={!props.selecting}>
+              <TileSave
+                saved={saved()}
+                actions={tiles().actions}
+                onToggle={() => props.reddit.toggleSaved(props.post)}
+              />
+            </Show>
           }
         />
-      </Show>
+      </span>
       <Show when={props.selected}>
         <Ring flat={flush()} />
       </Show>

@@ -77,7 +77,7 @@ test("The View menu's Display rows save to the account, and Videos has them too 
   await open(page, "/videos");
   await displayButton(page, "Videos").click();
   const row = page.getByRole("menuitemcheckbox", { name: /^Compact Days/ });
-  await expect(page.getByRole("menuitemcheckbox", { name: /^Captions/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^Captions/ })).toBeVisible();
   const saved = page.waitForRequest(
     (r) => r.method() === "PATCH" && r.url().endsWith("/api/preferences"),
   );

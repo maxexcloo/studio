@@ -299,10 +299,10 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`} {
 		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false,"tileCaptions":true}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false,"tileCaptions":"always"}`, nil, 200).Body.Close()
 	request(t, f, "PATCH", "/api/preferences", `{"tileCaptions":null}`, nil, 200).Body.Close()
 	prefs := readJSON[store.Preferences](t, request(t, f, "GET", "/api/preferences", "", nil, 200))
-	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || !*prefs.TileCaptions {
+	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || *prefs.TileCaptions != store.TileShowAlways {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","preset":"darkroom"}}`, nil, 200).Body.Close()

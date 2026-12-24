@@ -69,8 +69,8 @@ export function Toolbar(props: {
         </Show>
       }
       zoom={
-        // Review shows one card, so there are no tiles to size.
-        <Show when={desktop() && c().view !== "review"}>
+        // Review shows one card and a feed one column, so there are no tiles to size.
+        <Show when={desktop() && c().view !== "review" && c().layout !== "feed"}>
           <Zoom class="mx-2" columns={columnsOf(c())} onChange={(n) => setColumns(props.kind, n)} />
         </Show>
       }

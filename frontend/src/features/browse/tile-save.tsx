@@ -1,39 +1,30 @@
-import type { JSX } from "@solidjs/web";
 import { Bookmark, Check, Sparkles } from "lucide";
 import { Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
-import { CaptionLine } from "../../ui/caption";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/pill";
+import { ICON_PILL, PILL, TileButton } from "../../ui/tile-corners";
+import type { Shown } from "../../ui/tile-view";
 
 /**
- * Save in a browser tile's bottom-right corner, where the gallery's Like sits. A phone's tile stays
- * quiet: only a saved one's mark shows.
+ * Save, a browser tile's button where the gallery's Like sits. Without actions only a saved one's
+ * mark shows.
  */
-export const TileSave = (props: { saved: boolean; onToggle: () => void }) => (
-  <Show when={desktop() || props.saved}>
-    <button
-      type="button"
-      aria-label={props.saved ? "Saved" : "Save"}
-      aria-pressed={props.saved ? "true" : "false"}
-      title={props.saved ? "Saved" : "Save"}
+export const TileSave = (props: { saved: boolean; actions: Shown; onToggle: () => void }) => (
+  <Show when={props.actions !== "never" || props.saved}>
+    <TileButton
+      label={props.saved ? "Saved" : "Save"}
+      icon={Bookmark}
+      pressed={props.saved}
+      on={props.saved ? "text-star" : undefined}
+      quiet={props.actions === "never"}
       onClick={() => props.onToggle()}
-      class="absolute right-0.5 bottom-0.5 grid h-9 w-8 cursor-pointer place-items-center rounded-full text-on-media outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
-    >
-      <span class="grid size-7 place-items-center rounded-full bg-scrim hover:bg-shade/75">
-        <Icon of={Bookmark} class={["size-3.5", { "fill-star text-star": props.saved }]} />
-      </span>
-    </button>
+    />
   </Show>
 );
 
-/** Where a browser tile's pills sit: top left, as the gallery's, with room left for ⋯. */
-export const PILLS =
-  "pointer-events-none absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1 [&_svg]:size-3.5";
 /** Marks a picture that lists the prompt it was made with. */
 export const PromptMark = () => (
-  <span class={PILL} role="img" aria-label="Has Prompt" title="Has Prompt">
+  <span class={ICON_PILL} role="img" aria-label="Has Prompt" title="Has Prompt">
     <Icon of={Sparkles} />
   </span>
 );
@@ -45,37 +36,7 @@ export const ComfyMark = () => (
 );
 /** Marks what the gallery already holds. */
 export const ImportedMark = () => (
-  <span class={PILL} role="img" aria-label="Imported" title="Imported">
+  <span class={ICON_PILL} role="img" aria-label="Imported" title="Imported">
     <Icon of={Check} />
-  </span>
-);
-
-/**
- * A browser tile's caption, as the gallery's: over the foot of its picture, its title on one line
- * and a fainter line of detail under it, beside Save. Pinned, or shown on hover or focus.
- */
-export const Caption = (props: {
-  pinned: boolean;
-  title: string;
-  /** What kind of thing it is, at the title's end. */
-  side?: string | false;
-  detail?: JSX.Element;
-  /** Its counts or age, at the detail's end. */
-  end?: JSX.Element;
-}) => (
-  <span
-    class={[
-      "pointer-events-none absolute inset-x-0 bottom-0 block bg-linear-to-t from-shade/50 to-transparent pt-6 pr-10 pb-0.5 pl-(--tile-inset) text-left text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) pointer-coarse:pr-12 pointer-coarse:pb-0",
-      !props.pinned &&
-        "opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-focus-visible:opacity-100",
-    ]}
-  >
-    <span class="flex h-9 flex-col justify-center pointer-coarse:h-11">
-      <CaptionLine
-        left={<span class="font-medium">{props.title}</span>}
-        right={props.side ? <span class="opacity-80">{props.side}</span> : undefined}
-      />
-      <CaptionLine class="opacity-80" left={props.detail} right={props.end} />
-    </span>
   </span>
 );

@@ -344,8 +344,8 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
 test("changed preferences replace the cached ones", () => {
   const client = new QueryClient();
   client.setQueryData(keys.preferences, { promptHistory: true });
-  send(client, { payload: { tileCaptions: true }, type: "preferences.changed" });
-  expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: true });
+  send(client, { payload: { tileCaptions: "always" }, type: "preferences.changed" });
+  expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: "always" });
 });
 
 test("media.embedded refreshes description counts and similarity searches, not plain lists", () => {

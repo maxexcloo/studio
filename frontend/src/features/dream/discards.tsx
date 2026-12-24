@@ -28,6 +28,7 @@ import {
   setSelectionMenu,
 } from "../gallery/selection-state";
 import { choices, columnsOf } from "../gallery/state";
+import { galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
 
 const KINDS: { value: DreamKind | ""; label: string }[] = [
@@ -109,7 +110,8 @@ export function Discards() {
                 cells={cells()}
                 days={false}
                 columns={columnsOf(choices("discards"))}
-                captions={prefs.data?.tileCaptions === true}
+                layout={choices("discards").layout}
+                show={galleryShow(prefs.data)}
                 compactDays={false}
                 models={models.isSuccess ? models.data : undefined}
                 lines={NONE}

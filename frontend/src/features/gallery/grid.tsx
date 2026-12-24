@@ -12,6 +12,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
@@ -35,7 +36,10 @@ type GridProps = {
   cells: Cell[];
   days: boolean;
   columns: number;
-  captions: boolean;
+  /** Default's masonry, or even squares (a phone's edge to edge); a feed is one column. */
+  layout: TileLayout;
+  /** What tiles show of their badges, actions and captions. */
+  show: TileShow;
   /** Days too small for a row share one. */
   compactDays: boolean;
   /** Model names for captions; the line under a tile by item id. */
@@ -97,7 +101,7 @@ export function Grid(props: GridProps) {
     lines = createSettled(() => props.lines),
     differs = createSettled(() => props.differs),
     upscaling = createSettled(() => props.upscaling),
-    captions = createSettled(() => props.captions),
+    show = createSettled(() => props.show),
     compactDays = createSettled(() => props.compactDays),
     models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
   // A grid whose page is hidden keeps its layout: measuring it would force a layout of what opens.
@@ -122,12 +126,13 @@ export function Grid(props: GridProps) {
       tileGap(),
       scaled(LINE),
       desktop(),
+      props.layout === "grid",
     ] as const;
     // Shown again with nothing changed, it stands: laying it out afresh would read the scroller,
     // forcing a layout as its page arrives.
     if (kept && from.every((value, i) => value === made[i])) return kept;
     made = from;
-    const [all, wide, columns, heading, held, compact, gap, line, large] = from;
+    const [all, wide, columns, heading, held, compact, gap, line, large, even] = from;
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
     // jump's newer pages arrive above it even at its top.
     const top = Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0);
@@ -135,7 +140,8 @@ export function Grid(props: GridProps) {
       layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
         gap,
         line,
-        square: !large,
+        square: even && !large,
+        even: even && large,
       }),
     );
   });
@@ -377,11 +383,11 @@ export function Grid(props: GridProps) {
             <Tile
               item={t().item}
               box={t().box}
-              captions={captions()}
+              show={show()}
               // A run's tile is told by the run: its title, and its notes where it has them.
               title={inRuns(t().item) ? t().item.setTitle : undefined}
               detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
-              end={tileTime(t().item)}
+              runTime={tileTime(t().item)}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
+import { Check, Maximize2, MessageSquare, Pencil, Plug, Timer, WandSparkles } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -10,17 +10,17 @@ import { ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { CaptionLine } from "../../ui/caption";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
+import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
+import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
 import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
-import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
+import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
   chat: MessageSquare,
@@ -46,7 +46,7 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
     return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
-/** That line's end on desktop: how long the item's run took. */
+/** How long the item's run took, on desktop. */
 export const tileTime = (m: StoreMedia) =>
   desktop() && m.kind !== "audio" && m.runTime ? elapsed(m.runTime) : undefined;
 /** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
@@ -58,20 +58,22 @@ const place = (box: Box, pile: boolean) => ({
 });
 
 /**
- * A result of any kind, laid out one way (DESIGN.md): info pills top left, ⋯ top right, Like and
- * Dislike bottom right with a sound's Play above them, and the caption (pinned, or on hover with a
- * mouse) bottom left. A phone tile keeps only a given verdict, its badge and a clip's length; its
- * menu's Details holds the rest.
+ * A result of any kind, in the one tile layout (`ui/tile-corners.tsx`): badges top left, ⋯ top
+ * right, the caption bottom left and Like and Dislike bottom right, a sound's Play above them, each
+ * shown as the View menu's Show says. Without actions a given verdict stays as a mark. A phone tile
+ * keeps its time and origin to its menu's Details.
  */
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
-  captions: boolean;
+  /** What the tile shows of its badges, actions and caption. */
+  show: TileShow;
   /** The caption's first line in place of the item's title, such as its run's. */
   title?: string;
-  /** The caption's second line, such as the model's name, and what ends it, such as a time. */
+  /** The caption's second line, such as the model's name. */
   detail: JSX.Element;
-  end?: JSX.Element;
+  /** How long its run took, a badge after its time. */
+  runTime?: string;
   /** Under a day's heading a tile shows only its time. */
   byDay: boolean;
   selecting: boolean;
@@ -211,93 +213,102 @@ export function Tile(props: {
       <Show when={skim.at() !== undefined}>
         <Skim item={props.item} at={skim.at() ?? 0} />
       </Show>
-      <div
-        class={`pointer-events-none absolute inset-x-0 bottom-0 pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 transition-opacity duration-(--duration-fast) ${
-          audio()
-            ? "bg-linear-to-t from-default via-default/90 to-transparent text-foreground"
-            : "bg-linear-to-t from-shade/50 to-transparent text-on-media"
-        } ${
-          // Unpinned, the caption shows only on hover or focus, and never stays after a touch;
-          // without a hover, a sound keeps its caption, having no picture to tell it by.
-          props.captions
-            ? ""
-            : `opacity-0 [@media(hover:hover)]:group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 ${audio() ? "[@media(hover:none)]:opacity-100" : ""}`
-        }`}
-      >
-        {/* Title and detail share the thumbs' row. */}
-        <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
-          <Show when={props.title || props.item.title || (audio() && mediaLabel(props.item))}>
-            {(title) => <CaptionLine class="font-medium" left={title()} />}
-          </Show>
-          <Show when={props.detail}>
-            <CaptionLine
-              class={audio() ? "text-muted" : "opacity-80"}
-              left={props.detail}
-              right={props.end}
-            />
-          </Show>
-        </div>
-      </div>
-      <Show
-        when={
-          !props.selecting &&
-          !props.upscale &&
-          !props.held &&
-          // A phone shows only a given verdict.
-          (desktop() || props.item.verdict !== "neutral")
-        }
-      >
-        <TileThumbs
-          item={props.item}
-          onStar={props.onStar}
-          onHide={props.onHide}
-          onAccept={props.onAccept}
-          quiet={!desktop()}
+      <Show when={!props.selecting}>
+        <TileHead
+          shown={props.show.badges}
+          badges={
+            <>
+              <Show when={props.item.duration}>
+                <span class={PILL}>{duration(props.item.duration)}</span>
+              </Show>
+              <Show when={desktop()}>
+                <time
+                  datetime={new Date(props.item.createdAt).toISOString()}
+                  class={`${PILL} min-w-0`}
+                >
+                  <span class="truncate">
+                    {timeLabel(props.item.createdAt)}
+                    {props.byDay || props.box.width < DAY_MIN_WIDTH
+                      ? ""
+                      : `, ${dayLabel(props.item.createdAt)}`}
+                  </span>
+                </time>
+              </Show>
+              <Show when={props.runTime}>
+                {(t) => (
+                  <span class={PILL} title="Generation Time">
+                    <Icon of={Timer} />
+                    {t()}
+                  </span>
+                )}
+              </Show>
+              <Show when={stacked(props.item)}>
+                <StackCount item={props.item} />
+              </Show>
+              <Show when={desktop() && mark()}>
+                {(m) => (
+                  <span class={ICON_PILL}>
+                    <Icon of={m()} />
+                  </span>
+                )}
+              </Show>
+            </>
+          }
+          actions={props.show.actions}
+          more={!props.upscale && <TileMore />}
         />
       </Show>
-      <Show when={!desktop() && !props.captions && !audio() && props.badge}>
-        {(badge) => (
-          <span class="pointer-events-none absolute right-11 bottom-(--tile-inset) left-(--tile-inset) flex">
-            <span class="truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media">
-              {badge()}
+      <TileFoot
+        // Without a picture to tell it by, a sound keeps its caption where nothing hovers.
+        caption={
+          audio() && props.show.captions !== "always"
+            ? desktop()
+              ? "hover"
+              : "always"
+            : props.show.captions
+        }
+        plain={audio()}
+        title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
+        detail={props.detail}
+        lead={
+          !desktop() &&
+          props.show.captions !== "always" &&
+          props.show.badges !== "never" &&
+          !audio() &&
+          props.badge && (
+            <span class={`${PILL} min-w-0`}>
+              <span class="truncate">{props.badge}</span>
             </span>
-          </span>
-        )}
-      </Show>
-      <Show when={!props.selecting && (desktop() || props.item.duration || stacked(props.item))}>
-        {/* It leaves room for ⋯ top right. */}
-        <span class="absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1">
-          <Show when={props.item.duration}>
-            <span class={PILL}>{duration(props.item.duration)}</span>
-          </Show>
-          <Show when={desktop()}>
-            <time datetime={new Date(props.item.createdAt).toISOString()} class={`${PILL} min-w-0`}>
-              <span class="truncate">
-                {timeLabel(props.item.createdAt)}
-                {props.byDay || props.box.width < DAY_MIN_WIDTH
-                  ? ""
-                  : `, ${dayLabel(props.item.createdAt)}`}
+          )
+        }
+        buttons={
+          <Show when={!props.selecting}>
+            <Show when={audio()}>
+              <TilePlay item={props.item} />
+            </Show>
+            <Show when={!props.upscale && !props.held && props.show.actions !== "never"}>
+              <span class={reveal(props.show.actions)}>
+                <TileThumbs
+                  item={props.item}
+                  onStar={props.onStar}
+                  onHide={props.onHide}
+                  onAccept={props.onAccept}
+                />
               </span>
-            </time>
-            <Show when={mark()}>
-              {(m) => (
-                <span class={`${PILL} px-1.5`}>
-                  <Icon of={m()} class="size-3.5 shrink-0" />
-                </span>
-              )}
+            </Show>
+            {/* Without actions, a given verdict stays as a mark. */}
+            <Show when={!props.upscale && !props.held && props.show.actions === "never"}>
+              <TileThumbs
+                item={props.item}
+                onStar={props.onStar}
+                onHide={props.onHide}
+                onAccept={props.onAccept}
+                quiet
+              />
             </Show>
           </Show>
-          <Show when={stacked(props.item)}>
-            <StackCount item={props.item} />
-          </Show>
-        </span>
-      </Show>
-      <Show when={desktop() && !props.selecting && !props.upscale}>
-        <TileActions />
-      </Show>
-      <Show when={audio() && !props.selecting}>
-        <TilePlay item={props.item} />
-      </Show>
+        }
+      />
       <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
       <Show when={props.selected}>
         <Ring flat />

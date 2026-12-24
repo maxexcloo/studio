@@ -1,7 +1,7 @@
 import { BookmarkPlus, LayoutGrid, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
-import type { StoreGalleryFilterInput } from "../../api/types.gen";
+import type { StoreGalleryFilterInput, StorePreferences } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
@@ -19,11 +19,18 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { captions } from "../../ui/menu-items";
+import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
+
+/** What the gallery's tiles show: captions on hover until chosen. */
+export const galleryShow = (p?: StorePreferences) =>
+  tileShown(
+    { actions: p?.tileActions, badges: p?.tileBadges, captions: p?.tileCaptions },
+    { captions: "hover" },
+  );
 
 /** The views that fold the list into one tile each, under Group By. */
 const FOLDS = ["chats", "comparisons", "runs"];
@@ -33,24 +40,20 @@ export function DisplayMenu(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const prefs = usePreferences(),
     savePrefs = useSavePreferences();
+  const setLayout = (layout: Layout) => choose(props.kind, { layout });
   return (
     <Menu
       label="View"
       items={() => [
+        ...layoutRows(c().layout, setLayout),
         {
+          divider: true,
           label: "Compact Days",
           description: "Days that fit share one row.",
           toggle: true,
           checked: ready(prefs)?.compactDays === true,
           onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
         },
-        ...(props.kind === "audio"
-          ? []
-          : [
-              captions(ready(prefs)?.tileCaptions === true, (tileCaptions) =>
-                savePrefs.mutate({ tileCaptions }),
-              ),
-            ]),
         ...(props.kind === "image"
           ? [
               {
@@ -62,6 +65,17 @@ export function DisplayMenu(props: { kind: Kind }) {
               },
             ]
           : []),
+        // A sound always has its caption, having no picture to tell it by.
+        ...showRows(
+          galleryShow(ready(prefs)),
+          (s) =>
+            savePrefs.mutate({
+              tileActions: s.actions,
+              tileBadges: s.badges,
+              tileCaptions: s.captions,
+            }),
+          props.kind === "audio" ? ["actions", "badges"] : undefined,
+        ),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View">
