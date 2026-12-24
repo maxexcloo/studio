@@ -233,6 +233,10 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title"
+
+// releaseColumns leave out a job's place in line, which costs a count per queued job and which
+// releasing doesn't read.
+var releaseColumns = strings.Replace(jobColumns, jobLineAt, "0", 1)
 var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result_title"
 
 func scanJob(row scanner) (Job, error) {

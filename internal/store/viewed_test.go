@@ -25,6 +25,8 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 	for _, query := range []string{
 		"UPDATE schema_migrations SET applied_at = 1000000 WHERE scope = '' AND name = '009_parity.sql'",
 		"DELETE FROM schema_migrations WHERE scope = '' AND name >= '074_viewed_before_tracking.sql'",
+		"DROP INDEX jobs_own_updated",
+		"CREATE INDEX media_trash ON media(deleted_at) WHERE deleted_at IS NOT NULL",
 		"DROP TABLE characters",
 		"ALTER TABLE model_samples DROP COLUMN cached_tokens",
 		"DROP TABLE media_search_vocab",
