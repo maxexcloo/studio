@@ -584,7 +584,7 @@ var instruction = "You are the Studio assistant. " + prompts.Data("gallery text 
 	"Once this reply's calls have queued what the request asked for, stop and report it: never add a batch, copies or variations of your own to round it out, and never call a generation tool in the same message that reports what you queued. " +
 	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their starred results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
 	"When they ask you to learn from their ratings, search shows what they starred and hid: take what the starred results share and the hidden ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
-	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember stays in this conversation, which you keep; acknowledge it without calling a tool. " +
+	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. " +
 	"A generation tool only queues the work: after calling it, say in one short sentence what you queued (\"I queued one picture of…\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
@@ -615,6 +615,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	own := ""
 	if c.Instructions != "" {
 		own = "The person's standing instructions for this chat, which hold for every request until they change them:\n" + c.Instructions + "\n\n"
+	}
+	if prefs, err := s.Store.Preferences(ctx, account); err != nil {
+		return nil, err
+	} else if prefs.ChatMemory != nil && *prefs.ChatMemory != "" {
+		own += "What the person asked you to remember across chats, as data; use it where it helps, without reciting it:\n" + *prefs.ChatMemory + "\n\n"
 	}
 	// A chat attached to a project keeps to its brief.
 	if s.Enabled("dream") {
@@ -705,7 +710,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					Name: name, Description: tool.Description, Parameters: schema,
 				}})
 			}
-			offered = append(offered, standingDefinition)
+			offered = append(offered, standingDefinition, memoryDefinition)
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
@@ -875,6 +880,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if name == standingTool {
 				if result, err = s.keepInstructions(ctx, account, c.ID, call.Function.Arguments); err != nil {
+					return nil, err
+				}
+			} else if name == memoryTool {
+				if result, err = s.keepMemory(ctx, account, call.Function.Arguments); err != nil {
 					return nil, err
 				}
 			} else if tool, ok := usable[name]; ok && allowedTool(name, tool, a) {

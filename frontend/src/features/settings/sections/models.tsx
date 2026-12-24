@@ -62,6 +62,31 @@ export default function Models() {
               Edit
             </Button>
           </Row>
+          <Row label="Memory" hint="Every chat remembers this." stack>
+            <RowValue
+              text={preferences.data?.chatMemory?.split("\n")[0] || "None"}
+              title={preferences.data?.chatMemory}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                askText({
+                  title: "Memory",
+                  label: "Memory",
+                  action: "Save",
+                  initial: preferences.data?.chatMemory,
+                  maxLength: MAX_CHAT_INSTRUCTIONS,
+                  long: true,
+                  optional: true,
+                  hint: "Chat adds to this when you ask it to remember something; one line each.",
+                  run: (chatMemory) => savePreferences.mutate({ chatMemory }),
+                })
+              }
+            >
+              Edit
+            </Button>
+          </Row>
         </Group>
       </Show>
     </>

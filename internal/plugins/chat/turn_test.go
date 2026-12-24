@@ -37,7 +37,8 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
 	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
-		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
+		Publish:     func(_ int64, kind string, value any) error { publish(kind, value); return nil },
+		PublishCore: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: converse}},
@@ -93,7 +94,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	const words = "Remember this for later: my favourite colour is teal"
 	say(t, s, a, turns, words)
 	r := <-requests
-	if !strings.Contains(r.system, "Anything else they ask you to remember stays in this conversation") || !slices.Contains(r.tools, "edit_taste") {
+	if !strings.Contains(r.system, "Anything else they ask you to remember for later chats, save with memory") || !slices.Contains(r.tools, "edit_taste") {
 		t.Fatalf("a generating chat was not told taste is only for generation: %+v", r)
 	}
 }
@@ -325,6 +326,37 @@ func TestChatOffersNextMessages(t *testing.T) {
 	}
 	if c, err = s.begin(t.Context(), a, "c", "", nil, ask); err != nil || len(c.Next) != 0 {
 		t.Fatalf("a new turn kept %v, %v", c.Next, err)
+	}
+	s.wg.Wait()
+}
+
+// What the person asks Chat to remember is saved to the account and read by every later chat.
+func TestChatRemembersAcrossChats(t *testing.T) {
+	systems := make(chan string, 8)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		systems <- messages[0].Content
+		if last := messages[len(messages)-1]; last.Role == "user" && strings.Contains(last.Content, "Remember") {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: memoryTool, Arguments: `{"memory":"Lives in Sydney"}`}}}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	say(t, s, a, turns, "Remember that I live in Sydney")
+	s.wg.Wait()
+	prefs, err := s.Store.Preferences(t.Context(), a.ID)
+	if err != nil || prefs.ChatMemory == nil || *prefs.ChatMemory != "Lives in Sydney" {
+		t.Fatalf("saved %v, %v", prefs.ChatMemory, err)
+	}
+	for len(systems) > 0 {
+		<-systems
+	}
+	say(t, s, a, turns, "What's the weather like?")
+	if system := <-systems; !strings.Contains(system, "Lives in Sydney") {
+		t.Fatalf("the next turn was not told the memory: %s", system)
 	}
 	s.wg.Wait()
 }

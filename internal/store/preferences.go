@@ -21,6 +21,9 @@ type Preferences struct {
 	ChatModel *string `json:"chatModel,omitempty"`
 	// ChatInstructions are Settings › Models' Chat Instructions, which each new chat starts with.
 	ChatInstructions *string `json:"chatInstructions,omitempty"`
+	// ChatMemory is what the person asked Chat to remember across chats, one line each, which every
+	// chat reads.
+	ChatMemory *string `json:"chatMemory,omitempty"`
 	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
 	// account across devices; a patch changes only the conversations it names.
 	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
@@ -162,7 +165,7 @@ const (
 
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
 }
