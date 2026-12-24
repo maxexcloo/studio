@@ -932,6 +932,14 @@ export interface StudioRoutes {
     response: CivitaiCommentPage;
     transport: "json";
   };
+  "GET /api/plugins/civitai/creators/{username}": {
+    params: { "username": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiCreatorInfo;
+    transport: "json";
+  };
   "GET /api/plugins/civitai/enums": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3057,6 +3065,8 @@ export type CivitaiComment = { "author": string; "body": string; "created": numb
 export type CivitaiCommentPage = { "cursor"?: string; "items": Array<CivitaiComment> | null; };
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
+
+export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
 export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool"?: string; };
 

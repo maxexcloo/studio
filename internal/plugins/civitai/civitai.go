@@ -200,6 +200,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/pages", Handler: s.listPages},
 			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
 			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},
+			{Method: "GET", Path: "/creators/{username}", Handler: s.creator},
 			{Method: "GET", Path: "/follows", Handler: s.listFollows},
 			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
 			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},

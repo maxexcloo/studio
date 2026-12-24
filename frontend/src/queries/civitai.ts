@@ -84,6 +84,9 @@ export const useCivitaiMetadata = (id: () => number, enabled: () => boolean = ()
 /** The images and videos of the post `id` names, where it names one. */
 export const useCivitaiPost = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.post(id() ?? 0), enabled: !!id() }));
+/** The creator whose place is open, where one is. */
+export const useCivitaiCreator = (name: () => string | undefined) =>
+  useObserved(() => ({ ...civitaiQueries.creator(name() ?? ""), enabled: !!name(), retry: false }));
 export const useCivitaiEnums = () =>
   useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
 export const useCivitaiPages = () =>

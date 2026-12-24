@@ -51,6 +51,7 @@ export const civitaiKeys = {
   comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
   follows: ["plugin", "civitai", "follows"],
+  creator: (name: string) => ["plugin", "civitai", "creator", name.toLowerCase()],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
@@ -121,6 +122,14 @@ export const civitaiQueries = {
       queryFn: () => api.request("GET /api/plugins/civitai/enums"),
       queryKey: civitaiKeys.enums,
       staleTime: Infinity,
+    }),
+  /** A creator by name: how they write it, their models' count and their picture. */
+  creator: (name: string) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/creators/{username}", { params: { username: name } }),
+      queryKey: civitaiKeys.creator(name),
+      staleTime: 60 * 60_000,
     }),
   /** The creators the account follows, A–Z. */
   follows: () =>
