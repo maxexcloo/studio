@@ -21,7 +21,7 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 
 - **First administrator:** with local accounts, `studio --config studio.yaml create-admin <username>` makes one without a browser, reading the password from `STUDIO_ADMIN_PASSWORD` or its input.
 - **Single sign-on:** turning on `auth.password-sign-in` lets that administrator sign in at `/sign-in?password=1` while the identity provider is out.
-- **Refused prompts:** Studio refuses sexualised work with anyone who isn't clearly an adult. `studio --config studio.yaml find-refused` lists existing media like it, from its prompt, caption or tags, by account and media ID split into clear and unclear matches with a count for each youth term, and counts such jobs and Recent prompts, without changing or printing them.
+- **Refused prompts:** Studio refuses sexualised work with anyone who isn't clearly an adult. `studio --config studio.yaml find-refused` lists existing media like it, from its prompt, caption or tags, by account and media ID split into clear and unclear matches with a count for each youth term, and counts such jobs and Recent prompts, without changing or printing them. `find-refused --delete-clear` counts the clear matches and, given that exact count (`find-refused --delete-clear <count>`), deletes them for good through the gallery's own delete, with the finished jobs, Recent prompts, Taste discards and Dream cards like them, printing counts only.
 
 ## studio-agent
 

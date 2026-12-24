@@ -14,13 +14,18 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// findRefused lists, without changing anything, the media whose prompt, caption or tags Studio
-// refuses for sexualising anyone not clearly an adult, by account, split into clear and unclear
-// matches by media ID with a count for each youth term, and counts the jobs and Recent prompts like them, for the owner to delete.
-// It never prints a prompt or the sexual term.
 // unclear are the youth terms that need not mean a young person; an item with any other term is clear.
 var unclear = map[string]bool{"youthful": true, "younglooking": true, "flatchest": true, "gamine": true, "schooluniform": true, "son": true, "stepson": true, "daughter": true, "stepdaughter": true, "baby": true, "babies": true, "babyface": true, "babyfaced": true, "babyish": true, "minor": true, "menor": true, "youth": true, "cub": true, "jk": true, "jc": true}
 
+// plainly reports whether refused_terms' terms name a young person plainly.
+func plainly(terms string) bool {
+	return slices.ContainsFunc(strings.Split(terms, ","), func(term string) bool { return !unclear[term] })
+}
+
+// findRefused lists, without changing anything, the media whose prompt, caption or tags Studio
+// refuses for sexualising anyone not clearly an adult, by account, split into clear and unclear
+// matches by media ID with a count for each youth term, and counts the jobs and Recent prompts like
+// them, for the owner to delete. It never prints a prompt or the sexual term.
 func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 	db, err := store.Open(ctx, filepath.Join(dataDir, "studio.sqlite"))
 	if err != nil {
@@ -56,7 +61,7 @@ func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 			fmt.Fprintf(out, "\nAccount %d: %d media\n", media[start].account, end-start)
 			var clear, vague []match
 			for _, m := range media[start:end] {
-				if slices.ContainsFunc(m.terms, func(term string) bool { return !unclear[term] }) {
+				if plainly(strings.Join(m.terms, ",")) {
 					clear = append(clear, m)
 				} else {
 					vague = append(vague, m)
