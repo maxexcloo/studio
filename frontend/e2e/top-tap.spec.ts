@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { tab } from "./helpers";
+import { shown, tab } from "./helpers";
 import { log } from "./helpers-chat";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
@@ -15,7 +15,7 @@ async function scrollDown(page: Page) {
               e.scrollHeight > e.clientHeight + 100 &&
               (e === document.scrollingElement ||
                 (e.offsetParent &&
-                  !e.closest("[inert]") &&
+                  !e.closest("[inert], .page-view[aria-hidden=true]") &&
                   /auto|scroll/.test(getComputedStyle(e).overflowY))),
           )
           .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
@@ -145,7 +145,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   const html = page.locator("html");
   await open(page, "/images");
   await expect(html).toHaveAttribute("data-scroll", "page");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   const offset = await scrollDown(page);
   expect(
     await page.evaluate(
@@ -156,12 +156,10 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   const bar = (await page.getByRole("banner").boundingBox())!;
   expect([bar.y, bar.y + bar.height]).toEqual([-1, 60]);
   // Its place is a tile's, not an offset: the gallery holds its tiles still as other results arrive above.
-  const held = page.locator("a[data-id]:not([inert] *)").first();
+  const held = page.locator(`a[data-id]${shown}`).first();
   const id = await held.getAttribute("data-id");
   const top = () =>
-    page
-      .locator(`a[data-id="${id}"]:not([inert] *)`)
-      .evaluate((el) => el.getBoundingClientRect().top);
+    page.locator(`a[data-id="${id}"]${shown}`).evaluate((el) => el.getBoundingClientRect().top);
   const place = await top();
   await tab(page, "Chat").click();
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();

@@ -1,4 +1,5 @@
 import { expect, open, settled, test } from "./fixtures";
+import { shown } from "./helpers";
 import { messageBox } from "./helpers-chat";
 
 type Seen = { shift: number; moved: string[]; empty: boolean };
@@ -36,7 +37,7 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
   const inputs = page.getByRole("group", { name: "Generation Inputs", exact: true });
   const pages = {
     // Any tile: the seeded ones sit below the first screen once other specs have made enough.
-    "/images": [select, page.locator("a[data-id]:not([inert] *)").first()],
+    "/images": [select, page.locator(`a[data-id]${shown}`).first()],
     "/videos": [select],
     "/create": [select, inputs],
     "/iterate": [inputs],

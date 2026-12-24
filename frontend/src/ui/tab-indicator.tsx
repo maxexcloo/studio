@@ -8,17 +8,19 @@ import { createEffect } from "solid-js";
 export function TabIndicator(props: { value: string; values: string[] }) {
   let el!: HTMLSpanElement,
     index = -1,
-    at = "";
+    at = "",
+    // Each option's place, measured as a resize observer reports it: a choice never reads layout,
+    // which would lay out at once the page it shows.
+    boxes: { left: number; width: number }[] = [];
   const place = (slide: boolean) => {
-    const tab = el.parentElement?.children[index + 1] as HTMLElement;
-    const width = index < 0 ? 0 : tab.offsetWidth,
-      left = tab.offsetLeft;
-    const next = width ? `${left} ${width}` : "";
+    const box = index < 0 ? { left: 0, width: 0 } : boxes[index];
+    if (!box) return;
+    const next = box.width ? `${box.left} ${box.width}` : "";
     if (next === at) return;
     el.style.transition = slide && at && next ? "" : "none";
     at = next;
-    el.style.width = `${width}px`;
-    el.style.transform = `translateX(${left}px)`;
+    el.style.width = `${box.width}px`;
+    el.style.transform = `translateX(${box.left}px)`;
   };
   createEffect(
     () => props.values.indexOf(props.value),
@@ -31,8 +33,12 @@ export function TabIndicator(props: { value: string; values: string[] }) {
   createEffect(
     () => props.values.join("\n"),
     () => {
-      const watch = new ResizeObserver(() => place(false));
-      for (const child of el.parentElement!.children) if (child !== el) watch.observe(child);
+      const tabs = [...el.parentElement!.children].filter((child) => child !== el) as HTMLElement[];
+      const watch = new ResizeObserver(() => {
+        boxes = tabs.map((tab) => ({ left: tab.offsetLeft, width: tab.offsetWidth }));
+        place(false);
+      });
+      for (const tab of tabs) watch.observe(tab);
       return () => watch.disconnect();
     },
   );

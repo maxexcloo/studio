@@ -5,11 +5,12 @@ import {
   action,
   closeViewer,
   searchGallery,
+  shown,
   swipe,
   tile,
+  viewNew,
   viewerAction,
   viewerReady,
-  viewNew,
 } from "./helpers";
 
 test("Like and Dislike show their state at once @shared", async ({ page, request }) => {
@@ -41,7 +42,7 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  const tiles = page.locator("a[data-id]:not([inert] *)");
+  const tiles = page.locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(2);
   const [first, second] = await tiles.evaluateAll((all) =>
     all.map((t) => t.getAttribute("data-id")),
@@ -50,11 +51,11 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
   await viewerReady(page);
   // Chromium phones swipe through touch input; elsewhere the arrow keys move.
   const touch = isPhone(page) && browserName === "chromium";
-  const shown = page.locator(".pswp__item:not([aria-hidden='true'])");
+  const current = page.locator(".pswp__item:not([aria-hidden='true'])");
   const move = async (onwards: boolean) => {
     if (!touch) return page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
     // A swipe caught while the last one still slides may not carry.
-    await expect.poll(async () => Math.abs((await shown.boundingBox())!.x)).toBeLessThan(1);
+    await expect.poll(async () => Math.abs((await current.boundingBox())!.x)).toBeLessThan(1);
     await swipe(page, onwards, page.viewportSize()!.height / 2);
   };
   return { first, second, move, prompt };

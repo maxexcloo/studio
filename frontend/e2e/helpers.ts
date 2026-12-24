@@ -3,8 +3,11 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, type Seeded, unique } from "./fixtures";
 
+/** Leaves out what can't be reached: inert, or on a page that isn't shown. */
+export const shown = ":not([inert] *, .page-view[aria-hidden=true] *)";
+
 /** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
-export const tile = (page: Page, id: number) => page.locator(`a[data-id="${id}"]:not([inert] *)`);
+export const tile = (page: Page, id: number) => page.locator(`a[data-id="${id}"]${shown}`);
 
 /** The gallery search field; phones open it from a button. */
 export async function searchGallery(page: Page, text: string) {
@@ -40,7 +43,7 @@ export async function openResults(page: Page, prompt: string, count = 1) {
 /** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
 export async function searchFor(page: Page, text: string, count: number) {
   const field = await searchGallery(page, text);
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(count);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(count);
   return field;
 }
 

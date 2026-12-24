@@ -18,6 +18,7 @@
 - Never destructure props; read through `props`.
 - Key `<For>` over derived arrays (`keyed={(x) => x.id}` or `keyed={false}`) to avoid remounting every row.
 - Keep gestures (swipes, drags, scrolling, pinch) at 120 fps: one transform/style write per frame, read layout before writing, defer heavy mounts until after the gesture or next paint.
+- Hide pages and what a layer covers without restyling them: no `inert` on a page or the shell (it inherits, so the whole subtree restyles, and every hidden page again when shown), and no `:has()` without a subject class.
 
 ## State & Security
 

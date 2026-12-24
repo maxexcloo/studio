@@ -2,7 +2,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, open } from "./fixtures";
-import { pick } from "./helpers";
+import { pick, shown } from "./helpers";
 
 export const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 
@@ -48,7 +48,7 @@ export async function send(page: Page, text: string) {
 
 /** The results of the step with this heading. */
 export const pictures = (page: Page, name: string) =>
-  page.getByRole("region", { name, exact: true }).locator("[data-id]:not([inert] *)");
+  page.getByRole("region", { name, exact: true }).locator(`[data-id]${shown}`);
 
 /** Animates a step's first picture with a motion of the person's own, from its Animate menu. */
 export async function animate(page: Page, step: Locator) {

@@ -1,5 +1,5 @@
 import { expect, test, unique } from "./fixtures";
-import { pick, viewerAction, viewerReady } from "./helpers";
+import { pick, shown, viewerAction, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 test("A generation's card shows what it ran with, and Edit & Run queues a changed copy @shared", async ({
@@ -10,7 +10,7 @@ test("A generation's card shows what it ran with, and Edit & Run queues a change
   await openChat(page, { id, title });
   const prompt = unique("A heron at dawn");
   await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
-  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const tiles = log(page).locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(1);
   await expect(log(page).getByText("Generated 1 Image", { exact: true })).toBeVisible();
   // The card shows the prompt it ran, besides the message that asked for it.
@@ -52,7 +52,7 @@ test("A disliked result still shows in its chat, opens in the viewer and can be 
   await openChat(page, { id, title });
   const prompt = unique("A teapot on a shelf");
   await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
-  const tile = log(page).locator("a[data-id]:not([inert] *)");
+  const tile = log(page).locator(`a[data-id]${shown}`);
   await expect(tile).toHaveCount(1);
   const media = await tile.getAttribute("data-id");
   expect(
@@ -90,7 +90,7 @@ test("A run still going stops from its card in Chat, and a picture shows no rati
     page,
     `fixture:tool generate ${JSON.stringify({ prompt: unique("A heron at noon"), models: ["fixture-image"] })}`,
   );
-  const tile = log(page).locator("a[data-id]:not([inert] *)");
+  const tile = log(page).locator(`a[data-id]${shown}`);
   await expect(tile).toHaveCount(1);
   await expect(tile.getByRole("button", { name: "Like", exact: true })).toBeHidden();
 });
@@ -105,7 +105,7 @@ test("A card keeps its height while its jobs are read, so the thread below it st
     page,
     `fixture:tool generate ${JSON.stringify({ prompt: unique("A still pond"), models: ["fixture-image"] })}`,
   );
-  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const tiles = log(page).locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(1);
   const card = log(page).locator("div.rounded-lg.border").last();
   const made = (await card.boundingBox())!.height;
@@ -133,7 +133,7 @@ test("A card follows its run as it goes and shows the result when it ends, witho
   const { id, title } = await createChat(request, "Follows");
   await page.clock.install();
   await openChat(page, { id, title });
-  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const tiles = log(page).locator(`a[data-id]${shown}`);
   const going = log(page).locator("[data-job]");
   // Earlier runs, so the one followed is not alone in the thread.
   for (const name of ["A wren", "A robin"]) {

@@ -20,7 +20,7 @@ import { Gallery } from "../gallery/gallery";
 import { pageSwipe } from "./page-swipe";
 import { page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
-import { ahead, warm, warmPages, whenIdle } from "./warm";
+import { ahead, warm, warmPages, whenStill } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
@@ -69,7 +69,7 @@ export function PageStack() {
   };
   let swipe: ReturnType<typeof pageSwipe> | undefined;
   // The pages either side, one at a time: a page built already is only drawn, so it follows the next
-  // paint and a swipe straight after a landing finds it; building one waits for an idle moment.
+  // paint and a swipe straight after a landing finds it; building one waits until the reader is still.
   createEffect(
     () => {
       const near: Page[] = [];
@@ -82,7 +82,7 @@ export function PageStack() {
       let cancel = () => {};
       const next = ([p, ...rest]: Page[]) => {
         if (!p) return;
-        cancel = (touchOnly && built(p) ? afterPaint : whenIdle)(() => {
+        cancel = (touchOnly && built(p) ? afterPaint : whenStill)(() => {
           if (!touchOnly) mount(p);
           // A touch screen draws it beside the shown page too; asked again while the pages move.
           else if (!swipe!.ready(p)) return next([p, ...rest]);
@@ -112,11 +112,11 @@ export function PageStack() {
             aria-label={TABS[s].label}
             class={[
               "page-view absolute inset-0 flex flex-col",
-              // Hidden pages skip style, layout and paint, but for those a swipe draws beside the
-              // shown one (`data-peek`).
+              // Hidden pages skip style, layout and paint and can't be focused or found, but for those
+              // a swipe draws beside the shown one (`data-peek`). Not `inert`, which restyles the
+              // whole page each time it changes.
               { "invisible [content-visibility:hidden] [overflow-anchor:none]": s !== page() },
             ]}
-            inert={s !== page()}
           >
             <Show when={visited().includes(s) || ahead().includes(s)}>
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>

@@ -4,13 +4,14 @@ import {
   closeFilters,
   closeViewer,
   openFilters,
-  pickFilter,
   openResults,
   pick,
+  pickFilter,
   searchFor,
   searchGallery,
   searchMedia,
   selectionBar,
+  shown,
   tab,
   tile,
   viewerReady,
@@ -81,7 +82,7 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   await open(page, "/images");
   // Wait for the debounced search response itself: our freshly generated items may already lead the unfiltered list.
   await searchMedia(page, prompt);
-  const first = page.locator("a[data-id]:not([inert] *)").first();
+  const first = page.locator(`a[data-id]${shown}`).first();
   await expect
     .poll(async () => ids.includes((await first.getAttribute("data-id")) ?? ""))
     .toBe(true);

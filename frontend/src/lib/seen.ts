@@ -16,7 +16,7 @@ function check() {
     const seen =
       !document.hidden &&
       w.inView &&
-      !el.closest("[inert]") &&
+      !el.closest("[inert], .page-view[aria-hidden=true]") &&
       // A layer opened later lies over one opened before it, and over the page.
       !covers.some(
         (c) =>
@@ -52,7 +52,7 @@ export function watchSeen(el: Element, change: (seen: boolean) => void) {
   if (!watched.size) {
     document.addEventListener("visibilitychange", check);
     layers.observe(document.body, { childList: true });
-    inert.observe(document.body, { subtree: true, attributeFilter: ["inert"] });
+    inert.observe(document.body, { subtree: true, attributeFilter: ["inert", "aria-hidden"] });
   }
   watched.set(el, { inView: true, seen: true, change });
   views.observe(el);

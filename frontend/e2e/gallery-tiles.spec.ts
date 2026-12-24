@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { displayButton, searchFor, searchGallery, tile, viewButton } from "./helpers";
+import { displayButton, searchFor, searchGallery, shown, tile, viewButton } from "./helpers";
 
 test("Related tiles show what sets them apart, in full in a phone's Details", async ({
   page,
@@ -150,7 +150,7 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   test.skip(!isPhone(page), "A late click follows a touch screen's tap");
   await generate(request, { prompt: unique("A pier under the menu") });
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   await viewButton(page).tap();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -161,7 +161,7 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
       const m = el.getBoundingClientRect();
       if (m.top <= 0) return undefined;
       const rows = [...el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-      const tiles = [...document.querySelectorAll("a[data-id]:not([inert] *)")];
+      const tiles = [...document.querySelectorAll(`a[data-id]${shown}`)];
       for (const row of rows) {
         const r = row.getBoundingClientRect();
         for (const tile of tiles) {
@@ -236,7 +236,7 @@ test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => 
 
 test("Opening a menu closes the one already open", async ({ page }) => {
   await open(page, "/images");
-  const tiles = page.locator("a[data-id]:not([inert] *)");
+  const tiles = page.locator(`a[data-id]${shown}`);
   const menus = page.getByRole("menu");
   const tileRow = menus.getByRole("menuitem", { name: "Select", exact: true });
   await viewButton(page).click();
@@ -317,7 +317,7 @@ test("A run's tile shows its takes as the mouse skims its lower edge", async ({
   const run = await generate(request, { prompt, count: 3 });
   await open(page, "/images?view=runs");
   await searchFor(page, prompt, 1);
-  const folded = page.locator("a[data-id]:not([inert] *)");
+  const folded = page.locator(`a[data-id]${shown}`);
   // Its takes mount with the first skim.
   await expect(folded.locator("img")).toHaveCount(1);
   const box = (await folded.boundingBox())!;

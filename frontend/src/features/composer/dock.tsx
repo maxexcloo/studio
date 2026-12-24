@@ -239,16 +239,18 @@ export function Dock() {
     if (!popupOpen) close();
   };
 
+  const wanted = () =>
+    open() ||
+    (iterating()
+      ? !listing()
+      : !!gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review");
+  // Kept once built, hidden where it isn't wanted, so coming back to a gallery doesn't build it again.
+  const built = createMemo<boolean>((was) => !!was || wanted());
+
   return (
-    <Show
-      when={
-        open() ||
-        (iterating()
-          ? !listing()
-          : gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
-      }
-    >
+    <Show when={built()}>
       <div
+        hidden={!wanted()}
         class={[
           "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
           // Clear of Iterate's list of trails (iterate.tsx).

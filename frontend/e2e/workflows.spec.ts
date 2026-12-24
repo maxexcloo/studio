@@ -1,7 +1,16 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, openResults, selectionBar, tab, tile, viewerAction, viewerReady } from "./helpers";
+import {
+  action,
+  openResults,
+  selectionBar,
+  shown,
+  tab,
+  tile,
+  viewerAction,
+  viewerReady,
+} from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -40,7 +49,7 @@ test("A chat's generation shows as tiles that open the viewer over the chat and 
     page,
     `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"], count: 2 })}`,
   );
-  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const tiles = log(page).locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(2);
   await tiles.first().click();
   await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?from=/chat/${id}&ids=\\d+,\\d+$`));
@@ -131,7 +140,7 @@ test("A cold start loads the first screen's pictures before any animation frame"
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const img = document.querySelector<HTMLImageElement>("a[data-id]:not([inert] *) img");
+        const img = document.querySelector<HTMLImageElement>(`a[data-id]${shown} img`);
         return img
           ? { loading: img.loading, complete: img.complete, loaded: img.naturalWidth > 0 }
           : null;
