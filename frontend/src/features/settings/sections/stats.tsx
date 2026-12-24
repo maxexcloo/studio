@@ -17,18 +17,6 @@ export default function Stats() {
     <Show when={stats.data}>
       {(s) => (
         <>
-          <Group title="Made">
-            <Facts
-              rows={[
-                ["Images", number(s().images)],
-                ["Videos", number(s().videos)],
-                ["Audio", s().audio ? number(s().audio) : ""],
-                ["Megapixels", number(s().megapixels)],
-                ["Render Time", long(s().milliseconds)],
-                ["Upscales", s().upscales ? number(s().upscales) : ""],
-              ]}
-            />
-          </Group>
           <Group title="Days">
             <Facts
               rows={[
@@ -42,6 +30,18 @@ export default function Stats() {
                 ["First Result", day(s().firstDay)],
                 ["Longest Streak", count(s().longestStreak, "day")],
                 ["Most-Used Model", s().modelName],
+              ]}
+            />
+          </Group>
+          <Group title="Made">
+            <Facts
+              rows={[
+                ["Images", number(s().images)],
+                ["Videos", number(s().videos)],
+                ["Audio", s().audio ? number(s().audio) : ""],
+                ["Megapixels", number(s().megapixels)],
+                ["Render Time", long(s().milliseconds)],
+                ["Upscales", s().upscales ? number(s().upscales) : ""],
               ]}
             />
           </Group>

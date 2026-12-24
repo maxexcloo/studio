@@ -19,15 +19,21 @@ const seconds = (n: number) => `${n} Seconds`;
 const withCurrent = (list: number[], value?: number) =>
   value && !list.includes(value) ? [...list, value].sort((a, b) => a - b) : list;
 
-/**
- * The counts and lengths new work starts with, under the same names for Studio and for one account.
- * An account's unset value follows Studio's; Studio's means one image and the model's own length.
- */
-export function DefaultRows(props: {
+type ModelProps = {
   value: StoreWorkOverrides;
   onChange: (patch: StoreWorkOverrides) => void;
   account?: boolean;
-}) {
+};
+
+/**
+ * What new work starts with, A–Z, under the same names for Studio and for one account: the
+ * models, Radiance's and the cloud's as the composer lists them, and the counts and lengths. An
+ * account's unset value follows Studio's; Studio's means the first ready model, one image and the
+ * model's own length. Edits have no row: the Edit menu keeps its own model.
+ */
+export function DefaultRows(props: ModelProps) {
+  const me = useMe();
+  const media = useMediaModels();
   const studio = useStudioDefaults();
   // 0 is unset, shown with what it comes to: an account's is `Default` where Studio sets a value,
   // and otherwise `Automatic`, as Studio's own and the model rows are.
@@ -49,6 +55,17 @@ export function DefaultRows(props: {
           onChange={(v) => props.onChange({ imageCount: Number(v) })}
         />
       </Row>
+      <ModelRow
+        {...props}
+        name="imageModel"
+        label="Image Model"
+        hint="New images start on this model."
+        models={media.list("image")}
+        automatic={firstReady(media.list("image"))?.id}
+      />
+      <Show when={hasPlugin(me, "chat")}>
+        <TextModelRow {...props} />
+      </Show>
       <Row
         label="Video Length"
         hint="How long a video runs unless the composer sets a length."
@@ -66,15 +83,17 @@ export function DefaultRows(props: {
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />
       </Row>
+      <ModelRow
+        {...props}
+        name="videoModel"
+        label="Video Model"
+        hint="New videos and Animate start on this model."
+        models={media.list("video")}
+        automatic={firstReady(media.list("video"))?.id}
+      />
     </>
   );
 }
-
-type ModelProps = {
-  value: StoreWorkOverrides;
-  onChange: (patch: StoreWorkOverrides) => void;
-  account?: boolean;
-};
 
 /** One default model's row. Unset, it names the model it comes to: Studio's default for an account, else `automatic`. */
 function ModelRow(
@@ -125,49 +144,13 @@ function TextModelRow(props: ModelProps) {
   );
 }
 
-/**
- * The models new work starts with, Radiance's and the cloud's as the composer lists them. Edits
- * have no row: the Edit menu keeps its own model.
- */
-export function ModelRows(props: ModelProps) {
-  const me = useMe();
-  const media = useMediaModels();
-  return (
-    <>
-      <ModelRow
-        {...props}
-        name="imageModel"
-        label="Image Model"
-        hint="New images start on this model."
-        models={media.list("image")}
-        automatic={firstReady(media.list("image"))?.id}
-      />
-      <Show when={hasPlugin(me, "chat")}>
-        <TextModelRow {...props} />
-      </Show>
-      <ModelRow
-        {...props}
-        name="videoModel"
-        label="Video Model"
-        hint="New videos and Animate start on this model."
-        models={media.list("video")}
-        automatic={firstReady(media.list("video"))?.id}
-      />
-    </>
-  );
-}
-
-/** One account's own Defaults over Studio's, in its Settings or an administrator's for a person, whose models show here too. */
+/** A person's own defaults over Studio's, as an administrator sets them. */
 export const DefaultsGroup = (props: {
   title: string;
   value: StoreWorkOverrides;
   onChange: (patch: StoreWorkOverrides) => void;
-  models?: boolean;
 }) => (
   <Group title={props.title}>
-    <Show when={props.models}>
-      <ModelRows account value={props.value} onChange={props.onChange} />
-    </Show>
     <DefaultRows account value={props.value} onChange={props.onChange} />
   </Group>
 );

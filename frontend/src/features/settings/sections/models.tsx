@@ -13,7 +13,7 @@ import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { Row, RowValue } from "../../../ui/row";
-import { DefaultRows, ModelRows } from "./default-rows";
+import { DefaultRows } from "./default-rows";
 import { Placed } from "./plugins";
 
 /** Models: what this account's new work starts with, over Studio's in Administration › Models. */
@@ -23,18 +23,6 @@ export default function Models() {
   const savePreferences = useSavePreferences();
   return (
     <>
-      <Group title="Generation">
-        <ModelRows
-          account
-          value={preferences.data ?? {}}
-          onChange={(patch) => savePreferences.mutate(patch)}
-        />
-        <DefaultRows
-          account
-          value={preferences.data ?? {}}
-          onChange={(patch) => savePreferences.mutate(patch)}
-        />
-      </Group>
       <Show when={hasPlugin(me, "chat")}>
         <Group title="Chat">
           <Row label="Chat Instructions" hint="New chats follow these." stack>
@@ -64,6 +52,13 @@ export default function Models() {
           </Row>
         </Group>
       </Show>
+      <Group title="Generation">
+        <DefaultRows
+          account
+          value={preferences.data ?? {}}
+          onChange={(patch) => savePreferences.mutate(patch)}
+        />
+      </Group>
     </>
   );
 }
@@ -75,24 +70,27 @@ const GROUPS: Record<string, string> = {
   "plugins.dream": "Dream",
 };
 
-/** Administration › Models: what everyone's new work starts with until they choose their own, then Studio's other model settings. */
+/** Administration › Models: Studio's model settings, Generation's being what everyone's new work starts with until they choose their own. */
 export function StudioModels() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
   return (
     <>
-      <Show when={work.data}>
-        {(w) => (
-          <Group title="Generation">
-            <ModelRows value={w()} onChange={set} />
-            <DefaultRows value={w()} onChange={set} />
-          </Group>
-        )}
-      </Show>
       <Placed
         section="models"
         titled
+        own={{
+          Generation: () => (
+            <Show when={work.data}>
+              {(w) => (
+                <Group title="Generation">
+                  <DefaultRows value={w()} onChange={set} />
+                </Group>
+              )}
+            </Show>
+          ),
+        }}
         groupOf={(key) => {
           const [block, plugin] = key.split(".");
           return GROUPS[block === "plugins" ? `plugins.${plugin}` : block] ?? "Other";

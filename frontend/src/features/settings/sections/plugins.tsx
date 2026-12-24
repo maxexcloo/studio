@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
@@ -94,6 +95,8 @@ export function Placed(props: {
   titled?: boolean;
   hint?: string;
   groupOf?: (key: string) => string;
+  /** The section's own groups by title, A–Z among the settings' groups. */
+  own?: Record<string, () => JSX.Element>;
 }) {
   const place = usePlace();
   return (
@@ -101,6 +104,7 @@ export function Placed(props: {
       titled={props.titled}
       hint={props.hint}
       groupOf={props.groupOf}
+      own={props.own}
       match={(s) => place(s) === props.section}
     />
   );
@@ -113,6 +117,7 @@ function Settings(props: {
   hint?: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
+  own?: Record<string, () => JSX.Element>;
 }) {
   const settings = useAppSettings();
   const restart = useRestart();
@@ -124,7 +129,7 @@ function Settings(props: {
     const groupOf = (s: HttpapiAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
     // Which plugins run leads, then the rest A–Z.
     const rank = (g: string) => (g === "Enabled" ? 0 : 1);
-    return [...new Set(shown.map(groupOf))]
+    return [...new Set([...shown.map(groupOf), ...Object.keys(props.own ?? {})])]
       .sort((a, b) => rank(a) - rank(b) || collate(a, b))
       .map((group) => ({
         group,
@@ -169,27 +174,29 @@ function Settings(props: {
       {/* Keyed by name, as the groups are rebuilt on every change and must not remount their fields. */}
       <For each={shown.groups()} keyed={(g) => g.group}>
         {(g) => (
-          <Group
-            title={props.titled || groups().length > 1 ? g().group : undefined}
-            hint={props.hint}
-          >
-            <For each={shown.rows(g())} keyed={(s) => s.key}>
-              {(s) => (
-                <Setting
-                  setting={s()}
-                  choices={choices().choices.get(s().key)}
-                  models={choices().models.get(s().key)}
-                  unavailable={choices().unavailable.has(s().key)}
-                  agent={agent()}
-                  waits={waits(s())}
-                  down={down(s())}
-                />
-              )}
-            </For>
-            <Show when={g().group === "Assistant"}>
-              <AssistantNow />
-            </Show>
-          </Group>
+          <Show when={!props.own?.[g().group]} fallback={untrack(() => props.own![g().group]!())}>
+            <Group
+              title={props.titled || groups().length > 1 ? g().group : undefined}
+              hint={props.hint}
+            >
+              <For each={shown.rows(g())} keyed={(s) => s.key}>
+                {(s) => (
+                  <Setting
+                    setting={s()}
+                    choices={choices().choices.get(s().key)}
+                    models={choices().models.get(s().key)}
+                    unavailable={choices().unavailable.has(s().key)}
+                    agent={agent()}
+                    waits={waits(s())}
+                    down={down(s())}
+                  />
+                )}
+              </For>
+              <Show when={g().group === "Assistant"}>
+                <AssistantNow />
+              </Show>
+            </Group>
+          </Show>
         )}
       </For>
       <Show when={groups().some((g) => g.list.some((s) => s.restart))}>

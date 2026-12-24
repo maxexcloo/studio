@@ -30,16 +30,6 @@ export function PersonSettings(props: {
       {/* Likes sit beside Dislikes on desktop, so the dialog fits the window without a long scroll. */}
       <div class="grid items-start gap-4 md:grid-cols-2">
         <div class="space-y-4 md:col-span-2">
-          <Show when={work.data}>
-            {(value) => (
-              <DefaultsGroup
-                title="Generation"
-                models
-                value={value()}
-                onChange={(patch) => saveWork.mutate(patch)}
-              />
-            )}
-          </Show>
           <Show when={dream.data}>
             {(state) => (
               <Group title="Dream">
@@ -50,6 +40,15 @@ export function PersonSettings(props: {
                   onChange={(on) => setDream.mutate(on)}
                 />
               </Group>
+            )}
+          </Show>
+          <Show when={work.data}>
+            {(value) => (
+              <DefaultsGroup
+                title="Generation"
+                value={value()}
+                onChange={(patch) => saveWork.mutate(patch)}
+              />
             )}
           </Show>
         </div>

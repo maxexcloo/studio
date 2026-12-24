@@ -33,7 +33,7 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 type Status = "waiting" | "failed";
 
-/** Workers: everyone's unfinished work under its switch, the queue-wide hold, each Radiance service's health and load with its controls, then Radiance and studio-agent. */
+/** Workers: everyone's unfinished work under its switch, then A–Z studio-agent, the queue-wide hold, Radiance, and each Radiance service's health and load with its controls. */
 export default function Workers() {
   const navigate = useNavigate();
   const services = useServices();
@@ -84,158 +84,167 @@ export default function Workers() {
           </PageControls>
         }
       />
-      <Group title="Generations">
-        <SwitchRow
-          label="Hold Generations"
-          hint="Nothing new starts for anyone while running work finishes."
-          checked={!!queue.data?.held}
-          onChange={(on) => hold.mutate(on)}
-        />
-        <For each={paused.data} keyed={(m) => m.model}>
-          {(m) => (
-            <Row
-              label={modelName(m().model)}
-              hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
-            >
-              <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
-                Resume
-              </Button>
-            </Row>
-          )}
-        </For>
-      </Group>
-      <Group
-        title="Services"
-        hint={
-          <>
-            Load, park and pin Radiance's models in{" "}
-            <a
-              class="text-foreground hover:underline"
-              href="/administration/models"
-              onClick={(e) => {
-                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                navigate("/administration/models");
-              }}
-            >
-              Administration › Models
-            </a>
-            .
-          </>
-        }
-      >
-        <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
-          {(s) => (
-            <>
-              <Row
-                label={KINDS[s().id] ?? s().id}
-                hint={[
-                  s().running && `${s().running} running`,
-                  s().queued && `${s().queued} waiting`,
-                  s().failed && `${s().failed} failed`,
-                  s().models && `${s().resident} of ${count(s().models, "model")} loaded`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              >
-                <span class="text-sm text-muted">
-                  <ServiceState service={s()} />
-                </span>
-                <Show when={JOB_KINDS[s().id]}>
-                  {(kind) => (
-                    <>
-                      <Show when={runningOn(kind()) && s().resident > 0}>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          aria-label={`Stop ${KINDS[s().id]}`}
-                          title="Stops every job running on this service."
-                          onClick={() => act.mutate({ service: s().id, action: "stop" })}
-                        >
-                          Stop
-                        </Button>
-                      </Show>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
-                        title={
-                          s().paused
-                            ? "Starts the waiting jobs again, in order."
-                            : "Holds new jobs back while running ones finish."
-                        }
-                        onClick={() =>
-                          act.mutate({
-                            service: s().id,
-                            action: s().paused ? "resume" : "pause",
-                          })
-                        }
-                      >
-                        {s().paused ? "Resume" : "Pause"}
-                      </Button>
-                    </>
-                  )}
-                </Show>
-              </Row>
-              <For each={inUse(s().id)} keyed={(m) => m.id}>
+      <Placed
+        section="workers"
+        titled
+        own={{
+          Generations: () => (
+            <Group title="Generations">
+              <SwitchRow
+                label="Hold Generations"
+                hint="Nothing new starts for anyone while running work finishes."
+                checked={!!queue.data?.held}
+                onChange={(on) => hold.mutate(on)}
+              />
+              <For each={paused.data} keyed={(m) => m.model}>
                 {(m) => (
                   <Row
-                    class="pl-4"
-                    label={modelName(m().id)}
-                    hint={m().state === "loading" ? "Loading" : "Loaded"}
+                    label={modelName(m().model)}
+                    hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
                   >
-                    <Show
-                      when={m().state === "resident"}
-                      fallback={
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          title="Stops loading this model."
-                          onClick={() => unload(m().id, "unload")}
-                        >
-                          Stop Loading
-                        </Button>
-                      }
-                    >
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Frees its GPU memory but keeps it ready to return quickly."
-                        onClick={() => unload(m().id, "park")}
-                      >
-                        Park
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Frees all its memory; its next run loads it again."
-                        onClick={() => unload(m().id, "unload")}
-                      >
-                        Unload
-                      </Button>
-                    </Show>
+                    <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
+                      Resume
+                    </Button>
                   </Row>
                 )}
               </For>
-            </>
-          )}
-        </For>
-        <Show when={cards.data?.length}>
-          <Row label="GPU Memory">
-            <div class="flex flex-col items-end text-sm text-muted tabular-nums">
-              <For each={cards.data!} keyed={(c) => c.card}>
-                {(c) => (
-                  <span>
-                    {cards.data!.length > 1 && `Card ${c().card} · `}
-                    {gib(c().freeBytes / 2 ** 30)} Free
-                  </span>
+            </Group>
+          ),
+          Services: () => (
+            <Group
+              title="Services"
+              hint={
+                <>
+                  Load, park and pin Radiance's models in{" "}
+                  <a
+                    class="text-foreground hover:underline"
+                    href="/administration/models"
+                    onClick={(e) => {
+                      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      navigate("/administration/models");
+                    }}
+                  >
+                    Administration › Models
+                  </a>
+                  .
+                </>
+              }
+            >
+              <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
+                {(s) => (
+                  <>
+                    <Row
+                      label={KINDS[s().id] ?? s().id}
+                      hint={[
+                        s().running && `${s().running} running`,
+                        s().queued && `${s().queued} waiting`,
+                        s().failed && `${s().failed} failed`,
+                        s().models && `${s().resident} of ${count(s().models, "model")} loaded`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    >
+                      <span class="text-sm text-muted">
+                        <ServiceState service={s()} />
+                      </span>
+                      <Show when={JOB_KINDS[s().id]}>
+                        {(kind) => (
+                          <>
+                            <Show when={runningOn(kind()) && s().resident > 0}>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Stop ${KINDS[s().id]}`}
+                                title="Stops every job running on this service."
+                                onClick={() => act.mutate({ service: s().id, action: "stop" })}
+                              >
+                                Stop
+                              </Button>
+                            </Show>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
+                              title={
+                                s().paused
+                                  ? "Starts the waiting jobs again, in order."
+                                  : "Holds new jobs back while running ones finish."
+                              }
+                              onClick={() =>
+                                act.mutate({
+                                  service: s().id,
+                                  action: s().paused ? "resume" : "pause",
+                                })
+                              }
+                            >
+                              {s().paused ? "Resume" : "Pause"}
+                            </Button>
+                          </>
+                        )}
+                      </Show>
+                    </Row>
+                    <For each={inUse(s().id)} keyed={(m) => m.id}>
+                      {(m) => (
+                        <Row
+                          class="pl-4"
+                          label={modelName(m().id)}
+                          hint={m().state === "loading" ? "Loading" : "Loaded"}
+                        >
+                          <Show
+                            when={m().state === "resident"}
+                            fallback={
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                title="Stops loading this model."
+                                onClick={() => unload(m().id, "unload")}
+                              >
+                                Stop Loading
+                              </Button>
+                            }
+                          >
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              title="Frees its GPU memory but keeps it ready to return quickly."
+                              onClick={() => unload(m().id, "park")}
+                            >
+                              Park
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              title="Frees all its memory; its next run loads it again."
+                              onClick={() => unload(m().id, "unload")}
+                            >
+                              Unload
+                            </Button>
+                          </Show>
+                        </Row>
+                      )}
+                    </For>
+                  </>
                 )}
               </For>
-            </div>
-          </Row>
-        </Show>
-      </Group>
-      <Placed section="workers" titled />
+              <Show when={cards.data?.length}>
+                <Row label="GPU Memory">
+                  <div class="flex flex-col items-end text-sm text-muted tabular-nums">
+                    <For each={cards.data!} keyed={(c) => c.card}>
+                      {(c) => (
+                        <span>
+                          {cards.data!.length > 1 && `Card ${c().card} · `}
+                          {gib(c().freeBytes / 2 ** 30)} Free
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                </Row>
+              </Show>
+            </Group>
+          ),
+        }}
+      />
     </>
   );
 }
