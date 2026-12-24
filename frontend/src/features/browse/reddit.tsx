@@ -46,7 +46,7 @@ import {
 } from "./reddit-state";
 import { Filters, ViewMenu } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
-import { placeLabel, SAVED } from "./redlib";
+import { placeKind, placeLabel, SAVED } from "./redlib";
 
 /** One place gone through, whose history entry Back takes before leaving Reddit. */
 function Step() {
@@ -226,7 +226,9 @@ export default function Reddit() {
   };
   const empty = () => {
     if (onSaved()) return spot().q || collected() ? "No Matches" : "No Saved Posts";
-    return spot().q || all().length ? "No Matches" : "No Posts";
+    if (spot().q || all().length) return "No Matches";
+    // Reddit leaves a hidden profile's posts out of its listing and of author searches alike.
+    return placeKind(spot().place) === "user" ? "This profile hides its posts" : "No Posts";
   };
   return (
     <Frame
