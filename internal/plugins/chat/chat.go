@@ -258,6 +258,10 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
+	unreviewed, err := s.Store.Unreviewed(r.Context(), "models")
+	if !respond(w, err) {
+		return
+	}
 	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
 	poolOf := map[string]radiance.Model{}
 	for _, m := range models {
@@ -281,6 +285,8 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		card["name"] = library.ModelName(named, names[named.ID])
 		card["member"] = m.Member
+		// Pickers leave out a model no administrator has reviewed unless it is the one chosen.
+		card["unreviewed"] = unreviewed[m.ID]
 		list = append(list, card)
 	}
 	slices.SortStableFunc(list, func(a, b any) int {
@@ -292,7 +298,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true,
+		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}

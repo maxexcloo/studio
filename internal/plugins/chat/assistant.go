@@ -507,7 +507,7 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	restricted, err := library.RestrictedLoRAs(ctx, s.Store, a)
+	restricted, err := library.Unoffered(ctx, s.Store, a)
 	if err != nil {
 		return assistantDraft{}, err
 	}

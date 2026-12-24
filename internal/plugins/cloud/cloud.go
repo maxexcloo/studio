@@ -6,7 +6,6 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/library"
 	"io/fs"
 	"net/http"
 	"slices"
@@ -185,7 +184,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 502, "Could not load cloud models")
 		return
 	}
-	unreviewed, err := library.Unreviewed(r.Context(), c.db, "models")
+	unreviewed, err := c.db.Unreviewed(r.Context(), "models")
 	if err != nil {
 		plugin.Problem(w, 500, "Studio could not read the Library's models")
 		return

@@ -250,7 +250,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if k, err = library.LoadLoRAs(ctx, s.Store); err != nil {
 			return recreation{}, err
 		}
-		restricted, err := library.RestrictedLoRAs(ctx, s.Store, a)
+		restricted, err := library.Unoffered(ctx, s.Store, a)
 		if err != nil {
 			return recreation{}, err
 		}

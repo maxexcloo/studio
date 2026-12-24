@@ -52,24 +52,3 @@ func unreviewed(ctx context.Context, db *store.Store, owner int64, kind string, 
 		after = page[len(page)-1].ID
 	}
 }
-
-// Unreviewed names a collection's records no administrator has reviewed, which choosers leave out
-// unless something already uses one. What has no record counts as reviewed.
-func Unreviewed(ctx context.Context, db *store.Store, kind string) (map[string]bool, error) {
-	ids := map[string]bool{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind=? AND reviewed_at IS NULL", kind)
-		if err != nil {
-			return err
-		}
-		names, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
-			var id string
-			return id, rows.Scan(&id)
-		})
-		for _, id := range names {
-			ids[id] = true
-		}
-		return err
-	})
-	return ids, err
-}

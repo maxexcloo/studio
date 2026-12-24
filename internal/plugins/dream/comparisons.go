@@ -701,10 +701,10 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, version in
 	if !a.Access.Features["loras"] {
 		return out, nil
 	}
-	restricted, err := library.RestrictedLoRAs(ctx, s.Store, a)
-	// Without the list of uncensored LoRAs, none can be offered safely.
+	restricted, err := library.Unoffered(ctx, s.Store, a)
+	// Without the list of uncensored and unreviewed LoRAs, none can be offered safely.
 	if err != nil {
-		slog.Warn("Dream could not read which LoRAs are uncensored", "error", err)
+		slog.Warn("Dream could not read which LoRAs it may offer", "error", err)
 		return out, nil
 	}
 	for _, model := range models {

@@ -247,6 +247,15 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.step(ctx, a.ID); !errors.Is(err, errRetry) {
+		t.Fatalf("Dream should leave out a model no administrator has reviewed: %v", err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE library_items SET reviewed_at=1 WHERE kind='models' AND id=?", radiancefake.ImageModel)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
 		t.Fatalf("Dream should use Radiance's own models when none is configured: %v", err)
 	}

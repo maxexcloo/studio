@@ -28,6 +28,8 @@ export type ChatModel = {
   documents: boolean;
   reasoning: boolean;
   member: boolean;
+  /** No administrator has reviewed its Library record, so pickers leave it out. */
+  unreviewed: boolean;
 };
 export type { Thread };
 
@@ -66,6 +68,7 @@ export const useChatModels = shared(() => {
             name?: string;
             cloud?: boolean;
             member?: boolean;
+            unreviewed?: boolean;
             capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
           } | null;
           return c?.id
@@ -78,6 +81,7 @@ export const useChatModels = shared(() => {
                   documents: c.capabilities?.documents === true,
                   reasoning: c.capabilities?.reasoning === true,
                   member: c.member === true,
+                  unreviewed: c.unreviewed === true,
                 },
               ]
             : [];

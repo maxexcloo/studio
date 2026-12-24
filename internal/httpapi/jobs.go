@@ -56,7 +56,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
-	unreviewed, err := library.Unreviewed(r.Context(), a.DB, "models")
+	unreviewed, err := a.DB.Unreviewed(r.Context(), "models")
 	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return

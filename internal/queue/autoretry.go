@@ -179,7 +179,8 @@ func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job) (st
 
 // nearest ranks the working Radiance models of a kind that could stand in for model, and tells
 // which share its family: its family's first, a resident one first, skipping pool members,
-// children and a model paused after repeated failures or that failed to load.
+// children, a model paused after repeated failures or that failed to load, and one no
+// administrator has reviewed.
 func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Model, func(radiance.Model) bool) {
 	q.ensureFleet(ctx)
 	q.mu.Lock()
@@ -195,12 +196,14 @@ func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Mod
 			members[id] = true
 		}
 	}
+	// Without the Library to read, no model is held back as unreviewed.
+	unreviewed, _ := q.db.Unreviewed(ctx, "models")
 	family := view.cards[model].Metadata.FamilyName
 	related := func(card radiance.Model) bool { return family != "" && card.Metadata.FamilyName == family }
 	var candidates []radiance.Model
 	for id, card := range view.cards {
 		_, held := paused[id]
-		if id != model && card.Parent == "" && !members[id] && !held && card.State != "failed" && ModelCapabilities(card).Kind == kind {
+		if id != model && card.Parent == "" && !members[id] && !held && !unreviewed[id] && card.State != "failed" && ModelCapabilities(card).Kind == kind {
 			candidates = append(candidates, card)
 		}
 	}
