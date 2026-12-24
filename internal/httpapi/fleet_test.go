@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
@@ -99,5 +100,47 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	raw, _ := os.ReadFile(file)
 	if strings.Contains(string(raw), "pin") || !strings.Contains(string(raw), "new-model") {
 		t.Fatalf("the refused edit stayed:\n%s", raw)
+	}
+}
+
+func TestUploadedModelJoinsRadianceNotReviewed(t *testing.T) {
+	t.Parallel()
+	rad := httptest.NewServer(radiancefake.WithFleet(&radiancefake.Fleet{}))
+	t.Cleanup(rad.Close)
+	models := t.TempDir()
+	file := filepath.Join(models, "radiance.yaml")
+	if err := os.WriteFile(file, []byte("models:\n  fixture-video:\n    model: "+models+"/video.rad\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string]string{"loras": t.TempDir(), "models": models},
+		Fleet: file, MaxBytes: agent.MaxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := pluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+		func(s *plugin.Services) { s.Agent = client })
+
+	request(t, f, "PUT", "/api/library/files/models/harbour.rad", "weights", nil, 201).Body.Close()
+	var e library.Entry
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		res, err := f.client.Get(f.url + "/api/library/items/models/harbour")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode == 200 {
+			e = readJSON[library.Entry](t, res)
+			break
+		}
+		res.Body.Close()
+		if time.Now().After(deadline) {
+			t.Fatal("no record for the uploaded model")
+		}
+	}
+	if e.Reviewed != nil {
+		t.Fatalf("a model that joins by itself starts Not Reviewed: %+v", e.Reviewed)
+	}
+	text, err := os.ReadFile(file)
+	if err != nil || !strings.Contains(string(text), "harbour:\n    model: "+models+"/harbour.rad") || !strings.Contains(string(text), "fixture-video:") {
+		t.Fatalf("fleet file: %s %v", text, err)
 	}
 }

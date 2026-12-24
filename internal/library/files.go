@@ -172,8 +172,11 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.DownloadFailed(w, err)
 		return
 	}
-	if file.Directory == "loras" {
+	switch file.Directory {
+	case "loras":
 		go l.recordNewLora(l.Context, file.Name)
+	case modelKind:
+		go l.joinRadiance(l.Context, file.Name, file.Path)
 	}
 	plugin.JSON(w, 201, file)
 }
@@ -232,6 +235,9 @@ func (l library) follow(id string) {
 				slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
 			}
 			l.recordNewLora(l.Context, d.Name)
+		}
+		if d.State == agent.Done && d.Directory == modelKind {
+			l.joinRadiance(l.Context, d.Name, d.Path)
 		}
 		l.announce(l.Context, d)
 	})

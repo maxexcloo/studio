@@ -24,7 +24,8 @@ type installForm struct {
 // install is Library's one way in for a model or LoRA, for the Library's screens, Chat, MCP and
 // other plugins alike: a Civitai page or download link through the Civitai plugin, which reads its
 // metadata and checksum; any other HTTPS file link, such as a Hugging Face file's, into the folder
-// its kind names. A LoRA that lands is recorded Not Reviewed and filled in from its file.
+// its kind names. A LoRA that lands is recorded Not Reviewed and filled in from its file; a model
+// joins Radiance, Not Reviewed too, if Radiance can serve it.
 func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form installForm
 	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {

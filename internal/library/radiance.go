@@ -2,10 +2,15 @@ package library
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -117,20 +122,30 @@ func (l library) removeFleetModel(w http.ResponseWriter, r *http.Request, a stor
 }
 
 func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview func(context.Context) (string, error), apply func(context.Context) (agent.Fleet, error)) {
-	ctx := r.Context()
+	f, upstream, err := l.applyFleet(r.Context(), preview, apply)
+	switch {
+	case upstream:
+		plugin.Upstream(w, err)
+	case err != nil:
+		plugin.DownloadFailed(w, err)
+	default:
+		plugin.JSON(w, http.StatusOK, l.withStates(r.Context(), f))
+	}
+}
+
+// applyFleet has Radiance check a fleet file change, writes it and reloads, putting the old text
+// back if Radiance refuses it; upstream marks an error that is Radiance's rather than studio-agent's.
+func (l library) applyFleet(ctx context.Context, preview func(context.Context) (string, error), apply func(context.Context) (agent.Fleet, error)) (agent.Fleet, bool, error) {
 	text, err := preview(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.Fleet{}, false, err
 	}
 	if err := l.Radiance.CheckFleet(ctx, text); err != nil {
-		plugin.Upstream(w, err)
-		return
+		return agent.Fleet{}, true, err
 	}
 	f, err := apply(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.Fleet{}, false, err
 	}
 	// The request may end before Radiance answers; the file must not stay changed if it refuses.
 	ctx = context.WithoutCancel(ctx)
@@ -139,12 +154,11 @@ func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview fun
 			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
 			err = errors.Join(err, restore)
 		}
-		plugin.Upstream(w, err)
-		return
+		return agent.Fleet{}, true, err
 	}
 	l.pruneModels(ctx, f)
 	l.fleetChanged(ctx)
-	plugin.JSON(w, http.StatusOK, l.withStates(ctx, f))
+	return f, false, nil
 }
 
 // fleetChanged tells administrators Radiance's models or fleet file changed.
@@ -153,4 +167,43 @@ func (l library) fleetChanged(ctx context.Context) {
 	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "fleet.changed", struct{}{})
 	}
+}
+
+// joinRadiance serves a model file that has just landed as a model of its own, named by its stem,
+// unless a fleet entry already loads it or takes that name; a new model is Not Reviewed until an
+// administrator marks it. Radiance decides what it can serve: a file it refuses, such as one that
+// isn't a model, stays in Files for Add to Radiance….
+func (l library) joinRadiance(ctx context.Context, name, file string) {
+	f, err := l.Agent.Fleet(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's fleet file to add a model", "file", name, "error", err)
+		return
+	}
+	id := strings.TrimSuffix(path.Base(name), path.Ext(name))
+	if referenced(f)[filepath.Clean(file)] || slices.ContainsFunc(f.Models, func(m agent.FleetModel) bool {
+		return m.Name == id || strings.HasSuffix(m.Model, "/"+path.Base(name))
+	}) {
+		return
+	}
+	entry := agent.FleetModel{Name: id, Model: file, TP: 1}
+	_, _, err = l.applyFleet(ctx,
+		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },
+		func(ctx context.Context) (agent.Fleet, error) { return l.Agent.SetFleetModel(ctx, f.Version, entry) })
+	if err != nil {
+		slog.Warn("Radiance did not take a new model file as a model", "file", name, "error", err)
+		return
+	}
+	if _, err := get(ctx, l.Store, 0, modelKind, id); !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	var saved Entry
+	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+		saved, err = save(ctx, tx, Entry{Kind: modelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
+		return err
+	})
+	if err != nil {
+		slog.Warn("Studio could not record a new model", "model", id, "error", err)
+		return
+	}
+	l.changed(ctx, "item.saved", saved)
 }

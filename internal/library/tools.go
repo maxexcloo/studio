@@ -64,7 +64,7 @@ func (l library) tools() map[string]plugin.Tool {
 		tools["install"] = plugin.Tool{Title: "Install", Admin: true, Mutates: true, Call: l.installTool, InputSchema: plugin.Schema(`
 "link":{"type":"string","description":"An HTTPS link: a Civitai model page or download link, or a file's, such as on Hugging Face."},
 "kind":{"enum":["lora","model"],"description":"Whether it is a LoRA or a model; not needed for a Civitai link."}`, `"link"`),
-			Description: "Install a model or LoRA from its link, as Library's New does: Studio downloads it, records it Not Reviewed and fills it in. Only when the user asks; Activity follows the download, so never poll."}
+			Description: "Install a model or LoRA from its link, as Library's New does: Studio downloads it and records it Not Reviewed; a LoRA is filled in from its file, and a model joins Radiance if Radiance can serve it. Only when the user asks; Activity follows the download, so never poll."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
 			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
 `+queryField+`,
