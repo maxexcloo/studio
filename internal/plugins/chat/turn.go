@@ -564,6 +564,9 @@ var claimsResults = regexp.MustCompile(`(?i)\b(here(?:['’]s| are| is) (?:\d+|y
 // unmadeNudge asks a model that claimed results without a tool call to make them.
 const unmadeNudge = "Your reply said you made or queued media, but no tool ran in it. Call the generation tool now to make what you described."
 
+// blankNudge asks once more for a reply that held neither text nor tool calls.
+const blankNudge = "Your last reply was empty. Reply to the person in text."
+
 // maxRounds bounds the model-and-tool rounds in one reply.
 const maxRounds = 24
 
@@ -667,7 +670,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	limit, refitted := model.MaxModelLen, false
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
-	called, nudged := false, false
+	called, nudged, blank := false, false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -849,6 +852,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if records[i].ID == 0 && records[i].Content == reviewed {
 				records[i].Images, records[i].Content = nil, reviewedEarlier
 			}
+		}
+		if len(reply.Calls) == 0 && strings.TrimSpace(reply.Content) == "" {
+			// An empty reply never ends a turn as finished: it is asked for once more, then the turn
+			// ends with the reason, as it does at the round limit.
+			if blank {
+				return nil, errBlank
+			}
+			blank = true
+			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: blankNudge}})
+			continue
 		}
 		if len(reply.Calls) == 0 {
 			// A reply that says it made something in a turn that called no tool gets one more round to

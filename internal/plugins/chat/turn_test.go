@@ -360,3 +360,22 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 	}
 	s.wg.Wait()
 }
+
+// An empty reply is asked for once more, and a second ends the turn with its reason rather than
+// as a finished blank reply.
+func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
+	var asked []string
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		asked = append(asked, messages[len(messages)-1].Content)
+		return radiance.ChatMessage{Role: "assistant", Content: " "}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	turn := say(t, s, a, turns, "Hi")
+	if turn["status"] != "failed" || turn["error"] != errBlank.Error() || len(asked) != 2 || asked[1] != blankNudge {
+		t.Fatalf("an empty reply should be asked for once, then fail: %v %q", turn, asked)
+	}
+}
