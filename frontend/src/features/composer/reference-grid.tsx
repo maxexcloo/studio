@@ -119,7 +119,7 @@ export function Grid(props: {
       }}
       // Rows as tall as their tiles: WebKit would squeeze auto rows of clipped tiles into the max height.
       class={[
-        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 select-none",
+        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-1.5 select-none",
         SCROLLS,
       ]}
     >

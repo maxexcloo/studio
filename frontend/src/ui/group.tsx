@@ -124,7 +124,10 @@ export function RecordRow(props: {
             <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
           </span>
           <span
-            class={["block text-xs text-muted", props.wrapMeta ? "wrap-break-word" : "truncate"]}
+            class={[
+              "block text-xs text-muted tabular-nums",
+              props.wrapMeta ? "wrap-break-word" : "truncate",
+            ]}
           >
             {props.meta}
           </span>

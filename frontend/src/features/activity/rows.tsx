@@ -147,22 +147,23 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
+  const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
+  // A job of its own says who asked for it, where a run's row says so above.
+  const asker = () => (props.run ? [] : [heading(job()), job().originDetail]);
+  const line = (parts: (string | number | false | undefined)[]) =>
+    parts.filter(Boolean).join(" · ");
   const meta = () =>
-    [
+    line([
       // A run names its model in its heading, or in each row's title where it compares models; a
       // reason to wait takes the model's place, so a phone shows it whole.
       !props.run && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
-      // Unbroken, so a phone never leaves the unit alone on a second line.
-      queued() && typical() && `Usually ${elapsed(typical()!)}`.replaceAll(" ", "\u00a0"),
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      // A job of its own says who asked for it, where a run's row says so above.
-      !props.run && heading(job()),
-      !props.run && job().originDetail,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+      ...(usual() ? [] : asker()),
+    ]);
+  // With how long it usually takes, one line is too long, so that and who asked take a second.
+  const about = () => usual() && line([usual(), ...asker()]);
   const edit = () =>
     void fromJob(job()).then(
       () => {
@@ -267,7 +268,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         name={title()}
         meta={
           <>
-            {meta()}
+            <span class="block empty:hidden">{meta()}</span>
+            <span class="block empty:hidden">{about()}</span>
             <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
           </>
         }
