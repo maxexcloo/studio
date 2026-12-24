@@ -434,6 +434,33 @@ test("A LoRA's editor names the fields Fill In Details gave and those a person c
   ).toBeVisible();
 });
 
+test("A video LoRA opens Videos from Show in Gallery and Use in Composer @shared", async ({
+  page,
+}) => {
+  const lora = {
+    id: "harbour-swell",
+    kind: "loras",
+    name: "Harbour Swell",
+    description: "",
+    installed: true,
+    uncensored: false,
+    version: 0,
+    data: { family: "ltx2" },
+  };
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({ json: { items: [lora] } }),
+  );
+  await open(page, "/administration/loras");
+  const more = page.getByRole("button", { name: "More for Harbour Swell", exact: true });
+  await more.click();
+  await pick(page, "Show in Gallery");
+  await expect(page).toHaveURL(/\/videos$/);
+  await page.goBack();
+  await more.click();
+  await pick(page, "Use in Composer");
+  await expect(page.getByRole("button", { name: "Generate Video", exact: true })).toBeVisible();
+});
+
 test("A template made elsewhere waits as Not Reviewed until an administrator marks it, and as Changed after a change made elsewhere @shared", async ({
   page,
 }) => {

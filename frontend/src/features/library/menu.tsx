@@ -29,7 +29,7 @@ import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
-import { usable, useInComposer } from "./compose";
+import { usable, useInComposer, useLoraKind } from "./compose";
 import { blank, openEditor } from "./editor";
 import { unreviewed, waiting } from "./review";
 
@@ -91,6 +91,7 @@ export function useRecordMenu() {
   const remove = useDeleteItem();
   const save = useSaveItem();
   const mark = useMarkReviewed();
+  const kindOf = useLoraKind();
   const me = useMe();
   return (
     e: LibraryEntry,
@@ -133,7 +134,7 @@ export function useRecordMenu() {
       });
     const compose = usable(e)
       ? () => {
-          useInComposer(e);
+          useInComposer(e, kindOf(e));
           navigate("/create");
         }
       : use;
