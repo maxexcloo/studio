@@ -6,6 +6,7 @@ import { reorder } from "../../lib/drag";
 import { desktop } from "../../lib/viewport";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { ROUND } from "../../ui/tile-corners";
 import { composer, draft, updateDraft, type ReferenceField } from "./draft";
 import { clipSlots, slots } from "./profile";
 import { ReferencePreview } from "./reference-preview";
@@ -134,9 +135,9 @@ export function ReferenceStrip() {
                             aria-label={`Remove ${name(e().at)}`}
                             title={`Remove ${name(e().at)}`}
                             onClick={remove}
-                            class="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-full bg-scrim text-on-media opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+                            class={`${ROUND} absolute top-0.5 right-0.5 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100`}
                           >
-                            <Icon of={X} class="size-3.5" />
+                            <Icon of={X} />
                           </button>
                         </Show>
                       </li>

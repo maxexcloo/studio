@@ -18,6 +18,10 @@ export const PILL =
 /** A badge of an icon alone, round. */
 export const ICON_PILL = `${PILL} w-6 shrink-0 justify-center px-0`;
 
+/** A round control over media, as a tile's buttons and a reference's Remove and More. */
+export const ROUND =
+  "grid size-6 shrink-0 place-items-center rounded-full bg-scrim text-on-media [&_svg]:size-3.5";
+
 /** A round button over a tile's picture; `on` colours a mark that is on (Like, a saved bookmark). */
 export function TileButton(props: {
   label: string;
@@ -36,7 +40,8 @@ export function TileButton(props: {
       aria-label={props.label}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
       class={[
-        "grid size-6 shrink-0 cursor-pointer touch-target place-items-center rounded-full bg-scrim outline-none transition-colors duration-(--duration-fast) hover:bg-shade/75 focus-visible:status-focused-field",
+        ROUND,
+        "cursor-pointer touch-target outline-none transition-colors duration-(--duration-fast) hover:bg-shade/75 focus-visible:status-focused-field",
         props.quiet ? "pointer-events-none" : "pointer-events-auto",
         props.on ? `${props.on} [&_svg]:fill-current` : "text-on-media",
       ]}
@@ -45,7 +50,7 @@ export function TileButton(props: {
         props.onClick(e);
       }}
     >
-      <Icon of={props.icon} class="size-3.5" />
+      <Icon of={props.icon} />
     </button>
   );
 }
