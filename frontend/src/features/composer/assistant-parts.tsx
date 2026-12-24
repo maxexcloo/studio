@@ -7,6 +7,7 @@ import { collate } from "../../lib/sort";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
+import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
@@ -33,10 +34,6 @@ export const draftContext = () => ({
   referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
 });
 
-const Section = (props: { label: string }) => (
-  <p class="px-3 pt-2 pb-1 text-xs text-muted">{props.label}</p>
-);
-
 /** The Library's change templates that apply to the draft: ungrouped ones, then each group, A–Z. */
 export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string) => void }) {
   const styles = useTemplates("change");
@@ -58,7 +55,7 @@ export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string
   );
   return (
     <Show when={fit().length}>
-      <Section label="Templates" />
+      <PickerHeading>Templates</PickerHeading>
       <For each={fit().filter((s) => !s.group)}>{row}</For>
       <For each={groups()}>
         {([label, list]) => (
@@ -114,7 +111,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   );
   return (
     <>
-      <Section label="Suggestions" />
+      <PickerHeading>Suggestions</PickerHeading>
       <Loading
         fallback={
           <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">
@@ -180,7 +177,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
   return (
     <Show when={on() && (ideas.isPending || ideas.data?.list.length)}>
       <div>
-        <Section label="Prompt Ideas" />
+        <PickerHeading>Prompt Ideas</PickerHeading>
         <Loading
           fallback={
             <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">

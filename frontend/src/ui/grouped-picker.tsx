@@ -5,7 +5,16 @@ import { Empty, LoadingState } from "./empty";
 import { pickerKeys } from "./picker-keys";
 import { SearchField } from "./text-field";
 
-/** One group of a picker list: its heading, where it has one, with any `action` at its end, over its `Choice` rows. */
+/** A picker group's heading, inset as its `Choice` rows, with any `action` at its end. */
+export const PickerHeading = (props: { children: string; action?: JSX.Element }) => (
+  // Clipped on touch, so the action's 44px tap target stays off the rows above and below.
+  <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted pointer-coarse:overflow-clip">
+    <span class="min-w-0 flex-1 truncate">{props.children}</span>
+    {props.action}
+  </p>
+);
+
+/** One group of a picker list: its heading, where it has one, over its `Choice` rows. */
 export const PickerGroup = (props: {
   label?: string;
   action?: JSX.Element;
@@ -13,11 +22,7 @@ export const PickerGroup = (props: {
 }) => (
   <div class="-mx-3">
     <Show when={props.label}>
-      {/* Clipped on touch, so the action's 44px tap target stays off the rows above and below. */}
-      <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted pointer-coarse:overflow-clip">
-        <span class="min-w-0 flex-1 truncate">{props.label}</span>
-        {props.action}
-      </p>
+      {(label) => <PickerHeading action={props.action}>{label()}</PickerHeading>}
     </Show>
     {props.children}
   </div>

@@ -7,6 +7,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Spinner } from "../../ui/empty";
+import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { useReviewFirst } from "../viewer/change";
@@ -116,12 +117,12 @@ function Tools() {
             </Choice>
             <hr class="my-1 border-separator" />
             <Show when={me.data?.access.features?.promptAssistant}>
-              <p class="px-3 pt-1 pb-1 text-xs text-muted">Enhance</p>
+              <PickerHeading>Enhance</PickerHeading>
               <For each={enhance.levels()} keyed={(l) => l.id}>
                 {(l) => (
                   <>
                     <Show when={l().section}>
-                      <p class="px-3 pt-2 pb-1 text-xs text-muted">{l().section}</p>
+                      {(section) => <PickerHeading>{section()}</PickerHeading>}
                     </Show>
                     <Choice
                       on={enhance.level() === l().id}
@@ -133,7 +134,7 @@ function Tools() {
                   </>
                 )}
               </For>
-              <p class="px-3 pt-2 pb-1 text-xs text-muted">Add-Ons</p>
+              <PickerHeading>Add-Ons</PickerHeading>
               <For
                 each={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
                 keyed={(a) => a.id}
