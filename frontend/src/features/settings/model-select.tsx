@@ -23,12 +23,12 @@ export function ModelSelect(props: {
       <PickerChip
         label={props.label}
         tall
-        fill
+        select
         size="md"
         disabled={props.disabled}
         useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
         text={
-          <span class="flex min-w-0 items-center gap-1.5 font-normal">
+          <span class="flex min-w-0 items-center gap-1.5">
             <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
             <span class="truncate">
               {current() ? modelLabel(current()!, props.models) : props.value || props.unset}

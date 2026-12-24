@@ -33,6 +33,8 @@ type ChipProps = {
   shrink?: boolean;
   /** Takes its row's spare width, its text at the start and ▾ at the end. */
   fill?: boolean;
+  /** Stands for a select in a settings row, with a select's text and height (implies `fill`). */
+  select?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
   panel?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
@@ -82,16 +84,22 @@ export function PickerChip(props: ChipProps) {
           class={[
             "gap-1.5",
             // Filling its row it reads as a select: the name 12 px in, ▾ 8 px from the end.
-            props.fill
+            props.fill || props.select
               ? "min-w-0 flex-1 ps-3 pe-2"
               : props.shrink && named()
                 ? "min-w-0 shrink"
                 : "shrink-0",
+            props.select && "h-auto min-h-9 py-2 text-base font-normal md:text-sm",
           ]}
         >
           {props.icon}
           <Show when={named()}>
-            <span class={["min-w-0 truncate", props.fill ? "flex-1 text-left" : "max-w-72"]}>
+            <span
+              class={[
+                "min-w-0 truncate",
+                props.fill || props.select ? "flex-1 text-left" : "max-w-72",
+              ]}
+            >
               {props.text}
             </span>
             <Show when={!props.panel}>

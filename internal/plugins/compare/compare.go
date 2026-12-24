@@ -19,7 +19,7 @@ var migrations embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Runs one prompt on several models and compares the results side by side."
+	return "Compares one prompt across several models."
 }
 
 // On runs the plugin unless the configuration turns it off.

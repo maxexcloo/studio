@@ -23,10 +23,7 @@ export function Cast(props: { cast: string[]; onSave: (cast: string[]) => void }
         ),
     });
   return (
-    <Group
-      title="Cast"
-      hint="People Dream casts in ideas from your likes, so faces, hair and builds vary. Dream adds new people while there are fewer than five."
-    >
+    <Group title="Cast" hint="People Dream casts, so faces and builds vary.">
       <Preview
         items={props.cast.map((person, index) => ({ person, index }))}
         empty="No People"

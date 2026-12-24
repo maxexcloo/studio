@@ -31,7 +31,7 @@ const EVENTS: {
     key: "chatReply",
     plugin: "chat",
     label: "Chat Reply Ready",
-    hint: "When a chat reply finishes while Studio is in the background.",
+    hint: "While Studio is in the background.",
   },
   {
     key: "dreamQuota",
@@ -48,12 +48,12 @@ const EVENTS: {
   {
     key: "jobFailed",
     label: "Failed",
-    hint: "When a generation fails after its retries, or a model pauses.",
+    hint: "After retries, or a model pauses.",
   },
   {
     key: "jobDone",
     label: "Finished",
-    hint: "When a generation finishes while Studio is in the background.",
+    hint: "While Studio is in the background.",
   },
 ];
 

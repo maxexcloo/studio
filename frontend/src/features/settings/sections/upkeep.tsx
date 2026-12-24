@@ -41,18 +41,16 @@ export default function Upkeep() {
             </Show>
             <Show when={u().vectors}>
               <Row
-                label="Search Vectors"
-                hint={
-                  u().vectorsOn ? "Results still waiting to be searchable by description." : "Off"
-                }
+                label="Embeddings"
+                hint={u().vectorsOn ? "Results still waiting for an embedding." : "Off"}
               >
                 <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
               </Row>
             </Show>
             <Row
               label="Catch Up"
-              hint={`Processes what's left and retries failures now${
-                u().nextRun ? `, ahead of the run at ${timeLabel(Date.parse(u().nextRun!))}` : ""
+              hint={`Runs what's left now${
+                u().nextRun ? `, before ${timeLabel(Date.parse(u().nextRun!))}` : ""
               }.`}
             >
               <Button
