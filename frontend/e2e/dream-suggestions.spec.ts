@@ -68,3 +68,51 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await card.getByRole("link", { name: "Open Result" }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });
+
+test("Taste's tidy-ups wait beside Dream's, and Edit changes what one adds @shared", async ({
+  page,
+}) => {
+  const suggestion = {
+    change: {
+      dislikes: {},
+      likes: {
+        add: [{ id: "long coats", kind: "words" }],
+        remove: [
+          { id: "red wool coat", kind: "words" },
+          { id: "trench coat", kind: "words" },
+        ],
+      },
+    },
+    createdAt: 1,
+    id: 9401,
+    kind: "generalise",
+    preview: 12,
+    status: "pending",
+    title: "Generalise to “long coats”",
+    why: "Replaces “red wool coat” and “trench coat”.",
+  };
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    route.fulfill({
+      response,
+      json: { ...(await response.json()), suggestions: [suggestion] },
+    });
+  });
+  await open(page, "/dream-settings/suggestions");
+  const card = page.getByRole("article").filter({ hasText: "Generalise to “long coats”" });
+  await expect(card.getByText("Would have changed 12 of your last 100 results.")).toBeVisible();
+  await expect(card.getByText("trench coat", { exact: true })).toBeVisible();
+  await page.route("**/api/plugins/taste/suggestions/9401", (route) =>
+    route.fulfill({ json: { ...suggestion, status: "accepted" } }),
+  );
+  const accepted = page.waitForRequest((r) => r.url().endsWith("/taste/suggestions/9401"));
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  const entry = page.getByRole("textbox", { name: "Entry", exact: true });
+  await entry.fill("long coats of any colour");
+  await entry.press("Enter");
+  expect((await accepted).postDataJSON()).toEqual({
+    action: "accept",
+    phrase: "long coats of any colour",
+  });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+});

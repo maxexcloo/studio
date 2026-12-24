@@ -150,14 +150,22 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 		if staged {
 			return true, time.Time{}, nil
 		}
+		// Tidy-ups wait until nothing else is to do.
+		tidied, next, err := s.tidyNext(ctx)
+		if tidied || err != nil {
+			return tidied, time.Time{}, err
+		}
 		var due *int64
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, "SELECT min(due) FROM taste_work").Scan(&due)
 		})
-		if err != nil || due == nil {
+		if err != nil {
 			return false, time.Time{}, err
 		}
-		return false, time.UnixMilli(*due), nil
+		if due != nil && (next.IsZero() || time.UnixMilli(*due).Before(next)) {
+			next = time.UnixMilli(*due)
+		}
+		return false, next, nil
 	}
 	switch err := s.fill(ctx, account, batch); {
 	case err == nil:

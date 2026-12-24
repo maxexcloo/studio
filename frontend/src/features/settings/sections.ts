@@ -303,7 +303,7 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
+/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste and its suggestions alone. */
 export const DREAM: Section[] = [
   {
     id: "discards",
@@ -335,11 +335,8 @@ export const DREAM: Section[] = [
     group: "",
     icon: Lightbulb,
     wide: true,
-    plugins: ["dream"],
-    view: of(
-      () => import("../dream/suggestions"),
-      (m) => m.Suggestions,
-    ),
+    plugins: ["dream", "taste"],
+    view: lazy(() => import("./sections/suggestions")),
   },
   {
     id: "taste",
