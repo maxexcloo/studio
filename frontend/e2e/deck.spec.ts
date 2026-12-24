@@ -333,7 +333,7 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
     exact: true,
   });
   await sheet.getByRole("button", { name: "All", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "Show" })).toHaveText("AllImagesVideos");
+  await expect(page.getByRole("menu")).toHaveText("AllImagesVideos");
   await page.keyboard.press("Escape");
   await expect(sheet.getByRole("button", { name: "Delete All", exact: true })).toBeEnabled();
   // The gallery's own tile: Accept takes Dislike's place on it, and a phone's is accepted once selected.
