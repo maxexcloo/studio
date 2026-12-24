@@ -314,6 +314,6 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-video"}, "image-daily-limit": 1}},
 		"taste": {Enabled: true},
 	})
-	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":30}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":40}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
 }

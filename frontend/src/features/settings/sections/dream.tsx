@@ -67,20 +67,30 @@ export default function Dream() {
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
   const reset = <K extends keyof DreamPersonal>(key: K) =>
     value(key) !== state.data.defaults[key]
-      ? () => save.mutate({ [key]: state.data.defaults[key] })
+      ? () =>
+          // The mix's shares go back together, as they total 100.
+          save.mutate(
+            MIX.includes(key as Numeric)
+              ? Object.fromEntries(MIX.map((k) => [k, state.data.defaults[k]]))
+              : { [key]: state.data.defaults[key] },
+          )
       : undefined;
   const me = useMe();
   const admin = () => isAdmin(me);
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
-    // The mix's shares total at most 100, so one stops where the other two leave off.
+    // The mix's shares always total 100: moving one shares what is left between the other two as
+    // they stood, or evenly when both are at 0.
     if (MIX.includes(key)) {
-      let others = 0;
-      for (const k of MIX) if (k !== key) others += value(k);
-      v = Math.min(v, 100 - others);
+      const [a, b] = MIX.filter((k) => k !== key);
+      const left = 100 - v;
+      const both = value(a) + value(b);
+      const first = Math.round(both ? (left * value(a)) / both : left / 2);
+      setLocal((l) => ({ ...l, [key]: v, [a]: first, [b]: left - first }));
+    } else {
+      setLocal((l) => ({ ...l, [key]: v }));
     }
-    setLocal((l) => ({ ...l, [key]: v }));
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       save.mutate(local());
@@ -165,13 +175,15 @@ export default function Dream() {
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
         />
-        <SwitchRow
-          label="Never Pause"
-          hint="Keeps making cards, even with many unseen."
-          checked={value("neverPause")}
-          onChange={(neverPause) => save.mutate({ neverPause })}
-          onDefault={reset("neverPause")}
-        />
+        <Show when={admin() && state.data.limits.unseenLimit > 0}>
+          <SwitchRow
+            label="Never Pause"
+            hint="Keeps making cards, even with many unseen."
+            checked={value("neverPause")}
+            onChange={(neverPause) => save.mutate({ neverPause })}
+            onDefault={reset("neverPause")}
+          />
+        </Show>
         <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
           <Range
             name="pauseAfterUnseenImages"

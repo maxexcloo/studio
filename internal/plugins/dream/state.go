@@ -105,8 +105,11 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 		}
 	}
 	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}
-	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
-		return "Set the Dream mix to whole numbers totalling at most 100"
+	_, n := patch["mixNew"]
+	_, c := patch["mixComparisons"]
+	_, e := patch["mixExisting"]
+	if (n || c || e) && (slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] != mixBudget) {
+		return "Set the Dream mix to whole numbers totalling 100"
 	}
 	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) || !slices.Contains(explorations, p.Exploration) {
 		return "Choose one of the offered Dream settings"
@@ -166,6 +169,8 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 			return a, err
 		}
 	}
+	// Never Pause passes the administrator's unseen limit, so only an administrator keeps it.
+	a.Settings.NeverPause = a.Settings.NeverPause && account.Role == store.Administrator
 	rules := s.settings
 	// An account's new Dream starts paused, unless the override turns Dream on by default.
 	a.own = a.Paused && !(fresh && rules.Override == "on")
@@ -335,6 +340,9 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		if _, ok := patch["noDailyLimit"]; ok && next.NoDailyLimit && a.Role != store.Administrator {
 			return invalid("Only administrators can turn off Dream's daily limits")
+		}
+		if _, ok := patch["neverPause"]; ok && next.NeverPause && a.Role != store.Administrator {
+			return invalid("Only administrators can turn off Dream's pause")
 		}
 		if problem := s.validSettings(next, *state, patch); problem != "" {
 			return invalid(problem)
