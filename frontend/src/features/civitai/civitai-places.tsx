@@ -12,7 +12,8 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
-import { titled } from "../browse/place-menu";
+import { useHides } from "../browse/hides";
+import { hiddenPlace, titled } from "../browse/place-menu";
 import { followAction, type Following } from "./civitai-following";
 import type { Saved } from "./civitai-lists";
 import { isMedia, openPath, setView, showOnly, view } from "./civitai-options";
@@ -31,6 +32,7 @@ export function useCivitaiPlace(props: {
   listing: () => { name: string; path: string } | undefined;
 }) {
   const pages = useCivitaiPages();
+  const hides = useHides("civitai");
   const savePage = useSaveCivitaiPage(),
     removePage = useDeleteCivitaiPage(),
     saveList = useSaveCivitaiList(),
@@ -124,6 +126,11 @@ export function useCivitaiPlace(props: {
         onSelect: () => openPath(p.path),
       })),
     ),
+    ...hiddenPlace("civitai", hides.items(), {
+      media: "Images & Videos",
+      model: "Models",
+      creator: "Creators",
+    }),
     // Making a place.
     {
       divider: true,
