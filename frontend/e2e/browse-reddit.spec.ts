@@ -8,10 +8,12 @@ import {
   importSelected,
   openSource,
   pickFromMark,
+  pickSort,
   placeAction,
   expectTab,
   searchBox,
   showTab,
+  sortButton,
 } from "./helpers-browse";
 
 // Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included. A post links to Reddit,
@@ -250,31 +252,25 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("One sort menu holds the sorts in pairs, with Time shown only for a ranked sort @shared", async ({
+test("One sort menu lists Reddit's sorts in its order, each ranked one with its times @shared", async ({
   page,
 }) => {
   await openSource(page, "Reddit");
-  const sort = browser(page).getByRole("button", { name: "Sort", exact: true });
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
-  // No submenus: Time joins the same menu once the sort ranks a stretch of time.
-  await sort.click();
+  await expect(sortButton(page)).toHaveText("Hot");
+  await sortButton(page).click();
+  const times = ["Past Hour", "Today", "This Week", "This Month", "This Year", "All Time"];
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Hot",
-    "Rising",
     "New",
-    "Top",
-    "Controversial",
+    ...times.map((t) => `Top ${t}`),
+    "Rising",
+    ...times.map((t) => `Controversial ${t}`),
   ]);
-  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
-  await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=week$/);
-  await sort.click();
-  await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
+  // One pick sets both.
+  await page.getByRole("menuitemradio", { name: "Top This Month", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
-  await sort.click();
-  await expect(page.getByRole("menuitemradio", { name: "Top", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(sortButton(page)).toHaveText("Top This Month");
 });
 
 test("A pasted share link opens its post @shared", async ({ page }) => {
@@ -458,8 +454,7 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await (await search(page)).fill("r/birds");
   await (await search(page)).press("Enter");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
-  await browser(page).getByRole("button", { name: "Sort", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
+  await pickSort(page, "Top", "This Week");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await post(page, "A heron at dawn").click();
   await expect(viewer(page)).toBeAttached();

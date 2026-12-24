@@ -8,10 +8,10 @@ import { Chips } from "../../ui/chips";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Section, ShowMore } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
-import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
 import { layoutRows, showRows } from "../../ui/tile-view";
+import { BrowseSort } from "../browse/sort";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
@@ -209,27 +209,31 @@ export const viewItems = (): MenuItem[] => [
 ];
 
 /**
- * Sort: pairs of the most alike, then while a sort ranks a stretch of time, a Time section in the
- * same menu; picking a time keeps the sort. One creator's
- * or model's listing shows from all time, so it has no Time.
+ * Sort, named on its button: each ranked sort once for each time (`Most Reactions This Week`), then
+ * Newest and Oldest, as Reddit's. One creator's or model's listing shows from all time, so its sorts
+ * keep their pairs, with no times.
  */
 export function ListingSort() {
-  const groups = (): SortChoice<string>[][] =>
-    SORTS[kind()].map((pair) => pair.map((s) => ({ value: s, label: s })));
+  const timed = () => !scoped();
+  const groups = () => {
+    const pairs = SORTS[kind()];
+    const all = pairs.flat();
+    return (
+      timed() ? [...all.filter(ranked).map((s) => [s]), all.filter((s) => !ranked(s))] : pairs
+    ).map((group) => group.map((s) => ({ value: s, label: s })));
+  };
   return (
-    <SortMenu
+    <BrowseSort
       groups={groups()}
       value={sort()}
       onChange={(s) => setSort(s)}
       time={
-        ranked(sort()) && !scoped()
+        timed()
           ? {
-              options: Object.entries(PERIODS).map(([p, label]) => ({
-                value: p,
-                label,
-              })),
+              options: Object.entries(PERIODS).map(([value, label]) => ({ value, label })),
               value: period(),
-              onChange: (p) => setSort(sort(), p),
+              ranks: ranked,
+              onChange: setSort,
             }
           : undefined
       }

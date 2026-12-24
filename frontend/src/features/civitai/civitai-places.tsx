@@ -21,8 +21,8 @@ import { isMedia, openPath, setView, showOnly, view } from "./civitai-options";
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Where Civitai is looking, for the kind shown: everything, the creators followed, what was saved and
- * its collections, then the saved searches, which the menu makes. The place shown has its own
+ * Where Civitai is looking, for the kind shown, laid out as the gallery's Show: All, the creators
+ * followed and what was saved, then its collections and the saved searches, which the menu makes. The place shown has its own
  * actions (`actions`): renaming and deleting a collection or search, following a creator.
  */
 export function useCivitaiPlace(props: {
@@ -43,13 +43,13 @@ export function useCivitaiPlace(props: {
   const list = () => (view.saved ? props.saved.lists().find((l) => l.id === view.list) : undefined);
   // A model's images or videos, as More Images lists them.
   const model = () => (isMedia() ? (view.post ?? view.version ?? view.model)?.name : undefined);
-  const everything = () => !view.following && !view.saved && !view.creator && !model() && !search();
+  const all = () => !view.following && !view.saved && !view.creator && !model() && !search();
   const title = () =>
     view.saved
       ? (list()?.name ?? "Saved")
       : view.following
         ? "Following"
-        : (model() ?? search()?.name ?? (view.creator || "Everything"));
+        : (model() ?? search()?.name ?? (view.creator || "All"));
 
   const nameSearch = (page: { id: string; name: string; path: string }, saved: boolean) =>
     askText({
@@ -100,8 +100,9 @@ export function useCivitaiPlace(props: {
   };
   const items = (): MenuItem[] => [
     {
-      label: "Everything",
-      checked: everything(),
+      section: "Show",
+      label: "All",
+      checked: all(),
       onSelect: () => showOnly({ tab: view.tab }),
     },
     following(),

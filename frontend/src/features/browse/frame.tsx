@@ -15,7 +15,7 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { ShowMenu } from "../../ui/show-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { Bar } from "../shell/top-bar";
+import { Bar, PILL, TAB } from "../shell/top-bar";
 import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
@@ -35,7 +35,7 @@ const Floating = (props: { children: JSX.Element }) => (
 );
 
 /**
- * A browser's page under Studio's own top bar and the gallery's toolbar: Back, what it shows, where it
+ * A browser's page under Studio's own top bar, with its own pages there, and the gallery's toolbar: Back, what it shows, where it
  * is looking (`start`) and that place's own actions, search and Filters, then Zoom, Sort, View,
  * Refresh and Select.
  * Phones scroll it with the window, desktop in its own pane.
@@ -49,6 +49,8 @@ export function Frame(props: {
     options: { value: string; label: string }[];
     onChange: (value: string) => void;
   };
+  /** Its own pages, in the top bar as Studio's. */
+  pages?: Parameters<typeof BarTabs>[0];
   /** Where it is looking. */
   start?: JSX.Element;
   /** The search field, wide or opened over a phone's row; `onClear` empties it as Cancel leaves. */
@@ -122,7 +124,9 @@ export function Frame(props: {
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
         class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
-        <Bar />
+        <Bar>
+          <Show when={props.pages}>{(pages) => <BarTabs {...pages()} />}</Show>
+        </Bar>
         <Show when={props.onRefresh}>
           <div class="px-(--page-inset)">
             <Toolbar
@@ -236,6 +240,46 @@ export const SelectingBar = (props: {
     </SelectionBar>
   </Floating>
 );
+
+/**
+ * A browser's own pages in the top bar's pill, as Studio's are there: each its icon, named by its
+ * tooltip, the one shown circled.
+ */
+export function BarTabs<T extends string>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; icon: typeof LayoutGrid }[];
+  onChange: (value: T) => void;
+}) {
+  const at = () => props.options.findIndex((o) => o.value === props.value);
+  return (
+    <nav aria-label={props.label} class="justify-self-center">
+      <div class={`tabs__list-container ${PILL}`}>
+        <div class="tabs__list" data-orientation="horizontal">
+          <span
+            class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${TAB}`}
+            style={{ transform: `translateX(${at() * 100}%)` }}
+          />
+          <For each={props.options}>
+            {(o) => (
+              <button
+                type="button"
+                onClick={() => props.onChange(o.value)}
+                aria-label={o.label}
+                title={o.label}
+                aria-current={o.value === props.value ? "page" : undefined}
+                data-selected={o.value === props.value ? "" : undefined}
+                class={`tabs__tab relative shrink-0 px-0 ${TAB}`}
+              >
+                <Icon of={o.icon} class="size-5" />
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+    </nav>
+  );
+}
 
 /** One action as its icon, opening its choices where it has them, such as Add to Feed. */
 const Action = (props: { item: MenuItem }) => (

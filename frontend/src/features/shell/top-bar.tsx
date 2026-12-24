@@ -52,7 +52,7 @@ export function TopBar() {
   const size = () =>
     crowded()
       ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
-      : "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
+      : TAB;
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   const pageTarget = (p: Page) =>
     p === "chat" && !desktop() && !chatAtList() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
@@ -177,8 +177,11 @@ export function Bar(props: {
   );
 }
 
+/** A tab, as wide as it is tall, so the selected one is a circle. */
+export const TAB = "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
+
 /** The tab pill: round, its segments 3px inside. */
-const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
+export const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 
 /** A round header button beside the pill, with a muted icon like an unselected tab. */
 // Already 44px on touch, so without the tap layer `touch-target` adds: a tap in the bar's gap beside

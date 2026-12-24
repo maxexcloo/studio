@@ -19,7 +19,7 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
-import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { BrowseSort } from "../browse/sort";
 import { setAsking, type Reddit } from "./reddit-actions";
 import { showComments } from "./reddit-comments";
 import { PlacesMenu } from "./reddit-places";
@@ -40,7 +40,7 @@ import {
   type Sort,
 } from "./redlib";
 
-const SAVED_SORTS: SortChoice<SavedSort>[][] = [
+const SAVED_SORTS: { value: SavedSort; label: string }[][] = [
   [
     { value: "saved", label: "Newest Saved" },
     { value: "savedReverse", label: "Oldest Saved" },
@@ -70,8 +70,8 @@ export type SavedSort =
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort: pairs of the most alike, the usual pair first, then while a sort ranks a stretch of time, a
- * Time section in the same menu; picking a time keeps the sort.
+ * Sort, named on its button, in Reddit's order: each ranked sort once for each time (`Top This
+ * Week`), so one pick sets both.
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -83,45 +83,36 @@ export function SortControls(props: Sorting) {
     const chosen = prefs.sorts[kind()].sort;
     return user() && chosen === "rising" ? "hot" : chosen;
   };
-  const groups = (): SortChoice<string>[][] => {
+  const groups = () => {
     const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
-    const pairs = searching()
-      ? [["relevance", "hot"], ["top", "comments"], ["new"]]
+    const order = searching()
+      ? [["relevance", "hot"], ["top"], ["new", "comments"]]
       : user()
-        ? [
-            ["new", "hot"],
-            ["top", "controversial"],
-          ]
-        : [["hot", "rising"], ["new"], ["top", "controversial"]];
-    return pairs.map((pair) => pair.map((s) => ({ value: s, label: names[s]! })));
+        ? [["hot", "new"], ["top"], ["controversial"]]
+        : [["hot", "new"], ["top"], ["rising"], ["controversial"]];
+    return order.map((group) => group.map((s) => ({ value: s, label: names[s]! })));
   };
-  const save = (sort: string, period: string) =>
-    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort, period } } });
   // A search's other sorts look over all time.
-  const pick = (sort: string) =>
-    save(sort, searching() && !ranged(sort) ? "all" : prefs.sorts[kind()].period);
-  const time = () =>
-    ranged(value())
-      ? {
-          options: Object.entries(PERIODS).map(([p, label]) => ({
-            value: p,
-            label,
-          })),
-          value: prefs.sorts[kind()].period,
-          onChange: (p: string) => save(value(), p),
-        }
-      : undefined;
+  const save = (sort: string, period: string = searching() ? "all" : prefs.sorts[kind()].period) =>
+    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort, period } } });
   return (
     <Show
       when={spot().place === SAVED}
-      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} time={time()} />}
+      fallback={
+        <BrowseSort
+          groups={groups()}
+          value={value()}
+          onChange={(s) => save(s)}
+          time={{
+            options: Object.entries(PERIODS).map(([value, label]) => ({ value, label })),
+            value: prefs.sorts[kind()].period,
+            ranks: ranged,
+            onChange: save,
+          }}
+        />
+      }
     >
-      <SortMenu
-        groups={SAVED_SORTS}
-        value={props.savedSort}
-        onChange={props.onSavedSort}
-        fallback="saved"
-      />
+      <BrowseSort groups={SAVED_SORTS} value={props.savedSort} onChange={props.onSavedSort} />
     </Show>
   );
 }
