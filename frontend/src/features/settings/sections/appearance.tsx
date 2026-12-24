@@ -41,65 +41,56 @@ export default function Appearance() {
     </Row>
   );
   return (
-    <>
-      <Group>
-        <Row
+    <Group title="Display">
+      <Row label="Theme" hint="Its colours, corners and spacing." stack onDefault={reset("preset")}>
+        <Swatches
           label="Theme"
-          hint="Its colours, corners and spacing."
-          stack
-          onDefault={reset("preset")}
-        >
-          <Swatches
-            label="Theme"
-            value={theme.preset}
-            onChange={(preset) => saveTheme({ preset })}
-            options={PRESETS}
-          />
-        </Row>
-      </Group>
-      <Group title="Display">
-        <Row
+          value={theme.preset}
+          onChange={(preset) => saveTheme({ preset })}
+          options={PRESETS}
+        />
+      </Row>
+      <Row
+        label="Accent"
+        hint="Colours Generate, Likes and progress."
+        stack
+        onDefault={reset("accent")}
+      >
+        <Swatches
           label="Accent"
-          hint="Colours Generate, Likes and progress."
-          stack
-          onDefault={reset("accent")}
-        >
-          <Swatches
-            label="Accent"
-            value={theme.accent}
-            onChange={(accent) => saveTheme({ accent })}
-            options={ACCENTS.map((a) => ({
-              ...a,
-              swatch: a.value === "studio" ? "var(--preset-brand)" : `var(--brand-${a.value})`,
-            }))}
-            round
-          />
-        </Row>
-        {segmented(
-          "motion",
-          "Animations",
-          MOTIONS,
-          "Your device's Reduce Motion also turns them off.",
-        )}
-        {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
-        <Row
+          value={theme.accent}
+          onChange={(accent) => saveTheme({ accent })}
+          options={ACCENTS.map((a) => ({
+            ...a,
+            swatch: a.value === "studio" ? "var(--preset-brand)" : `var(--brand-${a.value})`,
+          }))}
+          round
+        />
+      </Row>
+      {segmented(
+        "motion",
+        "Animations",
+        MOTIONS,
+        "Your device's Reduce Motion also turns them off.",
+      )}
+      {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
+      <Row
+        label="Density"
+        hint="The space around controls, rows and tiles."
+        stack
+        onDefault={reset("density")}
+      >
+        <Segmented
           label="Density"
-          hint="The space around controls, rows and tiles."
-          stack
-          onDefault={reset("density")}
-        >
-          <Segmented
-            label="Density"
-            value={density()}
-            onChange={(density) => saveTheme({ density })}
-            options={DENSITIES}
-          />
-        </Row>
-        {segmented("size", "Size", SIZES, "Text and controls together.")}
-        <Show when={desktop()}>
-          {segmented("width", "Width", WIDTHS, "Fixed centres the app on a wide screen.")}
-        </Show>
-      </Group>
-    </>
+          value={density()}
+          onChange={(density) => saveTheme({ density })}
+          options={DENSITIES}
+        />
+      </Row>
+      {segmented("size", "Size", SIZES, "Text and controls together.")}
+      <Show when={desktop()}>
+        {segmented("width", "Width", WIDTHS, "Fixed centres the app on a wide screen.")}
+      </Show>
+    </Group>
   );
 }

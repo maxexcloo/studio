@@ -396,8 +396,13 @@
   --content-inset: max(0px, calc((100vw - 100rem) / 2));
 }
 
-/* Cards inside dialogs, sheets and popovers step half a shade above the overlay surface. */
+/* Cards inside dialogs, sheets and popovers step above the overlay surface (`--card-lift`), so they
+   stand off it while their buttons' fill still stands off them. */
 .boxed,
 .popover {
-  --card-surface: color-mix(in srgb, var(--ink) calc(var(--step) * 0.5), var(--overlay));
+  --card-surface: color-mix(
+    in srgb,
+    var(--ink) calc(var(--step) * var(--card-lift)),
+    var(--overlay)
+  );
 }

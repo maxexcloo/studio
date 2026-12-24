@@ -151,8 +151,10 @@ export function Sections(props: {
                     }
                   >
                     <Page width="reading" class="flex flex-1 flex-col">
-                      <div class="flex flex-1 animate-view-enter flex-col space-y-6">
-                        <h2 class="hidden px-4 text-lg font-medium md:block">{s().title}</h2>
+                      <div class="flex flex-1 animate-view-enter flex-col space-y-5">
+                        <Show when={!s().toolbar}>
+                          <h2 class="hidden text-lg font-medium md:block">{s().title}</h2>
+                        </Show>
                         <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
                           <Guard what={s().title}>
                             <Dynamic component={s().view} />

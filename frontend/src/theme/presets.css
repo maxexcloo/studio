@@ -116,6 +116,7 @@
   --ink: color-mix(in srgb, var(--foreground), #000000 var(--dim));
   --ground: color-mix(in srgb, var(--page), #000000 var(--dim));
   --step: 6%;
+  --card-lift: 1;
   --surface: color-mix(in srgb, var(--ink) var(--step), var(--ground));
   --fill: var(--surface);
   --field-background: var(--default);
@@ -142,6 +143,7 @@
 [data-theme="dark"] {
   --star: var(--brand);
   --step: 9%;
+  --card-lift: 0.5;
   --hairline: 10%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
   --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));

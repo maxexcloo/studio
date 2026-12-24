@@ -30,7 +30,6 @@ import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {
   entries,
-  heading,
   linePositions,
   movable,
   ownFirst,
@@ -115,7 +114,9 @@ export default function QueuePanel(props: { close: () => void }) {
   });
   // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
   // opening and closing cost the same however long the queue is.
-  const [finished, setFinished] = createSignal(FINISHED_A_STEP, { ownedWrite: true });
+  const [finished, setFinished] = createSignal(FINISHED_A_STEP, {
+    ownedWrite: true,
+  });
   const listed = createMemo(() => {
     let jobs = 0,
       last = 0;
@@ -130,7 +131,9 @@ export default function QueuePanel(props: { close: () => void }) {
     rows()
       .slice(0, listed())
       .reduce((n, e) => n + e.jobs.length, 0);
-  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, {
+    ownedWrite: true,
+  });
   // Watching afresh after each step catches an end still in view.
   createEffect(
     () => [end(), finished()] as const,
@@ -156,35 +159,23 @@ export default function QueuePanel(props: { close: () => void }) {
     };
     return () => cancelAnimationFrame(frame);
   });
-  // Every job sits in a headed group: a run of several jobs in its own, and the single jobs between
-  // runs in one for each neighbouring origin, in the list's order, keyed by the group above it, so a
-  // job listing at its top keeps the rows below (and an open one) in place.
-  const blocks = createMemo(() => {
+  // A box for each section, its runs and jobs in the list's order: a run under a quiet row saying what
+  // it is, a job of its own naming who asked on its detail line.
+  const sections = createMemo(() => {
     if (!ready()) return [];
     const out: {
-      id: string;
       section: Section;
-      run?: Entry;
-      rows: number;
-      title?: string;
-      singles: Entry[];
+      jobs: number;
+      blocks: { entry: Entry; rows: number }[];
     }[] = [];
     let left = shown();
     for (const e of rows().slice(0, listed())) {
       if (left <= 0) break;
-      const last = out.at(-1),
-        title = heading(e.jobs[0]),
-        section = e.section;
-      if (e.total > 1) out.push({ id: e.id, section, run: e, rows: left, singles: [] });
-      else if (last?.title === title && last.section === section) last.singles.push(e);
-      else
-        out.push({
-          id: `${section} ${title} after ${last?.id ?? "none"}`,
-          section,
-          rows: left,
-          title,
-          singles: [e],
-        });
+      let last = out.at(-1);
+      if (last?.section !== e.section)
+        out.push((last = { section: e.section, jobs: 0, blocks: [] }));
+      last.blocks.push({ entry: e, rows: left });
+      last.jobs += e.jobs.length;
       left -= e.jobs.length;
     }
     return out;
@@ -204,24 +195,28 @@ export default function QueuePanel(props: { close: () => void }) {
       >
         <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
-          <For each={blocks()} keyed={(b) => b.id}>
-            {(b, i) => (
+          <For each={sections()} keyed={(s) => s.section}>
+            {(s) => (
               <div role="listitem">
-                <Show when={blocks()[i() - 1]?.section !== b().section}>
-                  <h3 class="px-4 pb-1 text-sm font-medium">{b().section}</h3>
-                </Show>
-                <Show
-                  when={b().run}
-                  fallback={
-                    <Group title={b().title}>
-                      <For each={b().singles} keyed={(e) => e.id}>
-                        {(e) => <JobRow job={e().jobs[0]!} ctx={ctx} drag={drag(e())} />}
-                      </For>
-                    </Group>
-                  }
-                >
-                  {(run) => <RunGroup entry={run()} rows={b().rows} ctx={ctx} drag={drag(run())} />}
-                </Show>
+                <Group title={s().section} note={s().jobs}>
+                  <For each={s().blocks} keyed={(b) => b.entry.id}>
+                    {(b) => (
+                      <Show
+                        when={b().entry.total > 1}
+                        fallback={
+                          <JobRow job={b().entry.jobs[0]!} ctx={ctx} drag={drag(b().entry)} />
+                        }
+                      >
+                        <RunGroup
+                          entry={b().entry}
+                          rows={b().rows}
+                          ctx={ctx}
+                          drag={drag(b().entry)}
+                        />
+                      </Show>
+                    )}
+                  </For>
+                </Group>
               </div>
             )}
           </For>

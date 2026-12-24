@@ -12,7 +12,7 @@ export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   return (
-    <Group>
+    <Group title="New Work">
       <DefaultRows
         account
         value={preferences.data ?? {}}
@@ -24,7 +24,7 @@ export default function Models() {
 
 /** Administration › Assistant: the text and vision models that write and look for Studio itself. */
 export function Assistant() {
-  return <Placed section="assistant" groupOf={() => "Assistant"} />;
+  return <Placed section="assistant" groupOf={() => "Models"} />;
 }
 
 /** Administration › Dream: how Dream makes cards for everyone, while it runs. */
@@ -40,7 +40,6 @@ export function Generation() {
   return (
     <Placed
       section="generation"
-      titled
       groupOf={() => "Activity"}
       own={{
         "New Work": () => (

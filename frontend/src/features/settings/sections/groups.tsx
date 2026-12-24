@@ -187,7 +187,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             })
           }
         />
-        <Group>
+        <Group title="Features">
           <For each={sortedBy(offered(), (f) => f.label)}>
             {(f) => (
               <SwitchRow
@@ -203,7 +203,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             )}
           </For>
         </Group>
-        <Group>
+        <Group title="Models">
           <SwitchRow
             label="All Local Models"
             hint="Off, the group uses only the models picked below."

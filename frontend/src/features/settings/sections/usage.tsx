@@ -131,6 +131,7 @@ export default function Usage() {
   return (
     <>
       <Toolbar
+        title="Usage"
         noun="Usage"
         start={
           <ShowMenu

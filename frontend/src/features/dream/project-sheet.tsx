@@ -24,7 +24,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Group, Preview, RecordRow, Section } from "../../ui/group";
+import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -205,7 +205,7 @@ function Body(props: { project: DreamProject }) {
           </div>
         </Group>
       </Show>
-      <Section title="Creative Brief">
+      <Group plain title="Creative Brief">
         <For each={brief()} fallback={<Empty compact>No Brief</Empty>}>
           {([label, value]) => (
             <p class="text-sm">
@@ -214,13 +214,13 @@ function Body(props: { project: DreamProject }) {
             </p>
           )}
         </For>
-      </Section>
+      </Group>
       <Show when={limits().length}>
-        <Section title="Generation Limits">
+        <Group plain title="Generation Limits">
           <div class="flex flex-wrap gap-1.5">
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
-        </Section>
+        </Group>
       </Show>
       <Show when={waiting()}>
         <Button
@@ -231,7 +231,7 @@ function Body(props: { project: DreamProject }) {
         </Button>
       </Show>
       <Sources project={p().id} />
-      <Section title="Results">
+      <Group plain title="Results">
         <Guard compact what="the results">
           <div class="grid grid-cols-4 gap-1">
             <For
@@ -293,7 +293,7 @@ function Body(props: { project: DreamProject }) {
             </div>
           </Show>
         </Guard>
-      </Section>
+      </Group>
       <ProjectChanges project={p()} />
     </div>
   );

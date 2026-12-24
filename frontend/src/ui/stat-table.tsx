@@ -103,12 +103,13 @@ export function StatTable(props: {
   );
   const sticky = "sticky left-0 z-1 bg-(--card-surface) text-left";
   return (
-    <div class="overflow-x-auto overscroll-x-contain">
+    // Bled to its card's edges, so a table too wide scrolls to the end of the card, not short of it.
+    <div class="-mx-4 overflow-x-auto overscroll-x-contain">
       <table class="w-full text-sm">
         <thead>
           <tr class="align-top text-xs text-muted">
             <th
-              class={[sticky, "py-2 font-normal"]}
+              class={[sticky, "py-2 pl-4 font-normal"]}
               aria-sort={sort() === "Name" ? "ascending" : undefined}
             >
               {heading("Name", false)}
@@ -116,7 +117,7 @@ export function StatTable(props: {
             <For each={columns()}>
               {(label) => (
                 <th
-                  class="py-2 pl-4 text-right font-normal whitespace-nowrap"
+                  class="py-2 pl-4 text-right font-normal whitespace-nowrap last:pr-4"
                   aria-sort={sort() === label ? "descending" : undefined}
                 >
                   {heading(label, true)}
@@ -125,7 +126,7 @@ export function StatTable(props: {
               )}
             </For>
             <Show when={props.rows.some((row) => row.trailing)}>
-              <td />
+              <td class="pr-4" />
             </Show>
           </tr>
         </thead>
@@ -137,8 +138,8 @@ export function StatTable(props: {
                 <td
                   class={[
                     sticky,
-                    "w-full max-w-0 py-2.5 pr-3",
-                    desktop() ? "min-w-56" : "min-w-36",
+                    "w-full max-w-0 py-2.5 pr-3 pl-4",
+                    desktop() ? "min-w-44" : "min-w-36",
                   ]}
                 >
                   <div
@@ -152,13 +153,13 @@ export function StatTable(props: {
                 </td>
                 <For each={columns()}>
                   {(label) => (
-                    <td class="py-2.5 pl-4 text-right whitespace-nowrap tabular-nums">
+                    <td class="py-2.5 pl-4 text-right whitespace-nowrap tabular-nums last:pr-4">
                       {r().stats.find(([l]) => l === label)?.[1]}
                     </td>
                   )}
                 </For>
                 <Show when={props.rows.some((row) => row.trailing)}>
-                  <td class="pl-2">{r().trailing}</td>
+                  <td class="pr-4 pl-2">{r().trailing}</td>
                 </Show>
               </tr>
             )}

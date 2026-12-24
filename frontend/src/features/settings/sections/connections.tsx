@@ -56,7 +56,6 @@ export default function Connections() {
   return (
     <Placed
       section="connections"
-      titled
       // A setting saying how to reach a service sits with it, and a plugin's others with its first.
       groupOf={(key) =>
         (
