@@ -252,3 +252,20 @@ test("Choosing a filter value leaves the others to pick beside it @shared", asyn
   await closeFilters(filters);
   for (const id of [tall, square]) await expect(tile(page, id)).toBeVisible();
 });
+
+test("A gallery that failed to load tries again by itself once the browser is back online @shared", async ({
+  page,
+  context,
+}) => {
+  let failing = true;
+  await page.route("**/api/media?*", (route) =>
+    failing ? route.fulfill({ status: 500, json: {} }) : route.fallback(),
+  );
+  await open(page, "/images");
+  const failed = page.getByText("Couldn't load the gallery.");
+  await expect(failed).toBeVisible({ timeout: 15_000 });
+  failing = false;
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await expect(failed).toHaveCount(0);
+});
