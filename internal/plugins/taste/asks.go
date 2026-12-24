@@ -3,9 +3,11 @@ package taste
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -205,6 +207,24 @@ func RecordJudged(ctx context.Context, tx *sql.Tx, account int64, source, prompt
 func ForgetJudged(ctx context.Context, tx *sql.Tx, account int64, source string) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND source=?", account, source)
 	return err
+}
+
+// Browsed lists the latest outside items account saved that taught Taste, newest first: each
+// item's site and the phrases its prompt describes.
+func Browsed(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Browsed, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT source,json_group_array(phrase),max(created_at) FROM taste_asks
+		WHERE account_id=? AND kind='want' AND source LIKE 'browse:%' GROUP BY source ORDER BY max(created_at) DESC LIMIT ?`, account, limit)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (b taste.Browsed, err error) {
+		var source, phrases string
+		if err := rows.Scan(&source, &phrases, &b.At); err != nil {
+			return b, err
+		}
+		b.Site = strings.Split(source, ":")[1]
+		return b, json.Unmarshal([]byte(phrases), &b.Phrases)
+	})
 }
 
 // ForgetPass takes back what a Dream card's pass taught, for Undo.

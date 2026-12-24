@@ -41,6 +41,8 @@ type personal struct {
 	UpscaleKept string `json:"upscaleKept"`
 	// Exploration is how far new ideas stray from what they like: familiar, balanced or exploratory.
 	Exploration string `json:"exploration"`
+	// Browsing lets project suggestions learn from what the person saved in Civitai and Reddit.
+	Browsing bool `json:"browsing"`
 }
 
 var (
@@ -58,7 +60,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
 		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
-		UpscaleKept: "auto", Exploration: "balanced",
+		UpscaleKept: "auto", Exploration: "balanced", Browsing: true,
 	}
 }
 

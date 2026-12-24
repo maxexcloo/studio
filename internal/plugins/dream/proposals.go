@@ -638,6 +638,11 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(reply.Scope), 200)})
 		}
 	}
+	browsed, err := s.fromBrowsing(ctx, a, names, taken)
+	if err != nil {
+		return out, err
+	}
+	out = append(out, browsed...)
 	if len(liked) < likesLeast {
 		return s.overlaps(ctx, a, out)
 	}

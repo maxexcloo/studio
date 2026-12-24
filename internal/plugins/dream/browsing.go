@@ -1,0 +1,87 @@
+package dream
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// browsedLeast things saved in Civitai and Reddit let Dream suggest a project from them; it reads
+// the latest browsedRead, newest first, so recent saves outweigh old ones.
+const (
+	browsedLeast = 6
+	browsedRead  = 40
+)
+
+var siteNames = map[string]string{"civitai": "Civitai", "reddit": "Reddit"}
+
+// fromBrowsing suggests at most one new project from what the account saved while browsing Civitai
+// and Reddit, unless its Dream settings turn that off. Only the phrases Taste learnt from those
+// saves reach the text model.
+func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, taken []string) ([]proposal, error) {
+	if !s.Enabled("taste") || s.Taste.Browsed == nil {
+		return nil, nil
+	}
+	var browsed []taste.Browsed
+	var on bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		state, err := s.readState(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if on = state.Settings.Browsing; !on {
+			return nil
+		}
+		browsed, err = s.Taste.Browsed(ctx, tx, a.ID, browsedRead)
+		return err
+	})
+	if err != nil || !on || len(browsed) < browsedLeast {
+		return nil, err
+	}
+	var list strings.Builder
+	var sites []string
+	for i, b := range browsed {
+		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.Join(b.Phrases, ", "))
+		if name := siteNames[b.Site]; name != "" && !slices.Contains(sites, name) {
+			sites = append(sites, name)
+		}
+	}
+	slices.Sort(sites)
+	var unlike string
+	if len(taken) > 0 {
+		unlike = " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
+	}
+	instruction := prompts.Lines("These describe pictures a person saved while browsing other sites, newest first. Only if a clear idea recurs across at least four of them that is distinct from existing projects ("+
+		strings.Join(names, ", ")+")"+unlike+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
+		prompts.JSON(`{`+newProject+`}`), whySpelling, prompts.Data("the descriptions")) + "\n" + list.String()
+	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
+		Skip                                  bool
+		Name, Description, Styles, Scope, Why string
+		Examples                              []string
+	}) string {
+		return ""
+	})
+	if errors.Is(err, radiance.ErrUnusable) || err == nil && reply.Skip {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	draft := projectInput{Name: reply.Name, Brief: brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
+	pictures := examples(reply.Examples)
+	if pictures == nil || !draft.valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
+		return nil, nil
+	}
+	return []proposal{{by: "dream", Kind: "project", key: "browse:" + strings.ToLower(draft.Name), Title: draft.Name,
+		Why:      truncateWhy(reply.Why, fmt.Sprintf("From %d things you saved in %s", len(browsed), strings.Join(sites, " and "))),
+		Draft:    draft,
+		Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(reply.Scope), 200)}}, nil
+}

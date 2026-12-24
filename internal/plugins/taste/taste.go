@@ -86,7 +86,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Migrations: migrations,
 		Taste: &plugin.Taste{Broken: s.broken, Steering: s.steering, Applies: Applies, Notes: Notes, Rate: RecordDream, Unrate: unrate,
-			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Cast: readCast, AddCast: addCast,
+			Pass: RecordPass, Unpass: ForgetPass, Judged: RecordJudged, Unjudged: ForgetJudged, Browsed: Browsed, Cast: readCast, AddCast: addCast,
 			Facts: func(ctx context.Context) (taste.Facts, error) { return ReadFacts(ctx, s.Services) },
 			Inspiration: func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 				return Inspiration(ctx, s.Store, f, account, area)

@@ -1,11 +1,15 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
 
 // Accepting a merge folds one project into the other and Undo brings both back; a restore
@@ -87,5 +91,32 @@ func TestMergeAndRestoreSuggestionsUndo(t *testing.T) {
 	decide(restore.ID, "DELETE")
 	if !state(gone.ID).Archived {
 		t.Fatal("undoing a restore should archive the project again")
+	}
+}
+
+// Things saved in Civitai and Reddit suggest a project, unless Dream's settings turn it off.
+func TestSavedBrowsingSuggestsAProject(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, _ := fakeChat(t, "resident",
+		`{"name":"Alpine Huts","description":"remote mountain huts in every season","styles":"film photography","scope":"Fixed: mountain huts; open: season, weather, people","examples":["a hut under deep snow","hikers resting by a hut in summer","a hut lit at dusk","fog around a ridge hut","a hut kitchen at breakfast"],"why":"From huts you saved"}`)
+	s.Enabled = func(name string) bool { return name == "taste" }
+	saved := make([]taste.Browsed, browsedLeast)
+	for i := range saved {
+		saved[i] = taste.Browsed{Site: "civitai", Phrases: []string{"mountain hut", "snow"}}
+	}
+	s.Taste = &plugin.Taste{Browsed: func(context.Context, *sql.Tx, int64, int) ([]taste.Browsed, error) { return saved, nil }}
+	got, err := s.fromBrowsing(ctx, a, nil, nil)
+	if err != nil || len(got) != 1 || got[0].Title != "Alpine Huts" || len(got[0].Examples) != 5 || got[0].key != "browse:alpine huts" {
+		t.Fatalf("suggested = %+v, %v", got, err)
+	}
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"browsing":false}')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.fromBrowsing(ctx, a, nil, nil); err != nil || len(got) != 0 {
+		t.Fatalf("browsing off still suggested %+v, %v", got, err)
 	}
 }
