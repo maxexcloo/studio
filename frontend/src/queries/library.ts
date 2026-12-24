@@ -269,6 +269,15 @@ export const useRadianceAction = () =>
       api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
   }));
+/** Marks a record reviewed by whoever asks. */
+export const useMarkReviewed = () =>
+  useMutation(() => ({
+    mutationFn: (item: Pick<LibraryEntry, "kind" | "id">) =>
+      api.request("POST /api/library/reviewed/{kind}/{id...}", {
+        params: { kind: item.kind, id: item.id },
+      }),
+    onSuccess: refresh,
+  }));
 /** A LoRA record with its empty fields filled in from its source and file, not saved. */
 export const useFillLora = () =>
   useMutation(() => ({

@@ -54,12 +54,19 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 			t.Fatal("no record for the uploaded LoRA")
 		}
 	}
-	if e.Name != "Harbour Ink" || !strings.Contains(string(e.Data), `"triggers":["harbour ink","wet lines"]`) {
-		t.Fatalf("filled record: %s %s", e.Name, e.Data)
+	if e.Name != "Harbour Ink" || !strings.Contains(string(e.Data), `"triggers":["harbour ink","wet lines"]`) || e.Reviewed != nil {
+		t.Fatalf("filled record: %s %s %+v", e.Name, e.Data, e.Reviewed)
 	}
 
 	// A base model set on the record is written to the file's metadata, where Radiance reads it.
-	request(t, f, "PUT", "/api/library/items/loras/harbour", `{"name":"Harbour Ink","version":1,"data":{"base":"SDXL"}}`, nil, 200).Body.Close()
+	// Saving keeps it Not Reviewed; marking it records who reviewed it.
+	if saved := readJSON[library.Entry](t, request(t, f, "PUT", "/api/library/items/loras/harbour",
+		`{"name":"Harbour Ink","version":1,"data":{"base":"SDXL"}}`, nil, 200)); saved.Reviewed != nil {
+		t.Fatalf("saved without review: %+v", saved.Reviewed)
+	}
+	if marked := readJSON[library.Entry](t, request(t, f, "POST", "/api/library/reviewed/loras/harbour", "", nil, 200)); marked.Reviewed == nil || marked.Reviewed.By == "" {
+		t.Fatalf("marked: %+v", marked.Reviewed)
+	}
 	sidecarFile, err := os.ReadFile(filepath.Join(loras, "harbour.metadata.json"))
 	if err != nil || !strings.Contains(string(sidecarFile), `"base_model": "SDXL"`) {
 		t.Fatalf("metadata: %s %v", sidecarFile, err)

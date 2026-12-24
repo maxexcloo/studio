@@ -4,9 +4,10 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { useRadianceAction, useSaveItem } from "../../queries/library";
 import { blank } from "./editor";
 import { output, type Card } from "./model-view";
+import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 
-/** What a model selection can do at once: Park, Pin or Unpin, and Uncensored. */
+/** What a model selection can do at once: Park, Pin or Unpin, Mark Reviewed and Uncensored. */
 export function ModelBulk(props: {
   cards: Card[];
   savedOf: (id: string) => LibraryEntry | undefined;
@@ -64,6 +65,7 @@ export function ModelBulk(props: {
           Unpin
         </BulkButton>
       </Show>
+      <MarkReviewed records={props.cards.map((m) => props.savedOf(m.id))} />
       <BulkButton
         pressed={uncensored()}
         onClick={() => {

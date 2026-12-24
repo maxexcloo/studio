@@ -33,6 +33,7 @@ import { blank, openEditor } from "./editor";
 import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, savedLine } from "./parts";
+import { MarkReviewed, reviewFacet, reviewMatches, unreviewed } from "./review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const MENUS = [
@@ -67,6 +68,7 @@ export function Templates() {
   const [filter, setFilter] = kept("templates:filter", { modifier: "", uncensored: "" });
   const [menuOf, setMenuOf] = kept("templates:menu", "");
   const [status, setStatus] = kept("templates:status", "");
+  const [reviewed, setReviewed] = kept("templates:reviewed", "");
   // A switch shows its new value at once; it lapses when the saved version arrives or the save fails.
   const [flipped, setFlipped] = createSignal<Record<string, { version: number; on: boolean }>>({});
   const items = useLibraryItems(() => "styles");
@@ -93,7 +95,8 @@ export function Templates() {
           (!shownMenu() || usedIn(e).includes(shownMenu())) &&
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
-          (!uncensored() || !!e.uncensored === (uncensored() === "yes")),
+          (!uncensored() || !!e.uncensored === (uncensored() === "yes")) &&
+          (!isAdmin(me) || reviewMatches(e, reviewed())),
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
@@ -119,6 +122,7 @@ export function Templates() {
       .map((m) => m.label)
       .join(" & ");
     return [
+      isAdmin(me) && unreviewed(e) && "Not Reviewed",
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
       dataOf(e).modifier && "Modifier",
@@ -180,6 +184,7 @@ export function Templates() {
           },
         ]
       : []),
+    ...(isAdmin(me) ? [reviewFacet(items.data ?? [], reviewed(), setReviewed)] : []),
     { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
   ];
   return (
@@ -236,9 +241,10 @@ export function Templates() {
         }
         filters={
           <FilterPopup
-            active={+!!status() + +!!modifier() + +!!uncensored()}
+            active={+!!status() + +!!modifier() + +!!uncensored() + +!!reviewed()}
             onReset={() => {
               setStatus("");
+              setReviewed("");
               setFilter({ modifier: "", uncensored: "" });
             }}
           >
@@ -252,7 +258,7 @@ export function Templates() {
         keyed={(g) => g.title}
         fallback={
           <Empty>
-            {q().trim() || shownMenu() || status() || modifier() || uncensored()
+            {q().trim() || shownMenu() || status() || modifier() || uncensored() || reviewed()
               ? "No Matches"
               : "No Templates"}
           </Empty>
@@ -302,6 +308,7 @@ export function Templates() {
         )}
       </For>
       <Selected selection={selection} total={shown().length}>
+        <MarkReviewed records={picked()} onDone={selection.exit} />
         <Show when={picked().some((e) => !enabled(e))}>
           <BulkButton onClick={() => picked().forEach((e) => toggle(e, true))}>Enable</BulkButton>
         </Show>

@@ -68,6 +68,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: l.uploadFile},
 			{Method: "POST", Path: "/checksums", Handler: l.checksum},
 			{Method: "POST", Path: "/fill/loras/{id...}", Handler: l.fill},
+			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: l.markReviewed},
 			{Method: "GET", Path: "/fleet", Handler: l.fleet},
 			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
@@ -115,6 +116,7 @@ func (l library) seed(ctx context.Context) error {
 				if entry.Uncensored {
 					return fmt.Errorf("uncensored Library seed %s", entry.ID)
 				}
+				entry.Review = true
 				if _, err := save(ctx, tx, entry, 0); err != nil {
 					return err
 				}

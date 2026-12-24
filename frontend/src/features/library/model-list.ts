@@ -18,6 +18,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
+import { unreviewed } from "./review";
 
 const VARIANT_SUFFIX = /^(.+?)\s+\(([^)]*\d[^)]*)\)$/;
 const VARIANT_ID =
@@ -88,6 +89,8 @@ export function useModelList(
     Content: uncensoredOf(m.id) ? "Uncensored" : "Censored",
     Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
+    // Only administrators review, so only they can filter on it.
+    Reviewed: admin() ? (unreviewed(savedOf(m.id)) ? "Not Reviewed" : "Reviewed") : "",
     Status: statusOf(m),
   });
   const typeOf = (m: Card) => kindOf(m) ?? "Other";

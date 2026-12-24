@@ -374,3 +374,23 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
     editor.getByText("Found Trigger Words. Suggested Base Model and Family. Save to keep them."),
   ).toBeVisible();
 });
+
+test("A template made elsewhere waits as Not Reviewed until an administrator marks it @shared", async ({
+  page,
+}) => {
+  const name = unique("Harbour review");
+  await open(page, "/administration/templates");
+  await page.request.put(`/api/library/items/styles/${name.toLowerCase().replace(/\W+/g, "-")}`, {
+    data: {
+      name,
+      data: { kind: "change", instruction: "Add harbor fog.", group: "Lighting & Weather" },
+    },
+  });
+  await search(page, "Templates", name);
+  const row = page.getByRole("button", { name: `More for ${name}`, exact: true });
+  await expect(page.getByText(/^Not Reviewed/).first()).toBeVisible();
+  await row.click();
+  await pick(page, "Mark Reviewed");
+  await expect(row).toBeVisible();
+  await expect(page.getByText(/^Not Reviewed/)).toHaveCount(0);
+});

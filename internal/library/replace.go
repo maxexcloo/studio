@@ -92,6 +92,14 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64) e
 		if saved, err = save(ctx, tx, next, 0); err != nil {
 			return err
 		}
+		// A new version of a reviewed LoRA stays reviewed, so nothing using it disappears.
+		if _, err := tx.ExecContext(ctx, `UPDATE library_items SET (reviewed_at,reviewed_by)=(SELECT reviewed_at,reviewed_by
+			FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?) WHERE owner_id=0 AND kind='loras' AND id=?`, from, to); err != nil {
+			return err
+		}
+		if saved, err = reread(ctx, tx, saved); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from); err != nil {
 			return err
 		}

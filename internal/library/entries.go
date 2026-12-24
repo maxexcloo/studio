@@ -46,15 +46,25 @@ type Entry struct {
 	Customised *bool `json:"customised,omitempty"`
 	// SavedAt is when this version was saved, in Unix milliseconds, where a read includes it.
 	SavedAt int64 `json:"savedAt,omitempty"`
+	// Reviewed is who marked the record reviewed and when; nil until an administrator does.
+	Reviewed *Review `json:"reviewed,omitempty"`
+	// Review, sent with a save, marks the record reviewed by whoever saves it.
+	Review bool `json:"review,omitempty"`
+}
+
+type Review struct {
+	By string `json:"by"`
+	At int64  `json:"at"`
 }
 
 const fields = "owner_id,kind,id,name,description,data,uncensored,version"
 
-// saved adds when a library_items row's current version was saved, for scanSaved.
+// saved adds when a library_items row's current version was saved, and who reviewed it when, for scanSaved.
 const saved = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.owner_id=library_items.owner_id
-	AND v.kind=library_items.kind AND v.id=library_items.id AND v.version=library_items.version)`
+	AND v.kind=library_items.kind AND v.id=library_items.id AND v.version=library_items.version),
+	reviewed_at,coalesce((SELECT name FROM accounts WHERE id=library_items.reviewed_by),'')`
 
-const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
+const createItem = `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
 func (l library) scope(kind string, account store.Account) (int64, bool) {
@@ -76,12 +86,16 @@ func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-// scanSaved reads a record followed by its saved time.
+// scanSaved reads a record followed by its saved time and review.
 func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
-	var raw string
-	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt)
+	var raw, by string
+	var at sql.NullInt64
+	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt, &at, &by)
 	e.Data = json.RawMessage(raw)
+	if at.Valid {
+		e.Reviewed = &Review{By: by, At: at.Int64}
+	}
 	return e, err
 }
 
@@ -117,7 +131,8 @@ func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (En
 	return e, err
 }
 
-// save writes a record's next version, saved by account `by`, or by Studio itself when it is 0.
+// save writes a record's next version, saved by account `by`, or by Studio itself when it is 0. A
+// new record starts Not Reviewed unless e.Review marks it; a saved one keeps its review.
 func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 	var result Entry
 	var err error
@@ -139,7 +154,27 @@ func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 		WHERE owner_id=? AND kind=? AND id=? AND version=?`, by, result.Owner, result.Kind, result.ID, result.Version); err != nil {
 		return result, err
 	}
-	return result, describeModel(ctx, tx, result)
+	if e.Review {
+		if err := review(ctx, tx, result, by); err != nil {
+			return result, err
+		}
+	}
+	if err := describeModel(ctx, tx, result); err != nil {
+		return result, err
+	}
+	return reread(ctx, tx, result)
+}
+
+// reread reads a record again inside a write, with its saved time and review.
+func reread(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
+	return scanSaved(tx.QueryRowContext(ctx, "SELECT "+saved+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", e.Owner, e.Kind, e.ID))
+}
+
+// review marks a record reviewed now by account `by`, or by Studio itself when it is 0.
+func review(ctx context.Context, tx *sql.Tx, e Entry, by int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE library_items SET reviewed_at=CAST(unixepoch('subsec') * 1000 AS INTEGER),
+		reviewed_by=NULLIF(?,0) WHERE owner_id=? AND kind=? AND id=?`, by, e.Owner, e.Kind, e.ID)
+	return err
 }
 
 // describeModel tells Studio's core whether a model entry's model is restricted.

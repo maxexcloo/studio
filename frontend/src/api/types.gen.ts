@@ -1780,6 +1780,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/library/reviewed/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryEntry;
+    transport: "json";
+  };
   "POST /api/library/templates/restore/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3118,11 +3126,11 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
-export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
+export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "version": number; };
+export type LibraryEntryInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; };
 
@@ -3147,6 +3155,10 @@ export type LibraryMergeEntryInput = { "id": string; "version": number; };
 export type LibraryNormalisation = { "applied": boolean; "mapped": Array<LibraryRemap> | null; "orphaned": Array<LibraryRemap> | null; };
 
 export type LibraryRemap = { "from": string; "kind": string; "rows": number; "to"?: string; };
+
+export type LibraryReview = { "at": number; "by": string; };
+
+export type LibraryReviewInput = { "at": number; "by": string; };
 
 export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
 
