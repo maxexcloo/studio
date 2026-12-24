@@ -2,7 +2,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, open, test, unique, upload } from "./fixtures";
-import { pick, viewerAction, viewerReady } from "./helpers";
+import { closeFilters, pick, pickFilter, viewerAction, viewerReady } from "./helpers";
 
 /** Picks the composer's model by name. */
 async function useModel(page: Page, current: RegExp, name: string) {
@@ -154,4 +154,37 @@ test("Edit in Composer drops the last draft's size for the picture's own shape @
   await expect(page).toHaveURL(/\/create$/);
   // The upload is 384 × 512.
   await expect(size).toContainText("Reference · 3:4");
+});
+
+test("A saved character adds its pictures and starts the prompt with its appearance @shared", async ({
+  page,
+  request,
+}) => {
+  const face = await upload(request, `${unique("Face")}.png`, [180, 120, 90]);
+  const body = await upload(request, `${unique("Body")}.png`, [90, 120, 180]);
+  const name = unique("Mara");
+  const appearance = `${name}, a tall woman with short silver hair`;
+  const created = await request.post("/api/characters", { data: { name, appearance, face, body } });
+  expect(created.ok()).toBe(true);
+  await open(page, "/create");
+  await useModel(page, /Fixture Image/, "Fixture Inpaint");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("walking along a beach");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "References", exact: true });
+  await picker.getByRole("button", { name: "Filters", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Source", "Characters");
+  await closeFilters(panel);
+  const tile = picker
+    .getByRole("group", { name: "Characters", exact: true })
+    .getByRole("button", { name, exact: true });
+  await tile.click();
+  await expect(picker.getByLabel("Pictures Slots", { exact: true }).getByRole("img")).toHaveCount(
+    2,
+  );
+  await expect(prompt).toHaveValue(`${appearance}\n\nwalking along a beach`);
+  // Taken back, it takes both away again.
+  await tile.click();
+  await expect(prompt).toHaveValue("walking along a beach");
 });

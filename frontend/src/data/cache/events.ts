@@ -3,7 +3,13 @@
 // Plugin events (prefixed with the plugin ID) go to the plugin's own handlers.
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../../api/types.gen.ts";
+import type {
+  StoreCharacter,
+  StoreMedia,
+  StoreView,
+  StudioEvent,
+  StudioResponse,
+} from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { invalidate, type Pages, patch, refreshSoon } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
@@ -158,6 +164,18 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         client,
         keys.views,
         (views) => views?.filter((v) => v.id !== id) ?? null,
+      );
+      break;
+    }
+    case "character.saved":
+      invalidate(client, { queryKey: keys.characters });
+      break;
+    case "character.deleted": {
+      const { id } = event.payload;
+      patch<StoreCharacter[] | null>(
+        client,
+        keys.characters,
+        (list) => list?.filter((c) => c.id !== id) ?? null,
       );
       break;
     }

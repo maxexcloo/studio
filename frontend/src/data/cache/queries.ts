@@ -12,6 +12,7 @@ export type Page<T> = { items: T[] | null; nextCursor?: string };
 
 export const keys = {
   admin: ["admin"],
+  characters: ["characters"],
   collections: ["collections"],
   deployment: ["deployment"],
   pageCounts: (kind: string) => ["gallery-counts", kind],
@@ -65,6 +66,11 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin"),
       queryKey: keys.admin,
+    }),
+  characters: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/characters"),
+      queryKey: keys.characters,
     }),
   /** Every set a filter keeps, read 100 at a time, for counts that mustn't depend on paging. */
   allSets: (filter: SetFilter) =>

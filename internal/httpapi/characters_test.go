@@ -1,0 +1,33 @@
+package httpapi_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// TestCharactersKeepTheirPictures checks that a character keeps its own images by role, that a
+// name is the account's once, that another kind of item can't be a picture, and that a picture
+// moved to the trash reads as none.
+func TestCharactersKeepTheirPictures(t *testing.T) {
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{kind: "image", width: 512, height: 512}, {kind: "image", width: 512, height: 768}, {kind: "video", width: 512, height: 512}})
+	body := fmt.Sprintf(`{"name":"Mara","appearance":"a tall woman with short silver hair","face":%d,"body":%d}`, items[0], items[1])
+	saved := readJSON[store.Character](t, request(t, f, "POST", "/api/characters", body, nil, 200))
+	if saved.ID == 0 || saved.Face != items[0] || saved.Body != items[1] || saved.Scene != 0 {
+		t.Fatalf("saved: %+v", saved)
+	}
+	request(t, f, "POST", "/api/characters", `{"name":"mara","appearance":"another"}`, nil, 409).Body.Close()
+	request(t, f, "PUT", fmt.Sprint("/api/characters/", saved.ID), fmt.Sprintf(`{"name":"Mara","appearance":"x","scene":%d}`, items[2]), nil, 400).Body.Close()
+	request(t, f, "DELETE", fmt.Sprint("/api/media/", items[0]), "", nil, 204).Body.Close()
+	listed := readJSON[[]store.Character](t, request(t, f, "GET", "/api/characters", "", nil, 200))
+	if len(listed) != 1 || listed[0].Face != 0 || listed[0].Body != items[1] {
+		t.Fatalf("listed after the face was deleted: %+v", listed)
+	}
+	if got := listed[0].Prompt("walking on a beach"); got != "a tall woman with short silver hair\n\nwalking on a beach" || listed[0].Prompt(got) != got {
+		t.Fatalf("prompt: %q", got)
+	}
+	request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 204).Body.Close()
+	request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 404).Body.Close()
+}

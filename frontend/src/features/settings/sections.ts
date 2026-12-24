@@ -6,6 +6,7 @@ import {
   Box,
   ChartColumn,
   ChartLine,
+  Contact,
   Cpu,
   FolderKanban,
   Gauge,
@@ -70,6 +71,17 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Palette,
     view: lazy(() => import("./sections/appearance")),
+  },
+  {
+    id: "characters",
+    title: "Characters",
+    group: "",
+    icon: Contact,
+    wide: true,
+    view: of(
+      () => import("../characters/characters"),
+      (m) => m.Characters,
+    ),
   },
   {
     id: "civitai",
