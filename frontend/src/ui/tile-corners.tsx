@@ -71,8 +71,9 @@ export const TileMore = () => (
 );
 
 /**
- * The top corners: badges from the left, cut short before `⋯` at the right. Badges go what it holds
- * (a length, a count of pictures), when (a time, an age), its figures, then marks (prompt, origin).
+ * The top corners: badges from the left, cut short before `⋯` at the right, a badge that doesn't fit
+ * wrapping out of sight whole. Badges go what it holds (a length, a count of pictures), when (a time,
+ * an age), its figures, then marks (prompt, origin).
  */
 export const TileHead = (props: {
   badges?: JSX.Element;
@@ -81,7 +82,12 @@ export const TileHead = (props: {
   actions: Shown;
 }) => (
   <div class="pointer-events-none absolute inset-x-(--tile-inset) top-(--tile-inset) flex items-start gap-1">
-    <span class={["flex min-w-0 flex-1 items-center gap-1 overflow-hidden", reveal(props.shown)]}>
+    <span
+      class={[
+        "flex h-6 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-hidden",
+        reveal(props.shown),
+      ]}
+    >
       {props.badges}
     </span>
     <Show when={props.more}>
