@@ -77,4 +77,15 @@ export function trackKeyboard() {
   vv.addEventListener("resize", sync, { passive: true });
   vv.addEventListener("scroll", sync, { passive: true });
   sync();
+  // iOS moves the page beneath an open keyboard as it scrolls, and a box fixed above the keyboard
+  // trails after it, so dragging anywhere but the box closes the keyboard, as in Messages.
+  document.addEventListener(
+    "touchmove",
+    (e) => {
+      const field = document.activeElement;
+      const dock = field instanceof HTMLElement && field.closest(".composer-dock");
+      if (keyboard() && dock && !dock.contains(e.target as Node)) field.blur();
+    },
+    { passive: true },
+  );
 }
