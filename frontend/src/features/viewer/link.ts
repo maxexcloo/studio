@@ -10,22 +10,32 @@ type Item = Pick<StoreMedia, "id" | "kind">;
 /** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
 type ViewerScope = { from: string; ids: number[] };
 
+// Every tile of a long chat links through the same few hundred ids, so each list is joined once.
+const joined = new WeakMap<number[], string>();
+const idList = (ids: number[]) => {
+  let list = joined.get(ids);
+  if (list === undefined) joined.set(ids, (list = ids.join(",")));
+  return list;
+};
+
 /**
  * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
  * page underneath, pages through the ids given in their order and closes back to it.
  */
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
-  `${GALLERIES[m.kind as Kind]}/${m.id}${
-    scope ? `?from=${scope.from}&ids=${scope.ids.join(",")}` : ""
-  }`;
+  `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}&ids=${idList(scope.ids)}` : ""}`;
 
-/** The scope a viewer route was opened with. */
+/** The scope a viewer route was opened with. Every card of a long chat asks as the address moves, so the last is kept. */
+let read: { search: string; scope: ViewerScope | undefined } | undefined;
 export const viewerScope = (search: string): ViewerScope | undefined => {
+  if (read?.search === search) return read.scope;
   const p = new URLSearchParams(search),
     from = p.get("from");
-  return from
+  const scope = from
     ? { from, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
     : undefined;
+  read = { search, scope };
+  return scope;
 };
 /** The page's address, which stays the one a viewer opened over while it is open. */
 export const pagePath = (location: { pathname: string; search: string }) =>
@@ -71,15 +81,23 @@ export function useOpenViewer() {
   return Object.assign(open, { href });
 }
 
+const extended = new WeakMap<number[], string>();
+
 /** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */
 export function useExtendViewer(ids: () => number[]) {
   const navigate = useNavigate(),
     location = useLocation();
   // The address is followed too, so a result that finishes while the viewer is opening still joins.
   createEffect(
-    () => [ids(), viewerScope(location.search)] as const,
-    ([all, scope]) => {
-      if (!scope?.ids.length || !scope.ids.every((id) => all.includes(id))) return;
+    () => [ids(), location.search] as const,
+    ([all, search]) => {
+      // Every card of a chat shares its list, which is checked once for each address.
+      if (extended.get(all) === search) return;
+      extended.set(all, search);
+      const scope = viewerScope(search);
+      if (!scope?.ids.length) return;
+      const have = new Set(all);
+      if (!scope.ids.every((id) => have.has(id))) return;
       const next = [...new Set([...scope.ids, ...all])];
       if (next.length === scope.ids.length) return;
       navigate(`${untrack(() => location.pathname)}?from=${scope.from}&ids=${next.join(",")}`, {

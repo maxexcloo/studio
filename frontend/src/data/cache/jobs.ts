@@ -22,13 +22,14 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
     return at < 0 ? [job, ...list] : list.with(at, job);
   });
   // A read of several jobs is kept longer than this job's own entry, so it follows the job too.
+  // Only the reads holding it are written: a write tells every reader, even of unchanged data.
   const first = job.retryOf ?? job.id;
-  client.setQueriesData<Record<number, StoreJob>>({ queryKey: keys.jobBatches }, (read) => {
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.jobBatches })) {
+    const read = query.state.data as Record<number, StoreJob> | undefined;
     const held = read?.[first];
-    const older =
-      held && (held.id < job.id || (held.id === job.id && held.updatedAt <= job.updatedAt));
-    return older ? { ...read, [first]: job } : read;
-  });
+    if (held && (held.id < job.id || (held.id === job.id && held.updatedAt <= job.updatedAt)))
+      client.setQueryData(query.queryKey, { ...read, [first]: job });
+  }
   if (finished(job)) client.removeQueries({ exact: true, queryKey: keys.previews(job.id) });
 }
 

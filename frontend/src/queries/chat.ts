@@ -114,10 +114,13 @@ export const useReadsImages = () => {
 /** The IDs of the items a chat has made. */
 export const chatResults = (id: string) => ({
   queryKey: ["plugin", "chat", "results", id],
-  queryFn: () =>
-    api.request("GET /api/media", {
+  // Oldest first, the order the viewer steps through them.
+  queryFn: async () => {
+    const r = await api.request("GET /api/media", {
       query: { origin: "chat", "origin-ref": id, ids: "true" },
-    }),
+    });
+    return { ...r, ids: r.ids?.toSorted((a, b) => a - b) };
+  },
 });
 /** How many items a chat has made, for its Show in Gallery. */
 export const useChatResults = (id: () => string) =>
