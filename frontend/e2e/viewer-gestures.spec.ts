@@ -147,11 +147,11 @@ test("A video skips back and forward by its buttons, and by Shift and an arrow",
       v.currentTime = 0.6;
     });
   await midway();
-  await page.getByRole("button", { name: "Forward 15 Seconds", exact: true }).click();
+  await page.getByRole("button", { name: "Forward 5 Seconds", exact: true }).click();
   // Its end, which a looping clip may take for its start.
   await expect.poll(at).not.toBeCloseTo(0.6, 1);
   await midway();
-  await page.getByRole("button", { name: "Back 15 Seconds", exact: true }).click();
+  await page.getByRole("button", { name: "Back 5 Seconds", exact: true }).click();
   await expect.poll(at).toBe(0);
   await midway();
   // A phone has no keys; its double tap is checked on a clip big enough to tap, in Browse.

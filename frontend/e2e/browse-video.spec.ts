@@ -44,10 +44,8 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
   const video = page.locator(".pswp video");
   await expect.poll(async () => (await video.boundingBox())?.width).toBe(360);
   const picture = (await video.boundingBox())!;
-  // The row's last button: Mute, Back, Play, then Forward.
-  const last = (await page
-    .getByRole("button", { name: "Forward 15 Seconds", exact: true })
-    .boundingBox())!;
+  // The row's last button: Back, Play, Forward, then Mute.
+  const last = (await page.getByRole("button", { name: /^(Mute|Unmute)$/ }).boundingBox())!;
   // Bottom right of the picture, a little in from its edges.
   expect(last.x).toBeGreaterThan(picture.x + picture.width / 2);
   expect(last.x + last.width).toBeLessThanOrEqual(picture.x + picture.width);
@@ -95,6 +93,6 @@ test("A double tap on a video's left third skips it back, on a phone", async ({
   const box = (await video.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 6, box.y + box.height / 3);
   await page.touchscreen.tap(box.x + box.width / 6, box.y + box.height / 3);
-  await expect(page.getByText("−15 s", { exact: true })).toBeVisible();
+  await expect(page.getByText("−5 s", { exact: true })).toBeVisible();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
 });
