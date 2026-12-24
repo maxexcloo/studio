@@ -6,12 +6,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -28,25 +26,32 @@ type Template struct {
 	Video    string   `json:"video,omitempty"`
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`
-	// Group is the menu a change template sits under; an ungrouped one sits under General.
+	// Group is the submenu an Animate or change template sits under; an ungrouped one is a row of its own.
 	Group TemplateGroup `json:"group,omitempty"`
 }
 
-// TemplateGroup is a menu change templates are grouped under.
+// TemplateGroup is a submenu Animate and change templates are grouped under.
 type TemplateGroup string
 
 const (
+	GroupActing   TemplateGroup = "Acting"
+	GroupAction   TemplateGroup = "Action"
+	GroupCamera   TemplateGroup = "Camera"
 	GroupCleanUp  TemplateGroup = "Clean Up"
+	GroupEveryday TemplateGroup = "Everyday"
+	GroupFilm     TemplateGroup = "Film"
 	GroupLighting TemplateGroup = "Lighting & Weather"
 	GroupOutfit   TemplateGroup = "Outfit & Setting"
 	GroupPose     TemplateGroup = "Pose & Action"
 	GroupReframe  TemplateGroup = "Reframe"
 	GroupStyle    TemplateGroup = "Style"
+	GroupSurprise TemplateGroup = "Surprise"
 )
 
 func (g TemplateGroup) valid() bool {
 	switch g {
-	case "", GroupCleanUp, GroupLighting, GroupOutfit, GroupPose, GroupReframe, GroupStyle:
+	case "", GroupActing, GroupAction, GroupCamera, GroupCleanUp, GroupEveryday, GroupFilm, GroupLighting,
+		GroupOutfit, GroupPose, GroupReframe, GroupStyle, GroupSurprise:
 		return true
 	}
 	return false
@@ -131,13 +136,6 @@ func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, i
 		return Template{}, ErrTemplate
 	}
 	return style, nil
-}
-
-// Drawn is the template as a writer reads it this time: one alternative picked from each "{a|b}"
-// group of its wording, so a template's results don't all take the same direction.
-func (s Template) Drawn(rng *rand.Rand) Template {
-	s.Instruction, s.Video = prompts.Draw(rng, s.Instruction), prompts.Draw(rng, s.Video)
-	return s
 }
 
 // Allows reports whether a change template may be used for an action (edit or recreate).

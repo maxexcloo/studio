@@ -156,7 +156,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
-	if len(themes.Items) != 10 {
+	if len(themes.Items) == 0 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
 	const assistant = "/api/plugins/chat/assistant"

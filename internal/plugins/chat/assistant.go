@@ -1105,11 +1105,9 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
-// style finds a built-in style, or a Library one when Library is enabled, as a writer reads it
-// this time.
+// style finds a built-in style, or a Library one when Library is enabled.
 func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
-	style, err := library.FindTemplate(ctx, s.Store, a, kind, id)
-	return style.Drawn(seeded()), err
+	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
 // savedSteps keeps each account's latest next steps per item, mode and context for a day, and
