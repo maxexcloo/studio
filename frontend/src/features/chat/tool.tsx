@@ -26,7 +26,7 @@ import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
 import { Lines, Links } from "./links";
-import { Results, useJobs } from "./results";
+import { Found, Results, useJobs } from "./results";
 import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
 
@@ -146,15 +146,14 @@ export function Tool(props: {
               </Unfolded>
             </div>
           </Show>
-          <Show when={found().length}>
+          {/* The thread gets only what was found's IDs, so it reads them in full once opened. */}
+          <Show when={open() && found().length}>
             <Errored fallback={null}>
-              <Loading fallback={null}>
-                <Results
-                  media={found()}
-                  jobs={[]}
+              <Loading fallback={<Spinner class="mx-auto" />}>
+                <Found
+                  ids={found().map((m) => m.id)}
                   itemActions={props.itemActions}
                   followUps={props.followUps}
-                  small
                 />
               </Loading>
             </Errored>
