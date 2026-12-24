@@ -240,6 +240,8 @@ var reach = map[string]string{
 	"DELETE /api/plugins/taste/profile":              "reset_taste",
 	"POST /api/plugins/taste/reset":                  "reset_taste",
 	"DELETE /api/plugins/taste/asks/{id}":            "reset_taste",
+	"PUT /api/plugins/taste/suggestions/{id}":        "tidy_taste",
+	"DELETE /api/plugins/taste/suggestions/{id}":     "tidy_taste",
 	"POST /api/plugins/taste/notes":                  "edit_taste",
 	"PATCH /api/plugins/taste/notes/{id}":            "edit_taste",
 	"DELETE /api/plugins/taste/notes/{id}":           "edit_taste",

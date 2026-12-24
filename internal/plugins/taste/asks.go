@@ -50,10 +50,15 @@ const (
 // Browse suggest to avoid is left out while anything in the gallery they haven't disliked is tagged
 // with it.
 func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
+	// A phrase aliased to another counts towards it, which keeps its own phrase.
 	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count,asked=0 AND kind='avoid' FROM (
-			SELECT max(a.id) AS id,a.kind,a.key,a.phrase,count(*) AS count,sum(a.weight) AS weight,
+			SELECT max(a.id) AS id,a.kind,coalesce(al.into_key,a.key) AS key,
+				coalesce((SELECT b.phrase FROM taste_asks b WHERE b.account_id=?1 AND b.kind=a.kind
+					AND b.key=coalesce(al.into_key,a.key) ORDER BY b.id DESC LIMIT 1),a.phrase) AS phrase,
+				count(*) AS count,sum(a.weight) AS weight,
 				sum(a.source NOT LIKE 'dream:%' AND a.source NOT LIKE 'browse:%') AS asked
-			FROM taste_asks a WHERE a.account_id=?1 GROUP BY a.kind,a.key HAVING sum(a.weight)>=?2
+			FROM taste_asks a LEFT JOIN taste_ask_aliases al ON al.account_id=a.account_id AND al.kind=a.kind AND al.key=a.key
+			WHERE a.account_id=?1 GROUP BY a.kind,coalesce(al.into_key,a.key) HAVING sum(a.weight)>=?2
 		) l WHERE NOT EXISTS (SELECT 1 FROM taste_dismissed d WHERE d.account_id=?1 AND d.kind=l.kind AND d.key=l.key)
 		AND (asked>0 OR kind='want' OR NOT EXISTS (SELECT 1 FROM media_tags t JOIN media m ON m.id=t.media_id
 			WHERE t.account_id=?1 AND t.tag=l.phrase AND m.hidden=0 AND m.verdict<>'hide'))
@@ -298,13 +303,16 @@ func (s *service) dismissAsk(w http.ResponseWriter, r *http.Request, a store.Acc
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var kind, key string
-		if err := tx.QueryRowContext(ctx, "SELECT kind,key FROM taste_asks WHERE id=? AND account_id=?", id, a.ID).Scan(&kind, &key); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT a.kind,coalesce(al.into_key,a.key) FROM taste_asks a
+			LEFT JOIN taste_ask_aliases al ON al.account_id=a.account_id AND al.kind=a.kind AND al.key=a.key
+			WHERE a.id=? AND a.account_id=?`, id, a.ID).Scan(&kind, &key); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_dismissed VALUES (?,?,?) ON CONFLICT DO NOTHING", a.ID, kind, key); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND kind=? AND key=?", a.ID, kind, key)
+		_, err := tx.ExecContext(ctx, `DELETE FROM taste_asks WHERE account_id=?1 AND kind=?2 AND (key=?3
+			OR key IN (SELECT key FROM taste_ask_aliases WHERE account_id=?1 AND kind=?2 AND into_key=?3))`, a.ID, kind, key)
 		return err
 	})
 	if respond(w, err) {

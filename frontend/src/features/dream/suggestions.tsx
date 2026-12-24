@@ -1,4 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import { Check, Pencil, Sparkles, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -46,9 +47,10 @@ const [sorting, setSorting] = persisted("library-suggestions-sort", {
 
 /**
  * Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence;
- * `?for=` keeps to one project's.
+ * `?for=` keeps to one project's. `others` are suggestions of other parts, such as Taste's
+ * tidy-ups, listed first while no project is picked; `otherCount` counts them.
  */
-export function Suggestions() {
+export function Suggestions(props: { others?: JSX.Element; otherCount?: number }) {
   const proposals = useProposals();
   const suggest = useSuggest();
   const undo = useUndoDecision();
@@ -153,13 +155,22 @@ export function Suggestions() {
           </ActiveFilters>
         }
       />
-      <Show when={proposals.data.length}>
+      <Show when={proposals.data.length || props.otherCount}>
         <p class="text-sm text-muted">Nothing changes until you accept it.</p>
       </Show>
+      <Show when={!only()}>{props.others}</Show>
       <For
         each={shown()}
         keyed={(p) => p.id}
-        fallback={proposals.data.length ? <Empty>No Matches</Empty> : <Empty>No Suggestions</Empty>}
+        fallback={
+          proposals.data.length ? (
+            <Empty>No Matches</Empty>
+          ) : (
+            <Show when={!props.otherCount}>
+              <Empty>No Suggestions</Empty>
+            </Show>
+          )
+        }
       >
         {(p) => <Proposal proposal={p()} undo={(id) => undo.mutate(id)} edit={setEditing} />}
       </For>

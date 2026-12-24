@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -35,6 +36,8 @@ type service struct {
 	embedder
 	model string
 	wake  chan struct{}
+	// write answers a text model's messages; nil uses the assistant model.
+	write func(context.Context, []radiance.ChatMessage) (string, error)
 
 	mu      sync.Mutex
 	learnt  map[int64]learnt
@@ -63,12 +66,17 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in what Studio has learnt from their ratings and creations, and what they keep asking for (want) or asking to leave out (avoid, a rule everywhere)."},
+				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in what Studio has learnt from their ratings and creations, what they keep asking for (want) or asking to leave out (avoid, a rule everywhere), and the tidy-ups Taste suggests for its lists (suggestions)."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), the areas taste applies in and Dream's cast. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
+			"tidy_taste": {Title: "Tidy Taste", Mutates: true, Call: s.tidyTool, InputSchema: plugin.Schema(`
+"suggestion":{"type":"integer","description":"One of taste's suggestions."},
+"action":{"enum":["accept","refuse","undo"],"description":"undo takes back an accept or refusal."},
+"phrase":{"type":"string","description":"accept: replaces the word the suggestion adds, edited first."}`, `"suggestion","action"`),
+				Description: "Accept, refuse or undo one of the tidy-ups Taste suggests for its own lists, which the taste tool lists with why and what each changes. Only when the user asks."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
@@ -95,6 +103,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
 			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
 			{Method: "DELETE", Path: "/asks/{id}", Handler: s.dismissAsk},
+			{Method: "PUT", Path: "/suggestions/{id}", Handler: s.decideSuggestion},
+			{Method: "DELETE", Path: "/suggestions/{id}", Handler: s.undoSuggestion},
 			{Method: "POST", Path: "/notes", Handler: s.newNote},
 			{Method: "PATCH", Path: "/notes/{id}", Handler: s.editNote},
 			{Method: "DELETE", Path: "/notes/{id}", Handler: s.removeNote},

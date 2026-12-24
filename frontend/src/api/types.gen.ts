@@ -332,6 +332,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/taste/suggestions/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: TasteSuggestion;
+    transport: "json";
+  };
   "DELETE /api/preferences": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2748,6 +2756,14 @@ export interface StudioRoutes {
     response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
+  "PUT /api/plugins/taste/suggestions/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TasteDecisionInput;
+    response: TasteSuggestion;
+    transport: "json";
+  };
   "PUT /api/queue": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3472,17 +3488,23 @@ export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0
 
 export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; "suggested"?: boolean; };
 
+export type TasteChange = { "dislikes": TasteSideChange; "forget"?: Array<TastePattern>; "likes": TasteSideChange; };
+
+export type TasteDecisionInput = { "action": string; "phrase"?: string; };
+
 export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 
 export type TasteNoteEditInput = { "text": string; };
 
+export type TastePattern = { "key": string; "kind": string; "phrase": string; };
+
 export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "cast"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
 export type TastePreferences = { "areas": Array<string> | null; "cast"?: Array<string>; "dislikes": TasteSide; "likes": TasteSide; };
 
-export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; };
+export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; "suggestions": Array<TasteSuggestion> | null; };
 
 export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
@@ -3494,6 +3516,10 @@ export type TasteResolution = { "id": string; "name": string; };
 
 export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
 
+export type TasteSideChange = { "add"?: Array<TasteRef>; "remove"?: Array<TasteRef>; };
+
 export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
+
+export type TasteSuggestion = { "change": TasteChange; "createdAt": number; "id": number; "kind": string; "preview": number; "status": string; "title": string; "why": string; };
 
 export type TasteTrait = { "kind": string; "modelName"?: string; "name": string; "score": number; };

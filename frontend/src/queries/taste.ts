@@ -1,7 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { TastePreferenceEditInput, TasteProfile, TasteSide } from "../api/types.gen";
+import type {
+  TastePreferenceEditInput,
+  TasteProfile,
+  TasteSide,
+  TasteSuggestion,
+} from "../api/types.gen";
 import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
 import { optimistic, queryClient } from "./client";
 import { gated } from "./gate";
@@ -125,3 +130,23 @@ export const useConfirmAvoid = () => {
     save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
   };
 };
+
+/** Accepts (`phrase` replacing the word it adds) or refuses one of Taste's tidy-ups; taste.changed rereads the profile. */
+export const useDecideSuggestion = (onSuccess: (s: TasteSuggestion) => void) =>
+  useMutation(() => ({
+    onSuccess,
+    mutationFn: (d: { id: number; action: "accept" | "refuse"; phrase?: string }) =>
+      api.request("PUT /api/plugins/taste/suggestions/{id}", {
+        params: { id: String(d.id) },
+        body: { action: d.action, phrase: d.phrase },
+      }),
+  }));
+
+/** Takes back an accepted or refused tidy-up, which waits again. */
+export const useUndoSuggestion = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/plugins/taste/suggestions/{id}", {
+        params: { id: String(id) },
+      }),
+  }));

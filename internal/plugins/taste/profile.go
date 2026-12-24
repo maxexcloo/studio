@@ -199,6 +199,8 @@ type profile struct {
 	Notes       []taste.Note `json:"notes"`
 	// Asks are what they keep asking for or asking to leave out.
 	Asks []Ask `json:"asks"`
+	// Suggestions are the tidy-ups of these lists waiting for the person.
+	Suggestions []Suggestion `json:"suggestions"`
 	// Resolutions are the ranges Likes and Dislikes offer: the gallery's Size bands, by its names.
 	Resolutions []resolution `json:"resolutions"`
 }
@@ -217,7 +219,10 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 		if out.Notes, err = Notes(ctx, tx, account, maxNotes); err != nil {
 			return err
 		}
-		_, out.Asks, err = effective(ctx, tx, account)
+		if _, out.Asks, err = effective(ctx, tx, account); err != nil {
+			return err
+		}
+		out.Suggestions, err = readSuggestions(ctx, tx, account, "status='pending'")
 		return err
 	})
 	if err != nil {
@@ -303,6 +308,9 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
 		statements := []string{
 			"DELETE FROM taste_asks WHERE account_id=?1",
+			"DELETE FROM taste_ask_aliases WHERE account_id=?1",
+			// Refused tidy-ups stay refused.
+			"DELETE FROM taste_suggestions WHERE account_id=?1 AND status<>'refused'",
 			"DELETE FROM taste_discards WHERE account_id=?1",
 			"DELETE FROM taste_ratings WHERE account_id=?1",
 			"DELETE FROM taste_work WHERE account_id=?1",
@@ -312,7 +320,8 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 				ON CONFLICT(account_id) DO UPDATE SET verdict_cursor=excluded.verdict_cursor,reset_at=excluded.reset_at`,
 		}
 		if clear {
-			statements = append(statements, "DELETE FROM taste_profiles WHERE account_id=?1", "DELETE FROM taste_notes WHERE account_id=?1")
+			statements = append(statements, "DELETE FROM taste_profiles WHERE account_id=?1", "DELETE FROM taste_notes WHERE account_id=?1",
+				"DELETE FROM taste_suggestions WHERE account_id=?1", "DELETE FROM taste_seen WHERE account_id=?1")
 		}
 		for _, statement := range statements {
 			if _, err := tx.ExecContext(ctx, statement, account); err != nil {
