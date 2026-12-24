@@ -252,6 +252,9 @@ type JobInput struct {
 	UpscaleSize  string `json:"upscaleSize,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
+	// EnhanceAddOns are the Enhance add-ons (see AddOnGuides); unset takes the account's for a prompt
+	// typed in Studio, else Follow Guides alone.
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Speed is the job's Speed for this run, empty for radiance.gpu-use's.
 	Speed string `json:"speed,omitempty"`
 }
@@ -279,6 +282,9 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 		Enhance: in.Enhance, Speed: in.Speed}
 	if in.UpscaleAfter {
 		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize}
+	}
+	if in.EnhanceAddOns != nil {
+		job.EnhanceAddOns = append([]string{}, *in.EnhanceAddOns...)
 	}
 	return job
 }

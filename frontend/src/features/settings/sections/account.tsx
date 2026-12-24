@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, Show, untrack } from "solid-js";
+import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
 import { touchOnly } from "../../../lib/viewport";
@@ -14,6 +14,7 @@ import {
   useSetUncensored,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Checkbox } from "../../../ui/checkbox";
 import { confirmAction } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
@@ -21,7 +22,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { OFF, useEnhance } from "../../composer/enhance";
+import { GUIDES, OFF, useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
 /** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
@@ -57,6 +58,34 @@ export default function Account() {
               }))}
               onChange={(value) => save.mutate({ enhance: value })}
             />
+          </Row>
+          <Row
+            label="Enhance Add-Ons"
+            stack
+            onDefault={
+              enhance.addOnsFallback().join() !== GUIDES
+                ? () => save.mutate({ enhanceAddOns: [GUIDES] })
+                : undefined
+            }
+          >
+            <div class="flex flex-col">
+              <For each={enhance.addOns()} keyed={(a) => a.id}>
+                {(a) => (
+                  <Checkbox
+                    label={a().name}
+                    checked={enhance.addOnsFallback().includes(a().id)}
+                    onChange={(on) => {
+                      const ticked = enhance.addOnsFallback();
+                      save.mutate({
+                        enhanceAddOns: on
+                          ? [...ticked, a().id]
+                          : ticked.filter((id) => id !== a().id),
+                      });
+                    }}
+                  />
+                )}
+              </For>
+            </div>
           </Row>
         </Show>
         <Show when={!touchOnly}>

@@ -284,3 +284,27 @@ test("A phone sheet's body scrolls naturally and pulls down to dismiss from the 
   expect(scrolled).toBe(false);
   expect(pulled).toBe(true);
 });
+
+test("Enhance's add-ons tick on top of its level and go with the run @shared", async ({ page }) => {
+  await open(page, "/create");
+  await chip(page, "AI Tools").click();
+  const tools = page.getByRole("dialog", { name: "AI Tools", exact: true });
+  await expect(tools.getByRole("button", { name: /^Follow Guides/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Fix Issues is an add-on now, never a level.
+  const fix = tools.getByRole("button", { name: /^Fix Issues/ });
+  await expect(fix).toHaveCount(1);
+  await fix.click();
+  await expect(fix).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
+  // With Review Prompt on the writer previews the rewrite first.
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith("/api/plugins/chat/assistant") && r.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Generate Image", exact: true }).click();
+  const body = (await sent).postDataJSON();
+  expect([body.templateId, body.addOns]).toEqual(["off", ["guides", "improve:fix"]]);
+});

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,6 +79,9 @@ type Job struct {
 	UpscaleAfter *UpscaleAfter `json:"-"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
 	Enhance string `json:"-"`
+	// EnhanceAddOns are the Enhance add-ons the job runs with (see AddOnGuides); nil follows the
+	// model's guide and writes nothing more.
+	EnhanceAddOns []string `json:"-"`
 	// ResultTitle titles each result the job makes, in place of the describer's.
 	ResultTitle string `json:"-"`
 	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
@@ -228,19 +232,20 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed`
-var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
-var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
+var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title"
+var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', NULL, result_title"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
 	var s JobRequestSummary
 	var results, loras, references, request, triggers string
+	var addOns sql.NullString
 	var upscale UpscaleAfter
 	var upscaleAfter bool
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}
@@ -250,6 +255,9 @@ func scanJob(row scanner) (Job, error) {
 	j.Request, j.RequestSummary = json.RawMessage(request), &s
 	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
 		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers))
+	if addOns.Valid {
+		err = errors.Join(err, json.Unmarshal([]byte(addOns.String), &j.EnhanceAddOns))
+	}
 	for _, r := range j.Results {
 		j.ResultIDs = append(j.ResultIDs, r.ID)
 	}
@@ -381,15 +389,16 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if j.UpscaleAfter != nil {
 		upscale = *j.UpscaleAfter
 	}
+	addOns := addOnsColumn(j.EnhanceAddOns)
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
-			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, retry_attempts, prompt,
+			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, retry_attempts, prompt,
 			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of, speed)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
-		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
+		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, addOns, j.RetryAttempts, l.prompt, l.negative,
 		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf, j.Speed,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
@@ -537,6 +546,20 @@ func (s *Store) StartJob(ctx context.Context, id int64) error {
 	return err
 }
 
+// FollowsGuides reports whether the job follows its model's prompting guide.
+func (j Job) FollowsGuides() bool {
+	return j.EnhanceAddOns == nil || slices.Contains(j.EnhanceAddOns, AddOnGuides)
+}
+
+// addOnsColumn is a job's Enhance add-ons as stored: NULL when it follows the defaults.
+func addOnsColumn(addOns []string) any {
+	if addOns == nil {
+		return nil
+	}
+	data, _ := json.Marshal(addOns)
+	return string(data)
+}
+
 // UpdateJob records a job's state; the request it returns is the one it was given.
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	if j.Status != "queued" && j.Status != "running" {
@@ -546,7 +569,7 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
-	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
+	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns
 	return updated, err
 }
 
@@ -567,10 +590,10 @@ func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 	l := listedOf(j.Request)
 	return scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
+		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, enhance_add_ons = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
 			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, radiance_id = '', updated_at = ?
 		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
-		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
+		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, addOnsColumn(j.EnhanceAddOns), j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
 		l.steps, l.count, l.loras, time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
@@ -657,6 +680,6 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			time.Now().UnixMilli(), j.ID, j.AccountID))
 		return err
 	})
-	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
+	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance, completed.EnhanceAddOns = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns
 	return completed, err
 }

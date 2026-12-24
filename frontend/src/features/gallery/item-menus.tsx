@@ -22,6 +22,7 @@ import {
   takeLoras,
   updateDraft,
 } from "../composer/draft";
+import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
@@ -58,6 +59,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     choices = useItemChoices(),
     editing = useEditSettings(),
     recreating = useRecreateSettings(),
+    enhance = useEnhance(),
     templates = useTemplates("change");
   const more = useMoreLikeThis();
   const compose = (fill: () => void) => {
@@ -87,7 +89,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     reviewPrompt({
       kind: m.kind,
       write: () => proposeChange(m, ask, model, context),
-      run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
+      run: (prompt) =>
+        again(m, {
+          prompt,
+          seed: m.settings.seed,
+          enhance: OFF,
+          enhanceAddOns: enhance.addOnsFallback().filter((a) => a === GUIDES),
+        }),
       settings: () => recreating(m),
     });
   };

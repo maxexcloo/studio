@@ -76,6 +76,8 @@ export type Draft = {
   parentId?: number;
   /** The Improve Prompt template Studio enhances the prompt with; unset follows Settings. */
   enhance?: string;
+  /** The Enhance add-ons ticked; unset follows Settings. */
+  enhanceAddOns?: string[];
   /** Audio's instructions (for music, its style) and the voice that speaks. */
   instructions?: string;
   voice?: string;

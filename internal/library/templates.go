@@ -23,7 +23,9 @@ type Template struct {
 	Instruction string `json:"instruction"`
 	// Video is an Animate theme's direction in the video models' own terms, for Dream's clips when
 	// no chat model can write their motion prompt.
-	Video    string   `json:"video,omitempty"`
+	Video string `json:"video,omitempty"`
+	// Modifier is an Animate modifier or an Improve Prompt add-on, applied on top of the theme or
+	// level chosen.
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the submenu an Animate or change template sits under; an ungrouped one is a row of its own.

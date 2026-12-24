@@ -30,6 +30,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     return plain({
       prompt: d.prompt.trim(),
       enhance: d.enhance,
+      enhanceAddOns: d.enhanceAddOns,
       count: !video && count > 1 ? count : undefined,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
@@ -74,5 +75,6 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     upscaleModel: !video && d.upscale ? d.upscaleModel : undefined,
     upscaleSize: !video && d.upscale ? d.upscaleSize : undefined,
     enhance: d.enhance,
+    enhanceAddOns: d.enhanceAddOns,
   });
 }

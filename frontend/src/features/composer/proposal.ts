@@ -7,6 +7,8 @@ const [proposal, setProposal] = createSignal<{
   before: string;
   after: string;
   summary: string;
+  /** The negative prompt it replaced, when the proposal wrote one. */
+  negativeBefore?: string;
 } | null>(null, { ownedWrite: true });
 const [busy, setBusy] = createSignal("", { ownedWrite: true });
 // The last Enhance preview: while the prompt still says it, it's sent as written.
@@ -56,20 +58,32 @@ function summarise(before: string, after: string) {
   return added ? `+ ${clip(added)}` : removed ? `− ${clip(removed)}` : "No change";
 }
 
-/** Puts new text in the prompt, remembering what it replaced; `enhanced` marks an Enhance preview. */
+/**
+ * Puts new text in the prompt, and any negative prompt in its field, remembering what they
+ * replaced; `enhanced` marks an Enhance preview.
+ */
 export function propose(
   after: string,
   summary = summarise(draft().prompt, after),
   enhanced = false,
+  negative?: string,
 ) {
-  setProposal({ before: draft().prompt, after, summary });
+  setProposal({
+    before: draft().prompt,
+    after,
+    summary,
+    ...(negative && { negativeBefore: draft().negative }),
+  });
   setPreview(enhanced ? after.trim() : "");
-  updateDraft({ prompt: after });
+  updateDraft({ prompt: after, ...(negative && { negative }) });
 }
 export function undoProposal() {
   const p = proposal();
   if (!p) return false;
-  updateDraft({ prompt: p.before });
+  updateDraft({
+    prompt: p.before,
+    ...(p.negativeBefore !== undefined && { negative: p.negativeBefore }),
+  });
   setProposal(null);
   return true;
 }

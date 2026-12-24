@@ -78,13 +78,15 @@ type generateArgs struct {
 	Notes          string         `json:"notes,omitempty"`
 	Titles         []string       `json:"titles,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
+	EnhanceAddOns  *[]string      `json:"enhance_add_ons,omitempty"`
 	Upscale        int            `json:"upscale,omitempty"`
 	Speed          string         `json:"speed,omitempty"`
 	DryRun         bool           `json:"dry_run,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
-const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."}`
+const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."},
+"enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons on top of enhance, which run alone when it is off: guides follows the model's prompting guide and its negative prompt, negative writes a negative prompt where none was given, or an Improve Prompt add-on style id from library. Omit for guides alone."}`
 
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
@@ -326,7 +328,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, Mask: mask, Speed: speed}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, EnhanceAddOns: args.EnhanceAddOns, Mask: mask, Speed: speed}
 			switch args.Upscale {
 			case 0:
 			case 2, 4:
@@ -1381,6 +1383,7 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Count    int           `json:"count"`
 		Settings reuseSettings `json:"settings"`
 		Enhance  string        `json:"enhance"`
+		AddOns   *[]string     `json:"enhance_add_ons"`
 		Set      int64         `json:"set"`
 		Only     string        `json:"only"`
 		Add      string        `json:"add"`
@@ -1434,7 +1437,7 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 	}
-	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance}
+	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if args.Swap != nil {
 		if args.Swap.From == "" {
 			return nil, invalid("give swap a from")

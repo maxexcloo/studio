@@ -41,6 +41,9 @@ type Preferences struct {
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty" tool:"Improve Prompt style ID for prompts typed in Studio; off sends them as written."`
+	// EnhanceAddOns are the Enhance add-ons ticked for those prompts (see AddOnGuides); unset
+	// means Follow Guides alone.
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty" tool:"Enhance add-ons for prompts typed in Studio: guides (follow the model's guide), negative (write a negative prompt) or Improve Prompt add-on style IDs."`
 	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
@@ -198,7 +201,24 @@ func (p Preferences) menusValid() bool {
 	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.ChatPresets == nil || presetsValid(*p.ChatPresets)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
-		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
+		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
+		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
+}
+
+// The Enhance add-ons that aren't Library styles: AddOnGuides follows the model's prompting guide,
+// in the writer and with the guide's negative prompt; AddOnNegative has Enhance write a negative
+// prompt where none was typed.
+const (
+	AddOnGuides   = "guides"
+	AddOnNegative = "negative"
+)
+
+// AddOns are the account's Enhance add-ons.
+func (p Preferences) AddOns() []string {
+	if p.EnhanceAddOns == nil {
+		return []string{AddOnGuides}
+	}
+	return append([]string{}, *p.EnhanceAddOns...)
 }
 
 // presetsValid reports whether chat presets are few, named once each and within a chat's limits.

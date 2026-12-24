@@ -112,8 +112,8 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	defer r.run.mu.Unlock()
 	q.sample(r.run, errFellBack)
 	moved := r.run.job
-	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.Fallback = local.Kind, local.Provider, local.Model,
-		local.Request, local.Enhance, local.Fallback
+	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.EnhanceAddOns, moved.Fallback = local.Kind, local.Provider, local.Model,
+		local.Request, local.Enhance, local.EnhanceAddOns, local.Fallback
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err != nil {
 		return true, err

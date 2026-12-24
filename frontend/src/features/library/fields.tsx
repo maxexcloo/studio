@@ -173,6 +173,14 @@ export function Fields(props: {
             onChange={(on) => props.set({ modifier: on || undefined })}
           />
         </Show>
+        <Show when={kind() === "improve"}>
+          <SwitchRow
+            label="Add-On"
+            hint="Applies on top of Enhance's level."
+            checked={d().modifier === true}
+            onChange={(on) => props.set({ modifier: on || undefined })}
+          />
+        </Show>
         <Text
           label="Instruction"
           hint={FOR_MODEL}

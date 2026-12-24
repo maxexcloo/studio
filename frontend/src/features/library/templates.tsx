@@ -125,7 +125,7 @@ export function Templates() {
       isAdmin(me) && reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
-      dataOf(e).modifier && "Modifier",
+      dataOf(e).modifier && (dataOf(e).kind === "improve" ? "Add-On" : "Modifier"),
       savedLine(e),
     ]
       .filter(Boolean)
