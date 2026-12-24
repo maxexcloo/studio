@@ -80,12 +80,11 @@ export const reactions = (stats?: CivitaiMediaStats) =>
 /** Studio installs LoRAs from Civitai; Radiance serves its own converted checkpoints. */
 export const installable = (type: string) => type === "LORA" || type === "LoCon";
 
-export type Tab = "models" | "images" | "videos" | "saved";
+export type Tab = Kind;
 export const TABS: { value: Tab; label: string }[] = [
   { value: "models", label: "Models" },
   { value: "images", label: "Images" },
   { value: "videos", label: "Videos" },
-  { value: "saved", label: "Saved" },
 ];
 
 /** A filter by something of Civitai's own, shown by its name. */
@@ -110,14 +109,14 @@ export type View = {
   show: Partial<TileShow>;
   display: Layout;
   columns: Columns;
-  savedKind: "" | "models" | "images" | "videos";
   savedSort: "newest" | "oldest" | "name" | "nameReverse" | "popular" | "popularReverse";
   // The rest last until the page reloads.
   q: string;
-  savedQ: string;
   creator: string;
   /** The newest from every creator followed, in place of Civitai's own listing. */
   following: boolean;
+  /** What the account saved of the tab's kind, in place of Civitai's own listing; `list` narrows it to one collection. */
+  saved: boolean;
   /** Models filter by a tag's name, media by its ID. */
   tag: string;
   mediaTag?: Named;
@@ -150,17 +149,18 @@ export const [view, setView] = persisted<View>(
     show: {},
     display: "masonry",
     columns: [2, 5],
-    savedKind: "",
     savedSort: "newest",
     q: "",
-    savedQ: "",
     following: false,
+    saved: false,
     list: undefined,
     ...FILTERS,
   },
   false,
-  ["q", "savedQ", "creator", "following", "tag", "mediaTag", "model", "version", "list"],
+  ["q", "creator", "following", "saved", "tag", "mediaTag", "model", "version", "list"],
 );
+// Saved was a tab once.
+if (!(view.tab in SORTS)) setView({ tab: "models" });
 
 /** What tiles show: everything, until chosen. */
 export const shown = () => tileShown(view.show);
@@ -175,8 +175,8 @@ export const clearFilters = () => setView({ ...FILTERS, hideOwned: false, instal
 /** Whether the listing is one creator's or model's, or those followed, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   view.following || (isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator);
-/** The kind of listing on screen; Saved lists none, so it reads as models. */
-export const kind = (): Kind => (view.tab === "saved" ? "models" : view.tab);
+/** The kind of listing on screen. */
+export const kind = (): Kind => view.tab;
 /** The listing's sort; those followed list newest first. */
 export const sort = () => (view.following ? NEWEST : view.sorts[kind()].sort);
 /** The listing's period: a creator's or model's, and Newest and Oldest, show from all time. */
@@ -200,6 +200,8 @@ const only = (patch: Partial<View>) =>
     q: "",
     creator: "",
     following: false,
+    saved: false,
+    list: undefined,
     tag: "",
     mediaTag: undefined,
     model: undefined,
@@ -209,7 +211,7 @@ const only = (patch: Partial<View>) =>
 
 /** The listing on screen as a saved search's path, as Studio's server takes it; Saved has none. */
 export function listingPath(bases: string[]) {
-  if (view.tab === "saved") return undefined;
+  if (view.saved) return undefined;
   const p = new URLSearchParams();
   if (view.tab === "models") {
     if (view.q) p.set("query", view.q);
@@ -264,6 +266,9 @@ export function openPath(path: string) {
     p.get(key) ? { id: Number(p.get(key)), name: `${noun} ${p.get(key)}` } : undefined;
   setView({
     ...FILTERS,
+    following: false,
+    saved: false,
+    list: undefined,
     tab,
     q: p.get("query") ?? p.get("prompt") ?? "",
     types: p.getAll("types"),
@@ -307,10 +312,11 @@ export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
   if (view.following) p.set("following", "1");
+  if (view.saved) p.set("saved", view.list ? String(view.list) : "");
   // A model's, version's or tag's scope is of images and videos, so Models' address leaves it out.
   for (const key of NAMED)
     if (isMedia() && view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
-  if (view.tab !== "saved") {
+  if (!view.saved) {
     p.set("sort", sort());
     if (ranked(sort()) && !scoped()) p.set("period", period());
   }
@@ -335,7 +341,7 @@ export function openPlace(place: string) {
     const [id, ...name] = (p.get(key) ?? "").split(" ");
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
   };
-  const listed = tab && tab !== "saved" ? tab : undefined;
+  const listed = tab;
   const asked = listed && SORTS[listed].flat().find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
@@ -344,6 +350,8 @@ export function openPlace(place: string) {
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
     following: p.has("following"),
+    saved: p.has("saved"),
+    list: Number(p.get("saved")) || undefined,
     tag: p.get("tag") ?? "",
     mediaTag: named("mediaTag"),
     model: named("model"),

@@ -1,220 +1,15 @@
-import { Pencil, Plus, Star, Trash2 } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
-import {
-  useCivitaiPages,
-  useCivitaiSavedMedia,
-  useCivitaiSavedModels,
-  useDeleteCivitaiList,
-  useDeleteCivitaiPage,
-  useSaveCivitaiList,
-  useSaveCivitaiPage,
-} from "../../queries/civitai";
+import { useCivitaiSavedMedia, useCivitaiSavedModels } from "../../queries/civitai";
 import { ready } from "../../queries/client";
-import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
-import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
-import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { byLabel } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Pending } from "../browse/pending";
 import type { Saved } from "./civitai-lists";
-import { openPath, reactions, setView, view } from "./civitai-options";
+import { reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-
-/**
- * Saved searches behind one button on every tab: the listing on screen saved under a name of its
- * own, or renamed and deleted once it is, then each one to open, A–Z.
- */
-export function SavedSearches(props: {
-  listing: () => { name: string; path: string } | undefined;
-}) {
-  const pages = useCivitaiPages();
-  const save = useSaveCivitaiPage(),
-    remove = useDeleteCivitaiPage();
-  const all = () => ready(pages) ?? [];
-  const current = () => all().find((p) => p.path === props.listing()?.path);
-  type Page = { id: string; name: string; path: string };
-  const name = (page: Page, saved: boolean) =>
-    askText({
-      title: saved ? "Rename Search" : "Save Search",
-      label: "Name",
-      action: saved ? "Rename" : "Save",
-      initial: page.name,
-      refuse: taken(all(), saved ? page.name : undefined),
-      run: (name) => void save.mutate({ ...page, name }).catch(() => {}),
-    });
-  // As the gallery's Saved Views: each one to open, then renaming and saving, then Delete on its own.
-  const items = (): MenuItem[] => [
-    ...byLabel(all()).map((p) => ({
-      label: p.name,
-      checked: p.id === current()?.id,
-      onSelect: () => openPath(p.path),
-    })),
-    ...(current()
-      ? [
-          {
-            divider: true,
-            label: "Rename Search…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () => name(current()!, true),
-          },
-          {
-            divider: true,
-            label: "Delete Search",
-            icon: <Icon of={Trash2} />,
-            danger: true,
-            onSelect: () => {
-              const { id, name } = current()!;
-              confirmAction({
-                title: "Delete Search",
-                action: "Delete",
-                body: `${name} is deleted; the listing stays as it is.`,
-                danger: true,
-                run: () => void remove.mutate(id).catch(() => {}),
-              });
-            },
-          },
-        ]
-      : props.listing()
-        ? [
-            {
-              divider: all().length > 0,
-              label: "Save Search…",
-              icon: <Icon of={Plus} />,
-              onSelect: () => name({ id: crypto.randomUUID(), ...props.listing()! }, false),
-            },
-          ]
-        : []),
-  ];
-  return (
-    <Show
-      when={all().length}
-      fallback={
-        // With nothing saved, the lone action is its own button.
-        <Show when={props.listing()}>
-          <Button
-            variant="ghost"
-            label="Save Search"
-            onClick={() => name({ id: crypto.randomUUID(), ...props.listing()! }, false)}
-          >
-            <Icon of={Star} />
-          </Button>
-        </Show>
-      }
-    >
-      <Menu
-        label="Saved Searches"
-        placement={desktop() ? undefined : "top-end"}
-        items={items}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label="Saved Searches">
-            <Icon of={Star} class={{ "fill-current": !!current() }} />
-          </Button>
-        )}
-      />
-    </Show>
-  );
-}
-
-/** The lists to look in, each with its count, then making, renaming and deleting them. */
-function ListMenu(props: { saved: Saved }) {
-  const save = useSaveCivitaiList(),
-    remove = useDeleteCivitaiList();
-  const [deleting, setDeleting] = createSignal(false);
-  const all = () => [...(props.saved.all()?.models ?? []), ...(props.saved.all()?.media ?? [])];
-  const current = () => props.saved.lists().find((l) => l.id === view.list);
-  const count = (id?: number) =>
-    id === undefined ? all().length : all().filter((b) => b.lists?.includes(id)).length;
-  const name = (list?: { id: number; name: string }) =>
-    askText({
-      title: list ? "Rename Collection" : "New Collection",
-      label: "Name",
-      action: list ? "Rename" : "Create",
-      initial: list?.name,
-      refuse: taken(props.saved.lists(), list?.name),
-      run: (name) =>
-        void save
-          .mutate({ id: list?.id, name })
-          .then((l) => setView({ list: l.id }))
-          .catch(() => {}),
-    });
-  const items = (): MenuItem[] => [
-    {
-      label: "All Saved",
-      hint: String(count()),
-      checked: !current(),
-      onSelect: () => setView({ list: undefined }),
-    },
-    ...byLabel(props.saved.lists()).map((l, i) => ({
-      section: i ? undefined : "Collections",
-      label: l.name,
-      hint: String(count(l.id)),
-      checked: l.id === view.list,
-      onSelect: () => setView({ list: l.id }),
-    })),
-    { divider: true, label: "New Collection…", icon: <Icon of={Plus} />, onSelect: () => name() },
-    ...(current()
-      ? [
-          {
-            label: "Rename Collection…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () => name(current()),
-          },
-          {
-            divider: true,
-            label: "Delete Collection",
-            icon: <Icon of={Trash2} />,
-            danger: true,
-            onSelect: () => setDeleting(true),
-          },
-        ]
-      : []),
-  ];
-  return (
-    <>
-      <Menu
-        label="Collection"
-        placement="bottom-start"
-        items={items()}
-        trigger={(p) => (
-          <Button
-            {...p}
-            variant="ghost"
-            menu
-            aria-label="Collection"
-            class="min-w-11 shrink gap-1.5 px-2! md:shrink-0"
-          >
-            <span class="min-w-0 truncate md:max-w-56">{current()?.name ?? "All Saved"}</span>
-            <span class="font-normal text-muted tabular-nums max-md:hidden">
-              {count(current()?.id)}
-            </span>
-          </Button>
-        )}
-      />
-      <Confirm
-        open={deleting()}
-        onOpenChange={setDeleting}
-        title="Delete Collection"
-        action="Delete"
-        danger
-        onConfirm={() => {
-          const id = current()!.id;
-          setView({ list: undefined });
-          void remove.mutate(id).catch(() => {});
-        }}
-      >
-        <p>{current()?.name} is deleted; what is in it stays saved.</p>
-      </Confirm>
-    </>
-  );
-}
 
 /** A saved thing with what Civitai says of it now. */
 export type SavedEntry = { savedAt: number; note: string } & (
@@ -239,15 +34,9 @@ const SORTS: SortChoice<SavedSorting>[][] = [
     { value: "nameReverse", label: "Name Z–A" },
   ],
 ];
-const KINDS = [
-  { value: "models", label: "Models" },
-  { value: "images", label: "Images" },
-  { value: "videos", label: "Videos" },
-];
-
 /**
- * Everything the account saved, read from Civitai by ID whatever listing it came from: narrowed to a
- * list, a kind or a search of names, creators, prompts, tags and notes.
+ * What the account saved of the tab's kind, read from Civitai by ID whatever listing it came from:
+ * narrowed to a collection or a search of names, creators, prompts, tags and notes.
  */
 export function useSavedEntries(saved: Saved, on: () => boolean) {
   const inList = (b: { lists: number[] | null }) =>
@@ -280,12 +69,11 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
           : [];
       }),
     ];
-    const term = view.savedQ.trim().toLowerCase();
+    const term = view.q.trim().toLowerCase();
     return all
       .filter(
         (e) =>
-          (!view.savedKind ||
-            view.savedKind === (e.kind === "model" ? "models" : `${e.item.kind}s`)) &&
+          view.tab === (e.kind === "model" ? "models" : `${e.item.kind}s`) &&
           (!term ||
             [
               name(e),
@@ -346,9 +134,6 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
 }
 export type SavedEntries = ReturnType<typeof useSavedEntries>;
 
-/** Saved's line beside the tabs: the list shown. */
-export const SavedStrip = (props: { saved: Saved }) => <ListMenu saved={props.saved} />;
-
 /** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (
   <SortMenu
@@ -356,24 +141,7 @@ export const SavedSort = () => (
     value={view.savedSort}
     onChange={(savedSort) => setView({ savedSort })}
     fallback="newest"
-    named
   />
-);
-
-/** Saved's Filters: the kind of what is saved, in the panel every Filters button opens. */
-export const SavedFilters = () => (
-  <FilterPopup active={+!!view.savedKind} onReset={() => setView({ savedKind: "" })}>
-    <FilterFacets
-      facets={[
-        {
-          title: "Kind",
-          value: view.savedKind,
-          options: KINDS,
-          onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
-        },
-      ]}
-    />
-  </FilterPopup>
 );
 
 /** The saved tiles, which `children` draws. */

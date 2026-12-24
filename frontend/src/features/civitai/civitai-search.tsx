@@ -5,9 +5,14 @@ import { SearchField as Field } from "../../ui/text-field";
 import { civitaiLink, type CivitaiLink } from "./civitai-link";
 import { isMedia, setView, TABS, view } from "./civitai-options";
 
-/** The search: names on Models, what the pages read say on Images and Videos, and Saved's own; a pasted Civitai link opens what it names. */
-export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
-  const now = () => (view.tab === "saved" ? view.savedQ : view.q);
+/** The search: names on Models, what the pages read say on Images and Videos, and what was saved; a pasted Civitai link opens what it names. */
+export function SearchField(props: {
+  onLink: (link: CivitaiLink) => void;
+  autofocus?: boolean;
+  /** Gives a phone's row back once entered. */
+  onDone?: () => void;
+}) {
+  const now = () => view.q;
   const [text, setText] = createSignal(untrack(now));
   let timer = 0;
   const apply = (value: string, entered = false) => {
@@ -19,8 +24,7 @@ export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
       setText(now());
       return props.onLink(link);
     }
-    if (value.trim() !== now())
-      setView(view.tab === "saved" ? { savedQ: value.trim() } : { q: value.trim() });
+    if (value.trim() !== now()) setView({ q: value.trim() });
   };
   // The model whose images or videos these are, as More Images leaves it.
   const within = () => {
@@ -40,11 +44,13 @@ export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
         apply(text(), true);
         // Enter on a phone's keyboard puts it away.
         if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
+        props.onDone?.();
       }}
       class="relative min-w-0 flex-1"
     >
       <Field
         label="Search Civitai"
+        autofocus={props.autofocus}
         placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
         token={within()}
         value={text()}

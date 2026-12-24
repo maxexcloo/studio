@@ -11,58 +11,77 @@ import {
   User,
   type IconNode,
 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
 import { collate } from "../../lib/sort";
-import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { setAsking, type Reddit } from "./reddit-actions";
+import type { MenuItem } from "../../ui/menu";
+import { PlaceMenu, titled } from "../browse/place-menu";
+import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
-import { open, prefs, spot } from "./reddit-state";
+import { go, open, prefs, spot } from "./reddit-state";
 import { feedPlace, HOME, memberLabel, memberOf, memberPath, placeLabel, SAVED } from "./redlib";
 
 const HOMES: Record<string, IconNode> = { "": House, "/r/popular": TrendingUp, "/r/all": Globe };
 
 /**
- * Where Reddit is, opening every place it can go in its groups: Reddit's own and the saved posts,
- * the account's feeds, subreddits and users A–Z, then those opened lately. The search goes anywhere else.
- * Each place is a link, so it opens in a new tab too.
+ * Where Reddit is, opening every place it can go in sections, as the gallery's View: Reddit's own,
+ * the subreddits followed, the saved posts and their collections, the account's feeds, subreddits
+ * and users A–Z, then those opened lately. Each lists the kind of post shown; the search goes
+ * anywhere else. Each place is a link, so it opens in a new tab too.
  */
-export function PlacesMenu(props: { reddit: Reddit; title: string; about?: RedditSubredditInfo }) {
+export function PlacesMenu(props: {
+  reddit: Reddit;
+  about?: RedditSubredditInfo;
+  /** How many saved posts show, as the gallery counts a view. */
+  count?: number;
+}) {
   const [sharing, setSharing] = createSignal(false);
   const here = () => spot().place.toLowerCase();
+  const onSaved = () => spot().place === SAVED;
+  const collections = () => props.reddit.collections().filter((c) => c !== SAVED_LIST);
+  const title = () => {
+    // A collection goes with its last post, and the title returns to every saved post.
+    if (onSaved()) return props.reddit.collections().includes(spot().list) ? spot().list : "Saved";
+    const named = placeLabel(spot().place, props.reddit.places());
+    return spot().q && (spot().everywhere || !spot().place) ? "All of Reddit" : named;
+  };
   const row = (place: string, label: string, icon: IconNode, hint?: number): MenuItem => {
     const m = memberOf(place);
-    const feed = place.startsWith("/r/") && place.slice(3);
+    const sub = place.startsWith("/r/") && place.slice(3);
     return {
       label,
       icon: <Icon of={icon} />,
       hint: hint ? String(hint) : undefined,
-      checked: here() === place.toLowerCase(),
+      checked: here() === place.toLowerCase() && !(place === SAVED && spot().list),
       // The front page and saved posts open from Reddit itself.
-      href: m || feed ? `/browse/reddit${place}` : undefined,
+      href: m || sub ? `/browse/reddit${place}` : undefined,
       onSelect: () => open(place),
     };
   };
-  const titled = (title: string, rows: MenuItem[]) =>
-    rows.map((r, i) => (i ? r : { ...r, section: title }));
   const known = (place: string) =>
     props.reddit.places().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
-  const home = (): MenuItem[] => [
+  const places = (): MenuItem[] => [
     ...Object.entries(HOME).map(([place, label]) => row(place, label, HOMES[place]!)),
-    row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
     // Every subreddit followed, as one feed.
     ...props.reddit
       .places()
       .filter((f) => f.id === "following")
       .map((f) => row(feedPlace(f), f.name, Star, f.subreddits?.length)),
-  ];
-  const lists = (): MenuItem[] => [
+    row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
+    ...titled(
+      "Collections",
+      collections().map((c) => ({
+        label: c,
+        icon: <Icon of={Bookmark} />,
+        checked: onSaved() && spot().list === c,
+        onSelect: () => go({ place: SAVED, list: c }),
+      })),
+    ),
     ...titled(
       "Feeds",
       props.reddit
@@ -72,7 +91,7 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
           const whole = row(feedPlace(f), f.name, f.user ? User : Layers, f.subreddits?.length);
           if (f.user) return whole;
           const subs = f.subreddits ?? [];
-          // A feed opens whole or one subreddit at a time, and is edited from here too.
+          // A feed opens whole or one subreddit at a time.
           return {
             label: f.name,
             icon: whole.icon,
@@ -80,10 +99,6 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
             checked: whole.checked,
             items: [
               { ...whole, label: "Open Feed", icon: undefined, hint: undefined },
-              {
-                label: "Edit Feed…",
-                onSelect: () => setAsking({ feed: { id: f.id, name: f.name, subreddits: subs } }),
-              },
               ...subs.toSorted(collate).map((name, i) => ({
                 ...row(`/r/${name}`, `r/${name}`, Rss),
                 icon: undefined,
@@ -109,49 +124,22 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
         .map((p) => row(p, placeLabel(p), p.startsWith("/user/") ? User : Rss)),
     ),
   ];
-  // Home is headed only once another list follows it.
-  const items = (): MenuItem[] => [
-    ...(lists().length ? titled("Home", home()) : home()),
-    ...lists(),
-    {
-      label: "Import & Export…",
-      icon: <Icon of={Import} />,
-      divider: true,
-      onSelect: () => setSharing(true),
-    },
-    {
-      label: "New Feed…",
-      icon: <Icon of={Plus} />,
-      onSelect: () => setAsking({ feed: { subreddits: [] } }),
-    },
+  // Making a feed, and moving them between Studios.
+  const actions = (): MenuItem[] => [
+    { label: "New Feed…", icon: <Icon of={Plus} />, divider: true, onSelect: () => newFeed() },
+    { label: "Import & Export…", icon: <Icon of={Import} />, onSelect: () => setSharing(true) },
   ];
+  const newFeed = () => setAsking({ feed: { subreddits: [] } });
   return (
     <>
-      <Show when={!spot().q && props.about?.icon}>
-        <img src={props.about!.icon} alt="" class="size-8 shrink-0 rounded-full" />
-      </Show>
-      <Menu
-        label="Places"
-        placement="bottom-start"
-        items={items}
-        trigger={(p) => (
-          <Button
-            {...p}
-            variant="ghost"
-            menu
-            aria-label={`Places: ${props.title}`}
-            class="h-auto min-h-9 min-w-0 shrink justify-start gap-1 px-2 py-0 text-left"
-          >
-            <span class="min-w-0">
-              <span class="block truncate text-base leading-5 font-semibold">{props.title}</span>
-              <Show when={!spot().q && props.about?.members}>
-                <span class="block truncate text-xs leading-4 font-normal text-muted tabular-nums">
-                  {compact(props.about!.members)} members
-                </span>
-              </Show>
-            </span>
-          </Button>
-        )}
+      <PlaceMenu
+        title={title()}
+        count={onSaved() ? props.count : undefined}
+        image={!spot().q ? props.about?.icon : undefined}
+        detail={
+          !spot().q && props.about?.members ? `${compact(props.about.members)} members` : undefined
+        }
+        items={() => [...places(), ...actions()]}
       />
       <ImportExport reddit={props.reddit} open={sharing()} onClose={() => setSharing(false)} />
     </>

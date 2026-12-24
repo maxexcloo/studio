@@ -8,26 +8,22 @@ import {
   Star,
   Trash2,
 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 
-import type { RedditFeed, RedditSubredditInfo } from "../../data/plugins/reddit/queries";
+import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
-import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/reddit";
-import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
-import { askText, taken } from "../../ui/dialogs";
+import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import type { MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { BackButton } from "../browse/back-button";
-import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
+import { setAsking, type Reddit } from "./reddit-actions";
 import { PlacesMenu } from "./reddit-places";
-import { back, go, listing, open, path, prefs, savePrefs, spot, trail } from "./reddit-state";
+import { go, listing, open, path, prefs, savePrefs, spot } from "./reddit-state";
 import {
   feedPlace,
+  HOME,
   memberOf,
   PERIODS,
   placeKind,
@@ -72,8 +68,7 @@ export type SavedSort =
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
  * Sort: pairs of the most alike, the usual pair first, then while a sort ranks a stretch of time, a
- * Time section in the same menu; picking a time keeps the sort. The button names the whole choice
- * (`Top · Week`).
+ * Time section in the same menu; picking a time keeps the sort.
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -105,11 +100,9 @@ export function SortControls(props: Sorting) {
   const time = () =>
     ranged(value())
       ? {
-          // Week, Month, All: the period's own name.
           options: Object.entries(PERIODS).map(([p, label]) => ({
             value: p,
             label,
-            short: p[0]!.toUpperCase() + p.slice(1),
           })),
           value: prefs.sorts[kind()].period,
           onChange: (p: string) => save(value(), p),
@@ -118,297 +111,198 @@ export function SortControls(props: Sorting) {
   return (
     <Show
       when={spot().place === SAVED}
-      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} time={time()} named />}
+      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} time={time()} />}
     >
       <SortMenu
         groups={SAVED_SORTS}
         value={props.savedSort}
         onChange={props.onSavedSort}
         fallback="saved"
-        named
       />
     </Show>
   );
 }
 
-/** Follows the subreddit or user on screen, which lists it among the account's places. */
-export function Follow(props: { reddit: Reddit }) {
-  return (
-    <Show when={!spot().q && memberOf(spot().place)}>
-      {(m) => (
-        <Button
-          variant="ghost"
-          label={props.reddit.follows(m()) ? "Following" : "Follow"}
-          aria-pressed={props.reddit.follows(m()) ? "true" : "false"}
-          onClick={() => props.reddit.follow(m())}
-        >
-          <Icon of={Star} class={{ "fill-current": props.reddit.follows(m()) }} />
-        </Button>
-      )}
-    </Show>
-  );
-}
-
-/** Puts the subreddit on screen in a feed. */
-function PlaceActions(props: { reddit: Reddit }) {
-  return (
-    <Show when={memberOf(spot().place)?.kind === "subreddit" && memberOf(spot().place)}>
-      {(m) => (
-        <Menu
-          label="Add to Feed"
-          placement="bottom-start"
-          items={props.reddit.feedItems(m().name)}
-          trigger={(p) => (
-            <Button {...p} variant="ghost" label="Add to Feed" class="shrink-0">
-              <Icon of={ListPlus} />
-            </Button>
-          )}
-        />
-      )}
-    </Show>
-  );
-}
-
-/** The saved posts shown, by collection, and renaming or deleting the one chosen. */
-function CollectionMenu(props: {
-  reddit: Reddit;
-  collection: string;
-  onCollection: (name: string) => void;
-}) {
-  const [deleting, setDeleting] = createSignal<string>();
-  const remove = useDeleteCollection();
-  const rename = useRenameCollection();
-  const count = (c: string) =>
-    c
-      ? [...props.reddit.saved().values()].filter((s) => s.lists.includes(c)).length
-      : props.reddit.saved().size;
-  const items = (): MenuItem[] => [
-    ...["", ...props.reddit.collections()].map((c) => ({
-      label: c || "All Saved",
-      checked: c === props.collection,
-      onSelect: () => props.onCollection(c),
-    })),
-    ...(props.collection && props.collection !== SAVED_LIST
-      ? [
-          {
-            label: "Rename Collection…",
-            divider: true,
-            onSelect: () => {
-              const from = props.collection;
-              askText({
-                title: "Rename Collection",
-                label: "Name",
-                action: "Rename",
-                initial: from,
-                refuse: taken(
-                  props.reddit.collections().map((name) => ({ name })),
-                  from,
-                ),
-                run: (name) => void rename.mutate({ from, name }),
-              });
+/**
+ * The place's own actions, by the place dropdown: following a subreddit or user and putting it in a
+ * feed, editing and renaming a feed or collection, where Reddit opens, leaving for Reddit, then
+ * deleting. Reddit's own places, Saved and a search have none.
+ */
+export function usePlaceActions(reddit: Reddit) {
+  const removeList = useDeleteCollection(),
+    renameList = useRenameCollection();
+  const renameCollection = (list: string) =>
+    askText({
+      title: "Rename Collection",
+      label: "Name",
+      action: "Rename",
+      initial: list,
+      refuse: taken(
+        reddit.collections().map((name) => ({ name })),
+        list,
+      ),
+      run: (name) => {
+        void renameList.mutate({ from: list, name });
+        go({ place: SAVED, list: name });
+      },
+    });
+  const deleteCollection = (list: string) =>
+    confirmAction({
+      title: "Delete Collection",
+      action: "Delete",
+      body: `Posts saved only in “${list}” are removed from Saved.`,
+      danger: true,
+      run: () => {
+        void removeList.mutate(list);
+        go({ place: SAVED });
+      },
+    });
+  const deleteFeed = (id: string, name: string) =>
+    confirmAction({
+      title: "Delete Feed",
+      action: "Delete",
+      body: `“${name}” is removed from your feeds.`,
+      danger: true,
+      run: () => {
+        void reddit.saveFeeds(reddit.feeds().filter((x) => x.id !== id));
+        open("");
+      },
+    });
+  function items(): MenuItem[] {
+    const place = spot().place;
+    if (place === SAVED) {
+      const list = reddit.collections().includes(spot().list) ? spot().list : "";
+      return list
+        ? [
+            {
+              label: "Rename Collection…",
+              icon: <Icon of={Pencil} />,
+              onSelect: () => renameCollection(list),
             },
-          },
-          {
-            label: "Delete Collection",
-            danger: true,
-            divider: true,
-            onSelect: () => setDeleting(props.collection),
-          },
-        ]
-      : []),
-  ];
-  return (
-    <>
-      <Menu
-        label="Collection"
-        placement="bottom-start"
-        items={items()}
-        trigger={(p) => (
-          <Button
-            {...p}
-            variant="ghost"
-            menu
-            aria-label="Collection"
-            class="min-w-11 shrink gap-1.5 px-2! md:shrink-0"
-          >
-            <span class="min-w-0 truncate md:max-w-56">{props.collection || "All Saved"}</span>
-            <span class="font-normal text-muted tabular-nums max-md:hidden">
-              {count(props.collection)}
-            </span>
-          </Button>
-        )}
-      />
-      <Confirm
-        open={!!deleting()}
-        onOpenChange={(o) => !o && setDeleting(undefined)}
-        title="Delete Collection"
-        action="Delete"
-        danger
-        onConfirm={() => {
-          void remove.mutate(deleting()!);
-          props.onCollection("");
-        }}
-      >
-        {`Posts saved only in “${deleting()}” are removed from Saved.`}
-      </Confirm>
-    </>
-  );
-}
-
-/** Where Reddit is and what can be done with that place; a search there chooses how widely it looks. */
-export function Strip(props: {
-  reddit: Reddit;
-  about?: RedditSubredditInfo;
-  collection: string;
-  onCollection: (name: string) => void;
-}) {
-  const [deleting, setDeleting] = createSignal<RedditFeed>();
-  const feed = () => props.reddit.feeds().find((f) => feedPlace(f) === spot().place);
-  const here = () => spot().place;
-  const named = () => placeLabel(here(), props.reddit.places());
-  const title = () => (spot().q && (spot().everywhere || !here()) ? "All of Reddit" : named());
-  const more = (): MenuItem[] => {
-    const m = memberOf(here());
+            {
+              label: "Delete Collection",
+              icon: <Icon of={Trash2} />,
+              danger: true,
+              divider: true,
+              onSelect: () => deleteCollection(list),
+            },
+          ]
+        : [];
+    }
+    if (spot().q || place in HOME) return [];
+    const m = memberOf(place);
+    const feed = reddit.feeds().find((f) => feedPlace(f) === place);
+    // A feed of its own subreddits, as a user's feed is Reddit's.
+    const own = feed && !feed.user ? feed : undefined;
+    const multi = !feed && place.startsWith("/r/") && place.includes("+");
+    if (!m && !feed && !multi) return [];
     return [
-      // Settings first, then what it adds to, then leaving for Reddit.
-      ...group([
-        {
-          label: "Open First",
-          description: "Reddit opens here.",
-          icon: <Icon of={House} />,
-          checked: prefs.home === here(),
-          onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
-        },
-      ]),
-      ...group([
-        // Desktop has room for this beside the title.
-        ...(!desktop() && m?.kind === "subreddit"
-          ? [
-              {
-                label: "Add to Feed",
-                icon: <Icon of={ListPlus} />,
-                items: props.reddit.feedItems(m.name),
-              },
-            ]
-          : []),
-        ...(feed() && !feed()!.user
-          ? [
-              {
-                label: "Edit Feed…",
-                icon: <Icon of={SlidersHorizontal} />,
-                onSelect: () =>
-                  setAsking({
-                    feed: {
-                      id: feed()!.id,
-                      name: feed()!.name,
-                      subreddits: feed()!.subreddits ?? [],
-                    },
-                  }),
-              },
-              {
-                label: "Rename Feed…",
-                icon: <Icon of={Pencil} />,
-                onSelect: () => props.reddit.renameFeed(feed()!),
-              },
-            ]
-          : []),
-        ...(!feed() && here().includes("+")
-          ? [
-              {
-                label: "Save as Feed…",
-                icon: <Icon of={ListPlus} />,
-                onSelect: () => setAsking({ feed: { subreddits: here().slice(3).split("+") } }),
-              },
-            ]
-          : []),
-      ]),
-      ...group([
-        ...(feed() && !feed()!.user
-          ? [
-              {
-                label: "Copy as Multireddit",
-                icon: <Icon of={Copy} />,
-                onSelect: () => void copy((feed()!.subreddits ?? []).join("+")),
-              },
-            ]
-          : []),
-        {
-          label: "Open on Reddit",
-          icon: <Icon of={ExternalLink} />,
-          onSelect: () =>
-            void window.open(
-              redditUrl(props.reddit.redlib(), path()),
-              "_blank",
-              "noopener,noreferrer",
-            ),
-        },
-      ]),
-      ...(feed()
+      ...(m
+        ? [
+            {
+              label: reddit.follows(m) ? "Unfollow" : "Follow",
+              icon: <Icon of={Star} class={{ "fill-current": reddit.follows(m) }} />,
+              onSelect: () => reddit.follow(m),
+            },
+            ...(m.kind === "subreddit"
+              ? [
+                  {
+                    label: "Add to Feed",
+                    icon: <Icon of={ListPlus} />,
+                    items: reddit.feedItems(m.name),
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      ...(own
+        ? [
+            {
+              label: "Edit Feed…",
+              icon: <Icon of={SlidersHorizontal} />,
+              onSelect: () =>
+                setAsking({
+                  feed: { id: own.id, name: own.name, subreddits: own.subreddits ?? [] },
+                }),
+            },
+            {
+              label: "Rename Feed…",
+              icon: <Icon of={Pencil} />,
+              onSelect: () => reddit.renameFeed(own),
+            },
+          ]
+        : []),
+      ...(multi
+        ? [
+            {
+              label: "Save as Feed…",
+              icon: <Icon of={ListPlus} />,
+              onSelect: () => setAsking({ feed: { subreddits: place.slice(3).split("+") } }),
+            },
+          ]
+        : []),
+      {
+        label: "Open First",
+        description: "Reddit opens here.",
+        icon: <Icon of={House} />,
+        checked: prefs.home === place,
+        divider: true,
+        onSelect: () => savePrefs({ home: prefs.home === place ? "" : place }),
+      },
+      ...(own
+        ? [
+            {
+              label: "Copy as Multireddit",
+              icon: <Icon of={Copy} />,
+              onSelect: () => void copy((own.subreddits ?? []).join("+")),
+            },
+          ]
+        : []),
+      {
+        label: "Open on Reddit",
+        icon: <Icon of={ExternalLink} />,
+        onSelect: () =>
+          void window.open(redditUrl(reddit.redlib(), path()), "_blank", "noopener,noreferrer"),
+      },
+      ...(feed
         ? [
             {
               label: "Delete Feed",
               icon: <Icon of={Trash2} />,
               danger: true,
               divider: true,
-              onSelect: () => setDeleting(feed()),
+              onSelect: () => deleteFeed(feed.id, feed.name),
             },
           ]
         : []),
     ];
-  };
+  }
+  return items;
+}
+
+/** Where Reddit is: a search in a place chooses how widely it looks, else the menu of places. */
+export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; count?: number }) {
   return (
-    <>
-      <BackButton steps={trail().length} onBack={back} />
-      <Show
-        when={here() !== SAVED}
-        fallback={
-          <>
-            <PlacesMenu reddit={props.reddit} title="Saved" />
-            <CollectionMenu
-              reddit={props.reddit}
-              collection={props.collection}
-              onCollection={props.onCollection}
-            />
-          </>
-        }
-      >
-        <Show
-          when={spot().q && searchable(here())}
-          fallback={<PlacesMenu reddit={props.reddit} title={title()} about={props.about} />}
-        >
-          <Segmented
-            label="Search In"
-            value={listing().everywhere ? "all" : "here"}
-            onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
-            options={[
-              {
-                value: "here",
-                label: <span class="block max-w-24 truncate md:max-w-48">{named()}</span>,
-              },
-              { value: "all", label: "All of Reddit" },
-            ]}
-          />
-        </Show>
-        <div class="flex shrink-0 items-center gap-1 max-md:ml-auto">
-          <Show when={desktop()}>
-            <PlaceActions reddit={props.reddit} />
-          </Show>
-          <Menu label="More" items={more()} trigger={(p) => <MoreButton {...p} />} />
-        </div>
-      </Show>
-      <Confirm
-        open={!!deleting()}
-        onOpenChange={(o) => !o && setDeleting(undefined)}
-        title="Delete Feed"
-        action="Delete"
-        danger
-        onConfirm={() => {
-          void props.reddit.saveFeeds(props.reddit.feeds().filter((f) => f.id !== deleting()?.id));
-          open("");
-        }}
-      >
-        {`“${deleting()?.name}” is removed from your feeds.`}
-      </Confirm>
-    </>
+    <Show
+      when={spot().q && spot().place !== SAVED && searchable(spot().place)}
+      fallback={<PlacesMenu reddit={props.reddit} about={props.about} count={props.count} />}
+    >
+      <Segmented
+        label="Search In"
+        value={listing().everywhere ? "all" : "here"}
+        onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
+        options={[
+          {
+            value: "here",
+            label: (
+              <span class="block max-w-24 truncate md:max-w-48">
+                {placeLabel(spot().place, props.reddit.places())}
+              </span>
+            ),
+          },
+          { value: "all", label: "All of Reddit" },
+        ]}
+      />
+    </Show>
   );
 }

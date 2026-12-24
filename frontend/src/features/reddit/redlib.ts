@@ -4,7 +4,7 @@ import type { RedditFeed } from "../../data/plugins/reddit/queries";
 export type Member = { kind: "subreddit" | "user"; name: string };
 
 /** Places Reddit makes itself; the front page is the empty path. */
-export const HOME = { "": "Front Page", "/r/popular": "Popular", "/r/all": "All" } as const;
+export const HOME = { "": "Home", "/r/popular": "Popular", "/r/all": "All" } as const;
 /** The account's saved posts, a place only Studio has. */
 export const SAVED = "/saved";
 const builtIn = (place: string): place is keyof typeof HOME => place in HOME;

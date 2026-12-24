@@ -1,17 +1,13 @@
-import { LayoutGrid } from "lucide";
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { Button } from "../../ui/button";
-import { CountBadge } from "../../ui/count-badge";
 import { FilterPopup } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { layoutRows, showRows } from "../../ui/tile-view";
-import { hiding, prefs, savePrefs, shown, type Veil } from "./reddit-state";
+import { prefs, savePrefs, shown, type Veil } from "./reddit-state";
 
 // From all of a post to none of it.
 const VEILS: { value: Veil; label: string }[] = [
@@ -20,35 +16,18 @@ const VEILS: { value: Veil; label: string }[] = [
   { value: "hide", label: "Hide" },
 ];
 
-/** How posts show, as Civitai's View menu: their layout, then what shows, A–Z. */
-export function ViewMenu() {
-  return (
-    <Menu
-      label="View"
-      items={() => [
-        ...layoutRows(prefs.display, (display) => savePrefs({ display })),
-        // A feed's cards hold their actions, badges and captions themselves.
-        ...[
-          ...(prefs.display === "feed"
-            ? []
-            : showRows(shown(), (patch) => savePrefs({ show: { ...prefs.show, ...patch } }))),
-          choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-          choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) =>
-            savePrefs({ spoilers }),
-          ),
-        ].map((row, i) => (i ? row : { ...row, section: "Show" })),
-      ]}
-      trigger={(p) => (
-        <Button {...p} variant="ghost" label="View" class="relative">
-          <Icon of={LayoutGrid} />
-          <Show when={hiding()}>
-            <CountBadge count={hiding()} />
-          </Show>
-        </Button>
-      )}
-    />
-  );
-}
+/** How posts show, as View's rows, as Civitai's: their layout, then what shows, A–Z. */
+export const viewItems = (): MenuItem[] => [
+  ...layoutRows(prefs.display, (display) => savePrefs({ display })),
+  // A feed's cards hold their actions, badges and captions themselves.
+  ...[
+    ...(prefs.display === "feed"
+      ? []
+      : showRows(shown(), (patch) => savePrefs({ show: { ...prefs.show, ...patch } }))),
+    choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+    choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
+  ].map((row, i) => (i ? row : { ...row, section: "Show" })),
+];
 
 /** What is chosen in Filters, removed at a tap. */
 const Chosen = (props: { inline?: boolean }) => (
@@ -59,33 +38,25 @@ const Chosen = (props: { inline?: boolean }) => (
   </div>
 );
 
-/** Use Default: posts with media, imported ones too. */
-const reset = () => savePrefs({ hideImported: false, mediaOnly: true });
+/** Use Default: imported posts too. */
+const reset = () => savePrefs({ hideImported: false });
 
-/** Filters, as Civitai's: its chips follow it on desktop and lead its panel on a phone. */
+/** Filters, as Civitai's: its chips lead its panel on a phone. */
 export function Filters() {
   return (
-    <>
-      <FilterPopup active={+prefs.hideImported + +!prefs.mediaOnly} onReset={reset}>
-        <Show when={!desktop()}>
-          <Chosen />
-        </Show>
-        <SwitchRow
-          label="Hide Imported"
-          hint="Skips posts already imported."
-          checked={prefs.hideImported}
-          onChange={(hideImported) => savePrefs({ hideImported })}
-        />
-        <SwitchRow
-          label="Media Only"
-          hint="Skips posts without media."
-          checked={prefs.mediaOnly}
-          onChange={(mediaOnly) => savePrefs({ mediaOnly })}
-        />
-      </FilterPopup>
-      <Show when={desktop()}>
-        <Chosen inline />
+    <FilterPopup active={+prefs.hideImported} onReset={reset}>
+      <Show when={!desktop()}>
+        <Chosen />
       </Show>
-    </>
+      <SwitchRow
+        label="Hide Imported"
+        hint="Skips posts already imported."
+        checked={prefs.hideImported}
+        onChange={(hideImported) => savePrefs({ hideImported })}
+      />
+    </FilterPopup>
   );
 }
+
+/** What Filters has chosen, after it on desktop. */
+export const Chips = () => <Chosen inline />;

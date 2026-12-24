@@ -80,6 +80,11 @@ export function Toolbar(
     after?: JSX.Element;
     q?: string;
     onQ?: (q: string) => void;
+    /**
+     * A search of the screen's own in place of the plain field, wide or opened over a phone's row,
+     * which `done` gives back; `onQ("")` clears it.
+     */
+    field?: (phone: boolean, done: () => void) => JSX.Element;
     noun: string;
     /** Greys search, as while there is nothing to search. */
     searchDisabled?: boolean;
@@ -100,28 +105,33 @@ export function Toolbar(
     setSearching(true);
   };
   untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : search()));
-  const field = (onQ: (q: string) => void, phone: boolean) => (
-    <SearchField
-      ref={(el) => (input = el)}
-      class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-32"}
-      label={`Search ${props.noun}`}
-      autofocus={phone}
-      disabled={props.searchDisabled}
-      value={props.q ?? ""}
-      onChange={onQ}
-      onKeyDown={(e) => {
-        // Escape leaves the field and keeps its words, rather than closing the layer around it;
-        // the clear button and Cancel empty it.
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          setSearching(false);
-          (e.currentTarget as HTMLInputElement).blur();
-        }
-        // A phone's Search key keeps the query and gives the toolbar back.
-        if (e.key === "Enter") setSearching(false);
-      }}
-    />
-  );
+  const field = (onQ: (q: string) => void, phone: boolean) =>
+    props.field ? (
+      <div class={phone ? "flex min-w-0 flex-1 animate-view-enter" : "mr-1 flex w-72 min-w-32"}>
+        {props.field(phone, () => setSearching(false))}
+      </div>
+    ) : (
+      <SearchField
+        ref={(el) => (input = el)}
+        class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-32"}
+        label={`Search ${props.noun}`}
+        autofocus={phone}
+        disabled={props.searchDisabled}
+        value={props.q ?? ""}
+        onChange={onQ}
+        onKeyDown={(e) => {
+          // Escape leaves the field and keeps its words, rather than closing the layer around it;
+          // the clear button and Cancel empty it.
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setSearching(false);
+            (e.currentTarget as HTMLInputElement).blur();
+          }
+          // A phone's Search key keeps the query and gives the toolbar back.
+          if (e.key === "Enter") setSearching(false);
+        }}
+      />
+    );
   return (
     <div
       class={[

@@ -10,6 +10,10 @@ import {
   openModel,
   openSource,
   pickFromMark,
+  placeAction,
+  places,
+  searchBox,
+  showPlace,
   sheet,
   showTab,
 } from "./helpers-browse";
@@ -143,7 +147,7 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   if (isPhone(page)) await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
-  await showTab(page, "Saved");
+  await showPlace(page, "Saved");
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
@@ -162,9 +166,7 @@ test("Civitai saves an image to a new collection, which Saved narrows to", async
   await dialog.getByRole("button", { name: "Add Collection", exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
-  await showTab(page, "Saved");
-  await browser(page).getByRole("button", { name: "Collection", exact: true }).click();
-  await page.getByRole("menu").getByText(name, { exact: true }).click();
+  await showPlace(page, name);
   await expect(tile).toHaveCount(1);
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeHidden();
 });
@@ -175,7 +177,7 @@ test("Civitai's images narrow to those with a prompt, and search reads it", asyn
   await showTab(page, "Images");
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await expect(tile).toHaveCount(2);
-  const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
+  const search = await searchBox(page, "Search Civitai");
   await search.fill("heron");
   await expect(tile).toHaveCount(1);
   await expect(browser(page).getByText("1 of the 2 images read so far")).toBeVisible();
@@ -285,52 +287,44 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its menu", async ({
+test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its More", async ({
   page,
 }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const term = unique("Moss");
-  const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
+  const search = await searchBox(page, "Search Civitai");
   await search.fill(term);
   await search.press("Enter");
-  const searches = browser(page).getByRole("button", { name: "Saved Searches", exact: true });
   const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
   const saved = (name: string | RegExp) => page.getByRole("menuitemradio", { name });
-  // It asks its name first, offering the listing's: from its own button while nothing is saved,
-  // else from the menu.
+  // It asks its name first, offering the listing's.
   const field = page.getByRole("textbox", { name: "Name", exact: true });
-  await searches
-    .or(browser(page).getByRole("button", { name: "Save Search", exact: true }))
-    .click();
-  await expect(field.or(row("Save Search…"))).toBeVisible();
-  if (!(await field.isVisible())) await row("Save Search…").click();
+  await places(page).click();
+  await row("Save Search…").click();
   await expect(field).toHaveValue(new RegExp(`^Models · "${term}"`));
   await field.press("Enter");
-  // Renamed from its own menu, it opens again from any other listing.
-  await searches.click();
-  await row("Rename Search…").click();
+  // Renamed from its More, it opens again from any other listing of its kind.
+  await (await placeAction(page, "Rename Search…")).click();
   const name = unique("Mossy");
   await field.fill(name);
   await field.press("Enter");
-  await showTab(page, "Videos");
-  await searches.click();
-  await saved(name).click();
-  await expectTab(page, "Models");
-  await expect(search).toHaveValue(term);
-  await searches.click();
+  await showPlace(page, "Everything");
+  await expect(page).not.toHaveURL(new RegExp(`q=${term.replace(" ", "\\+")}`));
+  await showPlace(page, name);
+  await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
+  await expect(page).toHaveURL(new RegExp(`q=${term.replace(" ", "\\+")}`));
+  await places(page).click();
   await expect(saved(name)).toHaveAttribute("aria-checked", "true");
-  await row("Delete Search").click();
+  await page.keyboard.press("Escape");
+  await (await placeAction(page, "Delete Search")).click();
   const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.ok());
   await page
     .getByRole("dialog", { name: "Delete Search", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await deleted;
-  // Gone from the menu, or with nothing left saved the menu itself gives way to Save Search.
-  const lone = browser(page).getByRole("button", { name: "Save Search", exact: true });
-  await expect(searches.or(lone)).toBeVisible();
-  if (await searches.isVisible()) await searches.click();
+  await places(page).click();
   await expect(saved(name)).toHaveCount(0);
 });
 
@@ -425,7 +419,9 @@ test("One press moves between Civitai, Reddit and Studio, each kept as it was", 
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Civitai's feed sits under a header of two lines, on every tab", async ({ page }) => {
+test("Civitai's listing sits under Studio's top bar and the gallery's toolbar, on every tab", async ({
+  page,
+}) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   for (const tab of ["Models", "Images", "Videos"]) {
@@ -440,7 +436,7 @@ test("Civitai's feed sits under a header of two lines, on every tab", async ({ p
   }
 });
 
-test("A creator's listing keeps the header to two lines, and one press leaves it", async ({
+test("A creator's listing names them in the places and keeps the header compact, and one press leaves it", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -452,9 +448,9 @@ test("A creator's listing keeps the header to two lines, and one press leaves it
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expectCompact(page);
-  const creator = browser(page).getByRole("button", { name: "Remove By painter", exact: true });
-  await creator.click();
-  await expect(creator).toHaveCount(0);
+  await expect(places(page)).toHaveAccessibleName("Places: painter");
+  await showPlace(page, "Everything");
+  await expect(page).not.toHaveURL(/creator=painter/);
 });
 
 test("A swipe up on a Civitai image shows its details, and a drag down closes them, then it", async ({

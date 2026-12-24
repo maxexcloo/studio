@@ -1,5 +1,4 @@
 import { ArrowDownUp } from "lucide";
-import { Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -17,7 +16,7 @@ export type SortChoice<T extends string> = {
 
 /** The stretch of time a ranked sort looks over; the button names it by its `short` name. */
 export type SortTime = {
-  options: { value: string; label: string; short: string }[];
+  options: { value: string; label: string }[];
   value: string;
   onChange: (value: string) => void;
 };
@@ -26,9 +25,7 @@ export type SortTime = {
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
- * Use Default. Given `time`, a Time section follows in the same menu, never a submenu. `named` shows
- * the current choice and a caret in place of the icon, as Browse's sources do, with its time
- * (`Top · Week`).
+ * Use Default. Given `time`, a Time section follows in the same menu, never a submenu.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -40,13 +37,7 @@ export function SortMenu<T extends string>(props: {
   fallback?: T;
   time?: SortTime;
   disabled?: boolean;
-  named?: boolean;
 }) {
-  const chosen = () => {
-    const label = props.groups.flat().find((c) => c.value === props.value)?.label;
-    const time = props.time?.options.find((o) => o.value === props.time!.value);
-    return label && (time ? `${label} · ${time.short}` : label);
-  };
   const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
   const sorts = (): MenuItem[] =>
     [...props.groups.filter(usual), ...props.groups.filter((g) => !usual(g))].flatMap((group, g) =>
@@ -86,19 +77,8 @@ export function SortMenu<T extends string>(props: {
       label="Sort"
       items={items()}
       trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          label={props.named ? undefined : "Sort"}
-          aria-label="Sort"
-          title="Sort"
-          disabled={props.disabled}
-          menu={props.named}
-          class={props.named ? "min-w-11 shrink px-2!" : undefined}
-        >
-          <Show when={props.named} fallback={<Icon of={ArrowDownUp} />}>
-            <span class="min-w-0 truncate">{chosen()}</span>
-          </Show>
+        <Button {...p} variant="ghost" label="Sort" disabled={props.disabled}>
+          <Icon of={ArrowDownUp} />
         </Button>
       )}
     />

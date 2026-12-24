@@ -2,7 +2,17 @@ import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
-import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
+import {
+  browser,
+  expectCompact,
+  importSelected,
+  openSource,
+  pickFromMark,
+  placeAction,
+  expectTab,
+  searchBox,
+  showTab,
+} from "./helpers-browse";
 
 // Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included. A post links to Reddit,
 // and is a toggle while selecting.
@@ -10,8 +20,7 @@ const post = (page: Page, title: string) => {
   const name = new RegExp(`^(?:\\d+ )?${title}`);
   return browser(page).getByRole("link", { name }).or(browser(page).getByRole("button", { name }));
 };
-const search = (page: Page) =>
-  browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link", exact: true });
+const search = (page: Page) => searchBox(page, "Search Reddit or Paste a Link");
 /** An action in the viewer's bar; the posts beneath name theirs alike. */
 const action = (page: Page, name: string) =>
   page.locator("[data-chrome]").getByRole("toolbar").getByRole("button", { name, exact: true });
@@ -29,8 +38,8 @@ async function places(page: Page) {
 async function openOwn(page: Page) {
   const suffix = unique("").trim();
   await openSource(page, "Reddit");
-  await search(page).fill(`r/own_${suffix}`);
-  await search(page).press("Enter");
+  await (await search(page)).fill(`r/own_${suffix}`);
+  await (await search(page)).press("Enter");
   await expect(browser(page).locator(`[data-post=slow4${suffix}]`)).toBeVisible();
   return suffix;
 }
@@ -47,24 +56,48 @@ test("Reddit lists the posts of its front page", async ({ page }) => {
   await expect(post(page, "A flock over the bay")).toBeVisible();
 });
 
+test("Reddit's Show menu lists every post, or only its words and links, pictures or videos, each with its address @shared", async ({
+  page,
+}) => {
+  // One post of the stand-in's without media, and one a video.
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const p of json.items ?? []) {
+      if (p.id === "gone3") p.media = null;
+      if (p.id === "slow4") p.media = p.media.map((m: object) => ({ ...m, kind: "video" }));
+    }
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Reddit");
+  await expect(post(page, "A heron long gone")).toBeVisible();
+  await showTab(page, "Posts");
+  await expect(page).toHaveURL(/\/browse\/reddit\/hot\?show=posts$/);
+  await expect(post(page, "A heron long gone")).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toHaveCount(0);
+  await showTab(page, "Videos");
+  await expect(post(page, "A slow egret")).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toHaveCount(0);
+  await showTab(page, "Images");
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(post(page, "A slow egret")).toHaveCount(0);
+  await page.reload();
+  await expectTab(page, "Images");
+  await showTab(page, "All");
+  await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
+});
+
 test("A pasted subreddit link opens it, and a new feed keeps it among the places", async ({
   page,
 }) => {
   const birds = unique("birds").replace(" ", "");
   const feed = unique("Herons");
   await openSource(page, "Reddit");
-  await search(page).fill(`https://www.reddit.com/r/${birds}/`);
-  await search(page).press("Enter");
+  await (await search(page)).fill(`https://www.reddit.com/r/${birds}/`);
+  await (await search(page)).press("Enter");
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expect(browser(page).getByText("Birds of every feather")).toBeVisible();
-  // A phone keeps it under More.
-  if (isPhone(page)) {
-    await browser(page)
-      .locator("header")
-      .getByRole("button", { name: "More", exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Add to Feed", exact: true }).click();
-  } else await browser(page).getByRole("button", { name: "Add to Feed", exact: true }).click();
+  await (await placeAction(page, "Add to Feed")).click();
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
@@ -82,10 +115,10 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
 
 test("Typing suggests subreddits to jump to @shared", async ({ page }) => {
   await openSource(page, "Reddit");
-  await search(page).fill("hero");
+  await (await search(page)).fill("hero");
   await browser(page).getByRole("button", { name: "r/herons 2.4K", exact: true }).click();
   await expect(browser(page).getByText("r/herons", { exact: true }).first()).toBeVisible();
-  await expect(browser(page).getByRole("button", { name: "Add to Feed" })).toBeVisible();
+  await expect(browser(page).getByRole("button", { name: /^Places: r\/herons/ })).toBeVisible();
 });
 
 test("A saved post joins a collection, and leaves it with the rest selected @shared", async ({
@@ -105,10 +138,9 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .getByRole("textbox", { name: "Name", exact: true })
     .fill(collection);
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await (await places(page)).getByRole("menuitemradio", { name: "Saved", exact: true }).click();
-  const chosen = browser(page).getByRole("button", { name: "Collection", exact: true });
-  await chosen.click();
-  await page.getByRole("menuitemradio", { name: collection, exact: true }).click();
+  await (await places(page)).getByRole("menuitemradio", { name: collection, exact: true }).click();
+  const chosen = browser(page).getByRole("button", { name: /^Places: / });
+  await expect(chosen).toHaveAccessibleName(`Places: ${collection}`);
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A slow egret").click();
   await browser(page)
@@ -116,7 +148,7 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   // The collection goes with its last post, and the post stays in Saved.
-  await expect(chosen).toHaveText(/^All Saved/);
+  await expect(chosen).toHaveAccessibleName("Places: Saved");
   await expect(tile).toBeVisible();
 });
 
@@ -205,8 +237,8 @@ test("One sort menu holds the sorts in pairs, with Time shown only for a ranked 
   page,
 }) => {
   await openSource(page, "Reddit");
-  const sort = browser(page).getByRole("button", { name: /^Sort/ });
-  await expect(sort).toHaveText("Hot");
+  const sort = browser(page).getByRole("button", { name: "Sort", exact: true });
+  await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
   // No submenus: Time joins the same menu once the sort ranks a stretch of time.
   await sort.click();
   await expect(page.getByRole("menuitemradio")).toHaveText([
@@ -217,10 +249,10 @@ test("One sort menu holds the sorts in pairs, with Time shown only for a ranked 
     "Controversial",
   ]);
   await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
-  await expect(sort).toHaveText("Top · Week");
+  await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=week$/);
   await sort.click();
   await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
-  await expect(sort).toHaveText("Top · Month");
+  await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
   await sort.click();
   await expect(page.getByRole("menuitemradio", { name: "Top", exact: true })).toHaveAttribute(
     "aria-checked",
@@ -230,15 +262,15 @@ test("One sort menu holds the sorts in pairs, with Time shown only for a ranked 
 
 test("A pasted share link opens its post @shared", async ({ page }) => {
   await openSource(page, "Reddit");
-  await search(page).fill("https://www.reddit.com/r/birds/s/Heron1x");
-  await search(page).press("Enter");
+  await (await search(page)).fill("https://www.reddit.com/r/birds/s/Heron1x");
+  await (await search(page)).press("Enter");
   await expect(viewer(page)).toBeAttached();
 });
 
 test("Search lists matching posts @shared", async ({ page }) => {
   await openSource(page, "Reddit");
-  await search(page).fill("heron");
-  await search(page).press("Enter");
+  await (await search(page)).fill("heron");
+  await (await search(page)).press("Enter");
   await expect(post(page, "A heron at dawn")).toBeVisible();
 });
 
@@ -359,26 +391,20 @@ test("A post's comments open from the list @shared", async ({ page }) => {
   await expect(page.getByRole("dialog").getByText("What a patient bird.")).toBeInViewport();
 });
 
-test("A feed renames from its page, and Places edits it", async ({ page }) => {
+test("A feed is renamed and edited from its More while it shows", async ({ page }) => {
   const feed = unique("Waders");
   await openSource(page, "Reddit");
   await (await places(page)).getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill("birds");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await browser(page).locator("header").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Rename Feed…", exact: true }).click();
+  await (await placeAction(page, "Rename Feed…")).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(
     browser(page).getByRole("button", { name: `Places: ${feed} Renamed`, exact: true }),
   ).toBeVisible();
-  await (
-    await places(page)
-  )
-    .getByRole("menuitem", { name: new RegExp(`^${feed} Renamed`) })
-    .click();
-  await page.getByRole("menuitem", { name: "Edit Feed…", exact: true }).click();
+  await (await placeAction(page, "Edit Feed…")).click();
   await expect(page.getByRole("dialog", { name: "Edit Feed" })).toBeVisible();
 });
 
@@ -405,10 +431,10 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   page,
 }) => {
   await openSource(page, "Reddit");
-  await search(page).fill("r/birds");
-  await search(page).press("Enter");
+  await (await search(page)).fill("r/birds");
+  await (await search(page)).press("Enter");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
-  await browser(page).getByRole("button", { name: /^Sort/ }).click();
+  await browser(page).getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await post(page, "A heron at dawn").click();
@@ -423,7 +449,7 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await page.goto("/browse/reddit/r/birds/search?q=heron&sort=new&t=all");
-  await expect(search(page)).toHaveValue("heron");
+  await expect(await search(page)).toHaveValue("heron");
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/search\?q=heron&sort=new&t=all$/);
   await page.goBack();
@@ -431,44 +457,38 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Reddit's feed sits under a header of two lines, searches and subreddits included", async ({
+test("Reddit's listing sits under Studio's top bar and the gallery's toolbar, searches and subreddits included", async ({
   page,
 }) => {
   await openSource(page, "Reddit");
   await expect(browser(page).locator("article[data-post]").first()).toBeVisible();
   await expectCompact(page);
-  await search(page).fill("r/herons");
-  await search(page).press("Enter");
+  await (await search(page)).fill("r/herons");
+  await (await search(page)).press("Enter");
   await expect(
     browser(page).getByRole("button", { name: "Places: r/herons", exact: true }),
   ).toBeVisible();
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expectCompact(page);
-  await search(page).fill("heron");
-  await search(page).press("Enter");
+  await (await search(page)).fill("heron");
+  await (await search(page)).press("Enter");
   await expect(browser(page).getByRole("radiogroup", { name: "Search In" })).toBeVisible();
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expectCompact(page);
 });
 
-test("Selecting swaps the bar of controls for the selection's, as tall", async ({ page }) => {
+test("Selecting floats the selection's bar at the foot, and nothing in the list moves", async ({
+  page,
+}) => {
   await openSource(page, "Reddit");
-  const height = async () =>
-    (await browser(page).locator("[data-browse-bar] [role=toolbar]").boundingBox())!.height;
-  // A phone's controls float where the selection bar takes their place.
-  const controls = isPhone(page) ? await height() : undefined;
   const before = await post(page, "A heron at dawn").boundingBox();
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
-  await expect(browser(page).locator("[data-browse-bar]")).toHaveCount(1);
   const bar = browser(page).getByRole("toolbar", { name: "Selection", exact: true });
-  const empty = await height();
-  expect(empty).toBe(controls ?? empty);
-  // Nothing in the list moves or resizes.
+  await expect(bar).toBeVisible();
   expect(await post(page, "A heron at dawn").boundingBox()).toEqual(before);
   await post(page, "A heron at dawn").click();
   await expect(post(page, "A heron at dawn")).toHaveAttribute("aria-pressed", "true");
   await expect(bar.getByText("1 Selected")).toBeVisible();
-  expect(await height()).toBe(empty);
   await bar.getByRole("button", { name: "Exit Selection", exact: true }).click();
   await expect(bar).toHaveCount(0);
 });

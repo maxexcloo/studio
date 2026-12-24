@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
@@ -100,56 +101,73 @@ export function TopBar() {
     scrollToTop(p);
   };
   return (
+    <Bar class="shell-top frosted" crowded={crowded()} ref={tapToTop(() => scrollers.get(page()))}>
+      {/* Keeps the pill to its tabs where its column is wider. Each tab links to its page (`follow`). */}
+      <nav aria-label="Pages" class="justify-self-center">
+        <div class={`tabs__list-container ${PILL}`}>
+          <div class="tabs__list" data-orientation="horizontal">
+            <span
+              ref={(el) => (indicator.el = el)}
+              class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
+              style={{
+                transform: `translateX(${pages().indexOf(page()) * 100}%)`,
+              }}
+            />
+            <For each={pages()}>
+              {(p) => (
+                <a
+                  href={pageTarget(p)}
+                  onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
+                  aria-label={TABS[p].label}
+                  title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
+                  aria-current={p === page() ? "page" : undefined}
+                  data-selected={p === page() ? "" : undefined}
+                  draggable="false"
+                  onPointerEnter={() => preload(p)}
+                  onFocus={() => preload(p)}
+                  class={`tabs__tab relative shrink-0 px-0 ${size()}`}
+                >
+                  <Icon of={TABS[p].icon} class="size-5" />
+                  <Show when={p === "dream" && hasPlugin(me, "dream")}>
+                    <Errored fallback={null}>
+                      <TabBadge />
+                    </Errored>
+                  </Show>
+                </a>
+              )}
+            </For>
+          </div>
+        </div>
+      </nav>
+    </Bar>
+  );
+}
+
+/**
+ * Studio's top bar, which Civitai and Reddit share: the site's mark at the left, `children` (the
+ * tabs) centred in the window, then Activity and the account.
+ */
+export function Bar(props: {
+  crowded?: boolean;
+  class?: string;
+  ref?: (el: HTMLElement) => void;
+  children?: JSX.Element;
+}) {
+  return (
     <header
       class={[
-        "shell-top grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 frosted px-3 max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
-        {
-          "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": crowded(),
-        },
+        "grid h-[3.75rem] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 [--spacing-11:44px] [--spacing:4px] max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
+        { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": props.crowded },
+        props.class,
       ]}
-      ref={tapToTop(() => scrollers.get(page()))}
+      ref={(el) => props.ref?.(el)}
     >
       <NoticeSlot class="col-span-2">
-        <Wordmark crowded={crowded()} />
-        {/* Keeps the pill to its tabs where its column is wider. Each tab links to its page (`follow`). */}
-        <nav aria-label="Pages" class="justify-self-center">
-          <div class={`tabs__list-container ${PILL}`}>
-            <div class="tabs__list" data-orientation="horizontal">
-              <span
-                ref={(el) => (indicator.el = el)}
-                class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
-                style={{
-                  transform: `translateX(${pages().indexOf(page()) * 100}%)`,
-                }}
-              />
-              <For each={pages()}>
-                {(p) => (
-                  <a
-                    href={pageTarget(p)}
-                    onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
-                    aria-label={TABS[p].label}
-                    title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
-                    aria-current={p === page() ? "page" : undefined}
-                    data-selected={p === page() ? "" : undefined}
-                    draggable="false"
-                    onPointerEnter={() => preload(p)}
-                    onFocus={() => preload(p)}
-                    class={`tabs__tab relative shrink-0 px-0 ${size()}`}
-                  >
-                    <Icon of={TABS[p].icon} class="size-5" />
-                    <Show when={p === "dream" && hasPlugin(me, "dream")}>
-                      <Errored fallback={null}>
-                        <TabBadge />
-                      </Errored>
-                    </Show>
-                  </a>
-                )}
-              </For>
-            </div>
-          </div>
-        </nav>
+        <Wordmark crowded={props.crowded} />
+        {props.children}
       </NoticeSlot>
-      <div class="flex items-center justify-self-end">
+      {/* The last column, whether or not a middle one is given. */}
+      <div class="col-start-3 flex items-center justify-self-end">
         <Activity class={CELL} />
         <AccountMenu class={CELL} />
       </div>

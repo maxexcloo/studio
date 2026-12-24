@@ -8,7 +8,6 @@ import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
-import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/reddit";
 import { Button } from "../../ui/button";
@@ -18,11 +17,12 @@ import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { BackButton } from "../browse/back-button";
 import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
 import { asked, setAsked, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { useReddit } from "./reddit-actions";
-import { Follow, SortControls, Strip, type SavedSort } from "./reddit-bar";
+import { SortControls, usePlaceActions, Where, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
@@ -40,11 +40,16 @@ import {
   scrolled,
   setReading,
   setTrail,
+  shows,
   spot,
+  SHOWS,
   trail,
+  type PostKind,
   visible,
+  go,
+  hiding,
 } from "./reddit-state";
-import { Filters, ViewMenu } from "./reddit-view";
+import { Chips, Filters, viewItems } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
 import { placeKind, placeLabel, SAVED } from "./redlib";
 
@@ -59,13 +64,13 @@ const DRY_PAGES = 4;
 
 export default function Reddit() {
   const reddit = useReddit();
+  const placeActions = usePlaceActions(reddit);
   const onSaved = () => spot().place === SAVED;
   const listing = useRedditListing(
     () => (onSaved() ? "/hot" : path()),
     () => !onSaved(),
   );
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
-  const [collection, setCollection] = createSignal("");
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
   /** The post the viewer has stepped to. */
   const [seen, setSeen] = createSignal<string>();
@@ -82,7 +87,7 @@ export default function Reddit() {
   setReading(undefined);
 
   // A collection goes with its last post, and the choice returns to every saved post.
-  const collected = () => (reddit.collections().includes(collection()) ? collection() : "");
+  const collected = () => (reddit.collections().includes(spot().list) ? spot().list : "");
   const pages = () => (!onSaved() && listing.data?.pages) || [];
   const saves = createMemo(() => {
     if (!onSaved()) return [];
@@ -90,6 +95,7 @@ export default function Reddit() {
     const found = [...reddit.saved().values()].filter(
       ({ post: p, lists }) =>
         (!collected() || lists.includes(collected())) &&
+        shows(p, spot().show) &&
         words.every((w) =>
           `${p.title} r/${p.subreddit} u/${p.author} ${p.flair ?? ""} ${p.metadata?.prompt ?? ""}`
             .toLowerCase()
@@ -119,15 +125,15 @@ export default function Reddit() {
           ).values(),
         ],
   );
-  // Saved posts all show, whatever the view or the account's hides leave out elsewhere.
-  const shows = (p: RedditPost) =>
+  // Saved posts of the kind shown all show, whatever the view or the account's hides leave out elsewhere.
+  const listed = (p: RedditPost) =>
     visible(p) &&
     !reddit.hides.hides(
       { kind: "post", key: p.id },
       { kind: "user", key: p.author },
       { kind: "subreddit", key: p.subreddit },
     );
-  const posts = createMemo(() => (onSaved() ? all() : all().filter(shows)));
+  const posts = createMemo(() => (onSaved() ? all() : all().filter(listed)));
   const dry = () => {
     const list = pages();
     const last = list.findLastIndex((p) => p.items?.some(visible));
@@ -242,21 +248,26 @@ export default function Reddit() {
   };
   return (
     <Frame
-      search={<SearchField reddit={reddit} onOpen={onText} />}
-      strip={
-        <>
-          <Strip
-            reddit={reddit}
-            about={pages()[0]?.about}
-            collection={collected()}
-            onCollection={setCollection}
-          />
-          <Show when={desktop()}>
-            <Filters />
-          </Show>
-        </>
+      back={<BackButton steps={trail().length} onBack={back} />}
+      show={{
+        value: spot().show,
+        options: SHOWS,
+        onChange: (show) => go({ ...spot(), show: show as PostKind }),
+      }}
+      start={
+        <Where
+          reddit={reddit}
+          about={pages()[0]?.about}
+          count={onSaved() ? posts().length : undefined}
+        />
       }
+      noun="Reddit"
+      field={(phone, done) => (
+        <SearchField reddit={reddit} autofocus={phone} onDone={done} onOpen={onText} />
+      )}
+      onClear={() => spot().q && go({ place: spot().place, show: spot().show, list: spot().list })}
       filters={<Filters />}
+      chips={<Chips />}
       sort={
         <SortControls
           savedSort={prefs.savedSort}
@@ -265,8 +276,9 @@ export default function Reddit() {
       }
       columns={prefs.display === "feed" ? undefined : columnsOn(prefs.columns)}
       onColumns={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
-      tools={<Follow reddit={reddit} />}
-      view={<ViewMenu />}
+      display={viewItems}
+      hiding={hiding()}
+      place={placeActions}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}

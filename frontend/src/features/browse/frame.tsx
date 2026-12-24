@@ -1,19 +1,21 @@
 import type { JSX } from "@solidjs/web";
-import { RefreshCw, SquareCheck } from "lucide";
-import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { LayoutGrid, ListFilter, RefreshCw, SquareCheck } from "lucide";
+import { createEffect, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { pinch } from "../../lib/pinch";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
-import { NoticeSlot } from "../../ui/notice-slot";
+import { ItemButtons, Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
+import { ShowMenu } from "../../ui/show-menu";
+import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { Wordmark } from "../shell/top-bar";
+import { Bar } from "../shell/top-bar";
 import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
@@ -22,7 +24,7 @@ export const scrollerOf = (el: Element | undefined) =>
     ? (el?.closest<HTMLElement>("[data-browse-scroller]") ?? undefined)
     : documentScroller();
 
-/** Floats a bar over the foot of the content, in a thumb's reach, drawn as the page's own translucent bars. */
+/** Floats the selection bar over the foot of the content, in a thumb's reach. */
 const Floating = (props: { children: JSX.Element }) => (
   <div
     data-browse-bar
@@ -33,23 +35,38 @@ const Floating = (props: { children: JSX.Element }) => (
 );
 
 /**
- * A browser's page under a header of two lines at most: Studio's mark, which leads back to Studio, and the search, then
- * where it is (`strip`), which on desktop holds Filters, with the sort as text at that line's right.
- * The other controls (Zoom, Save, View, Refresh, then Select last) sit around the sort on desktop;
- * phones float them, after Filters, over the foot of the content, where the selection bar takes
- * their place. Phones scroll it with the window, desktop in its own pane.
+ * A browser's page under Studio's own top bar and the gallery's toolbar: Back, what it shows, where it
+ * is looking (`start`) and that place's own actions, search and Filters, then Zoom, Sort, View,
+ * Refresh and Select.
+ * Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
-  search?: JSX.Element;
-  strip?: JSX.Element;
-  sort?: JSX.Element;
-  /** Filters, which lead a phone's bar; on desktop the strip holds them. */
+  /** Back through the browser's own trail, leading the row. */
+  back?: JSX.Element;
+  /** What it lists, a menu after Back, or atop View on a phone short of room. */
+  show?: {
+    value: string;
+    options: { value: string; label: string }[];
+    onChange: (value: string) => void;
+  };
+  /** Where it is looking. */
+  start?: JSX.Element;
+  /** The search field, wide or opened over a phone's row; `onClear` empties it as Cancel leaves. */
+  field?: (phone: boolean, done: () => void) => JSX.Element;
+  onClear?: () => void;
+  noun?: string;
   filters?: JSX.Element;
-  /** The tiles' columns, which the gallery's Zoom sets on desktop and a pinch steps; a feed has none. */
+  /** What Filters has chosen, as chips after it on desktop. */
+  chips?: JSX.Element;
+  sort?: JSX.Element;
+  /** The tiles' columns, which Zoom sets on desktop and a pinch steps; a feed has none. */
   columns?: number;
   onColumns?: (columns: number) => void;
-  view?: JSX.Element;
-  tools?: JSX.Element;
+  /** How it shows: View's rows, and a count of what they hide. */
+  display?: () => MenuItem[];
+  hiding?: number;
+  /** The place's own actions, beside it: one as its icon, more in More. */
+  place?: () => MenuItem[];
   selecting?: boolean;
   onSelecting?: () => void;
   onRefresh?: () => void;
@@ -79,41 +96,24 @@ export function Frame(props: {
   const zoom = pinch((bigger) => {
     if (props.columns) props.onColumns?.(props.columns + (bigger ? -1 : 1));
   });
-  const select = () => (
-    <Button
-      variant="ghost"
-      label="Select"
-      aria-pressed={props.selecting ? "true" : "false"}
-      onClick={() => props.onSelecting?.()}
-    >
-      <Icon of={SquareCheck} />
-    </Button>
-  );
-  const refresh = () => (
-    <Button
-      variant="ghost"
-      label="Refresh"
-      pending={props.refreshing}
-      onClick={() => props.onRefresh?.()}
-    >
-      <Icon of={RefreshCw} />
-    </Button>
-  );
-  // Browse's own order: Zoom, what is listed as text, saving it, how it shows, Refresh, and Select last.
-  const controls = () => (
-    <>
-      <Show when={desktop() && props.columns}>
-        {(columns) => (
-          <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
-        )}
-      </Show>
-      <Show when={desktop()}>{props.sort}</Show>
-      {props.tools}
-      {props.view}
-      {refresh()}
-      {select()}
-    </>
-  );
+  // A phone, short of room, keeps Show atop View.
+  const view = (): MenuItem[] => [
+    ...(!desktop() && props.show
+      ? [
+          {
+            label: "Show",
+            icon: <Icon of={ListFilter} />,
+            items: props.show.options.map((o) => ({
+              label: o.label,
+              checked: o.value === props.show!.value,
+              onSelect: () => props.show!.onChange(o.value),
+            })),
+          },
+        ]
+      : []),
+    ...(props.display?.() ?? []),
+  ];
+  const actions = () => props.place?.() ?? [];
   return (
     <>
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
@@ -122,24 +122,80 @@ export function Frame(props: {
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
         class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
-        {/* As tall and inset as Studio's top bar, so the mark keeps its place switching between them. */}
-        <div data-line class="flex h-[3.75rem] items-center gap-2 px-3 md:px-4">
-          <Wordmark />
-          <div class="flex min-w-0 flex-1 items-center">
-            <NoticeSlot class="flex-1">{props.search}</NoticeSlot>
+        <Bar />
+        <Show when={props.onRefresh}>
+          <div class="px-(--page-inset)">
+            <Toolbar
+              placed
+              noun={props.noun ?? ""}
+              field={props.field}
+              onQ={props.field && (() => props.onClear?.())}
+              start={
+                <>
+                  {props.back}
+                  <Show when={desktop() && props.show}>{(show) => <ShowMenu {...show()} />}</Show>
+                  {props.start}
+                  {/* The place's own actions sit beside it: one as its icon, more in More. */}
+                  <Show
+                    when={actions().length > 1}
+                    fallback={
+                      <For each={actions()} keyed={(a) => a.label}>
+                        {(a) => <Action item={a()} />}
+                      </For>
+                    }
+                  >
+                    <Menu label="More" items={actions} trigger={(p) => <MoreButton {...p} />} />
+                  </Show>
+                </>
+              }
+              filters={props.filters}
+              after={<Show when={desktop()}>{props.chips}</Show>}
+              zoom={
+                <Show when={desktop() && props.columns}>
+                  {(columns) => (
+                    <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
+                  )}
+                </Show>
+              }
+              sort={props.sort}
+              tools={
+                <>
+                  <Show when={view().length}>
+                    <Menu
+                      label="View"
+                      items={view}
+                      trigger={(p) => (
+                        <Button {...p} variant="ghost" label="View" class="relative">
+                          <Icon of={LayoutGrid} />
+                          <Show when={props.hiding}>{(n) => <CountBadge count={n()} />}</Show>
+                        </Button>
+                      )}
+                    />
+                  </Show>
+                  {/* Refresh and Select always end the row. */}
+                  <Button
+                    variant="ghost"
+                    label="Refresh"
+                    pending={props.refreshing}
+                    onClick={() => props.onRefresh?.()}
+                  >
+                    <Icon of={RefreshCw} />
+                  </Button>
+                </>
+              }
+              select={
+                <Button
+                  variant="ghost"
+                  label="Select"
+                  aria-pressed={props.selecting ? "true" : "false"}
+                  onClick={() => props.onSelecting?.()}
+                >
+                  <Icon of={SquareCheck} />
+                </Button>
+              }
+            />
           </div>
-        </div>
-        <div data-line class="@container flex min-h-12 items-center gap-2 px-(--page-inset) pb-1">
-          <div class="flex min-w-0 flex-1 items-center gap-2 md:overflow-x-auto md:py-0.5 md:no-scrollbar">
-            {props.strip}
-          </div>
-          {/* The sort ends this line on every screen: a phone's alone, desktop's among its controls. */}
-          <Show when={desktop()} fallback={props.sort}>
-            <Show when={props.onRefresh}>
-              <div class="flex shrink-0 items-center gap-1">{controls()}</div>
-            </Show>
-          </Show>
-        </div>
+        </Show>
       </header>
       <div class="flex min-h-0 flex-1 overflow-x-clip">
         <div
@@ -155,21 +211,7 @@ export function Frame(props: {
           {props.children}
         </div>
       </div>
-      <Show
-        when={props.selecting}
-        fallback={
-          <Show when={!desktop() && props.onRefresh}>
-            <Floating>
-              <ActionBar page>
-                {props.filters}
-                {controls()}
-              </ActionBar>
-            </Floating>
-          </Show>
-        }
-      >
-        {props.selection}
-      </Show>
+      <Show when={props.selecting}>{props.selection}</Show>
     </>
   );
 }
@@ -193,4 +235,21 @@ export const SelectingBar = (props: {
       <Show when={props.count}>{props.children}</Show>
     </SelectionBar>
   </Floating>
+);
+
+/** One action as its icon, opening its choices where it has them, such as Add to Feed. */
+const Action = (props: { item: MenuItem }) => (
+  <Show when={props.item.items} fallback={<ItemButtons items={[props.item]} />}>
+    {(items) => (
+      <Menu
+        label={props.item.label}
+        items={items()}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label={props.item.label}>
+            {props.item.icon}
+          </Button>
+        )}
+      />
+    )}
+  </Show>
 );

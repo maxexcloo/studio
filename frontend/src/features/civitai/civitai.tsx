@@ -14,7 +14,6 @@ import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civit
 import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
-import { desktop } from "../../lib/viewport";
 import {
   useCivitaiInstall,
   useCivitaiMedia,
@@ -27,7 +26,6 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { More } from "../../ui/load-more";
-import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { BackButton } from "../browse/back-button";
 import { Frame } from "../browse/frame";
@@ -35,11 +33,12 @@ import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
+import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
-import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
+import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { found, matches, searchedSoFar, useScan } from "./civitai-find";
-import { FollowingMenu, useFollowing } from "./civitai-following";
+import { useFollowing } from "./civitai-following";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
@@ -76,14 +75,8 @@ import {
   TYPES,
   view,
 } from "./civitai-options";
-import {
-  SavedFilters,
-  SavedSearches,
-  SavedSort,
-  SavedStrip,
-  SavedTab,
-  useSavedEntries,
-} from "./civitai-saved";
+import { useCivitaiPlace } from "./civitai-places";
+import { SavedSort, SavedTab, useSavedEntries } from "./civitai-saved";
 import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, MediaTile, ModelTile } from "./civitai-tiles";
@@ -250,6 +243,7 @@ export default function Civitai() {
     ...(view.mediaTag ? { tagId: String(view.mediaTag.id) } : {}),
   }));
   const following = useFollowing();
+  const here = useCivitaiPlace({ saved, following, listing });
   const creators = () => (view.following ? following.names() : undefined);
   const models = useCivitaiModels(
       modelQuery,
@@ -260,8 +254,8 @@ export default function Civitai() {
   const source = () => (isMedia() ? media : models);
   /** The listing with what narrows it here, whose place in the scroll is its own. */
   const place = () =>
-    view.tab === "saved"
-      ? `saved ${view.list} ${view.savedKind} ${view.savedSort} ${view.savedQ}`
+    view.saved
+      ? `saved ${view.tab} ${view.list} ${view.savedSort} ${view.q}`
       : isMedia()
         ? JSON.stringify([mediaQuery(), view.q, view.prompted, view.hideOwned, view.lengths])
         : JSON.stringify([modelQuery(), view.hideOwned]);
@@ -295,11 +289,11 @@ export default function Civitai() {
     installedOnly()
       ? !!mine.owned() && (!mine.owned()!.length || !owned.isPending)
       : !!source().data?.pages;
-  const savedEntries = useSavedEntries(saved, () => view.tab === "saved");
+  const savedEntries = useSavedEntries(saved, () => view.saved);
   const hides = useHides("civitai");
   const keep = { handoff, saved, hides };
   const entries = createMemo((): Entry[] =>
-    view.tab === "saved"
+    view.saved
       ? savedEntries
           .entries()
           .map((e) => (e.kind === "model" ? modelEntry(e.model) : mediaEntry(e.item)))
@@ -435,63 +429,43 @@ export default function Civitai() {
     setSeen(undefined);
     setModel({ id, version, name, stepped: true });
   };
-  const show = (to: string) => {
+  // Each kind keeps the place it is looking in: Saved's videos, a creator's images.
+  const show = (tab: Tab) => {
     setSelected(undefined);
     step();
-    setView({ tab: to as Tab });
+    setView({ tab });
   };
-  const filters = () => (
-    <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
-      <SavedFilters />
-    </Show>
-  );
   return (
     <Frame
-      search={<SearchField onLink={(link) => void openLink(link)} />}
-      strip={
-        <>
-          <BackButton steps={trail().length} onBack={back} />
-          {/* A phone has no room for five tabs beside what narrows them, so there they are one picker. */}
-          <Show
-            when={desktop()}
-            fallback={<Choice label="Show" value={view.tab} options={TABS} onChange={show} />}
-          >
-            <Segmented
-              label="Show"
-              value={view.tab}
-              onChange={show}
-              options={TABS}
-              class="shrink-0"
-            />
-          </Show>
-          <Show when={view.tab === "saved"}>
-            <SavedStrip saved={saved} />
-          </Show>
-          <Show when={desktop()}>{filters()}</Show>
-          <Show when={view.tab !== "saved"}>
-            <ListingStrip />
-          </Show>
-        </>
+      back={<BackButton steps={trail().length} onBack={back} />}
+      show={{ value: view.tab, options: TABS, onChange: (t) => show(t as Tab) }}
+      start={
+        <PlaceMenu
+          title={here.title()}
+          count={view.saved && !savedEntries.pending() ? entries().length : undefined}
+          items={here.items}
+        />
       }
+      noun={TABS.find((t) => t.value === view.tab)!.label}
+      field={(phone, done) => (
+        <SearchField autofocus={phone} onDone={done} onLink={(link) => void openLink(link)} />
+      )}
+      onClear={() => setView({ q: "" })}
+      filters={<Show when={!view.saved}>{<Filters mine={mine} />}</Show>}
+      chips={<Show when={!view.saved}>{<ActiveChips inline />}</Show>}
       sort={
-        <Show when={view.tab === "saved"} fallback={<ListingSort />}>
+        <Show when={view.saved} fallback={<ListingSort />}>
           <SavedSort />
         </Show>
       }
-      filters={filters()}
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
-      tools={
-        <>
-          <FollowingMenu following={following} />
-          <SavedSearches listing={listing} />
-        </>
-      }
-      view={<ViewOptions />}
+      display={viewItems}
+      place={here.actions}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
-      onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
-      refreshing={view.tab === "saved" ? savedEntries.refreshing() : source().isRefetching}
+      onRefresh={() => (view.saved ? savedEntries.refresh() : void source().refetch())}
+      refreshing={view.saved ? savedEntries.refreshing() : source().isRefetching}
       selection={
         <SelectedBar
           entries={entries().filter((e) => selected()?.has(e.key))}
@@ -503,10 +477,7 @@ export default function Civitai() {
         />
       }
     >
-      <Show
-        when={view.tab !== "saved"}
-        fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}
-      >
+      <Show when={!view.saved} fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}>
         <Show when={isMedia() && view.q && entries().length}>
           <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">
             {found(shownMedia().length, read().length)}

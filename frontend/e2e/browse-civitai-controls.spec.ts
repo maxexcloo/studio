@@ -4,10 +4,12 @@ import {
   browser,
   civitaiPictures,
   civitaiViewer as viewer,
+  expectCompact,
   expectTab,
   openModel,
   openSource,
   pickFromMark,
+  places,
   showTab,
 } from "./helpers-browse";
 
@@ -17,7 +19,7 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
 }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  const sort = browser(page).getByRole("button", { name: /^Sort/ });
+  const sort = browser(page).getByRole("button", { name: "Sort", exact: true });
   // No submenus: a ranked sort's Time is a section of the same menu, and picking one keeps the sort.
   const pick = async (name: string, range: string) => {
     await sort.click();
@@ -31,28 +33,36 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   );
   await pick("Most Collected", "This Week");
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
-  await expect(sort).toHaveText("Most Collected · Week");
+  await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
   // Models keep their own.
   await showTab(page, "Models");
-  await expect(sort).toHaveText("Highest Rated · All");
+  await expect(page).toHaveURL(/\/models\?sort=Highest\+Rated&period=AllTime$/);
   await showTab(page, "Images");
-  await expect(sort).toHaveText("Most Collected · Week");
+  await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
 });
 
-test("A phone's sort ends the line under its search, named whole", async ({ page }) => {
-  test.skip(!isPhone(page), "Desktop's sort sits among its controls");
+test("A phone's toolbar is the gallery's: the place, search, Sort and Filters, then View, Refresh and Select", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Desktop's toolbar has the room for its gap");
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  await showTab(page, "Images");
-  const sort = browser(page).getByRole("button", { name: /^Sort/ });
-  await expect(sort).toHaveText("Most Reactions · Month");
-  const box = (await sort.boundingBox())!;
-  const picker = (await browser(page)
-    .getByRole("button", { name: "Show", exact: true })
-    .boundingBox())!;
-  expect(Math.abs(box.y + box.height / 2 - (picker.y + picker.height / 2))).toBeLessThan(2);
-  expect(box.x).toBeGreaterThan(picker.x + picker.width);
-  expect(box.x + box.width).toBeGreaterThan(page.viewportSize()!.width - 24);
+  await expectCompact(page);
+  const x = async (name: string | RegExp) =>
+    (await browser(page)
+      .locator("header")
+      .getByRole("button", { name, exact: true })
+      .boundingBox())!.x;
+  const order = [
+    await x(/^Places: /),
+    await x("Search Models"),
+    await x("Sort"),
+    await x("Filters"),
+    await x("View"),
+    await x("Refresh"),
+    await x("Select"),
+  ];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
 });
 
 test("Civitai's picker has one Models view; My Models' old address opens it narrowed to Installed", async ({
@@ -71,20 +81,19 @@ test("Civitai's picker has one Models view; My Models' old address opens it narr
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
-test("Back keeps its place before Civitai's views, so they never move as it comes into use", async ({
+test("Back keeps its place before Civitai's places, so they never move as it comes into use", async ({
   page,
 }) => {
+  test.skip(isPhone(page), "A phone's narrow toolbar shows Back only once it leads somewhere");
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const back = browser(page).getByRole("button", { name: "Back", exact: true });
   await expect(back).toBeDisabled();
-  const views = isPhone(page)
-    ? browser(page).getByRole("button", { name: "Show", exact: true })
-    : browser(page).getByRole("radiogroup").first();
-  const before = (await views.boundingBox())!.x;
+  const place = places(page);
+  const before = (await place.boundingBox())!.x;
   await showTab(page, "Images");
   await expect(back).toBeEnabled();
-  expect((await views.boundingBox())!.x).toBe(before);
+  expect((await place.boundingBox())!.x).toBe(before);
 });
 
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
@@ -154,11 +163,17 @@ test("More Videos lists a model's videos, the model a token in the search", asyn
     .getByRole("button", { name: "More Videos", exact: true })
     .click();
   await expect(viewer(page)).toHaveCount(0);
-  const token = browser(page).getByRole("button", { name: /^Remove Ink Wash/ });
-  await expect(token).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/civitai\/videos\?/);
+  // The place names the model; on a phone the token waits in the search it opens.
+  await expect(places(page)).toHaveAccessibleName(/^Places: Ink Wash/);
+  if (isPhone(page))
+    await browser(page).getByRole("button", { name: "Search Videos", exact: true }).click();
+  const token = browser(page).getByRole("button", { name: /^Remove Ink Wash/ });
   await token.click();
   await expect(token).toHaveCount(0);
+  if (isPhone(page))
+    await browser(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(places(page)).toHaveAccessibleName("Places: Everything");
 });
 
 test("A Civitai image's viewer and menu list the same actions in one order", async ({ page }) => {
@@ -204,10 +219,10 @@ test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's
   await expect(page.getByRole("menuitem", { name: /^Captions/ })).toContainText("Always");
   await page.keyboard.press("Escape");
   const x = async (role: "button" | "slider", name: string | RegExp) =>
-    (await browser(page).getByRole(role, { name, exact: true }).boundingBox())!.x;
+    (await browser(page).locator("header").getByRole(role, { name, exact: true }).boundingBox())!.x;
   const order = [
     await x("slider", "Zoom"),
-    await x("button", /^Sort/),
+    await x("button", "Sort"),
     await x("button", "View"),
     await x("button", "Refresh"),
     await x("button", "Select"),
@@ -244,7 +259,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
   await sample;
 });
 
-test("Civitai's viewer and page each close with × at the top bar's end, back to where they opened", async ({
+test("Civitai's viewer closes with × back to its listing, and the mark leads back to Studio", async ({
   page,
 }) => {
   await civitaiPictures(page);

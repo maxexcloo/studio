@@ -1,21 +1,29 @@
 import { expect, isPhone, test, unique } from "./fixtures";
-import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
+import {
+  browser,
+  civitaiPictures,
+  civitaiViewer,
+  openSource,
+  placeAction,
+  searchBox,
+  showTab,
+} from "./helpers-browse";
 
 test("Follow keeps a subreddit among Reddit's places, with one feed of everything followed", async ({
   page,
 }) => {
   const [name, other] = [0, 1].map(() => `own_${unique("").trim()}`.toLowerCase());
   await openSource(page, "Reddit");
-  const search = browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link" });
-  const following = browser(page).getByRole("button", { name: "Following", exact: true });
   const places = browser(page).getByRole("button", { name: /^Places: / });
   // Two, as a lone followed subreddit is its own page and makes no feed.
   for (const sub of [other, name]) {
+    const search = await searchBox(page, "Search Reddit or Paste a Link");
     await search.fill(`r/${sub}`);
     await search.press("Enter");
     await expect(browser(page).locator("[data-post]").first()).toBeVisible();
-    await browser(page).getByRole("button", { name: "Follow", exact: true }).click();
-    await expect(following).toHaveAttribute("aria-pressed", "true");
+    await (await placeAction(page, "Follow")).click();
+    await expect(await placeAction(page, "Unfollow")).toBeVisible();
+    await page.keyboard.press("Escape");
     // Its page keeps its own name once followed.
     await expect(places).toHaveAccessibleName(`Places: r/${sub}`);
   }
@@ -43,11 +51,11 @@ test("Follow keeps a subreddit among Reddit's places, with one feed of everythin
 
   await places.click();
   await menu.getByRole("menuitemradio", { name: `r/${name}`, exact: true }).click();
-  await following.click();
-  await expect(browser(page).getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+  await (await placeAction(page, "Unfollow")).click();
+  await expect(await placeAction(page, "Follow")).toBeVisible();
 });
 
-test("A followed Civitai creator opens from one button, which lists the newest from all of them", async ({
+test("A followed Civitai creator opens from the places' Following, which lists the newest from all of them", async ({
   page,
 }) => {
   const creator = `artist${unique("").trim()}`.replace(/[^\w.-]/g, "");
@@ -73,21 +81,24 @@ test("A followed Civitai creator opens from one button, which lists the newest f
     await expect(civitaiViewer(page)).toHaveCount(0, { timeout: 1000 });
   }).toPass();
 
-  const button = browser(page).getByRole("button", { name: "Following", exact: true });
-  const menu = page.getByRole("menu", { name: "Following" });
-  await button.click();
-  await menu.getByText("Newest From All", { exact: true }).click();
+  const following = async () => {
+    await browser(page)
+      .getByRole("button", { name: /^Places: / })
+      .click();
+    await page.getByRole("menuitem", { name: "Following", exact: true }).click();
+  };
+  await following();
+  await page.getByRole("menuitemradio", { name: "Newest From All", exact: true }).click();
   await expect(page).toHaveURL(/following=1/);
   await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/following=1/);
   await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
 
-  await button.click();
-  await menu.getByText(creator, { exact: true }).click();
+  await following();
+  await page.getByRole("menuitemradio", { name: creator, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`creator=${creator}`));
-  await button.click();
-  await menu.getByText(`Unfollow ${creator}`, { exact: true }).click();
+  await (await placeAction(page, "Unfollow")).click();
   await expect
     .poll(async () => (await (await page.request.get("/api/plugins/civitai/follows")).json()).items)
     .not.toContain(creator);
