@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { reducedMotion } from "../../theme/motion";
 import { Icon } from "../../ui/icon";
+import { PILL } from "../../ui/tile-corners";
 import { InlineVideo } from "./inline-video";
 
 /** What a card shows of one image or video: `video` plays it in place, unless it is veiled. */
@@ -14,9 +15,6 @@ export type Slide = {
   /** The pictures it shows (a video's poster alone), fetched while its neighbour shows. */
   ahead?: (string | undefined)[];
 };
-
-const BADGE =
-  "pointer-events-none absolute top-3 left-3 flex h-6 items-center rounded-full bg-scrim px-2 text-xs text-on-media tabular-nums";
 
 /** Steps a gallery on or back in place, at its side's middle. */
 const Step = (props: {
@@ -128,7 +126,7 @@ export function InlineGallery(props: {
         </For>
       </div>
       <Show when={count() > 1}>
-        <span class={BADGE}>
+        <span class={`${PILL} pointer-events-none absolute top-3 left-3`}>
           {at() + 1} of {count()}
         </span>
         <Show when={at() > 0}>
