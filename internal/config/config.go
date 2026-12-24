@@ -94,9 +94,9 @@ type Models struct {
 type Generation struct {
 	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself before it switches to the closest working model, which gets as many; 0 leaves retries to people." default:"1" app:"true"`
 	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again; each retry on a model waits twice as long as the last." default:"30" app:"true"`
-	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
-	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
-	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4" app:"true"`
+	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait their turn in Activity." default:"1" app:"true"`
+	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait their turn in Activity." default:"1" app:"true"`
+	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait their turn in Activity." default:"4" app:"true"`
 	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting stops or refused requests; 0 never pauses." default:"5" app:"true"`
 	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"How long a model stays paused after repeated failures before Studio tries it again; an administrator may resume it sooner." default:"30" app:"true"`
 }
@@ -111,11 +111,11 @@ type Background struct {
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside a set window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
-	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true" app:"true"`
-	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a text model until captions reach them." default:"true" app:"true"`
-	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results and check every Dream image for faults with the vision model." default:"true" app:"true"`
-	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
+	Captions       bool `yaml:"captions" doc:"Captions, titles and tags gallery media with the vision model." default:"true" app:"true"`
+	Titles         bool `yaml:"titles" doc:"Titles, captions and tags finished results from their prompts with a text model until captions reach them." default:"true" app:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Embeds gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Reviews Dream project results and checks every Dream image for faults with the vision model." default:"true" app:"true"`
+	DreamProposals bool `yaml:"dream-proposals" doc:"Suggests projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
