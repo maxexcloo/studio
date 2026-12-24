@@ -304,6 +304,8 @@ export const viewerOptions = (
   dataSource,
   index,
   bgOpacity: 1,
+  // Browse's viewer shows it; the main viewer swaps in its own (`contentErrorElement`).
+  errorMsg: "Couldn't load the image.",
   loop: false,
   preload: [2, 2],
   // Opening zooms from the tile and closing back to it while it is in view (`thumbEl`), else fades.
