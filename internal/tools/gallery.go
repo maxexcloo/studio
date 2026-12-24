@@ -66,7 +66,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items, or the whole gallery, as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["like","dislike","unrate","show_upscale","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
+"action":{"enum":["like","dislike","unrate","undo_rating","show_upscale","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; undo_rating puts back the rating before the last change; details sets the title and notes. collect adds the items to a collection, making it when new."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
 "title":{"type":"string","description":"details and set: the new title."},
 "notes":{"type":"string","description":"details and set: the new notes."},
@@ -81,7 +81,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
-			Description: "Act on gallery items: like or dislike, unrate, choose which upscale shows, report an issue (which drops any like), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves, renames or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
+			Description: "Act on gallery items: like or dislike, unrate or undo a rating, choose which upscale shows, report an issue (which drops any like), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves, renames or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -497,7 +497,7 @@ func refusalText(err error) string {
 var verdicts = map[string]string{"like": "star", "dislike": "hide", "unrate": "neutral", "liked": "star", "disliked": "hide", "unrated": "neutral"}
 var rating = map[string]string{"star": "liked", "hide": "disliked", "neutral": "unrated"}
 
-var galleryActions = []string{"like", "dislike", "unrate", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit",
+var galleryActions = []string{"like", "dislike", "unrate", "undo_rating", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit",
 	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "rename_view", "delete_view", "set"}
 
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -550,6 +550,8 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	case "like", "dislike", "unrate":
 		value := verdicts[args.Action]
 		return verdict(&value)
+	case "undo_rating":
+		return verdict(nil)
 	case "report":
 		issue, err := store.CleanIssue(args.Issue)
 		if err != nil {

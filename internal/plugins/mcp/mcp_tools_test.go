@@ -218,6 +218,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
+	ok("gallery", fmt.Sprintf(`{"action":"like","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("gallery", fmt.Sprintf(`{"action":"undo_rating","ids":[%d]}`, uploaded.Media.ID), &acted)
+	if item, err := f.DB.Media(t.Context(), 1, uploaded.Media.ID); err != nil || item.Verdict != "star" {
+		t.Fatalf("undo_rating didn't put the like back: %+v, %v", item.Verdict, err)
+	}
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
 
 	var listed struct {
 		Jobs     []store.Job
