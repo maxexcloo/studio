@@ -172,6 +172,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Migrations: migrations,
 		Events:     []string{"bookmark.changed", "follows.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
+		Tools:      s.tools(),
 		Health:     func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) },
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
@@ -225,14 +226,18 @@ func ratingLevels(raw string, a store.Account) (int, bool) {
 	return n & allowed, true
 }
 
-// listing reads the filters, sort and page models and media share, asking for limit items a page.
-func listing(r *http.Request, limit string) url.Values {
+// listing reads the filters, sort and page models and media share, asking for limit items a page
+// or fewer where the request asks for fewer.
+func listing(r *http.Request, limit int) url.Values {
 	q := r.URL.Query()
+	if fewer, err := strconv.Atoi(q.Get("limit")); err == nil && fewer > 0 && fewer < limit {
+		limit = fewer
+	}
 	page := 1
 	if v, err := strconv.Atoi(q.Get("page")); err == nil && v > 0 && v <= 1000 {
 		page = v
 	}
-	values := url.Values{"limit": {limit}, "page": {strconv.Itoa(page)}}
+	values := url.Values{"limit": {strconv.Itoa(limit)}, "page": {strconv.Itoa(page)}}
 	if cursor := q.Get("cursor"); cursor != "" && len(cursor) <= 512 {
 		values.Set("cursor", cursor)
 		values.Del("page")
@@ -329,7 +334,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			}
 		}
 	} else {
-		query := listing(r, "40")
+		query := listing(r, 40)
 		if q := r.URL.Query().Get("q"); q != "" {
 			// Civitai pages a search by cursor only.
 			query.Set("query", q)
