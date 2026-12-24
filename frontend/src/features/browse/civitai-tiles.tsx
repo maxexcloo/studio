@@ -8,7 +8,6 @@ import { desktop } from "../../lib/viewport";
 import { scaled } from "../../theme/presets";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { PILL } from "../../ui/pill";
@@ -18,7 +17,7 @@ import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { flush, reactions, typeName, view } from "./civitai-options";
 import { InlineGallery } from "./inline-gallery";
-import { Caption, ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
+import { Caption, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
 
 type TileProps = {
   selecting: boolean;
@@ -193,12 +192,7 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
               </span>
             </Show>
             <Show when={view.badges}>
-              <Show when={props.item.generation?.tool === "ComfyUI"}>
-                <ComfyMark />
-              </Show>
-              <Show
-                when={props.item.generation?.prompt && props.item.generation.tool !== "ComfyUI"}
-              >
+              <Show when={props.item.generation?.prompt}>
                 <PromptMark />
               </Show>
               <Show when={props.item.mediaId}>
@@ -335,9 +329,6 @@ export function FeedCard(
           <h3 class="truncate text-base leading-5 font-medium">{label()}</h3>
           <p class="truncate text-xs text-muted">{about()}</p>
         </CardLink>
-        <Show when={item()?.generation?.tool === "ComfyUI"}>
-          <Chip title="Has ComfyUI Metadata">Comfy</Chip>
-        </Show>
         <Show when={props.have}>
           <span class="flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
             {props.have}
