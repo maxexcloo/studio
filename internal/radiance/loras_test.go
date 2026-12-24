@@ -120,3 +120,36 @@ func TestLoRAFitsCountTheCardDefaults(t *testing.T) {
 		t.Errorf("fits %v, known %v, checked %q", fits, known, checked)
 	}
 }
+
+// An adapter Radiance refuses on a model leaves that model's list, and one it has refused on every
+// model it was asked about is unloadable.
+func TestRefusedLoRAsLeaveTheList(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/loras/validate" {
+			http.Error(w, `{"error":{"message":"an adapter's delta doesn't match the base"}}`, http.StatusBadRequest)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	client := New(upstream.URL, "fixture-key")
+	client.Fits = db
+	if names, err := client.LoRANames(t.Context(), radiancefake.ImageModel); err != nil || !slices.Contains(names, radiancefake.Adapter) {
+		t.Fatalf("before Radiance refuses it: %v %v", names, err)
+	}
+	if fits, known := client.LoRAFits(t.Context(), radiancefake.ImageModel, radiancefake.Adapter); fits || !known {
+		t.Fatalf("fits %v, known %v", fits, known)
+	}
+	if names, err := client.LoRANames(t.Context(), radiancefake.ImageModel); err != nil || slices.Contains(names, radiancefake.Adapter) {
+		t.Fatalf("a refused adapter stays listed: %v %v", names, err)
+	}
+	if !client.UnloadableLoRAs(t.Context())[radiancefake.Adapter] {
+		t.Fatal("an adapter refused on every model it was asked about should be unloadable")
+	}
+}

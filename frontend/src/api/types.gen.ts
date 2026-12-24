@@ -3328,11 +3328,11 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type LibraryDownloadListing = { "downloads": Array<LibraryTitledDownload> | null; };
 
-export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
+export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryEntryInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "version": number; };
+export type LibraryEntryInput = { "customised"?: boolean | null; "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReviewInput | null; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
-export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; };
 
