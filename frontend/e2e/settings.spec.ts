@@ -167,6 +167,7 @@ test("Density, Size and Animations change the app at once and follow the account
       return out;
     });
   await open(page, "/settings/appearance");
+  await pick("Size", "Standard");
   await pick("Density", "Roomy");
   await expect.poll(async () => (await look()).spacing).toBeCloseTo(4.4, 1);
   await pick("Density", "Compact");
@@ -178,13 +179,14 @@ test("Density, Size and Animations change the app at once and follow the account
   // iOS zooms into a field under 16px, and a finger needs 44px, however small the rest.
   expect((await look()).field).toBeGreaterThanOrEqual(16);
   if (isPhone(page)) expect((await look()).target).toBeGreaterThanOrEqual(44);
+  await pick("Size", "Large");
   await pick("Animations", "Off");
   await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
   await page.evaluate(() =>
     localStorage.removeItem(`studio:${localStorage.getItem("studio:account")}:theme`),
   );
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-size", "small");
+  await expect(page.locator("html")).toHaveAttribute("data-size", "large");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });
 

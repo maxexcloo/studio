@@ -8,6 +8,11 @@ test("Related tiles show what sets them apart, in full in a phone's Details", as
   const prompt = unique("A stepped cove");
   const [eight] = (await generate(request, { prompt, seed: 1, steps: 8 })).results;
   await generate(request, { prompt, seed: 1, steps: 4 });
+  // Its own preferences, kept from other tests' changes to the shared account.
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", (route) =>
+    route.fulfill({ json: { tileDifferences: "always" } }),
+  );
   await open(page, "/images");
   await searchFor(page, prompt, 2);
   if (!isPhone(page)) {
