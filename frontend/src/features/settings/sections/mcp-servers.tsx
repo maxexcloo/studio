@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide";
+import { Pencil, Trash2, Wrench } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_SERVER_NAME, type McpOutsideServer } from "../../../api/types.gen";
@@ -9,6 +9,7 @@ import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";
+import { ServerTools } from "./mcp-server-tools";
 
 /** The outside MCP servers this account's chats may call. */
 export function Servers() {
@@ -18,6 +19,8 @@ export function Servers() {
   const [open, setOpen] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const [removing, setRemoving] = createSignal<McpOutsideServer>();
+  const [listing, setListing] = createSignal<string>();
+  const listed = () => servers.data?.find((s) => s.id === listing());
   const edit = (server?: McpOutsideServer) => {
     setEditing(server);
     setOpened((n) => n + 1);
@@ -41,6 +44,11 @@ export function Servers() {
               meta={new URL(server.address).host}
               menu={[
                 {
+                  label: "Tools…",
+                  icon: <Icon of={Wrench} />,
+                  onSelect: () => setListing(server.id),
+                },
+                {
                   label: "Edit…",
                   icon: <Icon of={Pencil} />,
                   onSelect: () => edit(server),
@@ -60,6 +68,11 @@ export function Servers() {
       {/* Each opening starts afresh; it stays mounted while closing. */}
       <Show when={opened()} keyed>
         {(_run) => <ServerForm server={editing()} open={open()} onDone={() => setOpen(false)} />}
+      </Show>
+      <Show when={listed()}>
+        {(server) => (
+          <ServerTools server={server()} open={!!listing()} onDone={() => setListing(undefined)} />
+        )}
       </Show>
       <Confirm
         open={!!removing()}

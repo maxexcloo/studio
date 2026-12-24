@@ -79,6 +79,25 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if err != nil || got.(map[string]string)["result"] != `{"jobs":[{"id":1,"status":"queued"}],"got":{"light":"desk"}}` {
 		t.Fatalf("the call gave %v, %v", got, err)
 	}
+	// Settings lists every tool, and one turned off leaves Chat.
+	r := httptest.NewRequestWithContext(ctx, "GET", "/servers/"+saved.ID+"/tools", nil)
+	r.SetPathValue("id", saved.ID)
+	w = httptest.NewRecorder()
+	s.listServerTools(w, r, admin)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"turn.on"`) || !strings.Contains(w.Body.String(), `"changes":true`) {
+		t.Fatalf("listing gave %d %s", w.Code, w.Body)
+	}
+	r = httptest.NewRequestWithContext(ctx, "PUT", "/servers/"+saved.ID+"/tools", strings.NewReader(`{"tools":{"turn.on":"off"}}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetPathValue("id", saved.ID)
+	w = httptest.NewRecorder()
+	s.chooseServerTools(w, r, admin)
+	if w.Code != 200 {
+		t.Fatalf("choosing gave %d %s", w.Code, w.Body)
+	}
+	if tools, _, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(tools) != 0 {
+		t.Fatalf("a tool turned off was offered: %v, %v", tools, err)
+	}
 	upstream.Close()
 	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
 		t.Fatalf("an unreachable server was not named: %v, %v", away, err)

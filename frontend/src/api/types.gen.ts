@@ -1172,6 +1172,14 @@ export interface StudioRoutes {
     response: Array<McpOutsideServer> | null;
     transport: "json";
   };
+  "GET /api/plugins/mcp/servers/{id}/tools": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<McpServerTool> | null;
+    transport: "json";
+  };
   "GET /api/plugins/mcp/tokens": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2724,6 +2732,14 @@ export interface StudioRoutes {
     response: McpOutsideServer;
     transport: "json";
   };
+  "PUT /api/plugins/mcp/servers/{id}/tools": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "tools": Record<string, string> | null; };
+    response: McpOutsideServer;
+    transport: "json";
+  };
   "PUT /api/plugins/push/preferences": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3278,7 +3294,9 @@ export type LibraryTemplate = { "actions"?: Array<string>; "description": string
 
 export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
 
-export type McpOutsideServer = { "address": string; "id": string; "kept": boolean; "name": string; };
+export type McpOutsideServer = { "address": string; "id": string; "kept": boolean; "name": string; "tools": Record<string, string> | null; };
+
+export type McpServerTool = { "changes": boolean; "description"?: string; "name": string; "title"?: string; };
 
 export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 
