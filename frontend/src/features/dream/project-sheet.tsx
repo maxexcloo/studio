@@ -205,19 +205,21 @@ function Body(props: { project: DreamProject }) {
           </div>
         </Group>
       </Show>
-      <Group plain title="Creative Brief">
-        <For each={brief()} fallback={<Empty compact>No Brief</Empty>}>
-          {([label, value]) => (
-            <p class="text-sm">
-              <span class="text-muted">{label}: </span>
-              {value}
-            </p>
-          )}
-        </For>
+      <Group title="Creative Brief" empty={!brief().length && "No Brief"}>
+        <div class="space-y-1 py-3">
+          <For each={brief()}>
+            {([label, value]) => (
+              <p class="text-sm">
+                <span class="text-muted">{label}: </span>
+                {value}
+              </p>
+            )}
+          </For>
+        </div>
       </Group>
       <Show when={limits().length}>
-        <Group plain title="Generation Limits">
-          <div class="flex flex-wrap gap-1.5">
+        <Group title="Generation Limits">
+          <div class="flex flex-wrap gap-1.5 py-3">
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
         </Group>
@@ -231,9 +233,9 @@ function Body(props: { project: DreamProject }) {
         </Button>
       </Show>
       <Sources project={p().id} />
-      <Group plain title="Results">
+      <Group title="Results">
         <Guard compact what="the results">
-          <div class="grid grid-cols-4 gap-1">
+          <div class="grid grid-cols-4 gap-1 py-3">
             <For
               each={items()}
               keyed={(m) => m.id}

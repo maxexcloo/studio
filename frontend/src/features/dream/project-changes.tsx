@@ -114,7 +114,7 @@ export function ProjectChanges(props: { project: DreamProject }) {
     }));
   return (
     <Show when={steps().length}>
-      <Group plain title="Changes">
+      <Group title="Changes">
         <div role="list" class="divide-y divide-separator">
           <Preview items={steps()}>
             {(s) => <Change change={s.change} project={props.project} after={s.after} />}

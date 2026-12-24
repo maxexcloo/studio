@@ -47,42 +47,28 @@ export const Group = (props: {
   action?: JSX.Element;
   hint?: JSX.Element;
   empty?: JSX.Element;
-  /** The children stand on the page without the card, as a text field does with what belongs to it. */
-  plain?: boolean;
   children?: JSX.Element;
 }) => {
   const header = () =>
     props.title && <GroupHeader title={props.title} note={props.note} action={props.action} />;
   return (
     <section>
-      <Show
-        when={!props.plain}
-        fallback={
-          <>
-            {header()}
-            <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-              {props.children}
-            </Show>
-          </>
-        }
-      >
-        <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-          <div ref={fluid} class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-            {header()}
-            <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-              {props.children}
-            </Show>
-          </div>
-        </Show>
+      <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+        <div ref={fluid} class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+          {header()}
+          <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+            {props.children}
+          </Show>
+        </div>
       </Show>
       <Show when={props.hint}>
-        <p class={["pt-2 text-xs text-muted", !props.plain && "px-4"]}>{props.hint}</p>
+        <p class="px-4 pt-2 text-xs text-muted">{props.hint}</p>
       </Show>
     </section>
   );
 };
 
-/** A popup's titled stretch under a small label, as a filter's chips; elsewhere a `plain` `Group`. */
+/** A popup's titled stretch under a small label, as a filter's chips; elsewhere a `Group`. */
 export const Section = (props: { title: string; children: JSX.Element }) => (
   <section class="space-y-2">
     <h3 class="text-xs text-muted">{props.title}</h3>

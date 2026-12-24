@@ -74,8 +74,8 @@ export function Side(props: {
   const refs = () => all().filter((r) => !isRule(r));
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
-    <Group title={props.title} plain>
-      <div ref={box} class="space-y-3">
+    <Group title={props.title}>
+      <div ref={box} class="space-y-3 py-3">
         <TextArea
           hideLabel
           label={props.title}
@@ -106,8 +106,8 @@ export function Rule(props: {
   const refs = () => all().filter(isRule);
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, refs: next });
   return (
-    <Group title={props.title} hint={props.hint} plain>
-      <div class="space-y-3">
+    <Group title={props.title} hint={props.hint}>
+      <div class="space-y-3 py-3">
         <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
         <AddRefs
           title={props.title}

@@ -229,13 +229,15 @@ export function ProjectForm(props: {
           onChange={(animationTheme) => set({ animationTheme })}
           options={animate.options()}
         />
-        <Group plain title="Generation Limits">
-          <ProjectLimits
-            value={form().constraints}
-            favourites={form().loras}
-            onChange={(constraints) => set({ constraints })}
-            onFavourites={(loras) => set({ loras })}
-          />
+        <Group title="Generation Limits">
+          <div class="py-3">
+            <ProjectLimits
+              value={form().constraints}
+              favourites={form().loras}
+              onChange={(constraints) => set({ constraints })}
+              onFavourites={(loras) => set({ loras })}
+            />
+          </div>
         </Group>
         <SwitchRow
           label="Higher Priority"
