@@ -307,7 +307,7 @@ test("Files selects several files and deletes them together @shared", async ({ p
     modified: Date.now(),
     orphaned: true,
   });
-  await page.route("**/api/plugins/library/files", (route) =>
+  await page.route("**/api/library/files", (route) =>
     route.fulfill({
       json: {
         files: [file("loras", "pick-a.safetensors"), file("loras", "pick-b.safetensors")],
@@ -317,7 +317,7 @@ test("Files selects several files and deletes them together @shared", async ({ p
     }),
   );
   const deleted: string[] = [];
-  await page.route("**/api/plugins/library/files/loras/*", (route) => {
+  await page.route("**/api/library/files/loras/*", (route) => {
     deleted.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
     return route.fulfill({ status: 204 });
   });
@@ -354,10 +354,10 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
     version: 0,
     data: {},
   };
-  await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
     route.fulfill({ json: { items: [lora] } }),
   );
-  await page.route("**/api/plugins/library/fill/loras/harbour-ink", (route) =>
+  await page.route("**/api/library/fill/loras/harbour-ink", (route) =>
     route.fulfill({
       json: {
         entry: { ...lora, data: { triggers: ["harbour ink"], base: "SDXL", family: "sdxl" } },
