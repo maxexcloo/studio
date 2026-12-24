@@ -144,7 +144,7 @@ type modelFile struct {
 }
 
 type settings struct {
-	URL          string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1"`
+	URL          string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
 	KeyEnv       string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
 	UpdateChecks bool   `yaml:"update-checks" doc:"Checks the Library's Civitai LoRAs for newer versions daily; Administration › LoRAs' Check for Updates works either way." default:"true" app:"true"`
 }
@@ -178,7 +178,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Tools:      s.tools(),
 		Installs:   &plugin.Installs{Civitai: s.installLink},
 		Connections: []plugin.Connection{{URL: cfg.URL, Uses: "Civitai's models, pictures and imports", Key: cfg.KeyEnv,
-			Health: func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) }}},
+			Settings: []string{"plugins.civitai.url"},
+			Health:   func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) }}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},

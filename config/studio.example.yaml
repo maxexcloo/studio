@@ -93,24 +93,25 @@
 # # How Studio treats generations that fail.
 # generation:
 #   # How many times Studio runs a failed generation again by itself before it switches to the
-#   # closest working model, which gets as many; 0 leaves retries to people.
+#   # closest working model, which gets as many; 0 leaves retries to people. (app)
 #   retry-attempts: 1
 #   # How long Studio waits before running a failed generation again; each retry on a model waits
-#   # twice as long as the last.
+#   # twice as long as the last. (app)
 #   retry-delay-seconds: 30
 #   # How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order.
+#   # (app)
 #   upscale-runs: 1
 #   # How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in
-#   # order.
+#   # order. (app)
 #   audio-runs: 1
 #   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
-#   # Studio's queue, in order.
+#   # Studio's queue, in order. (app)
 #   cloud-runs: 4
 #   # How many failures in a row pause a model's work for everyone, not counting stops or refused
-#   # requests; 0 never pauses.
+#   # requests; 0 never pauses. (app)
 #   pause-after-failures: 5
 #   # How long a model stays paused after repeated failures before Studio tries it again; an
-#   # administrator may resume it sooner.
+#   # administrator may resume it sooner. (app)
 #   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
@@ -128,21 +129,22 @@
 #   # The window's time zone. (app)
 #   timezone: UTC
 #   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
-#   # a set window too. 0 keeps them to the window.
+#   # a set window too. 0 keeps them to the window. (app)
 #   idle-minutes: 15
-#   # The most background requests a minute.
+#   # The most background requests a minute. (app)
 #   max-per-minute: 12
-#   # Caption, title and tag gallery media with the vision model.
+#   # Caption, title and tag gallery media with the vision model. (app)
 #   captions: true
 #   # Title, caption and tag finished results from their prompts with a text model until captions
-#   # reach them.
+#   # reach them. (app)
 #   titles: true
 #   # Embed gallery media with the embedding model for Similar; Taste embeds what it learns from
-#   # either way.
+#   # either way. (app)
 #   embeddings: true
 #   # Review Dream project results and check every Dream image for faults with the vision model.
+#   # (app)
 #   dream-reviews: true
-#   # Suggest projects to Dream's Inbox; Suggest Now still works.
+#   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
 #   dream-proposals: true
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›
@@ -170,7 +172,7 @@
 #   civitai:
 #     # Browses Civitai and imports its models, LoRAs and media. (app)
 #     enabled: false
-#     # The Civitai API Studio browses and imports from.
+#     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
@@ -263,7 +265,7 @@
 #     enabled: false
 #     # Redlib instance URL with RSS enabled for listing and media import. (app)
 #     redlib-url: https://redlib.example.org
-#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com).
+#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
 #     redlib-link-url: https://redlib.example.org
 #     # Subreddits Studio never lists, suggests, opens or imports from, for every account. (app)
 #     blocked-subreddits: [example]

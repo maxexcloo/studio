@@ -66,6 +66,7 @@ const HOMES: Record<string, string> = {
   cloud: "connections",
   dream: "dream",
   gallery: "upkeep",
+  generation: "generation",
   models: "assistant",
   radiance: "workers",
   reddit: "connections",

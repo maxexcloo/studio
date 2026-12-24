@@ -32,18 +32,26 @@ export function StudioDream() {
   return <Placed section="dream" />;
 }
 
-/** Administration › Generation: what everyone's new work starts with until they choose their own. */
+/** Administration › Generation: what everyone's new work starts with until they choose their own, then how Studio runs, retries and pauses it. */
 export function Generation() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
   return (
-    <Show when={work.data}>
-      {(w) => (
-        <Group>
-          <DefaultRows value={w()} onChange={set} />
-        </Group>
-      )}
-    </Show>
+    <Placed
+      section="generation"
+      titled
+      own={{
+        "New Work": () => (
+          <Show when={work.data}>
+            {(w) => (
+              <Group title="New Work">
+                <DefaultRows value={w()} onChange={set} />
+              </Group>
+            )}
+          </Show>
+        ),
+      }}
+    />
   );
 }
