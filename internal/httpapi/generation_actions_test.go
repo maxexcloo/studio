@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -31,7 +32,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func actionStudio(t *testing.T) fixture {
+func actionStudio(t *testing.T) apitest.Fixture {
 	t.Helper()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
@@ -39,56 +40,33 @@ func actionStudio(t *testing.T) fixture {
 }
 
 // actionStudioAt is actionStudio on the given Radiance.
-func actionStudioAt(t *testing.T, url string) fixture {
+func actionStudioAt(t *testing.T, url string) apitest.Fixture {
 	t.Helper()
-	return pluginStudio(t, url,
+	return apitest.PluginStudio(t, url,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "compare": {Enabled: true},
 			"taste": {Enabled: true}})
 }
 
-func generated(t *testing.T, f fixture, prompt string) store.Media {
+func generated(t *testing.T, f apitest.Fixture, prompt string) store.Media {
 	t.Helper()
-	item, err := f.files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	item, err := f.Files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Settings: store.SettingsOf([]byte(`{"seed":7,"size":"64x64","num_inference_steps":4}`), nil, nil)},
-		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return item
 }
 
-func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
-	t.Helper()
-	job, err := f.db.JobRequest(t.Context(), 1, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var params map[string]json.RawMessage
-	if err := json.Unmarshal(job.Request, &params); err != nil {
-		t.Fatal(err)
-	}
-	return params
-}
-
-// referencesOf reads the gallery images a job sends with its request.
-func referencesOf(t *testing.T, f fixture, id int64) []store.Reference {
-	t.Helper()
-	job, err := f.db.JobRequest(t.Context(), 1, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return job.References
-}
-
 // recreate runs Recreate as account 1, as Chat and MCP do.
-func recreate(t *testing.T, f fixture, r queue.Reuse, ids ...int64) ([]store.Job, []int64) {
+func recreate(t *testing.T, f apitest.Fixture, r queue.Reuse, ids ...int64) ([]store.Job, []int64) {
 	t.Helper()
-	a, err := f.db.EnabledAccount(t.Context(), 1)
+	a, err := f.DB.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, skipped, err := f.queue.Recreate(t.Context(), a, ids, r)
+	jobs, skipped, err := f.Queue.Recreate(t.Context(), a, ids, r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,15 +76,15 @@ func recreate(t *testing.T, f fixture, r queue.Reuse, ids ...int64) ([]store.Job
 func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
-	request(t, f, "PATCH", "/api/preferences", `{"imageCount":3}`, nil, 200).Body.Close()
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageCount":3}`, nil, 200).Body.Close()
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
-	if n := string(requestOf(t, f, job.ID)["n"]); n != "3" {
+	if n := string(apitest.RequestOf(t, f, job.ID)["n"]); n != "3" {
 		t.Fatalf("a run without a count should make the Settings › Models count: n=%q", n)
 	}
 	item := generated(t, f, "a wattle")
 	other, _ := recreate(t, f, queue.Reuse{Model: radiancefake.InpaintModel}, item.ID)
-	if n := string(requestOf(t, f, other[0].ID)["n"]); n != "3" {
+	if n := string(apitest.RequestOf(t, f, other[0].ID)["n"]); n != "3" {
 		t.Fatalf("a run on another model without a count should make the default count: n=%q", n)
 	}
 }
@@ -117,52 +95,52 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	item := generated(t, f, "a gum tree")
 
 	again, _ := recreate(t, f, queue.Reuse{SameSeed: true, Count: 3}, item.ID)
-	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
+	if params := apitest.RequestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
-	upload := addItems(t, f, []fixtureItem{{"image", "", "", "{}", 64, 64, 1000}})[0]
+	upload := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 1000}})[0]
 	if jobs, skipped := recreate(t, f, queue.Reuse{}, item.ID, upload); len(jobs) != 1 || !slices.Equal(skipped, []int64{upload}) {
 		t.Fatalf("Recreate should skip the upload and run the rest: %+v %v", jobs, skipped)
 	}
 	on, _ := recreate(t, f, queue.Reuse{Kind: "video", Model: radiancefake.VideoModel, Count: 2}, item.ID)
-	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
+	if params := apitest.RequestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
 	const animate = "/api/plugins/chat/animate"
 	body := func(extra string) string {
 		return fmt.Sprintf(`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"seconds":5%s}`, item.ID, radiancefake.VideoModel, extra)
 	}
-	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:unknown"`), nil, 400).Body.Close()
-	request(t, f, "POST", animate+"/prompts", body(`,"theme":"custom"`), nil, 400).Body.Close()
-	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:cinematic"]`), nil, 400).Body.Close()
-	written := readJSON[struct{ Prompts []struct{ Prompt string } }](t,
-		request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action"`), nil, 200))
+	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:unknown"`), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"custom"`), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:cinematic"]`), nil, 400).Body.Close()
+	written := apitest.ReadJSON[struct{ Prompts []struct{ Prompt string } }](t,
+		apitest.Request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action"`), nil, 200))
 	if len(written.Prompts) != 1 || written.Prompts[0].Prompt == "" {
 		t.Fatalf("Animate wrote no motion prompt: %+v", written)
 	}
-	queued := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
-	params := requestOf(t, f, queued.Jobs[0].ID)
+	queued := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
+	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
-		string(params["seconds"]) != `"5"` || !slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "start"}}) {
+		string(params["seconds"]) != `"5"` || !slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "start"}}) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
-	if animated := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
+	if animated := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
 		t.Fatalf("animating an image should like it, got verdict %q", animated.Verdict)
 	}
 	// Animating via Composer (start-frame reference without parentId/action) should also like it.
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"the leaves stir","references":[{"id":%d,"role":"start"}]}}`, radiancefake.VideoModel, upload), nil, 202).Body.Close()
-	if animated := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", upload), "", nil, 200)); animated.Verdict != "star" {
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"the leaves stir","references":[{"id":%d,"role":"start"}]}}`, radiancefake.VideoModel, upload), nil, 202).Body.Close()
+	if animated := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", upload), "", nil, 200)); animated.Verdict != "star" {
 		t.Fatalf("animating via composer reference should like the image, got verdict %q", animated.Verdict)
 	}
 
-	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
+	themes := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	if len(themes.Items) == 0 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
 	const assistant = "/api/plugins/chat/assistant"
 	edit := func(template, mode string, status int) {
 		t.Helper()
-		request(t, f, "POST", assistant, fmt.Sprintf(`{"action":"ask-change","model":"fixture-chat","generationModel":%q,
+		apitest.Request(t, f, "POST", assistant, fmt.Sprintf(`{"action":"ask-change","model":"fixture-chat","generationModel":%q,
 			"settings":{"prompt":"a gum tree"},"templateId":%q,"mode":%q}`, radiancefake.ImageModel, template, mode), nil, status).Body.Close()
 	}
 	// The stub chat model answers a template's instruction with prose, which ask-change refuses.
@@ -172,7 +150,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 
 	jobs := func() int {
 		t.Helper()
-		listed, err := f.db.ListJobs(t.Context(), 1, 0, 0, 100)
+		listed, err := f.DB.ListJobs(t.Context(), 1, 0, 0, 100)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +159,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	before := jobs()
 	const change = "/api/plugins/chat/edit"
 	changed := func(fields string, status int) map[string]string {
-		return readJSON[map[string]string](t, request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
+		return apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
 	}
 	// A failed or empty rewrite queues nothing rather than rerunning the source without it.
 	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "The text model returned an unusable reply" {
@@ -195,36 +173,36 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if after := jobs(); after != before {
 		t.Fatalf("a failed edit queued %d jobs", after-before)
 	}
-	edited := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", change,
+	edited := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","change":"fixture:reply {\"prompt\":\"a gum tree in golden light\"}"}`, item.ID), nil, 202))
-	if params := requestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
-		!slices.Equal(referencesOf(t, f, edited.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "reference"}}) {
+	if params := apitest.RequestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
+		!slices.Equal(apitest.ReferencesOf(t, f, edited.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "reference"}}) {
 		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
 	}
 
 	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
-	more := readJSON[[]store.Job](t, request(t, f, "POST", "/api/plugins/chat/more",
+	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/plugins/chat/more",
 		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
 	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn" || more[1].Prompt != "a gum tree at dusk" || *more[0].ParentID != varied.ID {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 	// Another model of the item's kind stands in for one no longer offered.
-	moved := readJSON[[]store.Job](t, request(t, f, "POST", "/api/plugins/chat/more",
+	moved := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/plugins/chat/more",
 		fmt.Sprintf(`{"id":%d,"count":1,"model":"fixture-chat","generationModel":%q}`, varied.ID, radiancefake.InpaintModel), nil, 202))
 	if len(moved) != 1 || moved[0].Model != radiancefake.InpaintModel {
 		t.Fatalf("More Like This ignored the model asked for: %+v", moved)
 	}
 
 	reportTarget := generated(t, f, "a eucalyptus")
-	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	reported := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
 	if reported.Verdict != "neutral" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the reported issue was not recorded on its own: %+v", reported)
 	}
-	starred := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", reportTarget.ID), `{"verdict":"star"}`, nil, 200))
+	starred := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", reportTarget.ID), `{"verdict":"star"}`, nil, 200))
 	if starred.Issue != "Hands: six fingers" || starred.Verdict != "star" {
 		t.Fatalf("a star changed the report: %+v", starred)
 	}
-	if again := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Face"}`, nil, 200)); again.Verdict != "neutral" {
+	if again := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Face"}`, nil, 200)); again.Verdict != "neutral" {
 		t.Fatalf("a report kept the like: %+v", again)
 	}
 }
@@ -238,7 +216,7 @@ func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {
 	}
 	check := func(body string) problems {
 		t.Helper()
-		return readJSON[problems](t, request(t, f, "POST", "/api/jobs/check", body, nil, 200))
+		return apitest.ReadJSON[problems](t, apitest.Request(t, f, "POST", "/api/jobs/check", body, nil, 200))
 	}
 	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":""}}`, radiancefake.ImageModel)); len(got.Problems) != 1 || got.Problems[0].Field != "request.prompt" {
 		t.Fatalf("empty prompt not flagged: %+v", got)
@@ -249,25 +227,25 @@ func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {
 	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"x"}}`, radiancefake.ImageModel)); len(got.Problems) != 0 {
 		t.Fatalf("a valid request was blocked: %+v", got)
 	}
-	refused := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs",
+	refused := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs",
 		fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d},{"id":%d}]}}`, radiancefake.VideoModel, face.ID, face.ID), nil, 400))
 	if refused["field"] != "request.references" {
 		t.Fatalf("refused job did not name its field: %v", refused)
 	}
 
-	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+	run := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
 		`{"prompt":"a gum tree","vary":{"axis":"strength","lora":%q,"values":[0.5,1],
 		"base":{"kind":"image","model":%q,"settings":{"loras":[{"name":%q,"strength":0.8},{"name":"other","strength":0.3}]}}}}`,
 		radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
-	first, second := requestOf(t, f, run.JobIDs[0]), requestOf(t, f, run.JobIDs[1])
+	first, second := apitest.RequestOf(t, f, run.JobIDs[0]), apitest.RequestOf(t, f, run.JobIDs[1])
 	if len(run.JobIDs) != 2 || string(first["seed"]) == "" || string(first["seed"]) != string(second["seed"]) ||
 		string(first["loras"]) != fmt.Sprintf(`["%s:0.5","other:0.3"]`, radiancefake.Adapter) {
 		t.Fatalf("strength comparison did not share a seed or set the strength: %s %s", first, second)
 	}
-	prompts := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+	prompts := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
 		`{"prompt":"a gum tree","vary":{"axis":"prompt","values":["a gum tree","a wattle"],"base":{"kind":"image","model":%q}}}`,
 		radiancefake.ImageModel), nil, 202))
-	if string(requestOf(t, f, prompts.JobIDs[1])["prompt"]) != `"a wattle"` {
+	if string(apitest.RequestOf(t, f, prompts.JobIDs[1])["prompt"]) != `"a wattle"` {
 		t.Fatal("prompt comparison lost the variant's prompt")
 	}
 }
@@ -276,7 +254,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	err := library.Import(t.Context(), f.db, []library.Entry{
+	err := library.Import(t.Context(), f.DB, []library.Entry{
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4,"negative_prompt":"blurry"}}`)},
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"Blurry, watermark"}`)},
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"],"negative":"glow halo, watermark"}`)},
@@ -285,28 +263,28 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	// The prompt already says one trigger, in its own case and spacing, as the composer's does.
 	const typed = "Glow  FX, a gum tree"
-	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+	run := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
 		`{"prompt":%q,"vary":{"axis":"strength","lora":%q,"values":[0.5,1],
 		"base":{"kind":"image","model":%q,"settings":{"loras":[{"name":%q,"strength":0.8},{"name":"other","strength":0.3,"triggers":["Rain"]}]}}}}`,
 		typed, radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
 	// The variants run at once and finish in either order.
 	for finished := 0; finished < len(run.JobIDs); finished++ {
-		until(t, events, func(ev event) bool {
-			if ev.kind == "job.failed" {
-				t.Fatalf("job failed: %s", ev.data)
+		apitest.Until(t, events, func(ev apitest.Event) bool {
+			if ev.Kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.Data)
 			}
-			return ev.kind == "job.done"
+			return ev.Kind == "job.done"
 		})
 	}
 	for _, id := range run.JobIDs {
-		done, err := f.db.Job(t.Context(), 1, id)
+		done, err := f.DB.Job(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
+		item, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,19 +292,19 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 		if string(sent["negative_prompt"]) != `"blurry, watermark, glow halo"` || item.Settings.Negative != "blurry" || item.Settings.SentNegative != "blurry, watermark, glow halo" {
 			t.Fatalf("the run should add the guide's and LoRAs' negatives once and keep the one asked for: %s %+v", sent["negative_prompt"], item.Settings)
 		}
-		if string(sent["prompt"]) != fmt.Sprintf("%q", "ohwx, rain, "+typed) || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) ||
+		if string(sent["prompt"]) != fmt.Sprintf("%q", "ohwx, rain, "+typed) || item.Prompt != typed || string(apitest.RequestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) ||
 			!slices.EqualFunc(item.Settings.LoRAs, []store.LoRA{{Name: radiancefake.Adapter, Strength: 0}, {Name: "other", Strength: 0.3, Triggers: []string{"Rain"}}},
 				func(a, b store.LoRA) bool { return a.Name == b.Name && slices.Equal(a.Triggers, b.Triggers) }) {
 			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt and triggers: %s %q %s %+v",
-				sent["prompt"], item.Prompt, requestOf(t, f, id)["prompt"], item.Settings.LoRAs)
+				sent["prompt"], item.Prompt, apitest.RequestOf(t, f, id)["prompt"], item.Settings.LoRAs)
 		}
 	}
-	usage := readJSON[struct {
+	usage := apitest.ReadJSON[struct {
 		Items []struct {
 			Name         string
 			Uses, Latest int64
 		}
-	}](t, request(t, f, "GET", "/api/library/loras/usage", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/library/loras/usage", "", nil, 200))
 	if len(usage.Items) != 2 || usage.Items[0].Name != radiancefake.Adapter || usage.Items[0].Uses != 2 || usage.Items[0].Latest == 0 {
 		t.Fatalf("each LoRA should count its runs and name the newest: %+v", usage.Items)
 	}
@@ -343,10 +321,10 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	}
 	ask := func(body string, status int) draft {
 		t.Helper()
-		return readJSON[draft](t, request(t, f, "POST", assistant, body, nil, status))
+		return apitest.ReadJSON[draft](t, apitest.Request(t, f, "POST", assistant, body, nil, status))
 	}
 
-	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/improve", "", nil, 200))
+	improve := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
 	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
@@ -360,9 +338,9 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	rewrite(`,"templateId":"change:relight"`, 400)
 	rewrite(`,"templateId":"improve:enhance","mode":"edit"`, 400)
 
-	request(t, f, "PUT", "/api/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
-	changes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
+	changes := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	groups := map[string]library.TemplateGroup{}
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
@@ -390,7 +368,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("edit next steps: %+v", edits)
 	}
 	next(`,"mode":"upscale"`, 400)
-	if _, err := f.db.DeleteMedia(t.Context(), 1, item.ID); err != nil {
+	if _, err := f.DB.DeleteMedia(t.Context(), 1, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	next("", 404)
@@ -425,23 +403,23 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 		defer mu.Unlock()
 		return slices.Clone(asked)
 	}
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=recreate", item.ID)
 
-	events := stream(t, f, "")
-	request(t, f, "GET", saved, "", nil, 202).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "GET", saved, "", nil, 202).Body.Close()
 	var first struct{ Steps []struct{ Label string } }
-	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &first); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &first); err != nil {
 		t.Fatal(err)
 	}
-	again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
+	again := apitest.ReadJSON[struct{ Steps []struct{ Label string } }](t, apitest.Request(t, f, "GET", saved, "", nil, 200))
 	// An unjudged Dream result is hidden but keeps its menus; other hidden items have none.
-	exec(t, f, "UPDATE media SET hidden=1, origin='dream' WHERE id=?", item.ID)
-	request(t, f, "GET", saved, "", nil, 200).Body.Close()
-	exec(t, f, "UPDATE media SET origin='composer' WHERE id=?", item.ID)
-	request(t, f, "GET", saved, "", nil, 404).Body.Close()
-	exec(t, f, "UPDATE media SET hidden=0 WHERE id=?", item.ID)
+	apitest.Exec(t, f, "UPDATE media SET hidden=1, origin='dream' WHERE id=?", item.ID)
+	apitest.Request(t, f, "GET", saved, "", nil, 200).Body.Close()
+	apitest.Exec(t, f, "UPDATE media SET origin='composer' WHERE id=?", item.ID)
+	apitest.Request(t, f, "GET", saved, "", nil, 404).Body.Close()
+	apitest.Exec(t, f, "UPDATE media SET hidden=0 WHERE id=?", item.ID)
 	if models := calls(); len(first.Steps) != 1 || !slices.Equal(models, []string{radiancefake.ChatModel}) || !reflect.DeepEqual(first, again) {
 		t.Fatalf("next steps %+v then %+v asked %v, want the resident model once", first, again, models)
 	}
@@ -449,7 +427,7 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	mu.Lock()
 	chatState = "cold"
 	mu.Unlock()
-	request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
+	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
 	if models := calls(); len(models) != 1 {
 		t.Fatalf("next steps loaded a model: %v", models)
 	}
@@ -474,11 +452,11 @@ func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
 	refresh := fmt.Sprintf(`{"action":"next-steps","mediaId":%d,"mode":"edit"}`, item.ID)
-	request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
 	mu.Lock()
 	defer mu.Unlock()
 	if len(instructions) != 2 || strings.Contains(instructions[0], "Already offered") ||
@@ -509,17 +487,17 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
-	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
+	if _, err := f.DB.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"likes":{"text":"Cobbled lanes at dusk.","refs":[]}}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"likes":{"text":"Cobbled lanes at dusk.","refs":[]}}`, nil, 200).Body.Close()
 	writer := func(mode string) string {
 		t.Helper()
-		request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
+		apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
 		mu.Lock()
 		defer mu.Unlock()
 		return system
@@ -527,7 +505,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	for _, mode := range []string{"edit", "recreate"} {
 		on := mode == "edit"
 		if !on {
-			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream"]}`, nil, 200).Body.Close()
+			apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream"]}`, nil, 200).Body.Close()
 		}
 		input := writer(mode)
 		if !strings.Contains(input, "What it shows: A small red apple on a white table.") || !strings.Contains(input, "Tags: red apple, white table") {
@@ -544,7 +522,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 // local lists the models Radiance was asked to chat with, and busy has Radiance report no resident
 // chat model and a request running.
 type cloudSteps struct {
-	f     fixture
+	f     apitest.Fixture
 	item  store.Media
 	ask   func(mode string, status int) (steps, motion []string)
 	local func() []string
@@ -589,7 +567,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 		gateway(w, r)
 	}))
 	t.Cleanup(cloudServer.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": cloudServer.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
@@ -606,7 +584,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 	}
 	ask := func(mode string, status int) ([]string, []string) {
 		body := fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode)
-		draft := readJSON[struct{ Steps, Motion []struct{ Label string } }](t, request(t, f, "POST", "/api/plugins/chat/assistant", body, nil, status))
+		draft := apitest.ReadJSON[struct{ Steps, Motion []struct{ Label string } }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", body, nil, status))
 		return labels(draft.Steps), labels(draft.Motion)
 	}
 	local := func() []string {
@@ -725,9 +703,9 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
 	})
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
-	events := stream(t, c.f, "")
+	events := apitest.Stream(t, c.f, "")
 	for range 2 {
-		if pending := readJSON[struct{ Status string }](t, request(t, c.f, "GET", saved, "", nil, 202)); pending.Status != "writing" {
+		if pending := apitest.ReadJSON[struct{ Status string }](t, apitest.Request(t, c.f, "GET", saved, "", nil, 202)); pending.Status != "writing" {
 			t.Fatalf("pending next steps: %+v", pending)
 		}
 	}
@@ -738,13 +716,13 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 		Steps   []struct{ Label string }
 		Error   string
 	}
-	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &written); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &written); err != nil {
 		t.Fatal(err)
 	}
 	if written.MediaID != c.item.ID || written.Mode != "edit" || len(written.Steps) != 1 || written.Steps[0].Label != "Add Snow" || written.Error != "" {
 		t.Fatalf("next steps event: %+v", written)
 	}
-	if again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, c.f, "GET", saved, "", nil, 200)); !reflect.DeepEqual(again.Steps, written.Steps) {
+	if again := apitest.ReadJSON[struct{ Steps []struct{ Label string } }](t, apitest.Request(t, c.f, "GET", saved, "", nil, 200)); !reflect.DeepEqual(again.Steps, written.Steps) {
 		t.Fatalf("saved next steps %+v, want the event's", again)
 	}
 	if n := asked.Load(); n != 1 || len(c.local()) != 0 {
@@ -759,13 +737,13 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 	c := cloudNextSteps(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 	c.busy()
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
-	events := stream(t, c.f, "")
-	request(t, c.f, "GET", saved, "", nil, 202).Body.Close()
+	events := apitest.Stream(t, c.f, "")
+	apitest.Request(t, c.f, "GET", saved, "", nil, 202).Body.Close()
 	var written struct{ Error string }
-	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &written); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &written); err != nil {
 		t.Fatal(err)
 	}
-	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
+	problem := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, c.f, "GET", saved, "", nil, 503))
 	if written.Error != "No text model is free right now" || problem.Error != written.Error || len(c.local()) != 0 {
 		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want no chat model free", written, problem, c.local())
 	}

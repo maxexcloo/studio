@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -31,13 +32,13 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 	madeImage(t, f, events)
 	if images.Load() != 2 {
 		t.Fatalf("image requests: %d, want a retry after the 503", images.Load())
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
 	doneResult(t, events)
 	if videos.Load() != 2 {
 		t.Fatalf("video submits: %d, want one more after the 404", videos.Load())
@@ -57,10 +58,10 @@ func TestUnsupportedFailsAtOnce(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:unsupported"}}`, nil, 202).Body.Close()
-	if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, "Not supported on this machine") || sent.Load() != 1 {
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:unsupported"}}`, nil, 202).Body.Close()
+	if failed := string(apitest.EventOf(t, events, "job.failed").Data); !strings.Contains(failed, "Not supported on this machine") || sent.Load() != 1 {
 		t.Fatalf("%d requests, %s", sent.Load(), failed)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -25,17 +26,17 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 		{"Grok Imagine", "film-grain"}, {"grok-imagine-video-1.5, grok-imagine-image-quality", "film-grain"},
 		{"Grok, chat-attachment", "film-grain"}, {"custom:video-grok-imagine-1.5-lite", "film-grain"}, {radiancefake.PoolModel + "-bf16", "film-grain"},
 	} {
-		exec(t, f, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (1,'image',?,64,64,0,'image/png','a lighthouse',?,?)`,
+		apitest.Exec(t, f, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (1,'image',?,64,64,0,'image/png','a lighthouse',?,?)`,
 			item[0]+".png", item[0], i+1)
-		exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,?)", item[1])
+		apitest.Exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,?)", item[1])
 	}
-	exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,'film-grain-qwen')")
-	request(t, f, "PUT", "/api/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
+	apitest.Exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES ((SELECT max(id) FROM media),1,'film-grain-qwen')")
+	apitest.Request(t, f, "PUT", "/api/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
 	var facets store.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+		facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 7 && facets.Models[0].Count == 4 && facets.Models[6].Label == "Grok Imagine Video 1.5 Lite" {
 			break
 		}

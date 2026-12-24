@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
@@ -35,7 +36,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 				http.Error(w, "expected a single attached character image", 400)
 				return
 			}
-			chatReply(w, `["Cedar","Rowan"]`)
+			apitest.ChatReply(w, `["Cedar","Rowan"]`)
 		case "/v1/load_lora_adapter", "/v1/unload_lora_adapter":
 			var args map[string]string
 			if json.NewDecoder(r.Body).Decode(&args) != nil || args["lora_name"] != "fixture-adapter" {
@@ -57,40 +58,40 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 		}
 	}))
 	defer provider.Close()
-	f := pluginStudio(t, provider.URL,
+	f := apitest.PluginStudio(t, provider.URL,
 		map[string]plugin.Plugin{"library": library.Plugin{AdapterPaths: map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
 		map[string]config.Plugin{}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
 	base := "/api/library"
-	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
-	duplicates := readJSON[map[string][]libraryItem](t, request(t, f, "GET", base+"/duplicates/models", "", nil, 200))
+	apitest.Request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
+	duplicates := apitest.ReadJSON[map[string][]libraryItem](t, apitest.Request(t, f, "GET", base+"/duplicates/models", "", nil, 200))
 	if len(duplicates["forest"]) != 2 {
 		t.Fatalf("expected both models in the duplicate group, got %+v", duplicates)
 	}
 	merge := `{"target":{"id":"image-fixture","version":1},"sources":[{"id":"vision-fixture","version":1}]}`
-	saved := readJSON[struct {
+	saved := apitest.ReadJSON[struct {
 		libraryItem
 		Data map[string]any
-	}](t, request(t, f, "POST", base+"/merge/models", merge, nil, 200))
+	}](t, apitest.Request(t, f, "POST", base+"/merge/models", merge, nil, 200))
 	if saved.Version != 2 || saved.Data["target"] != 1.0 || saved.Data["fromSource"] != 2.0 {
 		t.Fatalf("merged model lost settings or version: %+v", saved)
 	}
-	request(t, f, "POST", base+"/merge/models", merge, nil, 409).Body.Close()
-	request(t, f, "GET", base+"/items/models/vision-fixture", "", nil, 404).Body.Close()
-	history := readJSON[struct {
+	apitest.Request(t, f, "POST", base+"/merge/models", merge, nil, 409).Body.Close()
+	apitest.Request(t, f, "GET", base+"/items/models/vision-fixture", "", nil, 404).Body.Close()
+	history := apitest.ReadJSON[struct {
 		Versions []struct {
 			libraryItem
 			SavedBy string
 		}
-	}](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
 	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 || history.Versions[0].SavedBy != "Studio" {
 		t.Fatalf("unexpected history %+v", history)
 	}
-	ev := stream(t, f, "")
-	request(t, f, "POST", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
-	eventOf(t, ev, "library.adapter.changed")
-	request(t, f, "DELETE", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
-	request(t, f, "POST", base+"/loras/activation", `{"id":"unconfigured"}`, nil, 404).Body.Close()
+	ev := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
+	apitest.EventOf(t, ev, "library.adapter.changed")
+	apitest.Request(t, f, "DELETE", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", base+"/loras/activation", `{"id":"unconfigured"}`, nil, 404).Body.Close()
 }
 
 func TestCivitaiAndRedditDiscovery(t *testing.T) {
@@ -116,61 +117,61 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 				`<content:encoded><![CDATA[<a href="https://redlib.example/img/gum.png"><img src="https://redlib.example/img/gum.png"/></a>]]></content:encoded></item></channel></rss>`)
 		case "/img/gum.png":
 			w.Header().Set("Content-Type", "image/png")
-			io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
+			io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer provider.Close()
-	f := pluginStudio(t, provider.URL,
+	f := apitest.PluginStudio(t, provider.URL,
 		map[string]plugin.Plugin{"library": library.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{
 
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": provider.URL}},
 		})
-	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
-	page := readJSON[pages[struct {
+	page := apitest.ReadJSON[apitest.Pages[struct {
 		ID         int
 		Generation struct{ Prompt string }
-	}]](t, request(t, f, "GET", c+"/media?kind=video&sort=Newest", "", nil, 200))
+	}]](t, apitest.Request(t, f, "GET", c+"/media?kind=video&sort=Newest", "", nil, 200))
 	if len(page.Items) != 2 || page.Items[0].ID != 6 || page.Items[0].Generation.Prompt != "A gum tree" || page.NextCursor != "later" {
 		t.Fatalf("media filters did not preserve the cursor: %+v", page)
 	}
-	request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
-	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture", Name: "Fixture", Data: json.RawMessage("{}")}}); err != nil {
+	apitest.Request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
+	if err := library.Import(t.Context(), f.DB, []library.Entry{{Kind: "loras", ID: "fixture", Name: "Fixture", Data: json.RawMessage("{}")}}); err != nil {
 		t.Fatal(err)
 	}
-	model := readJSON[struct {
+	model := apitest.ReadJSON[struct {
 		Imported bool
 		Versions []struct {
 			Imported  bool
 			LibraryID string
 		} `json:"modelVersions"`
-	}](t, request(t, f, "GET", c+"/models/42", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", c+"/models/42", "", nil, 200))
 	if !model.Imported || len(model.Versions) != 1 || !model.Versions[0].Imported || model.Versions[0].LibraryID != "fixture" {
 		t.Fatalf("a LoRA record should mark its Civitai version imported: %+v", model)
 	}
-	used := readJSON[struct {
+	used := apitest.ReadJSON[struct {
 		Items []struct {
 			Ref, Name, LibraryID string
 			Imported             bool
 		}
-	}](t, request(t, f, "GET", c+"/resources?version=38&version=39&hash=ABCDEF0123", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", c+"/resources?version=38&version=39&hash=ABCDEF0123", "", nil, 200))
 	if len(used.Items) != 1 || used.Items[0].Ref != "38" || used.Items[0].Name != "Fixture" || !used.Items[0].Imported || used.Items[0].LibraryID != "fixture" {
 		t.Fatalf("the models an image used: %+v", used)
 	}
-	request(t, f, "GET", c+"/resources?hash=../models", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", c+"/resources?hash=../models", "", nil, 400).Body.Close()
 	r := "/api/plugins/reddit"
 	// Recreate With AI imports the post's image without a prompt, titled as the post.
-	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import",
+	imported := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "POST", r+"/posts/po12/import",
 		`{"index":0,"subreddit":"AustralianPlants"}`, nil, 201))
 	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {
 		t.Fatalf("unexpected Reddit import: %+v", imported)
 	}
-	request(t, f, "PUT", r+"/bookmarks/post/po12?list=Plants", "", nil, 204).Body.Close()
-	plants := readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", r+"/bookmarks?list=Plants", "", nil, 200))
+	apitest.Request(t, f, "PUT", r+"/bookmarks/post/po12?list=Plants", "", nil, 204).Body.Close()
+	plants := apitest.ReadJSON[struct{ Items []struct{ ID string } }](t, apitest.Request(t, f, "GET", r+"/bookmarks?list=Plants", "", nil, 200))
 	if len(plants.Items) != 1 || plants.Items[0].ID != "po12" {
 		t.Fatalf("Reddit bookmark not found: %+v", plants)
 	}
@@ -181,21 +182,21 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	events := stream(t, f, "")
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+	events := apitest.Stream(t, f, "")
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree"}}`, nil, 202))
-	done := eventOf(t, events, "job.done")
+	done := apitest.EventOf(t, events, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
-		t.Fatalf("the run did not complete: %s %v", done.data, err)
+	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
+		t.Fatalf("the run did not complete: %s %v", done.Data, err)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
-	fix := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
+	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
+	fix := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {
 		t.Fatal("the issue assistant returned no revised prompt")
 	}
-	check := readJSON[struct{ Status, Issue string }](t, request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
+	check := apitest.ReadJSON[struct{ Status, Issue string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
 		fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 200))
 	if check.Status != "issue" || check.Issue != "The upper branches are cropped." {
 		t.Fatalf("wrong visual inspection: %+v", check)

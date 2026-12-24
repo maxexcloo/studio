@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -14,27 +15,27 @@ import (
 func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"trail":"trail:t1"}`, nil, 202).Body.Close()
-	made, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"trail":"trail:t1"}`, nil, 202).Body.Close()
+	made, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil || made.Origin != "composer" || made.OriginRef != "trail:t1" || made.SetID == nil {
 		t.Fatalf("the trail's result: %+v %v", made, err)
 	}
-	sets := readJSON[struct {
+	sets := apitest.ReadJSON[struct {
 		Items []struct {
 			ID int64 `json:"id"`
 		} `json:"items"`
-	}](t, request(t, f, "GET", "/api/sets?origin-ref=trail:t1", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/sets?origin-ref=trail:t1", "", nil, 200))
 	if len(sets.Items) != 1 || sets.Items[0].ID != *made.SetID {
 		t.Fatalf("the trail's steps: %+v", sets.Items)
 	}
-	latest := readJSON[struct {
+	latest := apitest.ReadJSON[struct {
 		Items []struct {
 			OriginRef string `json:"originRef"`
 		} `json:"items"`
-	}](t, request(t, f, "GET", "/api/media?origin-ref-prefix=trail:&limit=1", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/media?origin-ref-prefix=trail:&limit=1", "", nil, 200))
 	if len(latest.Items) != 1 || latest.Items[0].OriginRef != "trail:t1" {
 		t.Fatalf("the latest trail: %+v", latest.Items)
 	}
@@ -43,13 +44,13 @@ func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
 func TestATrailsRunIsOneStepOfItsOwnPrompts(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 
 	var set int64
 	for _, prompt := range []string{"a blue apple in snow", "a blue apple at dusk"} {
-		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"},"trail":"trail:t1","run":"vary:r1"}`, nil, 202).Body.Close()
-		made, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"},"trail":"trail:t1","run":"vary:r1"}`, nil, 202).Body.Close()
+		made, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 		if err != nil || made.OriginRef != "trail:t1" || made.Prompt != prompt || made.SetID == nil {
 			t.Fatalf("the variation's result: %+v %v", made, err)
 		}
@@ -58,38 +59,38 @@ func TestATrailsRunIsOneStepOfItsOwnPrompts(t *testing.T) {
 		}
 		set = *made.SetID
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"run":"`+strings.Repeat("r", 65)+`"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"run":"`+strings.Repeat("r", 65)+`"}`, nil, 400).Body.Close()
 }
 
 func TestATrailsRunTakesItsTitleAsItIsQueued(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 	body := func(extra string) string {
 		return `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{"prompt":"a blue apple"},"trail":"trail:t1",` + extra + `}`
 	}
 
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":" Add wings "`), nil, 202))
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":" Add wings "`), nil, 202))
 	if job.SetID == nil {
 		t.Fatalf("the job has no set yet: %+v", job)
 	}
 	// The result's own event carries the title, so a page that shows it needn't ask.
 	var shown store.Media
-	if err := json.Unmarshal(eventOf(t, events, "media.created").data, &shown); err != nil || shown.SetTitle != "Add wings" {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "media.created").Data, &shown); err != nil || shown.SetTitle != "Add wings" {
 		t.Fatalf("the titled step's event: %+v %v", shown, err)
 	}
-	made, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	made, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil || made.SetTitle != "Add wings" || made.SetID == nil || *made.SetID != *job.SetID {
 		t.Fatalf("the titled step's result: %+v %v", made, err)
 	}
 	// A later job of the run leaves the title it has.
-	request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":"Other"`), nil, 202).Body.Close()
-	if made, err = f.db.Media(t.Context(), 1, doneResult(t, events)); err != nil || made.SetTitle != "Add wings" {
+	apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":"Other"`), nil, 202).Body.Close()
+	if made, err = f.DB.Media(t.Context(), 1, doneResult(t, events)); err != nil || made.SetTitle != "Add wings" {
 		t.Fatalf("the run's second result: %+v %v", made, err)
 	}
-	request(t, f, "POST", "/api/jobs", body(`"title":"Add wings"`), nil, 400).Body.Close()
-	request(t, f, "POST", "/api/jobs", body(`"run":"step:r2","title":"`+strings.Repeat("a", store.MaxTitle+1)+`"`), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body(`"title":"Add wings"`), nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r2","title":"`+strings.Repeat("a", store.MaxTitle+1)+`"`), nil, 400).Body.Close()
 }
 
 // trailStep is a trail step's event.
@@ -119,15 +120,15 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		}
 		return string(data)
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	ask := func(trail string, fields map[string]any) trailStep {
 		t.Helper()
-		answer := readJSON[map[string]string](t, request(t, f, "POST", path, body(trail, radiancefake.ChatModel, radiancefake.ImageModel, fields), nil, 202))
+		answer := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", path, body(trail, radiancefake.ChatModel, radiancefake.ImageModel, fields), nil, 202))
 		if answer["status"] != "writing" || answer["key"] != "k1" || answer["trail"] != trail {
 			t.Fatalf("answer: %v", answer)
 		}
 		var out trailStep
-		if err := json.Unmarshal(eventOf(t, events, "chat.trail-step").data, &out); err != nil {
+		if err := json.Unmarshal(apitest.EventOf(t, events, "chat.trail-step").Data, &out); err != nil {
 			t.Fatal(err)
 		}
 		if out.Trail != trail || out.Key != "k1" {
@@ -141,7 +142,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		var prompts []string
 		var set int64
 		for _, id := range step.JobIDs {
-			job, err := f.db.Job(t.Context(), 1, id)
+			job, err := f.DB.Job(t.Context(), 1, id)
 			if err != nil || job.OriginRef != step.Trail || job.SetID == nil || set != 0 && *job.SetID != set {
 				t.Fatalf("the step's job: %+v %v", job, err)
 			}
@@ -149,7 +150,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 			prompts = append(prompts, job.Prompt)
 		}
 		for {
-			found, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{Set: set}, 0, 1)
+			found, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{Set: set}, 0, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -159,7 +160,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 				}
 				return prompts
 			}
-			eventOf(t, events, "media.created")
+			apitest.EventOf(t, events, "media.created")
 		}
 	}
 
@@ -171,7 +172,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	if prompts := queued(step, change); !slices.Equal(prompts, []string{step.Prompt}) {
 		t.Fatalf("a change queued %q", prompts)
 	}
-	job, err := f.db.Job(t.Context(), 1, step.JobIDs[0])
+	job, err := f.DB.Job(t.Context(), 1, step.JobIDs[0])
 	if err != nil || *job.RequestSummary.Count != 2 || job.RequestSummary.Seed == nil || *job.RequestSummary.Seed != "7" {
 		t.Fatalf("the change's settings: %+v %v", job.RequestSummary, err)
 	}
@@ -198,6 +199,6 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		"too many images": body("trail:one", radiancefake.ChatModel, radiancefake.ImageModel, map[string]any{"change": "x",
 			"job": map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"count": store.MaxImageCount + 1}}}),
 	} {
-		t.Run(name, func(t *testing.T) { request(t, f, "POST", path, refused, nil, 400).Body.Close() })
+		t.Run(name, func(t *testing.T) { apitest.Request(t, f, "POST", path, refused, nil, 400).Body.Close() })
 	}
 }

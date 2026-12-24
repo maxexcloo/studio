@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
@@ -275,7 +276,7 @@ func TestEveryChangeHasATool(t *testing.T) {
 
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL,
+	f := apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
 			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
@@ -286,12 +287,12 @@ func TestEveryChangeHasATool(t *testing.T) {
 		func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
 		})
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
-	list := readJSON[struct {
+	list := apitest.ReadJSON[struct {
 		Result struct{ Tools []struct{ Name string } }
-	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 200))
+	}](t, apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 200))
 	tools := map[string]bool{}
 	for _, tool := range list.Result.Tools {
 		tools[tool.Name] = true

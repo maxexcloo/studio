@@ -3,55 +3,57 @@ package httpapi_test
 import (
 	"bufio"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 )
 
 func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
-	open := request(t, f, "GET", "/api/events", "", nil, 200)
-	first := eventOf(t, bufio.NewReader(open.Body), "heartbeat")
+	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
+	open := apitest.Request(t, f, "GET", "/api/events", "", nil, 200)
+	first := apitest.EventOf(t, bufio.NewReader(open.Body), "heartbeat")
 	open.Body.Close()
-	if first.id == "" {
+	if first.ID == "" {
 		t.Fatal("fresh stream did not send a cursor")
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
 	// A new EventSource resumes from its URL.
-	reconnected := request(t, f, "GET", "/api/events?since="+first.id, "", nil, 200)
+	reconnected := apitest.Request(t, f, "GET", "/api/events?since="+first.ID, "", nil, 200)
 	reader := bufio.NewReader(reconnected.Body)
-	missed := until(t, reader, func(event) bool { return true })
-	caughtUp := eventOf(t, reader, "heartbeat")
+	missed := apitest.Until(t, reader, func(apitest.Event) bool { return true })
+	caughtUp := apitest.EventOf(t, reader, "heartbeat")
 	reconnected.Body.Close()
-	if missed.kind != "preferences.changed" || missed.id != caughtUp.id || missed.id == first.id {
+	if missed.Kind != "preferences.changed" || missed.ID != caughtUp.ID || missed.ID == first.ID {
 		t.Fatalf("opening heartbeat skipped or failed to cover a missed event: %+v %+v", missed, caughtUp)
 	}
 
 	// EventSource's own reconnect sends the header, which wins over the URL it was opened with.
-	stale := request(t, f, "GET", "/api/events?since="+first.id, "", map[string]string{"Last-Event-ID": "before-restart"}, 200)
-	reset := eventOf(t, bufio.NewReader(stale.Body), "reset")
+	stale := apitest.Request(t, f, "GET", "/api/events?since="+first.ID, "", map[string]string{"Last-Event-ID": "before-restart"}, 200)
+	reset := apitest.EventOf(t, bufio.NewReader(stale.Body), "reset")
 	stale.Body.Close()
-	if reset.id != missed.id {
+	if reset.ID != missed.ID {
 		t.Fatalf("reset did not give the account's current cursor: %+v", reset)
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":true}`, nil, 200).Body.Close()
-	missed = eventOf(t, stream(t, f, reset.id), "preferences.changed")
-	if missed.id == "" || missed.id == reset.id {
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":true}`, nil, 200).Body.Close()
+	missed = apitest.EventOf(t, apitest.Stream(t, f, reset.ID), "preferences.changed")
+	if missed.ID == "" || missed.ID == reset.ID {
 		t.Fatalf("reset cursor lost a missed event: %+v", missed)
 	}
 }
 
 func TestFirstStreamResetsWhenAChangeMayPredateIt(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
 	first := func(path string) string {
-		res := request(t, f, "GET", path, "", nil, 200)
+		res := apitest.Request(t, f, "GET", path, "", nil, 200)
 		defer res.Body.Close()
-		return until(t, bufio.NewReader(res.Body), func(event) bool { return true }).kind
+		return apitest.Until(t, bufio.NewReader(res.Body), func(apitest.Event) bool { return true }).Kind
 	}
 	if kind := first("/api/events?age=60000"); kind != "heartbeat" {
 		t.Fatalf("a page that missed nothing was reset: %s", kind)
 	}
 	// A change after the page's reads but before its stream, which neither would show.
-	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
 	if kind := first("/api/events?age=60000"); kind != "reset" {
 		t.Fatalf("a page that may have missed a change was not reset: %s", kind)
 	}

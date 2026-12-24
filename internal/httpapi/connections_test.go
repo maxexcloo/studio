@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
@@ -39,7 +40,7 @@ func TestConnections(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := pluginStudio(t, upstream.URL,
+	f := apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "cloud": cloud.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{
 			"civitai": {Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
@@ -56,7 +57,7 @@ func TestConnections(t *testing.T) {
 			Healthy    bool
 		}
 	}
-	listed := readJSON[list](t, request(t, f, "GET", "/api/admin/connections", "", nil, 200))
+	listed := apitest.ReadJSON[list](t, apitest.Request(t, f, "GET", "/api/admin/connections", "", nil, 200))
 	var plugins []string
 	for _, c := range listed.Data {
 		plugins = append(plugins, c.Plugin)
@@ -68,7 +69,7 @@ func TestConnections(t *testing.T) {
 		t.Fatalf("Radiance, Cloud and Reddit should be listed, not %v", plugins)
 	}
 	read := func() health {
-		return readJSON[health](t, request(t, f, "GET", "/api/admin/connections/health", "", nil, 200))
+		return apitest.ReadJSON[health](t, apitest.Request(t, f, "GET", "/api/admin/connections/health", "", nil, 200))
 	}
 	if up := read(); len(up.Data) != 3 || slices.ContainsFunc(up.Data, func(c struct {
 		ID, Detail string
@@ -95,7 +96,7 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 	defer upstream.Close()
 	radiance := httptest.NewServer(http.NotFoundHandler())
 	defer radiance.Close()
-	f := pluginStudio(t, radiance.URL,
+	f := apitest.PluginStudio(t, radiance.URL,
 		map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}},
 		map[string]config.Plugin{
 			"civitai": {Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
@@ -106,14 +107,14 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 			"shares":  {},
 		})
 	for _, path := range []string{"civitai/enums", "cloud/models", "mcp/tokens", "push/key", "reddit/feeds", "shares/media/1"} {
-		request(t, f, "GET", "/api/plugins/"+path, "", nil, 404).Body.Close()
+		apitest.Request(t, f, "GET", "/api/plugins/"+path, "", nil, 404).Body.Close()
 	}
-	me := readJSON[struct{ EnabledPlugins []string }](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	me := apitest.ReadJSON[struct{ EnabledPlugins []string }](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	if len(me.EnabledPlugins) != 0 {
 		t.Fatalf("the web app is told %v run", me.EnabledPlugins)
 	}
-	request(t, f, "GET", "/api/admin/connections/health", "", nil, 200).Body.Close()
-	listed := readJSON[struct{ Data []struct{ Plugin string } }](t, request(t, f, "GET", "/api/admin/connections", "", nil, 200))
+	apitest.Request(t, f, "GET", "/api/admin/connections/health", "", nil, 200).Body.Close()
+	listed := apitest.ReadJSON[struct{ Data []struct{ Plugin string } }](t, apitest.Request(t, f, "GET", "/api/admin/connections", "", nil, 200))
 	if len(listed.Data) != 1 || listed.Data[0].Plugin != "" || asked.Load() != 0 {
 		t.Fatalf("plugins that are off were asked: %v, %d requests", listed.Data, asked.Load())
 	}

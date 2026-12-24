@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -36,7 +37,7 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":1}\n\n", png)
+		fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":1}\n\n", apitest.PNG)
 		w.(http.Flusher).Flush()
 		if imageRequests.Add(1) == 1 {
 			select {
@@ -44,7 +45,7 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 			case <-r.Context().Done():
 				return
 			}
-			fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":2}\n\n", png)
+			fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":2}\n\n", apitest.PNG)
 			w.(http.Flusher).Flush()
 			select {
 			case <-secondPreviewFetched:
@@ -52,64 +53,64 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 				return
 			}
 		}
-		fmt.Fprintf(w, "event: image_generation.completed\ndata: {\"type\":\"image_generation.completed\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"seed\":18446744073709551615}\n\n", png)
+		fmt.Fprintf(w, "event: image_generation.completed\ndata: {\"type\":\"image_generation.completed\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"seed\":18446744073709551615}\n\n", apitest.PNG)
 	}))
 	defer upstream.Close()
 
-	f := studio(t, t.TempDir(), upstream.URL)
-	defer f.stop()
-	models := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	defer f.Stop()
+	models := apitest.ReadJSON[struct{ Data []struct{ ID string } }](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
 	if len(models.Data) != 1 || models.Data[0].ID != "fixture" {
 		t.Fatalf("unexpected models: %+v", models)
 	}
-	events := stream(t, f, "")
-	job := submit(t, f, "image")
-	queued := eventOf(t, events, "job.queued")
+	events := apitest.Stream(t, f, "")
+	job := apitest.Submit(t, f, "image")
+	queued := apitest.EventOf(t, events, "job.queued")
 	previewPath := fmt.Sprintf("/api/jobs/%d/previews/0", job.ID)
-	checkPreview := func(ev event, step int) {
+	checkPreview := func(ev apitest.Event, step int) {
 		t.Helper()
 		want := fmt.Sprintf(`{"index":0,"step":%d,"url":%q}`, step, previewPath)
-		if string(ev.data) != want {
-			t.Fatalf("unexpected preview event: %s", ev.data)
+		if string(ev.Data) != want {
+			t.Fatalf("unexpected preview event: %s", ev.Data)
 		}
-		response := request(t, f, "GET", previewPath, "", nil, 200)
+		response := apitest.Request(t, f, "GET", previewPath, "", nil, 200)
 		defer response.Body.Close()
 		preview, err := io.ReadAll(response.Body)
-		raw, _ := base64.StdEncoding.DecodeString(png)
+		raw, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 		if err != nil || string(preview) != string(raw) || response.Header.Get("Cache-Control") != "no-store" ||
 			response.Header.Get("Content-Type") != "image/png" {
 			t.Fatal("preview response did not match the Radiance fixture")
 		}
 	}
-	checkPreview(eventOf(t, events, "job.partial"), 1)
+	checkPreview(apitest.EventOf(t, events, "job.partial"), 1)
 	close(firstPreviewFetched)
-	progress(t, events, "25")
+	apitest.Progress(t, events, "25")
 	// The second preview follows within stepEvery, so it updates the URL without an event.
 	close(secondPreviewFetched)
-	eventOf(t, events, "media.created")
-	done := eventOf(t, events, "job.done")
-	request(t, f, "GET", previewPath, "", nil, 404).Body.Close()
+	apitest.EventOf(t, events, "media.created")
+	done := apitest.EventOf(t, events, "job.done")
+	apitest.Request(t, f, "GET", previewPath, "", nil, 404).Body.Close()
 	var complete store.Job
-	if err := json.Unmarshal(done.data, &complete); err != nil || complete.ID != job.ID || len(complete.Results) != 1 {
-		t.Fatalf("unexpected result: %s", done.data)
+	if err := json.Unmarshal(done.Data, &complete); err != nil || complete.ID != job.ID || len(complete.Results) != 1 {
+		t.Fatalf("unexpected result: %s", done.Data)
 	}
 	// A resumed stream replays what was saved after the queued event, not passing previews.
-	tracker := stream(t, f, queued.id)
-	if ev := until(t, tracker, func(ev event) bool { return ev.kind == "job.partial" || ev.kind == "media.created" }); ev.kind != "media.created" {
-		t.Fatalf("a preview was replayed: %s", ev.data)
+	tracker := apitest.Stream(t, f, queued.ID)
+	if ev := apitest.Until(t, tracker, func(ev apitest.Event) bool { return ev.Kind == "job.partial" || ev.Kind == "media.created" }); ev.Kind != "media.created" {
+		t.Fatalf("a preview was replayed: %s", ev.Data)
 	}
 
-	second := submit(t, f, "image")
-	eventOf(t, tracker, "job.done") // Replays the first completion.
-	secondDone := eventOf(t, tracker, "job.done")
-	if err := json.Unmarshal(secondDone.data, &complete); err != nil || complete.ID != second.ID {
-		t.Fatalf("unexpected second result: %s", secondDone.data)
+	second := apitest.Submit(t, f, "image")
+	apitest.EventOf(t, tracker, "job.done") // Replays the first completion.
+	secondDone := apitest.EventOf(t, tracker, "job.done")
+	if err := json.Unmarshal(secondDone.Data, &complete); err != nil || complete.ID != second.ID {
+		t.Fatalf("unexpected second result: %s", secondDone.Data)
 	}
-	latest := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?limit=1", "", nil, 200))
+	latest := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1", "", nil, 200))
 	if len(latest.Items) != 1 || latest.NextCursor == "" || latest.Items[0].ID != complete.Results[0].ID {
 		t.Fatalf("unexpected first page: %+v", latest)
 	}
-	earlier := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?limit=1&cursor="+latest.NextCursor, "", nil, 200))
+	earlier := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1&cursor="+latest.NextCursor, "", nil, 200))
 	if len(earlier.Items) != 1 || earlier.NextCursor != "" {
 		t.Fatalf("unexpected final page: %+v", earlier)
 	}
@@ -119,34 +120,34 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 		t.Fatalf("unexpected media metadata: %+v", item)
 	}
 	path := fmt.Sprintf("/api/media/%d", item.ID)
-	want, _ := base64.StdEncoding.DecodeString(png)
+	want, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 	// The file is Radiance's picture with its prompt and settings written in, so it is larger.
-	if described := readJSON[store.Media](t, request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize <= int64(len(want)) {
+	if described := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize <= int64(len(want)) {
 		t.Fatalf("generated file described as %q, %d bytes", described.FileName, described.FileSize)
 	}
-	clean := request(t, f, "GET", path+"/file?size=clean", "", nil, 200)
+	clean := apitest.Request(t, f, "GET", path+"/file?size=clean", "", nil, 200)
 	data, _ := io.ReadAll(clean.Body)
 	clean.Body.Close()
 	if string(data) != string(want) {
 		t.Fatalf("the clean file is not the picture Radiance made: %q", data)
 	}
-	file := request(t, f, "GET", path+"/file", "", map[string]string{"Range": "bytes=0-7"}, 206)
+	file := apitest.Request(t, f, "GET", path+"/file", "", map[string]string{"Range": "bytes=0-7"}, 206)
 	data, _ = io.ReadAll(file.Body)
 	file.Body.Close()
 	if string(data) != string(want[:8]) || !strings.Contains(file.Header.Get("Cache-Control"), "immutable") || file.Header.Get("Vary") != "Cookie" {
 		t.Fatalf("unexpected ranged response: %x %v", data, file.Header)
 	}
 	for _, rendition := range []string{"/thumb", "/file?size=display"} {
-		response := request(t, f, "GET", path+rendition, "", nil, 200)
+		response := apitest.Request(t, f, "GET", path+rendition, "", nil, 200)
 		response.Body.Close()
 		if response.Header.Get("Content-Type") != "image/webp" {
 			t.Fatal(rendition, response.Header)
 		}
 	}
-	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
-	eventOf(t, tracker, "media.deleted")
-	request(t, f, "GET", path+"/file", "", nil, 404).Body.Close()
-	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", latest.Items[0].ID), "", nil, 200).Body.Close()
+	apitest.Request(t, f, "DELETE", path, "", nil, 204).Body.Close()
+	apitest.EventOf(t, tracker, "media.deleted")
+	apitest.Request(t, f, "GET", path+"/file", "", nil, 404).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", latest.Items[0].ID), "", nil, 200).Body.Close()
 }
 
 func TestVideoResumesAfterRestart(t *testing.T) {
@@ -172,20 +173,20 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 	}))
 	defer upstream.Close()
 	dir := t.TempDir()
-	first := studio(t, dir, upstream.URL)
-	before := stream(t, first, "")
-	job := submit(t, first, "video")
-	progress(t, before, "42")
-	first.stop()
-	resumed := studio(t, dir, upstream.URL)
-	after := stream(t, resumed, "")
+	first := apitest.Studio(t, dir, upstream.URL)
+	before := apitest.Stream(t, first, "")
+	job := apitest.Submit(t, first, "video")
+	apitest.Progress(t, before, "42")
+	first.Stop()
+	resumed := apitest.Studio(t, dir, upstream.URL)
+	after := apitest.Stream(t, resumed, "")
 	finished.Store(true)
-	done := eventOf(t, after, "job.done")
+	done := apitest.EventOf(t, after, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.Results) != 1 {
-		t.Fatalf("did not resume existing Radiance job: %s, starts=%d", done.data, starts.Load())
+	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.Results) != 1 {
+		t.Fatalf("did not resume existing Radiance job: %s, starts=%d", done.Data, starts.Load())
 	}
-	m := readJSON[store.Media](t, request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
+	m := apitest.ReadJSON[store.Media](t, apitest.Request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Duration != 2.5 || m.Width != 1280 || m.Height != 720 || m.Kind != "video" {
 		t.Fatalf("unexpected video: %+v", m)
 	}
@@ -232,23 +233,23 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 		}
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	defer f.stop()
-	events := stream(t, f, "")
-	job := submit(t, f, "video")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	defer f.Stop()
+	events := apitest.Stream(t, f, "")
+	job := apitest.Submit(t, f, "video")
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Radiance did not receive job")
 	}
 	path := fmt.Sprintf("/api/jobs/%d", job.ID)
-	request(t, f, "DELETE", path, "", nil, 202).Body.Close()
+	apitest.Request(t, f, "DELETE", path, "", nil, 202).Body.Close()
 	close(release)
-	eventOf(t, events, "job."+status)
+	apitest.EventOf(t, events, "job."+status)
 	if got := int(deleted.Load()); got != attempts {
 		t.Fatalf("got %d upstream cancellation attempts, want %d", got, attempts)
 	}
-	result := readJSON[store.Job](t, request(t, f, "GET", path, "", nil, 200))
+	result := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if result.Status != status || len(result.Results) != 0 {
 		t.Fatalf("unexpected cancellation result: %+v", result)
 	}

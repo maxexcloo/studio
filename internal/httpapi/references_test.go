@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -23,15 +24,15 @@ import (
 func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
-	f := studio(t, t.TempDir(), url)
+	f := apitest.Studio(t, t.TempDir(), url)
 	// Listing the models records their cards, which say how each takes references.
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	pixel, _ := base64.StdEncoding.DecodeString(png)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 	// picture stores a distinct image, the pixel with a marker after its end.
 	picture := func(marker string) (store.Media, []byte) {
 		t.Helper()
 		data := append(append([]byte{}, pixel...), marker...)
-		item, err := f.files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
@@ -40,16 +41,16 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}
 	face, faceData := picture("face")
 	street, streetData := picture("street")
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	run := func(kind, model string, references ...string) int64 {
 		t.Helper()
-		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":%q,"model":%q,"request":{"prompt":"x","references":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
-		until(t, events, func(ev event) bool {
-			if ev.kind == "job.failed" {
-				t.Fatalf("job failed: %s", ev.data)
+		apitest.Until(t, events, func(ev apitest.Event) bool {
+			if ev.Kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.Data)
 			}
-			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+			return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 		})
 		return job.ID
 	}
@@ -69,11 +70,11 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if len(images) != 1 || !dataURL(images[0]) || leaked {
 		t.Fatalf("an image reference did not reach Radiance's edit pictures alone: %s", images)
 	}
-	done, err := f.db.Job(t.Context(), 1, edit)
+	done, err := f.DB.Job(t.Context(), 1, edit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
+	result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,9 +110,9 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		}
 	}
 	// A stored job keeps the roles it was given, so a retry sends the same parts.
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
-	if stored := referencesOf(t, f, job.ID); !slices.Equal(stored, []store.Reference{{ID: street.ID, Role: "end"}}) {
+	if stored := apitest.ReferencesOf(t, f, job.ID); !slices.Equal(stored, []store.Reference{{ID: street.ID, Role: "end"}}) {
 		t.Fatalf("the job stored its references as %+v", stored)
 	}
 
@@ -125,7 +126,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"style"}`},
 	} {
 		references := fmt.Sprintf(refused.references, face.ID)
-		problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		problem := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":%q,"model":%q,"request":{"prompt":"x","references":[%s]}}`, refused.kind, refused.model, references), nil, 400))
 		if problem["field"] != "request.references" {
 			t.Fatalf("%s references %s were not refused on their field: %v", refused.kind, references, problem)
@@ -136,12 +137,12 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
-	f := studio(t, t.TempDir(), url)
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	f := apitest.Studio(t, t.TempDir(), url)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	// The stand-in ffprobe hears sound in a file holding "fixture soundtrack".
 	video := func(data string) store.Media {
 		t.Helper()
-		item, err := f.files.Ingest(t.Context(), data, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+		item, err := f.Files.Ingest(t.Context(), data, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
 			Width: 32, Height: 18, Duration: 1, Prompt: data}, Body: io.NopCloser(strings.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
@@ -149,15 +150,15 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 		return item
 	}
 	clip, sound := video("clip fixture soundtrack"), video("voice fixture soundtrack")
-	events := stream(t, f, "")
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	events := apitest.Stream(t, f, "")
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"video"},{"id":%d,"role":"audio"}]}}`,
 		radiancefake.FramesVideoModel, clip.ID, sound.ID), nil, 202))
-	until(t, events, func(ev event) bool {
-		if ev.kind == "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 	})
 	fields, parts := rec.sent("/v1/videos")
 	want := map[string]string{"ref_video_1": "clip fixture soundtrack", "ref_video_audio_1": "clip fixture soundtrack", "ref_audio_1": "voice fixture soundtrack"}
@@ -169,11 +170,11 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 			t.Fatalf("file part %s carried %q, not %q", name, parts[name], data)
 		}
 	}
-	done, err := f.db.Job(t.Context(), 1, job.ID)
+	done, err := f.DB.Job(t.Context(), 1, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
+	result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
 		t.Fatalf("the result should record its clip and sound in order: %+v %v", result.Settings.References, err)
 	}
@@ -182,45 +183,45 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
-	f := studio(t, t.TempDir(), url)
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	song, err := f.files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+	f := apitest.Studio(t, t.TempDir(), url)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture soundtrack"))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Only a model whose card takes a song does.
-	problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	problem := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"song"}]}}`, radiancefake.VideoModel, song.ID), nil, 400))
 	if problem["field"] != "request.references" {
 		t.Fatalf("a song for a model that takes none was not refused on its field: %v", problem)
 	}
-	events := stream(t, f, "")
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	events := apitest.Stream(t, f, "")
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, song.ID), nil, 202))
-	until(t, events, func(ev event) bool {
-		if ev.kind == "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 	})
 	fields, parts := rec.sent("/v1/videos")
 	if len(parts) != 1 || string(parts["guide_audio"]) != "song fixture soundtrack" || fields["task"] != nil || fields["guide_frame"] != nil {
 		t.Fatalf("a song reached Radiance as file parts %v and fields %v", parts, fields)
 	}
 	// A video's soundtrack is a song too, placed at the frame the request names.
-	clip, err := f.files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
 		Width: 32, Height: 18, Duration: 1, Prompt: "clip"}, Body: io.NopCloser(strings.NewReader("clip fixture soundtrack"))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	job = readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","guideFrame":48,"references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, clip.ID), nil, 202))
-	until(t, events, func(ev event) bool {
-		if ev.kind == "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 	})
 	fields, parts = rec.sent("/v1/videos")
 	if string(parts["guide_audio"]) != "clip fixture soundtrack" || string(fields["guide_frame"]) != `"48"` {
@@ -246,27 +247,27 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	pixel, _ := base64.StdEncoding.DecodeString(png)
-	item, err := f.files.Ingest(t.Context(), "pool", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
+	item, err := f.Files.Ingest(t.Context(), "pool", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Model: radiancefake.PoolModel, Prompt: "pool"}, Body: io.NopCloser(bytes.NewReader(pixel))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	for _, test := range []struct {
 		count int
 		want  string
 	}{{2, radiancefake.PoolOneCard}, {4, radiancefake.PoolRefs}} {
 		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"id":%d},`, item.ID), test.count), ",")
-		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":"image","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
-		until(t, events, func(ev event) bool {
-			if ev.kind == "job.failed" {
-				t.Fatalf("job failed: %s", ev.data)
+		apitest.Until(t, events, func(ev apitest.Event) bool {
+			if ev.Kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.Data)
 			}
-			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+			return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 		})
 		mu.Lock()
 		sent := model
@@ -274,11 +275,11 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 		if sent != radiancefake.PoolModel {
 			t.Fatalf("%d references were sent to %q, want the pool", test.count, sent)
 		}
-		done, err := f.db.Job(t.Context(), 1, job.ID)
+		done, err := f.DB.Job(t.Context(), 1, job.ID)
 		if err != nil || done.Model != radiancefake.PoolModel || len(done.ResultIDs) == 0 {
 			t.Fatalf("the job should keep the pool as its model and save a result: %v %+v", err, done)
 		}
-		result, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		result, err := f.DB.Media(t.Context(), 1, done.ResultIDs[0])
 		if err != nil || result.Settings.Served != test.want {
 			t.Fatalf("%d references were served by %q, want %q: %v", test.count, result.Settings.Served, test.want, err)
 		}
@@ -376,14 +377,14 @@ func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	f := studio(t, t.TempDir(), srv.URL)
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	f := apitest.Studio(t, t.TempDir(), srv.URL)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 
-	pixel, _ := base64.StdEncoding.DecodeString(png)
+	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 	picture := func(marker string) (store.Media, []byte) {
 		t.Helper()
 		data := append(append([]byte{}, pixel...), marker...)
-		item, err := f.files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
@@ -393,21 +394,21 @@ func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
 	face, faceData := picture("face-long")
 	ref, refData := picture("ref-long")
 
-	tooLong := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs",
+	tooLong := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"video","model":"h3-long","request":{"prompt":"x","seconds":61}}`, nil, 400))
 	if tooLong["field"] != "request.seconds" {
 		t.Fatalf("expected request.seconds refusal past maxLongFrames, got %v", tooLong)
 	}
 
-	events := stream(t, f, "")
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	events := apitest.Stream(t, f, "")
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":"h3-long","request":{"prompt":"walk through town","seconds":45,"references":[{"id":%d,"role":"start"},{"id":%d,"role":"reference"}]}}`,
 		face.ID, ref.ID), nil, 202))
-	until(t, events, func(ev event) bool {
-		if ev.kind == "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, job.ID))
 	})
 	mu.Lock()
 	defer mu.Unlock()

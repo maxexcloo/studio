@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
@@ -33,93 +33,22 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-type fixtureItem struct {
-	kind, prompt, set, params string
-	width, height             int
-	created                   int64
-}
-
-func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
-	t.Helper()
-	var ids []int64
-	for i, item := range items {
-		record := store.Media{AccountID: 1, Kind: item.kind, MIME: item.kind + "/png", Prompt: item.prompt, Model: "fixture",
-			SetID: namedSet(t, f, 1, item.set), Verdict: "neutral", Settings: store.SettingsOf([]byte(item.params), nil, nil), Width: item.width, Height: item.height, CreatedAt: item.created}
-		key := fmt.Sprintf("finding-%d", i)
-		created, err := f.files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		exec(t, f, "UPDATE media SET created_at=? WHERE id=?", item.created, created.ID)
-		ids = append(ids, created.ID)
-	}
-	return ids
-}
-
-// namedSet is an account's set of that name, or none for an empty name.
-func namedSet(t *testing.T, f fixture, account int64, name string) *int64 {
-	t.Helper()
-	if name == "" {
-		return nil
-	}
-	id, err := f.db.NamedSet(t.Context(), account, "composer", name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &id
-}
-
-// setName reads the origin and name of an item's set.
-func setName(t *testing.T, f fixture, set *int64) string {
-	t.Helper()
-	if set == nil {
-		return ""
-	}
-	var origin, ref string
-	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT origin, origin_ref FROM sets WHERE id = ?", *set).Scan(&origin, &ref)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return origin + ":" + ref
-}
-
-func exec(t *testing.T, f fixture, query string, args ...any) {
-	t.Helper()
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), query, args...)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func ids(t *testing.T, f fixture, path string) []int64 {
-	t.Helper()
-	page := readJSON[pages[store.Media]](t, request(t, f, "GET", path, "", nil, 200))
-	out := []int64{}
-	for _, item := range page.Items {
-		out = append(out, item.ID)
-	}
-	return out
-}
-
 func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
+	f := apitest.Studio(t, t.TempDir(), "")
 	day := int64(24 * time.Hour / time.Millisecond)
 	start := time.Date(2026, 1, 31, 23, 30, 0, 0, time.UTC).UnixMilli()
-	items := addItems(t, f, []fixtureItem{
-		{"image", "Gum trees at dusk", "set-a", `{"loras":[{"name":"film-grain","strength":0.8},{"name":"off","enabled":false}]}`, 1024, 1024, start},
-		{"image", "Harbour lights", "set-a", `{"loras":{"watercolour":0.6,"muted":0}}`, 1536, 864, start + day},
-		{"video", "Surf at Bondi", "set-b", `{"lora":"film-grain:0.5"}`, 720, 1280, start + 2*day},
-		{"image", "Red desert", "", `{}`, 4096, 2304, start + 40*day},
-		{"image", "Undated scan", "", `{}`, 0, 0, 0},
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Gum trees at dusk", Set: "set-a", Params: `{"loras":[{"name":"film-grain","strength":0.8},{"name":"off","enabled":false}]}`, Width: 1024, Height: 1024, Created: start},
+		{Kind: "image", Prompt: "Harbour lights", Set: "set-a", Params: `{"loras":{"watercolour":0.6,"muted":0}}`, Width: 1536, Height: 864, Created: start + day},
+		{Kind: "video", Prompt: "Surf at Bondi", Set: "set-b", Params: `{"lora":"film-grain:0.5"}`, Width: 720, Height: 1280, Created: start + 2*day},
+		{Kind: "image", Prompt: "Red desert", Params: `{}`, Width: 4096, Height: 2304, Created: start + 40*day},
+		{Kind: "image", Prompt: "Undated scan", Params: `{}`},
 	})
-	exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
-	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'c1', parent_id = ? WHERE id = ?", items[0], items[2])
-	exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
-	exec(t, f, "UPDATE media SET verdict = 'star' WHERE id IN (?, ?)", items[2], items[3])
+	apitest.Exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
+	apitest.Exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'c1', parent_id = ? WHERE id = ?", items[0], items[2])
+	apitest.Exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
+	apitest.Exec(t, f, "UPDATE media SET verdict = 'star' WHERE id IN (?, ?)", items[2], items[3])
 
 	for path, want := range map[string][]int64{
 		"lora=film-grain":             {items[2], items[0]},
@@ -136,22 +65,22 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		"origin=composer":             {items[3], items[0], items[4]},
 		"origin=chat&origin-ref=c1":   {items[2]},
 		"origin-ref=c2":               {},
-		fmt.Sprintf("originals=true&set=%d", *namedSet(t, f, 1, "set-b")): {},
+		fmt.Sprintf("originals=true&set=%d", *apitest.NamedSet(t, f, 1, "set-b")): {},
 		"sort=starred":                     {items[3], items[2], items[1], items[0], items[4]},
 		"sort=starred&limit=2&cursor=2":    {items[1], items[0]},
 		"sort=oldest&verdict=star":         {items[2], items[3]},
 		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},
 	} {
-		if got := ids(t, f, "/api/media?"+path); !slices.Equal(got, want) {
+		if got := apitest.IDs(t, f, "/api/media?"+path); !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", path, got, want)
 		}
 	}
-	request(t, f, "GET", "/api/media?comparison=compared", "", nil, 400).Body.Close()
-	request(t, f, "GET", "/api/media?size=huge", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/media?comparison=compared", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/media?size=huge", "", nil, 400).Body.Close()
 
 	// Seeded orders are stable across pages and differ between seeds.
-	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
-	rest := ids(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor="+first.NextCursor)
+	first := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
+	rest := apitest.IDs(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor="+first.NextCursor)
 	all := append([]int64{}, rest...)
 	for _, item := range first.Items {
 		all = append(all, item.ID)
@@ -160,57 +89,57 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	if first.NextCursor != "3" || len(rest) != 2 || !slices.Equal(all, items) {
 		t.Fatalf("shuffle pages: %+v then %v", first, rest)
 	}
-	request(t, f, "GET", "/api/media?sort=shuffle", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/media?sort=shuffle", "", nil, 400).Body.Close()
 	orders := map[string]bool{}
 	for _, seed := range []string{"a", "b", "c", "d"} {
-		orders[fmt.Sprint(ids(t, f, "/api/media?sort=shuffle&seed="+seed))] = true
+		orders[fmt.Sprint(apitest.IDs(t, f, "/api/media?sort=shuffle&seed="+seed))] = true
 	}
 	if len(orders) < 3 {
 		t.Fatalf("seeds barely reshuffle: %v", orders)
 	}
-	shuffled := ids(t, f, "/api/media?sort=shuffle&seed=a")
+	shuffled := apitest.IDs(t, f, "/api/media?sort=shuffle&seed=a")
 	if len(shuffled) != 5 || shuffled[4] != items[0] && shuffled[4] != items[1] {
 		t.Fatalf("shuffle should lead with one of each set: %v", shuffled)
 	}
 
 	// An item that leaves the gallery leaves the order, so the pages before the last stay full.
-	exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", first.Items[0].ID)
-	again := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
-	if len(again.Items) != 3 || again.NextCursor != "3" || len(ids(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor=3")) != 1 {
+	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", first.Items[0].ID)
+	again := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
+	if len(again.Items) != 3 || again.NextCursor != "3" || len(apitest.IDs(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor=3")) != 1 {
 		t.Fatalf("shuffle pages after an item left: %+v", again)
 	}
-	exec(t, f, "UPDATE media SET hidden = 0 WHERE id = ?", first.Items[0].ID)
-	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[0].ID != *namedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
+	apitest.Exec(t, f, "UPDATE media SET hidden = 0 WHERE id = ?", first.Items[0].ID)
+	sets := apitest.ReadJSON[apitest.Pages[store.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
+	if len(sets.Items) != 2 || sets.Items[0].ID != *apitest.NamedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
 		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
 		t.Fatalf("sets by size: %+v", sets)
 	}
-	byName := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))
-	if len(byName.Items) != 1 || byName.Items[0].ID != *namedSet(t, f, 1, "set-b") {
+	byName := apitest.ReadJSON[apitest.Pages[store.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))
+	if len(byName.Items) != 1 || byName.Items[0].ID != *apitest.NamedSet(t, f, 1, "set-b") {
 		t.Fatalf("filtered sets: %+v", byName)
 	}
 
-	months := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=month&timeZone=Australia/Sydney", "", nil, 200))
+	months := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&timeZone=Australia/Sydney", "", nil, 200))
 	if want := []store.GalleryPeriod{{Period: "2026-03", Items: 1}, {Period: "2026-02", Items: 3}, {Period: "undated", Items: 1}}; !slices.Equal(months, want) {
 		t.Fatalf("months in Sydney: %+v", months)
 	}
-	utc := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&sort=oldest&kind=image", "", nil, 200))
+	utc := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&sort=oldest&kind=image", "", nil, 200))
 	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
 		t.Fatalf("days in UTC: %+v", utc)
 	}
-	exec(t, f, "UPDATE media SET viewed_at = 1 WHERE id = ?", items[0])
-	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
-	if review := ids(t, f, "/api/media?kind=image&review=pending&viewed=false"); counts.Review != len(review) || counts.Review != 3 {
+	apitest.Exec(t, f, "UPDATE media SET viewed_at = 1 WHERE id = ?", items[0])
+	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if review := apitest.IDs(t, f, "/api/media?kind=image&review=pending&viewed=false"); counts.Review != len(review) || counts.Review != 3 {
 		t.Fatalf("the Review badge should count what Review opens on: %d, %v", counts.Review, review)
 	}
-	if timeline := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
+	if timeline := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
 		t.Fatalf("image page counts disagree with the timeline: %+v", counts)
 	}
-	request(t, f, "GET", "/api/gallery/counts", "", nil, 400).Body.Close()
-	request(t, f, "GET", "/api/gallery/timeline?sort=starred", "", nil, 400).Body.Close()
-	request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/gallery/counts", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=starred", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 
-	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2, Label: "film-grain"}, {Value: "watercolour", Count: 1, Label: "watercolour"}}) ||
 		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
 		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1, Label: "Up to 1K"}, {Value: "1k-1.5k", Count: 2, Label: "1K–1.5K"}, {Value: "over-2k", Count: 1, Label: "Over 2K"}}) ||
@@ -219,42 +148,42 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		t.Fatalf("facets: %+v", facets)
 	}
 	// A chosen LoRA leaves the other one to pick beside it, while the other facets narrow to it.
-	chosen := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?lora=watercolour", "", nil, 200))
+	chosen := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?lora=watercolour", "", nil, 200))
 	if len(chosen.LoRAs) != 2 || len(chosen.Sizes)+len(chosen.Aspects) >= len(facets.Sizes)+len(facets.Aspects) {
 		t.Fatalf("facets with a LoRA chosen: %+v", chosen)
 	}
 
-	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views",
+	view := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
 		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"starred"}}`, nil, 201))
-	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if view.Count != 2 || len(views) != 1 || views[0].Count != 2 {
 		t.Fatalf("view counts: %+v %+v", view, views)
 	}
-	request(t, f, "DELETE", fmt.Sprint("/api/media/", items[0]), "", nil, 204).Body.Close()
-	if views = readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
+	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/media/", items[0]), "", nil, 204).Body.Close()
+	if views = apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
 		t.Fatalf("view count kept a deleted item: %+v", views)
 	}
-	facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if counted := facets.Origins[0].Count + facets.Origins[1].Count + facets.Origins[2].Count; counted != 4 {
 		t.Fatalf("facets kept from before a change: %+v", facets.Origins)
 	}
-	exec(t, f, `UPDATE media SET tags = (WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<250)
+	apitest.Exec(t, f, `UPDATE media SET tags = (WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<250)
 		SELECT json_group_array('tag-' || i) FROM n) WHERE id = ?`, items[1])
 	// A gallery of many tags lists the most used, the chosen beside them, and finds the rest by name.
-	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) != store.TagLimit || !facets.MoreTags {
+	if facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) != store.TagLimit || !facets.MoreTags {
 		t.Fatalf("listed %d tags of 250: more %v", len(facets.Tags), facets.MoreTags)
 	}
 	last := store.FacetValue{Value: "tag-99", Count: 1}
-	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?tag=tag-99", "", nil, 200)); len(facets.Tags) != store.TagLimit+1 || facets.Tags[store.TagLimit] != last {
+	if facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?tag=tag-99", "", nil, 200)); len(facets.Tags) != store.TagLimit+1 || facets.Tags[store.TagLimit] != last {
 		t.Fatalf("a chosen tag outside the most used: %d tags, last %+v", len(facets.Tags), facets.Tags[len(facets.Tags)-1])
 	}
-	if found := readJSON[[]store.FacetValue](t, request(t, f, "GET", "/api/gallery/tags?search=AG-24", "", nil, 200)); len(found) != 11 || found[0].Value != "tag-24" {
+	if found := apitest.ReadJSON[[]store.FacetValue](t, apitest.Request(t, f, "GET", "/api/gallery/tags?search=AG-24", "", nil, 200)); len(found) != 11 || found[0].Value != "tag-24" {
 		t.Fatalf("searched tags: %+v", found)
 	}
 }
 
 type described struct {
-	fixture
+	apitest.Fixture
 	service *gallery.Service
 	hub     *events.Hub
 	dir     string
@@ -267,7 +196,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
-	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
+	db, err := apitest.OpenDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,14 +216,14 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 	if assistant == nil {
 		assistant = &radiance.Assistant{}
 	}
-	service := gallery.New(db, files, client, background, hub, config.Models{Vision: vision, Embedding: radiancefake.EmbedModel}, switchesOn, assistant)
+	service := gallery.New(db, files, client, background, hub, config.Models{Vision: vision, Embedding: radiancefake.EmbedModel}, apitest.SwitchesOn, assistant)
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Gallery: service, Queue: jobs, Radiance: client, PublicURL: "http://localhost"}.Handler())
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	f := fixture{url: server.URL, client: newClient(server), db: db, files: files}
-	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db, Files: files}
+	apitest.Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return described{f, service, hub, dir}
 }
 
@@ -322,21 +251,21 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		}
 		fake.ServeHTTP(w, r)
 	}), radiancefake.ChatModel, nil)
-	f := d.fixture
-	events := stream(t, f, "")
+	f := d.Fixture
+	events := apitest.Stream(t, f, "")
 	// Work waits while a job runs, then starts when it ends.
-	exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
+	apitest.Exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
 	now := time.Now().UnixMilli()
-	items := addItems(t, f, []fixtureItem{
-		{"image", "Gum trees", "", "{}", 64, 64, now},
-		{"image", "Gum trees again", "", "{}", 64, 64, now + 1},
-		{"image", "Red desert", "", "{}", 64, 64, now + 2},
-		{"image", "Unreadable", "", "{}", 64, 64, now + 3},
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: now},
+		{Kind: "image", Prompt: "Gum trees again", Params: "{}", Width: 64, Height: 64, Created: now + 1},
+		{Kind: "image", Prompt: "Red desert", Params: "{}", Width: 64, Height: 64, Created: now + 2},
+		{Kind: "image", Prompt: "Unreadable", Params: "{}", Width: 64, Height: 64, Created: now + 3},
 	})
-	request(t, f, "PATCH", fmt.Sprintf("/api/media/%d", items[2]), `{"title":"Kept Title"}`, nil, 200).Body.Close()
-	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	apitest.Request(t, f, "PATCH", fmt.Sprintf("/api/media/%d", items[2]), `{"title":"Kept Title"}`, nil, 200).Body.Close()
+	apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "media.updated" })
 	for i, look := range []string{"alpha", "alpha", "beta", "reject"} {
-		item, err := f.db.Media(t.Context(), 1, items[i])
+		item, err := f.DB.Media(t.Context(), 1, items[i])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -347,21 +276,21 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	close(looked)
 	d.hub.Publish(1, "media.created", nil)
 	time.Sleep(100 * time.Millisecond)
-	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 4 {
+	if status := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 4 {
 		t.Fatalf("worked beside a running job: %+v", status)
 	}
-	exec(t, f, "UPDATE jobs SET status = 'done'")
+	apitest.Exec(t, f, "UPDATE jobs SET status = 'done'")
 	d.hub.Publish(1, "job.done", nil)
 	for range items[:3] {
-		until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+		apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "media.updated" })
 	}
-	first, err := f.db.Media(t.Context(), 1, items[0])
-	kept, _ := f.db.Media(t.Context(), 1, items[2])
+	first, err := f.DB.Media(t.Context(), 1, items[0])
+	kept, _ := f.DB.Media(t.Context(), 1, items[2])
 	// The PATCHed title is a person's, which descriptions keep.
 	if err != nil || first.Title != "Synthetic Landscape" || !slices.Equal(first.Tags, []string{"landscape", "synthetic", "bright foreground"}) || kept.Title != "Kept Title" {
 		t.Fatalf("descriptions: %+v %+v", first, kept)
 	}
-	if found := ids(t, f, "/api/media?tag=bright+foreground&q=synthetic"); len(found) != 3 {
+	if found := apitest.IDs(t, f, "/api/media?tag=bright+foreground&q=synthetic"); len(found) != 3 {
 		t.Fatalf("captions and tags are not searchable: %v", found)
 	}
 	var similar []int64
@@ -374,7 +303,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if len(similar) != 2 || similar[0] != items[1] || similar[1] != items[2] {
 		t.Fatalf("similar ranking: %v", similar)
 	}
-	if listed := ids(t, f, fmt.Sprintf("/api/media?similar=%d", items[0])); !slices.Equal(listed, similar) {
+	if listed := apitest.IDs(t, f, fmt.Sprintf("/api/media?similar=%d", items[0])); !slices.Equal(listed, similar) {
 		t.Fatalf("the gallery lists Similar in its order: %v, want %v", listed, similar)
 	}
 	// An item with no vector yet lists nothing and says it is waiting, where a ranked one does not.
@@ -382,37 +311,37 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		Items   []store.Media `json:"items"`
 		Pending bool          `json:"pending"`
 	}
-	if got := readJSON[waiting](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[3]), "", nil, 200)); !got.Pending || len(got.Items) != 0 {
+	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[3]), "", nil, 200)); !got.Pending || len(got.Items) != 0 {
 		t.Fatalf("an item without a vector is not pending: %+v", got)
 	}
-	if got := readJSON[waiting](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=loose", items[0]), "", nil, 200)); got.Pending || len(got.Items) != 2 {
+	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=loose", items[0]), "", nil, 200)); got.Pending || len(got.Items) != 2 {
 		t.Fatalf("a ranked item is pending: %+v", got)
 	}
 
 	// Administrators hear what the pass has left once it stops.
-	until(t, events, func(ev event) bool {
+	apitest.Until(t, events, func(ev apitest.Event) bool {
 		var status gallery.Status
-		return ev.kind == "descriptions.progress" && json.Unmarshal(ev.data, &status) == nil &&
+		return ev.Kind == "descriptions.progress" && json.Unmarshal(ev.Data, &status) == nil &&
 			status.DescriptionStatus.Captions == 1 && status.DescriptionStatus.Vectors == 1
 	})
 	// The unreadable image waits alone; the rest were read beside it.
-	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
+	status := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
 	if !status.Captions || !status.Vectors || status.DescriptionStatus.Captions != 1 || status.DescriptionStatus.Vectors != 1 {
 		t.Fatalf("description status: %+v", status)
 	}
 	// Catch Up retries what is left and answers with it.
-	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 1 {
+	if left := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 1 {
 		t.Fatalf("catch up: %+v", left)
 	}
 	// A caption from older instructions is out of date and written again.
 	holding.Store(true)
-	exec(t, f, "UPDATE media SET described = 'old' WHERE id = ?", items[0])
-	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 2 {
+	apitest.Exec(t, f, "UPDATE media SET described = 'old' WHERE id = ?", items[0])
+	if left := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 2 {
 		t.Fatalf("out of date: %+v", left)
 	}
 	close(held)
-	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
-	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 1 {
+	apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "media.updated" })
+	if status := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 1 {
 		t.Fatalf("recaptioned: %+v", status)
 	}
 }
@@ -422,10 +351,10 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	t.Parallel()
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, radiancefake.New(), radiancefake.ChatModel, nil)
-	f := d.fixture
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000}})
+	f := d.Fixture
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Params: "{}", Width: 64, Height: 64, Created: 2000}})
 	for _, id := range items {
-		item, err := f.db.Media(t.Context(), 1, id)
+		item, err := f.DB.Media(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -436,7 +365,7 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	d.hub.Publish(1, "media.created", nil)
 	var status gallery.Status
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if status = readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors == 0 {
+		if status = apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors == 0 {
 			break
 		}
 	}
@@ -477,14 +406,14 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 	})
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "fixture-large", nil)
-	f := d.fixture
-	events := stream(t, f, "")
+	f := d.Fixture
+	events := apitest.Stream(t, f, "")
 	prompt := `fixture:reply {"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["Vase","book"]}`
 	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})
-	request(t, f, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
 	var item store.Media
-	until(t, events, func(ev event) bool {
-		return ev.kind == "media.updated" && json.Unmarshal(ev.data, &item) == nil && item.Caption != ""
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		return ev.Kind == "media.updated" && json.Unmarshal(ev.Data, &item) == nil && item.Caption != ""
 	})
 	mu.Lock()
 	defer mu.Unlock()
@@ -492,7 +421,7 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 		!slices.Equal(item.Tags, []string{"vase", "book"}) || !slices.Equal(asked, []string{radiancefake.ChatModel}) {
 		t.Fatalf("outlined %+v with %v, want the resident chat model once", item, asked)
 	}
-	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
+	status := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
 	if status.DescriptionStatus.Captions == 0 {
 		t.Fatalf("the outline counted as the vision pass's caption: %+v", status)
 	}
@@ -500,125 +429,125 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 
 func TestDescriptionsAreOffWithoutAnEmbeddingModel(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
+	f := apitest.Studio(t, t.TempDir(), "")
+	apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
 }
 
 func TestGalleryHidesHiddenItems(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
-	exec(t, f, "UPDATE media SET verdict = 'hide' WHERE id = ?", items[0])
-	if got := ids(t, f, "/api/media"); !slices.Equal(got, items[1:]) {
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 2000}})
+	apitest.Exec(t, f, "UPDATE media SET verdict = 'hide' WHERE id = ?", items[0])
+	if got := apitest.IDs(t, f, "/api/media"); !slices.Equal(got, items[1:]) {
 		t.Fatalf("hidden listed: %v", got)
 	}
-	if got := ids(t, f, "/api/media?verdict=hide"); !slices.Equal(got, items[:1]) {
+	if got := apitest.IDs(t, f, "/api/media?verdict=hide"); !slices.Equal(got, items[:1]) {
 		t.Fatalf("the Hidden filter missed its item: %v", got)
 	}
-	if all := readJSON[struct{ IDs []int64 }](t, request(t, f, "GET", "/api/media?ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
+	if all := apitest.ReadJSON[struct{ IDs []int64 }](t, apitest.Request(t, f, "GET", "/api/media?ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
 		t.Fatalf("ids=true listed %v", all.IDs)
 	}
-	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day", "", nil, 200))
-	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day", "", nil, 200))
+	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
 		t.Fatalf("hidden counted: %+v %+v", days, facets)
 	}
-	request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{}}`, nil, 201).Body.Close()
-	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+	apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{}}`, nil, 201).Body.Close()
+	if views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
 		t.Fatalf("saved view counted hidden: %+v", views)
 	}
 }
 
 func TestGalleryListsChosenItemsInOrder(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}, {"video", "Ridge", "", "{}", 64, 64, 3000}, {"image", "Foreign", "", "{}", 64, 64, 4000}})
-	other, err := f.db.Account(t.Context(), "second-owner", "Second owner")
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 2000}, {Kind: "video", Prompt: "Ridge", Params: "{}", Width: 64, Height: 64, Created: 3000}, {Kind: "image", Prompt: "Foreign", Params: "{}", Width: 64, Height: 64, Created: 4000}})
+	other, err := f.DB.Account(t.Context(), "second-owner", "Second owner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(t, f, "UPDATE media SET hidden = 1 WHERE id IN (?, ?)", items[0], items[3])
-	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
-	exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[3])
+	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id IN (?, ?)", items[0], items[3])
+	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
+	apitest.Exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[3])
 	// A disliked or archived result still shows where it was made, such as in its chat.
-	exec(t, f, "UPDATE media SET verdict = 'hide', origin = 'chat', origin_ref = 'talk' WHERE id = ?", items[2])
-	exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[0])
+	apitest.Exec(t, f, "UPDATE media SET verdict = 'hide', origin = 'chat', origin_ref = 'talk' WHERE id = ?", items[2])
+	apitest.Exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[0])
 	path := fmt.Sprintf("/api/media?id=%d&id=%d&id=%d&id=%d&id=%d", items[2], items[0], items[3], items[1], 999)
-	if got := ids(t, f, path); !slices.Equal(got, []int64{items[2], items[0], items[1]}) {
+	if got := apitest.IDs(t, f, path); !slices.Equal(got, []int64{items[2], items[0], items[1]}) {
 		t.Fatalf("chosen items: %v", got)
 	}
-	if got := ids(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0], items[1]}) {
+	if got := apitest.IDs(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0], items[1]}) {
 		t.Fatalf("chosen images: %v", got)
 	}
-	if got := ids(t, f, "/api/media?origin-ref=talk"); len(got) != 0 {
+	if got := apitest.IDs(t, f, "/api/media?origin-ref=talk"); len(got) != 0 {
 		t.Fatalf("the gallery lists a disliked item: %v", got)
 	}
-	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any"); !slices.Equal(got, []int64{items[2]}) {
+	if got := apitest.IDs(t, f, "/api/media?origin-ref=talk&verdict=any"); !slices.Equal(got, []int64{items[2]}) {
 		t.Fatalf("any verdict: %v", got)
 	}
-	exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[2])
-	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any"); len(got) != 0 {
+	apitest.Exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[2])
+	if got := apitest.IDs(t, f, "/api/media?origin-ref=talk&verdict=any"); len(got) != 0 {
 		t.Fatalf("an archived item listed without asking: %v", got)
 	}
-	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); !slices.Equal(got, []int64{items[2]}) {
+	if got := apitest.IDs(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); !slices.Equal(got, []int64{items[2]}) {
 		t.Fatalf("any review: %v", got)
 	}
-	exec(t, f, "UPDATE media SET deleted_at = 1 WHERE id = ?", items[2])
-	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); len(got) != 0 {
+	apitest.Exec(t, f, "UPDATE media SET deleted_at = 1 WHERE id = ?", items[2])
+	if got := apitest.IDs(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); len(got) != 0 {
 		t.Fatalf("a deleted item listed: %v", got)
 	}
-	request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()
 }
 
 func TestSetTitles(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
-	walk := fmt.Sprint("/api/sets/", *namedSet(t, f, 1, "walk"))
-	events := stream(t, f, "")
-	set := readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":" Morning Walk "}`, nil, 200))
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Set: "walk", Params: "{}", Width: 64, Height: 64, Created: 2000}})
+	walk := fmt.Sprint("/api/sets/", *apitest.NamedSet(t, f, 1, "walk"))
+	events := apitest.Stream(t, f, "")
+	set := apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"title":" Morning Walk "}`, nil, 200))
 	if set.Title != "Morning Walk" || set.Name != "Morning Walk" || set.Members != 2 {
 		t.Fatalf("set title: %+v", set)
 	}
-	eventOf(t, events, "set.updated")
-	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1]), "", nil, 200))
+	apitest.EventOf(t, events, "set.updated")
+	sets := apitest.ReadJSON[apitest.Pages[store.GallerySet]](t, apitest.Request(t, f, "GET", "/api/sets", "", nil, 200))
+	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", items[1]), "", nil, 200))
 	if len(sets.Items) != 1 || sets.Items[0].Title != "Morning Walk" || item.SetTitle != "Morning Walk" {
 		t.Fatalf("set title not returned: %+v %+v", sets, item)
 	}
-	request(t, f, "PUT", "/api/sets/999999", `{"title":"Lost"}`, nil, 404).Body.Close()
-	request(t, f, "PUT", walk, `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
-	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
+	apitest.Request(t, f, "PUT", "/api/sets/999999", `{"title":"Lost"}`, nil, 404).Body.Close()
+	apitest.Request(t, f, "PUT", walk, `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
+	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
 		t.Fatalf("cleared set title: %+v", set)
 	}
-	request(t, f, "PUT", walk, `{"title":"Morning Walk"}`, nil, 200).Body.Close()
-	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"pinned":true}`, nil, 200)); !set.Pinned || set.Title != "Morning Walk" {
+	apitest.Request(t, f, "PUT", walk, `{"title":"Morning Walk"}`, nil, 200).Body.Close()
+	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"pinned":true}`, nil, 200)); !set.Pinned || set.Title != "Morning Walk" {
 		t.Fatalf("pinned set: %+v", set)
 	}
-	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":"Evening Walk"}`, nil, 200)); !set.Pinned || set.Title != "Evening Walk" {
+	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"title":"Evening Walk"}`, nil, 200)); !set.Pinned || set.Title != "Evening Walk" {
 		t.Fatalf("renamed pinned set: %+v", set)
 	}
-	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"pinned":false}`, nil, 200)); set.Pinned || set.Title != "Evening Walk" {
+	if set = apitest.ReadJSON[store.GallerySet](t, apitest.Request(t, f, "PUT", walk, `{"pinned":false}`, nil, 200)); set.Pinned || set.Title != "Evening Walk" {
 		t.Fatalf("unpinned set: %+v", set)
 	}
 }
 
 func TestGalleryFiltersComparedItems(t *testing.T) {
 	t.Parallel()
-	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
-	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000},
-		{"image", "Another", "", `{"seed":4}`, 64, 64, 3000}, {"video", "Clip", "", "{}", 64, 64, 4000}})
-	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
-	exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id = ?", items[0])
-	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
-	exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
-	if got := ids(t, f, "/api/media?comparison=compared"); !slices.Equal(got, items[:1]) {
+	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Variant", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Alone", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "image", Prompt: "Another", Params: `{"seed":4}`, Width: 64, Height: 64, Created: 3000}, {Kind: "video", Prompt: "Clip", Params: "{}", Width: 64, Height: 64, Created: 4000}})
+	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
+	apitest.Exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id = ?", items[0])
+	apitest.Exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
+	apitest.Exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
+	if got := apitest.IDs(t, f, "/api/media?comparison=compared"); !slices.Equal(got, items[:1]) {
 		t.Fatalf("compared: %v", got)
 	}
-	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
+	if got := apitest.IDs(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
 		t.Fatalf("standalone: %v", got)
 	}
-	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media", "", nil, 200))
+	page := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media", "", nil, 200))
 	if len(page.Items) != 4 || page.Items[2].ComparisonID != nil || page.Items[3].ComparisonID == nil {
 		t.Fatalf("compared flags: %+v", page.Items)
 	}
@@ -634,11 +563,11 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		`{"mediaIds":[` + strings.Repeat("1,", 26) + `1]}`:               400,
 		fmt.Sprintf(`{"mediaIds":[%d,%d],"vary":{}}`, items[1], more[0]): 400,
 	} {
-		request(t, f, "POST", url, body, nil, status).Body.Close()
+		apitest.Request(t, f, "POST", url, body, nil, status).Body.Close()
 	}
-	created := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
+	created := apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
 	path := fmt.Sprint(url, "/", created.ID)
-	again := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
+	again := apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
 	if again.ID != created.ID {
 		t.Fatalf("the same images compared again made comparison %d, not %d", again.ID, created.ID)
 	}
@@ -646,60 +575,60 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		Status string
 		Media  []struct{ ID int64 }
 	}
-	got := readJSON[struct {
+	got := apitest.ReadJSON[struct {
 		Title, Prompt, Status string
 		Variants              []variant
-	}](t, request(t, f, "GET", path, "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if got.Title != "Comparison" || got.Prompt != "Alone" || got.Status != "ready" || len(got.Variants) != 2 ||
 		!slices.Equal(mediaIDs(got.Variants[1].Media), more[:1]) || got.Variants[0].Status != "done" {
 		t.Fatalf("comparison from media: %+v", got)
 	}
-	template := readJSON[struct {
+	template := apitest.ReadJSON[struct {
 		Variants []struct{ Settings map[string]json.RawMessage }
-	}](t, request(t, f, "GET", path+"/recreate", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", path+"/recreate", "", nil, 200))
 	if string(template.Variants[1].Settings["seed"]) != "4" || string(template.Variants[1].Settings["prompt"]) != `"Another"` {
 		t.Fatalf("media variant template: %+v", template)
 	}
-	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
+	if got := apitest.IDs(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
 		t.Fatalf("standalone after comparing media: %v", got)
 	}
 	// The View menu counts the comparisons and the tiles Runs and Chats list, and Filters the compared items.
-	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
-	runs := ids(t, f, "/api/media?kind=image&folded=1")
-	chats := ids(t, f, "/api/media?kind=image&chats=1")
+	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	runs := apitest.IDs(t, f, "/api/media?kind=image&folded=1")
+	chats := apitest.IDs(t, f, "/api/media?kind=image&chats=1")
 	// Comparisons lists each comparison by its newest item, which carries the comparison and its count.
-	tiles := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?kind=image&comparisons=1", "", nil, 200)).Items
-	if counts.Compared != len(ids(t, f, "/api/media?kind=image&comparison=compared")) || counts.Compared != 3 ||
+	tiles := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?kind=image&comparisons=1", "", nil, 200)).Items
+	if counts.Compared != len(apitest.IDs(t, f, "/api/media?kind=image&comparison=compared")) || counts.Compared != 3 ||
 		counts.Runs != len(runs) || counts.Chats != len(chats) || counts.Comparisons != 2 || len(tiles) != 2 ||
 		tiles[0].ID != more[0] || tiles[0].Stack != 2 || *tiles[0].ComparisonID != created.ID || tiles[1].ID != items[0] || tiles[1].Stack != 1 {
 		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, comparison tiles %+v", counts, len(runs), len(chats), tiles)
 	}
 	// A compared upload stands for its comparison, though the gallery lists uploads apart.
-	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", more[0])
-	if got := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(got, []int64{more[0], items[0]}) {
+	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", more[0])
+	if got := apitest.IDs(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(got, []int64{more[0], items[0]}) {
 		t.Fatalf("comparisons of uploads: %v", got)
 	}
-	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
-	if left := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(left, items[:1]) {
+	apitest.Request(t, f, "DELETE", path, "", nil, 204).Body.Close()
+	if left := apitest.IDs(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(left, items[:1]) {
 		t.Fatalf("an archived comparison still lists: %v", left)
 	}
 }
 
 func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000},
-		{"video", "Surf", "", "{}", 64, 64, 3000}, {"image", "Upload", "", "{}", 64, 64, 4000},
-		{"image", "Hidden", "", "{}", 64, 64, 7000}})
-	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[3])
-	exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", items[4])
-	request(t, f, "POST", "/api/gallery/views", `{"name":"Images","filters":{"kind":"image"}}`, nil, 201).Body.Close()
-	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
-	months := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=month&kind=image", "", nil, 200))
-	if got := ids(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[1], items[0]}) || views[0].Count != 2 || len(months) != 1 || months[0].Items != 2 {
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Creek", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "video", Prompt: "Surf", Params: "{}", Width: 64, Height: 64, Created: 3000}, {Kind: "image", Prompt: "Upload", Params: "{}", Width: 64, Height: 64, Created: 4000},
+		{Kind: "image", Prompt: "Hidden", Params: "{}", Width: 64, Height: 64, Created: 7000}})
+	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[3])
+	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", items[4])
+	apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Images","filters":{"kind":"image"}}`, nil, 201).Body.Close()
+	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	months := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&kind=image", "", nil, 200))
+	if got := apitest.IDs(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[1], items[0]}) || views[0].Count != 2 || len(months) != 1 || months[0].Items != 2 {
 		t.Fatalf("gallery %v, view %+v, timeline %+v", got, views, months)
 	}
-	if got := ids(t, f, "/api/media?origin=upload"); !slices.Equal(got, []int64{items[3]}) {
+	if got := apitest.IDs(t, f, "/api/media?origin=upload"); !slices.Equal(got, []int64{items[3]}) {
 		t.Errorf("uploads: got %v", got)
 	}
 }
@@ -708,23 +637,23 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 // keeps it with generated items; the Uploads count follows.
 func TestImportsWithoutAPromptListWithUploads(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Generated", "", "{}", 64, 64, 1000}, {"image", "Uploaded", "", "{}", 64, 64, 2000},
-		{"image", "", "", "{}", 64, 64, 3000}, {"image", "", "", "{}", 64, 64, 4000}, {"image", "A heron in ink wash", "", "{}", 64, 64, 5000}})
-	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
-	exec(t, f, "UPDATE media SET origin = 'reddit' WHERE id = ?", items[2])
-	exec(t, f, "UPDATE media SET origin = 'civitai' WHERE id IN (?, ?)", items[3], items[4])
-	if got := ids(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[4], items[0]}) {
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Generated", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Uploaded", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 3000}, {Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 4000}, {Kind: "image", Prompt: "A heron in ink wash", Params: "{}", Width: 64, Height: 64, Created: 5000}})
+	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
+	apitest.Exec(t, f, "UPDATE media SET origin = 'reddit' WHERE id = ?", items[2])
+	apitest.Exec(t, f, "UPDATE media SET origin = 'civitai' WHERE id IN (?, ?)", items[3], items[4])
+	if got := apitest.IDs(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[4], items[0]}) {
 		t.Errorf("gallery: got %v, want the generated item and the import with a prompt", got)
 	}
-	if got := ids(t, f, "/api/media?kind=image&uploads=true"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
+	if got := apitest.IDs(t, f, "/api/media?kind=image&uploads=true"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
 		t.Errorf("uploads: got %v, want the upload and the imports without a prompt", got)
 	}
 	// An origin asked for by name lists all of it.
-	if got := ids(t, f, "/api/media?kind=image&origin=civitai"); !slices.Equal(got, []int64{items[4], items[3]}) {
+	if got := apitest.IDs(t, f, "/api/media?kind=image&origin=civitai"); !slices.Equal(got, []int64{items[4], items[3]}) {
 		t.Errorf("civitai: got %v", got)
 	}
-	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	if counts.All != 2 || counts.Uploads != 3 {
 		t.Errorf("counts: got %+v, want 2 in the gallery and 3 uploads", counts)
 	}
@@ -750,12 +679,12 @@ func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, radiancefake.ChatModel, &radiance.Assistant{Model: "cloud/fixture-text", CloudChat: cloud})
-	events := stream(t, d.fixture, "")
+	events := apitest.Stream(t, d.Fixture, "")
 	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": "a green vase"}})
-	request(t, d.fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
+	apitest.Request(t, d.Fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
 	var item store.Media
-	until(t, events, func(ev event) bool {
-		return ev.kind == "media.updated" && json.Unmarshal(ev.data, &item) == nil && item.Caption != ""
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		return ev.Kind == "media.updated" && json.Unmarshal(ev.Data, &item) == nil && item.Caption != ""
 	})
 	mu.Lock()
 	defer mu.Unlock()
@@ -810,19 +739,19 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat",
 		&radiance.Assistant{Model: "cloud/fixture-text", Away: "fixture-large", CloudChat: cloud})
-	events := stream(t, d.fixture, "")
+	events := apitest.Stream(t, d.Fixture, "")
 	submit := func(prompt string) {
 		body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})
-		request(t, d.fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
+		apitest.Request(t, d.Fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
 	}
 	submit("a green vase")
 	<-decided
 	submit(`fixture:reply {"title":"Open Book","caption":"An open book.","tags":["book"]}`)
 	var item store.Media
-	until(t, events, func(ev event) bool {
-		return ev.kind == "media.updated" && json.Unmarshal(ev.data, &item) == nil && item.Caption != ""
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		return ev.Kind == "media.updated" && json.Unmarshal(ev.Data, &item) == nil && item.Caption != ""
 	})
-	page := readJSON[pages[store.Media]](t, request(t, d.fixture, "GET", "/api/media", "", nil, 200))
+	page := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, d.Fixture, "GET", "/api/media", "", nil, 200))
 	mu.Lock()
 	defer mu.Unlock()
 	if item.Title != "Open Book" || len(page.Items) != 2 || page.Items[1].Title != "" || clouds != 1 || !slices.Equal(local, []string{radiancefake.ChatModel}) {
@@ -848,55 +777,55 @@ func sumItems(periods []store.GalleryPeriod) (n int) {
 // Stats count days as the timeline heads them, across a daylight-saving change.
 func TestStatsBucketDaysInTheNamedTimeZone(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
+	f := apitest.Studio(t, t.TempDir(), "")
 	// 23:30 in Sydney on the day before and the day daylight saving ended.
-	items := addItems(t, f, []fixtureItem{
-		{"image", "Gum trees", "", "{}", 64, 64, time.Date(2026, 4, 4, 12, 30, 0, 0, time.UTC).UnixMilli()},
-		{"image", "Creek", "", "{}", 64, 64, time.Date(2026, 4, 5, 13, 30, 0, 0, time.UTC).UnixMilli()},
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: time.Date(2026, 4, 4, 12, 30, 0, 0, time.UTC).UnixMilli()},
+		{Kind: "image", Prompt: "Creek", Params: "{}", Width: 64, Height: 64, Created: time.Date(2026, 4, 5, 13, 30, 0, 0, time.UTC).UnixMilli()},
 	})
-	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
-	exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id IN (?, ?)", items[0], items[1])
-	stats := readJSON[store.AccountStats](t, request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
-	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
+	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
+	apitest.Exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id IN (?, ?)", items[0], items[1])
+	stats := apitest.ReadJSON[store.AccountStats](t, apitest.Request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
+	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
 	if stats.FirstDay != "2026-04-04" || stats.LongestStreak != 2 || len(days) != 2 || days[0].Period != stats.FirstDay {
 		t.Fatalf("stats %+v, timeline %+v", stats, days)
 	}
-	request(t, f, "GET", "/api/stats?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", "/api/stats?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 }
 
 func TestGalleryFoldsRunsAndListsUpscales(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{
-		{"image", "Jetty one", "run", "{}", 64, 64, 1000},
-		{"image", "Jetty two", "run", "{}", 64, 64, 2000},
-		{"image", "Pier", "alone", "{}", 64, 64, 3000},
-		{"image", "Pier upscaled", "alone", "{}", 128, 128, 4000},
+	f := apitest.Studio(t, t.TempDir(), "")
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Jetty one", Set: "run", Params: "{}", Width: 64, Height: 64, Created: 1000},
+		{Kind: "image", Prompt: "Jetty two", Set: "run", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "image", Prompt: "Pier", Set: "alone", Params: "{}", Width: 64, Height: 64, Created: 3000},
+		{Kind: "image", Prompt: "Pier upscaled", Set: "alone", Params: "{}", Width: 128, Height: 128, Created: 4000},
 	})
-	exec(t, f, "INSERT INTO sets (id, account_id, origin, created_at) SELECT 90, account_id, 'composer', 1000 FROM media WHERE id = ?", items[0])
-	exec(t, f, "UPDATE media SET set_id = 90 WHERE id IN (?, ?)", items[0], items[1])
-	exec(t, f, "UPDATE media SET hidden = 1, action = 'upscale', parent_id = ? WHERE id = ?", items[2], items[3])
+	apitest.Exec(t, f, "INSERT INTO sets (id, account_id, origin, created_at) SELECT 90, account_id, 'composer', 1000 FROM media WHERE id = ?", items[0])
+	apitest.Exec(t, f, "UPDATE media SET set_id = 90 WHERE id IN (?, ?)", items[0], items[1])
+	apitest.Exec(t, f, "UPDATE media SET hidden = 1, action = 'upscale', parent_id = ? WHERE id = ?", items[2], items[3])
 
 	// A run's newest item stands for it, with its count; an item outside a run stands alone.
-	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?folded=1", "", nil, 200))
+	page := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?folded=1", "", nil, 200))
 	if len(page.Items) != 2 || page.Items[0].ID != items[2] || page.Items[1].ID != items[1] || page.Items[1].Stack != 2 {
 		t.Fatalf("folded listed %+v", page.Items)
 	}
 	// A chat's newest item stands for it likewise, and nothing else lists.
-	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'chat-1' WHERE id IN (?, ?)", items[0], items[1])
-	page = readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?chats=1", "", nil, 200))
+	apitest.Exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'chat-1' WHERE id IN (?, ?)", items[0], items[1])
+	page = apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?chats=1", "", nil, 200))
 	if len(page.Items) != 1 || page.Items[0].ID != items[1] || page.Items[0].Stack != 2 {
 		t.Fatalf("chats listed %+v", page.Items)
 	}
-	if got := ids(t, f, "/api/media"); !slices.Equal(got, []int64{items[2], items[1], items[0]}) {
+	if got := apitest.IDs(t, f, "/api/media"); !slices.Equal(got, []int64{items[2], items[1], items[0]}) {
 		t.Fatalf("an upscale listed unasked: %v", got)
 	}
-	if got := ids(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[3], items[2], items[1], items[0]}) {
+	if got := apitest.IDs(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[3], items[2], items[1], items[0]}) {
 		t.Fatalf("upscales as items listed %v", got)
 	}
 	// An upscale leaves with its original.
-	exec(t, f, "UPDATE media SET deleted_at = 5000 WHERE id = ?", items[2])
-	if got := ids(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[1], items[0]}) {
+	apitest.Exec(t, f, "UPDATE media SET deleted_at = 5000 WHERE id = ?", items[2])
+	if got := apitest.IDs(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[1], items[0]}) {
 		t.Fatalf("a deleted original's upscale listed: %v", got)
 	}
 }
