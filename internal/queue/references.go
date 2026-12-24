@@ -153,9 +153,13 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	if job.Kind != "image" && job.Kind != "video" {
 		return nil, ErrReference
 	}
-	card, _, err := q.knownCard(ctx, job.Model)
+	card, known, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return nil, err
+	}
+	// Radiance refuses each edit on a model that edits no pictures, so none is queued.
+	if job.Kind == "image" && job.Provider != store.ProviderCloud && known && !card.Capabilities.ImageEdit {
+		return nil, fmt.Errorf("%w: %s edits no pictures; choose a model that edits", ErrInvalidJob, job.Model)
 	}
 	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Kind == "image" && len(job.References) > limit {
 		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
