@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
-import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
+import { children, Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
@@ -153,21 +153,23 @@ export function Bar(props: {
   ref?: (el: HTMLElement) => void;
   children?: JSX.Element;
 }) {
+  const tabs = children(() => props.children);
   return (
     <header
       class={[
-        "grid h-[3.75rem] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 [--spacing-11:44px] [--spacing:4px] max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
+        "grid h-[3.75rem] shrink-0 items-center gap-1 px-3 [--spacing-11:44px] [--spacing:4px] max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
+        // Without tabs to centre, a notification takes all but the last column's buttons.
+        tabs() ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-[1fr_auto]",
         { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": props.crowded },
         props.class,
       ]}
       ref={(el) => props.ref?.(el)}
     >
-      <NoticeSlot class="col-span-2">
+      <NoticeSlot class="col-start-1 col-end-[-2]">
         <Wordmark crowded={props.crowded} />
-        {props.children}
+        {tabs()}
       </NoticeSlot>
-      {/* The last column, whether or not a middle one is given. */}
-      <div class="col-start-3 flex items-center justify-self-end">
+      <div class="col-end-[-1] flex items-center justify-self-end">
         <Activity class={CELL} />
         <AccountMenu class={CELL} />
       </div>
