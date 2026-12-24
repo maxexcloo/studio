@@ -74,7 +74,10 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
 		return store.Job{}, ErrInvalidJob
 	}
-	if r.Reference {
+	// A clip edited on a video model is its reference clip; anything else takes the kind's default role.
+	if r.Reference && item.Kind == "video" && kind == "video" {
+		in.References = []store.Reference{{ID: item.ID, Role: "video"}}
+	} else if r.Reference {
 		in.References = []store.Reference{{ID: item.ID}}
 	}
 	// The cloud makes one result a job, so Recreate repeats its job instead.

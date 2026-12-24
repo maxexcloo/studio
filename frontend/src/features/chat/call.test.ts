@@ -23,11 +23,9 @@ describe("withInputs", () => {
 
   it("puts an edit's new words in place of its template", () => {
     const json = JSON.stringify({ id: 7, template: "night" });
-    const before = callInputs("edit_image", json)!;
+    const before = callInputs("edit", json)!;
     expect(before).toMatchObject({ prompts: [], items: [7] });
-    expect(
-      withInputs("edit_image", json, before, { ...before, prompts: ["Make it snow"] }),
-    ).toEqual({
+    expect(withInputs("edit", json, before, { ...before, prompts: ["Make it snow"] })).toEqual({
       id: 7,
       change: "Make it snow",
     });

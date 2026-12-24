@@ -179,6 +179,22 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		!slices.Equal(apitest.ReferencesOf(t, f, edited.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "reference"}}) {
 		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
 	}
+	// A clip's edit runs on a video model that takes it as its reference clip.
+	ingested, err := f.Files.Ingest(t.Context(), "a creek", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4", Model: radiancefake.VideoModel, Prompt: "a creek", Width: 64, Height: 64},
+		Body: io.NopCloser(strings.NewReader("fixture clip"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clip := ingested.ID
+	if refused := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat","generationModel":%q,"change":"snow"}`, clip, radiancefake.VideoModel), nil, 400)); refused["error"] != "Choose a video model that takes a clip" {
+		t.Fatalf("a clip's edit on a model that takes none: %+v", refused)
+	}
+	clipEdit := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
+		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","generationModel":%q,"change":"fixture:reply {\"prompt\":\"a creek in snow\"}"}`, clip, radiancefake.FramesVideoModel), nil, 202))
+	if len(clipEdit.Jobs) != 1 || clipEdit.Jobs[0].Kind != "video" || clipEdit.Jobs[0].Action != "edit" ||
+		!slices.Equal(apitest.ReferencesOf(t, f, clipEdit.Jobs[0].ID), []store.Reference{{ID: clip, Role: "video"}}) {
+		t.Fatalf("a clip's edit queued the wrong job: %+v", clipEdit)
+	}
 
 	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
 	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/plugins/chat/more",

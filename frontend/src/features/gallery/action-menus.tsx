@@ -8,6 +8,7 @@ import type { Mode } from "./suggestions";
 
 type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
 type Actions = ReturnType<typeof import("./actions").useItemActions>;
+type ScreenRows = import("./actions").ScreenRows;
 type Key = keyof Loaded["menus"];
 
 const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
@@ -63,9 +64,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         inComposer: (m: StoreMedia) => loaded()?.menus.edit.inComposer(m) ?? start(),
       }),
       recreate: menu("recreate"),
-      // Whether the item can grow at all, until the menus load taken to be so.
+      // Whether the item has Upscale, and whether it can grow, until the menus load taken to be so.
       upscale: Object.assign(menu("upscale"), {
         available: (m: StoreMedia) => loaded()?.menus.upscale.available(m) ?? true,
+        grows: (m: StoreMedia) => loaded()?.menus.upscale.grows(m) ?? true,
       }),
       discover: menu("discover"),
     },
@@ -107,5 +109,6 @@ export function useItemContext(options: Options) {
   };
   if ("requestIdleCallback" in window) requestIdleCallback(start);
   else setTimeout(start);
-  return (m: StoreMedia): MenuItem[] => loaded()?.context(m) ?? (start(), PENDING);
+  return (m: StoreMedia, screen?: ScreenRows): MenuItem[] =>
+    loaded()?.context(m, screen) ?? (start(), PENDING);
 }

@@ -119,17 +119,17 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   );
 });
 
-test("The viewer's More menu lists More Like This and Similar as rows of their own", async ({
+test("The viewer's More menu lists Similar as a row of its own, and Recreate holds More Like This", async ({
   page,
   request,
 }) => {
   await viewNew(page, request);
   await viewerAction(page, "More");
-  await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Similar", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "More Like This Run", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await viewerAction(page, "Recreate");
+  await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
 });
 
 test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {

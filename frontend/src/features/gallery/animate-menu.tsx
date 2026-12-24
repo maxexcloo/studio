@@ -99,8 +99,9 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's templates and
- * Custom…; the assistant's motion ideas; then Animate in Composer.
+ * An item's Animate menu, Extend on a clip, which it continues: Length, Model, Modifiers and Review
+ * Prompt; the Library's templates and Custom…; the assistant's motion ideas; then Animate (or
+ * Extend) in Composer.
  * Without the assistant a template animates with its own video direction.
  */
 export function useAnimateMenu(
@@ -166,13 +167,14 @@ export function useAnimateMenu(
         ideas,
         {
           label: "Custom…",
-          description: "Animates motion you describe.",
+          description:
+            m.kind === "video" ? "Continues it as you describe." : "Animates motion you describe.",
           icon: <Icon of={PenLine} />,
           onSelect: () =>
             askText({
               title: "Custom Motion",
               label: "Motion",
-              action: "Animate",
+              action: m.kind === "video" ? "Extend" : "Animate",
               placeholder: "What should happen, like “she turns and smiles”",
               long: true,
               enter: true,

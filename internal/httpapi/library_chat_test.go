@@ -251,7 +251,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	tools := apitest.ReadJSON[map[string]radiance.ToolDefinition](t, apitest.Request(t, f, "GET", base+"/tools", "", nil, 200))
 	for _, name := range []string{"generate", "search", "result", "gallery", "queue", "control_queue", "reuse", "library",
-		"rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
+		"rewrite_prompt", "suggest_prompt", "animate", "edit", "more_like_this", "preferences"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}

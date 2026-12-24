@@ -21,7 +21,7 @@ const SOURCES: Record<string, string> = {
   remaster: "Remasters a liked clip",
   revisit: "Revisits a liked image",
   series: "Series from a liked image",
-  steer: "More like this",
+  steer: "Steered by you",
   taste: "Familiar ground",
 };
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";

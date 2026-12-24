@@ -212,6 +212,26 @@ test("A clip's Upscale menu offers only the sizes and upscalers that fit it", as
   await expect(menu.getByRole("menuitem", { name: "Fixture ImageSR", exact: true })).toHaveCount(0);
 });
 
+test("A clip no upscaler makes larger keeps Upscale, which says so", async ({ page, request }) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A clip already large") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  await page.route("**/api/upscale", async (route) => {
+    const body = await (await route.fetch()).json();
+    for (const e of body.engines ?? []) e.maxVideoSide = 40;
+    await route.fulfill({ json: body });
+  });
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  await upscaleMenu(page).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Already at the Largest Size", exact: true }),
+  ).toBeDisabled();
+});
+
 test("Choose… upscales an item once on each model ticked", async ({ page, request }) => {
   const [image] = (await generate(request, { prompt: unique("A pier upscaled twice at once") }))
     .results;

@@ -1,7 +1,7 @@
 import { expect, generate, open, test, unique } from "./fixtures";
 import { searchFor, tile } from "./helpers";
 
-test("More Like This offers Count, the other models, Original Model and Choose…, as Run Again does @shared", async ({
+test("Recreate's More Like This offers Count, the other models, Original Model and Choose…, as Run Again does @shared", async ({
   page,
   request,
 }) => {
@@ -13,6 +13,7 @@ test("More Like This offers Count, the other models, Original Model and Choose�
     await open(page, "/images");
     await searchFor(page, prompt, 1);
     await tile(page, made!).click({ button: "right" });
+    await item("Recreate").click();
     await expect(more).toBeVisible();
     await more.click();
   };
@@ -21,7 +22,12 @@ test("More Like This offers Count, the other models, Original Model and Choose�
   await page.route("**/api/plugins/chat/more", (route) => route.fulfill({ status: 202, json: [] }));
 
   await menu();
-  await expect(page.getByRole("menuitem", { name: /^Count/ })).toBeVisible();
+  await expect(
+    page
+      .getByRole("menu")
+      .last()
+      .getByRole("menuitem", { name: /^Count/ }),
+  ).toBeVisible();
   await expect(item("Fixture Inpaint")).toBeVisible();
   await expect(item("Choose…")).toBeVisible();
   // Its own model runs it as a plain More Like This did: four of them, on the model it has.
@@ -70,8 +76,14 @@ test("More Like This offers Count with no other model to run on @shared", async 
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   await tile(page, made!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
   await page.getByRole("menuitem", { name: "More Like This", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Count/ }).click();
+  // Recreate has a Count of its own, so More Like This's is found in its submenu.
+  await page
+    .getByRole("menu")
+    .last()
+    .getByRole("menuitem", { name: /^Count/ })
+    .click();
   await page.getByRole("menuitemradio", { name: "2", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Choose…", exact: true })).toHaveCount(0);
   const sent = page.waitForRequest(
