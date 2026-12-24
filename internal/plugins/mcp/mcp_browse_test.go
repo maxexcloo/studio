@@ -116,6 +116,17 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 	if len(feeds.Items) != 1 || feeds.Items[0].ID != "skies" {
 		t.Fatalf("feeds: %+v", feeds)
 	}
+	var hidden struct{ Items []struct{ Kind, Key string } }
+	call("reddit_save", `{"action":"hide","kind":"subreddit","id":"pics"}`, nil)
+	call("reddit", `{"action":"hidden"}`, &hidden)
+	if len(hidden.Items) != 1 || hidden.Items[0].Kind != "subreddit" {
+		t.Fatalf("reddit hidden: %+v", hidden)
+	}
+	call("civitai_save", `{"action":"hide","kind":"creator","username":"maker"}`, nil)
+	call("civitai", `{"action":"hidden"}`, &hidden)
+	if len(hidden.Items) != 1 {
+		t.Fatalf("civitai hidden: %+v", hidden)
+	}
 	var imported struct{ ID int64 }
 	call("reddit_save", `{"action":"import","id":"1ybrmel","subreddit":"pics","index":1}`, &imported)
 	if item, err := f.DB.Media(t.Context(), 1, imported.ID); err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" {
