@@ -175,14 +175,14 @@ type Servers struct {
 
 // Admin is Studio's own routes that core tools run in process through Invoke, so they answer as the
 // screens do: app settings, restart and benchmarks, Administration's monitoring and an account's work,
-// and the Status button and Stats everyone sees. A route Studio doesn't serve stays nil: settings and
+// the Status button and Stats everyone sees, and the gallery's export. A route Studio doesn't serve stays nil: settings and
 // restart without a settings service, benchmarks without a runner.
 type Admin struct {
 	Settings, SetSetting, Restart                            func(http.ResponseWriter, *http.Request, store.Account)
 	Benchmarks, RunBenchmark, StopBenchmark, DeleteBenchmark func(http.ResponseWriter, *http.Request, store.Account)
 	Health, Usage, Performance, AccountWork                  func(http.ResponseWriter, *http.Request, store.Account)
 	Connections, ConnectionHealth                            func(http.ResponseWriter, *http.Request, store.Account)
-	Status, Stats                                            func(http.ResponseWriter, *http.Request, store.Account)
+	Status, Stats, Export                                    func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 // Shares lets core tools link a run's results for people who aren't signed in.

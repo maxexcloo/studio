@@ -50,9 +50,7 @@ func (s *service) rewrite(p principal, value any) any {
 	switch v := value.(type) {
 	case string:
 		if query, ok := strings.CutPrefix(v, "/api/gallery/export?"); ok {
-			if values, err := url.ParseQuery(query); err == nil && values.Get("ids") != "" {
-				return s.transferLink(p, "export", values.Get("ids"), 15*time.Minute)
-			}
+			return s.transferLink(p, "export", query, 15*time.Minute)
 		}
 		if kind, ok := strings.CutPrefix(v, "/api/library/export/"); ok {
 			return s.transferLink(p, "library", kind, 15*time.Minute)

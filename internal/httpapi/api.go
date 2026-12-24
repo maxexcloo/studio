@@ -58,7 +58,7 @@ func (a API) Admin() plugin.Admin {
 		}
 	}
 	admin := plugin.Admin{Health: run(a.diagnostics), Usage: run(a.usage), Performance: run(a.performance), Connections: run(a.connections), ConnectionHealth: run(a.connectionsHealth), AccountWork: run(a.accountWork),
-		Status: run(a.servicesStatus), Stats: run(a.stats)}
+		Status: run(a.servicesStatus), Stats: run(a.stats), Export: run(a.export)}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = run(a.appSettings), run(a.appSettings), run(a.restart)
 	}

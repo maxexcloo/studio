@@ -6,6 +6,10 @@ test("a gallery link opens a view, or the plain list narrowed to a thread or a r
   const has = (view: string) => hasView(view, "image", (id) => id === "compare");
   expect(linkTarget("?view=runs", has)).toEqual({ view: "runs", narrowing: {} });
   expect(linkTarget("?view=collection:7", has)).toEqual({ view: "collection:7", narrowing: {} });
+  expect(linkTarget("?view=collection:QX7", has)).toEqual({
+    view: "collection:QX7",
+    narrowing: {},
+  });
   expect(linkTarget("?view=comparisons", has)).toEqual({ view: "comparisons", narrowing: {} });
   // A view the menu would not offer: unknown, or its plugin is off.
   expect(linkTarget("?view=elsewhere", has)).toBeUndefined();

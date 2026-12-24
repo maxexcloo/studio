@@ -11,6 +11,15 @@ describe("toolLinks", () => {
       { label: "Harbour", href: "/dream-settings/projects?project=3" },
     ]);
   });
+  it("opens a character or collection a call saved", () => {
+    expect(toolLinks("characters", '{"id":2,"name":"Ada","appearance":"tall"}')).toEqual([
+      { label: "Ada", href: "/settings/characters" },
+    ]);
+    expect(toolLinks("gallery", '{"id":"QX7","name":"Gums","count":3}')).toEqual([
+      { label: "Gums", href: "/images?view=collection:QX7" },
+    ]);
+    expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
+  });
   it("opens nothing for a failure or another tool", () => {
     expect(toolLinks("variants", '{"error":"No"}')).toEqual([]);
     expect(toolLinks("search", '{"id":7}')).toEqual([]);
