@@ -225,7 +225,7 @@ export default function Dream() {
           hint="Upscales what you keep or like while Studio is idle."
         />
       </Group>
-      <Group title="Mix" hint={<Today />}>
+      <Group title="Mix">
         <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
         <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
         <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
@@ -236,27 +236,6 @@ export default function Dream() {
           hint="How far ideas stray from your likes."
         />
       </Group>
-    </>
-  );
-}
-
-/** The mix's rule, then today's use of the daily limit (the number Dream's menu shows) and its share in each mix group. */
-function Today() {
-  const state = useDreamState();
-  const line = (kind: "image" | "video", label: string) => {
-    const s = state.data.today?.[kind];
-    const total = s ? s.comparison + s.existing + s.new : 0;
-    if (!s || !total) return undefined;
-    const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
-    return `Today's ${label}: ${state.data[kind].used}, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new.`;
-  };
-  const lines = () => [line("image", "images"), line("video", "videos")].filter(Boolean);
-  return (
-    <>
-      The share of cards from each source, 100% at most.
-      <For each={lines()} keyed={false}>
-        {(l) => <span class="block">{l()}</span>}
-      </For>
     </>
   );
 }

@@ -45,19 +45,27 @@ const kinds = (state: DreamState) =>
     (k) => state.effective[k.on] && (state[k.kind].limit > 0 || state[k.kind].unlimited),
   ).map((k) => ({ ...k, q: state[k.kind] }));
 
-/** Dream's status atop its menu: what it is doing with how many cards are on the way, then today's use of each kind's daily limit. */
+/** Today's share of a kind's cards from each source of the mix, or nothing before its first. */
+const shares = (state: DreamState, kind: DreamKind) => {
+  const s = state.today?.[kind];
+  const total = s ? s.comparison + s.existing + s.new : 0;
+  if (!s || !total) return "";
+  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  return ` · ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
+};
+
+/** Dream's status atop its menu: what it is doing with how many cards are on the way, then each kind's use of its daily limit today and its share from each source. */
 export function DreamStatus() {
   const state = useDreamState();
   const today = () =>
     kinds(state.data).map(
-      (k) => `${k.label} ${k.q.unlimited ? k.q.used : `${k.q.used} of ${k.q.limit}`}`,
+      (k) =>
+        `${k.label} ${k.q.unlimited ? k.q.used : `${k.q.used} of ${k.q.limit}`}${shares(state.data, k.kind)}`,
     );
   return (
     <div class="text-xs text-muted">
       <p class="text-sm text-foreground">{statusOf(state.data)}</p>
-      <For
-        each={[state.data.pending ? `${state.data.pending} on the way` : "", today().join(" · ")]}
-      >
+      <For each={[state.data.pending ? `${state.data.pending} on the way` : "", ...today()]}>
         {(line) => <p class="tabular-nums">{line}</p>}
       </For>
     </div>
