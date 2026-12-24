@@ -21,7 +21,10 @@ var (
 	ideaMoods    = shared(prompts.Moods)
 	ideaSubjects = shared(prompts.Subjects)
 	ideaActions  = shared(prompts.Actions)
-	ideaTwists   = []option[string]{
+	// A gaze that meets the camera starts with twice the share, as it is liked most.
+	ideaExpressions = shared(prompts.Expressions)
+	ideaGazes       = shared(prompts.Gazes, "looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action")
+	ideaTwists      = []option[string]{
 		{"an impossible change of scale", 1},
 		{"an object made of an unexpected material", 1},
 		{"two different worlds meeting in one place", 1},
@@ -44,19 +47,22 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 	return out
 }
 
-// look is a new image idea's drawn medium, composition, action, light, palette, setting, mood,
-// subject, twist and person; each but the composition is "" where the idea keeps a basis's or brief's look
-// or draws none.
+// look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
+// setting, mood, subject, twist and person; each but the composition, expression and gaze is ""
+// where the idea keeps a basis's or brief's look or draws none.
 type look struct {
-	Medium   string `json:"medium,omitempty"`
-	Framing  string `json:"framing,omitempty"`
-	Action   string `json:"action,omitempty"`
-	Lighting string `json:"lighting,omitempty"`
-	Palette  string `json:"palette,omitempty"`
-	Setting  string `json:"setting,omitempty"`
-	Mood     string `json:"mood,omitempty"`
-	Subject  string `json:"subject,omitempty"`
-	Twist    string `json:"twist,omitempty"`
+	Medium  string `json:"medium,omitempty"`
+	Framing string `json:"framing,omitempty"`
+	Action  string `json:"action,omitempty"`
+	// Expression and Gaze are how a person in the idea looks and where, played to fit the moment.
+	Expression string `json:"expression,omitempty"`
+	Gaze       string `json:"gaze,omitempty"`
+	Lighting   string `json:"lighting,omitempty"`
+	Palette    string `json:"palette,omitempty"`
+	Setting    string `json:"setting,omitempty"`
+	Mood       string `json:"mood,omitempty"`
+	Subject    string `json:"subject,omitempty"`
+	Twist      string `json:"twist,omitempty"`
 	// Person is the member of Taste's cast a taste idea casts, drawn or newly cast.
 	Person string `json:"person,omitempty"`
 }
@@ -71,7 +77,7 @@ const (
 	twistShare     = 1. / 3
 )
 
-// drawLook draws a new idea's look for an account: a composition always, an action unless a
+// drawLook draws a new idea's look for an account: a composition, expression and gaze always, an action unless a
 // project's brief sets its own (brief), and the rest only where open, as a taste idea keeps its
 // basis's look; a subject only where subject is true, for a new concept as far as its exploration
 // level strays.
@@ -85,6 +91,12 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 		if l.Action, err = drawOption(ctx, tx, account, "action", ideaActions, rng); err != nil {
 			return l, err
 		}
+	}
+	if l.Expression, err = drawOption(ctx, tx, account, "expression", ideaExpressions, rng); err != nil {
+		return l, err
+	}
+	if l.Gaze, err = drawOption(ctx, tx, account, "gaze", ideaGazes, rng); err != nil {
+		return l, err
 	}
 	if !open {
 		return l, nil

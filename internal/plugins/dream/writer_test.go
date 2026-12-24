@@ -385,7 +385,7 @@ var h3Reply = written(h3Prompt)
 
 // written is a writer's reply holding prompt.
 func written(prompt string) string {
-	reply, _ := json.Marshal(map[string]string{"prompt": prompt})
+	reply, _ := json.Marshal(map[string]string{"hook": "a storm coming", "prompt": prompt})
 	return string(reply)
 }
 
