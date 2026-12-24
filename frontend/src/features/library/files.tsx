@@ -1,4 +1,4 @@
-import { Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
+import { ArrowUpRight, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
@@ -9,8 +9,8 @@ import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
-import { useDeleteFile, useFiles } from "../../queries/library";
-import { KINDS, useFamilyName } from "../../queries/models";
+import { useDeleteFile, useFiles, useLibraryItems } from "../../queries/library";
+import { KINDS, useFamilyName, useModelNameOrId } from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -28,6 +28,7 @@ import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
 import { FOLDERS } from "../activity/transfers";
 import { AddFile } from "./downloads";
+import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
@@ -63,6 +64,7 @@ export function Files() {
   const renamed = createMemo((prev?: AgentFile) => renaming() ?? prev);
   const fleetEdited = createMemo((prev?: FleetEdit) => fleetEdit() ?? prev);
   const familyName = useFamilyName();
+  const modelName = useModelNameOrId();
   // The checksum is compared with the one the file's source published, where its metadata holds it.
   const check = (f: AgentFile) =>
     void verify.mutate({ directory: f.directory, name: f.name }).then(({ sha256 }) => {
@@ -77,6 +79,18 @@ export function Files() {
     f.directory === "models"
       ? fleet()?.models?.find((e) => e.model === f.path || e.model?.endsWith(`/${f.name}`))
       : undefined;
+  const loras = useLibraryItems(() => "loras");
+  const models = useLibraryItems(() => "models");
+  // The Library's record of the LoRA or model a file holds, once its list has loaded; a model
+  // Radiance serves without one opens a new one.
+  const recordOf = (f: LibraryListedFile) => {
+    const list = f.directory === "loras" ? loras : models;
+    if (!f.item || !list.isSuccess || list.hasNextPage) return undefined;
+    const saved = list.data.find((e) => e.id === f.item);
+    if (saved || f.directory === "loras") return saved;
+    const name = modelName(f.item);
+    return { ...blank("models"), id: f.item, name, data: { kind: f.type ?? "image" } };
+  };
   const statusOf = (f: LibraryListedFile) =>
     f.orphaned ? "orphaned" : f.directory === "models" && fleet() ? "radiance" : "";
   // Size and Updated list the largest and newest first, as the menu offers that direction first;
@@ -239,10 +253,24 @@ export function Files() {
                       f.orphaned && "Orphaned",
                       f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
                     ]}
-                    meta={[bytes(f.size), f.family && familyName(f.family), dayLabel(f.modified)]
+                    meta={[
+                      recordOf(f)?.name,
+                      bytes(f.size),
+                      f.family && familyName(f.family),
+                      dayLabel(f.modified),
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                     menu={[
+                      ...(recordOf(f)
+                        ? [
+                            {
+                              label: f.directory === "loras" ? "Open LoRA" : "Open Model",
+                              icon: <Icon of={ArrowUpRight} />,
+                              onSelect: () => openEditor({ entry: recordOf(f)! }),
+                            },
+                          ]
+                        : []),
                       ...(f.directory === "models" && fleet() && f.orphaned
                         ? [
                             {
@@ -288,7 +316,11 @@ export function Files() {
                         onSelect: () => setDeleting(f),
                       },
                     ]}
-                    {...selectable(selection, keyOf(f))}
+                    {...selectable(
+                      selection,
+                      keyOf(f),
+                      recordOf(f) && (() => openEditor({ entry: recordOf(f)! })),
+                    )}
                   />
                 )}
               </For>

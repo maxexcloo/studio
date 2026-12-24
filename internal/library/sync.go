@@ -74,15 +74,15 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 	}
 }
 
-// referenced names the model files a fleet entry or one of its variants loads, by the path Radiance
-// sees, which studio-agent's listing reports as each file's path.
-func referenced(f agent.Fleet) map[string]bool {
-	files := map[string]bool{}
+// referenced maps the model files a fleet entry or one of its variants loads to that entry's name,
+// by the path Radiance sees, which studio-agent's listing reports as each file's path.
+func referenced(f agent.Fleet) map[string]string {
+	files := map[string]string{}
 	for _, m := range f.Models {
-		files[filepath.Clean(m.Model)] = true
+		files[filepath.Clean(m.Model)] = m.Name
 		for _, variant := range m.Variants {
 			if model, ok := variant["model"].(string); ok {
-				files[filepath.Clean(model)] = true
+				files[filepath.Clean(model)] = m.Name
 			}
 		}
 	}

@@ -118,10 +118,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	shared.Quota = grok.quota
 	migrations, _ := fs.Sub(migration, "migrations")
-	connections := []plugin.Connection{{URL: cfg.URL, Uses: "Cloud images and videos",
+	connections := []plugin.Connection{{Name: "Cloud", URL: cfg.URL, Uses: "Images & Videos",
 		Settings: []string{"plugins.cloud.url"}, Key: cfg.KeyEnv, Health: c.listed.health}}
 	if text != nil {
-		connections = append(connections, plugin.Connection{URL: cfg.Chat.URL, Uses: "Cloud text models", Key: cfg.Chat.KeyEnv, Health: text})
+		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text Models", Key: cfg.Chat.KeyEnv, Health: text})
 	}
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},

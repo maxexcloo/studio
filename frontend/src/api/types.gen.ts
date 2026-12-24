@@ -3358,7 +3358,7 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
-export type LibraryListedFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
+export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 

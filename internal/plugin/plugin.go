@@ -308,9 +308,10 @@ type Contribution struct {
 	Compare  *Compare
 }
 
-// Connection is an outside service Studio reaches: where it is, what uses it, the settings that
+// Connection is an outside service Studio reaches: its name, where it is, what uses it (a row's label), the settings that
 // say how to reach it, and whether it answers (its error is shown to administrators only).
 type Connection struct {
+	Name     string
 	URL      string
 	Uses     string
 	Settings []string
