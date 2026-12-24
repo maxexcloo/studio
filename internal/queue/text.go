@@ -17,16 +17,27 @@ type forWorkKey struct{}
 
 func forWork(ctx context.Context) context.Context { return context.WithValue(ctx, forWorkKey{}, true) }
 
-// TextTurn waits while a text request for model would load it over people's image and video
-// work: someone's own Radiance work runs or waits, model isn't resident and doesn't fit beside it.
-// It then names the model to ask: a pool's member that fits in free memory, else model. A request
-// a job's run waits on goes at once, as does any while Radiance's fleet can't be read. One a
-// person waits on, such as Chat's or Enhance's, stops Dream's runs it would load over.
-func (q *Queue) TextTurn(ctx context.Context, model string) (string, error) {
+// TextTurn waits while a text request for model would load it over image and video work:
+// someone's own Radiance work runs or waits, or for a background request Dream's runs, and model
+// isn't resident and doesn't fit beside it. It then names the model to ask: a pool's member that
+// fits in free memory, else model. A request a job's run waits on goes at once, as does any while
+// Radiance's fleet can't be read. One a person waits on, such as Chat's or Enhance's, stops
+// Dream's runs it would load over; a background one holds Dream's next run from when it starts
+// waiting until done, so text gathers between Dream's runs rather than evicting one's model.
+func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), error) {
 	if ctx.Value(forWorkKey{}) != nil {
-		return model, nil
+		return model, func() {}, nil
 	}
-	waits := !radiance.InBackground(ctx)
+	person := !radiance.InBackground(ctx)
+	holding := false
+	done := func() {
+		if holding {
+			q.mu.Lock()
+			q.textHolds--
+			q.mu.Unlock()
+			q.releaseNext()
+		}
+	}
 	for {
 		q.ensureFleet(ctx)
 		q.mu.Lock()
@@ -36,25 +47,41 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, error) {
 			fits = q.fitting(model)
 		}
 		inFlight := q.ownWorkInFlight()
+		dream := q.dreamInFlight()
+		if !person && !holding && known && !warm && fits == "" {
+			holding = true
+			q.textHolds++
+		}
 		q.mu.Unlock()
 		switch {
 		case !known || warm:
-			return model, nil
+			return model, done, nil
 		case fits != "":
-			return fits, nil
-		case !inFlight && !q.ownWorkWaitsDB():
-			if waits {
+			return fits, done, nil
+		case !inFlight && (person || !dream) && !q.ownWorkWaitsDB():
+			if person {
 				q.Attend()
 				q.yieldDream()
 			}
-			return model, nil
+			return model, done, nil
 		}
 		select {
 		case <-ctx.Done():
-			return model, ctx.Err()
+			done()
+			return model, func() {}, ctx.Err()
 		case <-time.After(textPoll):
 		}
 	}
+}
+
+// dreamInFlight reports whether a Dream request holds the GPUs; q.mu is held.
+func (q *Queue) dreamInFlight() bool {
+	for _, other := range q.active {
+		if other.dream && other.paced {
+			return true
+		}
+	}
+	return false
 }
 
 // fitting is model, or the first of a pool's members, that loads into free memory evicting

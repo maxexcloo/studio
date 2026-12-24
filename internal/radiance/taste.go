@@ -69,10 +69,11 @@ func (c *Client) Vision(ctx context.Context, model, instruction string, images [
 
 // VisionReply reads images with a vision chat model, replying in at most tokens.
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error) {
-	asked, err := c.turn(ctx, model)
+	asked, done, err := c.turn(ctx, model)
 	if err != nil {
 		return "", err
 	}
+	defer done()
 	content := []map[string]any{{"type": "text", "text": instruction}}
 	for _, image := range images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
