@@ -679,6 +679,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank := false, false, false
+	found := map[string]bool{}
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -722,8 +723,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}})
 			}
 			offered = append(offered, standingDefinition, memoryDefinition, askDefinition, planDefinition)
+			// Past a handful, the person's tools are found by search rather than all sent each step.
+			many := len(outside) > fewTools
+			if many {
+				offered = append(offered, findDefinition)
+			}
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
+				if many && !found[name] {
+					continue
+				}
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: outside[name].Description, Parameters: outside[name].InputSchema,
 				}})
@@ -900,7 +909,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
-			if name == planTool {
+			if name == findTool {
+				result = findTools(outside, call.Function.Arguments, found)
+			} else if name == planTool {
 				result = planned(call.Function.Arguments)
 			} else if name == askTool {
 				var ok bool

@@ -467,3 +467,16 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 		t.Fatalf("an allowed call ran %d times, or stayed allowed", ran)
 	}
 }
+
+// Past a handful of connected tools, a search offers the ones that match.
+func TestChatFindsConnectedTools(t *testing.T) {
+	tools := map[string]plugin.Tool{"home__light_on": {Description: "Turn a light on."}}
+	for i := range fewTools {
+		tools[fmt.Sprintf("home__sensor_%d", i)] = plugin.Tool{Description: "Read a sensor."}
+	}
+	found := map[string]bool{}
+	got, _ := json.Marshal(findTools(tools, `{"query":"turn on the light"}`, found))
+	if !found["home__light_on"] || len(found) != 1 || !strings.Contains(string(got), "home__light_on") {
+		t.Fatalf("found %v from %s", found, got)
+	}
+}
