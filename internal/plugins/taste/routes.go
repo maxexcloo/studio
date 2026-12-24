@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -85,7 +86,7 @@ type promptIdea struct {
 }
 
 var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; no two of the four share a setting, an action, a light or a framing. Catch each subject partway through doing something, with their eyes on it rather than on the camera unless their taste says otherwise, light each scene from one named source, and put one small thing in the frame that hints at what happened just before. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
-	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
+	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish, prompts.Adults,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
 // ideasInstruction is the Prompt Ideas instruction for a draft that makes kind with references
@@ -252,7 +253,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
 			key := prompts.MenuKey(idea.Label)
-			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] ||
+			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] || safety.Refused(idea.Prompt) ||
 				slices.ContainsFunc(never, func(e string) bool { return taste.Mentions(idea.Prompt, e) }) {
 				continue
 			}

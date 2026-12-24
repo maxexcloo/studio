@@ -509,7 +509,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			}
 			kept := miss{project: p, kept: true}
 			if kept.ids, kept.notes, err = pairs(ctx, tx, `SELECT x.id,x.prompt FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL AND x.prompt<>''
+				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL AND x.prompt<>'' AND NOT refused(x.prompt)
 				WHERE c.account_id=? AND c.project_id=? AND m.choice='like' AND c.decided_by='you' AND c.decided_at>?
 				ORDER BY c.decided_at DESC LIMIT 12`, a.ID, p.ID, time.Now().Add(-snooze).UnixMilli()); err != nil {
 				return err
@@ -521,7 +521,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		if s.Enabled("chat") {
 			// The chat with the latest liked result that is attached to no project and was not suggested lately.
 			rows, err := tx.QueryContext(ctx, `SELECT x.origin_ref FROM media x
-				WHERE x.account_id=?1 AND x.origin='chat' AND x.verdict='star' AND x.deleted_at IS NULL AND x.prompt<>''
+				WHERE x.account_id=?1 AND x.origin='chat' AND x.verdict='star' AND x.deleted_at IS NULL AND x.prompt<>'' AND NOT refused(x.prompt)
 				AND NOT EXISTS(SELECT 1 FROM dream_chats d WHERE d.account_id=?1 AND d.chat_id=x.origin_ref)
 				AND NOT EXISTS(SELECT 1 FROM dream_proposals q WHERE q.account_id=?1 AND q.key='chat:'||x.origin_ref
 					AND (q.status<>'dismissed' OR q.decided_at>?2))
@@ -546,12 +546,12 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				}
 			}
 			if chat.ids, chat.prompts, err = pairs(ctx, tx, `SELECT id,prompt FROM media WHERE account_id=? AND origin='chat' AND origin_ref=?
-				AND verdict='star' AND deleted_at IS NULL AND prompt<>'' ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {
+				AND verdict='star' AND deleted_at IS NULL AND prompt<>'' AND NOT refused(prompt) ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {
 				return err
 			}
 		}
 		likes, err := tx.QueryContext(ctx, `SELECT id,prompt FROM media WHERE account_id=? AND verdict='star' AND deleted_at IS NULL
-			AND prompt!='' ORDER BY id DESC LIMIT 40`, a.ID)
+			AND prompt!='' AND NOT refused(prompt) ORDER BY id DESC LIMIT 40`, a.ID)
 		if err != nil {
 			return err
 		}

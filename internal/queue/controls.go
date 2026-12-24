@@ -13,6 +13,7 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -306,7 +307,7 @@ type RetryOutcome struct {
 
 // Refusal reports whether err says why Studio refused a job in words the person can act on.
 func Refusal(err error) bool {
-	return errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
+	return errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, safety.ErrRefused) || errors.Is(err, ErrJobState) ||
 		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
 		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
 		errors.As(err, new(store.FeatureError)) || errors.As(err, new(FieldError))

@@ -51,9 +51,9 @@ const (
 // contentRule is how explicit an idea may be.
 func contentRule(explicit bool) string {
 	if explicit {
-		return "Explicit content is allowed: where their taste or brief is sensual or explicit, keep the idea so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where their taste and brief are not."
+		return "Explicit content is allowed: where their taste or brief is sensual or explicit, keep the idea so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where their taste and brief are not. " + prompts.Adults
 	}
-	return "Don't make it any more sexual or explicit than their taste or brief already is."
+	return "Don't make it any more sexual or explicit than their taste or brief already is. " + prompts.Adults
 }
 
 // visualDirections take turns giving each new idea one open visual choice.
@@ -593,7 +593,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
+		prompts.AmericanEnglish, prompts.Adults, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
 	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded))
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
