@@ -10,6 +10,7 @@ import {
   insert,
   invalidate,
   patch,
+  queriesUnder,
   refreshSoon,
   remove,
   replace,
@@ -115,9 +116,7 @@ const serverRead = (filter: MediaFilter, m: StoreMedia) =>
     filter.sort === "starred" && m.verdict,
   ]);
 
-function lists(client: QueryClient) {
-  return client.getQueryCache().findAll({ queryKey: keys.mediaLists });
-}
+const lists = (client: QueryClient) => queriesUnder(client, keys.mediaLists);
 
 /** Whether an item took `id` as a reference without being made from it (`Store.Derived`). */
 function derivedFrom(item: StoreMedia, id: number) {
@@ -150,7 +149,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
   // A new upscaled copy joins its image's list.
   if (item.action === "upscale" && item.parentId !== undefined)
     invalidate(client, { exact: true, queryKey: keys.upscales(item.parentId) });
-  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
+  for (const query of queriesUnder(client, keys.items)) {
     const [, id, part] = query.queryKey as [string, number, string?];
     if (part !== "versions" && part !== "derived") continue;
     const family = (query.state.data as StoreMedia[] | null | undefined) ?? [];
@@ -184,7 +183,7 @@ export function purgeMedia(client: QueryClient, id: number) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, id));
     }
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
+  for (const query of queriesUnder(client, keys.items)) {
     const family = ["versions", "derived", "upscales"].includes(query.queryKey[2] as string)
       ? (query.state.data as { id: number }[] | null | undefined)
       : null;
@@ -198,7 +197,7 @@ export function purgeMedia(client: QueryClient, id: number) {
 
 /** An item's versions from any cached family that holds it: every member's versions are the same list. */
 export function cachedVersions(client: QueryClient, id: number) {
-  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
+  for (const query of queriesUnder(client, keys.items)) {
     const family = query.queryKey[2] === "versions" && (query.state.data as StoreMedia[] | null);
     if (family && family.some((version) => version.id === id)) return family;
   }

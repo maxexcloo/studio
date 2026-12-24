@@ -11,6 +11,30 @@ import {
 import type { Page } from "./queries.ts";
 
 export type Pages<T> = InfiniteData<Page<T>, string | undefined>;
+
+// The queries under each first key, kept as the cache adds and drops them: the cache holds a query
+// per job and item, and searching all of it for each tile and job a long chat reads was slow.
+const indexes = new WeakMap<QueryClient, Map<unknown, Set<Query>>>();
+/** The cached queries whose key starts with `prefix`'s one element, such as every media list. */
+export function queriesUnder(client: QueryClient, prefix: readonly [unknown]) {
+  let index = indexes.get(client);
+  if (!index) {
+    const all = (index = new Map());
+    const add = (query: Query) => {
+      const under = all.get(query.queryKey[0]);
+      if (under) under.add(query);
+      else all.set(query.queryKey[0], new Set([query]));
+    };
+    const cache = client.getQueryCache();
+    cache.getAll().forEach(add);
+    cache.subscribe(({ type, query }) => {
+      if (type === "added") add(query);
+      else if (type === "removed") all.get(query.queryKey[0])?.delete(query);
+    });
+    indexes.set(client, index);
+  }
+  return index.get(prefix[0]) ?? new Set<Query>();
+}
 type Identified = { id: number };
 
 export function contains<T extends Identified>(data: Pages<T> | undefined, id: number) {

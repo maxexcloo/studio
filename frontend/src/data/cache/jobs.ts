@@ -1,7 +1,7 @@
-import type { QueryClient } from "@tanstack/query-core";
+import { hashKey, type QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreQueueState, StudioEventMap } from "../../api/types.gen.ts";
-import { patch } from "./lists.ts";
+import { patch, queriesUnder } from "./lists.ts";
 import { keys, queueStatuses } from "./queries.ts";
 
 export type Preview = { index: number; step: number; url: string };
@@ -24,13 +24,15 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
   // A read of several jobs is kept longer than this job's own entry, so it follows the job too.
   // Only the reads holding it are written: a write tells every reader, even of unchanged data.
   const first = job.retryOf ?? job.id;
-  for (const query of client.getQueryCache().findAll({ queryKey: keys.jobBatches })) {
+  for (const query of queriesUnder(client, keys.jobBatches)) {
     const read = query.state.data as Record<number, StoreJob> | undefined;
     const held = read?.[first];
     if (held && (held.id < job.id || (held.id === job.id && held.updatedAt <= job.updatedAt)))
       client.setQueryData(query.queryKey, { ...read, [first]: job });
   }
-  if (finished(job)) client.removeQueries({ exact: true, queryKey: keys.previews(job.id) });
+  // By its hash: a search of the whole cache for each job a long chat reads was slow.
+  const previews = finished(job) && client.getQueryCache().get(hashKey(keys.previews(job.id)));
+  if (previews) client.getQueryCache().remove(previews);
 }
 
 /**
