@@ -49,7 +49,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "source":{"enum":["ideas","likes","comparisons","projects"],"description":"cards: only those from new ideas, from liked results, comparisons or projects."},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
-"sort":{"enum":["newest","oldest"],"description":"cards: newest (default) or oldest first."},
+"sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),

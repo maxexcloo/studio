@@ -2,7 +2,7 @@ import { invalidate, patch } from "../../cache/lists.ts";
 import { upsertMedia } from "../../cache/media.ts";
 import { keys, queries } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
-import { cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
+import { cardGone, cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
 
 export default {
   events: {
@@ -12,6 +12,7 @@ export default {
       cardSeen.set(card.id, performance.now());
       const status = "status" in card;
       const decided = status && card.status === "decided";
+      if (status) cardGone[card.status === "ready" ? "delete" : "add"](card.id);
       const changed = [
         ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
         ...("galleryRemoved" in card ? (card.galleryRemoved ?? []) : []),

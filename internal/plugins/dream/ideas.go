@@ -1142,7 +1142,7 @@ func (b builder) bridge() (card, error) {
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
 		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
-		ORDER BY m.id DESC LIMIT 1`, b.account.ID).Scan(&edit, &source, &prompt, &projectID)
+		ORDER BY random() LIMIT 1`, b.account.ID).Scan(&edit, &source, &prompt, &projectID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && excluded(prompt, b.steering.Phrases()) {
 		return card{}, nil
 	}
@@ -1188,7 +1188,7 @@ func (b builder) remaster() (card, error) {
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID)
+		ORDER BY m.verdict='star' DESC,random() LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err
 	}
@@ -1273,7 +1273,7 @@ func (b builder) extend(target int) (card, error) {
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
 		AND (?3=0 OR m.action!='extend') AND (?4<=0 OR m.duration<?4)
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since, target == autoLength, target)
+		ORDER BY m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since, target == autoLength, target)
 	if err != nil {
 		return card{}, err
 	}

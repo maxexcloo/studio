@@ -55,6 +55,9 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 	if got := asked("source=likes"); !slices.Equal(got, []string{"series"}) {
 		t.Fatalf("the feed narrowed to results from likes should hold only the set: %v", got)
 	}
+	if got := asked("sort=newest"); !slices.Equal(got, feed) {
+		t.Fatalf("the feed should deal newest first when asked: %v", got)
+	}
 	if got := asked("sort=oldest"); !slices.Equal(got, []string{"comparison", "series", "explore"}) {
 		t.Fatalf("the feed should deal oldest first when asked: %v", got)
 	}
@@ -172,5 +175,31 @@ func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
 	})
 	if w.Code != http.StatusOK || w.Body.String() != "{\"withdrawn\":2}\n" || err != nil || counts.Image.Failed != 0 {
 		t.Fatalf("Withdraw Failed should take every failed card out: %d %s %+v %v", w.Code, w.Body, counts, err)
+	}
+}
+
+func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
+	t.Parallel()
+	var cards []card
+	for i := range 100 {
+		kind := "image"
+		if i%4 == 0 {
+			kind = "video"
+		}
+		cards = append(cards, card{ID: int64(100 - i), Kind: kind, Source: "explore"})
+	}
+	deck := mixedDeck(cards, 20)
+	if len(deck) != 20 {
+		t.Fatalf("the deck should hold 20: %d", len(deck))
+	}
+	oldest := deck[0].ID
+	for i, c := range deck {
+		oldest = min(oldest, c.ID)
+		if i > 0 && c.Kind == deck[i-1].Kind && c.Kind == "video" {
+			t.Fatalf("two videos in a row at %d: %+v", i, deck)
+		}
+	}
+	if oldest > 10 {
+		t.Fatalf("the deck should reach back to the oldest cards: %+v", deck)
 	}
 }

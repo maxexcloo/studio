@@ -117,11 +117,60 @@ func groupOf(source string) string {
 	return ""
 }
 
-// deckFilter narrows the deck: by kind, where cards came from, model and project, oldest first if asked.
+// deckFilter narrows the deck: by kind, where cards came from, model and project, oldest first or
+// mixed if asked.
 type deckFilter struct {
 	kind, source, model string
 	project             int64
-	oldest              bool
+	oldest, mixed       bool
+}
+
+// mixedPool is how many of the newest ready cards a mixed deck is drawn from.
+const mixedPool = 1000
+
+// mixedDeck is n of the ready cards (newest first), old and new: the newest half and the rest
+// spread evenly through the older ones, taken in turn from each, each unlike the one before it
+// where one is left (in kind, where it came from and model).
+func mixedDeck(cards []card, n int) []card {
+	if len(cards) <= n {
+		return interleave(cards, nil)
+	}
+	newer, older := cards[:n/2], cards[n/2:]
+	picked := make([]card, 0, n-n/2)
+	for i := range n - n/2 {
+		picked = append(picked, older[i*len(older)/(n-n/2)])
+	}
+	return interleave(newer, picked)
+}
+
+// interleave takes from a and b in turn, each time the first card unlike the last taken, or the
+// first where none is.
+func interleave(a, b []card) []card {
+	key := func(c card) string {
+		model := ""
+		if len(c.Jobs) > 0 {
+			model = c.Jobs[0].Model
+		}
+		return c.Kind + "|" + groupOf(c.Source) + "|" + model
+	}
+	a, b = slices.Clone(a), slices.Clone(b)
+	out := make([]card, 0, len(a)+len(b))
+	for turn := 0; len(a)+len(b) > 0; turn++ {
+		from := &a
+		if turn%2 == 1 && len(b) > 0 || len(a) == 0 {
+			from = &b
+		}
+		i := 0
+		if len(out) > 0 {
+			last := key(out[len(out)-1])
+			if j := slices.IndexFunc(*from, func(c card) bool { return key(c) != last }); j >= 0 {
+				i = j
+			}
+		}
+		out = append(out, (*from)[i])
+		*from = slices.Delete(*from, i, i+1)
+	}
+	return out
 }
 
 // apart counts a card apart from the feed's other ready cards, against its own unseen limit: a
@@ -144,7 +193,13 @@ func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store
 func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Account, view string, projectID int64) {
 	const limit = 20
 	query := r.URL.Query()
-	f := deckFilter{kind: query.Get("kind"), source: query.Get("source"), model: query.Get("model"), project: projectID, oldest: view == "active" && query.Get("sort") == "oldest"}
+	sort := query.Get("sort")
+	if !slices.Contains([]string{"", "mixed", "newest", "oldest"}, sort) {
+		plugin.Problem(w, http.StatusBadRequest, "Choose mixed, newest or oldest")
+		return
+	}
+	f := deckFilter{kind: query.Get("kind"), source: query.Get("source"), model: query.Get("model"), project: projectID,
+		oldest: view == "active" && sort == "oldest", mixed: view == "active" && (sort == "" || sort == "mixed")}
 	if f.kind != "" && f.kind != "image" && f.kind != "video" {
 		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
 		return
@@ -181,8 +236,12 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 				return err
 			}
 		}
-		out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1)
-		if err != nil {
+		if f.mixed {
+			if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, mixedPool); err != nil {
+				return err
+			}
+			out.Cards = mixedDeck(out.Cards, limit)
+		} else if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
 		}
 		if view == "active" {

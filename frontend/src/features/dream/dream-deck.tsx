@@ -1,6 +1,7 @@
 import { createEffect, createMemo, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
+import { cardGone } from "../../data/plugins/dream/queries";
 import { reportError } from "../../queries/client";
 import {
   isDecided,
@@ -60,16 +61,15 @@ type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
  */
 export function DreamDeck() {
   const cards = useCards(() => prefs);
-  // The cards on screen, which keep their places as others arrive. Studio sends only its newest
-  // ready cards, so one on screen that newer ones push out of that list stays until it is judged.
+  // The cards on screen, which keep their places as others arrive and stay until they are judged.
   let showing: DreamCard[] = [];
-  const seed = Math.floor(Math.random() * 2 ** 31);
   const shown = createMemo(() => {
     const dealt = deal(
       cards.isSuccess ? cards.data : [],
       revivedShown(),
       showing.filter(fits),
-      prefs.sort === "mixed" ? { seed } : { oldestFirst: prefs.sort === "oldest" },
+      prefs.sort,
+      cardGone,
     ).filter((c) => !isOff(c.id));
     showing = dealt.slice(0, DEPTH);
     return dealt;

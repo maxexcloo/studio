@@ -34,6 +34,8 @@ export const dreamKeys = {
 
 /** When each card's latest event arrived, which a count fetched after it includes. */
 export const cardSeen = new Map<number, number>();
+/** Cards an event reported no longer ready, which a mixed deck drops though no refetch lists them. */
+export const cardGone = new Set<number>();
 
 /** A like rate shows once this many verdicts back it. */
 export const likeRateMinimum = 10;
@@ -44,7 +46,7 @@ export const dreamQueries = {
       // A mixed deck is shuffled as it is dealt, from Studio's newest.
       queryFn: () =>
         api.request("GET /api/plugins/dream/cards", {
-          query: { kind, source, model, project, sort: sort === "oldest" ? sort : "" },
+          query: { kind, source, model, project, sort },
         }),
       queryKey: [...dreamKeys.cards, kind, source, model, project, sort],
     }),
