@@ -1465,7 +1465,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "connectRadiance": boolean; "ffmpeg": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/work": {
@@ -3186,7 +3186,7 @@ export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "l
 
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 
-export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
+export type CloudCreditAmount = { "available": number; "currency": string; };
 
 export type CloudDashboard = { "label": string; "url": string; };
 
@@ -3548,7 +3548,7 @@ export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?
 
 export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 
-export type StoreModelPerformance = { "averageMs"?: number; "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
+export type StoreModelPerformance = { "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
 
 export type StoreMotion = "fast" | "off" | "standard";
 

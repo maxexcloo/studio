@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -184,16 +183,9 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		// SignIn is single-user, local or oidc.
 		SignIn      string `json:"signIn"`
 		Agent       bool   `json:"agent"`
-		FFmpeg      bool   `json:"ffmpeg"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent != nil, hasFFmpeg(), found})
-}
-
-func hasFFmpeg() bool {
-	_, err1 := exec.LookPath("ffmpeg")
-	_, err2 := exec.LookPath("ffprobe")
-	return err1 == nil && err2 == nil
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent != nil, found})
 }
 
 type radianceProbe struct {

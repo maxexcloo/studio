@@ -115,7 +115,6 @@ type ModelPerformance struct {
 	Samples   int      `json:"samples"`
 	// ErrorRate is the share of samples that failed, from 0 to 1.
 	ErrorRate    float64  `json:"errorRate"`
-	AverageMs    *float64 `json:"averageMs,omitempty"`
 	MedianMs     *float64 `json:"medianMs,omitempty"`
 	P95Ms        *float64 `json:"p95Ms,omitempty"`
 	TTFTMs       *float64 `json:"ttftMs,omitempty"`
@@ -183,7 +182,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	for _, g := range groups {
 		p := g.ModelPerformance
 		p.ErrorRate = float64(g.failed) / float64(p.Samples)
-		p.AverageMs, p.MedianMs, p.P95Ms = Mean(g.durations), Percentile(g.durations, 50), Percentile(g.durations, 95)
+		p.MedianMs, p.P95Ms = Percentile(g.durations, 50), Percentile(g.durations, 95)
 		p.TTFTMs, p.LoadMs, p.PrefillTPS, p.DecodeTPS = Mean(g.ttfts), Mean(g.loads), Mean(g.prefill), Mean(g.decode)
 		out = append(out, p)
 	}
