@@ -4,6 +4,7 @@ import { desktop } from "../../../lib/viewport";
 import { useSaveTheme } from "../../../theme/account";
 import {
   ACCENTS,
+  DEFAULT_THEME,
   DENSITIES,
   density,
   MODES,
@@ -22,13 +23,15 @@ import { Swatches } from "../../../ui/swatches";
 /** Appearance: the theme on top, then its colours, sizes, layout and motion A–Z, all saved to the account. */
 export default function Appearance() {
   const saveTheme = useSaveTheme();
+  const reset = (key: keyof Theme) =>
+    theme[key] !== DEFAULT_THEME[key] ? () => saveTheme({ [key]: DEFAULT_THEME[key] }) : undefined;
   const segmented = <K extends Exclude<keyof Theme, "preset" | "accent" | "density">>(
     key: K,
     label: string,
     options: { value: Theme[K]; label: string }[],
     hint: string,
   ) => (
-    <Row label={label} hint={hint} stack>
+    <Row label={label} hint={hint} stack onDefault={reset(key)}>
       <Segmented<Theme[K]>
         label={label}
         value={theme[key]}
@@ -39,18 +42,28 @@ export default function Appearance() {
   );
   return (
     <>
-      <Group title="Theme" hint="Its colours, corners and spacing.">
-        <div class="py-3">
+      <Group>
+        <Row
+          label="Theme"
+          hint="Its colours, corners and spacing."
+          stack
+          onDefault={reset("preset")}
+        >
           <Swatches
             label="Theme"
             value={theme.preset}
             onChange={(preset) => saveTheme({ preset })}
             options={PRESETS}
           />
-        </div>
+        </Row>
       </Group>
       <Group title="Display">
-        <Row label="Accent" hint="Colours Generate, Likes and progress." stack>
+        <Row
+          label="Accent"
+          hint="Colours Generate, Likes and progress."
+          stack
+          onDefault={reset("accent")}
+        >
           <Swatches
             label="Accent"
             value={theme.accent}
@@ -69,7 +82,12 @@ export default function Appearance() {
           "Your device's Reduce Motion also turns them off.",
         )}
         {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
-        <Row label="Density" hint="The space around controls, rows and tiles." stack>
+        <Row
+          label="Density"
+          hint="The space around controls, rows and tiles."
+          stack
+          onDefault={reset("density")}
+        >
           <Segmented
             label="Density"
             value={density()}

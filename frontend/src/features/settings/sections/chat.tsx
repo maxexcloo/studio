@@ -43,7 +43,16 @@ export default function Chat() {
         </Group>
       </Show>
       <Group title="New Chats">
-        <Row label="Instructions" hint="New chats follow these." stack>
+        <Row
+          label="Instructions"
+          hint="New chats follow these."
+          stack
+          onDefault={
+            preferences.data?.chatInstructions
+              ? () => savePreferences.mutate({ chatInstructions: "" })
+              : undefined
+          }
+        >
           <RowValue
             text={preferences.data?.chatInstructions?.split("\n")[0] || "None"}
             title={preferences.data?.chatInstructions}

@@ -65,6 +65,10 @@ export default function Dream() {
     }, 400);
   };
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
+  const reset = <K extends keyof DreamPersonal>(key: K) =>
+    value(key) !== state.data.defaults[key]
+      ? () => save.mutate({ [key]: state.data.defaults[key] })
+      : undefined;
   const me = useMe();
   const admin = () => isAdmin(me);
   let timer = 0;
@@ -106,6 +110,7 @@ export default function Dream() {
         step={p.step}
         format={(v) => `${v}${p.unit ?? ""}`}
         onChange={(v) => slide(p.name, v)}
+        onDefault={reset(p.name)}
       />
     </Show>
   );
@@ -124,7 +129,7 @@ export default function Dream() {
         />
       }
     >
-      <Row label={p.label} hint={p.hint} stack>
+      <Row label={p.label} hint={p.hint} stack onDefault={reset(p.name)}>
         <Segmented
           label={p.label}
           value={String(value(p.name))}
@@ -152,17 +157,20 @@ export default function Dream() {
           label="Make Images"
           checked={value("images")}
           onChange={(images) => save.mutate({ images })}
+          onDefault={reset("images")}
         />
         <SwitchRow
           label="Make Videos"
           checked={value("videos")}
           onChange={(videos) => save.mutate({ videos })}
+          onDefault={reset("videos")}
         />
         <SwitchRow
           label="Never Pause"
           hint="Keeps making cards, even with many unseen."
           checked={value("neverPause")}
           onChange={(neverPause) => save.mutate({ neverPause })}
+          onDefault={reset("neverPause")}
         />
         <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
           <Range

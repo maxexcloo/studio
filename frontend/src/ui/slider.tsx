@@ -1,6 +1,8 @@
 import { Slider as KSlider } from "@kobalte/core/slider";
 import { createSignal, Show } from "solid-js";
 
+import { UseDefault } from "./row";
+
 export function Slider(props: {
   label: string;
   value: number;
@@ -16,6 +18,8 @@ export function Slider(props: {
   typed?: number;
   /** The default, marked beside a typed value and restored by a double click on the track. */
   initial?: number;
+  /** Given while the value differs from its setting's default, `Use Default` beside it puts it back. */
+  onDefault?: () => void;
 }) {
   return (
     <KSlider
@@ -32,7 +36,17 @@ export function Slider(props: {
       </KSlider.Label>
       <Show
         when={props.typed}
-        fallback={<KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output"} />}
+        fallback={
+          <Show
+            when={props.onDefault}
+            fallback={<KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output"} />}
+          >
+            <span class="slider__output flex items-center gap-2">
+              <UseDefault onDefault={props.onDefault} />
+              <KSlider.ValueLabel />
+            </span>
+          </Show>
+        }
       >
         {(fine) => <Typed {...props} fine={fine()} />}
       </Show>

@@ -75,11 +75,8 @@ export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = 
   { value: "dark", label: "Dark", icon: Moon },
   { value: "black", label: "Black", icon: MoonStar },
 ];
-/**
- * The account's theme, which Studio keeps; this device's copy for each account only tells index.html
- * what to paint first, so switching accounts paints the new one's at once.
- */
-export const [theme, paintTheme] = persisted<Theme>("theme", {
+/** What each part of the theme is while the account leaves it unset. */
+export const DEFAULT_THEME: Theme = {
   accent: "studio",
   density: "theme",
   mode: "auto",
@@ -87,7 +84,12 @@ export const [theme, paintTheme] = persisted<Theme>("theme", {
   preset: "studio",
   size: "standard",
   width: "full",
-});
+};
+/**
+ * The account's theme, which Studio keeps; this device's copy for each account only tells index.html
+ * what to paint first, so switching accounts paints the new one's at once.
+ */
+export const [theme, paintTheme] = persisted<Theme>("theme", { ...DEFAULT_THEME });
 
 /** What Size and Density make of the gallery's own pixel sizes, as tokens.css does for the rest. */
 export const scaled = (px: number) =>

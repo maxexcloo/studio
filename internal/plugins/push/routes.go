@@ -73,8 +73,14 @@ func (s *Service) preferences(w http.ResponseWriter, r *http.Request, a store.Ac
 		prefs, err = s.records.preferences(ctx, a.ID)
 	}
 	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, 200, prefs)
+		plugin.JSON(w, 200, preferencesReply{prefs, defaultPreferences})
 	}
+}
+
+// preferencesReply is the account's choices with the defaults, for Settings' Use Default.
+type preferencesReply struct {
+	Preferences
+	Defaults Preferences `json:"defaults"`
 }
 
 // seen clears the app icon badge count once the user has seen their finished jobs.
