@@ -43,7 +43,7 @@ func (l library) tools() map[string]plugin.Tool {
 		"library": {Title: "Library", Call: l.tool(l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library, read one record with its history, list duplicate models or export a collection: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise"`, "save, patch or delete a record at the version you read; revert restores an older version; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise","fill"`, "save, patch or delete a record at the version you read; revert restores an older version; fill reads a LoRA's file and source and returns its record with empty fields filled, unsaved, to save at the version it returns; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
@@ -253,6 +253,8 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 		return plugin.Invoke(ctx, l.restoreTemplate, a, http.MethodPost, "/", map[string]string{"id": args.ID}, map[string]int64{"version": args.Version})
 	case "normalise":
 		return plugin.Invoke(ctx, l.normaliseRoute, a, http.MethodPost, "/", nil, nil)
+	case "fill":
+		return plugin.Invoke(ctx, l.fill, a, http.MethodPost, "/", map[string]string{"id": args.ID}, nil)
 	}
 	return l.record(ctx, a, args.Kind, args)
 }

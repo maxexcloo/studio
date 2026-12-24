@@ -1,4 +1,4 @@
-import { Copy, Download, ExternalLink, FlaskConical, RefreshCw } from "lucide";
+import { Copy, Download, ExternalLink, FlaskConical, RefreshCw, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -10,7 +10,7 @@ import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
-import { useCheckUpdates, useLibraryItems, wordsOf } from "../../queries/library";
+import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
@@ -121,10 +121,25 @@ export function Loras() {
   const selection = useSelection(() => shown().map((l) => l.id));
   const groups = createMemo(() => (shown().length ? [shown()] : []));
   const revealed = useRevealed(groups, (rows) => rows, 12);
+  const fill = useFillLora();
   const menuFor = (l: LibraryEntry) =>
     menu(
       l,
       [
+        ...(installs() && l.installed
+          ? [
+              {
+                label: "Fill In Details…",
+                description: "Reads its source and file.",
+                icon: <Icon of={WandSparkles} />,
+                onSelect: () =>
+                  void fill
+                    .mutate(l.id)
+                    .then((f) => openEditor({ entry: f.entry, filled: f }))
+                    .catch(() => {}),
+              },
+            ]
+          : []),
         ...(wordsOf(dataOf(l)).length
           ? [
               {

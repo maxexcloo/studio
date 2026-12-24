@@ -336,3 +336,41 @@ test("Files selects several files and deletes them together @shared", async ({ p
   await expect.poll(() => deleted.toSorted()).toEqual(["pick-a.safetensors", "pick-b.safetensors"]);
   await expect(bar).toBeHidden();
 });
+
+test("Fill In Details opens a LoRA's editor with what it found and suggested @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  const lora = {
+    id: "harbour-ink",
+    kind: "loras",
+    name: "Harbour Ink",
+    description: "",
+    installed: true,
+    uncensored: false,
+    version: 0,
+    data: {},
+  };
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({ json: { items: [lora] } }),
+  );
+  await page.route("**/api/library/fill/loras/harbour-ink", (route) =>
+    route.fulfill({
+      json: {
+        entry: { ...lora, data: { triggers: ["harbour ink"], base: "SDXL", family: "sdxl" } },
+        found: ["triggers"],
+        suggested: ["base", "family"],
+      },
+    }),
+  );
+  await open(page, "/administration/loras");
+  await page.getByRole("button", { name: "More for Harbour Ink", exact: true }).click();
+  await pick(page, "Fill In Details…");
+  const editor = page.getByRole("dialog", { name: "Edit LoRA", exact: true });
+  await expect(
+    editor.getByText("Found Trigger Words. Suggested Base Model and Family. Save to keep them."),
+  ).toBeVisible();
+});

@@ -269,6 +269,12 @@ export const useRadianceAction = () =>
       api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
   }));
+/** A LoRA record with its empty fields filled in from its source and file, not saved. */
+export const useFillLora = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("POST /api/library/fill/loras/{id...}", { params: { id } }),
+  }));
 export const useCheckUpdates = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

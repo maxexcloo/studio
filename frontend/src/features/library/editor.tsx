@@ -7,6 +7,7 @@ import {
   MAX_ENTRY_NAME,
   type JSONValue,
   type LibraryEntry,
+  type LibraryFilled,
 } from "../../api/types.gen";
 import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -26,7 +27,19 @@ type Request = {
   entry: LibraryEntry;
   isNew?: boolean;
   versions?: boolean;
+  /** The fields Fill In Details found or suggested, named in a line above the form. */
+  filled?: Pick<LibraryFilled, "found" | "suggested">;
 };
+const FIELD: Record<string, string> = {
+  base: "Base Model",
+  description: "Description",
+  family: "Family",
+  name: "Name",
+  source: "Source",
+  triggers: "Trigger Words",
+};
+const listed = (keys: string[]) =>
+  new Intl.ListFormat("en-AU").format(keys.map((k) => FIELD[k] ?? k));
 const [request, setRequest] = createSignal<Request>();
 export const openEditor = (r: Request) => setRequest(r);
 
@@ -131,6 +144,21 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
       >
         <Show when={save.error}>
           {(error) => <ErrorMessage boxed>{error().message}</ErrorMessage>}
+        </Show>
+        <Show when={props.request.filled}>
+          {(f) => (
+            <p class="rounded-md bg-default px-3 py-2 text-sm">
+              {[
+                f().found?.length && `Found ${listed(f().found!)}.`,
+                f().suggested?.length && `Suggested ${listed(f().suggested!)}.`,
+                f().found?.length || f().suggested?.length
+                  ? "Save to keep them."
+                  : "Nothing more to fill in.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+          )}
         </Show>
         <Show when={restored()}>
           {(v) => (

@@ -218,6 +218,12 @@ func (c *Client) Checksum(ctx context.Context, directory, name string) (string, 
 	return out.SHA256, err
 }
 
+// Header reads a safetensors file's own metadata, empty for a file without it.
+func (c *Client) Header(ctx context.Context, directory, name string) (map[string]string, error) {
+	var metadata map[string]string
+	return metadata, c.do(ctx, http.MethodGet, "/v1/headers/"+directory+"/"+escapeName(name), nil, &metadata)
+}
+
 // PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
 func (c *Client) PatchLoRAMetadata(ctx context.Context, name string, patch map[string]any) (map[string]any, error) {
 	var merged map[string]any

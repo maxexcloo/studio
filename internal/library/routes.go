@@ -96,6 +96,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		})
 		if plugin.Respond(w, err, notFound) {
 			l.changed(ctx, "item.saved", saved)
+			l.applyBase(ctx, saved)
 			status := 200
 			if form.Version == 0 {
 				status = 201

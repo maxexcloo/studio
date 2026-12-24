@@ -4,7 +4,7 @@ import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
-import { useDeleteItem, useSaveItem } from "../../queries/library";
+import { useDeleteItem, useFillLora, useSaveItem } from "../../queries/library";
 import { useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
@@ -13,7 +13,7 @@ import { useInstalls } from "../civitai/civitai-actions";
 import { dataOf } from "./parts";
 import { BulkButton } from "./selection";
 
-/** What a LoRA selection can do at once: Update, Uncensored, Family and Delete. */
+/** What a LoRA selection can do at once: Update, Fill In Details, Uncensored, Family and Delete. */
 export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const save = useSaveItem();
   const remove = useDeleteItem();
@@ -21,7 +21,9 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const installs = useInstalls();
   const models = useModels();
   const familyName = useFamilyName();
+  const fill = useFillLora();
   const outdated = () => props.loras.filter((l) => l.outdated && l.latest);
+  const installed = () => props.loras.filter((l) => l.installed);
   const uncensored = () => props.loras.every((l) => l.uncensored);
   // Studio's families, as its models name them, and any a LoRA already has.
   const families = createMemo(() =>
@@ -51,6 +53,23 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
           }}
         >
           Update
+        </BulkButton>
+      </Show>
+      <Show when={installs() && installed().length}>
+        <BulkButton
+          onClick={() => {
+            // Only empty fields fill, so each is saved as filled.
+            for (const l of installed())
+              void fill
+                .mutate(l.id)
+                .then((f) => {
+                  if (f.found?.length || f.suggested?.length) void save.mutate(f.entry);
+                })
+                .catch(() => {});
+            props.onDone();
+          }}
+        >
+          Fill In Details
         </BulkButton>
       </Show>
       <BulkButton

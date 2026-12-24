@@ -1740,6 +1740,14 @@ export interface StudioRoutes {
     response: AgentDownload;
     transport: "json";
   };
+  "POST /api/library/fill/loras/{id...}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFilled;
+    transport: "json";
+  };
   "POST /api/library/loras/activation": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3117,6 +3125,8 @@ export type LibraryEntryInput = { "customised"?: boolean | null; "data": JSONVal
 export type LibraryEntryVersion = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
 export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; };
+
+export type LibraryFilled = { "entry": LibraryEntry; "found": Array<string> | null; "suggested": Array<string> | null; };
 
 export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
 
