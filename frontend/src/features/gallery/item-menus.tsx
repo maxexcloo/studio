@@ -24,6 +24,7 @@ import {
 } from "../composer/draft";
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
+import { newTrail } from "../iterate/trail";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu, useEditSettings } from "./edit-menu";
@@ -208,6 +209,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
+      iterate: options.trail
+        ? undefined
+        : (m) => {
+            newTrail(m.id);
+            navigate("/iterate");
+          },
       // In the viewer a video gives the frame showing.
       referenceInComposer: (m) =>
         compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),

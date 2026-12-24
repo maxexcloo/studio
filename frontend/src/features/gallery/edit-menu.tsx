@@ -3,6 +3,7 @@ import {
   FileCog,
   ImageDown,
   ImagePlus,
+  IterationCw,
   PenLine,
   Pencil,
   Rewind,
@@ -23,6 +24,7 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily, choice } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import type { ChangeAsk } from "../viewer/change";
+import { ABOUT } from "./about";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
@@ -68,7 +70,7 @@ export function useEditSettings() {
 
 /**
  * An item's Edit menu. An image: Model; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer. A video: new versions of
+ * suggestions and Refresh; then the composer and Iterate. A video: new versions of
  * it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -81,6 +83,8 @@ export function useEditMenu(ctx: {
   /** Opens the composer's mask editor on the item, on `model`, which takes a mask. */
   maskInComposer: (m: StoreMedia, model: string) => void;
   referenceInComposer: (m: StoreMedia) => void;
+  /** Starts an Iterate trail from the picture; none on a trail, whose own Continue From Here does. */
+  iterate?: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
     settings = useEditSettings(),
@@ -164,6 +168,16 @@ export function useEditMenu(ctx: {
         hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
         onSelect: () => ctx.editInComposer(m),
       },
+      ...(ctx.iterate
+        ? [
+            {
+              label: "Continue in Iterate",
+              description: ABOUT.iterate,
+              icon: icon(IterationCw),
+              onSelect: () => ctx.iterate!(m),
+            },
+          ]
+        : []),
       ...(masker
         ? [
             {

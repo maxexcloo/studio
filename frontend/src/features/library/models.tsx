@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   FileCode,
+  Images,
   Pause,
   Pencil,
   Pin,
@@ -39,6 +40,7 @@ import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
+import { showFacet } from "../gallery/state";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
@@ -123,6 +125,16 @@ export function Models() {
   const framed = useFirstFrame();
   // The model's own items, A–Z, and its Radiance group's.
   const extras = (m: Card): MenuItem[] => [
+    ...(output(m)
+      ? [
+          {
+            label: "Show in Gallery",
+            description: "Shows what it made.",
+            icon: <Icon of={Images} />,
+            onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
+          },
+        ]
+      : []),
     {
       label: "Guide…",
       description: "How its family is prompted.",

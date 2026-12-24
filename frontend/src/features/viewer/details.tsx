@@ -4,6 +4,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
+import { follow } from "../../lib/link";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
@@ -15,11 +16,11 @@ import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
-import { Row } from "../../ui/row";
+import { DetailLink, Row } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
 import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
-import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
+import { choose, GALLERIES, setTransient, showFacet, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useUpscaleNames } from "./upscale";
@@ -48,11 +49,11 @@ function Body(props: { item: StoreMedia }) {
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
+  const kind = () => props.item.kind as Kind;
   const searchTag = (tag: string) => {
-    const kind = props.item.kind as Kind;
-    setTransient(kind, {});
-    choose(kind, { view: "all", q: tag });
-    navigate(GALLERIES[kind]);
+    setTransient(kind(), {});
+    choose(kind(), { view: "all", q: tag });
+    navigate(GALLERIES[kind()]);
   };
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
   const embedded = () => {
@@ -61,7 +62,10 @@ function Body(props: { item: StoreMedia }) {
   };
   // Rows sort by label, as the owner asked; Timing keeps its order, which is the order things happened.
   // A row marked stored holds an ID nothing names any more.
-  type Fact = [label: string, value: string | undefined, stored?: boolean];
+  // A model's or LoRA's row opens the gallery filtered to it.
+  type Fact = [label: string, value: string | undefined, stored?: boolean, facet?: Facet];
+  type Facet = ["model" | "lora", string];
+  const showIn = (f: Facet) => showFacet(navigate, kind(), ...f);
   const shown = (list: Fact[], keep = false) => {
     const out = list.filter(([, v]) => v);
     return keep ? out : out.sort(([a], [b]) => collate(a, b));
@@ -75,7 +79,20 @@ function Body(props: { item: StoreMedia }) {
     <For each={shown(list, keep)} keyed={([label, v]) => `${label} ${v}`}>
       {(row) => (
         <Row dense label={row()[0]} class="tabular-nums">
-          {row()[2] ? <NameOrId id={row()[1]!} /> : row()[1]}
+          {row()[2] ? (
+            <NameOrId id={row()[1]!} />
+          ) : row()[3] ? (
+            <DetailLink
+              href={GALLERIES[kind()]}
+              title="Show in Gallery"
+              // oxlint-disable-next-line solid/reactivity -- a click calls it
+              onClick={(e: MouseEvent) => follow(e, () => showIn(row()[3]!))}
+            >
+              {row()[1]}
+            </DetailLink>
+          ) : (
+            row()[1]
+          )}
         </Row>
       )}
     </For>
@@ -109,7 +126,12 @@ function Body(props: { item: StoreMedia }) {
     const name = named(props.item.model, props.item.modelName);
     if (!name) return ["Model", props.item.model, true];
     const cloudy = cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : "";
-    return ["Model", (admin() ? name : plainModelName(name)) + cloudy];
+    return [
+      "Model",
+      (admin() ? name : plainModelName(name)) + cloudy,
+      false,
+      ["model", props.item.model],
+    ];
   };
   const generation = (): Fact[] => [
     modelRow(),
@@ -120,7 +142,7 @@ function Body(props: { item: StoreMedia }) {
     ["Fallback", props.item.fallback],
     ...(p().loras ?? []).map((l): Fact => {
       const name = named(l.name, props.item.loraNames?.[l.name]);
-      return ["LoRA", `${name ?? l.name} · ${l.strength}`, !name];
+      return ["LoRA", `${name ?? l.name} · ${l.strength}`, !name, ["lora", l.name]];
     }),
     ...settingRows(
       props.item,
