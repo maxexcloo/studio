@@ -9,6 +9,7 @@ import { ready } from "../../queries/client";
 import { useDownload, useInstall, useUploadFile } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -156,9 +157,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
                 {(p) => (
                   <Labelled label="From Civitai">
                     <p class="text-sm">{p()}</p>
-                    <Show when={problem()}>
-                      {(why) => <p class="text-sm text-danger">{why()}</p>}
-                    </Show>
+                    <Show when={problem()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
                   </Labelled>
                 )}
               </Show>

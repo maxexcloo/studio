@@ -6,6 +6,7 @@ import { queryClient } from "../../queries/client";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
@@ -31,11 +32,7 @@ export default function SignIn() {
         </span>
       </div>
       <Show when={banner()}>
-        {(b) => (
-          <p role="status" class="w-full max-w-sm text-center text-sm text-danger">
-            {b()}
-          </p>
-        )}
+        {(b) => <ErrorMessage class="w-full max-w-sm text-center">{b()}</ErrorMessage>}
       </Show>
       <Errored
         fallback={(_e, reset) => (

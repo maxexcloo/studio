@@ -19,6 +19,7 @@ import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
@@ -386,9 +387,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         />
       </div>
       <Show when={failure()}>
-        <p role="alert" class="text-sm text-danger">
-          {failure()}
-        </p>
+        <ErrorMessage>{failure()}</ErrorMessage>
       </Show>
       <div class="flex items-center gap-1">
         <Show when={models.data?.some((m) => m.capabilities.kind === "mask")}>
