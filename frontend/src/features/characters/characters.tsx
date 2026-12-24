@@ -1,4 +1,5 @@
-import { Pencil, Plus, Trash2, UserRound } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -15,6 +16,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
+import { composeWith } from "../composer/reference-characters";
 import { CharacterForm } from "./character-form";
 
 type Sort = "name" | "created";
@@ -80,6 +82,7 @@ export function Characters() {
 
 function CharacterCard(props: { character: StoreCharacter; onEdit: () => void }) {
   const remove = useDeleteCharacter();
+  const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const c = () => props.character;
   const pictures = () => [c().face, c().body, c().scene].filter((id): id is number => !!id);
@@ -104,6 +107,15 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
         trigger={(t) => <MoreButton {...t} for={c().name} />}
         items={[
           { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+          {
+            label: "Use in Composer",
+            description: "Applies it to your draft.",
+            icon: <Icon of={WandSparkles} />,
+            onSelect: () => {
+              composeWith(c());
+              navigate("/create");
+            },
+          },
           {
             label: "Delete",
             icon: <Icon of={Trash2} />,

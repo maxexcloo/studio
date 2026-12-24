@@ -150,6 +150,25 @@ test("Show Run goes back to the viewer in one step, and the gallery beneath is w
   await expect(chip).toBeHidden();
 });
 
+test("Details' model opens the gallery filtered to it, and Back returns to the viewer @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A model by the weir");
+  const [id] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await tile(page, id!).click();
+  await viewerReady(page);
+  const model = page.getByTitle("Show in Gallery", { exact: true });
+  const name = (await model.textContent())!.trim();
+  await model.click();
+  await expect(viewer(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+  await viewerReady(page);
+});
+
 test("Activity opens again when Back returns from the Settings it linked to @shared", async ({
   page,
 }) => {

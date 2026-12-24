@@ -46,8 +46,13 @@ export function OriginRows(props: { item: StoreMedia }) {
               target={t().href.startsWith("/") ? undefined : "_blank"}
               rel="noreferrer"
               title={t().label}
+              onClick={(e: MouseEvent) => {
+                const open = t().open;
+                if (open) follow(e, () => (open(), navigate(t().href)));
+              }}
             >
-              {originName(props.item.origin)}
+              {/* A trail's steps are the composer's, made on Iterate. */}
+              {originName(t().open ? "iterate" : props.item.origin)}
             </DetailLink>
           )}
         </Show>
