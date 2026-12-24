@@ -15,7 +15,8 @@ const SECTIONS = [
   ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
-  ["administration/studio-models", "Studio Models"],
+  ["administration/assistant", "Assistant"],
+  ["administration/generation", "Generation"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],
   ["administration/performance", "Performance"],
@@ -92,13 +93,10 @@ test("On a phone, Administration's title picks its section, in its groups", asyn
   const picker = page.getByRole("dialog").getByRole("button", { name: "Plugins", exact: true });
   await picker.click();
   const sections = page.getByRole("menuitemradio");
-  await sections.filter({ hasText: /^Studio Models$/ }).click();
-  await expect(page).toHaveURL(/\/administration\/studio-models$/);
+  await sections.filter({ hasText: /^Generation$/ }).click();
+  await expect(page).toHaveURL(/\/administration\/generation$/);
   await expect(page.getByRole("menu")).toBeHidden();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Studio Models", exact: true })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Generation", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Workers", exact: true }).click();
   await expect(page).toHaveURL(/\/administration\/workers$/);
 });
@@ -224,7 +222,7 @@ test("A theme changed on another device shows here at once @shared", async ({ pa
   await expect(page.locator("html")).toHaveAttribute("data-size", "large");
 });
 
-test("Plugins holds Dream's policy, which applies once Studio restarts @shared", async ({
+test("Administration › Dream holds Dream's policy, which applies once Studio restarts, and Plugins links to it @shared", async ({
   page,
 }) => {
   const save = () =>
@@ -234,7 +232,7 @@ test("Plugins holds Dream's policy, which applies once Studio restarts @shared",
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/administration/plugins");
+  await open(page, "/administration/dream");
   const limit = page.getByRole("spinbutton", { name: "Unseen Limit", exact: true });
   const before = await limit.inputValue();
   await limit.fill("999");
@@ -249,9 +247,13 @@ test("Plugins holds Dream's policy, which applies once Studio restarts @shared",
   saved = save();
   await limit.press("Enter");
   await saved;
-  // Settings with a section of their own show there, not here.
+  // Settings with a page of their own show there, and Plugins keeps only the switches, each linking to its page.
   await expect(page.getByText("Window", { exact: true })).toHaveCount(0);
+  await open(page, "/administration/plugins");
   await expect(page.getByRole("switch", { name: "Dream", exact: true })).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: "Unseen Limit", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Dream Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/administration\/dream$/);
 });
 
 test("A plugin that is off shows what it can't start without, and its switch waits for it @shared", async ({
@@ -309,7 +311,7 @@ test("A typed number setting saves once, when Enter is pressed @shared", async (
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/administration/plugins");
+  await open(page, "/administration/dream");
   const minutes = page.getByRole("spinbutton", { name: "Idle Minutes", exact: true });
   const before = await minutes.inputValue();
   await minutes.press("ControlOrMeta+a");
@@ -461,7 +463,7 @@ test("Models holds the default models, picked as the composer picks one @shared"
 });
 
 test("Dream's models row says how many of its models it uses @shared", async ({ page }) => {
-  await open(page, "/administration/studio-models");
+  await open(page, "/administration/dream");
   const row = page.getByText("Models", { exact: true }).last().locator("xpath=../..");
   await expect(row.getByText(/^1 of \d+$/)).toBeVisible();
 });

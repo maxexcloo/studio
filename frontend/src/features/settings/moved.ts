@@ -4,6 +4,7 @@ import { createEffect } from "solid-js";
 /** Where an address that has gone now leads, for links made before it moved. */
 export const MOVED: Record<string, string> = {
   "/administration/accounts": "/administration/users",
+  "/administration/studio-models": "/administration/generation",
   "/library": "/administration",
   "/library/discards": "/dream-settings/discards",
   "/library/files": "/administration/files",
@@ -25,8 +26,8 @@ export const MOVED: Record<string, string> = {
   "/settings/performance": "/administration/performance",
   "/settings/plugins": "/administration/plugins",
   "/settings/projects": "/dream-settings/projects",
-  "/settings/studio-defaults": "/administration/studio-models",
-  "/settings/studio-models": "/administration/studio-models",
+  "/settings/studio-defaults": "/administration/generation",
+  "/settings/studio-models": "/administration/generation",
   "/settings/suggestions": "/dream-settings/suggestions",
   "/settings/taste": "/dream-settings/taste",
   "/settings/upkeep": "/administration/upkeep",

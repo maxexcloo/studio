@@ -2,6 +2,7 @@ import type { IconNode } from "lucide";
 import {
   ArchiveRestore,
   Bell,
+  Bot,
   Box,
   Cable,
   ChartColumn,
@@ -200,11 +201,33 @@ export const ADMINISTRATION: Section[] = [
     ),
   },
   {
+    id: "assistant",
+    title: "Assistant",
+    group: "Studio",
+    icon: Bot,
+    view: of(models, (m) => m.Assistant),
+  },
+  {
     id: "connections",
     title: "Connections",
     group: "Studio",
     icon: Cable,
     view: lazy(() => import("./sections/connections")),
+  },
+  {
+    id: "dream",
+    title: "Dream",
+    group: "Studio",
+    icon: WandSparkles,
+    plugins: ["dream"],
+    view: of(models, (m) => m.StudioDream),
+  },
+  {
+    id: "generation",
+    title: "Generation",
+    group: "Studio",
+    icon: Box,
+    view: of(models, (m) => m.Generation),
   },
   {
     id: "groups",
@@ -221,13 +244,6 @@ export const ADMINISTRATION: Section[] = [
     group: "Studio",
     icon: Puzzle,
     view: lazy(() => import("./sections/plugins")),
-  },
-  {
-    id: "studio-models",
-    title: "Studio Models",
-    group: "Studio",
-    icon: Box,
-    view: of(models, (m) => m.StudioModels),
   },
   {
     id: "users",
