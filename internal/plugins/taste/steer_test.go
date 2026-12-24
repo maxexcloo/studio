@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,7 +21,7 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 		{"a coat with no buttons", "button", false}, {"without shiny buttons", "button", false}, {"a jacket free of denim", "denim", false},
 		{"never a laundromat", "laundromat", false}, {"not in denim", "denim", false}, {"no buttons, but denim everywhere", "denim", true},
 		{"no hats, buttons on the coat", "button", true}, {"no hats with buttons", "button", true}, {"no buttons; buttons later", "button", true}} {
-		if got := Mentions(c.text, c.phrase); got != c.want {
+		if got := taste.Mentions(c.text, c.phrase); got != c.want {
 			t.Errorf("Mentions(%q, %q) = %v", c.text, c.phrase, got)
 		}
 	}
@@ -34,8 +35,8 @@ func TestMarksSteerFromScores(t *testing.T) {
 		{model: "gamma", weight: -1},
 	}
 	p := defaultPreferences()
-	p.Likes.Refs = []Ref{{Kind: "loras", ID: "oil"}, {Kind: "loras", ID: "chalk"}, {Kind: "models", ID: "gamma"}}
-	p.Dislikes.Refs = []Ref{{Kind: "shapes", ID: "portrait"}}
+	p.Likes.Refs = []taste.Ref{{Kind: "loras", ID: "oil"}, {Kind: "loras", ID: "chalk"}, {Kind: "models", ID: "gamma"}}
+	p.Dislikes.Refs = []taste.Ref{{Kind: "shapes", ID: "portrait"}}
 	liked, _ := traits(samples, p)
 	score := map[string]float64{}
 	for _, t := range liked {
@@ -50,15 +51,15 @@ func TestMarksSteerFromScores(t *testing.T) {
 		}
 	}
 
-	steer(samples, p, Facts{})
+	steer(samples, p, taste.Facts{})
 	if samples[0].weight != 0.25 || samples[2].weight != 2 || samples[3].weight != -1 {
 		t.Fatalf("liked samples not steered as their likes and dislikes say, or a disliked one changed: %+v", samples)
 	}
 
 	// A model disliked as never teaches no liking at all, as an excluded subject does.
 	never := []sample{{model: "alpha", weight: 1}, {prompt: "a lantern", weight: 1}, {model: "beta", weight: 1}}
-	p.Dislikes.Refs = []Ref{{Kind: "models", ID: "alpha", Never: true}, {Kind: "words", ID: "lantern", Never: true}}
-	steer(never, p, Facts{})
+	p.Dislikes.Refs = []taste.Ref{{Kind: "models", ID: "alpha", Never: true}, {Kind: "words", ID: "lantern", Never: true}}
+	steer(never, p, taste.Facts{})
 	if never[0].weight != 0 || never[1].weight != 0 || never[2].weight != 1 {
 		t.Fatalf("never-marked dislikes still taught liking: %+v", never)
 	}
@@ -111,17 +112,17 @@ func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
 // Always marks only a liked word or tag, and Complete adds each one a prompt doesn't name.
 func TestAlwaysWordsCompleteAPrompt(t *testing.T) {
 	var p Preferences
-	likes := Side{Refs: []Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha", Always: true}, {Kind: "words", ID: "dunes", Never: true}}}
-	dislikes := Side{Refs: []Ref{{Kind: "words", ID: "neon", Always: true, Never: true}}}
+	likes := taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha", Always: true}, {Kind: "words", ID: "dunes", Never: true}}}
+	dislikes := taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Always: true, Never: true}}}
 	if !(preferenceEdit{Likes: &likes, Dislikes: &dislikes}).apply(&p) {
 		t.Fatal("the edit was refused")
 	}
-	want := []Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha"}, {Kind: "words", ID: "dunes"}}
-	if !slices.Equal(p.Likes.Refs, want) || !slices.Equal(p.Dislikes.Refs, []Ref{{Kind: "words", ID: "neon", Never: true}}) {
+	want := []taste.Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha"}, {Kind: "words", ID: "dunes"}}
+	if !slices.Equal(p.Likes.Refs, want) || !slices.Equal(p.Dislikes.Refs, []taste.Ref{{Kind: "words", ID: "neon", Never: true}}) {
 		t.Fatalf("marks kept: likes %+v, dislikes %+v", p.Likes.Refs, p.Dislikes.Refs)
 	}
-	always, _ := p.Likes.split()
-	s := Steering{Always: always}
+	always, _ := p.Likes.Split()
+	s := taste.Steering{Always: always}
 	for prompt, want := range map[string]string{"a quiet street.": "a quiet street, film grain", "dunes with film grain": "dunes with film grain", "": ""} {
 		if got := s.Complete(prompt); got != want {
 			t.Errorf("Complete(%q) = %q, want %q", prompt, got, want)

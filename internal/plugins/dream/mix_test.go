@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
 
 func seeded() *rand.Rand { return rand.New(rand.NewPCG(1, 2)) }

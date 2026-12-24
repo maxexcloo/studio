@@ -8,23 +8,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// Liked is one of an account's best-liked prompts, with its best result: its media ID, caption and
-// tags.
-type Liked struct {
-	ID              int64
-	Prompt, Caption string
-	Tags            []string
-}
 
 // Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
 // none while the area's taste is off, and none naming a word or tag disliked as never. What they
 // liked from anywhere else comes before what Dream made for them, so Dream builds on their choices
 // rather than its own work, and a prompt weighs as its best result however many results share it.
 // Likes and Dislikes text is for text writers (SteeringFor), never added to these prompts.
-func Inspiration(ctx context.Context, db *store.Store, f Facts, account int64, area string) ([]Liked, error) {
+func Inspiration(ctx context.Context, db *store.Store, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
 		on, err = Applies(ctx, tx, account, area)
@@ -38,8 +31,8 @@ func Inspiration(ctx context.Context, db *store.Store, f Facts, account int64, a
 		return nil, err
 	}
 	steer(samples, p, f)
-	never, _ := p.Dislikes.split()
-	phrases := never.phrases()
+	never, _ := p.Dislikes.Split()
+	phrases := never.Phrases()
 	// A prompt ranks by its best result, and is left out once its dislikes outweigh its likes.
 	best, total := map[string]sample{}, map[string]float64{}
 	var order []string
@@ -58,7 +51,7 @@ func Inspiration(ctx context.Context, db *store.Store, f Facts, account int64, a
 		total[prompt] += item.weight
 	}
 	order = slices.DeleteFunc(order, func(prompt string) bool {
-		return total[prompt] <= 0 || slices.ContainsFunc(phrases, func(e string) bool { return Mentions(prompt, e) })
+		return total[prompt] <= 0 || slices.ContainsFunc(phrases, func(e string) bool { return taste.Mentions(prompt, e) })
 	})
 	slices.SortStableFunc(order, func(a, b string) int {
 		x, y := best[a], best[b]
@@ -70,10 +63,10 @@ func Inspiration(ctx context.Context, db *store.Store, f Facts, account int64, a
 		}
 		return cmp.Compare(y.weight, x.weight)
 	})
-	liked := make([]Liked, len(order))
+	liked := make([]taste.Liked, len(order))
 	for i, prompt := range order {
 		item := best[prompt]
-		liked[i] = Liked{ID: item.id, Prompt: prompt, Caption: strings.TrimSpace(item.caption), Tags: item.tagList}
+		liked[i] = taste.Liked{ID: item.id, Prompt: prompt, Caption: strings.TrimSpace(item.caption), Tags: item.tagList}
 	}
 	return liked, nil
 }
@@ -84,6 +77,17 @@ func Applies(ctx context.Context, tx *sql.Tx, account int64, area string) (bool,
 	return slices.Contains(p.Areas, area), err
 }
 
+// unrate takes back an account's ratings.
+func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error {
+	for _, id := range ratings {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE id=? AND account_id=?", id, account); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RecordDream records media Dream weighed as one rating, returning its ID.
 func RecordDream(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error) {
 	var id int64
 	if err := tx.QueryRowContext(ctx, "INSERT INTO taste_ratings(account_id,created_at) VALUES (?,?) RETURNING id",

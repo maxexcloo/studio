@@ -3,6 +3,7 @@ package dream
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
@@ -65,8 +66,8 @@ type service struct {
 	unjudged sync.Map
 	// screened holds the ready comparisons screen has measured, so each is measured once.
 	screened screenedCards
-	// picks is whether Compare runs, whose picked winners Dream learns from.
-	picks bool
+	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
+	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
 	phasesMu sync.Mutex
 	phases   map[int64]writePhase
@@ -89,7 +90,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
 	proposals, reviews, quality := newScheduler(), newScheduler(), newScheduler()
-	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality, picks: deps.Enabled("compare")}
+	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality}
+	if deps.Enabled("compare") {
+		s.picks = func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
+			return deps.Compare.Picks(ctx, tx, account, limit)
+		}
+	}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker}
 	if deps.Switches.DreamProposals {
@@ -100,6 +106,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
 	return plugin.Contribution{
+		Dream: &plugin.Dream{Brief: s.brief, Origin: s.origin},
 		Tools: s.tools(),
 		Init: func(context.Context) error {
 			deps.Queue.SetQuiet(cfg.idle())

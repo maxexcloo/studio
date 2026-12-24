@@ -94,7 +94,7 @@ func TestSessionMixCountsDreamsSinceSomeoneWasHere(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	for since, want := range map[int64]string{10: "2 images · 1 video", 35: "1 video", 60: ""} {
 		if got, err := s.sessionMix(ctx, a.ID, since); err != nil || got != want {
 			t.Errorf("since %d: %q, %v; want %q", since, got, err, want)

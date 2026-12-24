@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -199,7 +199,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	var prompts []taste.Liked
 	var err error
 	if steering {
-		if prompts, err = taste.Inspiration(ctx, s.Store, lean.facts, a.ID, "dream"); err != nil {
+		if prompts, err = s.Taste.Inspiration(ctx, lean.facts, a.ID, "dream"); err != nil {
 			return card{}, err
 		}
 	}

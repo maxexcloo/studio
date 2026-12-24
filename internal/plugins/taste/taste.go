@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -73,9 +74,17 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences. Only when the user asks."},
 		},
 		Migrations: migrations,
-		Taste:      &plugin.Taste{Broken: s.broken},
-		Events:     []string{"changed", "vectors", "refreshing"},
-		Tasks:      []func(context.Context){s.worker},
+		Taste: &plugin.Taste{Broken: s.broken, Steering: s.steering, Applies: Applies, Notes: Notes, Rate: RecordDream, Unrate: unrate,
+			Pass: RecordPass, Unpass: ForgetPass,
+			Facts: func(ctx context.Context) (taste.Facts, error) { return ReadFacts(ctx, s.Services) },
+			Inspiration: func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
+				return Inspiration(ctx, s.Store, f, account, area)
+			},
+			Heard: func(ctx context.Context, account int64, source, text string) (bool, error) {
+				return Heard(ctx, s.Store, account, source, text)
+			}},
+		Events: []string{"changed", "vectors", "refreshing"},
+		Tasks:  []func(context.Context){s.worker},
 		Routes: []plugin.Route{
 			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
@@ -168,9 +177,9 @@ func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.Ra
 	if err != nil {
 		return nil, err
 	}
-	lora := Ref{Kind: "loras", ID: args.Name}
-	for _, side := range []*Side{&p.Likes, &p.Dislikes} {
-		side.Refs = slices.DeleteFunc(side.Refs, lora.same)
+	lora := taste.Ref{Kind: "loras", ID: args.Name}
+	for _, side := range []*taste.Side{&p.Likes, &p.Dislikes} {
+		side.Refs = slices.DeleteFunc(side.Refs, lora.Same)
 	}
 	switch args.Rating {
 	case "like":

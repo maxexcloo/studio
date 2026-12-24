@@ -5,43 +5,22 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
-// "models" (an ID), "families" (a model family's key), "loras" (a name), "roles" (a LoRA role of
-// the Library's), "shapes" (an orientation: square, landscape or portrait), "resolutions" (a
-// gallery Size band's ID, such as "1k-1.5k"), "traits" (one of TraitPairs, such as "loras") or "tags".
-// A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
-// and anything else never used. A liked word or tag marked always is its opposite: every prompt
-// Studio writes includes it.
-type Ref struct {
-	Kind   string `json:"kind"`
-	ID     string `json:"id"`
-	Never  bool   `json:"never,omitempty"`
-	Always bool   `json:"always,omitempty"`
-}
-
-// A Side is what the person likes or dislikes: their own words and the values they pick.
-type Side struct {
-	Text string `json:"text"`
-	Refs []Ref  `json:"refs"`
-}
 
 // Preferences are the person's own steering. Likes marked always and dislikes marked never apply everywhere; the rest of
 // Likes, Dislikes and what Studio learnt apply only in the areas listed.
 type Preferences struct {
-	Likes    Side     `json:"likes"`
-	Dislikes Side     `json:"dislikes"`
-	Areas    []string `json:"areas"`
+	Likes    taste.Side `json:"likes"`
+	Dislikes taste.Side `json:"dislikes"`
+	Areas    []string   `json:"areas"`
 }
 
 const (
@@ -56,7 +35,7 @@ var traitLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes":
 var areaNames = []string{"chats", "dream", "suggestions", "writing"}
 
 func defaultPreferences() Preferences {
-	return Preferences{Likes: Side{Refs: []Ref{}}, Dislikes: Side{Refs: []Ref{}}, Areas: []string{"dream", "suggestions"}}
+	return Preferences{Likes: taste.Side{Refs: []taste.Ref{}}, Dislikes: taste.Side{Refs: []taste.Ref{}}, Areas: []string{"dream", "suggestions"}}
 }
 
 func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preferences, error) {
@@ -72,50 +51,11 @@ func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preference
 	return p, err
 }
 
-func hasFold(list []string, v string) bool {
-	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, v) })
-}
-
-// ids lists a side's references of one kind.
-func (s Side) ids(kind string) []string {
-	var out []string
-	for _, r := range s.Refs {
-		if r.Kind == kind {
-			out = append(out, r.ID)
-		}
-	}
-	return out
-}
-
-// split separates the references marked always or never, a side's rules, from the rest.
-func (s Side) split() (rules, rest Side) {
-	for _, r := range s.Refs {
-		if r.Always || r.Never {
-			rules.Refs = append(rules.Refs, r)
-		} else {
-			rest.Refs = append(rest.Refs, r)
-		}
-	}
-	rest.Text = s.Text
-	return rules, rest
-}
-
-// phrases lists the words and tags a side marks always or never.
-func (s Side) phrases() []string {
-	var out []string
-	for _, r := range s.Refs {
-		if (r.Always || r.Never) && (r.Kind == "words" || r.Kind == "tags") {
-			out = append(out, r.ID)
-		}
-	}
-	return out
-}
-
 // preferenceEdit replaces only the fields it carries.
 type preferenceEdit struct {
-	Likes    *Side     `json:"likes,omitempty"`
-	Dislikes *Side     `json:"dislikes,omitempty"`
-	Areas    *[]string `json:"areas,omitempty"`
+	Likes    *taste.Side `json:"likes,omitempty"`
+	Dislikes *taste.Side `json:"dislikes,omitempty"`
+	Areas    *[]string   `json:"areas,omitempty"`
 }
 
 var refKinds = []string{"words", "models", "families", "loras", "roles", "shapes", "resolutions", "traits", "tags"}
@@ -124,19 +64,19 @@ var refKinds = []string{"words", "models", "families", "loras", "roles", "shapes
 // references, a trait giving way to its opposite after it; it fails on an unknown kind, a shape
 // that isn't an orientation, a resolution that isn't a gallery Size band, a role the Library has
 // none of, a trait not of TraitPairs, a word or tag over 80 characters or past a limit.
-func cleanSide(s Side) (Side, bool) {
-	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
+func cleanSide(s taste.Side) (taste.Side, bool) {
+	out := taste.Side{Text: strings.TrimSpace(s.Text), Refs: []taste.Ref{}}
 	for _, r := range s.Refs {
 		r.ID = strings.Join(strings.Fields(r.ID), " ")
 		switch r.Kind {
 		case "tags":
 			r.ID = strings.ToLower(r.ID)
 		case "shapes":
-			if !slices.Contains(Orientations, r.ID) {
+			if !slices.Contains(taste.Orientations, r.ID) {
 				return out, false
 			}
 		case "resolutions":
-			if resolutionName(r.ID) == "" {
+			if taste.ResolutionName(r.ID) == "" {
 				return out, false
 			}
 		case "roles":
@@ -144,29 +84,27 @@ func cleanSide(s Side) (Side, bool) {
 				return out, false
 			}
 		case "traits":
-			opposite, ok := TraitPairs[r.ID]
+			opposite, ok := taste.TraitPairs[r.ID]
 			if !ok {
 				return out, false
 			}
-			out.Refs = slices.DeleteFunc(out.Refs, Ref{Kind: "traits", ID: opposite}.same)
+			out.Refs = slices.DeleteFunc(out.Refs, taste.Ref{Kind: "traits", ID: opposite}.Same)
 		}
 		if !slices.Contains(refKinds, r.Kind) || len(r.ID) > 512 || (r.Kind == "words" || r.Kind == "tags") && len([]rune(r.ID)) > maxPhrase {
 			return out, false
 		}
-		if r.ID != "" && !slices.ContainsFunc(out.Refs, r.same) {
+		if r.ID != "" && !slices.ContainsFunc(out.Refs, r.Same) {
 			out.Refs = append(out.Refs, r)
 		}
 	}
 	return out, len([]rune(out.Text)) <= maxText && len(out.Refs) <= maxRefs
 }
 
-func (r Ref) same(o Ref) bool { return r.Kind == o.Kind && strings.EqualFold(r.ID, o.ID) }
-
 func (e preferenceEdit) apply(p *Preferences) bool {
 	// Liking a value takes it out of Dislikes, and the other way round.
 	for _, edit := range []struct {
-		change      *Side
-		mine, other *Side
+		change      *taste.Side
+		mine, other *taste.Side
 	}{{e.Likes, &p.Likes, &p.Dislikes}, {e.Dislikes, &p.Dislikes, &p.Likes}} {
 		if edit.change == nil {
 			continue
@@ -182,7 +120,7 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 			side.Refs[i].Never = r.Never && !likes
 		}
 		*edit.mine = side
-		edit.other.Refs = slices.DeleteFunc(edit.other.Refs, func(r Ref) bool { return slices.ContainsFunc(side.Refs, r.same) })
+		edit.other.Refs = slices.DeleteFunc(edit.other.Refs, func(r taste.Ref) bool { return slices.ContainsFunc(side.Refs, r.Same) })
 	}
 	if e.Areas != nil {
 		for _, name := range *e.Areas {
@@ -196,9 +134,9 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 }
 
 type profile struct {
-	Preferences Preferences `json:"preferences"`
-	Learnt      learnt      `json:"learnt"`
-	Notes       []Note      `json:"notes"`
+	Preferences Preferences  `json:"preferences"`
+	Learnt      learnt       `json:"learnt"`
+	Notes       []taste.Note `json:"notes"`
 	// Asks are what they keep asking for or asking to leave out.
 	Asks []Ask `json:"asks"`
 	// Resolutions are the ranges Likes and Dislikes offer: the gallery's Size bands, by its names.
@@ -361,41 +299,8 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-// Steering is what an area's prompt writer receives of an account's taste: the likes marked always,
-// the dislikes marked never and the learnt avoidances whatever the area; the other likes and
-// dislikes and what Studio learnt while the area is on.
-type Steering struct {
-	On       bool   `json:"on"`
-	Likes    Side   `json:"likes"`
-	Dislikes Side   `json:"dislikes"`
-	Learnt   string `json:"learnt"`
-	Always   Side   `json:"always"`
-	Never    Side   `json:"never"`
-	// Shapes are the learnt scores of the orientations their liked results had.
-	Shapes map[string]float64 `json:"shapes,omitempty"`
-	// Explore is whether they ask for variety, in their likes or what they keep asking for.
-	Explore bool `json:"explore,omitempty"`
-}
-
 // variety are words asking for something new each time.
 var variety = []string{"adventurous", "different", "diverse", "eclectic", "experimental", "novel", "surprising", "unexpected", "unique", "varied", "variety"}
-
-// Phrases lists the words and tags never to include.
-func (s Steering) Phrases() []string { return s.Never.phrases() }
-
-// Complete is a prompt with each word or tag the account always includes that it doesn't name,
-// added at its end; an empty prompt stays empty.
-func (s Steering) Complete(prompt string) string {
-	if strings.TrimSpace(prompt) == "" {
-		return prompt
-	}
-	for _, phrase := range s.Always.phrases() {
-		if !Mentions(prompt, phrase) {
-			prompt = strings.TrimRight(prompt, " .,;\n") + ", " + phrase
-		}
-	}
-	return prompt
-}
 
 // broken is the first word or tag the account never wants that text names, and the first it always
 // wants that text lacks, each "" when none.
@@ -405,125 +310,26 @@ func (s *service) broken(ctx context.Context, account int64, text string) (never
 		p, _, err = effective(ctx, tx, account)
 		return err
 	})
-	if i := slices.IndexFunc(p.Dislikes.phrases(), func(phrase string) bool { return Mentions(text, phrase) }); i >= 0 {
-		never = p.Dislikes.phrases()[i]
+	if i := slices.IndexFunc(p.Dislikes.Phrases(), func(phrase string) bool { return taste.Mentions(text, phrase) }); i >= 0 {
+		never = p.Dislikes.Phrases()[i]
 	}
-	if i := slices.IndexFunc(p.Likes.phrases(), func(phrase string) bool { return !Mentions(text, phrase) }); i >= 0 {
-		missing = p.Likes.phrases()[i]
+	if i := slices.IndexFunc(p.Likes.Phrases(), func(phrase string) bool { return !taste.Mentions(text, phrase) }); i >= 0 {
+		missing = p.Likes.Phrases()[i]
 	}
 	return never, missing, err
-}
-
-// Lean is how much to favour a model, family, LoRA, role, shape or resolution (kind as a Ref's): none for one marked never,
-// double for a liked one and lessWeight for a disliked one while the area's taste is on, else 1.
-func (s Steering) Lean(kind, id string) float64 {
-	switch {
-	case hasFold(s.Never.ids(kind), id):
-		return 0
-	case hasFold(s.Likes.ids(kind), id):
-		return 2
-	case hasFold(s.Dislikes.ids(kind), id):
-		return lessWeight
-	}
-	return 1
-}
-
-// TraitLean is how much to favour a trait of TraitPairs against its opposite: none for one marked
-// never, above 1 for one liked or whose opposite is disliked, below 1 for the reverse, else 1.
-func (s Steering) TraitLean(id string) float64 {
-	lean, opposite := s.Lean("traits", id), s.Lean("traits", TraitPairs[id])
-	if lean == 0 || opposite == 0 {
-		return lean * 4
-	}
-	return lean / opposite
-}
-
-// Sampled is the steering with at most n of its liked words and tags, drawn at random, so writers
-// rotate through everything they like rather than always leaning on the same few.
-func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
-	var words, rest []Ref
-	for _, r := range s.Likes.Refs {
-		if r.Kind == "words" || r.Kind == "tags" {
-			words = append(words, r)
-		} else {
-			rest = append(rest, r)
-		}
-	}
-	s.Likes.Refs = append(rest, prompts.Sample(rng, words, n)...)
-	return s
-}
-
-// Lines labels the steering for a text model, Always and Never last.
-func (s Steering) Lines() []string {
-	var lines []string
-	add := func(label string, values ...string) {
-		if text := strings.Join(slices.DeleteFunc(values, func(v string) bool { return v == "" }), ", "); text != "" {
-			lines = append(lines, label+text)
-		}
-	}
-	shapes := func(side Side) []string {
-		var out []string
-		for _, shape := range side.ids("shapes") {
-			out = append(out, orientationNames[shape])
-		}
-		return out
-	}
-	traits := func(side Side) []string {
-		var out []string
-		for _, id := range side.ids("traits") {
-			out = append(out, traitNames[id])
-		}
-		return out
-	}
-	resolutions := func(side Side) []string {
-		var out []string
-		for _, id := range side.ids("resolutions") {
-			out = append(out, resolutionName(id))
-		}
-		return out
-	}
-	add("What they like: ", s.Likes.Text)
-	add("More of: ", append(s.Likes.ids("words"), s.Likes.ids("tags")...)...)
-	add("Favorite models: ", s.Likes.ids("models")...)
-	add("Favorite model families: ", s.Likes.ids("families")...)
-	add("Favorite LoRAs: ", s.Likes.ids("loras")...)
-	add("Favorite LoRA roles: ", s.Likes.ids("roles")...)
-	add("Favorite shapes: ", shapes(s.Likes)...)
-	add("Favorite resolutions: ", resolutions(s.Likes)...)
-	add("What they dislike: ", s.Dislikes.Text)
-	add("Less of: ", append(s.Dislikes.ids("words"), s.Dislikes.ids("tags")...)...)
-	add("Use these models less: ", s.Dislikes.ids("models")...)
-	add("Use these model families less: ", s.Dislikes.ids("families")...)
-	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
-	add("Use these LoRA roles less: ", s.Dislikes.ids("roles")...)
-	add("Use these shapes less: ", shapes(s.Dislikes)...)
-	add("Use these resolutions less: ", resolutions(s.Dislikes)...)
-	add("Prefer results: ", traits(s.Likes)...)
-	add("Prefer fewer results: ", traits(s.Dislikes)...)
-	add("Their taste, as Studio learned it: ", s.Learnt)
-	add(prompts.AlwaysLead, s.Always.phrases()...)
-	add(prompts.NeverLead, s.Phrases()...)
-	add("Never use these models: ", s.Never.ids("models")...)
-	add("Never use these model families: ", s.Never.ids("families")...)
-	add("Never use these LoRAs: ", s.Never.ids("loras")...)
-	add("Never use these LoRA roles: ", s.Never.ids("roles")...)
-	add("Never use these shapes: ", shapes(s.Never)...)
-	add("Never use these resolutions: ", resolutions(s.Never)...)
-	add("Never make results: ", traits(s.Never)...)
-	return lines
 }
 
 var errArea = errors.New("Unknown taste area")
 
 // SteeringFor reads an account's steering for one area (chats, dream, suggestions or writing).
-func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (Steering, error) {
+func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (taste.Steering, error) {
 	s := &service{Store: db}
 	return s.steering(ctx, account, area)
 }
 
-func (s *service) steering(ctx context.Context, account int64, area string) (Steering, error) {
+func (s *service) steering(ctx context.Context, account int64, area string) (taste.Steering, error) {
 	if !slices.Contains(areaNames, area) {
-		return Steering{}, errArea
+		return taste.Steering{}, errArea
 	}
 	var p Preferences
 	var asks []Ask
@@ -531,17 +337,17 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 		p, asks, err = effective(ctx, tx, account)
 		return err
 	}); err != nil {
-		return Steering{}, err
+		return taste.Steering{}, err
 	}
-	always, likes := p.Likes.split()
-	never, rest := p.Dislikes.split()
-	out := Steering{On: slices.Contains(p.Areas, area), Always: always, Never: never}
+	always, likes := p.Likes.Split()
+	never, rest := p.Dislikes.Split()
+	out := taste.Steering{On: slices.Contains(p.Areas, area), Always: always, Never: never}
 	if !out.On {
 		return out, nil
 	}
 	out.Likes, out.Dislikes = likes, rest
-	out.Explore = slices.ContainsFunc(slices.Concat([]string{p.Likes.Text}, p.Likes.ids("words"), phrasesOf(asks, want)), func(text string) bool {
-		return slices.ContainsFunc(variety, func(word string) bool { return Mentions(text, word) })
+	out.Explore = slices.ContainsFunc(slices.Concat([]string{p.Likes.Text}, p.Likes.IDs("words"), phrasesOf(asks, want)), func(text string) bool {
+		return slices.ContainsFunc(variety, func(word string) bool { return taste.Mentions(text, word) })
 	})
 	samples, _, err := s.samples(ctx, account)
 	if err != nil {

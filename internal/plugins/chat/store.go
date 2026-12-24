@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -378,4 +379,20 @@ func (s *service) resume(ctx context.Context) {
 			s.changed(c.account, changed)
 		}
 	}
+}
+
+// conversations reads the account's chats ids name for plugin.Chats, most recently updated first.
+func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]plugin.Conversation, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations
+		WHERE account_id=? AND id IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC`, account, string(list))
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (c plugin.Conversation, err error) {
+		return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
+	})
 }

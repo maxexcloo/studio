@@ -18,7 +18,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -116,6 +115,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
+		Chats:   &plugin.Chats{Conversations: conversations},
 		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
 		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
 		Tasks:   tasks,
@@ -521,14 +521,14 @@ func (s *service) taste(ctx context.Context, account int64, area string) (string
 	if !s.Enabled("taste") {
 		return "", nil
 	}
-	steering, err := taste.SteeringFor(ctx, s.Store, account, area)
+	steering, err := s.Taste.Steering(ctx, account, area)
 	if err != nil {
 		return "", err
 	}
 	lines := steering.Sampled(seeded(), sampledTaste).Lines()
 	if area == "chats" && steering.On {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			notes, err := taste.Notes(ctx, tx, account, 5)
+			notes, err := s.Taste.Notes(ctx, tx, account, 5)
 			for _, n := range notes {
 				lines = append(lines, "Their note: "+n.Text)
 			}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
 
 // Dream's model and LoRA mix: each weighs by its like rate over Dream's latest judged results,
@@ -81,11 +81,11 @@ func (l leaning) allows(key string) bool { return l.of(key) > 0 }
 
 // readLeaning reads the account's Taste steering for Dream and the facts its references match.
 func (s *service) readLeaning(ctx context.Context, account int64) (leaning, error) {
-	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
+	steering, err := s.Taste.Steering(ctx, account, "dream")
 	if err != nil {
 		return leaning{}, err
 	}
-	facts, err := taste.ReadFacts(ctx, s.Services)
+	facts, err := s.Taste.Facts(ctx)
 	return leaning{steering, facts}, err
 }
 

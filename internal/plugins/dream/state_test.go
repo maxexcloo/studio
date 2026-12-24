@@ -21,7 +21,7 @@ func TestTodayCountsTheJobsTheLimitCounts(t *testing.T) {
 	var used quota
 	var counts deckCounts
 	var lapsed []int64
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, c := range []struct {
 			kind, source, status string

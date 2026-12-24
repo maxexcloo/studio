@@ -35,7 +35,7 @@ func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelledAndFailed(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, ImageLimit: 5}
+	s := &service{Store: db, Taste: tasted(db, nil), ImageLimit: 5}
 	var q quota
 	err = db.Read(ctx, func(tx *sql.Tx) error {
 		q, err = s.allowance(ctx, tx, a.ID, "image", now)
@@ -57,7 +57,7 @@ func TestOnlyAdministratorsPassTheDailyLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, ImageLimit: 5}
+	s := &service{Store: db, Taste: tasted(db, nil), ImageLimit: 5}
 	for _, a := range []int64{admin.ID, user.ID} {
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"noDailyLimit":true}')`, a)

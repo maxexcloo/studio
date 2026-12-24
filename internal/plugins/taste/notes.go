@@ -8,15 +8,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// A Note is something the person told Chat about their taste, which Dream's writer reads.
-type Note struct {
-	ID        int64  `json:"id"`
-	Text      string `json:"text"`
-	CreatedAt int64  `json:"createdAt"`
-}
 
 // An account keeps its latest maxNotes notes, each up to maxNote characters.
 const (
@@ -25,13 +19,13 @@ const (
 )
 
 // Notes lists an account's latest notes, newest first.
-func Notes(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]Note, error) {
+func Notes(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Note, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id,text,created_at FROM taste_notes WHERE account_id=? ORDER BY id DESC LIMIT ?", account, limit)
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (Note, error) {
-		var n Note
+	return store.Collect(rows, func(rows *sql.Rows) (taste.Note, error) {
+		var n taste.Note
 		err := rows.Scan(&n.ID, &n.Text, &n.CreatedAt)
 		return n, err
 	})
@@ -46,8 +40,8 @@ func noteText(text string) (string, error) {
 	return text, nil
 }
 
-func (s *service) addNote(ctx context.Context, account int64, text string) (Note, error) {
-	n := Note{CreatedAt: time.Now().UnixMilli()}
+func (s *service) addNote(ctx context.Context, account int64, text string) (taste.Note, error) {
+	n := taste.Note{CreatedAt: time.Now().UnixMilli()}
 	var err error
 	if n.Text, err = noteText(text); err != nil {
 		return n, err
@@ -77,8 +71,8 @@ func (s *service) deleteNote(ctx context.Context, account, id int64) error {
 	return err
 }
 
-func (s *service) updateNote(ctx context.Context, account, id int64, text string) (Note, error) {
-	n := Note{ID: id}
+func (s *service) updateNote(ctx context.Context, account, id int64, text string) (taste.Note, error) {
+	n := taste.Note{ID: id}
 	var err error
 	if n.Text, err = noteText(text); err != nil {
 		return n, err
@@ -144,7 +138,7 @@ func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (
 		}
 		return map[string]int64{"deleted": n.ID}, nil
 	case "list":
-		var notes []Note
+		var notes []taste.Note
 		err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 			notes, err = Notes(ctx, tx, a.ID, maxNotes)
 			return err

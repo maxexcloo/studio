@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -112,7 +112,7 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 		io.WriteString(w, "data: "+string(chunk)+"\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(upstream.Close)
-	return &service{Store: db, Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
+	return &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
 }
 
 func TestWriteIdeaRewritesARepeat(t *testing.T) {
@@ -315,7 +315,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 				return err
 			}
 		}
-		return builder{tx: tx, ctx: ctx, account: a, steering: taste.Steering{On: true}}.history(&w)
+		return builder{s: &service{Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, steering: taste.Steering{On: true}}.history(&w)
 	})
 	if err != nil {
 		t.Fatal(err)

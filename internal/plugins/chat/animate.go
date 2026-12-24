@@ -14,7 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -136,7 +135,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}
 	if s.Enabled("taste") {
-		steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "writing")
+		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return brief, err
 		}
@@ -147,8 +146,8 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	return brief, err
 }
 
-// itemOriginContext pulls concise origin context (chat title/instructions/opening & latest turns,
-// Dream card and project brief, or Iterate trail steps) from the database—walking up derived parents when
+// itemOriginContext pulls concise origin context (Dream's card and project brief, chat
+// title/instructions/opening & latest turns, or Iterate trail steps) from the database—walking up derived parents when
 // needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
 	var parts []string
@@ -168,21 +167,8 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 		}
 		origin = parent
 	}
-	if item.Origin == "dream" {
-		var notes, reason, question string
-		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx,
-				`SELECT notes, reason, question FROM dream_cards WHERE account_id=?1 AND id IN (
-				 SELECT d.card_id FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE m.id=?2
-				 UNION SELECT card_id FROM dream_members WHERE media_id=?2) ORDER BY id DESC LIMIT 1`,
-				account, item.ID,
-			).Scan(&notes, &reason, &question)
-		})
-		for _, line := range [][2]string{{"Notes", notes}, {"Why shown", reason}, {"Question", question}} {
-			if text := strings.Join(strings.Fields(line[1]), " "); text != "" {
-				parts = append(parts, line[0]+": "+radiance.Truncate(text, 400))
-			}
-		}
+	if s.Enabled("dream") {
+		parts = append(parts, s.Dream.Origin(ctx, account, item, origin)...)
 	}
 	switch {
 	case origin.Origin == "chat" && origin.OriginRef != "":
@@ -234,28 +220,6 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 		}
 		if note := radiance.Line(lastAssistant, 200); note != "" {
 			parts = append(parts, "Assistant context in chat: "+note)
-		}
-	case origin.Origin == "dream" && origin.OriginRef != "":
-		var name, description, styles, avoid string
-		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx,
-				`SELECT name, description, styles, avoid FROM dream_projects WHERE account_id=? AND id=?`,
-				account, origin.OriginRef,
-			).Scan(&name, &description, &styles, &avoid)
-		})
-		if name = strings.TrimSpace(name); name != "" {
-			parts = append(parts, "Dream project: "+radiance.Truncate(name, 140))
-		} else if origin.OriginDetail != "" {
-			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
-		}
-		if d := strings.TrimSpace(description); d != "" {
-			parts = append(parts, "Project brief: "+radiance.Line(d, 240))
-		}
-		if st := strings.TrimSpace(styles); st != "" {
-			parts = append(parts, "Project art direction: "+radiance.Line(st, 180))
-		}
-		if av := strings.TrimSpace(avoid); av != "" {
-			parts = append(parts, "Project avoid: "+radiance.Line(av, 140))
 		}
 	case strings.HasPrefix(origin.OriginRef, "trail:"):
 		var steps []string

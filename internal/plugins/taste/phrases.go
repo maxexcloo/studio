@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -70,10 +71,6 @@ func tokens(text string) []string {
 	return token.FindAllString(strings.ToLower(strings.ReplaceAll(text, "’", "'")), -1)
 }
 
-func isWord(t string) bool {
-	return strings.IndexFunc(t, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) == 0
-}
-
 // phrase reads what a cue names from at on: its words without leading determiners, up to a stop
 // word, and where reading ended. It is "" where the words name nothing a picture could show.
 func phrase(list []string, at int) (string, int) {
@@ -88,7 +85,7 @@ func phrase(list []string, at int) (string, int) {
 		}
 	}
 	start := i
-	for i < len(list) && isWord(list[i]) && !stops[list[i]] {
+	for i < len(list) && taste.IsWord(list[i]) && !stops[list[i]] {
 		i++
 	}
 	words := list[start:i]
@@ -163,7 +160,7 @@ func named(list []string, cues []cue) []string {
 // clause is list up to its first clause end.
 func clause(list []string) []string {
 	for i, t := range list {
-		if t != "," && !isWord(t) {
+		if t != "," && !taste.IsWord(t) {
 			return list[:i]
 		}
 	}
@@ -183,14 +180,14 @@ func described(prompt string) (avoid, want []string) {
 	list := tokens(radiance.Truncate(prompt, 4000))
 	avoid = named(list, avoidCues)
 	for at := 0; at < len(list); at++ {
-		if !isWord(list[at]) {
+		if !taste.IsWord(list[at]) {
 			continue
 		}
 		text, end := phrase(list, at)
-		if text != "" && strings.Contains(text, " ") && (end == len(list) || !isWord(list[end])) && !generic(text) && !slices.Contains(want, text) {
+		if text != "" && strings.Contains(text, " ") && (end == len(list) || !taste.IsWord(list[end])) && !generic(text) && !slices.Contains(want, text) {
 			want = append(want, text)
 		}
-		for at = end; at < len(list) && isWord(list[at]); {
+		for at = end; at < len(list) && taste.IsWord(list[at]); {
 			at++
 		}
 	}
@@ -226,56 +223,4 @@ func unwanted(negative, usual string) []string {
 
 func generic(text string) bool {
 	return slices.ContainsFunc(tokens(text), func(w string) bool { return boilerplate[w] })
-}
-
-// stems are text's words in lower case with a plural's s dropped, so "hats" and "hat" match.
-func stems(text string) []string {
-	return stemmed(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }))
-}
-
-func stemmed(words []string) []string {
-	for i, w := range words {
-		if len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
-			words[i] = w[:len(w)-1]
-		}
-	}
-	return words
-}
-
-func keyOf(phrase string) string { return strings.Join(stems(phrase), " ") }
-
-// part splits text into words, as stems does, and the punctuation between them.
-var part = regexp.MustCompile(`[\p{L}\p{N}]+|[,.!?;:()"\n]`)
-
-var negations = set("no not without never avoid avoiding")
-
-// Mentions reports whether text names phrase as whole words, ignoring case, plurals and mentions
-// that say to leave it out: "cat" matches "two black cats" but not "category" or "no cats".
-func Mentions(text, phrase string) bool {
-	want := stems(phrase)
-	if len(want) == 0 {
-		return false
-	}
-	have := stemmed(part.FindAllString(strings.ToLower(text), -1))
-	for i := 0; i+len(want) <= len(have); i++ {
-		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) {
-			return true
-		}
-	}
-	return false
-}
-
-// negated reports whether the few words before a mention, within its clause, leave it out, as in
-// "without shiny buttons" or "free of denim" but not "no hats, buttons" or "no hats with buttons".
-func negated(before []string) bool {
-	for i := len(before) - 1; i >= max(0, len(before)-3); i-- {
-		w := before[i]
-		if negations[w] || w == "of" && i > 0 && before[i-1] == "free" {
-			return true
-		}
-		if !isWord(w) || w == "and" || w == "but" || w == "with" {
-			return false
-		}
-	}
-	return false
 }

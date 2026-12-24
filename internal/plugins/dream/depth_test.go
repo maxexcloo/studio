@@ -150,7 +150,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, name := range []string{"Tide", "Dunes"} {
 			var project int64
@@ -415,7 +415,7 @@ func TestSuggestNow(t *testing.T) {
 	db, a := dreamStore(t)
 	var published []proposal
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Publish: func(_ int64, event string, value any) error {
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(_ int64, event string, value any) error {
 		if p, ok := value.(proposal); ok && event == "proposal" {
 			published = append(published, p)
 		}
@@ -530,7 +530,7 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
+	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	var card, media int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
@@ -581,7 +581,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	b := builder{s: &service{Store: db}, ctx: ctx}
+	b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, ctx: ctx}
 	themes, err := library.Templates(ctx, db, b.account, "animate")
 	if err != nil {
 		t.Fatal(err)

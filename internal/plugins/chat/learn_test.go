@@ -30,14 +30,14 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)
 	}
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
 		t.Fatal(err)
 	}
-	s.Enabled = func(id string) bool { return id == "taste" }
+	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
 	changes := make(chan string, 8)
 	s.PublishCore = func(_ int64, kind string, _ any) error { changes <- kind; return nil }
 	ask := func(words string) string {
@@ -78,14 +78,14 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 func TestChatTasteCarriesNotesWhereOn(t *testing.T) {
 	ctx := t.Context()
 	s, a := testChat(t, nil, func(string, any) {})
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
 		t.Fatal(err)
 	}
-	s.Enabled = func(id string) bool { return id == "taste" }
+	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,'Prefers denim in a quiet laundromat',0)", a.ID)
 		return err
