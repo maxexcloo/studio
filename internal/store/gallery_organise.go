@@ -149,6 +149,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		{"tags", filter.Tags, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Tags }},
 		{"sizes", filter.Sizes, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Sizes }},
 		{"aspects", filter.Aspects, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Aspects }},
+		{"origins", filter.Origins, func(f *GalleryFilter) { f.Origins = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Origins }},
 	} {
 		if err != nil || len(own.chosen) == 0 {
 			continue
@@ -260,7 +261,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
-		if want("models") || want("sizes") || want("aspects") {
+		if want("models") || want("sizes") || want("aspects") || want("origins") {
 			if err := scan(tx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
 				func(rows *sql.Rows) error {
 					var model, size, aspect, origin string
@@ -465,7 +466,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 			Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
 	})
 	for count, filter := range map[*int]GalleryFilter{
-		&out.Uploads:     {Kind: kind, Origins: uploadOrigins},
+		&out.Uploads:     {Kind: kind, Uploads: true},
 		&out.Archived:    {Kind: kind, Review: "archived"},
 		&out.Compared:    {Kind: kind, Comparison: "compared"},
 		&out.Chats:       {Kind: kind, Chats: true},

@@ -717,7 +717,7 @@ func TestImportsWithoutAPromptListWithUploads(t *testing.T) {
 	if got := ids(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[4], items[0]}) {
 		t.Errorf("gallery: got %v, want the generated item and the import with a prompt", got)
 	}
-	if got := ids(t, f, "/api/media?kind=image&origin=upload&origin=share"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
+	if got := ids(t, f, "/api/media?kind=image&uploads=true"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
 		t.Errorf("uploads: got %v, want the upload and the imports without a prompt", got)
 	}
 	// An origin asked for by name lists all of it.

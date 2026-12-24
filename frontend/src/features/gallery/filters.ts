@@ -33,9 +33,6 @@ export const LENGTHS: Record<
   long: { label: "Over 10 s", min: 10 },
 };
 
-/** The origins the Uploads view lists. */
-const UPLOADS = ["upload", "share"];
-
 /** A range's start, to the hour, so the list's query key stays put. */
 const since = (d: Exclude<DateRange, "">) =>
   Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
@@ -52,15 +49,15 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     q: c.q.trim() || undefined,
     collection,
     review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,
+    // Uploads narrows by Origin among what it holds.
+    uploads: c.view === "uploads" && !t.thread ? "1" : undefined,
     origin: t.thread
       ? t.thread.origin
-      : c.view === "uploads"
-        ? UPLOADS
-        : c.view === "dream"
-          ? ["dream"]
-          : c.origin.length
-            ? c.origin
-            : undefined,
+      : c.view === "dream"
+        ? ["dream"]
+        : c.origin.length
+          ? c.origin
+          : undefined,
     verdict: c.view === "liked" ? "star" : c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
@@ -123,7 +120,8 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   loras: c.lora,
   aspects: c.aspect,
   sizes: c.size,
-  origins: c.view === "uploads" ? UPLOADS : c.origin,
+  uploads: c.view === "uploads" || undefined,
+  origins: c.origin,
   tags: c.tag,
   days: c.date ? RANGES[c.date].days : undefined,
   sort: c.sort === "newest" ? undefined : c.sort,
@@ -133,7 +131,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
 /** Applies a saved view's filters and sort to the gallery. */
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
-  const uploads = String(f.origins) === String(UPLOADS);
+  const uploads = !!f.uploads;
   choose(kind, { view: "all" });
   clearFilters(kind);
   choose(kind, {
@@ -149,7 +147,7 @@ export function openView(kind: Kind, view: StoreView) {
     lora: f.loras ?? [],
     aspect: f.aspects ?? [],
     size: f.sizes ?? [],
-    origin: uploads ? [] : (f.origins ?? []),
+    origin: f.origins ?? [],
     tag: f.tags ?? [],
     length:
       (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(

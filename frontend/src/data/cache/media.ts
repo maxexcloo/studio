@@ -59,7 +59,9 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     // An upscaled copy lists as an item where the list asks for them.
     chosen || !item.hidden || (truthy(filter.upscales ?? "") && item.action === "upscale"),
     // Uploads list only when asked for, or in a set or a collection (the server's rule).
-    chosen || Boolean(filter.origin || filter.set || filter.collection) || !uploaded(item),
+    filter.uploads
+      ? uploaded(item)
+      : chosen || Boolean(filter.origin || filter.set || filter.collection) || !uploaded(item),
     !filter.kind || item.kind === filter.kind,
     // Disliked items list only under the Hidden filter, or any verdict, or chosen.
     filter.verdict === "any" ||

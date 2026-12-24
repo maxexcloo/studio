@@ -178,6 +178,14 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if item.Origin != "upload" || item.Kind != "image" || item.Title != "fixture.png" {
 		t.Fatalf("unexpected import: %+v", item)
 	}
+	// Uploads narrows by origin, and its Origin filter counts only what it holds.
+	if got := ids(t, f, "/api/media?uploads=true&origin=upload"); len(got) != 1 || len(ids(t, f, "/api/media?uploads=true&origin=share")) != 0 {
+		t.Fatalf("Uploads should narrow by origin: %v", got)
+	}
+	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?uploads=true&origin=share", "", nil, 200))
+	if len(facets.Origins) != 1 || facets.Origins[0].Value != "upload" {
+		t.Fatalf("Uploads' Origin filter should list the origins it holds, its own choice aside: %+v", facets.Origins)
+	}
 	itemPath := fmt.Sprint("/api/media/", item.ID)
 	marked := readJSON[store.Media](t, request(t, f, "PATCH", itemPath+"/marks",
 		`{"viewed":true,"review":"reviewed"}`, nil, 200))
