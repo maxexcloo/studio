@@ -241,13 +241,7 @@ export function Results(props: {
           : [],
       ),
     ],
-    {
-      equals: (a, b) =>
-        same(
-          a.map((m) => m.id),
-          b.map((m) => m.id),
-        ),
-    },
+    { equals: (a, b) => a.length === b.length && a.every((m, i) => m.id === b[i]!.id) },
   );
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
   const [mounted, setMounted] = createSignal(STEP, { ownedWrite: true });
@@ -261,7 +255,6 @@ export function Results(props: {
   );
   // The viewer steps from a card's items on through the chat's other results, oldest first; what a
   // call found steps through itself alone.
-  // A card stays its chat's while another page or the list shows.
   const chat = () => (props.small ? undefined : openChat().id());
   // Every card shares the chat's own list while it holds the card's items, so their tiles' links
   // are one list joined once.
@@ -270,8 +263,7 @@ export function Results(props: {
       const own = made().map((m) => m.id);
       const rest = (chat() && openChat().results()) || [];
       if (!rest.length) return own;
-      const all = new Set(rest);
-      return own.every((id) => all.has(id))
+      return own.every((id) => rest.includes(id))
         ? rest
         : [...new Set([...rest, ...own])].sort((a, b) => a - b);
     },
