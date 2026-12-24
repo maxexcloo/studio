@@ -194,7 +194,7 @@ func TestDreamMakesCloudCardsWithinTheQuota(t *testing.T) {
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD",
 			"grok-usage": map[string]any{"url": upstream.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-image"}, "daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
@@ -221,7 +221,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD"}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	})
 	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
@@ -242,7 +242,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "image-daily-limit": 2}},
+		"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 2}},
 		"taste":   {Enabled: true},
 	})
 	type inboxItem struct {
@@ -311,7 +311,7 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD"}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-video"}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"grok-imagine-video"}, "daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":40}`, nil, 200).Body.Close()

@@ -35,8 +35,8 @@ func (Plugin) Needs() []string { return []string{"taste"} }
 type settings struct {
 	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"The image and video models Dream may use, local and cloud." example:"[image-model, video-model]" app:"true"`
 	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"The share of the cloud provider's quota used, in percent, at which Dream turns to local models only." default:"50" app:"true"`
-	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true" required:"true"`
-	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true" required:"true"`
+	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true" required:"true"`
+	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true" required:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override        string `yaml:"override" options:"values:on,off" doc:"Turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The highest unseen count anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
@@ -77,7 +77,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	if len(cfg.DreamModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
-		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
+		return plugin.Contribution{}, errors.New("daily-limit-images, daily-limit-videos or a list of Dream models is required")
 	}
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")

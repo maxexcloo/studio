@@ -43,7 +43,7 @@ test("Dream's menu opens its settings in Settings, and closing them returns to D
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/dream$/);
   await expect(title(page, "Dream")).toBeVisible();
-  for (const name of ["Dream", "Make Images", "Make Videos", "Never Pause"])
+  for (const name of ["Dream", "Make: Images", "Make: Videos", "Never Pause"])
     await expect(page.getByRole("switch", { name, exact: true })).toBeVisible();
   for (const name of ["Extend Videos To", "Upscale", "Exploration"])
     await expect(page.getByRole("radiogroup", { name, exact: true })).toBeVisible();
@@ -444,7 +444,7 @@ test("Models holds the default models, picked as the composer picks one @shared"
   await open(page, "/settings/models");
   // The picker sits in the row its label names.
   await page
-    .getByText("Image Model", { exact: true })
+    .getByText("Model: Images", { exact: true })
     .first()
     .locator("xpath=../..")
     .getByRole("button")

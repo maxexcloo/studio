@@ -234,9 +234,9 @@
 #     # models only. (app)
 #     stops-cloud-at: 50
 #     # Dream's daily images for each account; 0 makes none. (app)
-#     image-daily-limit: 12
+#     daily-limit-images: 12
 #     # Dream's daily videos for each account; 0 makes none. (app)
-#     video-daily-limit: 4
+#     daily-limit-videos: 4
 #     # Turns Dream on or off for every account; unset leaves each account's choice. (app)
 #     override: off
 #     # The highest unseen count anyone can pause Dream at; 0 never pauses. (app)
