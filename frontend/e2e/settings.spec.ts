@@ -20,7 +20,7 @@ const SECTIONS = [
   ["administration/performance", "Performance"],
   ["administration/upkeep", "Upkeep"],
   ["settings/shortcuts", "Keyboard Shortcuts"],
-  ["settings/about", "About"],
+  ["administration/about", "About"],
 ] as const;
 
 const title = (page: Page, name: string) =>
@@ -73,8 +73,8 @@ test("Settings lists an account's own sections under no heading, and the account
   await expect(nav.getByRole("link", { name: "Workers", exact: true })).toHaveCount(0);
   await nav.getByRole("link", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
-  await nav.getByRole("link", { name: "Taste", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/taste$/);
+  await nav.getByRole("link", { name: "Models", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/models$/);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Administration", exact: true }).click();

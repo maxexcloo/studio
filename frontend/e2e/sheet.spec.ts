@@ -44,7 +44,7 @@ test("A sheet opens and closes over the gallery where it was scrolled", async ({
 // Desktop alone: phones show it as a bottom sheet.
 test("A dialog taller than the window scrolls to its last control @shared", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 });
-  await open(page, "/settings/projects");
+  await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const last = page
     .getByRole("dialog", { name: "New Project", exact: true })

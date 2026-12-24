@@ -18,6 +18,7 @@ export const screens = {
   dream: PLUGINS.dream.screen,
   iterate: lazy(() => import("../iterate/iterate")),
   administration: lazy(() => import("../settings/administration")),
+  dreamScreen: lazy(() => import("../settings/dream-screen")),
   settings: lazy(() => import("../settings/settings")),
   viewer: lazy(() => import("../viewer/viewer")),
 };

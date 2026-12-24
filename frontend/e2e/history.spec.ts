@@ -172,7 +172,7 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   page,
 }) => {
   await open(page, "/images");
-  await open(page, "/settings/projects");
+  await open(page, "/dream-settings/projects");
   const library = settings(page);
   await library.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project", exact: true });
@@ -180,14 +180,14 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   await page.goBack();
   await expect(form).toBeHidden();
   await expect(library).toBeVisible();
-  await expect(page).toHaveURL(/\/settings\/projects$/);
+  await expect(page).toHaveURL(/\/dream-settings\/projects$/);
   const length = await page.evaluate(() => history.length);
   await library.getByRole("link", { name: "Coastal Light", exact: true }).click();
   const project = page.getByRole("dialog", { name: "Coastal Light", exact: true });
   await expect(project).toBeVisible();
   await project.getByRole("button", { name: "Close", exact: true }).click();
   await expect(project).toBeHidden();
-  await expect(page).toHaveURL(/\/settings\/projects$/);
+  await expect(page).toHaveURL(/\/dream-settings\/projects$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
   expect(await page.evaluate(() => history.length)).toBe(length);

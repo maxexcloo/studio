@@ -58,7 +58,7 @@ const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
 const models = () => import("./sections/models");
 const upkeep = () => import("./sections/upkeep");
 
-/** Settings: an account's own, A–Z, then the rest. */
+/** Settings: an account's own, A–Z, then Keyboard Shortcuts and Stats. */
 export const SETTINGS: Section[] = [
   {
     id: "account",
@@ -102,18 +102,6 @@ export const SETTINGS: Section[] = [
     view: lazy(() => import("./sections/civitai")),
   },
   {
-    id: "discards",
-    title: "Discards",
-    group: "",
-    icon: ArchiveRestore,
-    wide: true,
-    plugins: ["dream"],
-    view: of(
-      () => import("../dream/discards"),
-      (m) => m.Discards,
-    ),
-  },
-  {
     id: "dream",
     title: "Dream",
     group: "",
@@ -145,53 +133,6 @@ export const SETTINGS: Section[] = [
     plugins: ["push"],
   },
   {
-    id: "projects",
-    title: "Projects",
-    group: "",
-    icon: FolderKanban,
-    wide: true,
-    plugins: ["dream"],
-    view: of(
-      () => import("../dream/projects"),
-      (m) => m.Projects,
-    ),
-  },
-  {
-    id: "stats",
-    title: "Stats",
-    group: "",
-    icon: ChartLine,
-    view: lazy(() => import("./sections/stats")),
-  },
-  {
-    id: "suggestions",
-    title: "Suggestions",
-    group: "",
-    icon: Lightbulb,
-    wide: true,
-    plugins: ["dream"],
-    view: of(
-      () => import("../dream/suggestions"),
-      (m) => m.Suggestions,
-    ),
-  },
-  {
-    id: "taste",
-    title: "Taste",
-    group: "",
-    icon: Sparkles,
-    plugins: ["taste"],
-    view: lazy(() => import("../taste/taste")),
-  },
-  {
-    id: "about",
-    title: "About",
-    group: "",
-    apart: true,
-    icon: Info,
-    view: lazy(() => import("./sections/about")),
-  },
-  {
     id: "shortcuts",
     title: "Keyboard Shortcuts",
     group: "",
@@ -199,6 +140,14 @@ export const SETTINGS: Section[] = [
     icon: Keyboard,
     keyboard: true,
     view: lazy(() => import("./sections/shortcuts")),
+  },
+  {
+    id: "stats",
+    title: "Stats",
+    group: "",
+    apart: true,
+    icon: ChartLine,
+    view: lazy(() => import("./sections/stats")),
   },
 ];
 
@@ -320,5 +269,61 @@ export const ADMINISTRATION: Section[] = [
     group: "Studio",
     icon: Server,
     view: lazy(() => import("./sections/workers")),
+  },
+  {
+    id: "about",
+    title: "About",
+    group: "",
+    apart: true,
+    icon: Info,
+    view: lazy(() => import("./sections/about")),
+  },
+];
+
+/** Dream: an account's Dream records and its Taste, A–Z; with Dream off, Taste alone. */
+export const DREAM: Section[] = [
+  {
+    id: "discards",
+    title: "Discards",
+    group: "",
+    icon: ArchiveRestore,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/discards"),
+      (m) => m.Discards,
+    ),
+  },
+  {
+    id: "projects",
+    title: "Projects",
+    group: "",
+    icon: FolderKanban,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/projects"),
+      (m) => m.Projects,
+    ),
+  },
+  {
+    id: "suggestions",
+    title: "Suggestions",
+    group: "",
+    icon: Lightbulb,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/suggestions"),
+      (m) => m.Suggestions,
+    ),
+  },
+  {
+    id: "taste",
+    title: "Taste",
+    group: "",
+    icon: Sparkles,
+    plugins: ["taste"],
+    view: lazy(() => import("../taste/taste")),
   },
 ];

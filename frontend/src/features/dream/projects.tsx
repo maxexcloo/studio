@@ -100,7 +100,7 @@ export function Projects() {
                 variant="ghost"
                 label="Suggestions"
                 class="relative"
-                onClick={() => navigate("/settings/suggestions")}
+                onClick={() => navigate("/dream-settings/suggestions")}
               >
                 <Icon of={Lightbulb} />
                 <CountBadge count={n()} />
@@ -145,7 +145,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
-  const open = () => navigate(`/settings/projects?project=${p().id}`);
+  const open = () => navigate(`/dream-settings/projects?project=${p().id}`);
   const names = useLimitNames();
   const set = (patch: Partial<DreamProject>) =>
     save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
@@ -157,7 +157,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         <div class="min-w-0 flex-1">
           <h3 class="truncate text-base font-medium">
             <a
-              href={`/settings/projects?project=${p().id}`}
+              href={`/dream-settings/projects?project=${p().id}`}
               class="inline-block max-w-full truncate rounded-sm align-top focus-visible:status-focused pointer-coarse:leading-11"
             >
               {p().name}

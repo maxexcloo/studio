@@ -7,7 +7,7 @@ test("A project's Brief is suggested from its name, and Undo takes it back @shar
   await page.route("**/api/plugins/chat/assistant", (route) =>
     route.fulfill({ json: { text: "A lighthouse series at dusk, told in quiet light" } }),
   );
-  await open(page, "/settings/projects");
+  await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New Project" });
   await sheet.getByRole("textbox", { name: "Name", exact: true }).fill(unique("Coastal Light"));

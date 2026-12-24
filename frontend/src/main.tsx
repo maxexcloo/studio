@@ -38,6 +38,7 @@ const Router = createRouter({
   routes: [
     { path: "/sign-in", component: own(lazy(() => import("./features/auth/sign-in"))) },
     { path: "/administration/:section?", component: own(screens.administration) },
+    { path: "/dream-settings/:section?", component: own(screens.dreamScreen) },
     // Settings sends Library's old addresses on.
     { path: ["/settings/:section?", "/library/:section?"], component: own(screens.settings) },
     { path: "/compare/:id", component: own(PLUGINS.compare.screen) },

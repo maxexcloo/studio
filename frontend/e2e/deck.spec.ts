@@ -326,10 +326,10 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   await open(page, "/dream");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Discards", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/discards$/);
+  await expect(page).toHaveURL(/\/dream-settings\/discards$/);
   // A phone's layer is named by the section its title picks.
   const sheet = page.getByRole("dialog", {
-    name: isPhone(page) ? "Discards" : "Settings",
+    name: isPhone(page) ? "Discards" : "Dream",
     exact: true,
   });
   await sheet.getByRole("button", { name: "All", exact: true }).click();

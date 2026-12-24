@@ -48,8 +48,8 @@ test("A link from before Library's sections moved lands on their new address @sh
 }) => {
   for (const [old, now] of [
     ["/library/models", "/administration/models"],
-    ["/library/taste", "/settings/taste"],
-    ["/library/projects?project=none", "/settings/projects?project=none"],
+    ["/library/taste", "/dream-settings/taste"],
+    ["/library/projects?project=none", "/dream-settings/projects?project=none"],
     ["/settings/admin", "/administration"],
     ["/settings/workers", "/administration/workers"],
   ] as const) {
