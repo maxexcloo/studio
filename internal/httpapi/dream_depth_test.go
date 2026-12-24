@@ -183,7 +183,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	waitState(t, f, "waiting", "Waiting on 20 Comparisons to Judge")
 	if feed, comparisons := counts(); feed != 0 || comparisons != 20 {
 		t.Fatalf("comparisons should stop at their own limit: %d feed cards, %d comparisons", feed, comparisons)
@@ -388,7 +388,7 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	}
 	// Variations accepted the result, which existing work builds on only once it is liked.
 	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", parent), `{"verdict":"star"}`, nil, 200).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixExisting":100}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	second := depthCards(t, f, "/cards")[0]
