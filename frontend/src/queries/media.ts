@@ -78,7 +78,7 @@ export function useItems(ids: () => number[], keep = false) {
   // A page that failed stops the reading rather than retrying it endlessly.
   createEffect(
     () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
-    (more) => void (more && list.fetchNextPage()),
+    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
   );
   return list;
 }

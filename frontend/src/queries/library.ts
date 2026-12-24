@@ -67,9 +67,10 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
     }),
     () => queryClient,
   );
+  // Readers that mount together share the list; one's call mustn't restart another's read.
   createEffect(
     () => list.hasNextPage && !list.isFetchingNextPage,
-    (more) => void (more && list.fetchNextPage()),
+    (more) => void (more && list.fetchNextPage({ cancelRefetch: false })),
   );
   return list;
 };
