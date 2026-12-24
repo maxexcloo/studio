@@ -15,8 +15,8 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Segmented } from "../../ui/segmented";
 import { SelectionBar } from "../../ui/selection-bar";
+import { ShowMenu } from "../../ui/show-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { Grid } from "../gallery/grid";
 import type { Cell } from "../gallery/layout";
@@ -75,7 +75,9 @@ export function Discards() {
     <div ref={root} class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
         noun="Discards"
-        start={<Segmented label="Kind" value={kind()} options={KINDS} onChange={setKind} />}
+        start={
+          <ShowMenu value={kind()} options={KINDS} onChange={(v) => setKind(v as DreamKind | "")} />
+        }
         select={
           <Button
             variant="ghost"
