@@ -116,7 +116,7 @@ export function AddRefs(props: Props) {
     { label: "Word…", divider: true, onSelect: word },
   ];
   const trigger = (label: string) => (p: object) => (
-    <Button {...p} size="sm" variant="ghost" class="shrink-0 self-start whitespace-nowrap">
+    <Button {...p} size="sm" variant="ghost" class="shrink-0 whitespace-nowrap">
       <Icon of={Plus} />
       {label}
     </Button>

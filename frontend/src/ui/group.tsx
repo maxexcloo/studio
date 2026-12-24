@@ -8,65 +8,56 @@ import { Chip } from "./chips";
 import { Empty } from "./empty";
 import { Menu, type MenuItem, MoreButton } from "./menu";
 
-/** A box's header row, or a quiet sub-row within it: its name, then any note and its one action at the right. */
+/** A box's header row, or a quiet sub-row within it: its name over any hint, then any note and its one action at the right. */
 export const GroupHeader = (props: {
-  title: JSX.Element;
+  title?: JSX.Element;
+  hint?: JSX.Element;
   note?: JSX.Element;
   action?: JSX.Element;
   /** A sub-row inside the box, as an account's in Workers or a run's in Activity, quieter than the box's own. */
   sub?: boolean;
 }) => (
-  <div class="flex min-h-11 items-center gap-3 py-1.5">
-    <h3
-      class={[
-        "min-w-0 grow truncate",
-        props.sub ? "text-xs font-medium text-muted" : "text-sm font-medium text-foreground",
-      ]}
-    >
-      {props.title}
-    </h3>
-    <Show when={props.note}>
-      <span class="shrink-0 text-xs text-muted tabular-nums">{props.note}</span>
-    </Show>
-    <Show when={props.action}>
-      <div class="flex shrink-0 items-center gap-2">{props.action}</div>
-    </Show>
+  <div class="flex min-h-11 items-center gap-3 py-2">
+    <div class="min-w-0 grow">
+      <h3 class={["truncate font-medium", props.sub ? "text-xs text-muted" : "text-sm"]}>
+        {props.title}
+      </h3>
+      <p class="text-xs text-muted empty:hidden">{props.hint}</p>
+    </div>
+    <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+    <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>
 );
 
 /**
- * A card of rows with dividers. Its title is the card's header row, with any count or note and its
- * one action (a `⋯` menu or a button acting on all its rows) at the right; any hint sits under the
- * card. Given `empty`, that line stands centred under the header, or in the card's place unboxed.
+ * A box of rows with dividers, under a header row: its title over any hint, then any count or note
+ * and its one action (a `⋯` menu or a button acting on all its rows) at the right. Given `empty`,
+ * that line stands centred under the header, or in the box's place unboxed.
  */
 export const Group = (props: {
   title?: JSX.Element;
+  hint?: JSX.Element;
   /** What describes the list, such as a count, at the header's right. */
   note?: JSX.Element;
   /** The header's one action: the `⋯` menu of what it names, or a button acting on all its rows. */
   action?: JSX.Element;
-  hint?: JSX.Element;
   empty?: JSX.Element;
   children?: JSX.Element;
-}) => {
-  const header = () =>
-    props.title && <GroupHeader title={props.title} note={props.note} action={props.action} />;
-  return (
-    <section>
-      <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-        <div ref={fluid} class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-          {header()}
-          <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-            {props.children}
-          </Show>
-        </div>
+}) => (
+  <Show
+    when={props.title || props.hint || !props.empty}
+    fallback={<Empty compact>{props.empty}</Empty>}
+  >
+    <section ref={fluid} class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+      <Show when={props.title || props.hint}>
+        <GroupHeader {...props} />
       </Show>
-      <Show when={props.hint}>
-        <p class="px-4 pt-2 text-xs text-muted">{props.hint}</p>
+      <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+        {props.children}
       </Show>
     </section>
-  );
-};
+  </Show>
+);
 
 /** A popup's titled stretch under a small label, as a filter's chips; elsewhere a `Group`. */
 export const Section = (props: { title: string; children: JSX.Element }) => (

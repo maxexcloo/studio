@@ -182,7 +182,6 @@ export default function Performance() {
   return (
     <>
       <Toolbar
-        title="Performance"
         noun="Models"
         q={q()}
         onQ={setQ}

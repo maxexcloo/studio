@@ -65,17 +65,20 @@ export default function Workers() {
   return (
     <>
       <Toolbar
-        title="Workers"
         noun="Workers"
         start={
-          <ShowMenu
-            value={status()}
-            options={[
-              { value: "waiting", label: "Running & Waiting" },
-              { value: "failed", label: "Failed & Stopped" },
-            ]}
-            onChange={(v) => setStatus(v as Status)}
-          />
+          <>
+            {/* The page's title leads the row on a wide screen; a phone's header names it. */}
+            <h2 class="mr-2 hidden text-lg font-medium md:block">Workers</h2>
+            <ShowMenu
+              value={status()}
+              options={[
+                { value: "waiting", label: "Running & Waiting" },
+                { value: "failed", label: "Failed & Stopped" },
+              ]}
+              onChange={(v) => setStatus(v as Status)}
+            />
+          </>
         }
         tools={
           <Button

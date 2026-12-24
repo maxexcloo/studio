@@ -74,8 +74,6 @@ export const Controls = (props: ToolbarSlots) => (
 export function Toolbar(
   props: ToolbarSlots & {
     start?: JSX.Element;
-    /** A settings page's title, leading the row on a wide screen in place of a heading above it. */
-    title?: string;
     /** How many are listed, such as `121 LoRAs`; a phone or narrow row has no room for it. */
     count?: string;
     /** After the views, such as active filters. */
@@ -164,9 +162,6 @@ export function Toolbar(
         }
       >
         <div class={["flex min-w-0 flex-1 items-center gap-1 md:gap-3", back()]}>
-          <Show when={desktop() && props.title}>
-            <h2 class="mr-3 shrink-0 text-lg font-medium">{props.title}</h2>
-          </Show>
           {props.start}
           <div
             class={[

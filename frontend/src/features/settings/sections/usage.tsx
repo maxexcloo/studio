@@ -131,15 +131,18 @@ export default function Usage() {
   return (
     <>
       <Toolbar
-        title="Usage"
         noun="Usage"
         start={
-          <ShowMenu
-            label="Period"
-            value={days()}
-            options={["7", "30", "90"].map((value) => ({ value, label: `${value} Days` }))}
-            onChange={setDays}
-          />
+          <>
+            {/* The page's title leads the row on a wide screen; a phone's header names it. */}
+            <h2 class="mr-2 hidden text-lg font-medium md:block">Usage</h2>
+            <ShowMenu
+              label="Period"
+              value={days()}
+              options={["7", "30", "90"].map((value) => ({ value, label: `${value} Days` }))}
+              onChange={setDays}
+            />
+          </>
         }
         filters={
           <FilterPopup active={facets().filter((f) => f.value).length} onReset={reset}>
