@@ -201,6 +201,7 @@ var reach = map[string]string{
 	"POST /api/library/merge/{kind}":                    "edit_library",
 	"POST /api/library/templates/restore/{id}":          "edit_library",
 	"POST /api/library/normalise":                       "edit_library",
+	"POST /api/library/fill/loras/{id...}":              "edit_library",
 
 	"POST /mcp":                                "no: the MCP endpoint itself",
 	"POST /mcp/upload":                         "upload_link",

@@ -31,17 +31,17 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close(); upstream.Close() })
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"library": library.Plugin{}},
-		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
+		map[string]config.Plugin{}, func(s *plugin.Services) {
 			s.Agent = agent.NewClient(api.URL, "fixture-key")
 		})
 	header := `{"__metadata__":{"modelspec.title":"Harbour Ink","modelspec.trigger_phrase":"harbour ink, wet lines"}}`
 	weights := string(binary.LittleEndian.AppendUint64(nil, uint64(len(header)))) + header
-	request(t, f, "PUT", "/api/plugins/library/files/loras/harbour.safetensors", weights, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/library/files/loras/harbour.safetensors", weights, nil, 201).Body.Close()
 
 	// The record is filled in from the file's own header as the upload lands.
 	var e library.Entry
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		res, err := f.client.Get(f.url + "/api/plugins/library/items/loras/harbour")
+		res, err := f.client.Get(f.url + "/api/library/items/loras/harbour")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,14 +59,14 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	}
 
 	// A base model set on the record is written to the file's metadata, where Radiance reads it.
-	request(t, f, "PUT", "/api/plugins/library/items/loras/harbour", `{"name":"Harbour Ink","version":1,"data":{"base":"SDXL"}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/library/items/loras/harbour", `{"name":"Harbour Ink","version":1,"data":{"base":"SDXL"}}`, nil, 200).Body.Close()
 	sidecarFile, err := os.ReadFile(filepath.Join(loras, "harbour.metadata.json"))
 	if err != nil || !strings.Contains(string(sidecarFile), `"base_model": "SDXL"`) {
 		t.Fatalf("metadata: %s %v", sidecarFile, err)
 	}
 
 	// Fill In Details then suggests the family the card taking that base belongs to.
-	filled := readJSON[library.Filled](t, request(t, f, "POST", "/api/plugins/library/fill/loras/harbour", "", nil, 200))
+	filled := readJSON[library.Filled](t, request(t, f, "POST", "/api/library/fill/loras/harbour", "", nil, 200))
 	if !slices.Contains(filled.Suggested, "family") || !strings.Contains(string(filled.Entry.Data), `"family":"sdxl"`) {
 		t.Fatalf("fill: %+v %s", filled, filled.Entry.Data)
 	}

@@ -273,7 +273,7 @@ export const useRadianceAction = () =>
 export const useFillLora = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
-      api.request("POST /api/plugins/library/fill/loras/{id...}", { params: { id } }),
+      api.request("POST /api/library/fill/loras/{id...}", { params: { id } }),
   }));
 export const useCheckUpdates = () =>
   useMutation(() => ({
