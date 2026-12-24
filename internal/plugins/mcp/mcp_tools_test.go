@@ -274,6 +274,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if renamed.Name != "Shore" || !renamed.Enabled || !renamed.Favoured || renamed.Brief.Description != "Quiet beaches" {
 		t.Fatalf("edit_project's update replaced the project: %+v", renamed)
 	}
+	var twin struct{ Close struct{ ID int64 } }
+	ok("edit_project", `{"action":"create","name":"Shore Again","brief":{"description":"Quiet beaches"}}`, &twin)
+	if twin.Close.ID != project.ID {
+		t.Fatalf("edit_project's create didn't name the project most like it: %+v", twin)
+	}
 	var edited map[string]any
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true},{"kind":"words","id":"chrome","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||

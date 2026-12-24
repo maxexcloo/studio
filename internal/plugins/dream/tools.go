@@ -248,6 +248,11 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		if errors.Is(err, plugin.ErrToolArguments) {
 			return nil, plugin.ToolError{Message: "Give a project name, brief, valid limits and, for an update, the version you read"}
 		}
+		if err == nil && args.ID == 0 {
+			if close, err := s.closest(ctx, a.ID, saved.ID, saved.Name, saved.Brief.Description); err == nil && close != nil {
+				saved.Close = &closeProject{close.ID, close.Name, close.Archived}
+			}
+		}
 		return saved, err
 	case "undo":
 		return call(s.undoProject, http.MethodPost, "/", id, nil)
