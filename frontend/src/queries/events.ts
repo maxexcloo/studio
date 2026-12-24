@@ -69,7 +69,7 @@ queryClient.getQueryCache().subscribe((event) => {
   if (event.type !== "updated" || event.action.type !== "error") return;
   if (isSignedOut(event.action.error)) toSignIn();
   else if (event.query.state.data !== undefined)
-    toast.error("Couldn't refresh. Showing what was loaded.", { id: "refresh-failed" });
+    toast.error("Couldn't refresh.", { id: "refresh-failed" });
 });
 queryClient.getMutationCache().subscribe((event) => {
   if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))

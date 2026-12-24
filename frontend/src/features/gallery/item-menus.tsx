@@ -111,7 +111,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         write: () =>
           proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel(m) }),
         run: (prompt) => edit(m, prompt),
-        settings: editing,
+        settings: () => editing(m),
       });
     void whileWriting(
       m.id,
