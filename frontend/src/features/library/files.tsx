@@ -26,7 +26,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
-import { DownloadRow, FOLDERS } from "../activity/transfers";
+import { FOLDERS } from "../activity/transfers";
 import { AddFile } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
@@ -45,7 +45,7 @@ const [sorting, setSorting] = persisted("library-files-sort", {
   descending: false,
 });
 
-/** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
+/** Files: what studio-agent keeps on Radiance's disks and the space left; Activity follows downloads. */
 export function Files() {
   const [q, setQ] = kept("files:q", "");
   const [folder, setFolder] = kept("files:folder", "");
@@ -224,11 +224,6 @@ export function Files() {
           )}
         </For>
       </Group>
-      <Show when={files.data?.downloads?.length}>
-        <Group title="Downloading & Importing">
-          <For each={files.data?.downloads}>{(d) => <DownloadRow download={d} />}</For>
-        </Group>
-      </Show>
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
         <Empty>{q().trim() || folder() || active() ? "No Matches" : "No Files"}</Empty>
       </Show>
