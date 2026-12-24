@@ -45,6 +45,9 @@ export const [acceptable, setAcceptable] = createSignal<{
   accept: (id: number) => void;
 }>();
 
+/** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
+export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" | "height">>();
+
 /**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
  * it was opened from; over a gallery page with its list; elsewhere over that page, paging through

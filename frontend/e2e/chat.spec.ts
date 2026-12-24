@@ -406,3 +406,31 @@ test("Chat's and Create's composers share one width @shared", async ({ page, req
   );
   expect(Math.round(chat)).toBe(Math.round(create.width));
 });
+
+test("On a slow connection a chat's pictures show and open before their records arrive", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Kite Slow");
+  const id = await chatRuns(request, title, [unique("A slow kite")]);
+  // Items' records hang until let go; their pictures come straight away.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/media(\?|\/\d+(\?|$))/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await openChat(page, { id, title });
+  const tile = log(page).locator("a[data-id]");
+  await expect(tile.locator("img")).toHaveJSProperty("complete", true);
+  expect(
+    await tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(0);
+  // The tap answers at once, the viewer opening on its thumbnail.
+  const item = await tile.getAttribute("data-id");
+  await tile.click();
+  await expect(page).toHaveURL(new RegExp(`/images/${item}\\?`));
+  await expect(page.locator(".pswp img").first()).toBeVisible();
+  release();
+  await viewerReady(page);
+});
