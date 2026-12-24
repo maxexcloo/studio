@@ -40,6 +40,8 @@ export const libraryKeys = {
   // Under files, so whatever refreshes the files listing refreshes this too.
   downloads: ["plugin", "library", "files", "downloads"],
   fleet: ["plugin", "library", "fleet"],
+  hub: (q: string, kind: string) => ["plugin", "library", "hub", q, kind],
+  hubFiles: (repo: string, kind: string) => ["plugin", "library", "hub-files", repo, kind],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
   loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
@@ -74,6 +76,18 @@ export const libraryQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/library/fleet"),
       queryKey: libraryKeys.fleet,
+    }),
+  /** Hugging Face repositories holding files Radiance loads, most downloaded first; LoRAs by their tag. */
+  hub: (q: string, kind: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/library/huggingface", { query: { q, kind } }),
+      queryKey: libraryKeys.hub(q, kind),
+    }),
+  /** A Hugging Face repository's files of weights with their sizes and links; a model's with the cards it needs. */
+  hubFiles: (repo: string, kind: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/library/huggingface/files", { query: { repo, kind } }),
+      queryKey: libraryKeys.hubFiles(repo, kind),
     }),
   item: (kind: string, id: string) =>
     queryOptions({
