@@ -28,7 +28,7 @@ import {
   updateDraft,
   type Draft,
 } from "./draft";
-import { useEnhanceReview } from "./enhance";
+import { GUIDES, OFF, useEnhance, useEnhanceReview } from "./enhance";
 import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
@@ -233,7 +233,10 @@ export function useGenerate() {
   const blocks = () => blockers(draft(), current(), list());
   const reasons = () => blocks().map((b) => b.why);
   const review = useReviewFirst(),
-    enhanceFirst = useEnhanceReview(() => current()?.id);
+    enhance = useEnhance(),
+    enhanceFirst = useEnhanceReview(
+      () => current() && { id: current()!.id, negative: !!current()!.caps.negative },
+    );
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
   const upscale = useUpscaleAfter();
@@ -247,7 +250,11 @@ export function useGenerate() {
       loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,
       upscaleModel: upscale.engine(),
       upscaleSize: upscale.size(),
-      ...(asWritten() && { enhance: "off" }),
+      // Sent as written, the guide's negative prompt still follows Follow Guides.
+      ...(asWritten() && {
+        enhance: OFF,
+        enhanceAddOns: enhance.addOnsOn().filter((a) => a === GUIDES),
+      }),
     };
   };
   const job = () => ({

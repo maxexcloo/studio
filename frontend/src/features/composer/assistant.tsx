@@ -12,11 +12,11 @@ import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, draftContext, Ideas, Suggested, Templates } from "./assistant-parts";
 import { draft, updateDraft } from "./draft";
-import { useEnhance } from "./enhance";
+import { NEGATIVE, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
-/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
+/** The AI tools: Review Prompt and Enhance's level and add-ons, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -131,6 +131,21 @@ function Tools() {
                       {l().name}
                     </Choice>
                   </>
+                )}
+              </For>
+              <p class="px-3 pt-2 pb-1 text-xs text-muted">Add-Ons</p>
+              <For
+                each={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
+                keyed={(a) => a.id}
+              >
+                {(a) => (
+                  <Choice
+                    on={enhance.addOnsOn().includes(a().id)}
+                    description={a().hint}
+                    onClick={() => enhance.toggle(a().id)}
+                  >
+                    {a().name}
+                  </Choice>
                 )}
               </For>
             </Show>
