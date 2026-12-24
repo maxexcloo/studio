@@ -42,6 +42,8 @@ export type Section = {
   icon: IconNode;
   /** A list with its own toolbar, filling the width, rather than a column of settings under a title. */
   wide?: boolean;
+  /** Its toolbar's row leads with its title on a wide screen, so the layer adds no heading above it. */
+  toolbar?: boolean;
   /** Studio-agent's files, listed only where the deployment runs it. */
   agent?: boolean;
   /** Hidden from a group without this feature. */
@@ -293,6 +295,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Usage",
     group: "Monitoring",
     icon: ChartColumn,
+    toolbar: true,
     view: lazy(() => import("./sections/usage")),
   },
   {
@@ -300,6 +303,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Workers",
     group: "Monitoring",
     icon: Server,
+    toolbar: true,
     view: lazy(() => import("./sections/workers")),
   },
   {

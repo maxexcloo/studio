@@ -69,9 +69,9 @@ export default function Upkeep() {
           </Group>
         )}
       </Show>
-      <Placed section="upkeep" titled />
+      <Placed section="upkeep" />
       <Metadata />
-      <Group>
+      <Group title="Server">
         <Row label="Restart Studio" hint="Applies changed settings.">
           <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
             Restart

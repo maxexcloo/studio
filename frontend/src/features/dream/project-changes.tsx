@@ -5,7 +5,7 @@ import type { DreamProject, DreamProjectChange } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { useProjectChanges, useUndoProjectChange } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
-import { Preview, Section } from "../../ui/group";
+import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { wordDiff } from "./diff";
 
@@ -114,13 +114,13 @@ export function ProjectChanges(props: { project: DreamProject }) {
     }));
   return (
     <Show when={steps().length}>
-      <Section title="Changes">
+      <Group title="Changes">
         <div role="list" class="divide-y divide-separator">
           <Preview items={steps()}>
             {(s) => <Change change={s.change} project={props.project} after={s.after} />}
           </Preview>
         </div>
-      </Section>
+      </Group>
     </Show>
   );
 }

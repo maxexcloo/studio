@@ -10,7 +10,7 @@ import {
 } from "../../queries/jobs";
 import { useModelName } from "../../queries/models";
 import { confirmAction } from "../../ui/dialogs";
-import { Group } from "../../ui/group";
+import { GroupHeader } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { useOriginThread } from "../viewer/origin";
@@ -20,7 +20,7 @@ import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { useSpeedItem } from "./speed";
 
-/** A run of several jobs: a heading saying what it is, its model and "N of M Done" with its actions, then its jobs. */
+/** A run of several jobs within its section's box: a quiet row saying what it is, its model and "N of M Done" with its actions, then its jobs. */
 export function RunGroup(props: {
   entry: Entry;
   /** How many of its jobs show, as the opening panel mounts rows a few a frame. */
@@ -61,8 +61,9 @@ export function RunGroup(props: {
   );
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
-    <div data-order={props.drag?.at()}>
-      <Group
+    <div data-order={props.drag?.at()} class="divide-y divide-separator">
+      <GroupHeader
+        sub
         title={
           <Show when={thread()} fallback={<span class="flex">{title()}</span>}>
             {(t) => (
@@ -80,7 +81,7 @@ export function RunGroup(props: {
             )}
           </Show>
         }
-        menu={
+        action={
           <div class="flex items-center">
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             <Show when={!props.entry.dream}>
@@ -142,11 +143,10 @@ export function RunGroup(props: {
             </Show>
           </div>
         }
-      >
-        <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
-          {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
-        </For>
-      </Group>
+      />
+      <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
+        {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
+      </For>
     </div>
   );
 }

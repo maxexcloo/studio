@@ -74,8 +74,13 @@ export function Side(props: {
   const refs = () => all().filter((r) => !isRule(r));
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
-    <Group title={props.title} plain>
-      <div ref={box} class="space-y-3">
+    <Group
+      title={props.title}
+      action={
+        <AddRefs title={props.title} refs={refs()} onToggle={(ref) => save(toggled(all(), ref))} />
+      }
+    >
+      <div ref={box} class="space-y-3 py-3">
         <TextArea
           hideLabel
           label={props.title}
@@ -85,7 +90,6 @@ export function Side(props: {
           rows={2}
         />
         <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
-        <AddRefs title={props.title} refs={refs()} onToggle={(ref) => save(toggled(all(), ref))} />
       </div>
     </Group>
   );
@@ -106,16 +110,23 @@ export function Rule(props: {
   const refs = () => all().filter(isRule);
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, refs: next });
   return (
-    <Group title={props.title} hint={props.hint} plain>
-      <div class="space-y-3">
-        <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
+    <Group
+      title={props.title}
+      hint={props.hint}
+      action={
         <AddRefs
           title={props.title}
           refs={refs()}
           wordsOnly={props.title === "Always"}
           onToggle={(ref) => save(toggled(all(), { ...ref, ...mark() }))}
         />
-      </div>
+      }
+    >
+      <Show when={refs().length}>
+        <div class="py-3">
+          <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
+        </div>
+      </Show>
     </Group>
   );
 }

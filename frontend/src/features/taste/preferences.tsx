@@ -49,24 +49,25 @@ export function TastePreferences(props: Props) {
         <Group
           title="Use Taste In"
           hint="Where Likes and Dislikes apply; Prompt Rules and learnt avoidances apply everywhere."
-          plain
         >
-          <Chips
-            label="Use Taste In"
-            options={areas().map(([, l]) => l)}
-            value={areas()
-              .filter(([a]) => props.prefs.areas?.includes(a))
-              .map(([, l]) => l)}
-            onChange={(labels) =>
-              props.onSave({
-                areas: AREAS.filter(([a, l]) =>
-                  areas().some(([x]) => x === a)
-                    ? labels.includes(l)
-                    : props.prefs.areas?.includes(a),
-                ).map(([a]) => a),
-              })
-            }
-          />
+          <div class="py-3">
+            <Chips
+              label="Use Taste In"
+              options={areas().map(([, l]) => l)}
+              value={areas()
+                .filter(([a]) => props.prefs.areas?.includes(a))
+                .map(([, l]) => l)}
+              onChange={(labels) =>
+                props.onSave({
+                  areas: AREAS.filter(([a, l]) =>
+                    areas().some(([x]) => x === a)
+                      ? labels.includes(l)
+                      : props.prefs.areas?.includes(a),
+                  ).map(([a]) => a),
+                })
+              }
+            />
+          </div>
         </Group>
       </div>
       <Side
