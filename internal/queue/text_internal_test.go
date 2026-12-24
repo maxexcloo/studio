@@ -111,3 +111,17 @@ func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {
 		t.Fatalf("job %d started, want Dream's next %d once the text was done", got, next.ID)
 	}
 }
+
+// A job waiting for another model's run says about how long that run has left, from its pace.
+func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
+	q := &Queue{active: map[int64]*run{}}
+	if got := q.finishesIn("warm"); got != "" {
+		t.Fatalf("no run says %q", got)
+	}
+	r := &run{model: "warm", paced: true, sent: time.Now().Add(-2 * time.Minute)}
+	r.job.Progress = 40
+	q.active[1] = r
+	if got := q.finishesIn("warm"); got != ", about 3 min" {
+		t.Fatalf("a run 40%% done in 2 min says %q", got)
+	}
+}

@@ -402,13 +402,17 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 			return nil
 		}
 		if turnWaits && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
-			why := "Waiting for " + q.modelName(q.turn.model) + " to finish"
+			holder := q.turn.model
+			why := "Waiting for " + q.modelName(holder) + " to finish"
 			q.mu.Unlock()
-			q.showWait(job, why)
+			q.showWait(job, why+q.finishesIn(holder))
 			return nil
 		}
-		if why := q.waitsForLoad(job); why != "" {
+		if why, after := q.waitsForLoad(job); why != "" {
 			q.mu.Unlock()
+			if after != "" {
+				why += q.finishesIn(after)
+			}
 			q.showWait(job, why)
 			return nil
 		}
