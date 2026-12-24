@@ -108,7 +108,7 @@ test("Dream's menu shows its status and withdraws every failed card after confir
   await open(page, "/dream");
   await page.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem", { name: "Status…" })).toHaveCount(0);
-  await expect(page.getByRole("menu").first()).toContainText(/Images \d+/);
+  await expect(page.getByRole("menu").first()).toContainText(/Images\s*\d+/);
   await page.getByRole("menuitem", { name: /^Withdraw Failed…/ }).click();
   await expect(page.getByRole("dialog", { name: "Withdraw Failed Cards" })).toContainText(
     "214 failed cards",

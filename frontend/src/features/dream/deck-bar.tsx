@@ -49,7 +49,7 @@ const ROUND = { "--field-radius": "9999px" };
 
 /**
  * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on
- * phones, as in the viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
+ * phones, as in the viewer, then past a separator Review's plain Undo (Dream's is in its toolbar) and the verdicts as circles: Like in the rating's own
  * colour, its thumb filled once given, Pass in red (which dislikes; Review calls it Dislike), and the
  * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Holding or
  * right-clicking Pass offers its reasons. Each create

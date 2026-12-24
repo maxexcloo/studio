@@ -160,7 +160,7 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });
 
-test("The bar keeps its eight actions in order on one row", async ({ page, request }) => {
+test("The bar keeps its seven actions in order on one row", async ({ page, request }) => {
   await showCard(page, request, "image");
   const buttons = page
     .getByRole("toolbar")
@@ -170,7 +170,7 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     .poll(() =>
       buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)),
     )
-    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Like", "Pass", "Accept"]);
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Like", "Pass", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
@@ -282,10 +282,9 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await expect(top).toContainText(`A swiped card ${second}`);
   await accept.click();
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
-  // With every card reviewed the bar goes, leaving Undo in Dream's menu.
+  // With every card reviewed the bar goes; Undo stays in the toolbar.
   await expect(accept).toBeHidden();
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
+  await undo.click();
   await expect(top).toContainText(`A swiped card ${second}`);
   await undo.click();
   await expect(top).toContainText(`A swiped card ${first}`);

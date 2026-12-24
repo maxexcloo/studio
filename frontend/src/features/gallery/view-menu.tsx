@@ -36,8 +36,8 @@ export const galleryShow = (p?: StorePreferences) =>
     differences: p?.tileDifferences,
   });
 
-/** The views that fold the list into one tile each, under Group By. */
-const FOLDS = ["chats", "comparisons", "runs"];
+/** How the list groups: All as it is, the rest folded into one tile each. */
+const GROUPS = ["all", "chats", "comparisons", "runs"];
 
 /** How the gallery shows its items, as Browse's View: an icon in the toolbar's right-hand group. */
 export function DisplayMenu(props: { kind: Kind }) {
@@ -158,7 +158,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       if (v === "all") clearFilters(props.kind);
     },
   });
-  // What the list shows, A–Z, Review among them though it deals instead of listing, then how it folds.
+  // How the list groups, then what it narrows to, A–Z, Review among them though it deals instead of listing.
   const viewItems = (): MenuItem[] => {
     const has = VIEWS.filter(
       ([v]) =>
@@ -166,16 +166,17 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         // Archived shows once anything is archived.
         (v !== "archived" || !!ready(pages)?.archived || c().view === v),
     );
-    const folds = has.filter(([v]) => FOLDS.includes(v));
+    const part = (section: string, views: typeof has) =>
+      views.map((x, i) => ({ ...viewRow(x), section: i ? undefined : section }));
     return [
-      ...has
-        .filter(([v]) => !FOLDS.includes(v))
-        .map((x, i) => ({
-          ...viewRow(x),
-          section: i ? undefined : "Show",
-          description: x[0] === "review" ? "Rates one at a time." : undefined,
-        })),
-      ...folds.map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Group By" })),
+      ...part(
+        "Group By",
+        has.filter(([v]) => GROUPS.includes(v)),
+      ),
+      ...part(
+        "Show",
+        has.filter(([v]) => !GROUPS.includes(v)),
+      ),
       ...rest(),
     ];
   };

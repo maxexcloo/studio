@@ -420,6 +420,18 @@ export function MoreButton(props: ButtonProps & { for?: string }) {
   );
 }
 
+/** A row of a menu shown as a small button in its header, reached by its arrow keys as the rows are. */
+export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect: () => void }) => (
+  <DropdownMenu.Item
+    onSelect={() => props.onSelect()}
+    onPointerUp={swallowClick}
+    class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover focus-visible:status-focused pointer-coarse:touch-target"
+  >
+    {props.icon}
+    <DropdownMenu.ItemLabel>{props.label}</DropdownMenu.ItemLabel>
+  </DropdownMenu.Item>
+);
+
 /** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
   if (typeof items === "function" || items.length !== 1) return;

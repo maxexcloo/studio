@@ -333,7 +333,7 @@ export function Deck(props: {
         </Show>
         <DeckBar
           review={props.review}
-          undo={{ can: props.canUndo, run: props.onUndo }}
+          undo={props.review ? { can: props.canUndo, run: props.onUndo } : undefined}
           disabled={!card() || !!props.hold}
           mediaId={media()?.id}
           menus={media() ? props.menus?.(media()!) : undefined}

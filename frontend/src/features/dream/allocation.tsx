@@ -1,18 +1,20 @@
-import { RotateCcw, Trash2 } from "lucide";
-import { createSignal, For } from "solid-js";
+import { Pause, Play, RotateCcw, Trash2 } from "lucide";
+import { createSignal, For, Show } from "solid-js";
 
 import type { DreamState } from "../../data/plugins/dream/queries";
 import { dateTime, timeLabel } from "../../lib/format";
 import { count } from "../../lib/format";
 import {
   useDreamState,
+  usePause,
   useResetLimit,
   useWithdrawFailed,
   type DreamKind,
 } from "../../queries/dream";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { HeaderAction, type MenuItem } from "../../ui/menu";
+import { Meter } from "../../ui/progress";
 
 const KINDS = [
   { kind: "image", label: "Images", on: "images" },
@@ -45,13 +47,19 @@ const kinds = (state: DreamState) =>
     (k) => state.effective[k.on] && (state[k.kind].limit > 0 || state[k.kind].unlimited),
   ).map((k) => ({ ...k, q: state[k.kind] }));
 
-/** Today's share of a kind's cards from each source of the mix, or nothing before its first. */
+/** Today's share of a kind's cards from each source of the mix that gave any, or nothing before its first. */
 const shares = (state: DreamState, kind: DreamKind) => {
   const s = state.today?.[kind];
   const total = s ? s.comparison + s.existing + s.new : 0;
   if (!s || !total) return "";
-  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
-  return ` · ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
+  return [
+    ["Comparisons", s.comparison] as const,
+    ["Gallery", s.existing] as const,
+    ["New", s.new] as const,
+  ]
+    .filter(([, n]) => n)
+    .map(([label, n]) => `${label} ${Math.round((n / total) * 100)}%`)
+    .join(" · ");
 };
 
 /**
@@ -65,22 +73,47 @@ const cloudLine = (c: NonNullable<DreamState["cloud"]>) => {
   return `Cloud ${c.today} Today${c.held ? held : ""}`;
 };
 
-/** Dream's status atop its menu: what it is doing with how many cards are on the way, then each kind's use of its daily limit today and its share from each source, then its cloud work. */
+/**
+ * Dream's status atop its menu: what it is doing with how many cards are on the way, beside Pause or
+ * Resume; each kind's use of its daily limit today as a bar, over its share from each source; then
+ * its cloud work.
+ */
 export function DreamStatus() {
   const state = useDreamState();
-  const today = () => [
-    ...kinds(state.data).map(
-      (k) =>
-        `${k.label} ${k.q.unlimited ? k.q.used : `${k.q.used} of ${k.q.limit}`}${shares(state.data, k.kind)}`,
-    ),
-    ...(state.data.cloud ? [cloudLine(state.data.cloud)] : []),
-  ];
+  const pause = usePause();
   return (
-    <div class="text-xs text-muted">
-      <p class="text-sm text-foreground">{statusOf(state.data)}</p>
-      <For each={[state.data.pending ? `${state.data.pending} on the way` : "", ...today()]}>
-        {(line) => <p class="tabular-nums">{line}</p>}
+    <div class="flex w-72 max-w-full flex-col gap-3 text-xs text-muted tabular-nums">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-foreground">{statusOf(state.data)}</p>
+          <Show when={state.data.pending}>
+            <p>{state.data.pending} on the Way</p>
+          </Show>
+        </div>
+        {/* Unless an administrator set whether Dream runs. */}
+        <Show when={!state.data.locked?.includes("paused")}>
+          <HeaderAction
+            label={state.data.paused ? "Resume" : "Pause"}
+            icon={<Icon of={state.data.paused ? Play : Pause} class="fill-current" />}
+            onSelect={() => pause.mutate(!state.data.paused)}
+          />
+        </Show>
+      </div>
+      <For each={kinds(state.data)} keyed={(k) => k.kind}>
+        {(k) => (
+          <div class="flex flex-col gap-1">
+            <p class="flex justify-between gap-3">
+              <span class="text-foreground">{k().label}</span>
+              <span>{k().q.unlimited ? k().q.used : `${k().q.used} of ${k().q.limit}`}</span>
+            </p>
+            <Show when={!k().q.unlimited}>
+              <Meter value={k().q.used} max={k().q.limit} label={`${k().label} Today`} />
+            </Show>
+            <Show when={shares(state.data, k().kind)}>{(line) => <p>{line()}</p>}</Show>
+          </div>
+        )}
       </For>
+      <Show when={state.data.cloud}>{(c) => <p>{cloudLine(c())}</p>}</Show>
     </div>
   );
 }
