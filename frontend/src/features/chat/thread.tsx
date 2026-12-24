@@ -89,7 +89,9 @@ export function Thread(props: { id: string }) {
       top = s.scrollTop;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
     if (top < 0 || top + s.clientHeight > s.scrollHeight + 1) return;
-    if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
+    const left = s.scrollHeight - top - s.clientHeight;
+    // The very top of a short page is a jump to it, though its end is near too.
+    if (left < 80 && (top || left < 1)) atEnd = true;
     // On a desktop a box shrinking after a send grows the pane, which clamps its scroll up.
     else if (top < lastTop && s.clientHeight <= lastHeight && !clamped) atEnd = false;
     lastTop = top;

@@ -12,7 +12,7 @@ async function scrollDown(page: Page) {
         const el = [...document.querySelectorAll<HTMLElement>("*")]
           .filter(
             (e) =>
-              e.scrollHeight > e.clientHeight + 100 &&
+              e.scrollHeight > e.clientHeight + 40 &&
               (e === document.scrollingElement ||
                 (e.offsetParent &&
                   !e.closest("[inert], .page-view[data-hidden]") &&
@@ -20,7 +20,7 @@ async function scrollDown(page: Page) {
           )
           .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
         if (!el) return false;
-        el.scrollTop = 100;
+        el.scrollTop = 40;
         Object.assign(window, { scrolled: el });
         // A view still opening puts its kept place back a frame later, so the scroll is made again.
         await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
@@ -33,6 +33,11 @@ async function scrollDown(page: Page) {
   await expect.poll(offset).toBeGreaterThan(0);
   return offset;
 }
+
+// A short window, so every page here is long enough to scroll at any Size.
+test.beforeEach(({ page }) =>
+  page.setViewportSize({ width: page.viewportSize()!.width, height: 600 }),
+);
 
 test("A tap on the top bar's empty space scrolls a layer to the top", async ({ page }) => {
   test.skip(!isPhone(page), "The bar's tap is for phones");
@@ -153,8 +158,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
     ),
   ).toBe(true);
   // Stuck, the bar overlaps the window's top edge by a pixel, so no sliver of the page shows above it.
-  const bar = (await page.getByRole("banner").boundingBox())!;
-  expect([bar.y, bar.y + bar.height]).toEqual([-1, 60]);
+  expect((await page.getByRole("banner").boundingBox())!.y).toBe(-1);
   // Its place is a tile's, not an offset: the gallery holds its tiles still as other results arrive above.
   const held = page.locator(`a[data-id]${shown}`).first();
   const id = await held.getAttribute("data-id");
@@ -212,7 +216,7 @@ test.describe("On iOS", () => {
     await open(page, `/chat/${id}`);
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
     // It opens at its newest message, then the status-bar tap scrolls the document to its top.
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   });

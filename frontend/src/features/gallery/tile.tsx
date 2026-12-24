@@ -41,12 +41,15 @@ const DAY_MIN_WIDTH = 240;
 const RUN_TIME_MIN_WIDTH = 180;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
-/** A tile caption's second line: a sound's kind, else its model's name; none until the models load. */
+/**
+ * A tile caption's second line: a sound's kind, blank until the models load so the line keeps its
+ * place, else its model's name.
+ */
 export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
-  if (!models) return "";
-  const model = models.get(m.model);
+  const model = models?.get(m.model);
   if (m.kind !== "audio")
     return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
+  if (!models) return "\u00a0";
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
 /** How long the item's run took, on desktop. */
