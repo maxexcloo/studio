@@ -217,7 +217,7 @@ const SCREENS: Screen[] = [
         await route.fulfill({ response, json: { ...(await response.json()), paused: false } });
       });
       await open(c.page, "/dream");
-      await expect(c.page.getByText("No More Images")).toBeVisible();
+      await expect(c.page.getByText("No More Results")).toBeVisible();
     },
   ],
   [
