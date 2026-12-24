@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   Box,
   Eye,
   EyeOff,
@@ -34,8 +33,10 @@ export type Hideable = HideRef & {
  */
 export type Offer = {
   source: Source;
-  /** The bar's first part, by name, A–Z: importing it and making from it. */
+  /** Making from it, which leads the bar's first part and a tile's menu after Select and its places. */
   first: ExternalAction[];
+  /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Project in a tile's menu. */
+  imports?: ExternalAction[];
   /** Whether it is saved, which Like shows. */
   saved: boolean;
   toggleSave: () => void;
@@ -51,12 +52,29 @@ export type Offer = {
   usePrompt?: () => void;
   /** Add to Project's row, none while Dream is off. */
   project?: MenuItem[];
-  /** Go To's rows: the creator's or place's listing, then its page on the site. */
+  /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
 };
 
+const byLabel = (list: ExternalAction[]) => list.toSorted((a, b) => a.label.localeCompare(b.label));
+
 /** The bar's first part, A–Z, so Animate leads wherever it shows. */
-export const firstPart = (o: Offer) => [...o.first].sort((a, b) => a.label.localeCompare(b.label));
+export const firstPart = (o: Offer) => byLabel([...o.first, ...(o.imports ?? [])]);
+
+/** An action as a menu's row: a press runs it, or its choices open. */
+const actionRow = (a: ExternalAction): MenuItem => {
+  const items = a.items;
+  return items
+    ? {
+        label: a.label,
+        icon: a.icon,
+        disabled: a.busy,
+        get items() {
+          return items();
+        },
+      }
+    : { label: a.label, icon: a.icon, disabled: a.busy, onSelect: () => void a.run() };
+};
 
 const hideIcon = { item: EyeOff, creator: User, model: Box, place: Rss };
 
@@ -87,41 +105,34 @@ export const dislikeRows = (o: Offer): MenuItem[] =>
     onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
   }));
 
-/** Select, which a listing's menus end with. */
+/** Select, which a listing's menus lead with. */
 export type Select = { onSelect: () => void };
 
-/** ⋯'s rows: Use Prompt and Add to Project, then Go To, then Select in a listing. */
-export const moreRows = (o: Offer, select?: Select): MenuItem[] => [
+/** Use Prompt and Add to Project, then in a tile's menu its imports. */
+const keepRows = (o: Offer, imports: ExternalAction[] = []): MenuItem[] => [
   ...(o.usePrompt
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : []),
   ...(o.project ?? []),
-  ...group(
-    o.goTo.length ? [{ label: "Go To", icon: <Icon of={ArrowRight} />, items: o.goTo }] : [],
-  ),
-  ...group(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
+  ...imports.map(actionRow),
 ];
 
-/** A tile's ⋯ and right click: the bar's first part, then Like and Dislike, then ⋯'s own rows. */
+/** ⋯'s rows, in the gallery's order: where it leads, then Use Prompt and Add to Project. */
+export const moreRows = (o: Offer): MenuItem[] => [...o.goTo, ...group(keepRows(o))];
+
+/**
+ * A tile's ⋯ and right click, in the gallery's order: Select, where it leads, making from it, Like
+ * and Dislike, then Use Prompt, Add to Project and its imports.
+ */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
-  ...firstPart(o).map((a): MenuItem => {
-    const items = a.items;
-    return items
-      ? {
-          label: a.label,
-          icon: a.icon,
-          disabled: a.busy,
-          get items() {
-            return items();
-          },
-        }
-      : { label: a.label, icon: a.icon, disabled: a.busy, onSelect: () => void a.run() };
-  }),
+  ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
+  ...group(o.goTo),
+  ...group(byLabel(o.first).map(actionRow)),
   ...group([
     { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },
     { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },
   ]),
-  ...group(moreRows(o, select)),
+  ...group(keepRows(o, o.imports)),
 ];
 
 /** Hides the item itself at once, as a tile's Dislike does. */

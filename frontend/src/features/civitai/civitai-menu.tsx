@@ -33,26 +33,36 @@ export const pageOf = (e: Entry) =>
     ? civitaiPage(e.model.source ?? `https://civitai.com/models/${e.model.id}`, e.model.nsfw)
     : civitaiPage(e.item.source, mature(e.item.nsfwLevel));
 
-/** An image's or video's first part: importing it or the post of several it is in, then making from it, as each kind can. */
-export function mediaFirst(
+/** One of Studio's uses for an image or video, which imports it first. */
+const useOf = (item: CivitaiItem, handoff: Handoff, wanted: Use): ExternalAction => {
+  const u = USES.find((x) => x.use === wanted)!;
+  return {
+    label: u.label,
+    icon: <Icon of={u.icon} />,
+    busy: handoff.busy(),
+    run: () => handoff.use(item, wanted),
+  };
+};
+
+/** Making from an image or video, as each kind can; Animate, Edit and Recreate open the gallery's own choices. */
+export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[] {
+  const make = (wanted: "animate" | "edit" | "recreate"): ExternalAction => ({
+    ...useOf(item, handoff, wanted),
+    items: () => handoff.menu(item, wanted),
+  });
+  return [
+    make("edit"),
+    make("recreate"),
+    ...(item.kind !== "video" ? [useOf(item, handoff, "reference"), make("animate")] : []),
+  ];
+}
+
+/** Importing an image or video, or the post of several it is in, or showing what was imported. */
+function mediaImports(
   item: CivitaiItem,
   handoff: Handoff,
   post: CivitaiItem[] = [],
 ): ExternalAction[] {
-  const use = (wanted: Use): ExternalAction => {
-    const u = USES.find((x) => x.use === wanted)!;
-    return {
-      label: u.label,
-      icon: <Icon of={u.icon} />,
-      busy: handoff.busy(),
-      run: () => handoff.use(item, wanted),
-      // Animate and Recreate open the gallery's own choices.
-      ...((wanted === "animate" || wanted === "recreate") && {
-        items: () => handoff.menu(item, wanted),
-      }),
-    };
-  };
-  const image = item.kind !== "video";
   return [
     item.mediaId
       ? {
@@ -60,7 +70,7 @@ export function mediaFirst(
           icon: <Icon of={ImageIcon} />,
           run: () => handoff.inGallery(item),
         }
-      : use("import"),
+      : useOf(item, handoff, "import"),
     ...(post.length > 1
       ? [
           post.every((m) => m.mediaId)
@@ -73,8 +83,6 @@ export function mediaFirst(
               },
         ]
       : []),
-    use("recreate"),
-    ...(image ? [use("reference"), use("animate")] : []),
   ];
 }
 
@@ -86,7 +94,7 @@ const hideable = (hides: Hides, h: Omit<Hideable, "hidden">): Hideable => ({
   hidden: hides.hides(h),
 });
 
-/** Go To's rows: the creator's listing of this kind, then its page on Civitai. */
+/** Where it leads: the creator's listing of this kind, then its page on Civitai. */
 const goTo = (
   creator: string | undefined,
   tab: Tab,
@@ -128,7 +136,8 @@ export function mediaOffer(
   const creator = item.username || undefined;
   return {
     source: "civitai",
-    first: mediaFirst(item, keep.handoff, post),
+    first: mediaFirst(item, keep.handoff),
+    imports: mediaImports(item, keep.handoff, post),
     saved: !!keep.saved.of(ref),
     toggleSave: () => keep.saved.toggle(ref),
     collections: collectionItems(keep.saved, [ref]),
