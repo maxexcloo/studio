@@ -20,7 +20,7 @@ const SECTIONS = [
   ["administration/performance", "Performance"],
   ["administration/upkeep", "Upkeep"],
   ["settings/shortcuts", "Keyboard Shortcuts"],
-  ["settings/about", "About"],
+  ["administration/about", "About"],
 ] as const;
 
 const title = (page: Page, name: string) =>
