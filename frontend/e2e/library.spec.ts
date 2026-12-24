@@ -252,7 +252,7 @@ test("Files filters by family, status and type, and Use Default shows every file
           file("loras", "harbour-ink.safetensors", "lora", "SDXL"),
         ],
         downloads: [],
-        disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 1 << 31 }],
+        disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 2 ** 31 }],
       },
     }),
   );
