@@ -137,9 +137,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/collections/{name}", Handler: s.renameCollection},
 			{Method: "DELETE", Path: "/collections/{name}", Handler: s.deleteCollection},
-			{Method: "GET", Path: "/hides", Handler: s.listHides},
-			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
-			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "GET", Path: "/hides", Handler: s.hiding.ServeList},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.hiding.ServeChange},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.hiding.ServeChange},
 		}}, nil
 }
 

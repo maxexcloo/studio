@@ -205,9 +205,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/follows", Handler: s.listFollows},
 			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
 			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},
-			{Method: "GET", Path: "/hides", Handler: s.listHides},
-			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
-			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "GET", Path: "/hides", Handler: s.hiding.ServeList},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.hiding.ServeChange},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.hiding.ServeChange},
 		},
 	}, nil
 }
