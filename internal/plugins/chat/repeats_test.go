@@ -103,3 +103,19 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
 	}
 }
+
+// A prompt ending like most of the thread's is caught, unless the person's request gives those
+// words; one ending its own way passes.
+func TestSkeletonFindsSharedEndings(t *testing.T) {
+	fresh := generate(
+		"A beekeeper lifts a frame heavy with honeycomb, bees crawling over her gloved hands in a meadow."+style,
+		"A night bus driver leans on the wheel at the last stop, the empty seats behind him under green strip lights.",
+	).Function.Arguments
+	got := skeleton(series, fresh, "Some more people at work, please.")
+	if len(got) != 1 || !slices.Equal(got[0], []string{"film grain muted colors eye level"}) {
+		t.Fatalf("skeleton = %v", got)
+	}
+	if got := skeleton(series, fresh, "Keep it a"+style); len(got) != 0 {
+		t.Fatalf("words the person asked for: skeleton = %v", got)
+	}
+}

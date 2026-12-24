@@ -573,7 +573,7 @@ const lastRound = "\nThis last step of your reply offers no tools: say what this
 var instruction = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
 	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, say how many you plan and ask them to confirm first. " +
 	"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
-	"For several images, variations or a series, write a distinct prompt for each in one generate call's prompts, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
+	"For several images, variations or a series, pass scenes with one prompt of what they share when the person leaves the scenes open, write a distinct prompt for each in one generate call's prompts when they describe them, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
 	"Give each generate call a title, a short Title Case name for the run, and notes, one or two sentences on what the run explores and why, in the person's language; keep names they gave. " +
 	"Every prompt is complete on its own, since the model sees nothing else: a series repeats its subject's full description, setting and style in each prompt, and none says \"the same woman\", \"as before\" or \"the previous scene\". " +
 	"Every prompt is new: never repeat or lightly reword a prompt from earlier in the chat or the same call unless the person asks for the same again. \"Again\" or \"more\" means the same idea in fresh wording and new details; \"the same prompt\" or Recreate means the earlier prompt word for word. " +
@@ -697,7 +697,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 				schema := tool.Schema(a.Role == store.Administrator)
 				if name == "generate" {
-					schema = withRepeat(schema)
+					schema = chatSchema(schema)
 				}
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
@@ -878,32 +878,18 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 			} else if tool, ok := usable[name]; ok && allowedTool(name, tool, a) {
 				args := assistantArguments(name, json.RawMessage(call.Function.Arguments))
-				// Prompts repeating the chat's earlier ones are rewritten as new scenes, unless the
-				// person asked for the same again; a failed rewrite queues them as sent.
-				var repeat struct{ Repeat bool }
-				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &repeat) == nil {
+				// Chat's own arguments, which assistantArguments drops.
+				var own struct {
+					Repeat bool
+					Scenes int
+				}
+				var unwritten error
+				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
 					earlier := slices.Clone(reply.Calls[:i])
 					for _, m := range records[:prior] {
 						earlier = append(earlier, m.Calls...)
 					}
 					before := earlierPrompts(earlier)
-					if same := repeats(before, string(args)); !repeat.Repeat && len(same) > 0 {
-						if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
-							args = fresh
-						} else {
-							slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
-						}
-					}
-					// A prompt that leans on another, such as "the same woman", is written out in full, as
-					// the model sees each alone; the call's own prompts are among what it may refer to.
-					if leaning := refersBack(string(args)); len(leaning) > 0 {
-						if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
-							args = whole
-						} else {
-							slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
-						}
-					}
-					// A run the model left unnamed gets its title and notes from the request.
 					var request string
 					for _, m := range slices.Backward(records[:prior]) {
 						if m.Role == "user" && m.Content != "" {
@@ -911,14 +897,22 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 							break
 						}
 					}
-					if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
-						args = named
+					// A batch of open scenes is written one prompt at a time; when that fails, the model hears
+					// so and writes them itself.
+					if args, unwritten = s.writeScenes(ctx, a, c, args, own.Scenes); unwritten == nil {
+						args = s.checked(ctx, a, c, args, before, request, own.Repeat)
+					} else if ctx.Err() != nil {
+						return nil, ctx.Err()
 					} else {
-						slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
+						slog.Warn("Chat could not write a batch's scenes", "conversation", c.ID, "error", unwritten)
 					}
 				}
 				// The reply is saved with its calls.
-				if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
+				if errors.Is(unwritten, errScenes) {
+					result = map[string]string{"error": errScenes.Error()}
+				} else if unwritten != nil {
+					result = map[string]string{"error": unwritten.Error()}
+				} else if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
 					return nil, err
 				}
 			}
@@ -942,6 +936,45 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	return nil, errToolRounds
+}
+
+// checked are a generate call's arguments with prompts that repeat the thread's earlier ones
+// rewritten as new scenes, prompts sharing most of the thread's opening or ending reworded, prompts
+// that refer back written out and an unnamed run named, each step unless the person asked for the
+// same again or it fails, when the prompts queue as they were.
+func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, before []string, request string, repeat bool) json.RawMessage {
+	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
+		if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
+			args = fresh
+		} else {
+			slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
+		}
+	}
+	// Prompts that open or end like most of the thread's are reworded one at a time, unless
+	// the person asked for the same again, for those words, or for close variations.
+	if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); !repeat && c.Variety != "low" && len(skeletal) > 0 {
+		if fresh, err := s.rewriteSkeleton(ctx, a, c.Model, args, skeletal); err == nil {
+			args = fresh
+		} else {
+			slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
+		}
+	}
+	// A prompt that leans on another, such as "the same woman", is written out in full, as
+	// the model sees each alone; the call's own prompts are among what it may refer to.
+	if leaning := refersBack(string(args)); len(leaning) > 0 {
+		if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
+			args = whole
+		} else {
+			slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
+		}
+	}
+	// A run the model left unnamed gets its title and notes from the request.
+	if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
+		args = named
+	} else {
+		slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
+	}
+	return args
 }
 
 // save appends a message to the conversation and the turn's records, and shows it.

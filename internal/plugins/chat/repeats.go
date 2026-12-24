@@ -140,9 +140,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return nil, err
 	}
-	delete(args, "prompt")
-	args["prompts"], _ = json.Marshal(prompts)
-	return json.Marshal(args)
+	return withPrompts(args, prompts)
 }
 
 // rewriteTokens caps a reply rewriting count prompts, which a reasoning model spends partly on
@@ -151,9 +149,9 @@ func rewriteTokens(count int) int {
 	return min(16000, max(2000, 500+count*350))
 }
 
-// withRepeat offers generate's repeat argument, which only Chat reads, and words count for Chat's
-// distinct prompts, as the count of copies of each.
-func withRepeat(schema json.RawMessage) json.RawMessage {
+// chatSchema offers generate's repeat and scenes arguments, which only Chat reads, and words count
+// for Chat's distinct prompts, as the count of copies of each.
+func chatSchema(schema json.RawMessage) json.RawMessage {
 	var s map[string]any
 	if json.Unmarshal(schema, &s) != nil {
 		return schema
@@ -164,6 +162,8 @@ func withRepeat(schema json.RawMessage) json.RawMessage {
 	}
 	properties["repeat"] = map[string]any{"type": "boolean",
 		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
+	properties["scenes"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100,
+		"description": "For new pictures whose scenes the person leaves open, such as a batch, a series or more ideas: how many, with prompt holding only what every picture shares (subject, look, style and anything to keep out) and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."}
 	if count, ok := properties["count"].(map[string]any); ok {
 		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."
 	}

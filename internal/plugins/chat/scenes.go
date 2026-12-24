@@ -1,0 +1,183 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"unicode"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// promptWriters is how many of a call's prompts are written at once, each by its own writer call.
+const promptWriters = 4
+
+// errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
+var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
+
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture of a series, from what every picture of the series shares (the user message). Keep everything it asks for and never add anything it rules out. Make the scene your own: use the drawn choices where it leaves them open, and skip any that clashes with it.`,
+	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
+
+var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
+	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
+
+// eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
+// others and none takes on their sentence skeleton.
+func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage) ([]string, error) {
+	out := make([]string, len(messages))
+	g, ctx := errgroup.WithContext(radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(1)), 1))
+	g.SetLimit(promptWriters)
+	for i := range messages {
+		g.Go(func() error {
+			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *struct{ Prompt string }) string {
+				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
+					return `Your reply's "prompt" was empty.`
+				}
+				return ""
+			})
+			out[i] = reply.Prompt
+			return err
+		})
+	}
+	return out, g.Wait()
+}
+
+// writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
+// each scene, each written alone with its own drawn choices, as Dream writes its ideas.
+func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
+	var args struct {
+		Prompt string
+		Models []string
+	}
+	if err := json.Unmarshal(arguments, &args); err != nil || scenes < 1 {
+		return arguments, nil
+	}
+	if strings.TrimSpace(args.Prompt) == "" {
+		return nil, errors.New("Give what every scene shares in prompt")
+	}
+	model := ""
+	if len(args.Models) > 0 {
+		model = args.Models[0]
+	} else {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return nil, err
+		}
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		model = work.For(prefs).ImageModel
+	}
+	guide := ""
+	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+		guides, err := s.guides(ctx, a, catalogue, model)
+		if err != nil {
+			return nil, err
+		}
+		if len(guides) > 0 {
+			guide = "The model's prompting guide:\n" + strings.Join(guides, "\n")
+		}
+	}
+	rng := seeded()
+	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety)...)
+	messages := make([][]radiance.ChatMessage, scenes)
+	for i, cue := range cues {
+		// A chat at low Variety keeps its scenes close, so draws nothing.
+		_, drawn, _ := strings.Cut(cue, ". ")
+		drawn = "Drawn choices for this picture: " + drawn
+		if c.Variety == "low" {
+			drawn = strings.TrimSpace(variety["low"])
+		}
+		messages[i] = written(prompts.Lines(sceneInstruction, guide, drawn, prompts.Examples(rng, 1)), args.Prompt)
+	}
+	list, err := s.eachPrompt(ctx, a, c.Model, messages)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errScenes, err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &raw); err != nil {
+		return nil, err
+	}
+	// Titles name prompts the call gave, which scenes replace.
+	delete(raw, "titles")
+	return withPrompts(raw, list)
+}
+
+// withPrompts are a generate call's arguments queueing these prompts.
+func withPrompts(args map[string]json.RawMessage, list []string) (json.RawMessage, error) {
+	delete(args, "prompt")
+	args["prompts"], _ = json.Marshal(list)
+	return json.Marshal(args)
+}
+
+// clauseWords is how many words open or end a prompt for its skeleton.
+const clauseWords = 6
+
+// ends are a prompt's first and last clauseWords words, lowercase without punctuation, or empty
+// for a shorter prompt.
+func ends(prompt string) (opening, closing string) {
+	words := strings.FieldsFunc(strings.ToLower(prompt), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	if len(words) < 2*clauseWords {
+		return "", ""
+	}
+	return strings.Join(words[:clauseWords], " "), strings.Join(words[len(words)-clauseWords:], " ")
+}
+
+// skeleton are the 0-based positions of a generate call's prompts that open or end like most of
+// the call's and the thread's latest prompts, with the words they share, leaving out words the
+// person's own request or standing instructions give.
+func skeleton(before []string, arguments, own string) map[int][]string {
+	pool := append(before[max(0, len(before)-avoided):len(before):len(before)], generatePrompts(arguments)...)
+	if len(pool) < 4 {
+		return nil
+	}
+	counts := map[string]int{}
+	for _, prompt := range pool {
+		opening, closing := ends(prompt)
+		counts["^"+opening]++
+		counts["$"+closing]++
+	}
+	asked := " " + strings.Join(strings.FieldsFunc(strings.ToLower(own), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
+	out := map[int][]string{}
+	for i, prompt := range generatePrompts(arguments) {
+		opening, closing := ends(prompt)
+		for _, clause := range []string{"^" + opening, "$" + closing} {
+			if len(clause) > 1 && 2*counts[clause] > len(pool) && !strings.Contains(asked, " "+clause[1:]+" ") {
+				out[i] = append(out[i], clause[1:])
+			}
+		}
+	}
+	return out
+}
+
+// rewriteSkeleton rewrites each prompt at positions, alone, away from the words it shares with
+// most of the thread.
+func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
+	list := generatePrompts(string(arguments))
+	order := slices.Sorted(maps.Keys(positions))
+	messages := make([][]radiance.ChatMessage, len(order))
+	for i, p := range order {
+		messages[i] = written(skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
+	}
+	rewritten, err := s.eachPrompt(ctx, a, model, messages)
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range order {
+		list[p] = rewritten[i]
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &args); err != nil {
+		return nil, err
+	}
+	return withPrompts(args, list)
+}

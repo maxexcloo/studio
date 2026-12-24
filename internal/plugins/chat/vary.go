@@ -87,6 +87,15 @@ var variety = map[string]string{
 // recentSubjects is how many titles of the person's latest work outside a chat its writer sees.
 const recentSubjects = 12
 
+// varietyAxes are what Studio draws for a chat's prompts at its Variety: High adds medium and palette.
+func varietyAxes(variety string) []prompts.Axis {
+	axes := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions, prompts.Moods}
+	if variety == "high" {
+		axes = append(axes, prompts.Media, prompts.Palettes)
+	}
+	return axes
+}
+
 // varied is the chat's Variety for its writer and, unless it is low, choices drawn in code for
 // the reply's prompts, rotating craft examples and the subjects the person made lately elsewhere,
 // so batches don't settle on the writer's favourites.
@@ -95,12 +104,12 @@ func (s *service) varied(ctx context.Context, account int64, c Conversation) (st
 		return variety["low"], nil
 	}
 	rng := seeded()
-	axes, n := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions, prompts.Moods}, 8
+	n := 8
 	if c.Variety == "high" {
-		axes, n = append(axes, prompts.Media, prompts.Palettes), 12
+		n = 12
 	}
 	text := variety[c.Variety] + "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
-		strings.Join(prompts.Cues(rng, n, axes...), "\n") + "\n" + prompts.Examples(rng, 2)
+		strings.Join(prompts.Cues(rng, n, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
 	var titles []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''
