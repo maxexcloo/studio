@@ -98,14 +98,13 @@
 #   # How long Studio waits before running a failed generation again; each retry on a model waits
 #   # twice as long as the last. (app)
 #   retry-delay-seconds: 30
-#   # How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order.
-#   # (app)
+#   # How many upscales Studio sends Radiance at once; the rest wait their turn in Activity. (app)
 #   upscale-runs: 1
-#   # How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in
-#   # order. (app)
+#   # How many audio generations Studio sends Radiance at once; the rest wait their turn in
+#   # Activity. (app)
 #   audio-runs: 1
-#   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
-#   # Studio's queue, in order. (app)
+#   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait their
+#   # turn in Activity. (app)
 #   cloud-runs: 4
 #   # How many failures in a row pause a model's work for everyone, not counting stops or refused
 #   # requests; 0 never pauses. (app)
@@ -133,18 +132,18 @@
 #   idle-minutes: 15
 #   # The most background requests a minute. (app)
 #   max-per-minute: 12
-#   # Caption, title and tag gallery media with the vision model. (app)
+#   # Captions, titles and tags gallery media with the vision model. (app)
 #   captions: true
-#   # Title, caption and tag finished results from their prompts with a text model until captions
+#   # Titles, captions and tags finished results from their prompts with a text model until captions
 #   # reach them. (app)
 #   titles: true
-#   # Embed gallery media with the embedding model for Similar; Taste embeds what it learns from
+#   # Embeds gallery media with the embedding model for Similar; Taste embeds what it learns from
 #   # either way. (app)
 #   embeddings: true
-#   # Review Dream project results and check every Dream image for faults with the vision model.
+#   # Reviews Dream project results and checks every Dream image for faults with the vision model.
 #   # (app)
 #   dream-reviews: true
-#   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
+#   # Suggests projects to Dream's Inbox; Suggest Now still works. (app)
 #   dream-proposals: true
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›

@@ -37,6 +37,8 @@ const THUMB_REACH = 640;
 const RETRIES = 3;
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
+// Narrower, the run time leaves the time room to show whole.
+const RUN_TIME_MIN_WIDTH = 180;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
 /** A tile caption's second line: a sound's kind, else its model's name; none until the models load. */
@@ -243,7 +245,7 @@ export function Tile(props: {
                     </span>
                   </time>
                 </Show>
-                <Show when={props.runTime}>
+                <Show when={props.box.width >= RUN_TIME_MIN_WIDTH && props.runTime}>
                   {(t) => (
                     <span class={PILL} title="Generation Time">
                       <Icon of={Timer} />

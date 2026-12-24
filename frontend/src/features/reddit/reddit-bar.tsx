@@ -5,8 +5,9 @@ import {
   ListPlus,
   Pencil,
   SlidersHorizontal,
-  Star,
   Trash2,
+  UserCheck,
+  UserPlus,
   MessageSquare,
 } from "lucide";
 import { Show } from "solid-js";
@@ -203,7 +204,7 @@ export function usePlaceActions(reddit: Reddit) {
         ? [
             {
               label: reddit.follows(m) ? "Unfollow" : "Follow",
-              icon: <Icon of={Star} class={{ "fill-current": reddit.follows(m) }} />,
+              icon: <Icon of={reddit.follows(m) ? UserCheck : UserPlus} />,
               onSelect: () => reddit.follow(m),
             },
             ...(m.kind === "user"

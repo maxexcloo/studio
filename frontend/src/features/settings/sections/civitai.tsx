@@ -38,7 +38,7 @@ export default function Civitai() {
             <Show
               when={s().username}
               fallback={
-                <Row label="Civitai Account">
+                <Row label="Account">
                   <Button
                     size="sm"
                     variant="secondary"
