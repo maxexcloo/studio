@@ -7,9 +7,9 @@ import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets, useTags } from "../../queries/media";
 import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
-import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
+import { ShowMore } from "../../ui/group";
 import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
 import { listFilter } from "./filters";
@@ -179,9 +179,12 @@ export function FacetValues(props: {
         )}
       </For>
       <Show when={long() && !all() && !q() && props.values.length > TOP}>
-        <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
-          {props.more ? "Show More" : `Show All (${props.values.length})`}
-        </Button>
+        <ShowMore
+          expanded={false}
+          onToggle={() => setAll(true)}
+          all={!props.more}
+          count={props.more ? undefined : props.values.length}
+        />
       </Show>
     </div>
   );
