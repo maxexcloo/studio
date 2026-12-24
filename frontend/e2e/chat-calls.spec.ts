@@ -171,3 +171,25 @@ test("A card follows its run as it goes and shows the result when it ends, witho
   await expect(last.locator("a[data-id]")).toHaveCount(1, { timeout: 15_000 });
   await expect(going).toHaveCount(0);
 });
+
+test("A call on two subjects shows each subject's results under its own heading @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Subjects");
+  await openChat(page, { id, title });
+  const call = {
+    prompts: [unique("A heron at dawn"), unique("A copper kettle")],
+    titles: ["Herons", "Kettles"],
+    models: ["fixture-image"],
+    count: 1,
+  };
+  await say(page, `fixture:tool generate ${JSON.stringify(call)}`);
+  await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(2);
+  await expect(
+    log(page).getByRole("heading", { name: "Herons · 1 Image", exact: true }),
+  ).toBeVisible();
+  await expect(
+    log(page).getByRole("heading", { name: "Kettles · 1 Image", exact: true }),
+  ).toBeVisible();
+});

@@ -312,6 +312,12 @@ function Generation(props: {
     !!props.outcome.error ||
     (!running() && known().length > 0 && known().every((j) => j.status === "failed"));
   const made = () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : []));
+  // The call's results by the subject (set) each joins, in the order they first come.
+  const groups = createMemo(() => {
+    const by = new Map<number, number[]>();
+    jobs.list().forEach((j, i) => by.set(j?.setId ?? 0, [...(by.get(j?.setId ?? 0) ?? []), i]));
+    return [...by.values()];
+  });
   const name = useModelName();
   const label = () => {
     const [doing, done] = callVerbs(props.name);
@@ -434,17 +440,32 @@ function Generation(props: {
         {(error) => <p class="text-sm text-danger">{error()}</p>}
       </Show>
       <Show when={props.outcome.jobs.length}>
-        <Results
-          media={props.outcome.media}
-          jobs={props.outcome.jobs}
-          resolvedJobs={jobs.list}
-          reading={jobs.loading}
-          aspect={inputs()?.aspect}
-          actions={props.actions}
-          itemActions={props.itemActions}
-          followUps={props.followUps}
-          end={raw() && detailsToggle()}
-        />
+        <For each={groups()} keyed={false}>
+          {(group, i) => {
+            const list = () => group().map((at) => jobs.list()[at]);
+            const shown = () => list().filter((j): j is StoreJob => !!j);
+            return (
+              <>
+                <Show when={groups().length > 1}>
+                  <h3 class="pt-1 text-xs font-medium text-muted">
+                    {[shown()[0]?.setTitle, madeLabel(shown())].filter(Boolean).join(" · ")}
+                  </h3>
+                </Show>
+                <Results
+                  media={i ? [] : props.outcome.media}
+                  jobs={group().map((at) => props.outcome.jobs[at]!)}
+                  resolvedJobs={list}
+                  reading={jobs.loading}
+                  aspect={inputs()?.aspect}
+                  actions={props.actions}
+                  itemActions={props.itemActions}
+                  followUps={props.followUps}
+                  end={i === groups().length - 1 && raw() && detailsToggle()}
+                />
+              </>
+            );
+          }}
+        </For>
       </Show>
       <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle(true)}</Show>
       <Show when={raw() && details()}>

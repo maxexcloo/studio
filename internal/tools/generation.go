@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -85,14 +86,14 @@ type generateArgs struct {
 const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."}`
 
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
-"title":{"type":"string","description":"Always give one: a short Title Case name for the run, such as its subject; keep names the user gave."},
-"notes":{"type":"string","maxLength":2000,"description":"Always give them: one or two sentences on what the run explores and why, shown with it in the gallery."},
-"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
+"title":{"type":"string","description":"Always give one: the subject's short Title Case name, which groups its results; reuse it to add to that group later, and keep names the user gave."},
+"notes":{"type":"string","maxLength":2000,"description":"Always give them: one or two sentences on what the group explores and why, shown with it in the gallery."},
+"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"When the prompts cover several subjects: each prompt's subject, in their order, replacing title; prompts with the same one share a group."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
 "character":{"type":"string","description":"A saved character's name from characters, only when the user names one: its appearance starts each prompt and, for an image, its pictures join the references, so leave its looks out of the prompts."},
@@ -117,7 +118,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name every run with title and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
+			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
 "name":{"type":"string","maxLength":80,"description":"save: the character's name."},
@@ -207,6 +208,29 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
 	}
+	// Each subject is its own set and group, named by the prompt's title or else the call's: the same
+	// subject joins across the call and, in a conversation, its later calls. Untitled prompts join
+	// the turn's run. The queue runs a subject's prompts together.
+	from, run := queue.From(ctx), queue.Run(ctx)
+	scope := from.Ref
+	if run == "" {
+		scope = "call:" + rand.Text()
+		run = scope
+	}
+	subjects := make([]string, len(prompts))
+	for i := range prompts {
+		if len(args.Titles) > 0 {
+			subjects[i] = strings.TrimSpace(args.Titles[i])
+		}
+		subjects[i] = cmp.Or(subjects[i], strings.TrimSpace(args.Title))
+	}
+	order := make([]int, len(prompts))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		return cmp.Compare(slices.Index(subjects, subjects[i]), slices.Index(subjects, subjects[j]))
+	})
 	models, switched := args.Models, false
 	if len(models) == 0 {
 		kind := args.Kind
@@ -285,7 +309,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if kind == "image" && provider != store.ProviderCloud {
 			perJob = store.MaxImageCount
 		}
-		for i, prompt := range prompts {
+		for _, i := range order {
+			prompt := prompts[i]
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
@@ -309,6 +334,10 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				job.Model = model
 				if len(args.Titles) > 0 {
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
+				}
+				job.Run, job.SetTitle, job.SetNotes = run, subjects[i], args.Notes
+				if subjects[i] != "" {
+					job.Run = scope + "/" + strings.ToLower(subjects[i])
 				}
 				if switched {
 					job = s.Queue.Switched(job, "")
@@ -338,22 +367,6 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, unknownModels(err, entries, args.Kind, models)
 	} else if err != nil {
 		return nil, err
-	}
-	if args.Title != "" || args.Notes != "" {
-		set, err := s.Store.JobSet(ctx, a.ID, jobs[0].ID)
-		if err == nil {
-			title, notes := &args.Title, &args.Notes
-			if args.Title == "" {
-				title = nil
-			}
-			if args.Notes == "" {
-				notes = nil
-			}
-			err = s.Store.UpdateSet(ctx, a.ID, set, title, notes, nil)
-		}
-		if err != nil {
-			return nil, err
-		}
 	}
 	out, err := s.queued(ctx, a, jobs)
 	if err != nil {
@@ -1281,9 +1294,21 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	}
 	where := "gallery"
 	if queue.From(ctx).Kind == "mcp" && s.Shares != nil && s.Shares.Run != nil {
+		// Each group has its own page, named by its set's title where there are several.
+		links := map[string]string{}
+		for _, job := range jobs {
+			if _, done := links[job.SetTitle]; !done {
+				if links[job.SetTitle], err = s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID)); err != nil {
+					return nil, err
+				}
+			}
+		}
 		where = "link"
-		if result[where], err = s.Shares.Run(ctx, a.ID, cmp.Or(jobs[0].GroupID, jobs[0].ID)); err != nil {
-			return nil, err
+		if len(links) > 1 {
+			where = "links"
+			result[where] = links
+		} else {
+			result[where] = links[jobs[0].SetTitle]
 		}
 	} else {
 		result[where] = gallery

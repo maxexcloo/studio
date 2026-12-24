@@ -92,9 +92,9 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	// Asking for the same again in the next turn queues it again, even with the same arguments.
 	turn(true)
 	turn(true)
-	// A call that names no run has Studio name it.
-	if sets, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 3 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
-		return s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked."
+	// A call that names no run has Studio name it, and the same name in a later turn joins it.
+	if sets, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 2 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
+		return s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked." && s.Members == 4
 	}) {
 		t.Fatalf("the unnamed run's title and notes: %+v %v", sets, err)
 	}
