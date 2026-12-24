@@ -371,6 +371,7 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
   await expect(
     queue.getByText("800.0 MB of 2.0 GB · 10.0 MB/s · About 2 min Left · LoRAs", { exact: true }),
   ).toBeVisible();
+  await expect(queue.getByText("harbour-ink", { exact: true })).toBeVisible();
   await expect(queue.getByText("Reconnecting", { exact: true })).toBeVisible();
   await expect(queue.getByRole("link", { name: "Open Source Page", exact: true })).toHaveAttribute(
     "href",

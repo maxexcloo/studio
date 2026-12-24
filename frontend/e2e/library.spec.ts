@@ -460,3 +460,25 @@ test("New LoRA shows a Civitai link's version and New Model installs any link @s
   await dialog.getByRole("button", { name: "Install", exact: true }).click();
   await expect.poll(() => sent[1]).toEqual({ link, kind: "model" });
 });
+
+test("An upload from New LoRA says when it lands, by its name without the extension @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  await page.route("**/api/library/files/loras/**", (route) =>
+    route.fulfill({ status: 201, json: {} }),
+  );
+  await open(page, "/administration/loras");
+  await page.getByRole("button", { name: "New LoRA", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New LoRA" });
+  await dialog.getByLabel("Upload a File").setInputFiles({
+    name: "harbour-ink.safetensors",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("weights"),
+  });
+  await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(page.getByText("harbour-ink is ready", { exact: true })).toBeVisible();
+});
