@@ -133,8 +133,13 @@ export function PlacesMenu(props: {
   ];
   // Making a feed, and moving them between Studios.
   const actions = (): MenuItem[] => [
-    { label: "New Feed…", icon: <Icon of={Plus} />, divider: true, onSelect: () => newFeed() },
-    { label: "Import & Export…", icon: <Icon of={Import} />, onSelect: () => setSharing(true) },
+    {
+      label: "Import & Export…",
+      icon: <Icon of={Import} />,
+      divider: true,
+      onSelect: () => setSharing(true),
+    },
+    { label: "New Feed…", icon: <Icon of={Plus} />, onSelect: () => newFeed() },
   ];
   const newFeed = () => setAsking({ feed: { subreddits: [] } });
   return (

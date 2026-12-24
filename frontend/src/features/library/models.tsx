@@ -289,7 +289,6 @@ export function Models() {
             onChange={setType}
           />
         }
-        count={count(cards().length, "Model")}
         primary={
           <Show when={installs()}>
             <Button
