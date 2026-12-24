@@ -7,6 +7,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
+import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { toast } from "../../ui/toast";
 import { hide, unhide, type Source } from "./hides";
 
@@ -34,7 +35,7 @@ export function PlaceMenu(props: {
           variant="ghost"
           menu
           aria-label={`Places: ${props.title}`}
-          class="-ml-1 h-auto min-h-9 min-w-0 justify-start gap-1.5 px-2! py-0 text-left text-base font-medium md:shrink-0 md:text-sm"
+          class={[SHOW_TRIGGER, "h-auto min-h-9 justify-start py-0 text-left"]}
         >
           <Show when={props.image}>
             <img src={props.image} alt="" class="size-6 shrink-0 rounded-full" />

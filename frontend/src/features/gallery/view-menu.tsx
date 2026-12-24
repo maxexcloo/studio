@@ -19,6 +19,7 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
@@ -332,7 +333,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           variant="ghost"
           menu
           // Beside a desktop's search, which gives way first, the name shows whole.
-          class="-ml-1 min-w-0 gap-1.5 px-2! text-base font-medium md:shrink-0 md:text-sm"
+          class={SHOW_TRIGGER}
         >
           <span class="truncate">{label()}</span>
           <Show when={total() !== undefined}>
