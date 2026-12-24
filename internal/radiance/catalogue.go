@@ -391,14 +391,16 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 		return nil, err
 	}
 	bases := card.Metadata.LoRABaseModels
+	refused := c.refused(ctx)
 	list.Data = slices.DeleteFunc(list.Data, func(adapter json.RawMessage) bool {
 		var a struct {
+			ID       string `json:"id"`
 			Metadata struct {
 				BaseModel string `json:"base_model"`
 			} `json:"metadata"`
 		}
 		_ = json.Unmarshal(adapter, &a)
-		return !slices.Contains(bases, a.Metadata.BaseModel)
+		return !slices.Contains(bases, a.Metadata.BaseModel) || refused[model][a.ID]
 	})
 	return json.Marshal(list)
 }
@@ -455,11 +457,7 @@ func (c *Client) loraFits(ctx context.Context, model string, names []string, ask
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if card, err := c.card(ctx, model); err == nil {
-		for _, d := range card.DefaultLoRAs() {
-			if !slices.Contains(names, d.Name) {
-				names = append([]string{d.Name}, names...)
-			}
-		}
+		names = withDefaults(card, names)
 	}
 	basis, err := c.fitBasis(ctx)
 	if err != nil {
@@ -503,6 +501,88 @@ func (c *Client) loraFits(ctx context.Context, model string, names []string, ask
 		}
 	}
 	return fits, true
+}
+
+// withDefaults puts a card's default adapters before names, as Studio sends them with a request's own.
+func withDefaults(card Model, names []string) []string {
+	for _, d := range card.DefaultLoRAs() {
+		if !slices.Contains(names, d.Name) {
+			names = append([]string{d.Name}, names...)
+		}
+	}
+	return names
+}
+
+// refused are, by model, the adapters Radiance has said the model doesn't apply alone (beside its
+// card's defaults), under its build and the model's card now, as LoRAFits kept it.
+func (c *Client) refused(ctx context.Context) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, f := range c.keptAlone(ctx) {
+		if !f.fits {
+			if out[f.model] == nil {
+				out[f.model] = map[string]bool{}
+			}
+			out[f.model][f.name] = true
+		}
+	}
+	return out
+}
+
+// UnloadableLoRAs are the adapters Radiance has refused alone on every model it was asked about.
+func (c *Client) UnloadableLoRAs(ctx context.Context) map[string]bool {
+	out, loads := map[string]bool{}, map[string]bool{}
+	for _, f := range c.keptAlone(ctx) {
+		if f.fits {
+			loads[f.name] = true
+		} else {
+			out[f.name] = true
+		}
+	}
+	for name := range loads {
+		delete(out, name)
+	}
+	return out
+}
+
+type aloneFit struct {
+	model, name string
+	fits        bool
+}
+
+// keptAlone are LoRAFits' kept answers of single adapters under each model's stamp now.
+func (c *Client) keptAlone(ctx context.Context) []aloneFit {
+	if c.Fits == nil {
+		return nil
+	}
+	basis, err := c.fitBasis(ctx)
+	if err != nil {
+		return nil
+	}
+	kept, err := c.Fits.KeptLoRAFits(ctx)
+	if err != nil {
+		return nil
+	}
+	raw, err := c.Models(ctx)
+	if err != nil {
+		return nil
+	}
+	var cards struct{ Data []Model }
+	if err := json.Unmarshal(raw, &cards); err != nil {
+		return nil
+	}
+	var out []aloneFit
+	for _, f := range kept {
+		i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == f.Model })
+		if i < 0 || f.Stamp != basis.stamps[f.Model] {
+			continue
+		}
+		names := strings.Split(f.LoRAs, "\x00")
+		name := names[len(names)-1]
+		if slices.Equal(withDefaults(cards.Data[i], []string{name}), names) {
+			out = append(out, aloneFit{f.Model, name, f.Fits})
+		}
+	}
+	return out
 }
 
 // KnownLoRAs are the adapters Radiance has said a model applies alone, under its build and the

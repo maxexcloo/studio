@@ -43,6 +43,10 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if l.Enabled("civitai") && !plugin.Respond(w, l.withLatest(r.Context(), items), notFound) {
 			return
 		}
+		unloadable := l.Radiance.UnloadableLoRAs(r.Context())
+		for n := range items {
+			items[n].Unloadable = unloadable[items[n].ID]
+		}
 	}
 	if kind == "styles" {
 		markCustomised(items)
