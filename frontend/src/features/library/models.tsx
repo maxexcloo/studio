@@ -32,6 +32,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ItemButtons, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
+import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
@@ -69,10 +70,22 @@ export function Models() {
   const navigate = useNavigate();
   const [q, setQ] = kept("models:q", "");
   const [card, setCard] = createSignal<Card>();
+  const [type, setType] = kept("models:type", "");
   const [filters, setFilters] = kept<Filters>("models:filters", {});
   const browse = useBrowseItems();
-  const { cards, options, named, nameOf, savedOf, uncensoredOf, keyOf, guideOf, usedOf, guides } =
-    useModelList(q, filters, sorting);
+  const {
+    cards,
+    types,
+    options,
+    named,
+    nameOf,
+    savedOf,
+    uncensoredOf,
+    keyOf,
+    guideOf,
+    usedOf,
+    guides,
+  } = useModelList(q, type, filters, sorting);
   const me = useMe();
   const admin = () => isAdmin(me);
   const act = useRadianceAction();
@@ -237,6 +250,16 @@ export function Models() {
         q={q()}
         onQ={setQ}
         noun="Models"
+        start={
+          <ShowMenu
+            value={types().includes(type()) ? type() : ""}
+            options={[
+              { value: "", label: "All" },
+              ...types().map((value) => ({ value, label: value })),
+            ]}
+            onChange={setType}
+          />
+        }
         imports={
           <ItemButtons
             items={[
@@ -268,7 +291,7 @@ export function Models() {
         when={cards().length}
         fallback={
           <Empty>
-            {q().trim() || FACETS.some((f) => filters()[f]) ? "No Matches" : "No Models"}
+            {q().trim() || type() || FACETS.some((f) => filters()[f]) ? "No Matches" : "No Models"}
           </Empty>
         }
       >
@@ -296,7 +319,7 @@ export function Models() {
         </Group>
       </Show>
       <Show when={framed()}>
-        <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
+        <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />
       </Show>
       <Show when={shownCard()}>
         {(m) => (

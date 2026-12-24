@@ -2876,7 +2876,7 @@ export const MAX_SERVER_NAME = 30;
 
 export const MAX_TOKEN_NAME = 100;
 
-export type AgentDisk = { "directory": string; "free": number; "total": number; };
+export type AgentDisk = { "directories": Array<string> | null; "free": number; "total": number; };
 
 export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
 

@@ -175,11 +175,11 @@ test("Templates lists a new template, filters it by where it is used and finds i
     exact: true,
   });
   await expect(row).toBeVisible();
-  const panel = await openFilters(page);
-  await pickFilter(panel, "Used In", "Animate");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await pick(page, "Animate");
   await expect(row).toHaveCount(0);
-  await page.getByRole("button", { name: "Remove Animate", exact: true }).click();
+  await page.getByRole("button", { name: "Animate", exact: true }).click();
+  await pick(page, "All");
   await expect(row).toBeVisible();
   await search(page, "Templates", "Add harbor light");
   await expect(row).toBeVisible();
@@ -252,12 +252,20 @@ test("Files filters by family, status and type, and Use Default shows every file
           file("loras", "harbour-ink.safetensors", "lora", "SDXL"),
         ],
         downloads: [],
-        disks: [{ directory: "/models", free: 1 << 30, total: 1 << 31 }],
+        disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 1 << 31 }],
       },
     }),
   );
   await open(page, "/administration/files");
   const names = library(page).getByText(/^harbour-/);
+  await expect(names).toHaveCount(3);
+  // Show picks a folder; one disk goes unnamed.
+  await expect(library(page).getByText("Disk", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await pick(page, "LoRAs");
+  await expect(names).toHaveText(["harbour-ink.safetensors"]);
+  await page.getByRole("button", { name: "LoRAs", exact: true }).click();
+  await pick(page, "All");
   await expect(names).toHaveCount(3);
   const filters = page.getByRole("button", { name: "Filters", exact: true });
   let panel = await openFilters(page);

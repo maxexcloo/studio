@@ -26,6 +26,7 @@ const VARIANT_ID =
 /** Radiance's models as Models lists them: searched, filtered and sorted, with their facets and runs. */
 export function useModelList(
   q: Accessor<string>,
+  type: Accessor<string>,
   filters: Accessor<Filters>,
   sorting: { by: ModelSort; descending: boolean },
 ) {
@@ -88,8 +89,8 @@ export function useModelList(
     Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
     Status: statusOf(m),
-    Type: kindOf(m) ?? "Other",
   });
+  const typeOf = (m: Card) => kindOf(m) ?? "Other";
   const admin = () => isAdmin(me);
   // Each pool lists once, without its members. Administrators see every such card; others one row per model they pick: not quant variants, and only models that make something.
   const listed = createMemo(() => {
@@ -115,6 +116,8 @@ export function useModelList(
         ]),
       ) as Record<Facet, string[]>,
   );
+  // The types listed, for Show.
+  const types = createMemo(() => [...new Set(listed().map(typeOf))].sort(collate));
   const cards = createMemo(() => {
     const by = sorting.by,
       sign = sorting.descending ? -1 : 1,
@@ -122,23 +125,41 @@ export function useModelList(
       chosen = filters();
     // Each row's sort keys, worked out once rather than inside the comparator.
     const rows = listed()
-      .map((m) => ({ m, name: nameOf(m.id), facets: facetsOf(m) }))
+      .map((m) => ({ m, name: nameOf(m.id), type: typeOf(m), facets: facetsOf(m) }))
       .filter(
         (r) =>
+          (!types().includes(type()) || r.type === type()) &&
           matches(
-            [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)].join(" "),
+            [r.m.id, r.name, r.type, savedOf(r.m.id)?.description, ...Object.values(r.facets)].join(
+              " ",
+            ),
             search,
-          ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
+          ) &&
+          FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
       .map((r) => ({ ...r, saved: savedOf(r.m.id) }));
     // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
       by === "Updated"
         ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0)
-        : by === "Family" || by === "Type"
-          ? collate(a.facets[by], b.facets[by])
-          : byName(a, b);
+        : by === "Family"
+          ? collate(a.facets.Family, b.facets.Family)
+          : by === "Type"
+            ? collate(a.type, b.type)
+            : byName(a, b);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
-  return { cards, options, named, nameOf, savedOf, uncensoredOf, keyOf, guideOf, usedOf, guides };
+  return {
+    cards,
+    types,
+    options,
+    named,
+    nameOf,
+    savedOf,
+    uncensoredOf,
+    keyOf,
+    guideOf,
+    usedOf,
+    guides,
+  };
 }
