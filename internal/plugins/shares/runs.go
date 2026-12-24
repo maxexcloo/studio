@@ -15,25 +15,34 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// runLink makes a public link to the page of what a group of the account's jobs has made so far.
+// runLife is how long a run's link opens its page.
+const runLife = 7 * 24 * time.Hour
+
+// runLink makes a public link to the page of what a group of the account's jobs has made so far,
+// and clears links that have run out.
 func (s *service) runLink(ctx context.Context, account, group int64) (string, error) {
 	token := rand.Text() + rand.Text()
+	now := time.Now()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM shares_runs WHERE created_at<=?`, now.Add(-runLife).UnixMilli()); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,?,?)`,
-			store.TokenHash(token), account, group, time.Now().UnixMilli())
+			store.TokenHash(token), account, group, now.UnixMilli())
 		return err
 	})
 	return s.url(token), err
 }
 
-// run reads the results a run's link shows, oldest first, while their owner's account is
-// available, and whether the run still has work to finish. only names one result, or 0 for all.
+// run reads the results a run's link shows, oldest first, while the link lasts and their owner's
+// account is available, and whether the run still has work to finish. only names one result, or 0 for all.
 func (s *service) run(ctx context.Context, token string, only int64) (items []store.Media, running bool, err error) {
 	var account, group int64
 	var ids []int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=?
-			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_runs.account_id AND disabled=0 AND deleted=0)`, store.TokenHash(token)).Scan(&account, &group); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=? AND created_at>?
+			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_runs.account_id AND disabled=0 AND deleted=0)`,
+			store.TokenHash(token), time.Now().Add(-runLife).UnixMilli()).Scan(&account, &group); err != nil {
 			return err
 		}
 		const jobs = `(SELECT id FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2)`
