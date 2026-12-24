@@ -68,6 +68,7 @@ const section = (base: string) => (id: string) => async (c: Context) => {
 };
 const settings = section("settings");
 const administration = section("administration");
+const dreamSettings = section("dream-settings");
 /** Holds a request open, so the screen stays in its loading state. */
 const held = (page: Page, url: string | RegExp) => page.route(url, () => {});
 /** Answers a listing with nothing in it, keeping the rest of its real response. */
@@ -374,19 +375,20 @@ const SCREENS: Screen[] = [
   ...[
     "account",
     "appearance",
-    "civitai",
+    "connections",
     "dream",
     "models",
     "notifications",
-    "projects",
+    "prompt-rules",
     "stats",
-    "suggestions",
-    "taste",
-    "about",
   ].map((id): Screen => [`settings-${id}`, settings(id)]),
+  ...["projects", "suggestions", "taste"].map((id): Screen => [
+    `dream-settings-${id}`,
+    dreamSettings(id),
+  ]),
   ["settings-shortcuts", settings("shortcuts"), "desktop"],
   [
-    "settings-discards",
+    "dream-settings-discards",
     async (c) => {
       await c.page.route("**/api/plugins/dream/past?*", (route) =>
         route.fulfill({
@@ -410,7 +412,7 @@ const SCREENS: Screen[] = [
     },
   ],
   [
-    "settings-project",
+    "dream-settings-project",
     (c) =>
       at(c.page, `/dream-settings/projects?project=${c.seeded.project}`, (p) =>
         // Found by its Edit button, whatever the sheet is titled.
@@ -427,7 +429,9 @@ const SCREENS: Screen[] = [
     "loras",
     "models",
     "templates",
+    "about",
     "assistant",
+    "connections",
     "generation",
     "performance",
     "plugins",
@@ -511,7 +515,7 @@ for (const scheme of ["light", "dark"] as const)
           animations: "disabled",
           caret: "hide",
           // Settings and Administration run past a phone's screen, which scrolls the page.
-          fullPage: /^(settings|administration)-/.test(name),
+          fullPage: /^(settings|dream-settings|administration)-/.test(name),
           path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
         });
         // A listing a screen's own route is still answering can outlast the test.
