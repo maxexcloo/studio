@@ -1,8 +1,14 @@
+import { EyeOff } from "lucide";
 import { Show } from "solid-js";
 
+import type { PluginHidden } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { byLabel } from "../../ui/menu-items";
+import { toast } from "../../ui/toast";
+import { hide, unhide, type Source } from "./hides";
 
 /**
  * Where a browser is looking, as the gallery's View: its button names the place, with a count or a
@@ -55,3 +61,40 @@ export function PlaceMenu(props: {
 /** Rows under a heading of their own. */
 export const titled = (title: string, rows: MenuItem[]) =>
   rows.map((r, i) => (i ? r : { ...r, section: title }));
+
+/**
+ * Hidden: what the account hid from a source, under a heading for each kind (`kinds` names them, in
+ * order), each shown again by choosing it. Nothing hidden, no row.
+ */
+export function hiddenPlace(
+  source: Source,
+  items: PluginHidden[],
+  kinds: Record<string, string>,
+): MenuItem[] {
+  const show = (h: PluginHidden) => {
+    unhide(source, h);
+    toast.success(`Showing ${h.name} again`, {
+      action: { label: "Undo", onClick: () => hide(source, h) },
+    });
+  };
+  return items.length
+    ? [
+        {
+          divider: true,
+          label: "Hidden",
+          icon: <Icon of={EyeOff} />,
+          hint: String(items.length),
+          items: Object.entries(kinds).flatMap(([kind, title]) =>
+            titled(
+              title,
+              byLabel(
+                items
+                  .filter((h) => h.kind === kind)
+                  .map((h) => ({ label: h.name, onSelect: () => show(h) })),
+              ),
+            ),
+          ),
+        },
+      ]
+    : [];
+}

@@ -152,13 +152,20 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   await expect(tile).toBeVisible();
 });
 
-test("Dislike hides a post from the listing, and Undo brings it back", async ({ page }) => {
+test("Dislike hides a post from the listing; Undo, then Places › Hidden, bring it back", async ({
+  page,
+}) => {
   test.skip(isPhone(page), "A phone's tiles hold no buttons");
   const own = await openOwn(page);
   const tile = browser(page).locator(`[data-post=slow4${own}]`);
   await tile.getByRole("button", { name: "Dislike", exact: true }).click();
   await expect(tile).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(tile).toBeVisible();
+  await tile.getByRole("button", { name: "Dislike", exact: true }).click();
+  await expect(tile).toHaveCount(0);
+  await (await places(page)).getByRole("menuitem", { name: /^Hidden/ }).click();
+  await page.getByRole("menu").last().getByRole("menuitem").first().click();
   await expect(tile).toBeVisible();
 });
 

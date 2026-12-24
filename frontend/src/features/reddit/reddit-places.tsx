@@ -18,7 +18,8 @@ import { compact } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { PlaceMenu, titled } from "../browse/place-menu";
+import { useHides } from "../browse/hides";
+import { hiddenPlace, PlaceMenu, titled } from "../browse/place-menu";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
 import { go, open, prefs, spot } from "./reddit-state";
@@ -39,6 +40,7 @@ export function PlacesMenu(props: {
   count?: number;
 }) {
   const [sharing, setSharing] = createSignal(false);
+  const hides = useHides("reddit");
   const here = () => spot().place.toLowerCase();
   const onSaved = () => spot().place === SAVED;
   const collections = () => props.reddit.collections().filter((c) => c !== SAVED_LIST);
@@ -123,6 +125,11 @@ export function PlacesMenu(props: {
         .slice(0, 5)
         .map((p) => row(p, placeLabel(p), p.startsWith("/user/") ? User : Rss)),
     ),
+    ...hiddenPlace("reddit", hides.items(), {
+      post: "Posts",
+      subreddit: "Subreddits",
+      user: "Users",
+    }),
   ];
   // Making a feed, and moving them between Studios.
   const actions = (): MenuItem[] => [
