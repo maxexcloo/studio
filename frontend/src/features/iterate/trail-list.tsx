@@ -94,13 +94,6 @@ export function useTrailMenu() {
           },
         ]
       : []),
-    {
-      label: "Show in Gallery",
-      description: "Shows what this iterate made.",
-      icon: <Icon of={Images} />,
-      disabled: !t.first,
-      onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
-    },
     ...(row
       ? [
           {
@@ -114,7 +107,6 @@ export function useTrailMenu() {
       : []),
     {
       label: "Rename…",
-      divider: !row,
       icon: <Icon of={Pencil} />,
       disabled: !t.first,
       onSelect: () =>
@@ -125,6 +117,14 @@ export function useTrailMenu() {
           initial: t.name,
           run: (title) => rename.mutate({ id: t.first!, title }),
         }),
+    },
+    {
+      label: "Show in Gallery",
+      description: "Shows what this iterate made.",
+      divider: true,
+      icon: <Icon of={Images} />,
+      disabled: !t.first,
+      onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
     },
     {
       label: "Delete",
