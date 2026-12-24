@@ -216,6 +216,7 @@ var reach = map[string]string{
 	"POST /api/plugins/mcp/servers":            "no: an outside MCP server's address and credentials for Chat (#4555)",
 	"PUT /api/plugins/mcp/servers/{id}":        "no: an outside MCP server's address and credentials for Chat (#4555)",
 	"DELETE /api/plugins/mcp/servers/{id}":     "no: an outside MCP server's address and credentials for Chat (#4555)",
+	"PUT /api/plugins/mcp/servers/{id}/tools":  "no: which of an outside MCP server's tools Chat may call, beside its credentials (#4555)",
 
 	"POST /api/plugins/push/seen":                 "no: clears the app badge, the device's own state",
 	"POST /api/plugins/push/subscriptions":        "no: a device's push subscription",

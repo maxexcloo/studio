@@ -73,6 +73,18 @@ export const useSaveServer = () =>
     gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers }),
   }));
+export const useServerTools = (id: () => string) =>
+  useQuery(() => ({ ...mcpQueries.serverTools(id()), select: (tools) => tools ?? [] }));
+/** Saves which of a server's tools are off; the rest are Chat's to call. */
+export const useChooseServerTools = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; tools: Record<string, string> }) =>
+      api.request("PUT /api/plugins/mcp/servers/{id}/tools", {
+        params: { id: v.id },
+        body: { tools: v.tools },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers, exact: true }),
+  }));
 export const useRemoveServer = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>

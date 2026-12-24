@@ -43,22 +43,28 @@ type outsideServer struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
 	// Kept says Studio holds a token for the server.
-	Kept   bool `json:"kept"`
+	Kept bool `json:"kept"`
+	// Tools holds what the person chose for the server's tools, by the server's names: "off" keeps
+	// one from Chat.
+	Tools  map[string]string `json:"tools"`
 	sealed []byte
 }
 
 func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideServer, error) {
 	list := []outsideServer{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
+		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed,tools FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
 		if err != nil {
 			return err
 		}
 		list, err = store.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
 			var o outsideServer
-			err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed)
+			var tools string
+			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools); err != nil {
+				return o, err
+			}
 			o.Kept = o.sealed != nil
-			return o, err
+			return o, json.Unmarshal([]byte(tools), &o.Tools)
 		})
 		return err
 	})
@@ -104,9 +110,9 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	added := saved.ID == ""
 	if added {
-		saved.ID = rand.Text()
+		saved.ID, saved.Tools = rand.Text(), map[string]string{}
 	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID }); i >= 0 {
-		saved.sealed = list[i].sealed
+		saved.sealed, saved.Tools = list[i].sealed, list[i].Tools
 	} else {
 		plugin.Problem(w, 404, errServer.Error())
 		return
@@ -227,6 +233,9 @@ func (s *service) serverTools(ctx context.Context, a store.Account, o outsideSer
 		schema, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			return nil, err
+		}
+		if o.Tools[tool.Name] == "off" {
+			continue
 		}
 		name := toolPrefix(o.Name) + notFunctionName.ReplaceAllString(tool.Name, "_")
 		tools[name[:min(len(name), maxToolName)]] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema, Call: s.outsideCall(o, tool.Name)}

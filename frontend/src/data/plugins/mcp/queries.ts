@@ -16,6 +16,14 @@ export const mcpQueries = {
       queryFn: () => api.request("GET /api/plugins/mcp/servers"),
       queryKey: mcpKeys.servers,
     }),
+  /** Every tool an outside server offers, read from it each time, so a failure says it isn't answering. */
+  serverTools: (id: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/mcp/servers/{id}/tools", { params: { id } }),
+      queryKey: [...mcpKeys.servers, id, "tools"],
+      retry: false,
+      staleTime: 0,
+    }),
   /** The account's MCP tokens by label, without their secrets. */
   tokens: () =>
     queryOptions({
