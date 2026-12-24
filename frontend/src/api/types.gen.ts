@@ -2916,7 +2916,7 @@ export interface StudioEventMap {
   "job.queued": StoreJob;
   "job.step": { "id": number; "progress": number; };
   "library.adapter.changed": RadianceAdapterAction;
-  "library.download": AgentDownload;
+  "library.download": LibraryTitledDownload;
   "library.file.removed": { "directory": string; "name": string; };
   "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
@@ -3310,7 +3310,7 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
-export type LibraryDownloadListing = { "downloads": Array<AgentDownload> | null; };
+export type LibraryDownloadListing = { "downloads": Array<LibraryTitledDownload> | null; };
 
 export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
@@ -3357,6 +3357,8 @@ export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; 
 export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "unreviewed"?: boolean; "video"?: string; };
 
 export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
+
+export type LibraryTitledDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "title"?: string; "total"?: number; "url": string; "verified": boolean; };
 
 export type McpOutsideServer = { "address": string; "default": boolean; "id": string; "kept": boolean; "mine": boolean; "name": string; "shared": boolean; "tools": Record<string, string> | null; };
 

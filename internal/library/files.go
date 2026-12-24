@@ -33,7 +33,34 @@ type fileListing struct {
 }
 
 type downloadListing struct {
-	Downloads []agent.Download `json:"downloads"`
+	Downloads []titledDownload `json:"downloads"`
+}
+
+// titledDownload is a download with the name of what it brings, for Activity: its Library record's
+// name once it has one, else its source's name for it; empty where neither is known.
+type titledDownload struct {
+	agent.Download
+	Title string `json:"title,omitempty"`
+}
+
+// titled names downloads by their Library records, else by what their sources called them.
+func (l library) titled(ctx context.Context, downloads []agent.Download) []titledDownload {
+	out := make([]titledDownload, len(downloads))
+	for i, d := range downloads {
+		out[i] = titledDownload{Download: d}
+		kind := map[string]string{"loras": "loras", modelKind: modelKind}[d.Directory]
+		if kind == "" {
+			continue
+		}
+		if e, err := get(ctx, l.Store, 0, kind, strings.TrimSuffix(d.Name, path.Ext(d.Name))); err == nil {
+			out[i].Title = e.Name
+		} else if l.titles == nil {
+			continue
+		} else if title, ok := l.titles.Load(d.ID); ok {
+			out[i].Title = title.(string)
+		}
+	}
+	return out
 }
 
 // downloads lists only the downloads in flight, for Activity, without matching each file to the
@@ -47,7 +74,7 @@ func (l library) downloads(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.DownloadFailed(w, err)
 		return
 	}
-	plugin.JSON(w, 200, downloadListing{Downloads: listing.Downloads})
+	plugin.JSON(w, 200, downloadListing{Downloads: l.titled(r.Context(), listing.Downloads)})
 }
 
 // files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
@@ -241,6 +268,12 @@ func (l library) cancelDownload(w http.ResponseWriter, r *http.Request, a store.
 func (l library) download(ctx context.Context, request agent.Request) (agent.Download, error) {
 	d, err := l.Agent.Start(ctx, request)
 	if err == nil {
+		var source struct {
+			Name string `json:"model_name"`
+		}
+		if json.Unmarshal(request.Metadata, &source) == nil && source.Name != "" && l.titles != nil {
+			l.titles.Store(d.ID, source.Name)
+		}
 		go l.follow(d.ID)
 	}
 	return d, err
@@ -279,8 +312,9 @@ func (l library) followRunning(ctx context.Context) {
 }
 
 func (l library) announce(ctx context.Context, d agent.Download) {
+	titled := l.titled(ctx, []agent.Download{d})[0]
 	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "download", d)
+		l.Publish(id, "download", titled)
 	}
 }
 

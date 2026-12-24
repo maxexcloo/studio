@@ -331,7 +331,7 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
   ).toBe(true);
 });
 
-test("A download shows its speed and time left, Reconnecting, and a refused file's page", async ({
+test("A download shows its name, speed and time left, Reconnecting, and a refused file's page", async ({
   page,
 }) => {
   const download = (name: string, more: object) => ({
@@ -357,7 +357,7 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
       json: {
         downloads: [
           download("harbour-ink.safetensors", { rate: 10e6 }),
-          download("harbour-fog.safetensors", { reconnecting: true }),
+          download("harbour-fog.safetensors", { reconnecting: true, title: "Harbour Fog" }),
           download("harbour-gated.safetensors", {
             state: "failed",
             error: "the source refused access",
@@ -373,6 +373,8 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
   ).toBeVisible();
   await expect(queue.getByText("harbour-ink", { exact: true })).toBeVisible();
   await expect(queue.getByText("Reconnecting", { exact: true })).toBeVisible();
+  // A download goes by what its source or Library record calls it, once known.
+  await expect(queue.getByText("Harbour Fog", { exact: true })).toBeVisible();
   await expect(queue.getByRole("link", { name: "Open Source Page", exact: true })).toHaveAttribute(
     "href",
     "https://huggingface.co/org/repo",
