@@ -20,6 +20,24 @@ const TONES = {
   danger: "text-danger-soft-foreground",
 };
 
+/** The × that ends a removable chip, a filter or a search's token; `class` sizes it to its chip. */
+export const RemoveButton = (props: { label: string; onRemove: () => void; class: string }) => (
+  <button
+    type="button"
+    aria-label={props.label}
+    title={props.label}
+    // Keeps focus where it was, as in the search field a token sits in.
+    onPointerDown={(e) => e.preventDefault()}
+    onClick={() => props.onRemove()}
+    class={[
+      "grid shrink-0 touch-target cursor-pointer place-items-center rounded-[inherit] text-muted outline-none hover:text-foreground focus-visible:status-focused",
+      props.class,
+    ]}
+  >
+    <Icon of={X} class="size-3.5" />
+  </button>
+);
+
 /**
  * A chip: a value, a tag or a record's flag. With `onClick` the chip is the button; with `onRemove`
  * it ends in a remove button, and `onClick` then acts on its text.
@@ -68,14 +86,11 @@ export function Chip(props: {
         <Show when={props.onClick} fallback={props.children}>
           {action("flex min-h-6 items-center gap-1 text-left")}
         </Show>
-        <KButton
-          class="-mr-1 grid size-6 touch-target place-items-center rounded-full hover:bg-default"
-          aria-label={props.removeLabel}
-          title={props.removeLabel}
-          onClick={() => props.onRemove?.()}
-        >
-          <Icon of={X} class="size-3" />
-        </KButton>
+        <RemoveButton
+          label={props.removeLabel ?? "Remove"}
+          onRemove={() => props.onRemove?.()}
+          class="-mr-1 size-6"
+        />
       </span>
     </Show>
   );

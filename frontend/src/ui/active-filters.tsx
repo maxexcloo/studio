@@ -1,9 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { X } from "lucide";
 import { For, Show } from "solid-js";
 
+import { RemoveButton } from "./chips";
 import type { FilterFacet } from "./filter-popup";
-import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
@@ -26,15 +25,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
           )}
         />
       </Show>
-      <button
-        type="button"
-        aria-label={`Remove ${props.label}`}
-        title={`Remove ${props.label}`}
-        onClick={() => props.onRemove()}
-        class="grid h-full w-8 touch-target cursor-pointer place-items-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
-      >
-        <Icon of={X} class="size-3.5" />
-      </button>
+      <RemoveButton label={`Remove ${props.label}`} onRemove={props.onRemove} class="h-full w-8" />
     </span>
   );
 }
