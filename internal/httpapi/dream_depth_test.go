@@ -71,8 +71,8 @@ func dreamUpstream(t *testing.T, review string) string {
 // over that.
 func depthFixture(t *testing.T, url string, limit int, vision string, policy ...map[string]any) fixture {
 	t.Helper()
-	settings := map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "image-daily-limit": limit,
-		"video-daily-limit": 1, "unseen-limit": 60,
+	settings := map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "daily-limit-images": limit,
+		"daily-limit-videos": 1, "unseen-limit": 60,
 		"idle-minutes": 0}
 	for _, p := range policy {
 		maps.Copy(settings, p)

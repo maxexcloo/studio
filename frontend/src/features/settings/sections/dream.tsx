@@ -164,13 +164,13 @@ export default function Dream() {
           />
         </Show>
         <SwitchRow
-          label="Make Images"
+          label="Make: Images"
           checked={value("images")}
           onChange={(images) => save.mutate({ images })}
           onDefault={reset("images")}
         />
         <SwitchRow
-          label="Make Videos"
+          label="Make: Videos"
           checked={value("videos")}
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
@@ -187,14 +187,14 @@ export default function Dream() {
         <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
           <Range
             name="pauseAfterUnseenImages"
-            label="Pause After Unseen Images"
+            label="Pause After Unseen: Images"
             min={unseenStep(50)}
             max={state.data.limits.unseenLimit}
             step={unseenStep(50)}
           />
           <Range
             name="pauseAfterUnseenVideos"
-            label="Pause After Unseen Videos"
+            label="Pause After Unseen: Videos"
             min={unseenStep(25)}
             max={state.data.limits.unseenLimit}
             step={unseenStep(25)}

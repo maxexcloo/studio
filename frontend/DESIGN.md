@@ -72,6 +72,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 
 ### Settings & Admin
 
+- Settings that differ only by kind lead with what they set, the kind after a colon (`Daily Limit: Images`, `Model: Videos`, keys `daily-limit-images`), so they sort together.
 - Every Settings and Administration page, and a person's Settings dialog, runs its groups A–Z with their rows A–Z (settings before actions), then groups holding only actions, A–Z, then the `Danger Zone` last. Only these keep another order: page controls lead with the group they act on (Accounts' users, Workers' jobs), a page's own switch leads (Dream, Plugins' `Enabled`), Appearance's `Theme` tops its page, and pairs and steps stay together (Taste's `Always`/`Never` and `Likes`/`Dislikes`, Dream's mix shares, `Preview` before `Normalise`).
 - Every setting has one home; model defaults live in the Models sections, and other screens link there.
 - Fewer settings: one control per thing, a dropdown where the choices are known, none added for its own sake.

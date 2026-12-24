@@ -63,7 +63,7 @@ export function DefaultRows(props: ModelProps) {
       <ModelRow
         {...props}
         name="imageModel"
-        label="Image Model"
+        label="Model: Images"
         hint="New images start on this model."
         models={media.list("image")}
         automatic={firstReady(media.list("image"))?.id}
@@ -71,6 +71,14 @@ export function DefaultRows(props: ModelProps) {
       <Show when={hasPlugin(me, "chat")}>
         <TextModelRow {...props} />
       </Show>
+      <ModelRow
+        {...props}
+        name="videoModel"
+        label="Model: Videos"
+        hint="New videos and Animate start on this model."
+        models={media.list("video")}
+        automatic={firstReady(media.list("video"))?.id}
+      />
       <Row
         label="Video Length"
         hint="How long a video runs unless the composer sets a length."
@@ -89,14 +97,6 @@ export function DefaultRows(props: ModelProps) {
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />
       </Row>
-      <ModelRow
-        {...props}
-        name="videoModel"
-        label="Video Model"
-        hint="New videos and Animate start on this model."
-        models={media.list("video")}
-        automatic={firstReady(media.list("video"))?.id}
-      />
     </>
   );
 }
@@ -147,7 +147,7 @@ function TextModelRow(props: ModelProps) {
     <ModelRow
       {...props}
       name="textModel"
-      label="Text Model"
+      label="Model: Text"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
       automatic={props.account ? text.data : automatic.data}

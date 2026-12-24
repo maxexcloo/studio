@@ -14,12 +14,17 @@ const WORDS: Record<string, string> = {
   mcp: "MCP",
   url: "URL",
 };
-/** A setting key's words as a Title Case label. */
-export const keyTitle = (words: string[]) =>
-  words
+/**
+ * A setting key's words as a Title Case label; a kind ending a longer key follows a colon, so
+ * `daily-limit-images` reads `Daily Limit: Images` and sorts beside `Daily Limit: Videos`.
+ */
+export const keyTitle = (words: string[]) => {
+  const label = words
     .flatMap((w) => w.split("-"))
     .map((w) => WORDS[w] ?? w[0].toUpperCase() + w.slice(1))
     .join(" ");
+  return label.replace(/ (Images|Text|Videos)$/, ": $1");
+};
 
 /** A row's value set in studio.yaml: shown, never editable here. */
 export const Locked = () => (

@@ -36,8 +36,8 @@ type dreamCard struct {
 func dreamFixture(t *testing.T, url string, limit int) fixture {
 	t.Helper()
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "image-daily-limit": limit,
-			"video-daily-limit": 1, "unseen-limit": 60,
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "daily-limit-images": limit,
+			"daily-limit-videos": 1, "unseen-limit": 60,
 			"idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})
@@ -490,7 +490,7 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-video"}, "video-daily-limit": 5}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-video"}, "daily-limit-videos": 5}},
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
@@ -530,7 +530,7 @@ func TestDreamJudgesACardMissingADeletedResult(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
