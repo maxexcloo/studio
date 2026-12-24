@@ -42,6 +42,7 @@ import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
 import { useImportRecord, useRecordMenu } from "./menu";
+import { ModelBulk } from "./model-bulk";
 import { Duplicates } from "./model-duplicates";
 import { useModelList } from "./model-list";
 import {
@@ -59,6 +60,7 @@ import {
   type ModelSort,
 } from "./model-view";
 import { savedLine } from "./parts";
+import { selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -101,6 +103,7 @@ export function Models() {
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
   const recordMenu = useRecordMenu();
   const importRecord = useImportRecord("models");
+  const selection = useSelection(() => cards().map((m) => m.id));
   const groups = createMemo(() => (cards().length ? [cards()] : []));
   const revealed = useRevealed(groups, (rows) => rows);
   // The toolbar mounts with the page, and the lists in tasks of their own.
@@ -286,6 +289,11 @@ export function Models() {
         }
         filters={<ModelFilters filters={filters()} onFilter={onFilter} options={options()} />}
         tools={<Duplicates />}
+        select={
+          <Show when={admin()}>
+            <SelectButton selection={selection} disabled={!cards().length} />
+          </Show>
+        }
       />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Show
@@ -303,7 +311,6 @@ export function Models() {
                 name={nameOf(m().id)}
                 flags={[m().pinned && "Pinned", uncensoredOf(m().id) && "Uncensored"]}
                 meta={metaFor(m())}
-                onOpen={() => editModel(m())}
                 trailing={
                   <Show when={m().state ? STATE[m().state!] : undefined}>
                     {(s) => (
@@ -314,6 +321,7 @@ export function Models() {
                   </Show>
                 }
                 menu={menuFor(m())}
+                {...selectable(selection, m().id, () => editModel(m()))}
               />
             )}
           </For>
@@ -322,6 +330,14 @@ export function Models() {
       <Show when={framed()}>
         <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />
       </Show>
+      <Selected selection={selection} total={cards().length}>
+        <ModelBulk
+          cards={cards().filter((m) => selection.has(m.id))}
+          savedOf={savedOf}
+          nameOf={nameOf}
+          uncensoredOf={uncensoredOf}
+        />
+      </Selected>
       <Show when={shownCard()}>
         {(m) => (
           <RadianceCard

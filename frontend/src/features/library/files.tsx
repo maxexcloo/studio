@@ -14,6 +14,7 @@ import { KINDS, useFamilyName } from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
@@ -28,6 +29,7 @@ import { Toolbar } from "../../ui/toolbar";
 import { DownloadRow, FOLDERS } from "../activity/transfers";
 import { AddFile } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
+import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const DIRS = Object.keys(FOLDERS);
 const NO_FILTERS = { family: "", status: "", type: "" };
@@ -130,6 +132,26 @@ export function Files() {
         onChange: (v: string) => setFilters({ ...filters(), [f.key]: v }),
       }));
   const active = () => Object.values(filters()).filter(Boolean).length;
+  const keyOf = (f: LibraryListedFile) => `${f.directory}/${f.name}`;
+  const all = () => DIRS.flatMap(shown);
+  const selection = useSelection(() => all().map(keyOf));
+  const deleteSelected = () => {
+    const files = all().filter((f) => selection.has(keyOf(f)));
+    confirmAction({
+      title: "Delete Files",
+      action: "Delete",
+      danger: true,
+      body:
+        files.length === 1
+          ? `${files[0]!.name} is deleted from disk.`
+          : `${count(files.length, "File")} are deleted from disk.`,
+      run: () => {
+        for (const f of files)
+          void remove.mutate({ directory: f.directory, name: f.name }).catch(() => {});
+        selection.exit();
+      },
+    });
+  };
   // A long list mounts a screenful a frame, so opening Files is no long task.
   const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
@@ -162,6 +184,7 @@ export function Files() {
             onDescending={(descending) => setSorting({ descending })}
           />
         }
+        select={<SelectButton selection={selection} disabled={!all().length} />}
         filters={
           <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
             <FilterFacets facets={facets()} />
@@ -270,6 +293,7 @@ export function Files() {
                         onSelect: () => setDeleting(f),
                       },
                     ]}
+                    {...selectable(selection, keyOf(f))}
                   />
                 )}
               </For>
@@ -277,6 +301,11 @@ export function Files() {
           </Show>
         )}
       </For>
+      <Selected selection={selection} total={all().length}>
+        <BulkButton danger onClick={deleteSelected}>
+          Delete
+        </BulkButton>
+      </Selected>
       <Confirm
         open={!!deleting()}
         onOpenChange={() => setDeleting(undefined)}

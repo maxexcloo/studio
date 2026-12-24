@@ -293,3 +293,46 @@ test("Files filters by family, status and type, and Use Default shows every file
   await pick(page, "Name A–Z");
   await expect(models).toHaveText(["harbour-image.safetensors", "harbour-video.safetensors"]);
 });
+
+test("Files selects several files and deletes them together @shared", async ({ page }) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  const file = (directory: string, name: string) => ({
+    directory,
+    name,
+    path: `/${directory}/${name}`,
+    size: 1024,
+    modified: Date.now(),
+    orphaned: true,
+  });
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({
+      json: {
+        files: [file("loras", "pick-a.safetensors"), file("loras", "pick-b.safetensors")],
+        downloads: [],
+        disks: [],
+      },
+    }),
+  );
+  const deleted: string[] = [];
+  await page.route("**/api/plugins/library/files/loras/*", (route) => {
+    deleted.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
+    return route.fulfill({ status: 204 });
+  });
+  await open(page, "/administration/files");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await library(page).getByText("pick-a.safetensors", { exact: true }).click();
+  await library(page).getByText("pick-b.safetensors", { exact: true }).click();
+  const bar = page.getByRole("toolbar", { name: "Selection", exact: true });
+  await expect(bar.getByRole("status")).toHaveText("2 Selected");
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Delete Files" }))
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect.poll(() => deleted.toSorted()).toEqual(["pick-a.safetensors", "pick-b.safetensors"]);
+  await expect(bar).toBeHidden();
+});

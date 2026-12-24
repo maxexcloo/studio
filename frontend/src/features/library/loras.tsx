@@ -12,7 +12,7 @@ import { byName, collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
 import { useCheckUpdates, useLibraryItems, wordsOf } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { FacetChips } from "../../ui/active-filters";
 import { Empty } from "../../ui/empty";
@@ -26,10 +26,12 @@ import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
+import { LoraBulk } from "./lora-bulk";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
+import { selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
@@ -116,6 +118,7 @@ export function Loras() {
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
+  const selection = useSelection(() => shown().map((l) => l.id));
   const groups = createMemo(() => (shown().length ? [shown()] : []));
   const revealed = useRevealed(groups, (rows) => rows, 12);
   const menuFor = (l: LibraryEntry) =>
@@ -243,6 +246,11 @@ export function Loras() {
         onQ={setQ}
         noun="LoRAs"
         count={count(shown().length, "LoRA")}
+        select={
+          <Show when={isAdmin(me)}>
+            <SelectButton selection={selection} disabled={!shown().length} />
+          </Show>
+        }
         imports={
           <ItemButtons
             items={[
@@ -311,13 +319,16 @@ export function Loras() {
                 flags={[l().installed === false && "Available", l().uncensored && "Uncensored"]}
                 cover={dataOf(l()).cover}
                 meta={meta(l())}
-                onOpen={() => openEditor({ entry: l() })}
                 menu={menuFor(l())}
+                {...selectable(selection, l().id, () => openEditor({ entry: l() }))}
               />
             )}
           </For>
         </Group>
       </Show>
+      <Selected selection={selection} total={shown().length}>
+        <LoraBulk loras={shown().filter((l) => selection.has(l.id))} onDone={selection.exit} />
+      </Selected>
       <Show when={tested()} keyed>
         {(l) => <LoraTest open={!!testing()} lora={l} onClose={() => setTesting(undefined)} />}
       </Show>
