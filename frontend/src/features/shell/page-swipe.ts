@@ -4,7 +4,7 @@ import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
-import { iteratePath, listing as listingTrail, trail } from "../iterate/trail";
+import { iteratePath, listing as listingTrail, trail } from "../iterate/shown";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */

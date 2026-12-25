@@ -25,7 +25,7 @@ import {
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
 import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
-import { newTrailPath } from "../iterate/trail";
+import { newTrailPath } from "../iterate/shown";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";

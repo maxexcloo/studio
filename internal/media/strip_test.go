@@ -97,3 +97,23 @@ func TestStripMetadataDropsWebPEXIFAndXMPAndSaysSoInItsHeader(t *testing.T) {
 		t.Fatal("a WebP without metadata was changed")
 	}
 }
+
+func TestStripMetadataDropsGIFCommentsAndWhatFollowsItsEnd(t *testing.T) {
+	head := "GIF89a\x01\x00\x01\x00\x80\x00\x00" + "\x00\x00\x00\xff\xff\xff" + "\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
+	frame := "\x21\xf9\x04\x00\x0a\x00\x00\x00" + "\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00"
+	comment, xmp := "\x21\xfe\x09a red fox\x00", "\x21\xff\x0bXMP DataXMP\x05<fox>\x00"
+	for name, test := range map[string][2]string{
+		"comment and XMP": {head + comment + frame + xmp + ";", head + frame + ";"},
+		"trailing bytes":  {head + frame + ";a red fox", head + frame + ";"},
+		"not GIF blocks":  {head + frame + "a red fox", head + frame},
+		"cut short":       {head + frame + "\x21\xfe\x20a red fox", head + frame},
+	} {
+		stripped, dropped := StripMetadata(strings.NewReader(test[0]))
+		if got, _ := io.ReadAll(stripped); !dropped || string(got) != test[1] {
+			t.Errorf("%s: stripped = %q, %v; want %q", name, got, dropped, test[1])
+		}
+	}
+	if _, dropped := StripMetadata(strings.NewReader(head + frame + ";")); dropped {
+		t.Error("a GIF without metadata was changed")
+	}
+}

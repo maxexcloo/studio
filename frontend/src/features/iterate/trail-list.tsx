@@ -32,8 +32,9 @@ import {
   setSelecting,
   toggleSelected,
 } from "./selection";
+import { newTrailPath, trail, trailPath } from "./shown";
 import type { Trail } from "./steps";
-import { newTrailPath, pending, trail, trailPath } from "./trail";
+import { pending } from "./trail";
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;

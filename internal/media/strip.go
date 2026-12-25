@@ -6,7 +6,7 @@ import (
 	"io"
 )
 
-// StripMetadata gives a PNG, JPEG or WebP without the metadata tools and cameras write into it
+// StripMetadata gives a PNG, JPEG, WebP or GIF without the metadata tools and cameras write into it
 // (the prompt and settings, comments, XMP and EXIF), and whether it dropped any. It reads the kept
 // byte ranges of file in place, so the picture isn't encoded again; any other file comes back as
 // it is.
@@ -28,6 +28,8 @@ func StripMetadata(file interface {
 		kept.jpeg(size)
 	case string(head[:4]) == "RIFF" && string(head[8:]) == "WEBP":
 		kept.webp(size, head[:])
+	case string(head[:4]) == "GIF8":
+		kept.gif(size)
 	}
 	if !kept.dropped {
 		return file, false
@@ -187,6 +189,61 @@ func (k *keptRanges) webp(size int64, head []byte) {
 	}
 	if removed > 0 {
 		binary.LittleEndian.PutUint32(head[4:8], uint32(int64(binary.LittleEndian.Uint32(head[4:8]))-removed))
+	}
+}
+
+// gif drops a GIF's comments and the applications' extensions but the one that loops it, and
+// anything past its end or that doesn't read as a GIF.
+func (k *keptRanges) gif(size int64) {
+	var window [32 << 10]byte
+	var from, to int64
+	at := func(offset int64) int64 {
+		if offset < from || offset >= to {
+			n, _ := k.file.ReadAt(window[:], offset)
+			from, to = offset, offset+int64(n)
+		}
+		if offset >= to {
+			return 0
+		}
+		return int64(window[offset-from])
+	}
+	// colours is the size of the colour table that packed says follows.
+	colours := func(packed int64) int64 {
+		if packed&0x80 == 0 {
+			return 0
+		}
+		return 3 << (packed&7 + 1)
+	}
+	offset := 13 + colours(at(10))
+	for offset < size {
+		start, blocks, drop := offset, offset+2, false
+		switch at(offset) {
+		case 0x21:
+			label := at(offset + 1)
+			var name [12]byte
+			_, _ = k.file.ReadAt(name[:], blocks)
+			drop = label == 0xfe || label == 0xff && string(name[1:]) != "NETSCAPE2.0" && string(name[1:]) != "ANIMEXTS1.0"
+		case 0x2c:
+			blocks = offset + 11 + colours(at(offset+9))
+		case 0x3b:
+			if offset+1 < size {
+				k.drop(offset+1, size, nil)
+			}
+			return
+		default:
+			k.drop(offset, size, nil)
+			return
+		}
+		for offset = blocks; offset < size && at(offset) > 0; {
+			offset += 1 + at(offset)
+		}
+		if offset++; offset > size {
+			k.drop(start, size, nil)
+			return
+		}
+		if drop {
+			k.drop(start, offset, nil)
+		}
 	}
 }
 

@@ -416,7 +416,7 @@ const SCREENS: Screen[] = [
     "prompt-rules",
     "stats",
   ].map((id): Screen => [`settings-${id}`, settings(id)]),
-  ...["projects", "suggestions", "taste"].map((id): Screen => [
+  ...["ideas", "projects", "suggestions", "taste"].map((id): Screen => [
     `dream-settings-${id}`,
     dreamSettings(id),
   ]),

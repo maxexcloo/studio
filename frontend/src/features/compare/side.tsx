@@ -27,7 +27,7 @@ import { Sheet } from "../../ui/sheet";
 import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
-import { newTrailPath } from "../iterate/trail";
+import { newTrailPath } from "../iterate/shown";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { SideFacts } from "./side-facts";

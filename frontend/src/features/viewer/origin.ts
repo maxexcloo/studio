@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { trailPath } from "../iterate/trail";
+import { trailPath } from "../iterate/shown";
 
 /**
  * Where an item or job came from, as a page to open: its chat, comparison, Dream project or Iterate

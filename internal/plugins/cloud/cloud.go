@@ -51,7 +51,7 @@ type provider struct {
 }
 
 type settings struct {
-	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for images and video." example:"https://cloud-gateway.example.org" app:"true"`
+	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for images and video." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Hosts cloud media may download from." example:"[media.example.org]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`

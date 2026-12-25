@@ -26,20 +26,10 @@ import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { ABOUT } from "./about";
 import { useDiscard } from "./discard";
+import { listing, newTrailPath, trail, trailAt, trailPath } from "./shown";
 import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
-import {
-  editPrompt,
-  listing,
-  newTrailPath,
-  pending,
-  setLatest,
-  trail,
-  trailAt,
-  trailPath,
-  varyPrompt,
-  writer,
-} from "./trail";
+import { editPrompt, pending, setLatest, settleTrail, varyPrompt, writer } from "./trail";
 import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
@@ -97,6 +87,9 @@ export default function Iterate() {
     const written = steps().filter((s) => !s.writing);
     return (written.findLast((s) => !s.varied) ?? written.at(-1))?.prompt ?? "";
   }, setLatest);
+  createEffect(trail, (_ref, was) => {
+    if (was) settleTrail();
+  });
   // A step sent since its trail opened settles in; what the trail opened with, or loads as it
   // scrolls, has its results already or comes before this is set.
   let settled: string | undefined;

@@ -240,7 +240,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 		return os.WriteFile(output, []byte("fixture display"), 0o600)
 	}
 	background := make(chan error)
-	go func() { background <- files.makeDisplay(ctx, item.Path, displaySuffix, false) }()
+	go func() { background <- files.makeDisplay(ctx, item, displaySuffix, false) }()
 	<-started
 
 	requested := make(chan error)
@@ -345,10 +345,10 @@ func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
 	}
 	makerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go files.makeDisplay(makerCtx, item.Path, displaySuffix, false)
+	go files.makeDisplay(makerCtx, item, displaySuffix, false)
 	<-started
 	waiter := make(chan error)
-	go func() { waiter <- files.makeDisplay(ctx, item.Path, displaySuffix, true) }()
+	go func() { waiter <- files.makeDisplay(ctx, item, displaySuffix, true) }()
 	cancel()
 	if err := <-waiter; err != nil {
 		t.Fatal(err)

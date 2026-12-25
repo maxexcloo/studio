@@ -199,9 +199,11 @@ func (s *Store) chatStacks(ctx context.Context, account int64, items []Media) er
 
 // comparisonMembers lists, by comparison and kind, the items of the comparisons in use that the
 // gallery lists by default; an item in several belongs to the newest, as its ComparisonID says.
+// CROSS JOIN keeps to looking each compared item up, as few are, over reading the gallery for each.
 var comparisonMembers = `SELECT max(c.comparison_id) AS comparison, n.kind AS kind, n.id AS id
-	FROM compared_media c JOIN media n ON n.id = c.media_id OR n.job_id = c.job_id
-	WHERE NOT c.archived AND ` + fmt.Sprintf(runMember, "n") + ` GROUP BY n.id`
+	FROM (SELECT comparison_id, media_id FROM compared_media WHERE NOT archived
+		UNION ALL SELECT v.comparison_id, m.id FROM compared_media v JOIN media m ON m.job_id = v.job_id WHERE NOT v.archived) c
+	CROSS JOIN media n ON n.id = c.media_id WHERE ` + fmt.Sprintf(runMember, "n") + ` GROUP BY n.id`
 
 // comparisonStacks sets, onto each item, the comparison it stands for and how many items of its
 // kind that holds.

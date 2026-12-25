@@ -64,6 +64,8 @@ type GridProps = {
   lines: ReadonlyMap<number, string>;
   /** What each tile differs in from its run, for a phone's badge and Details. */
   differs: ReadonlyMap<number, Differs>;
+  /** Why Dream set an item aside by itself, by item id, above its tile's caption. */
+  reasons?: ReadonlyMap<number, string>;
   /** Upscales in progress, by the item they upscale. */
   upscaling: ReadonlyMap<number, StoreJob>;
   scroller: () => HTMLElement;
@@ -459,6 +461,7 @@ export function Grid(props: GridProps) {
                 eager={t().box.top < fold}
                 upscale={upscaling().get(t().item.id)}
                 held={rating.held(t().item)}
+                reason={props.reasons?.get(t().item.id)}
                 badge={differs().get(t().item.id)?.badge}
                 line={lineOf(t().item.id, t().box.width)}
                 onStar={rating.star}

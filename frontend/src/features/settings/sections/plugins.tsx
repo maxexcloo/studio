@@ -151,7 +151,7 @@ function Settings(props: {
   const shown = useRevealed(groups, (g) => g.list);
   const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
   // What a plugin's switch waits for: the plugins that need it while it is on; while it is off, the
-  // plugins it needs, then the settings it can't start without, while none is set.
+  // plugins it needs, then the settings it can't start without, while none is set, and its key.
   const waits = (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block !== "plugins" || field !== "enabled") return undefined;
@@ -167,9 +167,16 @@ function Settings(props: {
     const required = (settings.data ?? []).filter(
       (r) => r.required && r.key.startsWith(`plugins.${plugin}.`),
     );
-    return required.length && !required.some(filled)
-      ? `Set ${required.map((r) => names(r.key).label).join(" or ")} first.`
-      : undefined;
+    return (
+      [
+        required.length &&
+          !required.some(filled) &&
+          `Set ${required.map((r) => names(r.key).label).join(" or ")} first.`,
+        s.missing && `Needs ${s.missing}.`,
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined
+    );
   };
   return (
     <>

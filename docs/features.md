@@ -83,6 +83,8 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 - **What It Makes:** new ideas, comparisons, short series following one character, and new takes on things you liked: changed, animated, extended or remade on a better model.
 - **Projects:** a brief for Dream to work towards, with styles, things to avoid, preferred LoRAs and limits. Add pictures, posts, LoRAs or models as sources, and Dream can try them by itself.
+- **Ideas:** the lists of actions, places, styles, moods and so on that new images draw from, each yours to add to, trim or empty.
+- **Near-Twins:** a new idea whose picture is nearly the same as a recent one goes straight to Discards, where you can still accept it, once your comparisons show Dream how alike is too alike. It needs an embedding model.
 - **Suggestions:** Dream proposes new projects and changes to existing ones, each with its evidence, for you to accept, edit or decline.
 - **Kept Results:** Dream can upscale what you keep and extend kept videos to a chosen length.
 - **Your Limits:** the mix, how far ideas stray, how many cards a day and how many can pile up unseen are all yours to set. People's own work always goes first, and Dream leaves cloud models alone past a set share of their quota.

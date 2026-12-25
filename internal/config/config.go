@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,14 +51,14 @@ type Auth struct {
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
-	ClientSecretEnv string `yaml:"client-secret-env" doc:"The environment variable holding the client secret, for oidc." example:"STUDIO_OIDC_CLIENT_SECRET"`
+	ClientSecretEnv string `yaml:"client-secret-env" doc:"The environment variable holding the client secret, for oidc." example:"STUDIO_AUTH_CLIENT_SECRET"`
 	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Lets an administrator with a password, made with studio create-admin, sign in at /sign-in?password=1 while single sign-on is out, for oidc." default:"false"`
 	ClientSecret    string `yaml:"-"`
 }
 
 type Radiance struct {
-	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key. Unset, Studio sends no key." example:"RADIANCE_API_KEY"`
+	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it as it is set up." default:"http://localhost:8000" app:"true"`
+	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key, if it wants one." example:"STUDIO_RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
 	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards." default:"automatic" app:"true" live:"true"`
@@ -77,12 +78,12 @@ type Assistant struct {
 
 type Agent struct {
 	URL                           string `yaml:"url" hint:"-" doc:"The address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
-	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and Studio Agent share, with url." example:"STUDIO_AGENT_KEY"`
+	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and Studio Agent share, with url." example:"STUDIO_AGENT_API_KEY"`
 	ModelDir                      string `yaml:"model-dir" doc:"Radiance's models, when Studio runs Studio Agent." example:"/models" app:"true"`
 	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's LoRAs, when Studio runs Studio Agent." example:"/models/loras" app:"true"`
 	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, when Studio runs Studio Agent." example:"/models/radiance.yaml" app:"true"`
-	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
-	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
+	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"STUDIO_AGENT_HF_TOKEN"`
+	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"STUDIO_AGENT_CIVITAI_TOKEN"`
 	APIKey, HFToken, CivitaiToken string `yaml:"-"`
 }
 
@@ -167,7 +168,8 @@ func (f File) Has(key string) bool {
 }
 
 // Values is each setting's value and where it comes from: the file, the app's stored values
-// (JSON by key) or the setting's default. Settings set nowhere are left out.
+// (JSON by key) or the setting's default, which for the name of a variable holding a key is
+// Variable's while that one is set. Settings set nowhere are left out.
 func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[string]Value {
 	values := map[string]Value{}
 	for _, s := range settings {
@@ -180,6 +182,8 @@ func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[
 			}
 		} else if s.Default != nil {
 			values[s.Key] = Value{s.Default, "default"}
+		} else if strings.HasSuffix(s.Key, "-env") && os.Getenv(Variable(s.Key)) != "" {
+			values[s.Key] = Value{Variable(s.Key), "default"}
 		}
 	}
 	// A plugin on by default stays off without the plugins it needs; one turned on is refused instead.
@@ -218,8 +222,19 @@ type Value struct {
 func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Config, error) {
 	var c Config
 	tree := clone(f.tree)
-	for key, v := range f.Values(settings, stored) {
-		if v.Source != "file" {
+	values := f.Values(settings, stored)
+	for key, v := range values {
+		if v.Source != "file" && !strings.HasSuffix(key, "-env") {
+			assign(tree, key, v.Value)
+		}
+	}
+	// A variable alone doesn't turn on an optional block, such as agent.
+	for key, v := range values {
+		if v.Source == "file" || !strings.HasSuffix(key, "-env") {
+			continue
+		}
+		block, _ := lookup(tree, key[:strings.LastIndex(key, ".")])
+		if _, used := block.(map[string]any); used {
 			assign(tree, key, v.Value)
 		}
 	}
@@ -280,8 +295,7 @@ func (c *Config) validate() error {
 	case "single-user", "local":
 	case "oidc":
 		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
-			field{"auth.client-id", c.Auth.ClientID},
-			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
+			field{"auth.client-id", c.Auth.ClientID})
 	default:
 		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
@@ -298,7 +312,7 @@ func (c *Config) validate() error {
 		case a.ModelDir != "":
 			fields = append(fields, field{"agent.lora-dir", a.LoRADir})
 		default:
-			fields = append(fields, field{"agent.url", a.URL}, field{"agent.api-key-env", a.APIKeyEnv})
+			fields = append(fields, field{"agent.url", a.URL})
 		}
 	}
 	for _, field := range fields {
@@ -359,8 +373,9 @@ func (b *Background) parse() error {
 	return nil
 }
 
-// secret reads the environment variable that the setting key names.
+// secret reads the environment variable that the setting key names, or its Variable.
 func secret(key, name string) (string, error) {
+	name = cmp.Or(name, Variable(key))
 	value := os.Getenv(name)
 	if value == "" {
 		return "", fmt.Errorf("%s: the environment variable %s is not set", key, name)

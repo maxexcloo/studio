@@ -8,8 +8,9 @@ import { noop, queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
+import { listing, newTrailPath, trail } from "./shown";
 import type { Step, Trail } from "./steps";
-import { dropStep, leaveTrail, listing, newTrailPath, trail } from "./trail";
+import { dropStep, leaveTrail } from "./trail";
 
 /** The most items one bulk request takes. */
 const BULK = 100;

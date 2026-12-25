@@ -6,13 +6,14 @@ import type { ChatTrailStepWritten, StoreJob, StudioRequest } from "../../api/ty
 import { cachedJob, finished } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { undoable } from "../../lib/undo";
-import { desktop, wide } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { askTrailStep } from "../../queries/composer";
 import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
 import { settleProposal } from "../composer/proposal";
 import { page } from "../shell/pages";
+import { fresh, show, trail } from "./shown";
 
 type Body = StudioRequest<"POST /api/jobs">;
 
@@ -35,12 +36,8 @@ export type Pending = {
   varied?: boolean;
 };
 
-// A trail started from a picture names it after its UUID, so the picture heads it wherever it opens.
-const fresh = (from?: number) => `trail:${crypto.randomUUID()}${from ? `:${from}` : ""}`;
 /** The picture a trail started from, which heads it as its first step. */
 export const seedOf = (ref: string) => Number(ref.split(":")[2]) || undefined;
-/** Every trail's steps: sets of pictures, newest first. */
-export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
 export const trailSteps = (ref: string) => ({
   "origin-ref": ref,
@@ -48,28 +45,6 @@ export const trailSteps = (ref: string) => ({
   review: "any",
   limit: "12",
 });
-/** A trail's address: its reference without the prefix. */
-export const trailPath = (ref: string) => `/iterate/${ref.slice("trail:".length)}`;
-/**
- * The address of a fresh trail, from a picture when given, so the next change builds on that
- * picture's prompt; a step's picture branches its trail this way, leaving the trail it came from as
- * it was.
- */
-export const newTrailPath = (from?: number) => trailPath(fresh(from));
-/** The trail an address names. */
-export const trailAt = (path: string) => {
-  const id = /^\/iterate\/([\da-f-]{36}(:\d+)?)$/.exec(path)?.[1];
-  return id && `trail:${id}`;
-};
-// The trail open in this tab, which its page opens again after a reload elsewhere.
-const kept = trailAt(location.pathname) ?? sessionStorage.getItem("iterate");
-/** The trail the page shows and adds to: an empty one until one is picked. */
-const [trail, setTrail] = createSignal(kept ?? fresh());
-export { trail };
-const show = (ref: string) => {
-  setTrail(ref);
-  sessionStorage.setItem("iterate", ref);
-};
 export const [pending, setPending] = createSignal<Pending[]>([]);
 /** Whether the open trail's newest change is still being written, so there is no prompt to change yet. */
 export const writingStep = () => pending().some((p) => p.writing && p.trail === trail());
@@ -137,33 +112,21 @@ export const cancelVary = () => {
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
-/** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */
-const [browsing, setBrowsing] = createSignal(!kept);
-export const listing = () => browsing() && !wide();
-/** Where Iterate's page is, which its tab and a swipe return to: the open trail, or the list. */
-export const iteratePath = () => (listing() ? "/iterate" : trailPath(trail()));
-
-/** Shows what Iterate's address names: a trail, whose next step builds on its newest, or the list. */
-export function showIterate(path: string) {
-  const ref = trailAt(path);
-  setBrowsing(!ref);
-  if (!ref) return;
-  if (ref !== trail()) {
-    // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
-    setPending((list) =>
-      list.filter(
-        (p) =>
-          !p.jobs.length ||
-          p.jobs.some((id) => {
-            const job = cachedJob(queryClient, id);
-            return !job || !finished(job);
-          }),
-      ),
-    );
-    cancelEdit();
-    cancelVary();
-  }
-  show(ref);
+/** Tidies what the last trail left as another opens: its finished steps, and a prompt being edited or varied. */
+export function settleTrail() {
+  // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
+  setPending((list) =>
+    list.filter(
+      (p) =>
+        !p.jobs.length ||
+        p.jobs.some((id) => {
+          const job = cachedJob(queryClient, id);
+          return !job || !finished(job);
+        }),
+    ),
+  );
+  cancelEdit();
+  cancelVary();
 }
 
 /** Forgets a step sent from this page, by its key in the trail. */
@@ -173,10 +136,7 @@ export const dropStep = (key: string) =>
 /** Forgets a trail being deleted, with a fresh one in its place if it's open. */
 export function leaveTrail(ref: string) {
   setPending((list) => list.filter((p) => p.trail !== ref));
-  if (ref !== trail()) return;
-  cancelEdit();
-  cancelVary();
-  show(fresh());
+  if (ref === trail()) show(fresh());
 }
 
 const MAX_VARIATIONS = 8;

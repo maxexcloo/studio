@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"html"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/frontend"
@@ -34,13 +36,13 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 		if s.Chats.Conversations == nil {
 			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt,token_hash FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
 		if err != nil {
 			return err
 		}
 		all, err := store.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
 			var signed share
-			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt)
+			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt, &signed.hash)
 			link.URL = s.signed(signed)
 			return link, err
 		})
@@ -85,7 +87,11 @@ func (s *service) shareChat(w http.ResponseWriter, r *http.Request, a store.Acco
 		if err != nil {
 			return err
 		}
-		if len(messages) == 0 {
+		shown, err := s.show(ctx, tx, a.ID, link.ChatID, messages)
+		if err != nil {
+			return err
+		}
+		if len(shown) == 0 {
 			return plugin.InputError("This chat has no messages to share")
 		}
 		list, err := json.Marshal(messages)
@@ -94,9 +100,9 @@ func (s *service) shareChat(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		var kept share
 		if err := tx.QueryRowContext(ctx, `INSERT INTO shares_chats(chat_id,account_id,id,token_hash,salt,title,messages,created_at) VALUES (?,?,?,?,?,?,?,?)
-			ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,messages=excluded.messages RETURNING title,created_at,id,salt`,
+			ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,messages=excluded.messages RETURNING title,created_at,id,salt,token_hash`,
 			link.ChatID, a.ID, made.ID, store.TokenHash(token), made.salt, title, string(list), link.CreatedAt).
-			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt); err != nil {
+			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt, &kept.hash); err != nil {
 			return err
 		}
 		link.URL = s.signed(kept)
@@ -120,6 +126,19 @@ func (s *service) revokeChat(w http.ResponseWriter, r *http.Request, a store.Acc
 		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": chat})
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// chatDeleted removes a deleted chat's link.
+func (s *service) chatDeleted(account int64, payload any) {
+	deleted, _ := payload.(map[string]string)
+	go func() {
+		if err := s.Store.Write(s.Context, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(s.Context, `DELETE FROM shares_chats WHERE account_id=? AND chat_id=?`, account, deleted["id"])
+			return err
+		}); err != nil {
+			slog.Error("Shares could not remove a deleted chat's link", "error", err)
+		}
+	}()
 }
 
 func (s *service) chatTool(ctx context.Context, a store.Account, action, chat string) (any, error) {
@@ -157,67 +176,115 @@ type sharedItem struct {
 	item   store.Media
 }
 
-// chat reads what a chat's link shows while the chat and its owner's account are available: those
-// of the messages it shared that the chat still holds, with their items still in the gallery.
+// snapshot is what a chat's link shares: the chat and the messages it had.
+type snapshot struct {
+	account     int64
+	chat, title string
+	messages    []plugin.ThreadMessage
+}
+
+// snapshot reads a chat's link while its owner's account is available.
+func (s *service) snapshot(ctx context.Context, tx *sql.Tx, token string) (link snapshot, err error) {
+	var list []byte
+	if s.Chats.Said == nil {
+		return link, sql.ErrNoRows
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT account_id,chat_id,title,messages FROM shares_chats WHERE token_hash=?
+		AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_chats.account_id AND disabled=0 AND deleted=0)`,
+		store.TokenHash(token)).Scan(&link.account, &link.chat, &link.title, &list); err != nil {
+		return link, err
+	}
+	return link, json.Unmarshal(list, &link.messages)
+}
+
+// show reads what those of messages the chat still holds show, with their items still in the gallery.
+func (s *service) show(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []plugin.ThreadMessage) ([]sharedMessage, error) {
+	said, err := s.Chats.Said(ctx, tx, account, chat, messages)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, m := range said {
+		ids = append(ids, m.Media...)
+	}
+	byID, err := store.MediaByID(ctx, tx, account, ids)
+	var shown []sharedMessage
+	for _, m := range said {
+		message := sharedMessage{Role: m.Role, Text: m.Text, Media: []sharedItem{}}
+		for _, id := range m.Media {
+			if item, ok := byID[id]; ok && !item.Hidden {
+				message.Media = append(message.Media, sharedItem{id, item.Kind, item.Width, item.Height, item})
+			}
+		}
+		if message.Text != "" || len(message.Media) > 0 {
+			shown = append(shown, message)
+		}
+	}
+	return shown, err
+}
+
+// chat reads all a chat's link shows, which is no page at all once nothing is left of it.
 func (s *service) chat(ctx context.Context, token string) (shown sharedChat, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var account int64
-		var chat, list string
-		if s.Chats.Said == nil {
-			return sql.ErrNoRows
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT account_id,chat_id,title,messages FROM shares_chats WHERE token_hash=?
-			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_chats.account_id AND disabled=0 AND deleted=0)`,
-			store.TokenHash(token)).Scan(&account, &chat, &shown.Title, &list); err != nil {
-			return err
-		}
-		var messages []int64
-		if err := json.Unmarshal([]byte(list), &messages); err != nil {
-			return err
-		}
-		said, err := s.Chats.Said(ctx, tx, account, chat, messages)
+		link, err := s.snapshot(ctx, tx, token)
 		if err != nil {
 			return err
 		}
-		if len(said) == 0 {
-			return sql.ErrNoRows
-		}
-		var ids []int64
-		for _, m := range said {
-			ids = append(ids, m.Media...)
-		}
-		byID, err := store.MediaByID(ctx, tx, account, ids)
-		shown.Messages = []sharedMessage{}
-		for _, m := range said {
-			message := sharedMessage{Role: m.Role, Text: m.Text, Media: []sharedItem{}}
-			for _, id := range m.Media {
-				if item, ok := byID[id]; ok && !item.Hidden {
-					message.Media = append(message.Media, sharedItem{id, item.Kind, item.Width, item.Height, item})
-				}
-			}
-			if message.Text != "" || len(message.Media) > 0 {
-				shown.Messages = append(shown.Messages, message)
-			}
+		shown.Title = link.title
+		shown.Messages, err = s.show(ctx, tx, link.account, link.chat, link.messages)
+		if err == nil && len(shown.Messages) == 0 {
+			err = sql.ErrNoRows
 		}
 		return err
 	})
 	return shown, err
 }
 
-// chatItem reads one item a chat's link shows.
-func (s *service) chatItem(ctx context.Context, token string, id int64) ([]store.Media, error) {
-	shown, err := s.chat(ctx, token)
-	for _, m := range shown.Messages {
-		for _, item := range m.Media {
-			if item.ID == id {
-				return []store.Media{item.item}, err
+// chatTitle reads the title of a chat whose link still shows something, reading only as many of its
+// messages as it takes to find that out.
+func (s *service) chatTitle(ctx context.Context, token string) (title string, err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		link, err := s.snapshot(ctx, tx, token)
+		if err != nil {
+			return err
+		}
+		title = link.title
+		for some := range slices.Chunk(link.messages, 20) {
+			if shown, err := s.show(ctx, tx, link.account, link.chat, some); err != nil || len(shown) > 0 {
+				return err
 			}
 		}
-	}
-	if err == nil {
-		err = sql.ErrNoRows
-	}
-	return nil, err
+		return sql.ErrNoRows
+	})
+	return title, err
+}
+
+// chatItem reads one item a chat's link shows, by the messages that name it alone.
+func (s *service) chatItem(ctx context.Context, token string, id int64) (item store.Media, err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		link, err := s.snapshot(ctx, tx, token)
+		if err != nil {
+			return err
+		}
+		var naming []plugin.ThreadMessage
+		for _, m := range link.messages {
+			if slices.Contains(m.Media, id) {
+				naming = append(naming, plugin.ThreadMessage{ID: m.ID, Media: []int64{id}})
+			}
+		}
+		shown, err := s.show(ctx, tx, link.account, link.chat, naming)
+		if err != nil {
+			return err
+		}
+		for _, m := range shown {
+			if len(m.Media) > 0 {
+				item = m.Media[0].item
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	})
+	return item, err
 }
 
 func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
@@ -230,7 +297,7 @@ func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
 
 // showChat writes a chat's page, a small part of the web app that reads the chat through its link.
 func (s *service) showChat(w http.ResponseWriter, r *http.Request, token string) {
-	shown, err := s.chat(r.Context(), token)
+	title, err := s.chatTitle(r.Context(), token)
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
@@ -241,5 +308,5 @@ func (s *service) showChat(w http.ResponseWriter, r *http.Request, token string)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(bytes.Replace(page, []byte("<title>"), []byte("<title>"+html.EscapeString(shown.Title)+" · "), 1))
+	_, _ = w.Write(bytes.Replace(page, []byte("<title>"), []byte("<title>"+html.EscapeString(title)+" · "), 1))
 }

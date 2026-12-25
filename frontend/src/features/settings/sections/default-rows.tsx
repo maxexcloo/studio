@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
 import { useAutomaticTextModel, useTextModel } from "../../../queries/chat";
+import { ready } from "../../../queries/client";
 import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -23,6 +24,8 @@ type ModelProps = {
   value: StoreWorkOverrides;
   onChange: (patch: StoreWorkOverrides) => void;
   account?: boolean;
+  /** Leaves out the counts and lengths. */
+  modelsOnly?: boolean;
 };
 
 /**
@@ -44,30 +47,32 @@ export function DefaultRows(props: ModelProps) {
   ) => (props.account && studioValue ? `Default · ${name(studioValue)}` : studioLabel);
   return (
     <>
-      <Row
-        label="Image Count"
-        hint="Images a run makes unless the composer sets a count."
-        stack
-        onDefault={props.value.imageCount ? () => props.onChange({ imageCount: 0 }) : undefined}
-      >
-        <Select
-          hideLabel
+      <Show when={!props.modelsOnly}>
+        <Row
           label="Image Count"
-          value={String(props.value.imageCount ?? 0)}
-          options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
-            value: String(n),
-            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Automatic · 1"),
-          }))}
-          onChange={(v) => props.onChange({ imageCount: Number(v) })}
-        />
-      </Row>
+          hint="Images a run makes unless the composer sets a count."
+          stack
+          onDefault={props.value.imageCount ? () => props.onChange({ imageCount: 0 }) : undefined}
+        >
+          <Select
+            hideLabel
+            label="Image Count"
+            value={String(props.value.imageCount ?? 0)}
+            options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
+              value: String(n),
+              label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Automatic · 1"),
+            }))}
+            onChange={(v) => props.onChange({ imageCount: Number(v) })}
+          />
+        </Row>
+      </Show>
       <ModelRow
         {...props}
         name="imageModel"
         label="Model: Images"
         hint="New images start on this model."
-        models={media.list("image")}
-        automatic={firstReady(media.list("image"))?.id}
+        models={media.known("image")}
+        automatic={firstReady(media.known("image"))?.id}
       />
       <Show when={hasPlugin(me, "chat")}>
         <TextModelRow {...props} />
@@ -77,28 +82,32 @@ export function DefaultRows(props: ModelProps) {
         name="videoModel"
         label="Model: Videos"
         hint="New videos and Animate start on this model."
-        models={media.list("video")}
-        automatic={firstReady(media.list("video"))?.id}
+        models={media.known("video")}
+        automatic={firstReady(media.known("video"))?.id}
       />
-      <Row
-        label="Video Length"
-        hint="How long a video runs unless the composer sets a length."
-        stack
-        onDefault={props.value.videoSeconds ? () => props.onChange({ videoSeconds: 0 }) : undefined}
-      >
-        <Select
-          hideLabel
+      <Show when={!props.modelsOnly}>
+        <Row
           label="Video Length"
-          value={String(props.value.videoSeconds ?? 0)}
-          options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({
-            value: String(n),
-            label: n
-              ? seconds(n)
-              : unsetNumber(studio.data?.videoSeconds, seconds, "Automatic · Model's Own"),
-          }))}
-          onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
-        />
-      </Row>
+          hint="How long a video runs unless the composer sets a length."
+          stack
+          onDefault={
+            props.value.videoSeconds ? () => props.onChange({ videoSeconds: 0 }) : undefined
+          }
+        >
+          <Select
+            hideLabel
+            label="Video Length"
+            value={String(props.value.videoSeconds ?? 0)}
+            options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({
+              value: String(n),
+              label: n
+                ? seconds(n)
+                : unsetNumber(studio.data?.videoSeconds, seconds, "Automatic · Model's Own"),
+            }))}
+            onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
+          />
+        </Row>
+      </Show>
     </>
   );
 }
@@ -152,7 +161,7 @@ function TextModelRow(props: ModelProps) {
       label="Model: Text"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
-      automatic={props.account ? text.data : automatic.data}
+      automatic={ready(props.account ? text : automatic)}
     />
   );
 }

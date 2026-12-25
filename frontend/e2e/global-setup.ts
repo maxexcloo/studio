@@ -14,7 +14,7 @@ import { seed, solidPng } from "./fixtures";
 import { startRedlib } from "./redlib";
 import { startUpstream } from "./upstream";
 
-async function freePort() {
+export async function freePort() {
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");
   const { port } = probe.address() as { port: number };
@@ -36,7 +36,7 @@ async function startRadiance(binary: string) {
   return { child, url };
 }
 
-async function started(origin: string, studio: ChildProcess) {
+export async function started(origin: string, studio: ChildProcess) {
   for (let attempt = 0; attempt < 100 && studio.exitCode === null; attempt++) {
     const ok = await fetch(`${origin}/api/ping`).then(
       (response) => response.ok,
@@ -130,6 +130,7 @@ plugins:
     await teardown();
     throw error;
   }
+  process.env.STUDIO_PATH = `${dir}${delimiter}${process.env.PATH}`;
   process.env.RADIANCE_URL = radiance.url;
   process.env.STUDIO_URL = origin;
   return teardown;
