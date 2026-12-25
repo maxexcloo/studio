@@ -6,6 +6,7 @@ import { preloadModels } from "../../queries/library";
 import { timelineQuery } from "../../queries/media";
 import { filterOf } from "../gallery/filters";
 import { choices, transient, type Kind } from "../gallery/state";
+import { trails } from "../iterate/shown";
 import type { Page } from "./pages";
 import { PLUGINS } from "./plugins";
 
@@ -36,10 +37,7 @@ export function preloadGallery(kind: Kind) {
 const data: Record<Page, () => void> = {
   chat: PLUGINS.chat.preload,
   dream: PLUGINS.dream.preload,
-  iterate: () =>
-    void import("../iterate/trail")
-      .then((m) => queryClient.prefetchQuery(queries.allSets(m.trails)))
-      .catch(() => {}),
+  iterate: () => void queryClient.prefetchQuery(queries.allSets(trails)),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   audio: () => preloadGallery("audio"),

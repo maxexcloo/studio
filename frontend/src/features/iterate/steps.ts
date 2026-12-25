@@ -6,7 +6,8 @@ import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
 import { page } from "../shell/pages";
-import { pending, seedOf, trail, trails, trailSteps } from "./trail";
+import { trail, trails } from "./shown";
+import { pending, seedOf, trailSteps } from "./trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
 export type Slot = { job?: StoreJob; index: number };
