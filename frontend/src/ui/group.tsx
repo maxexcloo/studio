@@ -13,7 +13,7 @@ import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Reveal } from "./reveal";
 
 /** A box's header row: its name, then any note and its one action at the right. */
-export const GroupHeader = (props: {
+const GroupHeader = (props: {
   title?: JSX.Element;
   note?: JSX.Element;
   action?: JSX.Element;
@@ -31,22 +31,24 @@ export const GroupHeader = (props: {
         </>
       }
     >
-      <button
-        type="button"
-        aria-expanded={props.open ? "true" : "false"}
-        onClick={() => props.onToggle?.()}
-        class="flex min-w-0 grow cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:status-focused"
-      >
-        <Icon
-          of={ChevronDown}
-          class={[
-            "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
-            !props.open && "-rotate-90",
-          ]}
-        />
-        <h3 class="min-w-0 grow truncate text-sm font-medium">{props.title}</h3>
-        <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
-      </button>
+      <h3 class="min-w-0 grow text-sm font-medium">
+        <button
+          type="button"
+          aria-expanded={props.open ? "true" : "false"}
+          onClick={() => props.onToggle?.()}
+          class="-my-2 flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md py-2 text-left outline-none focus-visible:status-focused"
+        >
+          <Icon
+            of={ChevronDown}
+            class={[
+              "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
+              !props.open && "-rotate-90",
+            ]}
+          />
+          <span class="min-w-0 grow truncate">{props.title}</span>
+        </button>
+      </h3>
+      <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
     </Show>
     <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>

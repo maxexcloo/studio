@@ -57,7 +57,6 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
 };
 const NONE = "unset";
 
-/** The section a block's settings show in, by key prefix; the rest show in Plugins. */
 /** The Administration page each block's settings show on; a plugin's only while it runs. */
 const HOMES: Record<string, string> = {
   agent: "connections",

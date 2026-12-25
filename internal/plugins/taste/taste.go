@@ -229,6 +229,13 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 		return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodPatch, "/", owner(edit.Account), edit.preferenceEdit)
 	}
 	if edit.Note != nil {
+		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil || edit.Cast != nil {
+			fields := "likes, dislikes or areas"
+			if s.Enabled("dream") {
+				fields = "likes, dislikes, areas or cast"
+			}
+			return nil, plugin.ToolError{Message: "Edit notes separately from " + fields}
+		}
 		return s.noteTool(ctx, a, *edit.Note)
 	}
 	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit.preferenceEdit)

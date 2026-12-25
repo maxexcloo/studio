@@ -27,8 +27,12 @@ export async function openSource(
 export async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
   await browser(page).locator("header").getByRole("button", { name: "View", exact: true }).click();
   const row = page.getByRole("menuitemradio", { name: layout, exact: true });
-  if ((await row.getAttribute("aria-checked")) !== "true") await row.click();
-  await closeMenus(page);
+  if ((await row.getAttribute("aria-checked")) !== "true") {
+    await row.click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  } else {
+    await closeMenus(page);
+  }
 }
 
 /** Closes any menu left open; a phone's drilled-in submenu may take an Escape to step out first. */

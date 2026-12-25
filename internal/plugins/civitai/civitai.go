@@ -44,9 +44,27 @@ type service struct {
 	mediaBases atomic.Pointer[[]string]
 	// download fetches media originals, from public addresses only.
 	download   *http.Client
+	wgMu       sync.Mutex
+	stopping   bool
 	wg         sync.WaitGroup
 	sealerMu   sync.Mutex
 	sealerAEAD cipher.AEAD
+}
+
+func (s *service) goTask(fn func()) {
+	s.wgMu.Lock()
+	defer s.wgMu.Unlock()
+	if !s.stopping {
+		s.wg.Go(fn)
+	}
+}
+
+func (s *service) shutdown(ctx context.Context) {
+	<-ctx.Done()
+	s.wgMu.Lock()
+	s.stopping = true
+	s.wgMu.Unlock()
+	s.wg.Wait()
 }
 
 type model struct {
@@ -172,7 +190,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
 	s := &service{Services: deps, client: client, key: key, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
-	tasks := []func(context.Context){s.syncHourly, func(ctx context.Context) { <-ctx.Done(); s.wg.Wait() }}
+	tasks := []func(context.Context){s.syncHourly, s.shutdown}
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}

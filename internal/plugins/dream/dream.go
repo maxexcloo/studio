@@ -73,7 +73,25 @@ type service struct {
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
 	phasesMu sync.Mutex
 	phases   map[int64]writePhase
+	wgMu     sync.Mutex
+	stopping bool
 	wg       sync.WaitGroup
+}
+
+func (s *service) goTask(fn func()) {
+	s.wgMu.Lock()
+	defer s.wgMu.Unlock()
+	if !s.stopping {
+		s.wg.Go(fn)
+	}
+}
+
+func (s *service) shutdown(ctx context.Context) {
+	<-ctx.Done()
+	s.wgMu.Lock()
+	s.stopping = true
+	s.wgMu.Unlock()
+	s.wg.Wait()
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -95,7 +113,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 	}
 	migrations, _ := fs.Sub(schema, "migrations")
-	tasks := []func(context.Context){s.worker, func(ctx context.Context) { <-ctx.Done(); s.wg.Wait() }}
+	tasks := []func(context.Context){s.worker, s.shutdown}
 	if deps.Switches.DreamProposals {
 		tasks = append(tasks, func(ctx context.Context) { s.proposals.run(ctx, s.proposalStartup, s.proposalStep) })
 	}
@@ -190,13 +208,13 @@ func (s *service) jobFinished(account int64, value any) {
 	if job, ok := value.(store.Job); ok {
 		if job.Staged && job.Status == "done" {
 			if ctx := s.Context; ctx != nil && ctx.Err() == nil {
-				s.wg.Go(func() { s.discardWithdrawn(ctx, account) })
+				s.goTask(func() { s.discardWithdrawn(ctx, account) })
 			}
 		}
 		// A job Radiance just finished has left its model open.
 		if job.Status == "done" && cmp.Or(job.Provider, store.ProviderRadiance) == store.ProviderRadiance {
 			if ctx := s.Context; ctx != nil && ctx.Err() == nil && s.Radiance != nil {
-				s.wg.Go(func() { s.judgeLoRAs(ctx, job.Model) })
+				s.goTask(func() { s.judgeLoRAs(ctx, job.Model) })
 			}
 		}
 		s.signal(account)

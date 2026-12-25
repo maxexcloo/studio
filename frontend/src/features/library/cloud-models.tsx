@@ -19,8 +19,28 @@ import { typeOrder, typeTitle } from "./type-groups";
 const kindFor = (type: string): Kind | undefined =>
   type === "Image" ? "image" : type === "Video" ? "video" : type === "Audio" ? "audio" : undefined;
 
+export function cloudModelRows(
+  models: readonly { id: string; name: string; family: string; kind: string }[] | undefined,
+  q: string,
+  type: string,
+) {
+  const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
+  for (const m of models ?? []) {
+    if (!matches(`${m.id} ${m.name}`, q)) continue;
+    const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
+    row.kinds.push(KINDS[m.kind]);
+    byId.set(m.id, row);
+  }
+  return [...byId.values()].filter((m) => !type || m.kinds.includes(type)).sort(byName);
+}
+
 /** The cloud models, which take a guide like Radiance's; Models' search and Show apply, its filters hide them. */
-export function CloudModels(props: { q: string; type: string; filtered: boolean }) {
+export function CloudModels(props: {
+  q: string;
+  type: string;
+  filtered: boolean;
+  spaced?: boolean;
+}) {
   const navigate = useNavigate();
   const cloud = useCloudModels(),
     familyName = useFamilyName();
@@ -44,18 +64,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       },
     });
   };
-  const rows = () => {
-    const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
-    for (const m of cloud.data ?? []) {
-      if (!matches(`${m.id} ${m.name}`, props.q)) continue;
-      const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
-      row.kinds.push(KINDS[m.kind]);
-      byId.set(m.id, row);
-    }
-    return [...byId.values()]
-      .filter((m) => !props.type || m.kinds.includes(props.type))
-      .sort(byName);
-  };
+  const rows = () => cloudModelRows(cloud.data, props.q, props.type);
   // A model offering images and videos is listed under each.
   const types = () =>
     [...new Set(rows().flatMap((m) => m.kinds))]
@@ -63,7 +72,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       .sort(typeOrder);
   return (
     <Show when={!props.filtered && rows().length}>
-      <div class="space-y-5 pt-5">
+      <div class={["space-y-5", props.spaced !== false && "pt-5"]}>
         <For each={types()}>
           {(type) => {
             const kind = kindFor(type);

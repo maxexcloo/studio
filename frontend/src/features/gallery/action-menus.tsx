@@ -66,8 +66,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       recreate: menu("recreate"),
       // Whether the item has Upscale, and whether it can grow, until the menus load taken to be so.
       upscale: Object.assign(menu("upscale"), {
-        available: (m: StoreMedia) => loaded()?.menus.upscale.available(m) ?? true,
-        grows: (m: StoreMedia) => loaded()?.menus.upscale.grows(m) ?? true,
+        available: (m: StoreMedia) =>
+          m.kind !== "audio" && (loaded()?.menus.upscale.available(m) ?? true),
+        grows: (m: StoreMedia) => m.kind !== "audio" && (loaded()?.menus.upscale.grows(m) ?? true),
       }),
       discover: menu("discover"),
     },

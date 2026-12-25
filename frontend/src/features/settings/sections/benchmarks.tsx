@@ -74,7 +74,7 @@ export function useResultSuites() {
 export function BenchmarkResults(props: {
   suite: ResultSuite;
   keep: (model: string, name: string) => boolean;
-  sort: (rows: StatRow[]) => { rows: StatRow[]; sorted: string };
+  sort: (rows: StatRow[]) => { rows: StatRow[]; sorted: string; sortKey: string };
 }) {
   const benchmarks = useBenchmarks();
   const remove = useDeleteBenchmark();
@@ -111,7 +111,12 @@ export function BenchmarkResults(props: {
         note={of().length || undefined}
         empty={!of().length && "No Results"}
       >
-        <StatTable nameLabel="Model" sorted={table().sorted} rows={table().rows} />
+        <StatTable
+          nameLabel="Model"
+          sorted={table().sorted}
+          sortKey={table().sortKey}
+          rows={table().rows}
+        />
       </Group>
       <Confirm
         open={!!deleting()}

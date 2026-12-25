@@ -227,7 +227,9 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		}
 		width, height := request.factor()*source.Width, request.factor()*source.Height
 		switch {
-		case int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
+		case len(c.UpscaleScales) > 0 && !slices.Contains(c.UpscaleScales, request.factor()):
+			return FieldError{"request.scale", fmt.Errorf("%w: this upscaler doesn't take %dx", ErrInvalidJob, request.factor())}
+		case c.UpscaleMaxFrames > 0 && int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
 			return FieldError{"parentId", fmt.Errorf("%w: this upscaler takes videos of up to %d frames, and this one has %.0f", ErrInvalidJob, c.UpscaleMaxFrames, source.Duration*fps)}
 		case c.UpscaleMaxClipSide > 0 && (width > c.UpscaleMaxClipSide || height > c.UpscaleMaxClipSide):
 			return FieldError{"parentId", fmt.Errorf("%w: this upscaler makes videos up to %d px a side, and this one would be %dx%d", ErrInvalidJob, c.UpscaleMaxClipSide, width, height)}

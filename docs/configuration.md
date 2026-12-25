@@ -16,14 +16,15 @@ Each table lists what Studio needs to reach a service: settings, and [environmen
 
 Runs the local models. Studio always needs one.
 
-| Setting                   | For                                             | Required                          |
-| ------------------------- | ----------------------------------------------- | --------------------------------- |
-| `radiance.url`            | Radiance's address                              | Asked for in the setup steps      |
-| `STUDIO_RADIANCE_API_KEY` | Its API key                                     | Only when Radiance asks for a key |
-| `models.embedding`        | Similar, and Taste                              | Optional                          |
-| `models.vision`           | Captions, tags and Dream reviews                | Optional                          |
-| `assistant.model`         | Writing next steps and reading images           | Optional                          |
-| `assistant.away-model`    | Writing suggestions, titles and Dream's prompts | Optional                          |
+| Setting                   | For                                                                           | Required                          |
+| ------------------------- | ----------------------------------------------------------------------------- | --------------------------------- |
+| `radiance.url`            | Radiance's address                                                            | Asked for in the setup steps      |
+| `radiance.gpu-use`        | How models share Radiance's cards (`automatic`, `side-by-side`, `full-speed`) | Optional                          |
+| `STUDIO_RADIANCE_API_KEY` | Its API key                                                                   | Only when Radiance asks for a key |
+| `models.embedding`        | Similar, and Taste (local or Cloud gateway)                                   | Optional                          |
+| `models.vision`           | Captions, tags and Dream reviews                                              | Optional                          |
+| `assistant.model`         | Writing next steps and reading images                                         | Optional                          |
+| `assistant.away-model`    | Writing suggestions, titles and Dream's prompts                               | Optional                          |
 
 ### studio-agent
 

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { ArrowDown, ArrowUp } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { collate } from "../lib/sort";
 import { desktop } from "../lib/viewport";
@@ -55,6 +55,8 @@ export function StatTable(props: {
   rows: StatRow[];
   /** The column the rows arrive sorted by, `Name` (or `nameLabel`) for A–Z. */
   sorted?: string;
+  /** Changes when the caller re-sorts `rows`, clearing any local column sort. */
+  sortKey?: string;
   /** Heading for the first column (defaults to `Name`). */
   nameLabel?: string;
 }) {
@@ -73,6 +75,10 @@ export function StatTable(props: {
     props.rows.flatMap((r) => r.stats).find(([l, , , u]) => l === label && u)?.[3];
   const sortable = (label: string) => props.rows.some((r) => order(r, label) !== undefined);
   const [chosen, setChosen] = createSignal<string>();
+  createEffect(
+    () => [props.sorted, props.sortKey] as const,
+    () => setChosen(undefined),
+  );
   const sort = () => {
     const s = chosen() ?? props.sorted;
     return s === "Name" ? firstColumn() : s;

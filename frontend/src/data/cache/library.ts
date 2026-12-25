@@ -42,7 +42,6 @@ export const libraryKeys = {
   fleet: ["plugin", "library", "fleet"],
   hub: (q: string, kind: string) => ["plugin", "library", "hub", q, kind],
   hubFiles: (repo: string, kind: string) => ["plugin", "library", "hub-files", repo, kind],
-  item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
   loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
   loraUsage: ["plugin", "library", "lora-usage"],
@@ -88,14 +87,6 @@ export const libraryQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/library/huggingface/files", { query: { repo, kind } }),
       queryKey: libraryKeys.hubFiles(repo, kind),
-    }),
-  item: (kind: string, id: string) =>
-    queryOptions({
-      queryFn: () =>
-        api.request("GET /api/library/items/{kind}/{id...}", {
-          params: { id, kind },
-        }),
-      queryKey: libraryKeys.item(kind, id),
     }),
   items: (kind: string) =>
     infiniteQueryOptions({
