@@ -344,7 +344,7 @@ export function ExternalViewer(props: {
         layer={layer()}
         topLayer={!!props.layer}
         heading={
-          <p class="min-w-0 flex-1 text-sm">
+          <p class="min-w-0 flex-1 px-3 text-sm">
             <span class="block truncate font-medium">{item()?.title}</span>
             <Show when={item()?.subtitle}>
               <span class="block truncate text-xs opacity-60 tabular-nums">{item()!.subtitle}</span>

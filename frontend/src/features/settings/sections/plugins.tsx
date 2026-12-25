@@ -29,6 +29,7 @@ import { EditSetting } from "./config-edit";
 const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
+  "auth.password-sign-in": "Password Sign-In",
   "background.timezone": "Time Zone",
   "plugins.cloud.api-key-env": "Media Gateway Key Variable",
   "plugins.cloud.chat.api-key-env": "Text & Embedding Key Variable",
@@ -40,7 +41,7 @@ const LABELS: Record<string, string> = {
   "plugins.cloud.grok-usage.url": "Grok Quota API URL",
   "plugins.cloud.url": "Media Gateway URL",
   "radiance.api-key-env": "API Key Variable",
-  "radiance.url": "Radiance Address",
+  "radiance.url": "Address",
   "server.public-url": "Public Address",
 };
 /** Group titles that say more than a block's key. */
