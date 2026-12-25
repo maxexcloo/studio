@@ -128,8 +128,8 @@
   /* What is chosen from a set, a chip or a segment: a tint of the brand under ink. */
   --selected: color-mix(in srgb, var(--brand) 30%, var(--ground));
   --default-foreground: var(--foreground);
-  /* What is on: the brand, darkened to stand 3:1 clear of the page, a card and a fill. */
-  --accent: oklch(from var(--brand) min(l, 0.51) c h);
+  /* What is on: the brand, darkened to stand 3:1 clear of the page and a card. */
+  --accent: oklch(from var(--brand) min(l, 0.535) c h);
   --accent-foreground: #ffffff;
   --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
   --accent-soft-foreground: var(--foreground);

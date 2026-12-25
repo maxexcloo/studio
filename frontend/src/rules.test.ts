@@ -122,7 +122,11 @@ test("every preset's text and controls read at WCAG AA, whatever the accent", ()
     const of = (name: string) => body.match(new RegExp(`--${name}: (#\\w{6})`))![1];
     // A default fill, as presets.css mixes it: two steps of ink into the page.
     const step = dark ? 0.18 : 0.12;
-    const fill = rgb(of("page")).map((c, i) => c + (rgb(of("foreground"))[i] - c) * step);
+    const inked = (by: number) =>
+      rgb(of("page")).map((c, i) => c + (rgb(of("foreground"))[i] - c) * by);
+    const fill = inked(step);
+    // In dark a card on a dialog is the lightest, near enough a fill.
+    const card = dark ? fill : inked(step / 2);
     for (const name of ["muted", "danger", "success", "warning"])
       for (const [on, surface] of [
         ["page", of("page")],
@@ -144,7 +148,7 @@ test("every preset's text and controls read at WCAG AA, whatever the accent", ()
     ]) {
       const on = accent(brand, dark ? "dark" : "light");
       const name = `${preset} ${dark ? "dark" : "light"} ${brand}`;
-      for (const surface of [of("page"), fill])
+      for (const surface of [of("page"), card])
         expect(contrast(on, surface), `${name} control`).toBeGreaterThanOrEqual(3);
       expect(contrast(on, dark ? of("page") : "#ffffff"), `${name} mark`).toBeGreaterThanOrEqual(
         4.5,

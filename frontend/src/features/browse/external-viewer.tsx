@@ -505,7 +505,6 @@ export function ExternalViewer(props: {
                 label="Details"
                 keys={SHORTCUTS.Viewer.details.keys}
                 on={roomy() ? panel() : undefined}
-                class="aria-pressed:bg-on-media/15"
                 onClick={showDetails}
               >
                 <Icon of={Info} />
