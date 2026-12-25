@@ -271,6 +271,7 @@ func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(
 		return old, err
 	}
 	fresh.RetryOf = cmp.Or(old.RetryOf, old.ID)
+	fresh.Enhance = cmp.Or(fresh.Enhance, unenhanced)
 	if !old.Retryable {
 		return old, ErrLinkedJob
 	}

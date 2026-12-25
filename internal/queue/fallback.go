@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -34,6 +35,7 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
+	local.EnhanceAddOns, local.ResultTitle = job.EnhanceAddOns, job.ResultTitle
 	// The model the cloud model's Library record names, then the account's and Studio's own
 	// defaults, then the closest working model.
 	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
@@ -71,9 +73,14 @@ func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) [
 	return []string{work.ImageModel}
 }
 
+// unenhanced is the Enhance level of an admitted job without one as it is prepared again, since
+// naming none takes the account's.
+const unenhanced = "off"
+
 // fits prepares a job moved to another model as admission prepares any job, so the model's Library
 // defaults apply, and reports whether the model can take it.
 func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
+	job.Enhance = cmp.Or(job.Enhance, unenhanced)
 	moved, err := q.prepare(ctx, a, job)
 	if err != nil {
 		return job, false
