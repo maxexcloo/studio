@@ -149,3 +149,84 @@ func TestUploadedModelJoinsRadianceNotReviewed(t *testing.T) {
 		t.Fatalf("fleet file: %s %v", text, err)
 	}
 }
+
+func TestRadianceConfigEditAndReload(t *testing.T) {
+	t.Parallel()
+	fleet := &radiancefake.Fleet{}
+	rad := httptest.NewServer(radiancefake.WithFleet(fleet))
+	t.Cleanup(rad.Close)
+	models := t.TempDir()
+	file := filepath.Join(models, "radiance.yaml")
+	original := "# Fleet config.\nmodels:\n  fixture-video:\n    model: " + models + "/video.rad\n"
+	if err := os.WriteFile(file, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string]string{"loras": t.TempDir(), "models": models},
+		Fleet: file, MaxBytes: agent.MaxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+		func(s *plugin.Services) { s.Agent = client })
+
+	cfg := apitest.ReadJSON[agent.FleetConfig](t, apitest.Request(t, f, "GET", "/api/library/fleet/config", "", nil, 200))
+	if cfg.Text != original || cfg.Version == "" {
+		t.Fatalf("config: %+v", cfg)
+	}
+
+	// Optimistic concurrency rejects stale versions before touching disk or Radiance.
+	staleBody, _ := json.Marshal(map[string]string{"version": "stale", "text": original})
+	apitest.Request(t, f, "PUT", "/api/library/fleet/config", string(staleBody), nil, 412).Body.Close()
+
+	// Invalid YAML is refused before calling Radiance or touching disk.
+	invalidYAML, _ := json.Marshal(map[string]string{"version": cfg.Version, "text": "models:\n  bad: [\n"})
+	apitest.Request(t, f, "PUT", "/api/library/fleet/config", string(invalidYAML), nil, 400).Body.Close()
+
+	// Radiance's /admin/reload/check refusal returns Radiance's exact message and never overwrites radiance.yaml.
+	fleet.Refuse("unknown key foo")
+	candidate := original + "foo: bar\n"
+	refusedBody, _ := json.Marshal(map[string]string{"version": cfg.Version, "text": candidate})
+	problem := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "PUT", "/api/library/fleet/config", string(refusedBody), nil, 400))
+	if !strings.Contains(problem.Error, "unknown key foo") {
+		t.Fatalf("expected Radiance error message, got %q", problem.Error)
+	}
+	if raw, _ := os.ReadFile(file); string(raw) != original {
+		t.Fatalf("refused config overwrote disk:\n%s", raw)
+	}
+	if _, reloads := fleet.Admin(); reloads != 0 {
+		t.Fatalf("expected 0 reloads after refusal, got %d", reloads)
+	}
+
+	// Valid config saves atomically and hot-reloads Radiance.
+	fleet.Refuse("")
+	updated := original + "  fixture-heavy:\n    model: " + models + "/heavy.rad\n"
+	saveBody, _ := json.Marshal(map[string]string{"version": cfg.Version, "text": updated})
+	saved := apitest.ReadJSON[agent.FleetConfig](t, apitest.Request(t, f, "PUT", "/api/library/fleet/config", string(saveBody), nil, 200))
+	if saved.Text != updated || saved.Version == cfg.Version {
+		t.Fatalf("saved config: %+v", saved)
+	}
+	if raw, _ := os.ReadFile(file); string(raw) != updated {
+		t.Fatalf("file on disk:\n%s", raw)
+	}
+	if _, reloads := fleet.Admin(); reloads != 1 {
+		t.Fatalf("expected 1 reload after save, got %d", reloads)
+	}
+
+	// Standalone reload endpoint triggers Radiance /admin/reload and propagates refusals.
+	apitest.Request(t, f, "POST", "/api/library/radiance/reload", "", nil, 204).Body.Close()
+	if _, reloads := fleet.Admin(); reloads != 2 {
+		t.Fatalf("expected 2 reloads, got %d", reloads)
+	}
+	fleet.Refuse("disk unreadable")
+	reloadErr := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "POST", "/api/library/radiance/reload", "", nil, 400))
+	if !strings.Contains(reloadErr.Error, "disk unreadable") {
+		t.Fatalf("expected reload refusal, got %q", reloadErr.Error)
+	}
+
+	// Without studio-agent, config routes return 503 while admin reload still works.
+	fleet.Refuse("")
+	noAgent := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{})
+	apitest.Request(t, noAgent, "GET", "/api/library/fleet/config", "", nil, 503).Body.Close()
+	apitest.Request(t, noAgent, "PUT", "/api/library/fleet/config", string(saveBody), nil, 503).Body.Close()
+	apitest.Request(t, noAgent, "POST", "/api/library/radiance/reload", "", nil, 204).Body.Close()
+}

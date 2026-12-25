@@ -168,6 +168,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/checksums", s.checksum)
 	mux.HandleFunc("GET /v1/headers/{directory}/{name...}", s.header)
 	mux.HandleFunc("GET /v1/fleet", s.getFleet)
+	mux.HandleFunc("GET /v1/fleet/config", s.getFleetConfig)
+	mux.HandleFunc("PUT /v1/fleet/config", s.putFleetConfig)
 	mux.HandleFunc("PUT /v1/fleet/models/{name}", s.putFleetModel)
 	mux.HandleFunc("DELETE /v1/fleet/models/{name}", s.deleteFleetModel)
 	mux.HandleFunc("POST /v1/fleet/restore", s.restoreFleet)

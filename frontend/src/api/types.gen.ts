@@ -700,6 +700,14 @@ export interface StudioRoutes {
     response: LibraryFleetFile;
     transport: "json";
   };
+  "GET /api/library/fleet/config": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: AgentFleetConfig;
+    transport: "json";
+  };
   "GET /api/library/fleet/suggest": {
     params: Record<string, never>;
     query: { "path"?: string; };
@@ -1940,6 +1948,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/library/radiance/reload": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/library/reviewed/{kind}/{id...}": {
     params: { "id": string; "kind": string; };
     query: Record<string, never>;
@@ -2652,6 +2668,14 @@ export interface StudioRoutes {
     response: AgentFile;
     transport: "json";
   };
+  "PUT /api/library/fleet/config": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryFleetConfigChangeInput;
+    response: AgentFleetConfig;
+    transport: "json";
+  };
   "PUT /api/library/fleet/models/{name}": {
     params: { "name": string; };
     query: Record<string, never>;
@@ -3148,6 +3172,8 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
+export type AgentFleetConfig = { "text": string; "version": string; };
+
 export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
@@ -3405,6 +3431,8 @@ export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads"
 export type LibraryFilled = { "entry": LibraryEntry; "found": Array<string> | null; "suggested": Array<string> | null; };
 
 export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
+
+export type LibraryFleetConfigChangeInput = { "text": string; "version": string; };
 
 export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
 
