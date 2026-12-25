@@ -216,7 +216,6 @@ export function useCompareSelected() {
           label: "Compare",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
-              sel.keep([]);
               navigate(`/compare/${id}`);
             }, noop),
         }

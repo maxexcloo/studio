@@ -173,7 +173,6 @@ export function SearchField(props: {
         value={text()}
         onChange={setText}
         autocomplete="off"
-        role="combobox"
         aria-autocomplete="list"
         aria-expanded={openList() ? "true" : "false"}
         aria-controls={openList() ? listId : undefined}

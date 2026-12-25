@@ -64,8 +64,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       selection(props.kind).has(m.id),
     );
   const loaded = () => picked().length === selection(props.kind).size;
-  const keep = (failed: number[]) =>
-    failed.length ? setSelection(props.kind, failed) : setSelecting(props.kind, false);
+  const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
@@ -86,9 +85,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
             label: "Chat About These",
             icon: icon(MessageSquare),
             onSelect: () => {
-              const items = picked();
-              keep([]);
-              chatAbout(items);
+              chatAbout(picked());
               navigate("/chat");
             },
           },
