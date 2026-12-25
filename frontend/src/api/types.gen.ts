@@ -236,14 +236,6 @@ export interface StudioRoutes {
     response: { "deleted": number; };
     transport: "json";
   };
-  "DELETE /api/plugins/dream/idea-lists/{list}": {
-    params: { "list": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: DreamIdeaList;
-    transport: "json";
-  };
   "DELETE /api/plugins/dream/inbox/{id}/decision": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1154,14 +1146,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamDeckCounts;
-    transport: "json";
-  };
-  "GET /api/plugins/dream/idea-lists": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "lists": Array<DreamIdeaList> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/inbox": {
@@ -2828,14 +2812,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "PUT /api/plugins/dream/idea-lists/{list}": {
-    params: { "list": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: DreamListEditInput;
-    response: DreamIdeaList;
-    transport: "json";
-  };
   "PUT /api/plugins/dream/inbox/{id}/decision": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2990,7 +2966,6 @@ export interface StudioEventMap {
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
   "dream.card": { "aiScore": number; "id": number; "reviewed": number; } | { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "status": string; };
-  "dream.ideas": DreamIdeaList;
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
   "dream.quota": { "allocation": DreamAllocation; } | { "kind": string; "quota": DreamQuota; };
@@ -3074,7 +3049,6 @@ export const STUDIO_EVENT_NAMES = [
   "compare.changed",
   "descriptions.progress",
   "dream.card",
-  "dream.ideas",
   "dream.project",
   "dream.proposal",
   "dream.quota",
@@ -3338,13 +3312,9 @@ export type DreamDeckFacets = { "models": Array<string> | null; "projects": Arra
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
 
-export type DreamIdeaList = { "changed": boolean; "entries": Array<string> | null; "id": string; "name": string; "title": string; };
-
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
 export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
-
-export type DreamListEditInput = { "add"?: Array<string> | null; "entries"?: Array<string> | null | null; "remove"?: Array<string> | null; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 

@@ -256,7 +256,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			// A waiting plugin's own settings are checked as if it ran, as it will once its key is there.
 			others := maps.Clone(waiting)
 			maps.DeleteFunc(others, func(id, _ string) bool { return strings.HasPrefix(key, "plugins."+id+".") })
-			return checkPlugins(without(c, others), services)
+			err := checkPlugins(without(c, others), services)
+			if _, unset := errors.AsType[*plugin.EnvError](err); unset && len(others) < len(waiting) && !strings.HasSuffix(key, ".enabled") {
+				return nil
+			}
+			return err
 		}
 		settings.Apply = func(c config.Config) {
 			c = without(c, waiting)

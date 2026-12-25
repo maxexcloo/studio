@@ -22,6 +22,30 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 	return out
 }
 
+// lists are what a new image idea draws its look from, by the part they fill. A gaze that meets the
+// camera starts with twice the share, as it is liked most.
+var lists = map[string][]option[string]{
+	"action":     shared(prompts.Actions),
+	"framing":    shared(prompts.Compositions),
+	"expression": shared(prompts.Expressions),
+	"gaze":       shared(prompts.Gazes, "looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action"),
+	"lighting":   shared(prompts.Lighting),
+	"mood":       shared(prompts.Moods),
+	"palette":    shared(prompts.Palettes),
+	"setting":    shared(prompts.Settings),
+	"medium":     shared(prompts.Media, "a photograph"),
+	"subject":    shared(prompts.Subjects),
+	"twist": {
+		{"an impossible change of scale", 1},
+		{"an object made of an unexpected material", 1},
+		{"two different worlds meeting in one place", 1},
+		{"an everyday moment from an unusual viewpoint", 1},
+		{"nature behaving impossibly", 1},
+		{"an animal or creature doing a human job", 1},
+		{"a familiar place in another era", 1},
+	},
+}
+
 // look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
 // setting, mood, subject, twist and person; each is "" where the idea keeps a basis's or brief's look
 // or draws none.
@@ -56,7 +80,7 @@ const (
 	twistShare     = 1. / 3
 )
 
-// drawLook draws a new idea's look from the account's lists, in each the option furthest below its
+// drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, so ideas don't settle into one look: a
 // composition, expression and gaze always, an action unless a project's brief sets its own (brief),
 // and the rest only where open, as a taste idea keeps its basis's look; a subject only where subject
@@ -64,7 +88,7 @@ const (
 // builds on, which no drawn choice may make a request Studio refuses.
 func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, beside []string, rng *rand.Rand) (look, error) {
 	var l look
-	lists, err := ideaOptions(ctx, tx, account)
+	var err error
 	draw := func(id string, into *string) {
 		if err == nil {
 			*into, err = drawOption(ctx, tx, account, id, lists[id], beside, rng)

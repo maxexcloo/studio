@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +24,8 @@ import (
 
 type Client struct {
 	url, key string
+	// withheld is whether Studio has a key this client doesn't send, its host not the configured one.
+	withheld bool
 	// upstream labels errors from this client ("Radiance" when empty, "Cloud gateway" for Bifrost).
 	upstream string
 	http     *http.Client
@@ -95,9 +98,15 @@ func (c *Client) Health(ctx context.Context) error {
 
 func (c *Client) label() string { return cmp.Or(c.upstream, "Radiance") }
 
-// At is a client for another Radiance address with the same key.
+// At is a client for another Radiance address, which gets the key only on the host it is kept for.
 func (c *Client) At(origin string) *Client {
-	other := New(origin, c.key)
+	other := New(origin, "")
+	here, _ := url.Parse(c.url)
+	there, err := url.Parse(other.url)
+	if err == nil && here != nil && here.Scheme == there.Scheme && here.Host == there.Host {
+		other.key = c.key
+	}
+	other.withheld = c.key != "" && other.key == ""
 	other.upstream = c.upstream
 	return other
 }

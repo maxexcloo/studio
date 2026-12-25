@@ -308,6 +308,9 @@ func (s *service) showChat(w http.ResponseWriter, r *http.Request, token string)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Method == http.MethodHead {
+		return
+	}
 	if title != "" {
 		page = bytes.Replace(page, []byte("<title>"), []byte("<title>"+html.EscapeString(title)+" · "), 1)
 	}

@@ -2,6 +2,7 @@ package dream
 
 import (
 	"database/sql"
+	"encoding/json"
 	"math"
 	"net/http/httptest"
 	"strconv"
@@ -120,4 +121,13 @@ func TestDreamHoldsBackNearTwins(t *testing.T) {
 	if got := status(twin); w.Code != 204 || got != ready {
 		t.Errorf("a near-twin brought back should stay: %d %s %s", w.Code, w.Body, got)
 	}
+}
+
+func decoded[T any](t *testing.T, w *httptest.ResponseRecorder) T {
+	t.Helper()
+	var out T
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	return out
 }
