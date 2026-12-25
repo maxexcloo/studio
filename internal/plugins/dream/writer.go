@@ -154,7 +154,7 @@ func (b builder) history(w *writing) error {
 				for i, sketch := range w.cast {
 					cast[i] = option[string]{sketch, 1}
 				}
-				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, append(beside, w.look.Action, w.look.Expression, w.look.Gaze), b.rng); err != nil {
+				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, append(beside, w.look.texts()...), b.rng); err != nil {
 					return err
 				}
 			}

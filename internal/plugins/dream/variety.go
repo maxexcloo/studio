@@ -42,6 +42,10 @@ type look struct {
 	Person string `json:"person,omitempty"`
 }
 
+func (l look) texts() []string {
+	return []string{l.Medium, l.Framing, l.Action, l.Expression, l.Gaze, l.Lighting, l.Palette, l.Setting, l.Mood, l.Subject, l.Twist, l.Person}
+}
+
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
 // how many judged ideas an option's like rate reads. paletteShare of new concepts get a palette and
 // twistShare a twist.
