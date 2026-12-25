@@ -370,8 +370,6 @@ export function modal(viewer: PhotoSwipe) {
     shell()?.setAttribute("aria-hidden", "true");
     document.addEventListener("focusin", keepFocus);
   });
-  // As it starts closing, so what takes its place, such as the composer, can hold focus.
-  viewer.on("close", () => document.removeEventListener("focusin", keepFocus));
   viewer.on("destroy", () => {
     shell()?.removeAttribute("aria-hidden");
     document.removeEventListener("focusin", keepFocus);

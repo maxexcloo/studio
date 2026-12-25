@@ -68,18 +68,6 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
-test("The composer opened from the viewer holds the focus, and Escape returns to the viewer @shared", async ({
-  page,
-  request,
-}) => {
-  const { media } = await viewNew(page, request);
-  await page.keyboard.press("p");
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
-  await viewerReady(page);
-});
-
 test("Escape closes the viewer and returns to its tile @shared", async ({ page, request }) => {
   const { media } = await viewNew(page, request);
   // The details panel, when shown, closes first.
