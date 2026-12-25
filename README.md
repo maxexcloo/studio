@@ -24,7 +24,7 @@ Studio is a clean, fast app for generating and refining images, videos and audio
 - **MCP:** drive Studio from Claude, LibreChat, Open WebUI or any other MCP client.
 - **For Administrators:** accounts and groups, model files, usage, performance and benchmarks.
 
-Chat, comparisons, notifications and share links are on from the start. Taste, Dream, Civitai, Reddit, cloud models and MCP are plugins an administrator turns on. [`docs/features.md`](docs/features.md) goes through each part and how they work together.
+Chat, comparisons, Dream, Taste, notifications and share links are on from the start. Civitai, Reddit, cloud models and MCP are plugins an administrator turns on. [`docs/features.md`](docs/features.md) goes through each part and how they work together.
 
 ## Quick Start
 
