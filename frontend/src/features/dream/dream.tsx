@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, Settings2, Sparkles, Undo2 } from "lucide";
+import { ArchiveRestore, FolderKanban, Lightbulb, Settings2, Sparkles, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -11,6 +11,7 @@ import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { Toolbar } from "../../ui/toolbar";
 import { page, scrollers } from "../shell/pages";
@@ -37,12 +38,17 @@ function DreamMenu() {
             icon: <Icon of={ArchiveRestore} />,
             onSelect: () => navigate("/dream-settings/discards"),
           },
-          ...status.rows().filter((r) => r.label < "Settings"),
           {
-            label: "Settings",
-            description: "What Dream makes and how much.",
-            icon: <Icon of={Settings2} />,
-            onSelect: () => navigate("/settings/dream"),
+            label: "Projects",
+            description: "What Dream works towards.",
+            icon: <Icon of={FolderKanban} />,
+            onSelect: () => navigate("/dream-settings/projects"),
+          },
+          {
+            label: "Suggestions",
+            description: "Changes Dream proposes.",
+            icon: <Icon of={Lightbulb} />,
+            onSelect: () => navigate("/dream-settings/suggestions"),
           },
           ...(hasPlugin(me, "taste")
             ? [
@@ -54,7 +60,14 @@ function DreamMenu() {
                 },
               ]
             : []),
-          ...status.rows().filter((r) => r.label > "Settings"),
+          ...group(status.rows()),
+          {
+            label: "Settings",
+            description: "What Dream makes and how much.",
+            icon: <Icon of={Settings2} />,
+            divider: true,
+            onSelect: () => navigate("/settings/dream"),
+          },
         ]}
       />
       {status.confirm()}

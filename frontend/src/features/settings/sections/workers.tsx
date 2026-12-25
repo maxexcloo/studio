@@ -24,6 +24,7 @@ import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { ShowMenu } from "../../../ui/show-menu";
 import { SwitchRow } from "../../../ui/switch";
+import { TextLink } from "../../../ui/text-link";
 import { Toolbar } from "../../../ui/toolbar";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { gib } from "./measures";
@@ -126,8 +127,7 @@ export default function Workers() {
               hint={
                 <>
                   Load, park and pin Radiance's models in{" "}
-                  <a
-                    class="text-foreground hover:underline"
+                  <TextLink
                     href="/administration/models"
                     onClick={(e) => {
                       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -136,7 +136,7 @@ export default function Workers() {
                     }}
                   >
                     Administration › Models
-                  </a>
+                  </TextLink>
                   .
                 </>
               }

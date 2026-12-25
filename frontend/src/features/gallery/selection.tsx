@@ -14,12 +14,12 @@ import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { chatAbout } from "../../lib/handover";
-import { desktop, wide } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
@@ -114,9 +114,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ),
               items: animateItems(sel()),
             },
-            ...(compareSelected(sel())
-              ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
-              : []),
             ...(props.kind === "image"
               ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
@@ -139,6 +136,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       ...(loaded() ? shareItem(picked, keep) : []),
     ],
     record: [
+      ...(loaded() && compareSelected(sel())
+        ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
+        : []),
       {
         label: "Add to Collection",
         icon: icon(FolderPlus),
@@ -160,8 +160,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const g = groups();
     return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
-  // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last. A portrait
-  // tablet names the create actions too, so the bar stays one row.
+  // As the viewer's bar: the create actions by name, a hairline, the likes, then everything else in
+  // one ⋯, Delete last. A phone's create actions are in it too.
   const overflow = (): MenuItem[] =>
     sections(desktop() ? ["record", "share", "delete"] : ["create", "record", "share", "delete"]);
   // Right-click while selecting offers everything the bar does.
@@ -182,10 +182,11 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
       <span class="ml-auto h-12 @max-xs:h-11" />
       <Show when={selection(props.kind).size}>
-        <Show when={desktop()}>
+        <Show when={desktop() && groups().create.length}>
           <For each={groups().create} keyed={(i) => i.label}>
-            {(i) => <BarAction item={i()} start />}
+            {(i) => <CreateAction item={i()} />}
           </For>
+          <BarDivider />
         </Show>
         <ActionButton label={like()} on={all("star")} mark onClick={rate("star")}>
           <Icon of={LIKE} class={all("star") ? "fill-star text-star" : undefined} />
@@ -193,80 +194,29 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         <ActionButton label={dislike()} on={all("hide")} mark onClick={rate("hide")}>
           <Icon of={DISLIKE} class={all("hide") ? "fill-danger text-danger" : undefined} />
         </ActionButton>
-        <Show
-          when={wide()}
-          fallback={
-            <Menu
-              label="More"
-              placement="top-end"
-              items={overflow()}
-              trigger={(p) => (
-                <ActionButton {...p} label="More">
-                  <Icon of={Ellipsis} />
-                </ActionButton>
-              )}
-            />
-          }
-        >
-          <For
-            each={[...groups().record, ...groups().share, ...groups().delete]}
-            keyed={(i) => i.label}
-          >
-            {(i) => <BarAction item={i()} />}
-          </For>
-        </Show>
+        <Menu
+          label="More"
+          placement="top-end"
+          items={overflow()}
+          trigger={(p) => (
+            <ActionButton {...p} label="More">
+              <Icon of={Ellipsis} />
+            </ActionButton>
+          )}
+        />
       </Show>
     </Bar>
   );
 }
 
-/**
- * A selection row as a bar button, opening its submenu as a menu; `start` is a create action, shown
- * by name and opening from the bar's left, and the rest are their icons alone.
- */
-function BarAction(props: { item: MenuItem; start?: boolean }) {
-  const button = (p: object) => (
-    <Show
-      when={props.start}
-      fallback={
-        <ActionButton
-          {...p}
-          label={props.item.label}
-          class={props.item.danger ? "text-danger" : undefined}
-        >
-          {props.item.icon}
-        </ActionButton>
-      }
-    >
-      <NamedAction
-        {...p}
-        label={props.item.label}
-        icon={props.item.icon}
-        menu={!!props.item.items}
-      />
-    </Show>
-  );
+/** A create action by name, opening its menu, or running its one row. */
+function CreateAction(props: { item: MenuItem }) {
   return (
-    <Show
-      when={props.item.items}
-      fallback={button({
-        get disabled() {
-          return props.item.disabled;
-        },
-        onClick: () => props.item.onSelect?.(),
-      })}
-    >
-      {(items) => (
-        <Menu
-          label={props.item.label}
-          placement={props.start ? "top-start" : "top-end"}
-          items={items()}
-          trigger={button}
-          lone={(item) => (
-            <BarAction item={{ ...item, label: buttonLabel(item.label) }} start={props.start} />
-          )}
-        />
-      )}
-    </Show>
+    <Menu
+      label={props.item.label}
+      placement="top-start"
+      items={props.item.items!}
+      trigger={(p) => <NamedAction {...p} label={props.item.label} icon={props.item.icon} menu />}
+    />
   );
 }

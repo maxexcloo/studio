@@ -19,6 +19,8 @@ import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { byLabel } from "../../ui/menu-items";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Meter } from "../../ui/progress";
 import { ShowMenu } from "../../ui/show-menu";
@@ -166,6 +168,62 @@ export function Files() {
       },
     });
   };
+  const menuOf = (f: LibraryListedFile): MenuItem[] => [
+    ...byLabel<MenuItem>([
+      ...(recordOf(f)
+        ? [
+            {
+              label: f.directory === "loras" ? "Open LoRA" : "Open Model",
+              icon: <Icon of={ArrowUpRight} />,
+              onSelect: () => openEditor({ entry: recordOf(f)! }),
+            },
+          ]
+        : []),
+      ...(f.directory === "models" && fleet() && f.orphaned
+        ? [
+            {
+              label: "Add to Radiance…",
+              description: "Serves this file as a model.",
+              icon: <Icon of={Plus} />,
+              onSelect: () =>
+                setFleetEdit({
+                  version: fleet()!.version,
+                  file: { name: f.name, path: f.path },
+                }),
+            },
+          ]
+        : []),
+      ...(entryOf(f)
+        ? [
+            {
+              label: "Edit Radiance…",
+              description: "Changes how Radiance loads it.",
+              icon: <Icon of={SlidersHorizontal} />,
+              onSelect: () => setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
+            },
+          ]
+        : []),
+      {
+        label: "Rename…",
+        icon: <Icon of={Pencil} />,
+        onSelect: () => setRenaming(f),
+      },
+      {
+        label: "Verify",
+        description: "Checks it against its source.",
+        icon: <Icon of={ShieldCheck} />,
+        disabled: verifying(f),
+        onSelect: () => check(f),
+      },
+    ]),
+    {
+      label: "Delete",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      divider: true,
+      onSelect: () => setDeleting(f),
+    },
+  ];
   // A long list mounts a screenful a frame, so opening Files is no long task.
   const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
@@ -218,26 +276,6 @@ export function Files() {
         }
       />
       <FacetChips facets={facets()} />
-      {/* One disk needs no name; several are named by the folders each holds. */}
-      <Group title={files.data?.disks?.length === 1 ? "Disk" : "Disks"}>
-        <For each={files.data?.disks}>
-          {(d) => (
-            <div class="space-y-1.5 py-3">
-              <div class="flex justify-between gap-3 text-sm">
-                <span class="min-w-0 truncate">
-                  {files.data!.disks!.length > 1
-                    ? (d.directories ?? []).map((dir) => FOLDERS[dir] ?? dir).join(" & ")
-                    : ""}
-                </span>
-                <span class="text-muted tabular-nums">
-                  {bytes(d.free)} free of {bytes(d.total)}
-                </span>
-              </div>
-              <Meter label="Disk Used" value={d.total - d.free} max={d.total} />
-            </div>
-          )}
-        </For>
-      </Group>
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
         <Empty>{q().trim() || folder() || active() ? "No Matches" : "No Files"}</Empty>
       </Show>
@@ -262,61 +300,7 @@ export function Files() {
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                      menu={[
-                        ...(recordOf(f)
-                          ? [
-                              {
-                                label: f.directory === "loras" ? "Open LoRA" : "Open Model",
-                                icon: <Icon of={ArrowUpRight} />,
-                                onSelect: () => openEditor({ entry: recordOf(f)! }),
-                              },
-                            ]
-                          : []),
-                        ...(f.directory === "models" && fleet() && f.orphaned
-                          ? [
-                              {
-                                label: "Add to Radiance…",
-                                description: "Serves this file as a model.",
-                                icon: <Icon of={Plus} />,
-                                onSelect: () =>
-                                  setFleetEdit({
-                                    version: fleet()!.version,
-                                    file: { name: f.name, path: f.path },
-                                  }),
-                              },
-                            ]
-                          : []),
-                        ...(entryOf(f)
-                          ? [
-                              {
-                                label: "Edit Radiance…",
-                                description: "Changes how Radiance loads it.",
-                                icon: <Icon of={SlidersHorizontal} />,
-                                onSelect: () =>
-                                  setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
-                              },
-                            ]
-                          : []),
-                        {
-                          label: "Rename…",
-                          icon: <Icon of={Pencil} />,
-                          onSelect: () => setRenaming(f),
-                        },
-                        {
-                          label: "Verify",
-                          description: "Checks it against its source.",
-                          icon: <Icon of={ShieldCheck} />,
-                          disabled: verifying(f),
-                          onSelect: () => check(f),
-                        },
-                        {
-                          label: "Delete",
-                          icon: <Icon of={Trash2} />,
-                          danger: true,
-                          divider: true,
-                          onSelect: () => setDeleting(f),
-                        },
-                      ]}
+                      menu={menuOf(f)}
                       {...selectable(
                         selection,
                         keyOf(f),
@@ -330,6 +314,33 @@ export function Files() {
           </Show>
         )}
       </For>
+      {/* The space left stays at the foot as the list scrolls; a selection's bar takes its place. */}
+      <Show when={files.data?.disks?.length && !selection.selecting()}>
+        <div
+          role="region"
+          aria-label="Disk"
+          class="sticky bottom-0 z-(--layer-raised) mt-auto space-y-2 bg-background pt-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] md:bg-overlay"
+        >
+          <For each={files.data?.disks}>
+            {(d) => (
+              <div class="flex items-center gap-3 text-xs text-muted">
+                {/* One disk needs no name; several are named by the folders each holds. */}
+                <Show when={files.data!.disks!.length > 1}>
+                  <span class="w-28 shrink-0 truncate">
+                    {(d.directories ?? []).map((dir) => FOLDERS[dir] ?? dir).join(" & ")}
+                  </span>
+                </Show>
+                <div class="min-w-0 flex-1">
+                  <Meter label="Disk Used" value={d.total - d.free} max={d.total} />
+                </div>
+                <span class="shrink-0 tabular-nums">
+                  {bytes(d.free)} free of {bytes(d.total)}
+                </span>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
       <Selected selection={selection} total={all().length}>
         <BulkButton danger onClick={deleteSelected}>
           Delete

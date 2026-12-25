@@ -30,7 +30,7 @@ import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { ItemButtons } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
@@ -40,10 +40,11 @@ import { useLoraKind } from "./compose";
 import { AddFile } from "./downloads";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
+import { FillDetails, FillProgress } from "./fill-details";
 import { LoraBulk } from "./lora-bulk";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
-import { useImportRecord, useRecordMenu } from "./menu";
+import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
 import { reviewFacet, reviewMark, reviewMatches } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
@@ -144,6 +145,7 @@ export function Loras() {
   const groups = createMemo(() => (shown().length ? [shown()] : []));
   const revealed = useRevealed(groups, (rows) => rows, 12);
   const fill = useFillLora();
+  const filling = (l: LibraryEntry) => fill.isPending && fill.variables === l.id;
   const navigate = useNavigate();
   const menuFor = (l: LibraryEntry) =>
     menu(
@@ -152,9 +154,10 @@ export function Loras() {
         ...(installs() && l.installed
           ? [
               {
-                label: "Fill In Details…",
+                label: filling(l) ? "Filling Details…" : "Fill Details…",
                 description: "Reads its source and file.",
                 icon: <Icon of={WandSparkles} />,
+                disabled: filling(l),
                 onSelect: () =>
                   void fill
                     .mutate(l.id)
@@ -313,8 +316,11 @@ export function Loras() {
           </Show>
         }
         imports={
-          <ItemButtons
+          <Menu
+            label="More"
+            placement="bottom-end"
             items={[
+              ...browse({ civitai: "lora", reddit: false }).map(browseRow),
               ...(hasPlugin(me, "civitai")
                 ? [
                     {
@@ -328,7 +334,6 @@ export function Loras() {
                     },
                   ]
                 : []),
-              ...browse({ civitai: "lora", reddit: false }),
               {
                 label: "Export LoRAs",
                 icon: <Icon of={Download} />,
@@ -336,6 +341,7 @@ export function Loras() {
               },
               ...importRecord(),
             ]}
+            trigger={(p) => <MoreButton {...p} />}
           />
         }
         sort={
@@ -365,6 +371,7 @@ export function Loras() {
         }
       />
       <FacetChips facets={facets()} />
+      <FillProgress />
       <Show
         when={shown().length}
         fallback={
@@ -393,6 +400,7 @@ export function Loras() {
       <Selected selection={selection} total={shown().length}>
         <LoraBulk loras={shown().filter((l) => selection.has(l.id))} onDone={selection.exit} />
       </Selected>
+      <FillDetails />
       <Show when={tested()} keyed>
         {(l) => <LoraTest open={!!testing()} lora={l} onClose={() => setTesting(undefined)} />}
       </Show>

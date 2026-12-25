@@ -1,5 +1,16 @@
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Check, Maximize2, MessageSquare, Pencil, Plug, Timer, WandSparkles, X } from "lucide";
+import {
+  Check,
+  Columns2,
+  Maximize2,
+  MessageSquare,
+  Pencil,
+  Plug,
+  Timer,
+  WandSparkles,
+  X,
+} from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -139,6 +150,7 @@ export function Tile(props: {
     setTries(tries() + 1);
     setBroken(false);
   };
+  const navigate = useNavigate();
   const skim = useSkim(() => props.item);
   // An upscale listed as an item is told from its original by its mark, wherever it came from.
   const mark = () =>
@@ -148,19 +160,13 @@ export function Tile(props: {
   return (
     // A link to its viewer, which the grid follows itself (`grid-input.ts`).
     <a
-      href={comparisonOf(props.item) ?? viewerPath(props.item)}
+      href={viewerPath(props.item)}
       ref={ownControls}
       data-id={props.item.id}
       role={props.selecting ? "button" : undefined}
       aria-label={mediaLabel(props.item)}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-      aria-expanded={
-        stacked(props.item) && !comparisonOf(props.item)
-          ? props.open
-            ? "true"
-            : "false"
-          : undefined
-      }
+      aria-expanded={stacked(props.item) ? (props.open ? "true" : "false") : undefined}
       draggable={drags ? "true" : "false"}
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
@@ -280,7 +286,18 @@ export function Tile(props: {
             actions={props.open ? "always" : props.show.actions}
             more={
               props.open ? (
-                <TileButton label="Close" icon={X} onClick={() => togglePile(props.item)} />
+                <>
+                  <Show when={comparisonOf(props.item)}>
+                    {(to) => (
+                      <TileButton
+                        label="Open Comparison"
+                        icon={Columns2}
+                        onClick={() => navigate(to())}
+                      />
+                    )}
+                  </Show>
+                  <TileButton label="Close" icon={X} onClick={() => togglePile(props.item)} />
+                </>
               ) : (
                 !props.upscale && <TileMore />
               )

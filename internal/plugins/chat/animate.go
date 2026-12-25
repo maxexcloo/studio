@@ -273,9 +273,14 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	var images []string
-	if item.Kind == "image" && s.Media != nil {
+	if s.Media != nil {
 		if m, err := s.model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
-			if image, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && image != "" {
+			// A clip is continued from the frame it ends on.
+			picture := func() (string, error) { return s.Media.ThumbnailURL(item, 1<<20) }
+			if item.Kind == "video" {
+				picture = func() (string, error) { return s.Media.LastFrameURL(ctx, item, 2<<20) }
+			}
+			if image, err := picture(); err == nil && image != "" {
 				b.Seeing = true
 				images = []string{image}
 			}

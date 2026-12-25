@@ -18,7 +18,8 @@ import { Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { keyTitle as title, Locked } from "../form";
+import { TextLink } from "../../../ui/text-link";
+import { keyTitle as title } from "../form";
 import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
@@ -30,7 +31,7 @@ const LABELS: Record<string, string> = {
   "background.timezone": "Time Zone",
 };
 /** Group titles that say more than a block's key. */
-const BLOCKS: Record<string, string> = { agent: "studio-agent", background: "Schedule" };
+const BLOCKS: Record<string, string> = { agent: "Studio Agent", background: "Schedule" };
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
@@ -51,7 +52,7 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
     return `Default · ${text(s.default)}`;
   // studio-agent beside Radiance keeps its own folders, which one too old to report leaves unnamed.
   if (s.effective) return `Default · ${s.effective}`;
-  if (agent && s.key.startsWith("agent.")) return "From studio-agent";
+  if (agent && s.key.startsWith("agent.")) return "From Studio Agent";
   return "None";
 };
 const NONE = "unset";
@@ -238,12 +239,7 @@ function Setting(props: {
   };
   // A setting whose label says it all has no description, and no hint unless something else needs saying.
   const said = () =>
-    s().description ||
-    (s().restart && !locked()) ||
-    props.unavailable ||
-    props.waits ||
-    page() ||
-    locked();
+    s().description || (s().restart && !locked()) || props.unavailable || props.waits || page();
   const hint = () =>
     said() && (
       <>
@@ -255,15 +251,11 @@ function Setting(props: {
           {(href) => (
             <>
               {" "}
-              <a class="underline" href={href()} aria-label={`${label()} Settings`}>
+              <TextLink href={href()} aria-label={`${label()} Settings`}>
                 Settings
-              </a>
+              </TextLink>
             </>
           )}
-        </Show>
-        <Show when={locked()}>
-          {" "}
-          <Locked />
         </Show>
       </>
     );
@@ -292,7 +284,8 @@ function Setting(props: {
     return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
   };
   return (
-    <>
+    // A value in studio.yaml can't change here, which its row says under the pointer.
+    <div title={locked() ? "Set in studio.yaml" : undefined}>
       <Show
         when={s().kind === "switch"}
         fallback={
@@ -411,7 +404,7 @@ function Setting(props: {
           />
         )}
       </Show>
-    </>
+    </div>
   );
 }
 

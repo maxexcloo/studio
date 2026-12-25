@@ -101,7 +101,6 @@ export function chatMenu(
       label: "Show in Gallery",
       description: "Shows what this chat made.",
       hint: results ? String(results) : undefined,
-      divider: true,
       icon: <Icon of={Images} />,
       onSelect: () =>
         navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),

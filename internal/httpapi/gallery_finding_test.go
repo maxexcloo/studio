@@ -603,6 +603,10 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		tiles[0].ID != more[0] || tiles[0].Stack != 2 || *tiles[0].ComparisonID != created.ID || tiles[1].ID != items[0] || tiles[1].Stack != 1 {
 		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, comparison tiles %+v", counts, len(runs), len(chats), tiles)
 	}
+	// A tile deals out exactly what it counts.
+	if got := apitest.IDs(t, f, fmt.Sprintf("/api/media?kind=image&comparison-id=%d", created.ID)); len(got) != tiles[0].Stack || !slices.Contains(got, more[0]) {
+		t.Fatalf("the comparison's tile stands for %d items, deals %v", tiles[0].Stack, got)
+	}
 	// A compared upload stands for its comparison, though the gallery lists uploads apart.
 	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", more[0])
 	if got := apitest.IDs(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(got, []int64{more[0], items[0]}) {

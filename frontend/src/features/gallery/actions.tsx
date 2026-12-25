@@ -5,6 +5,7 @@ import {
   Download,
   Flag,
   FolderPlus,
+  ImagePlay,
   Maximize2,
   MessageSquare,
   Pencil,
@@ -57,12 +58,11 @@ export const createAction = (id: keyof typeof CREATE, item?: number, video = fal
 };
 
 /**
- * The groups of an item's menu in their one order, on every screen: Select, then opening it, the
+ * The groups of an item's menu in their one order, on every screen: selecting and opening it, the
  * create menus, the screen's own ways to make from it (Iterate's Continue From Here), rating,
  * finding and organising, sharing, its record, and Delete.
  */
 export const ITEM_GROUPS = [
-  "select",
   "open",
   "create",
   "make",
@@ -227,20 +227,25 @@ export function useItemActions(options: Options = {}) {
         .discover(m)
         .map((d, i) => ({ id: `discover-${i}`, ...d, group: "discover" as const })),
       ...copies.map((c) => ({ ...c, group: "share" as const })),
+      ...(m.kind === "video"
+        ? [
+            {
+              id: "gif",
+              group: "share" as const,
+              // Making a GIF takes seconds, so its row says so with a spinner meanwhile.
+              label: makingGif() === m.id ? "Making GIF…" : "Download GIF",
+              icon: makingGif() === m.id ? <Spinner /> : icon(ImagePlay),
+              disabled: !!makingGif(),
+              onSelect: () => void downloadGif(m),
+            },
+          ]
+        : []),
       {
         id: "download",
         group: "share",
-        // Making a GIF takes seconds, so Download names it with a spinner meanwhile.
-        label: makingGif() === m.id ? "Making GIF…" : "Download",
-        icon: makingGif() === m.id ? <Spinner /> : icon(Download),
-        ...(m.kind === "video"
-          ? {
-              items: [
-                { label: "GIF", disabled: !!makingGif(), onSelect: () => void downloadGif(m) },
-                { label: "Video", onSelect: () => void download(m) },
-              ],
-            }
-          : { onSelect: () => void download(m) }),
+        label: m.kind === "video" ? "Download Video" : "Download",
+        icon: icon(Download),
+        onSelect: () => void download(m),
       },
       ...(share
         ? [
@@ -301,13 +306,13 @@ export function useItemActions(options: Options = {}) {
     const rows = (group: ItemAction["group"], items: MenuItem[] = []) =>
       items.map((item, i) => ({ ...item, id: `${group}-${i}`, group }));
     const extra = [
-      ...rows(
-        "select",
-        screen.select
+      ...rows("open", [
+        ...(screen.select
           ? [{ label: "Select", icon: icon(SquareCheck), onSelect: screen.select }]
-          : [],
-      ),
-      ...rows("open", [...(screen.open ?? []), ...(screen.href ? newTab(screen.href) : [])]),
+          : []),
+        ...(screen.open ?? []),
+        ...(screen.href ? newTab(screen.href) : []),
+      ]),
       ...rows("make", screen.make),
       ...rows("record", screen.record),
     ];

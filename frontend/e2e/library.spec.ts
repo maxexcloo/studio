@@ -263,8 +263,7 @@ test("Files filters by family, status and type, and Use Default shows every file
   await open(page, "/administration/files");
   const names = library(page).getByText(/^harbour-/);
   await expect(names).toHaveCount(3);
-  // Show picks a folder; one disk goes unnamed.
-  await expect(library(page).getByText("Disk", { exact: true })).toBeVisible();
+  // Show picks a folder.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await pick(page, "LoRAs");
   await expect(names).toHaveText(["harbour-ink.safetensors"]);
@@ -365,7 +364,7 @@ test("Files selects several files and deletes them together @shared", async ({ p
   await expect(bar).toBeHidden();
 });
 
-test("Fill In Details opens a LoRA's editor with what it found and suggested @shared", async ({
+test("Fill Details opens a LoRA's editor with what it found and suggested @shared", async ({
   page,
 }) => {
   await page.route("**/api/settings/deployment", async (route) => {
@@ -396,14 +395,14 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
   );
   await open(page, "/administration/loras");
   await page.getByRole("button", { name: "More for Harbour Ink", exact: true }).click();
-  await pick(page, "Fill In Details…");
+  await pick(page, "Fill Details…");
   const editor = page.getByRole("dialog", { name: "Edit LoRA", exact: true });
   await expect(
     editor.getByText("Found Trigger Words. Suggested Base Model and Family. Save to keep them."),
   ).toBeVisible();
 });
 
-test("A LoRA's editor names the fields Fill In Details gave and those a person changed since @shared", async ({
+test("A LoRA's editor names the fields Fill Details gave and those a person changed since @shared", async ({
   page,
 }) => {
   const lora = {

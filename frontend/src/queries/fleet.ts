@@ -18,11 +18,16 @@ export const useFleet = () => {
 };
 /** The fleet entry Studio works out for a model file, from its size and the cards; while `path` is set. */
 export const useFleetSuggestion = (path: () => string | undefined) =>
-  useQuery(() => ({
-    queryKey: [...libraryKeys.fleet, "suggest", path()],
-    queryFn: () => api.request("GET /api/library/fleet/suggest", { query: { path: path() } }),
-    enabled: !!path(),
-  }));
+  useQuery(() =>
+    gated(
+      {
+        queryKey: [...libraryKeys.fleet, "suggest", path()],
+        queryFn: () => api.request("GET /api/library/fleet/suggest", { query: { path: path() } }),
+      },
+      !!path(),
+      null,
+    ),
+  );
 /** Radiance checks and reloads the file on save, and a refusal leaves it as it was. */
 export const useSaveFleetModel = () =>
   useMutation(() => ({

@@ -20,7 +20,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { useCloudKind } from "./cloud-fields";
 import { Fields } from "./fields";
-import type { RecordData } from "./parts";
+import { FIELDS, type RecordData } from "./parts";
 import { reviewedLine, waiting } from "./review";
 import { Versions } from "./versions";
 
@@ -30,21 +30,11 @@ type Request = {
   /** A new record read from a file, which starts Not Reviewed like anything else brought in. */
   imported?: boolean;
   versions?: boolean;
-  /** The fields Fill In Details found or suggested, named in a line above the form. */
+  /** The fields Fill Details found or suggested, named in a line above the form. */
   filled?: Pick<LibraryFilled, "found" | "suggested">;
 };
-const FIELD: Record<string, string> = {
-  base: "Base Model",
-  description: "Description",
-  family: "Family",
-  name: "Name",
-  role: "Role",
-  source: "Source",
-  tags: "Tags",
-  triggers: "Trigger Words",
-};
 const listed = (keys: string[]) =>
-  new Intl.ListFormat("en-AU").format(keys.map((k) => FIELD[k] ?? k));
+  new Intl.ListFormat("en-AU").format(keys.map((k) => FIELDS[k] ?? k));
 const [request, setRequest] = createSignal<Request>();
 export const openEditor = (r: Request) => setRequest(r);
 
@@ -97,7 +87,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
       e.data = { ...(e.data as object), ...patch } as JSONValue;
     });
   /**
-   * Where a saved record's filled fields stand: found or suggested by Fill In Details while they keep
+   * Where a saved record's filled fields stand: found or suggested by Fill Details while they keep
    * the value it gave, set by a person once changed since.
    */
   const provenance = () => {

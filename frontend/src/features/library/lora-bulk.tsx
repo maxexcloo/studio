@@ -4,17 +4,18 @@ import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
-import { useDeleteItem, useFillLora, useSaveItem } from "../../queries/library";
+import { useDeleteItem, useSaveItem } from "../../queries/library";
 import { useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Menu } from "../../ui/menu";
 import { useInstalls } from "../civitai/civitai-actions";
+import { fillDetails } from "./fill-details";
 import { dataOf } from "./parts";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 
-/** What a LoRA selection can do at once: Update, Fill In Details, Mark Reviewed, Uncensored, Family and Delete. */
+/** What a LoRA selection can do at once, A–Z, then Delete. */
 export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const save = useSaveItem();
   const remove = useDeleteItem();
@@ -22,7 +23,6 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const installs = useInstalls();
   const models = useModels();
   const familyName = useFamilyName();
-  const fill = useFillLora();
   const outdated = () => props.loras.filter((l) => l.outdated && l.latest);
   const installed = () => props.loras.filter((l) => l.installed);
   const uncensored = () => props.loras.every((l) => l.uncensored);
@@ -45,44 +45,6 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
     each((l) => ({ data: { ...(l.data as object), family } as JSONValue }));
   return (
     <>
-      <Show when={installs() && outdated().length}>
-        <BulkButton
-          onClick={() => {
-            for (const l of outdated())
-              void install.mutate({ id: l.latest!.versionId, replaces: l.id }).catch(() => {});
-            props.onDone();
-          }}
-        >
-          Update
-        </BulkButton>
-      </Show>
-      <Show when={installs() && installed().length}>
-        <BulkButton
-          onClick={() => {
-            // Only empty fields fill, so each is saved as filled.
-            for (const l of installed())
-              void fill
-                .mutate(l.id)
-                .then((f) => {
-                  if (f.found?.length || f.suggested?.length) void save.mutate(f.entry);
-                })
-                .catch(() => {});
-            props.onDone();
-          }}
-        >
-          Fill In Details
-        </BulkButton>
-      </Show>
-      <MarkReviewed records={props.loras} onDone={props.onDone} />
-      <BulkButton
-        pressed={uncensored()}
-        onClick={() => {
-          const on = !uncensored();
-          each(() => ({ uncensored: on }));
-        }}
-      >
-        Uncensored
-      </BulkButton>
       <Menu
         label="Family"
         placement="top-start"
@@ -100,6 +62,37 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
           </Button>
         )}
       />
+      <Show when={installs() && installed().length}>
+        <BulkButton
+          onClick={() => {
+            void fillDetails(installed());
+            props.onDone();
+          }}
+        >
+          Fill Details
+        </BulkButton>
+      </Show>
+      <MarkReviewed records={props.loras} onDone={props.onDone} />
+      <BulkButton
+        pressed={uncensored()}
+        onClick={() => {
+          const on = !uncensored();
+          each(() => ({ uncensored: on }));
+        }}
+      >
+        Uncensored
+      </BulkButton>
+      <Show when={installs() && outdated().length}>
+        <BulkButton
+          onClick={() => {
+            for (const l of outdated())
+              void install.mutate({ id: l.latest!.versionId, replaces: l.id }).catch(() => {});
+            props.onDone();
+          }}
+        >
+          Update
+        </BulkButton>
+      </Show>
       <BulkButton
         danger
         onClick={() =>

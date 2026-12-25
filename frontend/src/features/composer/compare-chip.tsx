@@ -132,17 +132,6 @@ export function CompareChip() {
       />
     </div>
   );
-  const note = () => (
-    <Show when={c()}>
-      <p class="text-xs text-muted">
-        {c()!.axis === "lora" && !c()!.loras?.length
-          ? "Choose a LoRA to compare."
-          : variantCount(c()!) < 2
-            ? "Add at least two values to compare."
-            : `${variantCount(c()!)} runs open side by side in Compare.`}
-      </p>
-    </Show>
-  );
   // A phone's sheet shows a LoRA comparison's choices or their strengths.
   const [adding, setAdding] = createSignal(true, { ownedWrite: true });
   return (
@@ -174,7 +163,6 @@ export function CompareChip() {
             fallback={
               <div class="flex flex-1 flex-col gap-3">
                 {vary()}
-                {note()}
                 <Show when={c()?.axis === "model"}>
                   <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
                 </Show>
@@ -204,6 +192,7 @@ export function CompareChip() {
                     <For each={sizes()} keyed={(t) => t.name}>
                       {(t) => (
                         <Choice
+                          toggle
                           on={c()!.values.includes(t().value)}
                           onClick={() => toggle(t().value)}
                           hint={t().label}
@@ -224,12 +213,7 @@ export function CompareChip() {
               usable={(name) => !loras.data || loras.data.some((l) => l.name === name)}
               loading={all.isPending}
               adding={adding()}
-              head={
-                <>
-                  {vary()}
-                  {note()}
-                </>
-              }
+              head={vary()}
             />
           </Show>
         );

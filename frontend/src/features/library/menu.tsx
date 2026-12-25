@@ -55,6 +55,14 @@ async function readEntry(file: File, kind: string) {
   return e as LibraryEntry;
 }
 
+/** A Browse entry among a toolbar's other actions, named for what it does there. */
+export const browseRow = (item: MenuItem): MenuItem => ({
+  ...item,
+  label: `Browse ${item.label}`,
+  description: undefined,
+  section: undefined,
+});
+
 /** Import Record…, for those who may change the kind: a file Download saved, opened as a new record to check before Create. */
 export function useImportRecord(kind: string): () => MenuItem[] {
   const me = useMe();

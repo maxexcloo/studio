@@ -8,6 +8,7 @@ import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
+import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -267,19 +268,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       </Show>
                     }
                   >
-                    {/* The checkbox's box, as the row itself is the control. */}
-                    <span
-                      class={[
-                        "ml-auto flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
-                        item().checked
-                          ? "border-transparent bg-accent text-accent-foreground"
-                          : "border-muted",
-                      ]}
-                    >
-                      <Show when={item().checked}>
-                        <Icon of={Check} class="size-3" />
-                      </Show>
-                    </span>
+                    <CheckBox on={!!item().checked} />
                   </Show>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted tabular-nums">{item().hint}</span>

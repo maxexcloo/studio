@@ -71,7 +71,7 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
- * A facet's values, A–Z (Size small to large), short lists of Models and LoRAs grouped by family. Long
+ * A facet's values, A–Z (Size small to large), Models and LoRAs grouped by family. Long
  * ones have a search field and show the most used and the chosen until Show All. One with `more` values
  * than it was given searches them in Studio.
  */
@@ -132,14 +132,10 @@ export function FacetValues(props: {
     return family && familyName(family);
   };
   const groups = createMemo(() => {
-    if (long()) return [{ family: "", values: shown() }];
-    // Sizes come small to large.
-    if (props.facet === "size") return [{ family: "", values: props.values }];
-    const l = labels();
-    const sorted = props.values.toSorted((a, b) => az(l, a, b));
-    if (props.facet !== "model" && props.facet !== "lora") return [{ family: "", values: sorted }];
+    const values = long() ? shown() : ordered(props.values);
+    if (props.facet !== "model" && props.facet !== "lora") return [{ family: "", values }];
     const by = new Map<string, StoreFacetValue[]>();
-    for (const v of sorted) {
+    for (const v of values) {
       const family = familyOf(v.value) || "Other";
       by.set(family, [...(by.get(family) ?? []), v]);
     }
@@ -200,14 +196,16 @@ export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
   const data = () => (facets.isSuccess ? facets.data : undefined);
   const values = (f: Facet) => data()?.[KEYS[f]] ?? [];
   return {
-    /** Throws counts that failed to load, for the Guard around what lists them. */
-    shown: () => {
-      if (facets.isError) throw facets.error;
-      return (Object.keys(TITLES) as Facet[]).filter(
+    shown: () =>
+      (Object.keys(TITLES) as Facet[]).filter(
         (f) =>
           !(f === "origin" && viewIsOrigin(choices(kind()))) &&
           (values(f).length > 1 || choices(kind())[f].length),
-      );
+      ),
+    /** Throws counts that failed to load, for a Guard to show. */
+    Failure: () => {
+      if (facets.isError) throw facets.error;
+      return null;
     },
     values,
     /** Whether the gallery holds more tags than the counts list. */
