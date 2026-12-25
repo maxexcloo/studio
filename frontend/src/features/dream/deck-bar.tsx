@@ -33,24 +33,16 @@ const Light = (props: { to: Fling; class: string }) => (
     data-fling={props.to}
     aria-hidden="true"
     class={[
-      "pointer-events-none absolute rounded-full opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
+      "pointer-events-none absolute rounded-(--field-radius) opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
       props.class,
     ]}
   />
 );
 
-/** The verdicts are circles, larger than the quiet tools and set apart from them. */
-const CIRCLE = "relative border";
-const LIKED = "border-star/30 bg-star/15 text-star hover:bg-star/20!";
-const DISLIKED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
-const DONE = "border-warning/30 bg-warning-soft text-warning-soft-foreground hover:bg-warning/20!";
-/** Rounds the verdicts' buttons whole, through the radius their controls read. */
-const ROUND = { "--field-radius": "9999px" };
-
 /**
  * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on
- * phones, as in the viewer, then past a separator the verdicts as circles in a traffic light's colours: Like in green, its thumb
- * filled once given, Dislike in red, and Accept or Review's Skip, a tick in amber. Undo is in the
+ * phones, as in the viewer, then past a separator the verdicts as unfilled ActionButtons matching
+ * the viewer bar: Like (green once marked), Dislike and Accept or Review's Skip. Undo is in the
  * toolbar. Holding or right-clicking Dislike offers Dream's reasons. Each create trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
@@ -125,21 +117,18 @@ export function DeckBar(props: {
         <Show when={props.menus}>
           <BarDivider />
         </Show>
-        <div
-          class={["flex shrink-0 items-center gap-1.5", { "ml-2 max-md:ml-1": !props.menus }]}
-          style={ROUND}
-        >
+        <div class={["flex shrink-0 items-center gap-0.5", { "ml-2 max-md:ml-1": !props.menus }]}>
           <ActionButton
             label="Like"
             keys={SHORTCUTS.Deck.like.keys}
             disabled={props.disabled}
             on={props.liked}
             mark
-            class={[CIRCLE, LIKED]}
+            class="relative"
             onClick={props.like}
           >
             <Light to="down" class="inset-0 bg-star/25" />
-            <Icon of={LIKE} class={["relative", { "pop fill-current": props.liked }]} />
+            <Icon of={LIKE} class={["relative", { "pop fill-star text-star": props.liked }]} />
           </ActionButton>
           <ContextMenu
             items={() => [
@@ -161,7 +150,8 @@ export function DeckBar(props: {
               label="Dislike"
               keys={SHORTCUTS.Deck.dislike.keys}
               disabled={props.disabled}
-              class={[CIRCLE, DISLIKED]}
+              mark
+              class="relative"
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />
@@ -172,7 +162,7 @@ export function DeckBar(props: {
             label={props.review ? "Skip" : "Accept"}
             keys={props.review ? SHORTCUTS.Deck.skip.keys : SHORTCUTS.Deck.accept.keys}
             disabled={props.disabled}
-            class={[CIRCLE, DONE]}
+            class="relative"
             onClick={props.accept}
           >
             <Light to="right" class="inset-0 bg-warning/25" />

@@ -341,7 +341,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           <p class="text-xs text-muted">{job().fallback}</p>
         </Show>
         <Show when={job().enhanceSkipped}>
-          <p class="text-xs text-muted">Enhance failed, so the prompt ran as written</p>
+          <p class="text-xs text-muted">Enhance failed, so the prompt ran as written.</p>
         </Show>
         <Show when={open()}>
           <Show when={live() && previews()[0]}>

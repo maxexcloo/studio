@@ -58,9 +58,7 @@ for (const kind of ["image", "video"]) {
     await expect(sides).toBeVisible();
     await expect(page.getByRole("button", { name: "Current", exact: true })).toHaveCount(0);
 
-    await expect(page.getByRole("button", { name: "Details" }).first()).toContainText(
-      "With inkLoRA · 1 of 3 · A compared lighthouse",
-    );
+    await expect(page.getByRole("button", { name: "Details" }).first()).toHaveText("With ink");
     await sides.click();
     await expect(page.getByRole("menu").getByText("Which LoRA?")).toBeVisible();
     await page.getByRole("menuitemradio", { name: "Without ink" }).click();
