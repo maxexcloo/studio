@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { Clapperboard, CornerLeftUp, Ellipsis, GitBranch, Pencil, Shuffle, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -46,10 +47,11 @@ export function StepView(props: {
   onBranch: (item: StoreMedia) => void;
   onDelete: () => void;
   /** The trail the picture a trail started from came from, which it opens. */
-  source?: { name: string; open: () => void };
+  source?: { name: string; href: string };
   /** A picture's viewer address. */
   href: (m: StoreMedia) => string;
 }) {
+  const navigate = useNavigate();
   const [open, setOpen] = createSignal(false);
   const stepChange = () => (!props.step.varied ? props.step.change : undefined);
   const stepStatus = () => status(props.step);
@@ -125,7 +127,7 @@ export function StepView(props: {
                   size="sm"
                   class="-my-1.5 -ml-3 min-w-0"
                   tone="muted"
-                  onClick={() => source().open()}
+                  onClick={() => navigate(source().href, { scroll: false })}
                 >
                   <Icon of={CornerLeftUp} />
                   <span class="truncate">From {source().name}</span>

@@ -9,7 +9,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide";
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
@@ -70,12 +70,22 @@ export function Loras() {
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
   // A chooser's "Not Reviewed" opens here on them.
-  const [search] = useSearchParams<{ reviewed?: string }>();
+  const [search] = useSearchParams<{ lora?: string; reviewed?: string }>();
   const [reviewed, setReviewed] = kept("loras:reviewed", untrack(() => search.reviewed) ?? "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
   const loras = useLibraryItems(() => "loras");
+  // An item's Details open a LoRA's record here, once: closed, it stays closed as the list refreshes.
+  let linked = untrack(() => search.lora);
+  createEffect(
+    () => loras.data?.find((l) => l.id === linked),
+    (entry) => {
+      if (!entry || !linked) return;
+      linked = undefined;
+      openEditor({ entry });
+    },
+  );
   const ratings = useLoraRatings();
   const me = useMe();
   const [adding, setAdding] = createSignal(false);

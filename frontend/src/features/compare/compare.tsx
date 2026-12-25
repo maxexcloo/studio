@@ -26,7 +26,7 @@ import { toast } from "../../ui/toast";
 import { recreate } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { contrast } from "../gallery/differences";
-import { newTrail } from "../iterate/trail";
+import { newTrailPath } from "../iterate/shown";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
@@ -127,10 +127,7 @@ function Workspace(props: { id: number; back: () => void }) {
             m.kind === "image"
               ? {
                   label: "Continue in Iterate",
-                  onClick: () => {
-                    newTrail(m.id);
-                    navigate("/iterate");
-                  },
+                  onClick: () => navigate(newTrailPath(m.id)),
                 }
               : {
                   label: "Recreate in Composer",

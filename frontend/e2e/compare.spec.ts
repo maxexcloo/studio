@@ -106,7 +106,7 @@ test("Pick Winner likes one side in place of an earlier pick and offers Iterate 
   await expect.poll(verdicts).toEqual({ winner: other, liked: [other] });
   // The notification's action: in desktop's corner, in the comparison's header on a phone.
   await page.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/iterate\/[\da-f-]{36}:\d+$/);
 });
 
 test("Number keys pick the winner, and again or Clear Winner clears it @shared", async ({

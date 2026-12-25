@@ -13,7 +13,7 @@ import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
 import { settleProposal } from "../composer/proposal";
 import { page } from "../shell/pages";
-import { fresh, listing, setBrowsing, setListed, show, trail } from "./shown";
+import { fresh, show, trail } from "./shown";
 
 type Body = StudioRequest<"POST /api/jobs">;
 
@@ -112,34 +112,22 @@ export const cancelVary = () => {
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
-/** Shows an earlier trail, whose next step builds on its newest. */
-export function openTrail(ref: string) {
-  if (ref !== trail()) {
-    // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
-    setPending((list) =>
-      list.filter(
-        (p) =>
-          !p.jobs.length ||
-          p.jobs.some((id) => {
-            const job = cachedJob(queryClient, id);
-            return !job || !finished(job);
-          }),
-      ),
-    );
-    cancelEdit();
-    cancelVary();
-  }
-  if (page() !== "iterate") setListed(false);
-  else if (listing()) setListed(true);
-  show(ref);
-  setBrowsing(false);
+/** Tidies what the last trail left as another opens: its finished steps, and a prompt being edited or varied. */
+export function settleTrail() {
+  // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
+  setPending((list) =>
+    list.filter(
+      (p) =>
+        !p.jobs.length ||
+        p.jobs.some((id) => {
+          const job = cachedJob(queryClient, id);
+          return !job || !finished(job);
+        }),
+    ),
+  );
+  cancelEdit();
+  cancelVary();
 }
-
-/**
- * Starts a fresh trail, from a picture when given, so the next change builds on that picture's
- * prompt; a step's picture branches its trail this way, leaving the trail it came from as it was.
- */
-export const newTrail = (from?: number) => openTrail(fresh(from));
 
 /** Forgets a step sent from this page, by its key in the trail. */
 export const dropStep = (key: string) =>
@@ -148,10 +136,7 @@ export const dropStep = (key: string) =>
 /** Forgets a trail being deleted, with a fresh one in its place if it's open. */
 export function leaveTrail(ref: string) {
   setPending((list) => list.filter((p) => p.trail !== ref));
-  if (ref !== trail()) return;
-  cancelEdit();
-  cancelVary();
-  show(fresh());
+  if (ref === trail()) show(fresh());
 }
 
 const MAX_VARIATIONS = 8;

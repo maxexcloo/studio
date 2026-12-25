@@ -71,10 +71,7 @@ export function RunGroup(props: {
               <a
                 href={t().href}
                 title={t().label}
-                onClick={() => {
-                  t().open?.();
-                  props.ctx.close();
-                }}
+                onClick={() => props.ctx.close()}
                 class="flex items-center hover:underline"
               >
                 {title()}

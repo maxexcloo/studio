@@ -13,7 +13,7 @@ describe("toolLinks", () => {
   });
   it("opens a character or collection a call saved", () => {
     expect(toolLinks("characters", '{"id":2,"name":"Ada","appearance":"tall"}')).toEqual([
-      { label: "Ada", href: "/settings/characters" },
+      { label: "Ada", href: "/settings/characters?q=Ada" },
     ]);
     expect(toolLinks("gallery", '{"id":"QX7","name":"Gums","count":3}')).toEqual([
       { label: "Gums", href: "/images?view=collection:QX7" },

@@ -31,6 +31,7 @@ import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
+import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
@@ -233,7 +234,26 @@ function Body(props: { project: DreamProject }) {
         </Button>
       </Show>
       <Sources project={p().id} />
-      <Group title="Results">
+      <Group
+        title="Results"
+        action={
+          <Show when={results.isSuccess && items().length}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void showResults(navigate, {
+                  origin: "dream",
+                  ref: String(p().id),
+                  title: p().name,
+                })
+              }
+            >
+              Show in Gallery
+            </Button>
+          </Show>
+        }
+      >
         <Guard compact what="the results">
           <div class="grid grid-cols-4 gap-1 py-3">
             <For

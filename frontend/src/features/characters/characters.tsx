@@ -1,6 +1,6 @@
-import { useNavigate } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
@@ -34,7 +34,9 @@ const [sorting, setSorting] = persisted("characters-sort", {
 export function Characters() {
   const characters = useCharacters();
   const [editing, setEditing] = createSignal<StoreCharacter | "new">();
-  const [q, setQ] = kept("characters:q", "");
+  // A character a chat saved opens here on them.
+  const [search] = useSearchParams<{ q?: string }>();
+  const [q, setQ] = kept("characters:q", untrack(() => search.q) ?? "");
   const all = () => characters.data ?? [];
   const order = (by: Sort, sign: number) => (a: StoreCharacter, b: StoreCharacter) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));

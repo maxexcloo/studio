@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ArrowUpRight, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
+import { ArrowUpRight, Images, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -27,6 +27,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
+import { showResults } from "../gallery/show-results";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
@@ -204,6 +205,16 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
                   },
                 ]
               : []),
+            {
+              label: "Show in Gallery",
+              icon: <Icon of={Images} />,
+              onSelect: () =>
+                void showResults(navigate, {
+                  origin: "dream",
+                  ref: String(p().id),
+                  title: p().name,
+                }),
+            },
             {
               label: "Delete",
               icon: <Icon of={Trash2} />,
