@@ -322,8 +322,8 @@ export function useItemActions(options: Options = {}) {
         ...(screen.select
           ? [{ label: "Select", icon: icon(SquareCheck), onSelect: screen.select }]
           : []),
-        ...(screen.open ?? []),
         ...(screen.href ? newTab(screen.href) : []),
+        ...(screen.open ?? []),
       ]),
       ...rows("make", screen.make),
       ...rows("record", screen.record),

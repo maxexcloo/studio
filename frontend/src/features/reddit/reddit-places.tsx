@@ -30,12 +30,12 @@ export function PlacesMenu(props: {
   const here = () => spot().place.toLowerCase();
   const onSaved = () => spot().place === SAVED;
   const collections = () => props.reddit.collections().filter((c) => c !== LIKED_LIST);
+  const everywhere = () => !onSaved() && !!spot().q && (spot().everywhere || !spot().place);
   const title = () => {
     // A collection goes with its last post, and the title returns to every liked post.
     if (onSaved())
       return props.reddit.collections().includes(spot().list) ? spot().list : LIKED_LIST;
-    const named = placeLabel(spot().place, props.reddit.places());
-    return spot().q && (spot().everywhere || !spot().place) ? "All of Reddit" : named;
+    return everywhere() ? "All of Reddit" : placeLabel(spot().place, props.reddit.places());
   };
   const row = (place: string, label: string, hint?: number): MenuItem => {
     const m = memberOf(place);
@@ -43,7 +43,7 @@ export function PlacesMenu(props: {
     return {
       label,
       hint: hint ? String(hint) : undefined,
-      checked: here() === place.toLowerCase() && !(place === SAVED && spot().list),
+      checked: !everywhere() && here() === place.toLowerCase() && !(place === SAVED && spot().list),
       // The front page and liked posts open from Reddit itself.
       href: m || sub ? `/browse/reddit${place}` : undefined,
       onSelect: () => open(place),
@@ -54,11 +54,19 @@ export function PlacesMenu(props: {
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
   const recent = () => prefs.recent.filter((p) => !known(p) && p.toLowerCase() !== here());
+  const visiting = () => !onSaved() && (!!memberOf(spot().place) || !known(spot().place));
+  const members = (kind: "subreddit" | "user") =>
+    props.reddit
+      .members(kind)
+      .filter((m) => !visiting() || everywhere() || memberPath(m).toLowerCase() !== here())
+      .map((m) => row(memberPath(m), memberLabel(m)));
   const places = (): MenuItem[] => [
-    // One no other row names, such as a subreddit not followed.
-    ...(!onSaved() && !known(spot().place)
-      ? [row(spot().place, placeLabel(spot().place, props.reddit.places()))]
-      : []),
+    // The place shown comes first, unless it is one of Reddit's own, a feed or the liked posts.
+    ...(everywhere()
+      ? [{ label: title(), checked: true }]
+      : visiting()
+        ? [row(spot().place, title())]
+        : []),
     ...Object.entries(HOME).map(([place, label], i) => ({
       ...row(place, label),
       divider: !i,
@@ -101,14 +109,8 @@ export function PlacesMenu(props: {
           };
         }),
     ),
-    ...titled(
-      "Subreddits",
-      props.reddit.members("subreddit").map((m) => row(memberPath(m), memberLabel(m))),
-    ),
-    ...titled(
-      "Users",
-      props.reddit.members("user").map((m) => row(memberPath(m), memberLabel(m))),
-    ),
+    ...titled("Subreddits", members("subreddit")),
+    ...titled("Users", members("user")),
     ...titled(
       "Recent",
       recent()
