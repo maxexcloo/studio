@@ -100,7 +100,7 @@ Lets other apps use Studio, and Chat use the outside MCP servers people add in S
 
 ### Share Links
 
-Public links to gallery items. Plugin: `shares`, on by default.
+Public links to gallery items and chats. Plugin: `shares`, on by default.
 
 | Setting                          | For                                                                                | Required |
 | -------------------------------- | ---------------------------------------------------------------------------------- | -------- |
