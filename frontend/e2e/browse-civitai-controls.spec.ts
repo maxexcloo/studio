@@ -199,7 +199,6 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     "Animate",
     "Edit",
     "Recreate",
-    "Reference",
     "Use Prompt",
     "Like",
     "Dislike",
@@ -218,10 +217,10 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     .getByRole("button")
     .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") || el.textContent!.trim()));
   // The bar's first part A–Z, so Animate leads.
-  expect(bar.slice(0, 5)).toEqual(
-    ["Animate", "Edit", imported, "Recreate", "Reference"].toSorted((a, b) => a.localeCompare(b)),
+  expect(bar.slice(0, 4)).toEqual(
+    ["Animate", "Edit", imported, "Recreate"].toSorted((a, b) => a.localeCompare(b)),
   );
-  expect(bar.slice(5)).toEqual(["Like", "Dislike", "More"]);
+  expect(bar.slice(4)).toEqual(["Like", "Dislike", "More"]);
   await page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true }).click();
   expect(
     (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) => n.trim()),

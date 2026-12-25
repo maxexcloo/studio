@@ -21,7 +21,7 @@ import { offered, useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, choice } from "../../ui/menu-items";
+import { byFamily, byLabel, choice, group } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import type { ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
@@ -137,18 +137,15 @@ export function useEditMenu(ctx: {
           }),
       },
     );
-  // There only where the composer's model takes a reference.
-  const reference = (m: StoreMedia): MenuItem[] =>
-    takesReferences()
-      ? [
-          {
-            label: "Reference in Composer",
-            description: "Adds it as a reference.",
-            icon: icon(ImagePlus),
-            onSelect: () => ctx.referenceInComposer(m),
-          },
-        ]
-      : [];
+  const reference = (m: StoreMedia): MenuItem => ({
+    label: "Reference in Composer",
+    description: takesReferences()
+      ? "Adds it as a reference."
+      : "The composer's model takes no references.",
+    icon: icon(ImagePlus),
+    disabled: !takesReferences(),
+    onSelect: () => ctx.referenceInComposer(m),
+  });
   const video = (m: StoreMedia): MenuItem[] => [
     ...(clipEditor(m) ? changes(m, { options: [], refresh: [] }) : []),
     ...VIDEO_EDITS.map(([label, id, of, description], i) => ({
@@ -160,7 +157,7 @@ export function useEditMenu(ctx: {
     })),
     // Its frame's two rows are one group, whichever leads it.
     ...[
-      ...reference(m),
+      reference(m),
       {
         label: "Save Frame as Image",
         description: ctx.options.frameAt ? undefined : "Saves the last frame.",
@@ -186,35 +183,38 @@ export function useEditMenu(ctx: {
     return [
       ...settings(m),
       ...changes(m, ideas),
-      {
-        divider: true,
-        label: "Edit in Composer",
-        icon: icon(Pencil),
-        disabled: !editors.length,
-        hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
-        onSelect: () => ctx.editInComposer(m),
-      },
-      ...(ctx.iterate
-        ? [
-            {
-              label: "Continue in Iterate",
-              description: ABOUT.iterate,
-              icon: icon(IterationCw),
-              onSelect: () => ctx.iterate!(m),
-            },
-          ]
-        : []),
-      ...(masker
-        ? [
-            {
-              label: "Paint Mask…",
-              description: "Changes only the area you paint.",
-              icon: icon(SquareDashed),
-              onSelect: () => ctx.maskInComposer(m, masker.id),
-            },
-          ]
-        : []),
-      ...reference(m),
+      ...group(
+        byLabel([
+          {
+            label: "Edit in Composer",
+            icon: icon(Pencil),
+            disabled: !editors.length,
+            hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
+            onSelect: () => ctx.editInComposer(m),
+          },
+          ...(ctx.iterate
+            ? [
+                {
+                  label: "Continue in Iterate",
+                  description: ABOUT.iterate,
+                  icon: icon(IterationCw),
+                  onSelect: () => ctx.iterate!(m),
+                },
+              ]
+            : []),
+          ...(masker
+            ? [
+                {
+                  label: "Paint Mask…",
+                  description: "Changes only the area you paint.",
+                  icon: icon(SquareDashed),
+                  onSelect: () => ctx.maskInComposer(m, masker.id),
+                },
+              ]
+            : []),
+          reference(m),
+        ]),
+      ),
     ];
   };
   /** Edit in Composer, as its row runs it: nothing while no model edits. */

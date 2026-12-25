@@ -378,14 +378,14 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   ).map((name) => name.trim());
   expect(shown).toEqual([
     ...(shown.includes("Import")
-      ? ["Animate", "Edit", "Import", "Recreate", "Reference"]
-      : ["Animate", "Edit", "Recreate", "Reference", "Show in Gallery"]),
+      ? ["Animate", "Edit", "Import", "Recreate"]
+      : ["Animate", "Edit", "Recreate", "Show in Gallery"]),
     "Like",
     "Dislike",
     "More",
   ]);
   // Desktop shows each action's name beside its icon; a phone's bar is icons only.
-  await expect(bar.getByText("Reference", { exact: true })).toHaveCount(isMobile ? 0 : 1);
+  await expect(bar.getByText("Recreate", { exact: true })).toHaveCount(isMobile ? 0 : 1);
   // One row: every action sits on the same line.
   const tops = await bar
     .getByRole("button")

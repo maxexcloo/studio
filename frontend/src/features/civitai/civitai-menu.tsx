@@ -50,11 +50,7 @@ export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[
     ...useOf(item, handoff, wanted),
     items: () => handoff.menu(item, wanted),
   });
-  return [
-    make("edit"),
-    make("recreate"),
-    ...(item.kind !== "video" ? [useOf(item, handoff, "reference"), make("animate")] : []),
-  ];
+  return [make("edit"), make("recreate"), ...(item.kind !== "video" ? [make("animate")] : [])];
 }
 
 /** Importing an image or video, or the post of several it is in, or showing what was imported. */
