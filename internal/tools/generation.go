@@ -1314,9 +1314,18 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 		// a local model (radiance.Assistant.Local), else any other.
 		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
 		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut() && a.Access.Features["cloudModels"] &&
-			(!strings.HasSuffix(assistant.Model, "-uncensored") || a.Access.Features["uncensoredModels"]) &&
 			s.Cloud != nil && s.Cloud.Converse != nil {
-			return assistant.Model, false, nil
+			blocked := false
+			if !a.Access.Features["uncensoredModels"] {
+				if strings.HasSuffix(assistant.Model, "-uncensored") {
+					blocked = true
+				} else if restricted, err := s.Store.RestrictedModel(ctx, assistant.Model); err != nil || restricted {
+					blocked = true
+				}
+			}
+			if !blocked {
+				return assistant.Model, false, nil
+			}
 		}
 		listed := make([]radiance.Model, len(models))
 		for i, m := range models {
@@ -1430,13 +1439,20 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 	if err != nil {
 		return nil, err
 	}
+	var restricted map[string]bool
+	if !a.Access.Features["uncensoredModels"] {
+		var err error
+		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out := []modelEntry{}
 	for _, id := range ids {
 		card, _ := s.Cloud.Generation(id)
 		if kind != "" && card.Kind != kind {
 			continue
 		}
-		if s.Store.CheckModel(ctx, a, id) != nil {
+		if restricted[id] {
 			continue
 		}
 		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
