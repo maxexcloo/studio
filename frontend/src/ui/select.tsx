@@ -89,7 +89,7 @@ export function Select(props: {
           </span>
           <KSelect.ItemIndicator
             data-slot="indicator"
-            class="absolute end-2 top-1/2 flex size-4 shrink-0 -translate-y-1/2 items-center justify-center text-default-foreground"
+            class="absolute end-2 top-1/2 flex size-4 shrink-0 -translate-y-1/2 items-center justify-center text-accent"
           >
             <Icon of={Check} />
           </KSelect.ItemIndicator>

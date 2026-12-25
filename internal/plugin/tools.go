@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -67,6 +68,9 @@ func Arguments(raw json.RawMessage, target any) error {
 			return fmt.Errorf("%w: %s takes %s %s", ErrToolArguments, typed.Field, article, kind)
 		}
 		return fmt.Errorf("%w: the arguments are not valid JSON", ErrToolArguments)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("%w: the arguments are more than one JSON value", ErrToolArguments)
 	}
 	return nil
 }

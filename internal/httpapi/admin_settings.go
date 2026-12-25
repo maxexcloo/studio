@@ -26,8 +26,10 @@ type Settings struct {
 	List []config.Setting
 	// Running is each setting's value as Studio started.
 	Running map[string]config.Value
-	// Check reports why a configuration would stop Studio starting.
-	Check func(config.Config) error
+	// Waiting is why each plugin that is turned on is off until a key it needs is there.
+	Waiting map[string]string
+	// Check reports why a configuration, with key changed, would stop Studio starting.
+	Check func(cfg config.Config, key string) error
 	// Restart restarts Studio, which applies changed settings.
 	Restart func()
 	// Apply hands the live settings (config.Setting.Live) a saved change resolves to the parts
@@ -41,12 +43,14 @@ type Settings struct {
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
 // reports, the model another setting names, or what Studio uses in its place.
 // Missing is the key an off plugin's switch waits for, which only the environment gives.
+// Waiting is why a plugin that is turned on is off until a key is there.
 type appSetting struct {
 	config.Setting
 	config.Value
 	Restart   bool   `json:"restart"`
 	Effective string `json:"effective,omitempty"`
 	Missing   string `json:"missing,omitempty"`
+	Waiting   string `json:"waiting,omitempty"`
 }
 
 // appSettings lists the app settings (GET) and sets or, given null, clears one the file leaves
@@ -93,7 +97,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 		cfg, err := s.File.Resolve(s.List, candidate)
 		if err == nil {
-			err = s.Check(cfg)
+			err = s.Check(cfg, key)
 		}
 		if err != nil {
 			plugin.Problem(w, http.StatusBadRequest, err.Error())
@@ -150,7 +154,10 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	for i, setting := range app {
 		v := values[setting.Key]
 		out[i] = appSetting{Setting: setting, Value: v, Restart: !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
-		if strings.HasSuffix(setting.Key, ".enabled") && v.Value != true && v.Source != "file" {
+		id, isSwitch := strings.CutSuffix(strings.TrimPrefix(setting.Key, "plugins."), ".enabled")
+		if isSwitch && v.Value == true {
+			out[i].Waiting = s.Waiting[id]
+		} else if isSwitch && v.Source != "file" {
 			out[i].Missing = s.missing(stored, setting.Key)
 		}
 		if v.Source != "" {
@@ -189,7 +196,7 @@ func (s *Settings) missing(stored map[string]json.RawMessage, key string) string
 	candidate[key] = json.RawMessage("true")
 	cfg, err := s.File.Resolve(s.List, candidate)
 	if err == nil {
-		err = s.Check(cfg)
+		err = s.Check(cfg, key)
 	}
 	env, ok := errors.AsType[*plugin.EnvError](err)
 	if !ok {

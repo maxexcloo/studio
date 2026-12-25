@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, test, unique } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 import {
   browser,
   civitaiPictures,
   modelDetails,
   openSource,
+  pickFromMark,
   searchBox,
   selectionBar,
   showPlace,
@@ -155,4 +156,19 @@ test("A Reddit picture's LoRA says what the Library knows of it @shared", async 
     .click();
   const lora = (await modelDetails(page)).getByRole("listitem").filter({ hasText: "Harbour Wash" });
   await expect(lora).toContainText(/0\.7.*Soft harbour light\..*harbourwash/);
+
+  // Its record opens over Administration's LoRAs too, where Browse was opened from them.
+  await open(page, "/administration/loras");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Browse Civitai", exact: true }).click();
+  await pickFromMark(page, "Reddit");
+  await tile(page, "heron1")
+    .getByRole("link", { name: /^A heron at dawn/ })
+    .click();
+  await (await modelDetails(page)).getByRole("link", { name: "Library Record" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Edit LoRA", exact: true })
+      .getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveValue("Harbour Wash");
 });

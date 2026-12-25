@@ -1,18 +1,31 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, upload } from "./fixtures";
-import { browser, openModel, openSource } from "./helpers-browse";
+import {
+  browser,
+  civitaiPictures,
+  civitaiViewer,
+  modelDetails,
+  openModel,
+  openSource,
+  showTab,
+} from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
-// A model whose version has three samples: an image, a video and an image without a prompt.
-async function samples(page: Page) {
+// A model whose version has three samples: an image, a video (or another image) and an image without a prompt.
+async function samples(page: Page, second: "image" | "video" = "video") {
   await page.route("**/api/plugins/civitai/models/7", async (route) => {
     const res = await route.fetch();
     const model = await res.json();
     const [version] = model.modelVersions;
     version.images = [
       { ...version.images[0], id: 9 },
-      { ...version.images[0], id: 10, type: "video", url: `${civitaiMedia}/10.mp4` },
+      {
+        ...version.images[0],
+        id: 10,
+        type: second,
+        url: `${civitaiMedia}/10.${second === "video" ? "mp4" : "png"}`,
+      },
       { ...version.images[0], id: 11, url: `${civitaiMedia}/11.png` },
     ];
     await route.fulfill({ response: res, json: model });
@@ -128,4 +141,31 @@ test("A Civitai model's tile imports all of its samples @shared", async ({ page,
   await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 3 to Images")).toBeVisible();
   expect(imports).toBe(3);
+});
+
+test("More Images of a model opened from an image lists the model's, and a reload keeps the sample shown", async ({
+  page,
+}) => {
+  // A reload stalls in Playwright's WebKit while a stand-in video shows.
+  await samples(page, "image");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/sample=10/);
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("2 / 3");
+  await expect(page).toHaveURL(/sample=10/);
+
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(civitaiViewer(page)).toHaveCount(0);
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await bar(page).getByRole("button", { name: "More Images", exact: true }).click();
+  await expect(civitaiViewer(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\?.*modelVersion=/);
 });

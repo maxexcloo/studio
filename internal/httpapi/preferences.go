@@ -247,8 +247,7 @@ func (a API) probeRadiance(ctx context.Context) string {
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
-			_, err := a.Radiance.At(url).Models(ctx)
-			answers[i] = err == nil
+			answers[i] = a.Radiance.At(url).Reach(ctx) == nil
 		})
 	}
 	wg.Wait()

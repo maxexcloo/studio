@@ -93,8 +93,15 @@ export default function Plugins() {
   return <Placed section="plugins" />;
 }
 
+/** Values shown in place of what is saved, and changed there, until whoever holds them saves them. */
+type Held = {
+  values: Record<string, string | null>;
+  set: (key: string, value: string | null) => void;
+};
+
 /** The settings that show in a section, under a heading for each block. */
 export function Placed(props: {
+  held?: Held;
   section: string;
   hint?: string;
   groupOf?: (key: string) => string;
@@ -111,6 +118,7 @@ export function Placed(props: {
       groupOf={props.groupOf}
       own={props.own}
       lead={props.lead}
+      held={props.held}
       match={(s) => place(s) === props.section}
     />
   );
@@ -124,6 +132,7 @@ function Settings(props: {
   groupOf?: (key: string) => string;
   own?: Record<string, () => JSX.Element>;
   lead?: Record<string, () => JSX.Element>;
+  held?: Held;
 }) {
   const settings = useAppSettings();
   const choices = useSettingChoices(() => settings.data ?? []);
@@ -149,8 +158,9 @@ function Settings(props: {
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);
+  const isHeld = (key: string) => !!props.held && key in props.held.values;
   const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
-  // What a plugin's switch waits for: the plugins that need it while it is on; while it is off, the
+  // What a plugin's switch waits for: while it is on, the plugins that need it; while it is off, the
   // plugins it needs, then the settings it can't start without, while none is set, and its key.
   const waits = (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
@@ -189,7 +199,12 @@ function Settings(props: {
               <For each={shown.rows(g())} keyed={(s) => s.key}>
                 {(s) => (
                   <Setting
-                    setting={s()}
+                    setting={isHeld(s().key) ? { ...s(), value: props.held!.values[s().key] } : s()}
+                    hold={
+                      isHeld(s().key)
+                        ? (value) => props.held!.set(s().key, value as string | null)
+                        : undefined
+                    }
                     choices={choices().choices.get(s().key)}
                     models={choices().models.get(s().key)}
                     unavailable={choices().unavailable.has(s().key)}
@@ -218,6 +233,8 @@ function Setting(props: {
   agent?: boolean;
   /** What a plugin's switch waits for before it can change. */
   waits?: string;
+  /** Takes a change in place of saving it. */
+  hold?: (value: HttpapiAppSetting["value"]) => void;
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
@@ -234,7 +251,8 @@ function Setting(props: {
   };
   // Number fields report their starting value as a change; only a different one saves.
   const set = (value: HttpapiAppSetting["value"]) => {
-    if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
+    if (props.hold) props.hold(value);
+    else if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
   };
   // A typed number saves once the field is left or Enter is pressed, within its range; − and + save at once.
   let typing = false;
@@ -244,15 +262,30 @@ function Setting(props: {
     if (typed !== undefined) set(Math.min(s().max ?? Infinity, Math.max(s().min ?? 0, typed)));
     typed = undefined;
   };
+  // What a hosted embedding model is sent, said before one is chosen and while one is.
+  const me = useMe();
+  const leaves = () =>
+    s().key !== "models.embedding" || !hasPlugin(me, "cloud") || !props.models?.some((m) => m.cloud)
+      ? ""
+      : props.models.find((m) => m.id === s().value)?.cloud
+        ? " Thumbnails, prompts and captions leave this server for the cloud provider."
+        : " With a cloud model, thumbnails, prompts and captions leave this server.";
   // A setting whose label says it all has no description, and no hint unless something else needs saying.
   const said = () =>
-    s().description || (s().restart && !locked()) || props.unavailable || props.waits || page();
+    s().description ||
+    (s().restart && !locked()) ||
+    props.unavailable ||
+    s().waiting ||
+    props.waits ||
+    page();
   const hint = () =>
     said() && (
       <>
         {s().description}
+        {leaves()}
         {s().restart && !locked() ? " Applies once Studio restarts." : ""}
         {props.unavailable ? " Cloud models are unavailable." : ""}
+        {s().waiting ? ` ${s().waiting}.` : ""}
         {props.waits ? ` ${props.waits}` : ""}
         <Show when={page()}>
           {(href) => (

@@ -6,6 +6,7 @@ import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
+import { places } from "../browse/open";
 import type { SavedSort } from "./reddit-bar";
 import {
   listingAddress,
@@ -71,8 +72,8 @@ export const [spot, setSpot] = createSignal<Spot>({
   show: prefs.tab,
   list: "",
 });
-/** The places opened on the way here, which Back returns through. */
-export const [trail, setTrail] = createSignal<Spot[]>([]);
+/** The places opened on the way here, each with the post open over it, which Back returns through. */
+export const [trail, setTrail] = createSignal<{ spot: Spot; post?: string }[]>([]);
 /** This visit's searches, newest first; never stored. */
 export const [searches, setSearches] = createSignal<string[]>([]);
 
@@ -116,7 +117,8 @@ export function go(to: Partial<Spot>) {
   if (same(from, next)) return;
   // A listing opened afresh starts at its top; Back keeps its place.
   scrolled.delete(next.place === SAVED ? SAVED : listingPath(listingOf(next)));
-  setTrail((t) => [...t.slice(-19), from]);
+  const { post } = readAddress(places().reddit ?? "");
+  setTrail((t) => [...t.slice(-19), { spot: from, post }]);
   returned = false;
   setSpot(next);
   if (next.show !== prefs.tab) savePrefs({ tab: next.show });
@@ -129,12 +131,14 @@ export function remember(place: string) {
   savePrefs({ recent: [place, ...others].slice(0, 8) });
 }
 export const open = (place: string) => go({ place });
+/** Returns to the last place, and returns the post that was open over it. */
 export function back() {
   const to = trail().at(-1);
-  if (!to) return;
+  if (!to) return undefined;
   returned = true;
   setTrail((t) => t.slice(0, -1));
-  setSpot(to);
+  setSpot(to.spot);
+  return to.post;
 }
 
 /**

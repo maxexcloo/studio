@@ -1,5 +1,5 @@
 import { Check, Download, Library } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
@@ -48,6 +48,8 @@ export type Opened = {
   id: number;
   name: string;
   version?: number;
+  /** The picture or video of that version it shows, none for its first. */
+  sample?: number;
   seed?: Model;
   /** Opened from another item, which closing it returns to. */
   stepped?: boolean;
@@ -58,6 +60,10 @@ type Props = {
   handoff: Handoff;
   /** Opens a model a sample was made with, at a version. */
   onModel: (id: number, version: number, name: string) => void;
+  /** Called with the version chosen and the sample stepped to, which `open` then holds. */
+  onShow: (at: { version?: number; sample?: number }) => void;
+  /** Closes it as a listing it leads to opens. */
+  onLeave: () => void;
   onClose: () => void;
 };
 
@@ -68,7 +74,7 @@ function useModelPage(props: Props) {
     me = useMe(),
     installs = useInstalls();
   const m = () => ready(model) ?? props.open.seed;
-  const [version, setVersion] = createSignal(untrack(() => props.open.version));
+  const version = createMemo(() => props.open.version);
   const versions = () => m()?.modelVersions ?? [];
   const current = () => civitaiVersion(versions(), props.mine.takers, version());
   /** Another version of the same base model that is installed, which an update replaces. */
@@ -87,12 +93,17 @@ function useModelPage(props: Props) {
     id: props.open.id,
     name: m()?.name ?? "Model",
   });
+  /** Whether a version runs on a model Studio has. */
+  const works = (v?: { baseModel: string }) =>
+    m() && v ? props.mine.works(m()!.type, [v.baseModel]) : undefined;
   return {
     model,
     m,
+    works,
     versions,
     current,
-    setVersion,
+    version,
+    setVersion: (version: number) => props.onShow({ version, sample: undefined }),
     older,
     inLibrary,
     ref,
@@ -107,12 +118,12 @@ function useModelPage(props: Props) {
     installed: () => (props.mine.lora(current()?.libraryId)?.installed ? current()!.libraryId : ""),
     canInstall: () =>
       !!m() && installable(m()!.type) && installs() && !!current() && !current()!.earlyAccess,
-    /** What runs it here, said only when something does. */
+    /** What runs it here, or that nothing does. */
     runs: () => {
       const served = props.mine.served(props.open.id);
       if (served) return `Running here as ${served}`;
       const takers = new Set(props.mine.takers(current()?.baseModel ?? "").map((t) => t.name));
-      if (!installable(m()!.type) || !takers.size) return undefined;
+      if (!takers.size || !installable(m()!.type)) return works(current());
       return `Works with ${takers.size > 2 ? count(takers.size, "model") : [...takers].join(" & ")}`;
     },
     inLibraryPage: (id: string) => props.handoff.inLibrary(id),
@@ -120,7 +131,7 @@ function useModelPage(props: Props) {
       civitaiPage(m()!.source ?? `https://civitai.com/models/${props.open.id}`, m()!.nsfw),
     leave: (patch: Parameters<typeof showOnly>[0]) => {
       showOnly(patch);
-      props.onClose();
+      props.onLeave();
     },
   };
 }
@@ -198,6 +209,7 @@ export function CivitaiModel(props: Props) {
       handoff: props.handoff,
       saved: page.saved,
       hides,
+      onLeave: props.onLeave,
       lead,
       imports: sample ? mediaImports(sample, props.handoff, ready(full)) : [],
       version: page.current(),
@@ -234,8 +246,14 @@ export function CivitaiModel(props: Props) {
     >
       <ExternalViewer
         items={items()}
-        start={0}
+        start={Math.max(
+          0,
+          samples().findIndex((s) => s.id && s.id === props.open.sample),
+        )}
         strip
+        onChange={(i) =>
+          props.onShow({ version: page.version(), sample: i ? samples()[i]?.id : undefined })
+        }
         onClose={props.onClose}
         offer={offer}
         details={(i) => (
@@ -271,7 +289,7 @@ export function CivitaiModel(props: Props) {
                       page.setVersion(version);
                       setSide("model");
                     }}
-                    onLeave={props.onClose}
+                    onLeave={props.onLeave}
                   />
                 )}
               </Show>
@@ -297,6 +315,17 @@ function ModelDetails(props: { page: Page }) {
   return (
     <div class="divide-y divide-separator">
       <TitleSection title={m().name}>
+        <Show when={creator()}>
+          <p>
+            <button
+              type="button"
+              class="cursor-pointer rounded-sm font-medium text-muted outline-none hover:text-foreground focus-visible:status-focused"
+              onClick={() => p().leave({ tab: "models", creator: creator() })}
+            >
+              by {creator()}
+            </button>
+          </p>
+        </Show>
         <p class="text-muted">
           {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
         </p>
@@ -443,7 +472,9 @@ function ModelVersion(props: { page: Page }) {
               .map((v) => ({
                 value: String(v.id),
                 label: v.name,
-                description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+                description: [v.baseModel, p().inLibrary(v) || p().works(v)]
+                  .filter(Boolean)
+                  .join(" · "),
               }))}
             onChange={(v) => p().setVersion(Number(v))}
           />

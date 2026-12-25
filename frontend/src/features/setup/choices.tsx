@@ -1,4 +1,4 @@
-import { createEffect, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
 import { firstReady } from "../../data/models";
 import { useSaveWorkDefaults } from "../../queries/admin";
@@ -58,7 +58,6 @@ export function AccountStep(props: StepProps) {
 
 /** The settings a new Studio leaves unset though Radiance may serve a model for them. */
 const PICKED = ["models.embedding", "models.vision"];
-let picked = false;
 
 /** What new work and Studio itself use, of the models Radiance serves; a new Studio starts with one picked for each. */
 export function ModelsStep(props: StepProps) {
@@ -69,31 +68,31 @@ export function ModelsStep(props: StepProps) {
   const settings = useAppSettings();
   const save = useSaveSetting();
   const choices = useSettingChoices(() => settings.data ?? []);
-  createEffect(
-    () =>
-      !picked && me.data?.setup && settings.isSuccess && models.isSuccess && models.data?.length
-        ? PICKED.flatMap((key) => {
-            const unset = settings.data?.some((s) => s.key === key && !s.source);
-            const value = unset && firstReady(choices().models.get(key) ?? [])?.id;
-            return value ? [{ key, value }] : [];
-          })
-        : undefined,
-    (picks) => {
-      if (!picks || picked) return;
-      picked = true;
-      // One at a time, as each answers with the whole list.
-      void picks
-        .reduce<Promise<unknown>>((done, p) => done.then(() => save.mutate(p)), Promise.resolve())
-        .catch(noop);
-    },
+  // One picked for each left unset, shown at once and saved with Continue.
+  const [changed, setChanged] = createSignal<Record<string, string | null>>({});
+  const held = createMemo(() =>
+    Object.fromEntries(
+      PICKED.flatMap((key) => {
+        if (!me.data?.setup || !settings.data?.some((s) => s.key === key && !s.source)) return [];
+        const value =
+          key in changed() ? changed()[key] : firstReady(choices().models.get(key) ?? [])?.id;
+        return value === undefined ? [] : [[key, value]];
+      }),
+    ),
   );
+  const next = async () => {
+    // One at a time, as each answers with the whole list.
+    for (const [key, value] of Object.entries(held())) if (value) await save.mutate({ key, value });
+    props.next();
+  };
   return (
     <Step
       title="Choose Models"
       hint="These are what Radiance serves, with a model picked for each job."
       back={props.back}
       action="Continue"
-      onAction={props.next}
+      pending={save.isPending}
+      onAction={() => void next().catch(noop)}
     >
       <Show when={models.isSuccess && models.data?.length} fallback={<NothingYet label="Models" />}>
         <Show when={work.data}>
@@ -107,7 +106,14 @@ export function ModelsStep(props: StepProps) {
             </Group>
           )}
         </Show>
-        <Placed section="assistant" groupOf={() => "Assistant"} />
+        <Placed
+          section="assistant"
+          groupOf={() => "Assistant"}
+          held={{
+            values: held(),
+            set: (key, value) => setChanged((c) => ({ ...c, [key]: value })),
+          }}
+        />
       </Show>
     </Step>
   );

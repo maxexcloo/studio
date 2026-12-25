@@ -1,5 +1,5 @@
 // How a pile deals out and folds in the grid, loaded once the grid shows a pile (`grid.tsx`).
-import { animate, ENTER, LEAVE, reducedMotion } from "../../theme/motion";
+import { animate, ENTER, FOLD, reducedMotion } from "../../theme/motion";
 import type { Box, Cell, Layout } from "./layout";
 
 /**
@@ -50,7 +50,7 @@ export function deal(grid: HTMLElement, m: Motion, boxOf: (id: number) => Box | 
       animate(
         el,
         { transform: [`translate(${was.left - box.left}px, ${was.top - box.top}px)`, "none"] },
-        m.now ? ENTER : LEAVE,
+        m.now ? ENTER : FOLD,
       );
     else if (!was && pile) {
       el.style.transformOrigin = "0 0";
@@ -81,7 +81,7 @@ export function putBack(grid: HTMLElement, m: Motion, el: HTMLElement, id: numbe
     copy,
     reducedMotion.matches
       ? { opacity: [1, 0] }
-      : { transform: ["none", over(pile, was)], opacity: [1, 0] },
-    LEAVE,
+      : { transform: ["none", over(pile, was)], opacity: [1, 1, 0] },
+    FOLD,
   ).finished.then(() => copy.remove());
 }

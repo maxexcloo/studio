@@ -26,6 +26,10 @@ func (c *Client) Reach(ctx context.Context) error {
 	network, failed := errors.AsType[net.Error](err)
 	switch {
 	case answered && (response.Status == http.StatusUnauthorized || response.Status == http.StatusForbidden):
+		// It answers, and may well take the key it wasn't sent.
+		if c.withheld {
+			return nil
+		}
 		if c.key != "" {
 			return errors.New("Radiance refused Studio's key. Check the environment variable holding it.")
 		}

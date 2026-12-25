@@ -60,10 +60,12 @@ An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
 | `plugins.cloud.url`                                        | The gateway's address                                                                               | Yes      |
 | `STUDIO_CLOUD_API_KEY`                                     | Its API key                                                                                         | Yes      |
 | `plugins.cloud.media-hosts`                                | Other hosts its results may download from                                                           | Optional |
-| `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text models                                                             | Optional |
+| `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text and embedding models                                               | Optional |
 | `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |
 | `STUDIO_CLOUD_CHAT_METRICS_TOKEN`                          | The metrics' token                                                                                  | Optional |
 | `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Connections                                            | Optional |
+
+`models.embedding` may name a model of the second gateway, which then receives the thumbnail, prompt and caption of every item. Studio offers its `cloud/` models that list `text` and `image` among `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never give one a fallback to a different model, or point its name at another: vectors from two models can't be compared, and Studio starts over only when the name changes.
 
 ### Civitai
 
@@ -125,7 +127,7 @@ BetterBench, microBenchmark and QualityBench, run from Administration › Perfor
 
 ## Environment Variables
 
-A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins and stops Studio from starting while it is unset. Studio never logs a key or shows one in the app, only its variable's name.
+A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins. While a key a turned-on plugin needs is unset, Studio starts with that plugin off and Administration › Plugins names the variable; any other named variable that is unset stops Studio from starting. Studio never logs a key or shows one in the app, only its variable's name.
 
 | Variable                                 | Named Otherwise By                            | Holds                                          |
 | ---------------------------------------- | --------------------------------------------- | ---------------------------------------------- |

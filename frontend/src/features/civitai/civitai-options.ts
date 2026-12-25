@@ -316,7 +316,10 @@ export function openPath(path: string) {
       ...view.sorts,
       [tab]: {
         sort: p.get("sort") ?? USUAL[tab as Kind].sort,
-        period: p.get("period") ?? "AllTime",
+        // One creator's or model's time is its own, not its kind's.
+        period: ["username", "modelId", "modelVersionId"].some((key) => p.has(key))
+          ? view.sorts[tab as Kind].period
+          : (p.get("period") ?? "AllTime"),
       },
     },
     ...(media
@@ -336,9 +339,9 @@ const NAMED = ["mediaTag", "model", "version", "post"] as const;
 /** A version the listing is of goes by `modelVersion`, as `version` is the open model's. */
 const param = (key: (typeof NAMED)[number]) => (key === "version" ? "modelVersion" : key);
 
-/** What is open over the listing: a model, at one of its versions, or an image or video. */
+/** What is open over the listing: a model, at one of its versions and samples, or an image or video. */
 export type Open = {
-  model?: { id: number; version?: number };
+  model?: { id: number; version?: number; sample?: number };
   media?: { id: number; kind: string };
 };
 
@@ -362,6 +365,7 @@ export function place(open: Open = {}) {
   const here = view.tab;
   const shown = model ? "models" : media ? (media.kind === "video" ? "videos" : "images") : here;
   if (model?.version) p.set("version", String(model.version));
+  if (model?.sample) p.set("sample", String(model.sample));
   // What is open names its own kind, so the tab it lies over goes beside it.
   if (shown !== here) p.set("tab", here);
   const id = model?.id ?? media?.id;
@@ -417,7 +421,7 @@ export function openPlace(place: string) {
   if (shown === "images" || shown === "videos") return { media: id };
   // And older ones still name its version as Civitai does.
   const version = Number(p.get("version") ?? p.get("modelVersionId")) || wasVersion || undefined;
-  return { model: { id, version } };
+  return { model: { id, version, sample: Number(p.get("sample")) || undefined } };
 }
 
 /** A screenful: a listing with fewer keeps reading Civitai's pages by itself. */

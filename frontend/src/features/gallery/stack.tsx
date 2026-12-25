@@ -54,13 +54,13 @@ export const StackCount = (props: { item: StoreMedia }) => (
  * Where a mouse moved along a stacked tile's lower edge sits across it, from 0 at the left; undefined
  * anywhere else.
  */
-export function useSkim(item: () => StoreMedia) {
+export function useSkim(piled: () => boolean) {
   const [at, setAt] = createSignal<number>();
   const move = (e: PointerEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const low = e.pointerType === "mouse" && e.clientY > r.bottom - r.height / 3;
     // Like and Dislike sit on that edge and keep the pointer for themselves.
-    const on = low && stacked(item()) && !(e.target as HTMLElement).closest("button");
+    const on = low && piled() && !(e.target as HTMLElement).closest("button");
     setAt(on ? Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width)) : undefined);
   };
   return { at, move, leave: () => setAt(undefined) };

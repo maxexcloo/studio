@@ -359,7 +359,11 @@ export function PostSheet(props: {
       placement="right"
       title="Post"
       onOpenChange={(o) => !o && props.onClose()}
-      footer={<SheetBar offer={props.reddit.offer({ ...props.post, metadata: metadata() })} />}
+      footer={
+        <SheetBar
+          offer={props.reddit.offer({ ...props.post, metadata: metadata() }, 0, props.onClose)}
+        />
+      }
     >
       <PostDetails
         post={props.post}

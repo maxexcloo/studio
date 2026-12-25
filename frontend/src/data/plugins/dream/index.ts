@@ -2,14 +2,7 @@ import { invalidate, patch } from "../../cache/lists.ts";
 import { upsertMedia } from "../../cache/media.ts";
 import { keys, queries } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
-import {
-  cardGone,
-  cardSeen,
-  dreamKeys,
-  type DreamCards,
-  type DreamState,
-  withList,
-} from "./queries.ts";
+import { cardGone, cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
 
 export default {
   events: {
@@ -44,7 +37,6 @@ export default {
           () => invalidate(client, { queryKey: keys.mediaLists }),
         );
     },
-    "dream.ideas": (list, client) => client.setQueryData(dreamKeys.ideas, withList(list)),
     "dream.project": (_, client) => invalidate(client, { queryKey: dreamKeys.all }),
     "dream.proposal": (_, client) => invalidate(client, { queryKey: dreamKeys.inbox }),
     "dream.quota": (payload, client) => {

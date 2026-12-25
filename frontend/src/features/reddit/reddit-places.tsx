@@ -53,8 +53,16 @@ export function PlacesMenu(props: {
     props.reddit.places().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
+  const recent = () => prefs.recent.filter((p) => !known(p) && p.toLowerCase() !== here());
   const places = (): MenuItem[] => [
-    ...Object.entries(HOME).map(([place, label]) => row(place, label)),
+    // One no other row names, such as a subreddit not followed.
+    ...(!onSaved() && !known(spot().place)
+      ? [row(spot().place, placeLabel(spot().place, props.reddit.places()))]
+      : []),
+    ...Object.entries(HOME).map(([place, label], i) => ({
+      ...row(place, label),
+      divider: !i,
+    })),
     // Every subreddit followed, as one feed.
     ...props.reddit
       .places()
@@ -103,8 +111,7 @@ export function PlacesMenu(props: {
     ),
     ...titled(
       "Recent",
-      prefs.recent
-        .filter((p) => !known(p))
+      recent()
         .slice(0, 5)
         .map((p) => row(p, placeLabel(p))),
     ),

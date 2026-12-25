@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
@@ -89,5 +91,39 @@ func TestChatModelsAreTheGatewaysTextAliases(t *testing.T) {
 	want := "[cloud/image false 0 cloud/plain false 0 cloud/sighted true 131072]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("models: %v", got)
+	}
+}
+
+// Similar and Taste share one model, so only one that embeds both text and images is offered, and
+// only to administrators.
+func TestEmbeddingModelsReadTextAndImages(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[
+			{"id":"cloud/both-embed","architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]}},
+			{"id":"cloud/words-embed","architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]}},
+			{"id":"cloud/chatty","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+			{"id":"provider/both-embed","architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]}},
+			{"id":"cloud/plain"}]}`)
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
+	shared, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &cloud{embedders: shared.Embedders}
+	for role, want := range map[string]string{
+		store.Administrator: `{"data":[{"id":"cloud/both-embed","name":"Both Embed"}]}`,
+		"user":              "Administrator access required",
+	} {
+		w := httptest.NewRecorder()
+		c.embeddingModels(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s: %s", role, w.Body)
+		}
+	}
+	models, err := shared.Models(t.Context())
+	if err != nil || len(models) != 2 {
+		t.Fatalf("an embedding model was offered for chat: %+v %v", models, err)
 	}
 }

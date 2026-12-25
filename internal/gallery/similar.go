@@ -142,7 +142,7 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 // Status is what the background description has left.
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	counts, err := s.db.DescriptionStatus(ctx, s.embedding, s.Version)
-	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", DescriptionStatus: counts}
+	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", Refusal: s.background.CloudRefusal(), DescriptionStatus: counts}
 	if next := s.background.NextOpen(); !next.IsZero() {
 		status.NextRun = next.Format(time.RFC3339)
 	}
@@ -155,6 +155,8 @@ type Status struct {
 	Vectors  bool `json:"vectorsOn"`
 	// NextRun is when the background window next opens, empty while it is open or unset.
 	NextRun string `json:"nextRun,omitempty"`
+	// Refusal is why the cloud gateway refused the last embeddings, empty once it makes some.
+	Refusal string `json:"refusal,omitempty"`
 	store.DescriptionStatus
 }
 

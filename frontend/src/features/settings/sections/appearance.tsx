@@ -60,7 +60,7 @@ export default function Appearance() {
       <Group title="Display">
         <Row
           label="Accent"
-          hint="Colours Generate, Likes and progress."
+          hint="Colours Generate, progress and what is on or chosen."
           stack
           onDefault={reset("accent")}
         >

@@ -17,14 +17,14 @@ test.beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "studio-setup-"));
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
-  // Nothing says where Radiance is, and one setting is locked.
+  // Nothing says where Radiance is, one setting is locked and a plugin turned on has no key.
   await writeFile(
     join(dir, "studio.yaml"),
     `
 server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
 data-dir: ${join(dir, "data")}
 auth: { mode: local }
-plugins: { compare: { enabled: true } }
+plugins: { civitai: { enabled: true }, compare: { enabled: true } }
 `,
   );
   studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {
@@ -81,8 +81,10 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   // A plugin says what it still needs, and a file's setting is locked.
   await step(page, "Choose Plugins");
   await expect(
-    page.getByText("Needs the environment variable STUDIO_CIVITAI_API_KEY."),
+    page.getByText("Needs the environment variable STUDIO_MCP_SIGNING_KEY."),
   ).toBeVisible();
+  await expect(page.getByText("Off until STUDIO_CIVITAI_API_KEY is set.")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
   // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.
@@ -96,6 +98,7 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   await step(page, "Make a First Picture");
   const me = await page.request.get(`${origin}/api/me`).then((r) => r.json());
   expect(me.enabledPlugins).not.toContain("push");
+  expect(me.enabledPlugins).not.toContain("civitai");
   if (isPhone(page)) {
     // The foot stays above an open keyboard.
     await page.evaluate(() =>

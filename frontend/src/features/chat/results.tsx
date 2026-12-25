@@ -388,7 +388,7 @@ function Made(props: {
         aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
         class={[
           "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused-field",
-          { "ring-2 ring-foreground/40": props.marked },
+          { "ring-2 ring-accent": props.marked },
         ]}
         style={{ background: m() && warmedPlaceholderOf(m()!) }}
         onPointerEnter={clip.enter}

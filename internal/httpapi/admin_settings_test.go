@@ -60,7 +60,7 @@ models: { vision: from-file }
 	list := config.Settings(nil)
 	restarted := make(chan struct{})
 	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil),
-		Check: func(c config.Config) error {
+		Check: func(c config.Config, _ string) error {
 			if c.Models.Embedding == "refused" {
 				return errors.New("refused")
 			}
@@ -167,7 +167,7 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	}
 	list := config.Settings(nil)
 	file, _ := config.Read("")
-	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config) error { return nil }}
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config, string) error { return nil }}
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New(radiance.URL, "")}.Handler())
 	defer server.Close()
 	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}

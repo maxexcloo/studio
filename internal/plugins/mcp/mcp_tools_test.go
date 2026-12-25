@@ -277,27 +277,6 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("judge_dream allocation: %+v", allocation)
 	}
 	ok("judge_dream", `{"action":"withdraw_failed"}`, &map[string]any{})
-	// Dream's idea lists read, change and go back to their defaults.
-	var lists struct {
-		Lists []struct {
-			ID      string
-			Entries []string
-			Changed bool
-		}
-	}
-	ok("dream", `{"action":"lists"}`, &lists)
-	var list struct {
-		Entries []string
-		Changed bool
-	}
-	ok("judge_dream", fmt.Sprintf(`{"action":"edit_list","list":"action","add":["mending a kite"],"remove":[%q]}`, lists.Lists[0].Entries[0]), &list)
-	if n := len(lists.Lists[0].Entries); lists.Lists[0].ID != "action" || !list.Changed || len(list.Entries) != n || list.Entries[n-1] != "mending a kite" {
-		t.Fatalf("judge_dream edit_list: %+v", list)
-	}
-	ok("judge_dream", `{"action":"reset_list","list":"action"}`, &list)
-	if list.Changed || list.Entries[0] != lists.Lists[0].Entries[0] {
-		t.Fatalf("judge_dream reset_list: %+v", list)
-	}
 	var state map[string]any
 	ok("dream", `{"action":"status"}`, &state)
 	var project struct {

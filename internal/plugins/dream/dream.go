@@ -110,7 +110,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			deps.Queue.SetQuiet(cfg.idle())
 			return nil
 		},
-		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal", "ideas"}, Tasks: tasks,
+		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: tasks,
 		Observe: map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted, "job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
 			"media.marked": s.observeMark, "media.embedded": func(account int64, _ any) { s.signal(account) }, "settings.work": func(account int64, _ any) { s.signal(account) }},
 		Routes: []plugin.Route{
@@ -142,9 +142,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: s.access(s.decideProposal)},
 			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
-			{Method: "GET", Path: "/idea-lists", Handler: s.access(s.ideaLists)},
-			{Method: "PUT", Path: "/idea-lists/{list}", Handler: s.access(s.editList)},
-			{Method: "DELETE", Path: "/idea-lists/{list}", Handler: s.access(s.resetList)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
 			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},

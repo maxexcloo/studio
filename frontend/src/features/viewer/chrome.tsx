@@ -190,7 +190,6 @@ export function ViewerChrome(props: {
                   label="Thumbnails"
                   keys={SHORTCUTS.Viewer.strip.keys}
                   on={props.strip}
-                  class="aria-pressed:bg-on-media/15"
                   onClick={() => props.onStrip()}
                 >
                   <Icon of={GalleryHorizontal} />
@@ -210,7 +209,6 @@ export function ViewerChrome(props: {
             label="Details"
             keys={SHORTCUTS.Viewer.details.keys}
             on={desktop() ? props.wide : undefined}
-            class="aria-pressed:bg-on-media/15"
             onClick={() => props.onDetails()}
           >
             <Icon of={Info} />
@@ -257,7 +255,6 @@ export function ViewerChrome(props: {
                       label="Thumbnails"
                       keys={SHORTCUTS.Viewer.strip.keys}
                       on={props.strip}
-                      class="aria-pressed:bg-on-media/15"
                       onClick={() => props.onStrip()}
                     >
                       <Icon of={GalleryHorizontal} />

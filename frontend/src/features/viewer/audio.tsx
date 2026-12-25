@@ -37,7 +37,7 @@ export function AudioPanel(props: {
       <div class="flex min-h-0 w-full max-w-xl flex-1 flex-col items-center justify-center gap-4">
         <div
           class={[
-            "grid shrink-0 place-items-center overflow-hidden rounded-xl bg-linear-to-br from-accent to-brand shadow-overlay [@media(max-height:36rem)]:hidden",
+            "grid shrink-0 place-items-center overflow-hidden rounded-xl bg-linear-to-br from-foreground to-brand shadow-overlay [@media(max-height:36rem)]:hidden",
             desktop() ? "size-44" : "size-32",
           ]}
         >

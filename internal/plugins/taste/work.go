@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -105,14 +107,8 @@ func (s *service) next(ctx context.Context) (int64, []embedding, error) {
 }
 
 func (s *service) worker(ctx context.Context) {
-	if s.embedder == nil {
-		// Work left from when there was an embedding model is found again once there is one.
-		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "DELETE FROM taste_work")
-			return err
-		}); err != nil {
-			slog.Warn("clear Taste's embedding work", "error", err)
-		}
+	if err := s.dropStale(ctx); err != nil {
+		slog.Warn("clear Taste's embedding work", "error", err)
 	}
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
@@ -141,6 +137,37 @@ func (s *service) worker(ctx context.Context) {
 	}
 }
 
+// dropStale forgets the work queued for another embedding model, or for any while there is none: its
+// keys name that model, and what is still wanted is queued again under this one's.
+func (s *service) dropStale(ctx context.Context) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if s.embedder == nil {
+			_, err := tx.ExecContext(ctx, "DELETE FROM taste_work")
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT key,text FROM taste_work")
+		if err != nil {
+			return err
+		}
+		queued, err := store.Collect(rows, func(rows *sql.Rows) (embedding, error) {
+			var item embedding
+			err := rows.Scan(&item.key, &item.text)
+			return item, err
+		})
+		if err != nil {
+			return err
+		}
+		for _, item := range queued {
+			if item.key != s.key(item.text) {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE key=?", item.key); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	heard, err := s.hear(ctx)
 	if err != nil {
@@ -166,7 +193,7 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 		}
 		var due *int64
 		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "SELECT min(due) FROM taste_work").Scan(&due)
+			return tx.QueryRowContext(ctx, "SELECT min(due) FROM taste_work WHERE due<?", int64(math.MaxInt64)).Scan(&due)
 		})
 		if err != nil {
 			return false, time.Time{}, err
@@ -186,9 +213,17 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	default:
 		slog.Warn("embed Taste's examples; they wait to be tried again", "account", account, "error", err)
 	}
-	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
+	return true, time.Time{}, s.later(ctx, account, batch)
+}
+
+// later backs off a batch that failed. A text a cloud model has refused six times is given up.
+func (s *service) later(ctx context.Context, account int64, batch []embedding) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, item := range batch {
 			due := time.Now().Add(time.Second << min(item.attempts+1, 8)).UnixMilli()
+			if item.attempts >= 5 && radiance.CloudModel(s.model) {
+				due = math.MaxInt64
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE taste_work SET attempts=attempts+1,due=? WHERE account_id=? AND key=?`,
 				due, account, item.key); err != nil {
 				return err

@@ -11,7 +11,7 @@ export type Source = "civitai" | "reddit";
 /** What a hide names: its kind (an item, a creator, a model, a subreddit) and key. */
 export type HideRef = { kind: string; key: string };
 
-export const hidesKey = (source: Source) => ["plugin", source, "hides"];
+const hidesKey = (source: Source) => ["plugin", source, "hides"];
 const hidesQuery = (source: Source) =>
   queryOptions({
     queryFn: () =>
@@ -52,8 +52,10 @@ async function settle(
   // Several answer in any order, so the list is read again once they all have.
   const many = requests.length > 1;
   try {
-    const answers = await Promise.all(requests);
-    if (!many) queryClient.setQueryData(queryKey, answers[0]);
+    const answers = await Promise.allSettled(requests);
+    const failed = answers.find((a) => a.status === "rejected");
+    if (failed) throw failed.reason;
+    if (!many) queryClient.setQueryData(queryKey, await requests[0]);
   } catch (e) {
     queryClient.setQueryData(queryKey, before);
     throw e;

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -36,6 +37,31 @@ func allowance(name, args string) string {
 // asks reports whether a call of one of Studio's own tools waits for the person.
 func asks(tool plugin.Tool, args string) bool {
 	return tool.Asks != nil && tool.Asks(json.RawMessage(args))
+}
+
+// unclear reports whether a call names one argument twice in different capitals, at any depth, which
+// Go reads as the same, or isn't one JSON value: what is checked, shown and run could differ.
+func unclear(args string) bool {
+	if strings.TrimSpace(args) == "" {
+		return false
+	}
+	var value any
+	return json.Unmarshal([]byte(args), &value) != nil || clashes(value)
+}
+
+func clashes(value any) bool {
+	switch value := value.(type) {
+	case []any:
+		return slices.ContainsFunc(value, clashes)
+	case map[string]any:
+		names := slices.Collect(maps.Keys(value))
+		for i, name := range names {
+			if clashes(value[name]) || slices.ContainsFunc(names[i+1:], func(other string) bool { return strings.EqualFold(name, other) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mayRun reports whether the person allowed this call for the chat's next one, using the

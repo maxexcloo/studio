@@ -230,6 +230,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
+	waiting := plugin.Waiting(withLibrary(cfg), cfg.Plugins, services)
+	for _, id := range slices.Sorted(maps.Keys(waiting)) {
+		slog.Warn("Studio starting without a plugin", "plugin", id, "reason", waiting[id])
+	}
+	cfg = without(cfg, waiting)
+	services.Assistant.Model = cfg.Assistant.Model
+	services.Assistant.SetAway(cfg.Assistant.AwayModel)
 	enabled, err := plugin.Load(ctx, withLibrary(cfg), cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
@@ -241,10 +248,22 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	if gateway != nil {
 		services.Assistant.CloudChat, services.Assistant.CloudModels = gateway.Chat, gateway.Models
+		client.Gateway = gateway.Gateway
 	}
 	if settings != nil {
-		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
+		settings.Waiting = waiting
+		settings.Check = func(c config.Config, key string) error {
+			// A waiting plugin's own settings are checked as if it ran, as it will once its key is there.
+			others := maps.Clone(waiting)
+			maps.DeleteFunc(others, func(id, _ string) bool { return strings.HasPrefix(key, "plugins."+id+".") })
+			err := checkPlugins(without(c, others), services)
+			if _, unset := errors.AsType[*plugin.EnvError](err); unset && len(others) < len(waiting) && !strings.HasSuffix(key, ".enabled") {
+				return nil
+			}
+			return err
+		}
 		settings.Apply = func(c config.Config) {
+			c = without(c, waiting)
 			jobs.SetGPUUse(c.Radiance.GPUUse)
 			services.Assistant.SetAway(c.Assistant.AwayModel)
 		}
@@ -360,6 +379,27 @@ func checkPlugins(cfg config.Config, services plugin.Services) error {
 	return err
 }
 
+// without is cfg with the waiting plugins off and, while Cloud waits, no cloud assistant or embedding
+// model.
+func without(cfg config.Config, waiting map[string]string) config.Config {
+	cfg.Plugins = maps.Clone(cfg.Plugins)
+	for id := range waiting {
+		cfg.Plugins[id] = config.Plugin{}
+	}
+	if waiting["cloud"] != "" {
+		if radiance.CloudModel(cfg.Assistant.Model) {
+			cfg.Assistant.Model = ""
+		}
+		if radiance.CloudModel(cfg.Assistant.AwayModel) {
+			cfg.Assistant.AwayModel = ""
+		}
+		if radiance.CloudModel(cfg.Models.Embedding) {
+			cfg.Models.Embedding = ""
+		}
+	}
+	return cfg
+}
+
 // withLibrary is the compiled-in plugins with Library, part of every Studio.
 func withLibrary(cfg config.Config) map[string]plugin.Plugin {
 	registered := maps.Clone(plugins)
@@ -367,10 +407,13 @@ func withLibrary(cfg config.Config) map[string]plugin.Plugin {
 	return registered
 }
 
-// assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
+// assistantCloud checks a cloud assistant or embedding model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
 	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.AwayModel)) && gateway == nil {
 		return errors.New("assistant.model and assistant.away-model: a cloud model needs plugins.cloud.chat")
+	}
+	if radiance.CloudModel(cfg.Models.Embedding) && (gateway == nil || gateway.Gateway == nil) {
+		return errors.New("models.embedding: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

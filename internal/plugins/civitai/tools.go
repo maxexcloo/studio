@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -85,7 +86,8 @@ type toolVersion struct {
 	Media []int64 `json:"media,omitempty"`
 }
 
-func shortModel(m model) toolModel {
+// shortModel is a model as a tool lists it, with at most `media` of each version's images and videos.
+func shortModel(m model, media int) toolModel {
 	out := toolModel{ID: m.ID, Name: m.Name, Type: m.Type, Tags: m.Tags, Licence: m.Licence,
 		Description: radiance.Truncate(m.Description, 1500), Link: modelURL(m.ID), Versions: []toolVersion{}}
 	if m.Creator != nil {
@@ -97,7 +99,7 @@ func shortModel(m model) toolModel {
 	for _, v := range m.Versions {
 		version := toolVersion{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, TrainedWords: v.TrainedWords,
 			EarlyAccess: v.EarlyAccess || early(v), Imported: v.Imported, LibraryID: v.LibraryID}
-		for _, image := range v.Images {
+		for _, image := range v.Images[:min(len(v.Images), media)] {
 			if image.ID > 0 {
 				version.Media = append(version.Media, image.ID)
 			}
@@ -168,7 +170,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		items := []toolModel{}
 		for _, m := range page.Items {
-			items = append(items, shortModel(m))
+			items = append(items, shortModel(m, 4))
 		}
 		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.NextCursor}, nil
 	case "model":
@@ -176,7 +178,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		return shortModel(m), nil
+		return shortModel(m, math.MaxInt), nil
 	case "media":
 		if args.Kind != "" {
 			query.Set("kind", args.Kind)
