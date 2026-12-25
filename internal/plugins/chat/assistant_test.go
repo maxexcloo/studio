@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,10 +40,49 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 // A change whose words make the prompt refused never reaches a writer, which could leave them out.
 func TestARefusedChangeIsNeverWritten(t *testing.T) {
 	s, a, asked := replying(t, `{"prompt":"a woman in lingerie"}`)
-	a.Access.Features = map[string]bool{"promptAssistant": true}
+	a.Access.Features["promptAssistant"] = true
 	_, err := s.assist(t.Context(), a, assistantInput{Action: "ask-change", Model: "cloud/talker", GenerationModel: "flux", Prompt: "a woman in lingerie", Change: "make her a teen"})
 	if !errors.Is(err, safety.ErrRefused) || len(*asked) != 0 {
 		t.Fatalf("%v after %d writes", err, len(*asked))
+	}
+	// A writer's patch or variations that combine with the source lineage to cross the line are refused too.
+	var source int64
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','a.png',64,64,0,'image/png','a teen in a classroom','flux',1) RETURNING id`, a.ID).Scan(&source)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.writeTrailStep(t.Context(), a, trailStepInput{
+		Trail: "trail:1", Model: "cloud/talker", BasePrompt: "a portrait", Change: "wearing lingerie",
+		Job: trailJob{Kind: "image", Model: "flux", Request: store.JobInput{Settings: store.Settings{References: []store.Reference{{ID: source}}}}},
+	})
+	if !errors.Is(err, safety.ErrRefused) || len(*asked) != 0 {
+		t.Fatalf("trail lineage: %v after %d writes", err, len(*asked))
+	}
+	server := httptest.NewServer(radiancefake.New())
+	t.Cleanup(server.Close)
+	withCatalogue := func(reply string) (*service, store.Account) {
+		s, a, _ := replying(t, reply)
+		s.Radiance = radiance.New(server.URL, "key")
+		a.Access.Models = []string{radiancefake.ImageModel}
+		a.Access.Features["promptAssistant"], a.Access.Features["uncensoredModels"] = true, true
+		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), `CREATE TABLE IF NOT EXISTS library_items(owner_id INTEGER, kind TEXT, id TEXT, name TEXT, notes TEXT, data TEXT, reviewed_at INTEGER, updated_at INTEGER)`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return s, a
+	}
+	s2, a2 := withCatalogue(`{"prompt":"a teen in lingerie"}`)
+	if _, err := s2.assist(t.Context(), a2, assistantInput{Action: "ask-change", Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Mode: actionRecreate, Prompt: "a portrait", Change: "change outfit"}); !errors.Is(err, safety.ErrRefused) {
+		t.Fatalf("written patch: %v", err)
+	}
+	s3, a3 := withCatalogue(`{"variations":["a teen in lingerie","a woman in a red coat"]}`)
+	draft, err := s3.assist(t.Context(), a3, assistantInput{Action: "vary", Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: "a portrait", Change: "outfits"})
+	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat"}) {
+		t.Fatalf("filtered variations: %+v, %v", draft.Variations, err)
 	}
 }
 

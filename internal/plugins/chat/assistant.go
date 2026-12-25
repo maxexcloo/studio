@@ -229,15 +229,38 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		return assistantDraft{}, err
 	}
 	// What it writes may leave out the words that make this refused.
-	said = append(said, input.Prompt, input.Issue, input.Change, input.Context)
+	said = slices.Clip(append(said, input.Prompt, input.Issue, input.Change, input.Context))
 	if safety.Refused(said...) {
 		return assistantDraft{}, safety.ErrRefused
 	}
 	draft, err := s.compose(ctx, a, input)
-	if err == nil && safety.Refused(append(said, draft.Text)...) {
+	if err != nil {
+		return draft, err
+	}
+	if safety.Refused(append(said, draftTexts(draft)...)...) {
 		return assistantDraft{}, safety.ErrRefused
 	}
-	return draft, err
+	if len(draft.Variations) > 0 {
+		draft.Variations = slices.DeleteFunc(draft.Variations, func(v string) bool {
+			return safety.Refused(append(said, v)...)
+		})
+		if len(draft.Variations) == 0 {
+			return assistantDraft{}, safety.ErrRefused
+		}
+	}
+	return draft, nil
+}
+
+func draftTexts(draft assistantDraft) []string {
+	texts := []string{draft.Text, draft.Name}
+	var prompt string
+	if json.Unmarshal(draft.Patch["prompt"], &prompt) == nil && prompt != "" {
+		texts = append(texts, prompt)
+	}
+	for _, step := range slices.Concat(draft.Steps, draft.Motion) {
+		texts = append(texts, step.Label, step.Brief, step.Request)
+	}
+	return texts
 }
 
 func (s *service) compose(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
