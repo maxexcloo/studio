@@ -24,9 +24,9 @@ The composer sits under the gallery pages and makes images, videos and audio. It
 - **AI Tools:** Enhance rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. Review Prompt First shows what was written before anything runs.
 - **Upscale:** in Settings, upscales each image as it finishes.
 - **Recent:** earlier prompts, searchable, with the ones you pin kept at the top.
-- **Characters:** a person saved in Settings › Characters with their appearance and face, full-body and scene pictures. Adding one to a draft fills in both the words and the references.
+- **Characters:** a person saved in Settings › Characters with their appearance and face, full-body and scene pictures. A guided wizard can generate a character's initial portraits and scenes. Adding one to a draft fills in both the words and the references.
 
-A run shows a live preview and an estimate of the wait. Activity lists everything running, waiting or failed, where work can be reordered, paused, stopped or retried. Failed work retries by itself, then moves to the closest working model.
+A run shows a live preview and an estimate of the wait. Activity lists everything running, waiting or failed, where work can be reordered, paused, stopped or retried, and shows when a run uses Radiance's cards side by side. Failed work retries by itself, then moves to the closest working model.
 
 **Cloud models** (the Cloud plugin) appear beside the local ones. When the provider refuses a job or runs out of credit, Studio makes it on a local model that can take its place, though a comparison keeps the model you chose.
 
@@ -85,7 +85,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 - **Projects:** a brief for Dream to work towards, with styles, things to avoid, preferred LoRAs and limits. Add pictures, posts, LoRAs or models as sources, and Dream can try them by itself.
 - **Near-Twins:** a new idea whose picture is nearly the same as a recent one goes straight to Discards, where you can still accept it, once your comparisons show Dream how alike is too alike. It needs an embedding model.
 - **Suggestions:** Dream proposes new projects and changes to existing ones, each with its evidence, for you to accept, edit or decline.
-- **Kept Results:** Dream can upscale what you keep and extend kept videos to a chosen length.
+- **Kept Results:** Dream can upscale what you keep and extend kept videos to a chosen length (with Long Videos in Dream's settings).
 - **Your Limits:** the mix, how far ideas stray, how many cards a day and how many can pile up unseen are all yours to set. People's own work always goes first, and Dream leaves cloud models alone past a set share of their quota.
 
 **Taste** learns from what you rate, make, ask for, save and hide. Dream's page in the account menu shows what it learnt, where you can correct it, add your own likes, dislikes and notes, and choose where it applies: Chat, Dream, prompt writing or suggestions. Prompt Rules holds words every written prompt must include or must never have. Taste also points out when recent results start to look alike.
@@ -96,7 +96,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 Both open inside Studio from the menu on its name, and going back returns to where you were.
 
-- **Civitai:** models, images and videos with search, filters, comments and the settings each item was made with. Install a LoRA into the Library, import one or all of a model's example images and videos, or go from a model to what others made with it. With your own Civitai key, your collections there and in Studio stay the same.
+- **Civitai:** models, images and videos with search, filters (including Works Here and Won't Run Here for models matching your Radiance setup), comments and the settings each item was made with. Install a LoRA into the Library, import one or all of a model's example images and videos, or go from a model to what others made with it. With your own Civitai key, your collections there and in Studio stay the same.
 - **Reddit:** subreddits, users, search, posts and comments, read through Redlib without a Reddit account. Group subreddits into feeds, and gather posts in collections.
 - **Bring It In:** import one item, a selection or a whole post. Studio keeps the prompt and settings an image carries from Automatic1111 or ComfyUI, so it can be recreated.
 - **Add to Project:** sends a picture, post, LoRA or model straight to a Dream project.

@@ -34,7 +34,7 @@ type Config struct {
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
-	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
+	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, templates and guides."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the rest once enabled."`
 }
 

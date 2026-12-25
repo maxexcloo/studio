@@ -149,7 +149,7 @@
 #   # that runs it.
 #   qualitybench: qualitybench
 
-# # Library, Studio's records of models, LoRAs, styles and guides.
+# # Library, Studio's records of models, LoRAs, templates and guides.
 # library:
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
 #   adapter-paths: {example-adapter: /models/loras/example.safetensors}
