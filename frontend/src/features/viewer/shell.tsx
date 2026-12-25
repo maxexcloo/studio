@@ -274,16 +274,30 @@ export function ViewerShell(props: {
             {(render) => (
               <aside
                 aria-label="Details"
-                class="pointer-events-auto absolute right-0 bottom-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
+                class={[
+                  "pointer-events-auto absolute right-0 bottom-0 animate-view-enter border-l border-border bg-background text-foreground",
+                  props.detailActions
+                    ? "flex flex-col"
+                    : "overflow-y-auto px-4 pt-4 pb-6 select-text",
+                ]}
                 // Below the header, which spans the whole screen.
                 style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
               >
-                <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 select-text">
-                  <Show when={props.detailsReady ?? true}>{render()()}</Show>
-                </div>
-                <div class="flex shrink-0 gap-2 border-t border-border px-4 py-3 *:min-w-0 *:flex-1 empty:hidden">
-                  {props.detailActions?.()}
-                </div>
+                <Show
+                  when={props.detailActions}
+                  fallback={<Show when={props.detailsReady ?? true}>{render()()}</Show>}
+                >
+                  {(actions) => (
+                    <>
+                      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 select-text">
+                        <Show when={props.detailsReady ?? true}>{render()()}</Show>
+                      </div>
+                      <div class="flex shrink-0 gap-2 border-t border-border px-4 py-3 *:min-w-0 *:flex-1 empty:hidden">
+                        {actions()()}
+                      </div>
+                    </>
+                  )}
+                </Show>
               </aside>
             )}
           </Show>
