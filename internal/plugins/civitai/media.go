@@ -248,6 +248,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	var made generation
 	if record.Generation != nil {
 		made = *record.Generation
+		made.Resources = s.named(r.Context(), made.Resources)
 	}
 	// The settings suit the model that made it, not Studio's, so they stay facts of the source.
 	source := map[string]any{"source": record.Source, "author": record.Username}

@@ -242,6 +242,7 @@ export function CivitaiModel(props: Props) {
       <ExternalViewer
         items={items()}
         start={0}
+        strip
         onClose={props.onClose}
         offer={offer}
         details={(i) => (
@@ -261,8 +262,8 @@ export function CivitaiModel(props: Props) {
 
 /**
  * A model's Details, in the gallery viewer's order: its name, what it is, its figures, description
- * and tags, then how the sample shown was made, its trigger words, where it came from, its
- * collections and the shown version's facts; the version is picked in the bar pinned under them.
+ * and tags, its trigger words, then how the preview shown was made, the shown version's facts,
+ * where it came from and its collections; the version is picked in the bar pinned under them.
  * Its files' names and hashes show only to an administrator.
  */
 function ModelDetails(props: {
@@ -311,16 +312,6 @@ function ModelDetails(props: {
           </div>
         </Show>
       </TitleSection>
-      <Show when={props.sample} keyed>
-        {(sample) => (
-          <Generation
-            item={sample}
-            mine={props.mine}
-            handoff={props.handoff}
-            onModel={props.onModel}
-          />
-        )}
-      </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
           title="Trigger Words"
@@ -345,34 +336,15 @@ function ModelDetails(props: {
           </div>
         </DetailSection>
       </Show>
-      <FactSection
-        title="Origin"
-        rows={[
-          [
-            "From",
-            "Civitai",
-            {
-              href: p().page(),
-              title: "Open on Civitai",
-              open: () => void open(p().page(), "_blank", "noreferrer"),
-            },
-          ],
-          [
-            "Creator",
-            creator(),
-            creator()
-              ? {
-                  href: `https://civitai.com/user/${encodeURIComponent(creator()!)}`,
-                  open: () => p().leave({ tab: "models", creator: creator() }),
-                }
-              : undefined,
-          ],
-        ]}
-      />
-      <Show when={p().saved()}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[p().ref()]} />
-        </DetailSection>
+      <Show when={props.sample} keyed>
+        {(sample) => (
+          <Generation
+            item={sample}
+            mine={props.mine}
+            handoff={props.handoff}
+            onModel={props.onModel}
+          />
+        )}
       </Show>
       <FactSection
         title="Version"
@@ -412,6 +384,35 @@ function ModelDetails(props: {
           )}
         </Show>
       </FactSection>
+      <FactSection
+        title="Origin"
+        rows={[
+          [
+            "From",
+            "Civitai",
+            {
+              href: p().page(),
+              title: "Open on Civitai",
+              open: () => void open(p().page(), "_blank", "noreferrer"),
+            },
+          ],
+          [
+            "Creator",
+            creator(),
+            creator()
+              ? {
+                  href: `https://civitai.com/user/${encodeURIComponent(creator()!)}`,
+                  open: () => p().leave({ tab: "models", creator: creator() }),
+                }
+              : undefined,
+          ],
+        ]}
+      />
+      <Show when={p().saved()}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[p().ref()]} />
+        </DetailSection>
+      </Show>
       <Comments kind="model" id={p().ref().id} />
     </div>
   );

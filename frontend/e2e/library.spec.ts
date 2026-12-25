@@ -77,7 +77,8 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
   await open(page, "/administration/models");
   await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(1);
   await search(page, "Models", "fixture-image");
-  const row = page.getByRole("button", { name: /^Fixture Image SDXL · Image/ });
+  const row = page.getByRole("button", { name: /^Fixture Image( |$)/ });
+  await expect(library(page).getByRole("heading", { level: 3 })).toContainText(["Images", /sdxl/i]);
   await row.click();
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
@@ -116,7 +117,9 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(library(page)).toBeVisible();
 });
 
-test("LoRAs filters by family, named as its model's card names it @shared", async ({ page }) => {
+test("LoRAs groups by type and family and filters by family, named as its model's card names it @shared", async ({
+  page,
+}) => {
   await page.route("**/api/models", async (route) => {
     const response = await route.fetch();
     const models = await response.json();
@@ -148,6 +151,12 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
     exact: true,
   });
   await expect(reef).toBeVisible();
+  // A family no model here runs has no type of its own to sit under.
+  await expect(
+    library(page)
+      .getByRole("heading", { level: 3 })
+      .filter({ hasText: /^(Images|Harbour Family|Other|reef)$/ }),
+  ).toHaveText(["Images", "Harbour Family", "Other", "reef"]);
   const panel = await openFilters(page);
   await pickFilter(panel, "Family", "Harbour Family");
   await page.keyboard.press("Escape");
@@ -207,7 +216,7 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
     return route.fulfill({ status: 409, json: { error: "Not saved" } });
   });
   await open(page, "/administration/models");
-  await page.getByRole("button", { name: /^Fixture Image SDXL/ }).click();
+  await page.getByRole("button", { name: /^Fixture Image( |$)/ }).click();
   const editor = page.getByRole("dialog").last();
   await editor.getByRole("button", { name: /Rebalance/ }).click();
   await expect(page.getByRole("option")).toHaveText(["Default", "Off", "On", "Legacy", "Balanced"]);

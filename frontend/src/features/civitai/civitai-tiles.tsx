@@ -130,6 +130,9 @@ function Savable(
   );
 }
 
+/** Civitai's small transcode of a video, as a tile needs no more. */
+const small = (url: string) => url.replace("/original=true/", "/transcode=true,width=450/");
+
 export function ModelTile(
   props: TileProps & {
     model: CivitaiModel;
@@ -139,9 +142,11 @@ export function ModelTile(
 ) {
   const version = () => props.model.modelVersions?.[0];
   const cover = () => version()?.images?.[0];
+  const clip = useHoverPlay(() => cover()?.type === "video");
   return (
     <Savable
       {...props}
+      clip={clip}
       id={`model:${props.model.id}`}
       label={props.model.name}
       badges={
@@ -171,11 +176,17 @@ export function ModelTile(
         title: props.model.name,
         side: <span class="opacity-80">{typeName(props.model.type)}</span>,
         // An upscaler's base is its type again.
-        detail: version()?.baseModel !== props.model.type ? version()?.baseModel : "",
+        detail: [
+          version()?.baseModel !== props.model.type && version()?.baseModel,
+          props.model.creator?.username && `by ${props.model.creator.username}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       }}
     >
       <span class="relative block size-full overflow-hidden bg-default">
         <Poster src={cover()?.thumbnail} />
+        <HoverClip src={small(cover()?.url ?? "")} playing={clip.playing()} />
       </span>
     </Savable>
   );
@@ -225,11 +236,7 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
     >
       <span class="relative block size-full overflow-hidden bg-default">
         <Poster src={props.item.thumbnail} />
-        {/* Civitai's small transcode, as a tile needs no more. */}
-        <HoverClip
-          src={props.item.url.replace("/original=true/", "/transcode=true,width=450/")}
-          playing={clip.playing()}
-        />
+        <HoverClip src={small(props.item.url)} playing={clip.playing()} />
       </span>
     </Savable>
   );
