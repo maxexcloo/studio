@@ -143,8 +143,15 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     );
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
-    // Hidden, it has no size to move from or to.
-    if (!from?.height || !height || was !== screen || reducedMotion.matches) return;
+    // Hidden or already closing, it has no size to move from or to.
+    if (
+      !from?.height ||
+      !height ||
+      was !== screen ||
+      reducedMotion.matches ||
+      el.closest("[data-closed], [inert]")
+    )
+      return;
     const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
     // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
     // still opening takes its content's size at once, so it arrives whole rather than growing.

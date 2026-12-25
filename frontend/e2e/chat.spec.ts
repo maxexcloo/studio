@@ -188,10 +188,10 @@ test("A chat attaches to a project from its menu, and the project lists it with 
 
   await open(page, `/dream-settings/projects?project=${seeded.project}`);
   const sheet = page.getByRole("dialog", { name: "Coastal Light", exact: true });
-  const row = sheet.getByRole("listitem").filter({ hasText: title });
-  await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();
-  await row.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(row).toHaveCount(0);
+  const link = sheet.getByRole("link", { name: title, exact: true });
+  await expect(link).toBeVisible();
+  await link.locator("..").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(link).toHaveCount(0);
 });
 
 test("A chat's Copy Chat Link copies its address @shared", async ({ context, page, request }) => {

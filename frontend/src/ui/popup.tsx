@@ -46,6 +46,7 @@ export function Popup(props: PopupProps) {
   const hold = (el: HTMLElement) => {
     let held = 0;
     new ResizeObserver(() => {
+      if (!open()) return;
       held = props.tall ? Math.max(held, el.offsetHeight) : 0;
       el.style.setProperty("--held", `${held}px`);
     }).observe(el);

@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
 import { collate } from "../../lib/sort";
+import { ready } from "../../queries/client";
 import { gated } from "../../queries/gate";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -46,12 +47,15 @@ export function VoiceChip() {
   const [typed, setTyped] = createSignal("");
   // A library voice shadows a built-in one of the same name, so each name shows once.
   const voices = () =>
-    [...new Set([...(library.data?.voices ?? []), ...(caps()?.builtInVoices ?? [])])].toSorted(
+    [...new Set([...(ready(library)?.voices ?? []), ...(caps()?.builtInVoices ?? [])])].toSorted(
       collate,
     );
   return (
     <Show
-      when={(caps()?.voice || caps()?.voiceLibrary) && (voices().length > 0 || caps()?.voiceFree)}
+      when={
+        (caps()?.voice || caps()?.voiceLibrary) &&
+        (library.isPending || voices().length > 0 || caps()?.voiceFree)
+      }
     >
       <PickerChip
         label="Voice"
