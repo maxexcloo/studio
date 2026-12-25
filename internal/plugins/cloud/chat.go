@@ -17,7 +17,8 @@ import (
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant.model,
-// assistant.away-model and Chat conversations may name: its cloud/ aliases.
+// assistant.away-model and Chat conversations may name and the embedding models models.embedding may:
+// its cloud/ aliases.
 type chatGateway struct {
 	URL    string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
 	KeyEnv string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
@@ -54,6 +55,12 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
 		return chat, nil
+	}
+	embedders := func(ctx context.Context) ([]radiance.Model, error) {
+		all, err := listed.list(ctx)
+		return slices.DeleteFunc(slices.Clone(all), func(m radiance.Model) bool {
+			return !m.Capabilities.Embedding || !m.Capabilities.ImageInput || !radiance.CloudModel(m.ID)
+		}), err
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
@@ -93,7 +100,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		}
 		return reply, err
 	}
-	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: models}
+	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: models, Gateway: gateway, Embedders: embedders}
 	metrics, err := g.metrics()
 	if err != nil {
 		return nil, nil, err

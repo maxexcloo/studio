@@ -129,6 +129,10 @@ type Cloud struct {
 	// Quota is the share of the provider's quota used, from 0 to 100, and when it resets; ok is false
 	// where the provider reports none. nil without the Cloud plugin.
 	Quota func(ctx context.Context) (used float64, resets time.Time, ok bool)
+	// Gateway answers embeddings on the chat gateway for radiance.Client, and Embedders lists its
+	// models that embed both text and images.
+	Gateway   *radiance.Client
+	Embedders func(ctx context.Context) ([]radiance.Model, error)
 	// Traffic is what the chat gateway has measured of each model; nil unless it shares its metrics.
 	Traffic func(ctx context.Context) ([]Traffic, error)
 }
