@@ -375,7 +375,8 @@ func checkPlugins(cfg config.Config, services plugin.Services) error {
 	return err
 }
 
-// without is cfg with the waiting plugins off and, while Cloud waits, no cloud assistant model.
+// without is cfg with the waiting plugins off and, while Cloud waits, no cloud assistant or embedding
+// model.
 func without(cfg config.Config, waiting map[string]string) config.Config {
 	cfg.Plugins = maps.Clone(cfg.Plugins)
 	for id := range waiting {
@@ -387,6 +388,9 @@ func without(cfg config.Config, waiting map[string]string) config.Config {
 		}
 		if radiance.CloudModel(cfg.Assistant.AwayModel) {
 			cfg.Assistant.AwayModel = ""
+		}
+		if radiance.CloudModel(cfg.Models.Embedding) {
+			cfg.Models.Embedding = ""
 		}
 	}
 	return cfg
