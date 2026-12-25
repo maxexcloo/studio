@@ -151,14 +151,14 @@ func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
 			continue
 		}
 		q.mu.Lock()
-		if r := q.active[j.ID]; r != nil {
+		r := q.active[j.ID]
+		q.mu.Unlock()
+		if r != nil {
 			r.mu.Lock()
 			j.SideBySide = r.job.SideBySide
 			r.mu.Unlock()
-			q.mu.Unlock()
 			continue
 		}
-		q.mu.Unlock()
 		if j.Status != "queued" {
 			continue
 		}

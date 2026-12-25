@@ -127,6 +127,32 @@ export const ownFirst = (order: Entry[]) =>
   order.every((e, i) => !i || !order[i - 1].dream || e.dream);
 
 /**
+ * Where a dropped run lands in the waiting line: right before the first waiting job of the next
+ * shown row that has one, or else right after the last waiting job of the row above.
+ */
+export function placedRun(shown: Entry[], waiting: Map<number, number>, id: string) {
+  const entry = shown.find((e) => e.id === id)!,
+    moving = entry.jobs.map((j) => j.id),
+    rest = [...waiting.keys()].filter((job) => !moving.includes(job)),
+    at = shown.indexOf(entry);
+  const below = shown.slice(at + 1).find((e) => e.jobs.some((j) => waiting.has(j.id)));
+  if (below)
+    return {
+      ids: moving,
+      position: Math.min(
+        ...below.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id)),
+      ),
+    };
+  const above = shown.slice(0, at).findLast((e) => e.jobs.some((j) => waiting.has(j.id)));
+  return {
+    ids: moving,
+    position: above
+      ? Math.max(...above.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id))) + 1
+      : 0,
+  };
+}
+
+/**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,
  * so a model's load or a slow first step doesn't stretch it. Until then, and for a job without
  * steps, what is left of `typical`, its model's usual run time here in milliseconds.

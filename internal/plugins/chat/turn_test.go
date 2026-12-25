@@ -522,3 +522,56 @@ func TestChatFindsConnectedTools(t *testing.T) {
 		t.Fatalf("found %v from %s", found, got)
 	}
 }
+
+// A resumed turn remembers tool calls already saved after the last user message (so it won't nudge
+// to generate again), and nudges the model to continue after a cut-off assistant text reply.
+func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
+	var seen [][]radiance.ChatMessage
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if len(tools) == 0 {
+			return radiance.ChatMessage{Role: "assistant", Content: `{"title":"Resumed"}`}, nil
+		}
+		seen = append(seen, slices.Clone(messages))
+		return radiance.ChatMessage{Role: "assistant", Content: "I queued 2 images for you."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+		return map[string]any{"queued": 1}, nil
+	}}}
+	// Seed a failed turn that already called generate and then got cut off mid-reply.
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		c := Conversation{ID: "c"}
+		if _, err := appendMessages(t.Context(), tx, c,
+			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Make two foxes"}},
+			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "call-1", Type: "function", Function: radiance.ChatFunction{Name: "generate", Arguments: `{}`}}}}},
+			Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: "call-1", Content: `{"queued":1}`}},
+			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "I started"}},
+		); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE chat_conversations SET status='failed',error='cut off' WHERE id='c'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var last map[string]string
+	for last["status"] != "idle" && last["status"] != "failed" {
+		last = <-turns
+	}
+	s.wg.Wait()
+	if last["status"] != "idle" || len(seen) != 1 {
+		t.Fatalf("resumed turn should finish in one round without unmadeNudge: status=%v rounds=%d", last, len(seen))
+	}
+	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != continueNudge {
+		t.Fatalf("resumed cut-off reply should end with continueNudge, got %+v", end)
+	}
+}

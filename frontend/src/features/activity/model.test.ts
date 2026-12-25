@@ -5,6 +5,7 @@ import {
   entries,
   failure,
   linePositions,
+  placedRun,
   runJobTitle,
   runs,
   runState,
@@ -210,4 +211,22 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
     title: "Live-action, cinematic, a woman on a platform",
   });
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
+});
+
+test("placedRun places a dragged run before the next waiting row rather than after a running run's tail", () => {
+  // Run 10 has a running job (1) and a waiting job (5) at the back of the line; runs 20 and 30 wait in between.
+  const jobs = [
+    job(1, 10, "running"),
+    job(2, 20, "queued", { line: 1 }),
+    job(3, 30, "queued", { line: 2 }),
+    job(5, 10, "queued", { line: 3 }),
+  ];
+  const base = entries(jobs);
+  const waiting = linePositions(jobs);
+  // Dragging run 30 above run 20 places it before run 20 (position 0), not after run 10's tail job 5.
+  const reordered = [base[0]!, base[2]!, base[1]!];
+  expect(placedRun(reordered, waiting, base[2]!.id)).toEqual({ ids: [3], position: 0 });
+  // Dragging run 20 to the bottom (no waiting row below) places it after run 30.
+  const toEnd = [base[0]!, base[2]!, base[1]!];
+  expect(placedRun(toEnd, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
 });

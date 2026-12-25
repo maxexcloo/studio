@@ -489,6 +489,58 @@ func (s services) wanted(ctx context.Context, a store.Account, whole bool, promp
 	return nil
 }
 
+// WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
+// account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
+func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+	return services{s}.wantedSettings(ctx, a, model, settings, card)
+}
+
+func (s services) wantedReuse(ctx context.Context, a store.Account, ids []int64, kind, model string, overrides store.Settings) error {
+	if s.Taste == nil || s.Taste.Steering == nil {
+		return nil
+	}
+	if len(ids) == 0 {
+		if model != "" || len(overrides.LoRAs) > 0 || overrides.Size != "" {
+			return s.wantedSettings(ctx, a, model, overrides, queue.Capabilities{})
+		}
+		return nil
+	}
+	var cards map[string]queue.Capabilities
+	cardOf := func(m string) queue.Capabilities {
+		if cards == nil {
+			cards = map[string]queue.Capabilities{}
+			if entries, err := s.catalogue(ctx, a, ""); err == nil {
+				for _, e := range entries {
+					cards[e.ID] = e.Capabilities
+				}
+			}
+		}
+		return cards[m]
+	}
+	for _, id := range ids {
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil {
+			return err
+		}
+		effKind, effModel := cmp.Or(kind, item.Kind), cmp.Or(model, item.Model)
+		eff := overrides
+		if effKind == item.Kind && effModel == item.Model {
+			eff = item.Settings
+			eff.LoRAs = slices.Clone(item.Settings.LoRAs)
+			if eff.Size == "" && item.Width > 0 && item.Height > 0 {
+				eff.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
+			}
+			if changes, err := json.Marshal(overrides); err == nil {
+				_ = json.Unmarshal(changes, &eff)
+			}
+		}
+		if err := s.wantedSettings(ctx, a, effModel, eff, cardOf(effModel)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // wantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
 func (s services) wantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
@@ -1536,10 +1588,8 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 	}
-	if args.Model != "" || len(args.Settings.Settings.LoRAs) > 0 || args.Settings.Settings.Size != "" {
-		if err := s.wantedSettings(ctx, a, args.Model, args.Settings.Settings, queue.Capabilities{}); err != nil {
-			return nil, err
-		}
+	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
+		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if args.Swap != nil {

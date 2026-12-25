@@ -192,7 +192,10 @@ func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T
 		if err := tx.QueryRow(`INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled,local_taste) VALUES (?,'Local','','','',1,1) RETURNING id`, a.ID).Scan(&project); err != nil {
 			return err
 		}
-		card := comparisonCard(t, tx, a.ID, "ready", "", project, [][]float32{angled(0)})
+		card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0)})
+		if _, err := tx.Exec(`UPDATE dream_cards SET project_id=? WHERE id=?`, project, card); err != nil {
+			return err
+		}
 		ids, err := resultIDs(ctx, tx, card, a.ID)
 		if err != nil {
 			return err
@@ -201,11 +204,15 @@ func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T
 			return err
 		}
 		var verdict string
+		var teaches bool
 		if err := tx.QueryRow(`SELECT verdict FROM media WHERE id=?`, ids[0]).Scan(&verdict); err != nil {
 			return err
 		}
-		if verdict != "star" {
-			t.Fatalf("like in a local-taste project should star the gallery item, got %q", verdict)
+		if err := tx.QueryRow(`SELECT teaches FROM media_verdicts WHERE media_id=? ORDER BY id DESC LIMIT 1`, ids[0]).Scan(&teaches); err != nil {
+			return err
+		}
+		if verdict != "star" || teaches {
+			t.Fatalf("like in a local-taste project should star without teaching, got verdict=%q teaches=%v", verdict, teaches)
 		}
 		return nil
 	}); err != nil {

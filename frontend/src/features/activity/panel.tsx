@@ -33,6 +33,7 @@ import {
   linePositions,
   movable,
   ownFirst,
+  placedRun,
   wantedJob,
   type Entry,
   type Section,
@@ -98,21 +99,7 @@ export default function QueuePanel(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? entryOf(next.shift()!) : e));
   };
-  // A row goes where it is dropped, its jobs together, right behind the last job waiting in the
-  // row above, which may be a run that has started.
-  const placed = (ids: string[], id: string) => {
-    const waiting = line(),
-      moving = entryOf(id).jobs.map((j) => j.id),
-      rest = [...waiting.keys()].filter((job) => !moving.includes(job)),
-      shown = arranged(ids);
-    const above = shown
-      .slice(0, shown.indexOf(entryOf(id)))
-      .findLast((e) => e.jobs.some((j) => waiting.has(j.id)));
-    return {
-      ids: moving,
-      position: above ? Math.max(...above.jobs.map((j) => rest.indexOf(j.id))) + 1 : 0,
-    };
-  };
+  const placed = (ids: string[], id: string) => placedRun(arranged(ids), line(), id);
   const reorder = createReorder(
     ids,
     (ids) => ownFirst(ids.map(entryOf)),

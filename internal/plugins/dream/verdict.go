@@ -230,7 +230,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 				weights[media] = ch.weight
 			}
 		}
-		if err := setMember(ctx, tx, account, id, media, ch.verdict, verdict); err != nil {
+		if err := setMember(ctx, tx, account, id, media, ch.verdict, verdict, c.teaches); err != nil {
 			return out, err
 		}
 		if ch.verdict != "pass" {
@@ -270,7 +270,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 
 // setMember stores a member's choice and, for a like or disliking pass, its media verdict (star or hide), keeping
 // the verdict it replaced for Undo. Kept and liked results join the gallery.
-func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string) error {
+func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string, teaches bool) error {
 	var previous *string
 	if verdict != "" {
 		var current string
@@ -279,7 +279,7 @@ func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choi
 		}
 		if current != verdict {
 			previous = &current
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", media, current, time.Now().UnixMilli()); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,?,?,?)", media, current, time.Now().UnixMilli(), teaches); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, media); err != nil {

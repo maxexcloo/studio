@@ -586,6 +586,9 @@ const unmadeNudge = "Your reply said you made or queued media, but no tool ran i
 // blankNudge asks once more for a reply that held neither text nor tool calls.
 const blankNudge = "Your last reply was empty. Reply to the person in text."
 
+// continueNudge asks a resumed reply whose last message was cut off to finish from where it stopped.
+const continueNudge = "Your last reply was cut off. Continue from where it stopped without repeating what you already wrote."
+
 // maxRounds bounds the model-and-tool rounds in one reply.
 const maxRounds = 24
 
@@ -695,6 +698,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank := false, false, false
+	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
+	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
+		if len(records[i].Calls) > 0 {
+			called = true
+			break
+		}
+	}
+	if last := len(records) - 1; last >= 0 && records[last].Role == "assistant" && len(records[last].Calls) == 0 && strings.TrimSpace(records[last].Content) != "" {
+		records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
+	}
 	found := map[string]bool{}
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
