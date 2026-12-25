@@ -495,3 +495,30 @@ for (const width of [900, 1100, 1300, 1600])
       .boundingBox())!;
     expect(Math.round(recent.y)).toBe(Math.round(copy.y));
   });
+
+test("The collapsed composer centres its prompt vertically in the bar", async ({ page }) => {
+  await open(page, "/images");
+  const form = page.getByRole("form", { name: "Composer", exact: true });
+  const prompt = form.getByRole("textbox", { name: "Prompt", exact: true });
+  const send = form.locator("[data-send]");
+  await expect(send).toBeVisible();
+  const [f, p, s, pad] = await Promise.all([
+    form.boundingBox(),
+    prompt.boundingBox(),
+    send.boundingBox(),
+    prompt.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        top: parseFloat(style.paddingTop),
+        bottom: parseFloat(style.paddingBottom),
+        lh: parseFloat(style.lineHeight),
+      };
+    }),
+  ]);
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+  // The single-line box sits dead centre in the bar with equal vertical padding, so the text does too.
+  expect(Math.abs(p!.height - pad.lh - pad.top - pad.bottom)).toBeLessThan(2);
+  expect(pad.top).toBe(pad.bottom);
+  expect(Math.abs(mid(p!) - mid(f!))).toBeLessThan(1.5);
+  expect(Math.abs(mid(p!) - mid(s!))).toBeLessThan(1.5);
+});
