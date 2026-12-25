@@ -93,7 +93,7 @@ export const TileHead = (props: {
       {props.badges}
     </span>
     <Show when={props.more}>
-      <span class={["flex", reveal(props.actions)]}>{props.more}</span>
+      <span class={["flex gap-1", reveal(props.actions)]}>{props.more}</span>
     </Show>
   </div>
 );
