@@ -243,7 +243,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 504, "The text model took too long to answer")
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		plugin.Problem(w, 409, err.Error())
-	case errors.Is(err, errUnavailable), errors.Is(err, errStopping):
+	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, errStopping):
 		plugin.Problem(w, 503, err.Error())
 	default:
 		return plugin.Respond(w, err, "Chat record not found")

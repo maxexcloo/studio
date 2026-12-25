@@ -15,6 +15,7 @@ import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
+import { CharacterWizard } from "../characters/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
@@ -221,6 +222,7 @@ function Shell(props: { children: JSX.Element }) {
         </Show>
       </Toaster>
       <ReportDialog />
+      <CharacterWizard />
       <Loading fallback={null}>
         <Dialogs />
         <ShortcutsSheet />

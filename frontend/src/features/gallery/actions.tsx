@@ -13,6 +13,7 @@ import {
   Share,
   SquareCheck,
   Trash2,
+  UserRoundPlus,
 } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -28,6 +29,7 @@ import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
+import { openCharacter } from "../characters/open";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
@@ -206,6 +208,17 @@ export function useItemActions(options: Options = {}) {
                 chatAbout([m]);
                 navigate("/chat");
               },
+            },
+          ]
+        : []),
+      ...(m.kind === "image"
+        ? [
+            {
+              id: "character",
+              group: "discover" as const,
+              label: "New Character",
+              icon: icon(UserRoundPlus),
+              onSelect: () => openCharacter({ source: m.id }),
             },
           ]
         : []),

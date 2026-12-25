@@ -14,6 +14,7 @@ import {
   shown,
   tile,
   viewButton,
+  viewerAction,
   withLoras,
 } from "./helpers";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
@@ -421,6 +422,24 @@ const SCREENS: Screen[] = [
     dreamSettings(id),
   ]),
   ["settings-shortcuts", settings("shortcuts"), "desktop"],
+  ...(["Start", "Details", "Pictures"] as const).map((step): Screen => [
+    `character-${step.toLowerCase()}`,
+    async (c) => {
+      await viewer(c.page, `/images/${c.seeded.media[0]}`);
+      await viewerAction(c.page, "New Character");
+      const wizard = dialog(c.page, "New Character");
+      if (step !== "Start") {
+        await button(c.page, "Next").click();
+        await expect(
+          wizard.getByRole("textbox", { name: "Appearance", exact: true }),
+        ).not.toBeEmpty();
+      }
+      if (step !== "Pictures") return expect(wizard).toBeVisible();
+      await button(c.page, "Next").click();
+      await button(c.page, "Make All").click();
+      await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(4);
+    },
+  ]),
   [
     "dream-settings-discards",
     async (c) => {

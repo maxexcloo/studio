@@ -532,6 +532,14 @@ export interface StudioRoutes {
     response: Array<StoreCharacter> | null;
     transport: "json";
   };
+  "GET /api/characters/cards": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: PromptsCharacterCards;
+    transport: "json";
+  };
   "GET /api/diagnostics": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1752,7 +1760,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "appearance": string; "body"?: number; "face"?: number; "name": string; "scene"?: number; };
+    request: { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; };
     response: StoreCharacter;
     transport: "json";
   };
@@ -2568,7 +2576,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "appearance": string; "body"?: number; "face"?: number; "name": string; "scene"?: number; };
+    request: { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; };
     response: StoreCharacter;
     transport: "json";
   };
@@ -3098,7 +3106,7 @@ export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "gen
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
 
 export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
@@ -3404,6 +3412,10 @@ export type PluginHideInput = { "name": string; "prompt"?: string; "thumbnail"?:
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
+export type PromptsCard = { "prompt": string; "role": string; };
+
+export type PromptsCharacterCards = { "aspect": string; "cards": Array<PromptsCard> | null; "keep": string; };
+
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
@@ -3498,7 +3510,7 @@ export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?:
 
 export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
 
-export type StoreCharacter = { "appearance": string; "body"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; };
+export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; };
 
 export type StoreChatPreset = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "thinking"?: string; "variety"?: string; };
 

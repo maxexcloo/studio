@@ -22,6 +22,7 @@ import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { Stepper } from "../../ui/stepper";
+import { openCharacter } from "../characters/open";
 import {
   addItemReference,
   composer,
@@ -33,7 +34,13 @@ import {
 } from "./draft";
 import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "./profile";
-import { CharacterGrid, picturesOf, withCharacter, withoutCharacter } from "./reference-characters";
+import {
+  addCharacter,
+  CharacterGrid,
+  picturesOf,
+  withCharacter,
+  withoutCharacter,
+} from "./reference-characters";
 import {
   fresh,
   listOf,
@@ -209,8 +216,7 @@ function Picker(props: {
       : undefined;
   };
   // Characters fill picture slots, not a video's frames.
-  const offersCharacters = () =>
-    !!characters().length && (field() === "pictures" || (field() === "references" && !video()));
+  const offersCharacters = () => field() === "pictures" || (field() === "references" && !video());
   const source = () =>
     filters().source === "characters" && !offersCharacters() ? fresh.source : filters().source;
   const browsed = () => ({ ...filters(), source: source() });
@@ -330,6 +336,12 @@ function Picker(props: {
               filters={browsed()}
               onFilters={setFilters}
               characters={offersCharacters()}
+              // A character made from here joins the draft it was made for.
+              onNewCharacter={() => {
+                const at = field() === "pictures" ? "pictures" : "references";
+                props.close();
+                openCharacter({ onSaved: (c) => addCharacter(c, at) });
+              }}
               types={clip() ? (field() === "song" ? SONG_TYPES : undefined) : PICTURE_TYPES}
               accept={field() === "song" ? "audio/*,video/*" : `${want()}/*`}
               uploading={upload.isPending}
