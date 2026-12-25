@@ -65,9 +65,12 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   await expect.poll(runs).toBe(2);
   await page.keyboard.press("p");
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toHaveValue(
-    prompt,
-  );
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true }).first();
+  await expect(field).toHaveValue(prompt);
+  // It has the focus, so Escape goes back to the viewer.
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await viewerReady(page);
 });
 
 test("Escape closes the viewer and returns to its tile @shared", async ({ page, request }) => {
