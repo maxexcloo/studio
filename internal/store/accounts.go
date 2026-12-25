@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"time"
 )
@@ -26,20 +27,15 @@ const maxSessionsPerAccount = 50
 
 // SaveSession starts a session, keeping the browser's user agent to name the device by.
 func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent string) error {
-	tx, err := s.write.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,used_at,public_id,created_at,user_agent) VALUES (?,?,?,?,?,?)", hash, account, time.Now().Unix(), rand.Text(), time.Now().UnixMilli(), userAgent); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND token_hash NOT IN (
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,used_at,public_id,created_at,user_agent) VALUES (?,?,?,?,?,?)", hash, account, time.Now().Unix(), rand.Text(), time.Now().UnixMilli(), userAgent); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND token_hash NOT IN (
 		SELECT token_hash FROM sessions WHERE account_id = ? ORDER BY used_at DESC, created_at DESC, token_hash DESC LIMIT ?
-	)`, account, account, maxSessionsPerAccount); err != nil {
+	)`, account, account, maxSessionsPerAccount)
 		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // Session is a session's account and when the session was last used.

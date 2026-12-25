@@ -25,7 +25,7 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 	t.Parallel()
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "fixture LoRA weights") }))
 	t.Cleanup(source.Close)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
 		Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, Sources: []agent.Source{{Origin: source.URL}}})
 	if err != nil {

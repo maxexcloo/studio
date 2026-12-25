@@ -40,7 +40,7 @@ func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64,
 
 // OriginalSize is the bytes an original takes, or 0 when it can't be read.
 func (f *Files) OriginalSize(record store.Media) int64 {
-	info, err := os.Stat(filepath.Join(f.root, record.Path))
+	info, err := f.dir.Stat(record.Path)
 	if err != nil {
 		return 0
 	}

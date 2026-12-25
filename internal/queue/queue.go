@@ -1069,20 +1069,10 @@ var (
 // stripping raw HTTP status lines, network addresses and filesystem paths while keeping
 // refusal reasons and Radiance load failures intact.
 func userJobError(err error) string {
-	var response *radiance.HTTPError
-	var held HeldError
-	var urlErr *url.Error
-	var netErr net.Error
-	var pathErr *os.PathError
-	var linkErr *os.LinkError
-	var sysErr *os.SyscallError
-	var fsPathErr *fs.PathError
-	var execErr *exec.Error
-	var exitErr *exec.ExitError
-	switch {
-	case radiance.Refused(err):
+	if radiance.Refused(err) {
 		return radiance.LoadRefusal
-	case errors.As(err, &response):
+	}
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		if reason := radiance.LoadFailure(response.Code); reason != "" {
 			return reason
 		}
@@ -1104,8 +1094,11 @@ func userJobError(err error) string {
 			return "The generator could not complete this run: " + message
 		}
 		return "The generator returned an error — try again or switch models"
-	case errors.As(err, &held):
+	}
+	if held, ok := errors.AsType[HeldError](err); ok {
 		return held.Error()
+	}
+	switch {
 	case errors.Is(err, media.ErrJoin):
 		return media.ErrJoin.Error()
 	case Refusal(err):
@@ -1115,16 +1108,21 @@ func userJobError(err error) string {
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
 		return "The run was stopped"
-	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
+	case hasErr[*url.Error](err), hasErr[net.Error](err), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
 		return "Studio could not reach the generator — try again in a moment"
-	case errors.As(err, &pathErr), errors.As(err, &linkErr), errors.As(err, &sysErr), errors.As(err, &fsPathErr):
+	case hasErr[*os.PathError](err), hasErr[*os.LinkError](err), hasErr[*os.SyscallError](err), hasErr[*fs.PathError](err):
 		return "Studio could not access the media file"
-	case errors.As(err, &execErr), errors.As(err, &exitErr):
+	case hasErr[*exec.Error](err), hasErr[*exec.ExitError](err):
 		return "Studio could not process the media file"
 	default:
 		return err.Error()
 	}
+}
+
+func hasErr[T error](err error) bool {
+	_, ok := errors.AsType[T](err)
+	return ok
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {

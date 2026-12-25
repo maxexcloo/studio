@@ -21,7 +21,7 @@ import (
 
 func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	loras := t.TempDir()
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
 		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})

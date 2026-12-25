@@ -36,7 +36,6 @@ type dropped struct{ error }
 var errRefused = errors.New("the source refused access")
 
 func (s *Server) run(ctx context.Context, d *download) {
-	defer s.workers.Done()
 	defer d.cancel()
 	select {
 	case s.slots <- struct{}{}:
@@ -48,7 +47,8 @@ func (s *Server) run(ctx context.Context, d *download) {
 	s.update(d, func(x *Download) { x.State = Downloading })
 	err := s.fetch(ctx, d)
 	for _, delay := range s.retries {
-		if !errors.Is(err, errStalled) && !errors.As(err, new(dropped)) {
+		_, isDropped := errors.AsType[dropped](err)
+		if !errors.Is(err, errStalled) && !isDropped {
 			break
 		}
 		s.update(d, func(x *Download) { x.Reconnecting, x.Rate = true, 0 })

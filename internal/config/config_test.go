@@ -240,3 +240,23 @@ func TestKeysComeFromTheirOwnVariables(t *testing.T) {
 		t.Errorf("agent without its key: %v", err)
 	}
 }
+
+func TestResolveEnforcesMinMaxBounds(t *testing.T) {
+	settings := config.Settings(nil)
+	for _, tc := range []struct {
+		name, yaml, want string
+	}{
+		{"below min", "generation: { retry-delay-seconds: 0 }\n", "generation.retry-delay-seconds"},
+		{"above max", "generation: { retry-attempts: 11 }\n", "generation.retry-attempts"},
+		{"above max background", "background: { max-per-minute: 601 }\n", "background.max-per-minute"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := file(t, tc.yaml).Resolve(settings, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Resolve(%q) = %v, want error naming %s", tc.yaml, err, tc.want)
+			}
+		})
+	}
+	if _, err := file(t, "generation: { retry-attempts: 0, retry-delay-seconds: 3600 }\n").Resolve(settings, nil); err != nil {
+		t.Fatalf("in-bounds Resolve failed: %v", err)
+	}
+}

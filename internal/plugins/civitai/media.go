@@ -345,8 +345,8 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 // mediaBases reads the base models Civitai's media listing takes from its refusal of one it
 // doesn't: the listing knows fewer than its enums and model listing do.
 func mediaBases(err error) ([]string, bool) {
-	var upstream *remote.Error
-	if !errors.As(err, &upstream) || upstream.Status != 400 {
+	upstream, ok := errors.AsType[*remote.Error](err)
+	if !ok || upstream.Status != 400 {
 		return nil, false
 	}
 	var issues []struct {

@@ -212,7 +212,7 @@ func joinAudio(ctx context.Context, dir string, picture, sound io.Reader) (io.Re
 	if err != nil {
 		return nil, err
 	}
-	return joined{file, dir}, nil
+	return &tempFile{File: file, dir: dir}, nil
 }
 
 // ErrJoin is an extension Studio could not join onto the clip it continues.
@@ -304,18 +304,6 @@ func joinExtension(ctx context.Context, dir, source string, extension io.Reader)
 	if err != nil {
 		return nil, videoInfo{}, err
 	}
-	return joined{joinedFile, dir}, videoInfo{width: first.width + first.width%2, height: first.height + first.height%2,
+	return &tempFile{File: joinedFile, dir: dir}, videoInfo{width: first.width + first.width%2, height: first.height + first.height%2,
 		duration: firstDuration + secondDuration}, nil
-}
-
-// joined is a file whose staging directory goes when it closes.
-type joined struct {
-	*os.File
-	dir string
-}
-
-func (s joined) Close() error {
-	err := s.File.Close()
-	os.RemoveAll(s.dir)
-	return err
 }

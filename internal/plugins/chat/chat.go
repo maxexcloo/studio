@@ -369,18 +369,17 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 // failed says why a reply failed: one plain sentence for the thread to show beside Retry, then on
 // the next line, when there is one, the reason as reported, which the thread keeps folded away.
 func failed(err error) string {
-	var refused *radiance.HTTPError
-	errors.As(err, &refused)
-	var ended *radiance.StreamError
-	var held queue.HeldError
+	refused, _ := errors.AsType[*radiance.HTTPError](err)
+	ended, _ := errors.AsType[*radiance.StreamError](err)
+	held, isHeld := errors.AsType[queue.HeldError](err)
 	switch {
-	case errors.As(err, &ended) && ended.Upstream == "" && radiance.LoadFailure(ended.Code) != "":
+	case ended != nil && ended.Upstream == "" && radiance.LoadFailure(ended.Code) != "":
 		return ended.Error()
 	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):
 		return radiance.BillingErrorMessage
 	case ended != nil:
 		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
-	case errors.As(err, &held):
+	case isHeld:
 		return held.Error()
 	case errors.Is(err, errModel), errors.Is(err, errBlank):
 		return err.Error()
@@ -530,7 +529,7 @@ const sampledTaste = 12
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
-	if !s.Enabled("taste") {
+	if !s.Enabled("taste") || s.Taste == nil {
 		return "", nil
 	}
 	steering, err := s.Taste.Steering(ctx, account, area)

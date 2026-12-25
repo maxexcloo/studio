@@ -109,7 +109,7 @@ func (s *service) addSource(w http.ResponseWriter, r *http.Request, a store.Acco
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if !input.valid() {
+	if !input.valid() || (input.Site != "gallery" && s.Enabled != nil && !s.Enabled(input.Site)) {
 		plugin.Problem(w, http.StatusBadRequest, "Give a source's kind, where it came from, and its items or its LoRA or model")
 		return
 	}

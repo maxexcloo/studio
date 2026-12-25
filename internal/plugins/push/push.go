@@ -79,12 +79,29 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		return plugin.Contribution{}, errors.New("Push has no plugin settings")
 	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
-	return plugin.Contribution{Init: s.init, Observe: s.observers(), Tasks: []func(context.Context){s.Run},
+	chatOn, dreamOn := services.Enabled("chat"), services.Enabled("dream")
+	props := []string{`"jobDone":{"type":"boolean"}`, `"jobFailed":{"type":"boolean"}`}
+	about := []string{"a job done or failed"}
+	if chatOn {
+		props = append([]string{`"chatReply":{"type":"boolean"}`}, props...)
+		about = append([]string{"a chat reply"}, about...)
+	}
+	if dreamOn {
+		props = append(props, `"dreamQuota":{"type":"boolean"}`, `"dreamPaused":{"type":"boolean"}`)
+		about = append(about, "Dream's limit reached", "Dream paused")
+	}
+	var desc string
+	if len(about) == 1 {
+		desc = about[0]
+	} else {
+		desc = strings.Join(about[:len(about)-1], ", ") + " or " + about[len(about)-1]
+	}
+	return plugin.Contribution{Init: s.init, Observe: s.observers(chatOn, dreamOn), Tasks: []func(context.Context){s.Run},
 		Tools: map[string]plugin.Tool{
 			"notifications": {Title: "Notifications", Mutates: true, Call: s.notificationsTool, InputSchema: plugin.Schema(`
 "changes":{"type":"object","additionalProperties":false,"description":"The notifications to turn on or off; others keep their setting. Leave out to read them.","properties":{
-"chatReply":{"type":"boolean"},"jobDone":{"type":"boolean"},"jobFailed":{"type":"boolean"},"dreamQuota":{"type":"boolean"},"dreamPaused":{"type":"boolean"}}}`, ""),
-				Description: "Read or change which events notify the user's browsers and phones: a chat reply, a job done or failed, Dream's limit reached or Dream paused."},
+`+strings.Join(props, ",")+`}}`, ""),
+				Description: "Read or change which events notify the user's browsers and phones: " + desc + "."},
 		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/key", Handler: s.key},
@@ -131,15 +148,20 @@ func (s *Service) init(context.Context) error {
 }
 
 // observers turn the events Push tells of into notifications.
-func (s *Service) observers() map[string]func(int64, any) {
-	return map[string]func(int64, any){
-		"job.done":    func(account int64, value any) { s.job(account, "job.done", value) },
-		"job.failed":  func(account int64, value any) { s.job(account, "job.failed", value) },
-		"dream.state": s.dream,
-		"chat.turn":   s.chat,
+func (s *Service) observers(chatOn, dreamOn bool) map[string]func(int64, any) {
+	out := map[string]func(int64, any){
+		"job.done":   func(account int64, value any) { s.job(account, "job.done", value) },
+		"job.failed": func(account int64, value any) { s.job(account, "job.failed", value) },
 		// Only administrators hear of a model paused after repeated failures.
 		"models.paused": s.paused,
 	}
+	if dreamOn {
+		out["dream.state"] = s.dream
+	}
+	if chatOn {
+		out["chat.turn"] = s.chat
+	}
+	return out
 }
 
 func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {

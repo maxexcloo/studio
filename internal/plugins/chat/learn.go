@@ -13,7 +13,7 @@ import (
 // learn teaches Taste from what the person asked in a turn, once the chat makes pictures or video.
 // A message and its edits share the message they follow, so they count as one request.
 func (s *service) learn(account int64, c Conversation) {
-	if !s.Enabled("taste") {
+	if !s.Enabled("taste") || s.Taste == nil {
 		return
 	}
 	type request struct{ source, text string }
@@ -43,7 +43,7 @@ func (s *service) learn(account int64, c Conversation) {
 // heard passes the person's own words to Taste. A change to a picture has no source of its own, so
 // the same words count once a day.
 func (s *service) heard(ctx context.Context, account int64, source, text string) {
-	if !s.Enabled("taste") || text == "" {
+	if !s.Enabled("taste") || s.Taste == nil || text == "" {
 		return
 	}
 	if source == "" {

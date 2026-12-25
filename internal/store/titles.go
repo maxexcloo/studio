@@ -64,7 +64,7 @@ func promptTitle(prompt string) string {
 		}
 		part = markup.ReplaceAllString(fieldName.ReplaceAllString(strings.TrimSpace(part), ""), " ")
 		var words []string
-		for _, segment := range strings.Split(part, ",") {
+		for segment := range strings.SplitSeq(part, ",") {
 			segment = strings.Join(strings.Fields(segment), " ")
 			if segment == "" || quality.MatchString(segment) {
 				continue

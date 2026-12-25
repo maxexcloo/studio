@@ -212,7 +212,7 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	// A Hugging Face page link names the same file as its download link.
-	if link.Host == "huggingface.co" {
+	if strings.EqualFold(link.Host, "huggingface.co") {
 		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
 	}
 	// A link that doesn't end in a file's name, such as Civitai's, leaves the agent to ask its source.

@@ -189,8 +189,8 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	}))
 	defer upstream.Close()
 	base := "/api/plugins/taste"
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"chat": {Enabled: true}, "taste": {Enabled: true},
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "dream": noopPlugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true}, "dream": {Enabled: true}, "taste": {Enabled: true},
 	})
 	like := func(account int64, prompt string) {
 		t.Helper()
@@ -348,4 +348,10 @@ func TestTasteLearnsAvoidancesFromComposer(t *testing.T) {
 		t.Fatalf("removed but still listed: %+v", got)
 	}
 	apitest.Request(t, f, "DELETE", base+"/asks/999", "", nil, 404).Body.Close()
+}
+
+type noopPlugin struct{}
+
+func (noopPlugin) Configure(plugin.Services, map[string]any) (plugin.Contribution, error) {
+	return plugin.Contribution{}, nil
 }

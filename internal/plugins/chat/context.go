@@ -32,8 +32,7 @@ func fit(messages []Message, limit int, count func(start int) (int, error)) (int
 	for low < high {
 		middle := (low + high) / 2
 		tokens, err := count(cuts[middle])
-		var refused *radiance.HTTPError
-		if err != nil && !(errors.As(err, &refused) && refused.Status == http.StatusBadRequest) {
+		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && (!ok || refused.Status != http.StatusBadRequest) {
 			return 0, err
 		}
 		if err == nil && tokens <= room {

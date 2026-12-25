@@ -127,16 +127,18 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 // call sends a JSON request, naming the fleet file's version when ifMatch is set.
 func (c *Client) call(ctx context.Context, method, path, ifMatch string, body, out any) error {
 	var reader io.Reader
+	var contentType string
 	if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
 		reader = bytes.NewReader(raw)
+		contentType = "application/json"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	res, err := c.send(ctx, method, path, ifMatch, reader)
+	res, err := c.send(ctx, method, path, ifMatch, contentType, reader)
 	if err != nil {
 		return err
 	}
@@ -147,14 +149,14 @@ func (c *Client) call(ctx context.Context, method, path, ifMatch string, body, o
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
-func (c *Client) send(ctx context.Context, method, path, ifMatch string, body io.Reader) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path, ifMatch, contentType string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if ifMatch != "" {
 		req.Header.Set("If-Match", `"`+ifMatch+`"`)
@@ -207,7 +209,7 @@ func (c *Client) Rename(ctx context.Context, directory, name, to string) (File, 
 // Upload streams a new file into a directory; the agent refuses a name already taken.
 func (c *Client) Upload(ctx context.Context, directory, name string, body io.Reader) (File, error) {
 	var f File
-	res, err := c.send(ctx, http.MethodPut, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), "", body)
+	res, err := c.send(ctx, http.MethodPut, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), "", "application/octet-stream", body)
 	if err != nil {
 		return f, err
 	}
@@ -218,7 +220,7 @@ func (c *Client) Upload(ctx context.Context, directory, name string, body io.Rea
 // Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
 func (c *Client) Checksum(ctx context.Context, directory, name string) (string, error) {
 	var out struct{ SHA256 string }
-	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "",
+	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "", "application/json",
 		strings.NewReader(fmt.Sprintf(`{"directory":%q,"name":%q}`, directory, name)))
 	if err != nil {
 		return "", err
@@ -231,7 +233,7 @@ func (c *Client) Checksum(ctx context.Context, directory, name string) (string, 
 // Header reads a safetensors file's own metadata, empty for a file without it.
 func (c *Client) Header(ctx context.Context, directory, name string) (map[string]string, error) {
 	var metadata map[string]string
-	return metadata, c.do(ctx, http.MethodGet, "/v1/headers/"+directory+"/"+escapeName(name), nil, &metadata)
+	return metadata, c.do(ctx, http.MethodGet, "/v1/headers/"+url.PathEscape(directory)+"/"+escapeName(name), nil, &metadata)
 }
 
 // PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
@@ -276,7 +278,7 @@ func (c *Client) RestoreFleet(ctx context.Context, version string) error {
 
 // Follow calls update with each state of a download until it finishes or the stream ends.
 func (c *Client) Follow(ctx context.Context, id string, update func(Download)) error {
-	res, err := c.send(ctx, http.MethodGet, "/v1/downloads/"+url.PathEscape(id)+"/events", "", nil)
+	res, err := c.send(ctx, http.MethodGet, "/v1/downloads/"+url.PathEscape(id)+"/events", "", "", nil)
 	if err != nil {
 		return err
 	}

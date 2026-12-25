@@ -1,7 +1,6 @@
 package reddit
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,7 +35,7 @@ func TestRedgifsClipResolvesToItsFile(t *testing.T) {
 	g.api = api.URL
 	// A token RedGIFs no longer takes is replaced, and the clip asked for again.
 	g.token = "stale"
-	ctx := context.Background()
+	ctx := t.Context()
 	for range 2 {
 		if got := g.path(ctx, "/redgifs/QuietHeron"); got != "/redgifs/QuietHeron.mp4" {
 			t.Fatalf("clip path = %q", got)

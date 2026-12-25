@@ -96,9 +96,9 @@ func markdown(description string) string {
 	}
 	description = emphasis.ReplaceAllString(html.UnescapeString(htmlTag.ReplaceAllString(description, "")), "$1$2$3")
 	blocks := []string{}
-	for _, block := range strings.Split(description, "\n\n") {
+	for block := range strings.SplitSeq(description, "\n\n") {
 		lines := []string{}
-		for _, line := range strings.Split(block, "\n") {
+		for line := range strings.SplitSeq(block, "\n") {
 			if text := strings.Join(strings.Fields(line), " "); text != "" {
 				lines = append(lines, text)
 			}
@@ -182,11 +182,11 @@ func (s *service) matchFiles(ctx context.Context) error {
 		patch := map[string]any{"sha256": hash, "studio": map[string]any{"checkedAt": time.Now().UnixMilli()}}
 		var v versionDetail
 		err := s.get(ctx, "/model-versions/by-hash/"+hash, &v)
-		var upstream *remote.Error
+		upstream, _ := errors.AsType[*remote.Error](err)
 		switch {
 		case errors.Is(err, errBusy) || ctx.Err() != nil:
 			return errors.Join(err, ctx.Err())
-		case errors.As(err, &upstream) && upstream.Status == 404:
+		case upstream != nil && upstream.Status == 404:
 		case err != nil:
 			slog.Warn("Studio could not look a LoRA up on Civitai", "file", file.Name, "error", err)
 			continue

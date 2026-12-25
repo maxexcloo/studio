@@ -134,7 +134,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}
-	if s.Enabled("taste") {
+	if s.Enabled("taste") && s.Taste != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return brief, err

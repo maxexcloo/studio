@@ -209,7 +209,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/follows", Handler: s.listFollows},
 			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
 			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},
-			{Method: "GET", Path: "/hides", Handler: s.listHides},
+			{Method: "GET", Path: "/hides", Handler: s.hiding.ListHandler},
 			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
 			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
 		},
@@ -438,8 +438,8 @@ func failed(w http.ResponseWriter, err error, message string) {
 
 // notFound is Civitai's 404, which for a listing's creator means nothing matches.
 func notFound(err error) bool {
-	var upstream *remote.Error
-	return errors.As(err, &upstream) && upstream.Status == 404
+	upstream, ok := errors.AsType[*remote.Error](err)
+	return ok && upstream.Status == 404
 }
 
 // enums lists Civitai's base models for the browse filters.

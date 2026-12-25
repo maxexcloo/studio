@@ -130,8 +130,8 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 		// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
 		if kind == "loras" && owner == 0 && l.Agent != nil {
-			var missing *agent.Error
-			if err = l.dropFile(ctx, "loras", id+".safetensors"); errors.As(err, &missing) && missing.Status == 404 {
+			err = l.dropFile(ctx, "loras", id+".safetensors")
+			if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
 				err = nil
 			}
 		}
@@ -226,8 +226,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 }
 
 func loraUpstream(w http.ResponseWriter, err error) {
-	var upstream *radiance.HTTPError
-	if errors.As(err, &upstream) && upstream.Status == http.StatusConflict {
+	if upstream, ok := errors.AsType[*radiance.HTTPError](err); ok && upstream.Status == http.StatusConflict {
 		plugin.Problem(w, http.StatusConflict, "LoRAs are not available for this model right now")
 		return
 	}

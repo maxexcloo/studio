@@ -65,8 +65,7 @@ var videoFile = regexp.MustCompile(`(?i)\.(mp4|webm|mov)$`)
 func (s *service) fetchRendition(src string) func(context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
 		body, err := s.fetchPicture(ctx, rendition(src))
-		var refused refusedError
-		if errors.As(err, &refused) && videoFile.MatchString(src) {
+		if _, ok := errors.AsType[refusedError](err); ok && videoFile.MatchString(src) {
 			return s.fetchPicture(ctx, withOptions(src, "transcode=true,width=800"))
 		}
 		return body, err

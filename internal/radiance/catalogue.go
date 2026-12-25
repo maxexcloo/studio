@@ -491,14 +491,11 @@ func (c *Client) loraFits(ctx context.Context, model string, names []string, ask
 	payload, _ := json.Marshal(map[string]any{"model": model, "loras": loras})
 	var answer struct{}
 	err = c.json(ctx, http.MethodPost, "/v1/loras/validate", payload, &answer)
-	var refusal *HTTPError
-	switch {
-	case err == nil:
+	if err == nil {
 		fits = true
-	// Radiance refuses an adapter the model can't apply, or a combination its slots would truncate,
-	// with 400 or 404, and any adapter on a model without adapter slots with 501.
-	case errors.As(err, &refusal) && slices.Contains([]int{400, 404, 501}, refusal.Status):
-	default:
+	} else if refusal, ok := errors.AsType[*HTTPError](err); !ok || !slices.Contains([]int{400, 404, 501}, refusal.Status) {
+		// Radiance refuses an adapter the model can't apply, or a combination its slots would truncate,
+		// with 400 or 404, and any adapter on a model without adapter slots with 501.
 		return false, false
 	}
 	if c.Fits != nil {

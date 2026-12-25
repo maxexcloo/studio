@@ -21,8 +21,7 @@ func Declined(reply string, err error) bool {
 	if errors.Is(err, ErrRefused) {
 		return true
 	}
-	var refused *HTTPError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*HTTPError](err); ok {
 		return ContentError(refused.Status, refused.Message)
 	}
 	reply = strings.TrimSpace(reply)

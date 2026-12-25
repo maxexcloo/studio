@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -187,7 +188,11 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBenchmark))
 	if err != nil {
-		plugin.Problem(w, http.StatusRequestEntityTooLarge, "Keep benchmark results under 8 MB")
+		if _, large := errors.AsType[*http.MaxBytesError](err); large {
+			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Keep benchmark results under 8 MB")
+		} else {
+			plugin.Problem(w, http.StatusBadRequest, "Studio could not read these benchmark results")
+		}
 		return
 	}
 	results, known, err := benchmark.Parse(raw)
@@ -199,7 +204,7 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 		var form store.BenchmarkDetails
 		body := json.NewDecoder(bytes.NewReader(raw))
 		body.DisallowUnknownFields()
-		if body.Decode(&form) != nil {
+		if body.Decode(&form) != nil || !errors.Is(body.Decode(new(any)), io.EOF) {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
 			return
 		}

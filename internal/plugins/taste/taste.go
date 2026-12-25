@@ -61,17 +61,28 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		s.stale(account)
 		s.signal()
 	}
+	enabled := func(id string) bool { return deps.Enabled != nil && deps.Enabled(id) }
+	observe := map[string]func(int64, any){
+		"media.created": wake, "media.deleted": wake, "media.updated": wake,
+		"media.verdict": wake, "taste.changed": wake,
+		"job.queued": func(int64, any) { s.signal() },
+	}
+	if enabled("dream") {
+		observe["dream.card"] = s.dreamChanged
+	}
+	chatOn, dreamOn, cloudOn := enabled("chat"), enabled("dream"), enabled("cloud")
+	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
+	editAbout := "the areas taste applies in"
+	if dreamOn {
+		editAbout = "the areas taste applies in and Dream's cast"
+	}
 	return plugin.Contribution{
-		Observe: map[string]func(int64, any){
-			"media.created": wake, "media.deleted": wake, "media.updated": wake,
-			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged,
-			"job.queued": func(int64, any) { s.signal() },
-		},
+		Observe: observe,
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in what Studio has learnt from their ratings and creations, what they keep asking for (want) or asking to leave out (avoid, a rule everywhere), and the tidy-ups Taste suggests for its lists (suggestions)."},
-			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""), AdminSchema: plugin.Schema(tasteEditSchema+account, ""),
-				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), the areas taste applies in and Dream's cast. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
+			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+account, ""),
+				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), " + editAbout + ". Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
@@ -165,16 +176,38 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 	}
 }
 
-const tasteSide = `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
+func tasteSide(cloud bool) string {
+	traits := "loras, no-loras, local, uncensored, censored, fast or slow"
+	if cloud {
+		traits = "loras, no-loras, cloud, local, uncensored, censored, fast or slow"
+	}
+	return `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked values: words, model IDs, model family keys, LoRA names, LoRA roles as character, concept, edit, enhancer, pose, speed or style, shapes as square, landscape or portrait, resolutions by long edge as up-to-1k, 1k-1.5k, 1.5k-2k or over-2k, traits as loras, no-loras, cloud, local, uncensored, censored, fast or slow, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"refs":{"type":"array","description":"Picked values: words, model IDs, model family keys, LoRA names, LoRA roles as character, concept, edit, enhancer, pose, speed or style, shapes as square, landscape or portrait, resolutions by long edge as up-to-1k, 1k-1.5k, 1.5k-2k or over-2k, traits as ` + traits + `, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
 "kind":{"type":"string","enum":["words","models","families","loras","roles","shapes","resolutions","traits","tags"]},"id":{"type":"string"},
 "always":{"type":"boolean","description":"Liked words and tags only: every prompt includes it."},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
+}
 
-const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,
-"areas":{"type":"array","items":{"type":"string","enum":["chats","dream","suggestions","writing"]},"description":"Where taste applies."},
-"cast":{"type":"array","maxItems":12,"items":{"type":"string","maxLength":200},"description":"Short sketches of the people Dream's taste ideas draw from (age, face, hair, build), so people vary inside what the user likes."},` + noteSchema
+func tasteEditSchema(chat, dream, cloud bool) string {
+	side := tasteSide(cloud)
+	var areas []string
+	if chat {
+		areas = append(areas, "chats")
+	}
+	if dream {
+		areas = append(areas, "dream")
+	}
+	areas = append(areas, "suggestions", "writing")
+	areasJSON, _ := json.Marshal(areas)
+	cast := ""
+	if dream {
+		cast = `"cast":{"type":"array","maxItems":12,"items":{"type":"string","maxLength":200},"description":"Short sketches of the people Dream's taste ideas draw from (age, face, hair, build), so people vary inside what the user likes."},`
+	}
+	return `"likes":` + side + `,"dislikes":` + side + `,
+"areas":{"type":"array","items":{"type":"string","enum":` + string(areasJSON) + `},"description":"Where taste applies."},
+` + cast + noteSchema
+}
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var edit struct {
@@ -187,7 +220,11 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 	}
 	if edit.Account != 0 && edit.Account != a.ID {
 		if edit.Note != nil {
-			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's likes, dislikes, areas or cast"}
+			fields := "likes, dislikes or areas"
+			if s.Enabled("dream") {
+				fields = "likes, dislikes, areas or cast"
+			}
+			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's " + fields}
 		}
 		return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodPatch, "/", owner(edit.Account), edit.preferenceEdit)
 	}

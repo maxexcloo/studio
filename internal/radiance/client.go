@@ -103,7 +103,7 @@ func (c *Client) At(origin string) *Client {
 	other := New(origin, "")
 	here, _ := url.Parse(c.url)
 	there, err := url.Parse(other.url)
-	if err == nil && here != nil && here.Scheme == there.Scheme && here.Host == there.Host {
+	if err == nil && here != nil && here.Scheme == there.Scheme && strings.EqualFold(here.Host, there.Host) {
 		other.key = c.key
 	}
 	other.withheld = c.key != "" && other.key == ""
@@ -230,8 +230,7 @@ func LoadFailure(code string) string { return loadFailures[code] }
 // whatever its status, as the run already sent it again while Radiance said it may pass, and so is
 // what Studio or Radiance decided about the request itself, such as a failed video or a missing reference.
 func Temporary(err error) bool {
-	var response *HTTPError
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*HTTPError](err); ok {
 		return LoadFailure(response.Code) == "" && (response.Status == 429 || response.Status > 501)
 	}
 	return Lost(err)
@@ -242,8 +241,8 @@ func Lost(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	var network net.Error
-	return errors.As(err, &network) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
+	_, network := errors.AsType[net.Error](err)
+	return network || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
 		errors.Is(err, syscall.ECONNREFUSED)
 }
 
@@ -252,14 +251,13 @@ func Lost(err error) bool {
 // (at most maxRetryAfter), or a connection lost while it restarts. Anything else, cancellation included, isn't worth another
 // try.
 func Again(err error) (time.Duration, bool) {
-	var response *HTTPError
-	switch {
-	case errors.As(err, &response):
+	if response, ok := errors.AsType[*HTTPError](err); ok {
 		if response.Status != http.StatusServiceUnavailable && response.Status != http.StatusTooManyRequests {
 			return 0, false
 		}
 		return min(cmp.Or(response.RetryAfter, 5*time.Second), maxRetryAfter), true
-	case Lost(err):
+	}
+	if Lost(err) {
 		return 5 * time.Second, true
 	}
 	return 0, false

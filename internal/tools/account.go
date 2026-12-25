@@ -72,8 +72,9 @@ func (s services) accountTools() map[string]plugin.Tool {
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: plugin.Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access, and what they have made, as Settings › Stats shows it."},
 		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: plugin.Schema(
-			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`}`, `"changes"`),
-			Description: "Change the user's Studio preferences when the user asks."},
+			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`},
+"reset":{"type":"boolean","description":"Reset preferences to Studio's defaults."}`, ""),
+			Description: "Change or reset the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{"enum":["list","work","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
@@ -113,9 +114,22 @@ func (s services) preferences(ctx context.Context, a store.Account, raw json.Raw
 func (s services) setPreferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Changes map[string]json.RawMessage `json:"changes"`
+		Reset   bool                       `json:"reset"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	if args.Reset {
+		if len(args.Changes) > 0 {
+			return nil, invalid("give changes or reset, not both")
+		}
+		prefs, err := s.Store.ResetPreferences(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.PublishCore(a.ID, "preferences.changed", prefs)
+		shown, err := chatPreferencesOf(prefs)
+		return map[string]any{"preferences": shown}, err
 	}
 	if len(args.Changes) == 0 {
 		return nil, invalid("name a preference to change")

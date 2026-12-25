@@ -53,7 +53,7 @@ func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	// A Hugging Face page link names the same file as its download link.
-	if link.Host == "huggingface.co" {
+	if strings.EqualFold(link.Host, "huggingface.co") {
 		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
 	}
 	name := ""

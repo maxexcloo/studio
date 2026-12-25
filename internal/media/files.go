@@ -32,6 +32,7 @@ type Files struct {
 	db        *store.Store
 	hub       *events.Hub
 	root      string
+	dir       *os.Root
 	thumbnail func(context.Context, string, string) error
 	// remoteThumbnail makes another site's picture's, larger as Browse shows them larger.
 	remoteThumbnail func(context.Context, string, string) error
@@ -73,7 +74,11 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
+	rootDir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	f := &Files{db: db, hub: hub, root: root, dir: rootDir, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
 		making: map[string]chan struct{}{}, settled: map[string]error{}, wake: make(chan struct{}, 1),
 		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
 	return f, nil
@@ -291,14 +296,21 @@ func (f *Files) installPending(ctx context.Context, batch *Batch, records []stor
 }
 
 func (f *Files) install(item staged) error {
-	path := filepath.Join(f.root, item.record.Path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := f.dir.MkdirAll(filepath.Dir(item.record.Path), 0o700); err != nil {
 		return err
 	}
-	if err := os.Link(item.file, path); err != nil && !errors.Is(err, os.ErrExist) {
+	fileRel, err := filepath.Rel(f.root, item.file)
+	if err != nil {
 		return err
 	}
-	if err := os.Link(item.thumb, path+".webp"); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := f.dir.Link(fileRel, item.record.Path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	thumbRel, err := filepath.Rel(f.root, item.thumb)
+	if err != nil {
+		return err
+	}
+	if err := f.dir.Link(thumbRel, item.record.Path+".webp"); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	return nil
@@ -313,9 +325,9 @@ func (f *Files) derivedPath(path, suffix string) string {
 
 func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 	if thumb {
-		return os.Open(f.thumbPath(record.Path))
+		return f.dir.Open(record.Path + ".webp")
 	}
-	return os.Open(filepath.Join(f.root, record.Path))
+	return f.dir.Open(record.Path)
 }
 
 // FileName is the name an original arrived with, kept in its source metadata, else the name Download
@@ -346,10 +358,10 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
-	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), f.derivedPath(path, playbackSuffix), f.derivedPath(path, cleanSuffix), f.derivedPath(path, peaksSuffix), filepath.Join(f.root, path)}
+	names := []string{path + ".webp", path + displaySuffix, path + playbackSuffix, path + cleanSuffix, path + peaksSuffix, path}
 	var failures []error
 	for _, name := range names {
-		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := f.dir.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			failures = append(failures, err)
 		}
 	}

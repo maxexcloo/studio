@@ -125,6 +125,7 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 	})
 	if plugin.Respond(w, err, notFound) {
 		l.changed(ctx, "item.saved", restored)
+		l.applyBase(ctx, restored)
 		plugin.JSON(w, 200, restored)
 	}
 }

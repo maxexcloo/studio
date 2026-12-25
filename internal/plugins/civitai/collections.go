@@ -148,8 +148,8 @@ func unflatten(text string) (any, error) {
 // refused reports whether Civitai turned a request down for what it asked, rather than for the
 // key, its limits or a fault of Civitai's own.
 func refused(err error) bool {
-	var upstream *remote.Error
-	return errors.As(err, &upstream) && (upstream.Status == 400 || upstream.Status == 404 || upstream.Status == 409 || upstream.Status == 422)
+	upstream, ok := errors.AsType[*remote.Error](err)
+	return ok && (upstream.Status == 400 || upstream.Status == 404 || upstream.Status == 409 || upstream.Status == 422)
 }
 
 // all lists the collections the account owns or follows.

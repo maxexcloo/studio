@@ -35,7 +35,8 @@ func permanent(err error) bool {
 		// The cloud's, whose moderation refusals its provider has already moved to a local model.
 		status = response.Status
 	}
-	return errors.As(err, new(Permanent)) || Refusal(err) ||
+	_, isPermanent := errors.AsType[Permanent](err)
+	return isPermanent || Refusal(err) ||
 		status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
 }
 

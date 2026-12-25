@@ -137,7 +137,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "feeds":
 		return plugin.Invoke(ctx, s.listFeeds, a, http.MethodGet, "/", nil, nil)
 	case "hidden":
-		return plugin.Invoke(ctx, s.listHides, a, http.MethodGet, "/", nil, nil)
+		return plugin.Invoke(ctx, s.hiding.ListHandler, a, http.MethodGet, "/", nil, nil)
 	case "liked":
 		saved, err := plugin.InvokeAs[struct{ Items []bookmark }](ctx, s.bookmarks, a, http.MethodGet, "/?"+url.Values{"list": {args.List}}.Encode(), nil, nil)
 		if err != nil {
@@ -189,7 +189,11 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodPut, collection, liked, map[string]any{"post": shown})
+		body := map[string]any{"post": shown}
+		if shown.Metadata != nil && shown.Metadata.Prompt != "" {
+			body["prompt"] = shown.Metadata.Prompt
+		}
+		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodPut, collection, liked, body)
 	case "unlike":
 		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, collection, liked, nil)
 	case "follow":
@@ -198,7 +202,13 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, "/", place, nil)
 	case "hide":
 		hidden := map[string]string{"kind": args.Kind, "key": args.ID}
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, args.ID)})
+		body := plugin.Hide{Name: cmp.Or(args.Name, args.ID)}
+		if args.Kind == "post" {
+			if shown, err := s.findPost(ctx, args.ID, args.Subreddit); err == nil && shown.Metadata != nil {
+				body.Prompt = shown.Metadata.Prompt
+			}
+		}
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, body)
 	case "unhide":
 		return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", map[string]string{"kind": args.Kind, "key": args.ID}, nil)
 	case "rename_collection":

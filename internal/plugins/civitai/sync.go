@@ -131,8 +131,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		Username string `json:"username"`
 	}
 	if err := client.JSON(ctx, "GET", "/me", nil, &me); err != nil {
-		var upstream *remote.Error
-		if errors.As(err, &upstream) && (upstream.Status == 401 || upstream.Status == 403) {
+		if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == 401 || upstream.Status == 403) {
 			plugin.Problem(w, 400, "Civitai refused that key")
 			return
 		}
@@ -277,13 +276,13 @@ func (s *service) syncAccount(ctx context.Context, account int64) {
 	s.Publish(account, "sync.changed", struct{}{})
 	changed, err := s.syncLists(within, account)
 	failed, stopped := "", false
-	var upstream *remote.Error
+	upstream, _ := errors.AsType[*remote.Error](err)
 	switch {
 	case err == nil:
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, errReconnected), within.Err() != nil:
 		// Disconnected, connected anew or stopped meanwhile: how it went is no longer this account's.
 		stopped = true
-	case errors.As(err, &upstream) && (upstream.Status == 401 || upstream.Status == 403):
+	case upstream != nil && (upstream.Status == 401 || upstream.Status == 403):
 		failed = "Civitai refused the key"
 	default:
 		failed = "Civitai isn't answering"
@@ -347,7 +346,6 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 	var sealed []byte
 	var syncedAt int64
 	var links []link
-	lists := map[int64]string{}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT sealed,synced_at FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed, &syncedAt); err != nil {
 			return err
@@ -359,23 +357,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		links, err = store.Collect(rows, func(rows *sql.Rows) (l link, err error) {
 			return l, rows.Scan(&l.collection, &l.list, &l.kind, &l.name)
 		})
-		if err != nil {
-			return err
-		}
-		rows, err = tx.QueryContext(ctx, "SELECT id,name FROM civitai_lists WHERE account_id=?", account)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return err
-			}
-			lists[id] = name
-		}
-		return rows.Err()
+		return err
 	})
 	if err != nil {
 		return false, err

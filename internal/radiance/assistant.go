@@ -324,8 +324,7 @@ func cloudOut(err error) (time.Duration, bool) {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return cloudRest, true
 	}
-	var network net.Error
-	if !errors.Is(err, context.Canceled) && errors.As(err, &network) {
+	if _, network := errors.AsType[net.Error](err); !errors.Is(err, context.Canceled) && network {
 		return blipRest, true
 	}
 	return 0, false

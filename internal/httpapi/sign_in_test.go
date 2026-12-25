@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -41,7 +40,7 @@ func signInStudio(t *testing.T, db *store.Store, cfg config.Auth) (browser func(
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := apitest.OpenDB(context.Background(), filepath.Join(t.TempDir(), "studio.db"))
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

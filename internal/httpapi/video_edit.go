@@ -39,9 +39,11 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	result, err := a.Media.EditVideo(r.Context(), item, form.Edit)
-	switch {
-	case errors.As(err, new(media.EditRefusal)):
+	if _, ok := errors.AsType[media.EditRefusal](err); ok {
 		plugin.Problem(w, 422, err.Error())
+		return
+	}
+	switch {
 	case errors.Is(err, media.ErrEditBusy):
 		plugin.Problem(w, 409, err.Error())
 	case err != nil:

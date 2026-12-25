@@ -62,8 +62,7 @@ func (s *service) get(ctx context.Context, path string, out any) error {
 		}
 		return body, err
 	})
-	var upstream *remote.Error
-	if errors.As(err, &upstream) && upstream.Status == 429 {
+	if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status == 429 {
 		if ctx.Value(background{}) == nil {
 			s.cache.mu.Lock()
 			s.cache.paused = time.Now().Add(min(cmp.Or(upstream.RetryAfter, 30*time.Second), 10*time.Minute))

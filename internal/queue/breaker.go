@@ -143,12 +143,10 @@ func breaks(err error) bool {
 	if err == nil {
 		return true
 	}
-	var response *radiance.HTTPError
-	var upstream *remote.Error
 	status := 0
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		status = response.Status
-	} else if errors.As(err, &upstream) {
+	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
 		status = upstream.Status
 	}
 	if errors.Is(err, context.Canceled) || Refusal(err) {

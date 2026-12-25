@@ -226,7 +226,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "pages":
 		return plugin.Invoke(ctx, s.listPages, a, http.MethodGet, "/", nil, nil)
 	case "hidden":
-		return plugin.Invoke(ctx, s.listHides, a, http.MethodGet, "/", nil, nil)
+		return plugin.Invoke(ctx, s.hiding.ListHandler, a, http.MethodGet, "/", nil, nil)
 	case "sync":
 		return plugin.Invoke(ctx, s.sync, a, http.MethodGet, "/", nil, nil)
 	}
@@ -295,7 +295,11 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if args.Action == "unhide" {
 			return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", hidden, nil)
 		}
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
+		body := plugin.Hide{Name: cmp.Or(args.Name, key)}
+		if args.Kind == "media" && args.ID > 0 {
+			body.Prompt = s.mediaPrompt(ctx, a, args.ID)
+		}
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, body)
 	case "import":
 		if len(args.IDs) > maxIDs {
 			return nil, plugin.ToolError{Message: "Import at most 200 images or videos at a time"}
@@ -330,9 +334,8 @@ func (s *service) importSeveral(ctx context.Context, a store.Account, ids []int6
 			out[i].ID = id
 			saved, err := plugin.InvokeAs[store.Media](ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
 			if err != nil {
-				var refused plugin.ToolError
 				out[i].Error = "Couldn't import"
-				if errors.As(err, &refused) {
+				if refused, ok := errors.AsType[plugin.ToolError](err); ok {
 					out[i].Error = refused.Message
 				}
 				return

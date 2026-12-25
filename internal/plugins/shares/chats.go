@@ -161,7 +161,7 @@ func (s *service) chatTool(ctx context.Context, a store.Account, action, chat st
 	case action == "revoke" && chat != "":
 		return plugin.Invoke(ctx, s.revokeChat, a, http.MethodDelete, "/", values, nil)
 	case action == "create" || action == "revoke":
-		return nil, plugin.ToolError{Message: "give id or chat"}
+		return nil, plugin.ToolError{Message: "Give id or chat"}
 	}
 	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }

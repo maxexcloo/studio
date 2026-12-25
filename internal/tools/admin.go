@@ -22,7 +22,7 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 "videoModel":{"type":"string","description":"Default video model ID."},
 "textModel":{"type":"string","description":"Default text model ID for prompt writing."},
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
-"videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
+"videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{

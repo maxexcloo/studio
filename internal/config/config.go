@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net"
 	"os"
 	"reflect"
@@ -115,8 +116,8 @@ type Background struct {
 	Captions       bool `yaml:"captions" doc:"Titles and tags media with the vision model." default:"true" app:"true"`
 	Titles         bool `yaml:"titles" doc:"Titles new results from prompts until captioned." default:"true" app:"true"`
 	Embeddings     bool `yaml:"embeddings" doc:"Makes gallery media findable by Similar." default:"true" app:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
-	DreamProposals bool `yaml:"dream-proposals" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" needs:"dream" doc:"Reviews Dream results and checks its images." default:"true" app:"true"`
+	DreamProposals bool `yaml:"dream-proposals" needs:"dream" doc:"Suggests projects to Dream's Inbox." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
@@ -241,7 +242,49 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 	if err := Decode(tree, &c); err != nil {
 		return c, err
 	}
+	if err := checkBounds(settings, tree); err != nil {
+		return c, err
+	}
 	return c, c.validate()
+}
+
+// checkBounds enforces min and max tags on every numeric setting present in tree.
+func checkBounds(settings []Setting, tree map[string]any) error {
+	for _, s := range settings {
+		if s.Min == nil && s.Max == nil {
+			continue
+		}
+		raw, ok := lookup(tree, s.Key)
+		if !ok || raw == nil {
+			continue
+		}
+		var n int
+		switch v := raw.(type) {
+		case int:
+			n = v
+		case int64:
+			n = int(v)
+		case uint64:
+			if v > math.MaxInt {
+				return fmt.Errorf("%s: out of range", s.Key)
+			}
+			n = int(v)
+		case float64:
+			if math.Trunc(v) != v {
+				continue
+			}
+			n = int(v)
+		default:
+			continue
+		}
+		if s.Min != nil && n < *s.Min {
+			return fmt.Errorf("%s: expected at least %d", s.Key, *s.Min)
+		}
+		if s.Max != nil && n > *s.Max {
+			return fmt.Errorf("%s: expected at most %d", s.Key, *s.Max)
+		}
+	}
+	return nil
 }
 
 func lookup(tree map[string]any, key string) (any, bool) {

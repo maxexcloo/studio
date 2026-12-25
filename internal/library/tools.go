@@ -480,10 +480,14 @@ func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessa
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Action == "files" {
+	switch args.Action {
+	case "search":
+		return plugin.Invoke(ctx, l.searchHub, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}, "kind": {args.Kind}}.Encode(), nil, nil)
+	case "files":
 		return plugin.Invoke(ctx, l.hubRepoFiles, a, http.MethodGet, "/?"+url.Values{"repo": {args.Repo}, "kind": {args.Kind}}.Encode(), nil, nil)
+	default:
+		return nil, plugin.Choose([]string{"search", "files"})
 	}
-	return plugin.Invoke(ctx, l.searchHub, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}, "kind": {args.Kind}}.Encode(), nil, nil)
 }
 
 func (l library) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
