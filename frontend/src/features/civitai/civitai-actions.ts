@@ -21,6 +21,7 @@ import { useMakeMenus } from "../browse/make-menus";
 import { setBrowsing } from "../browse/open";
 import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
 import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
@@ -64,6 +65,7 @@ export function useInstalls() {
 /** Carries something from Civitai into Studio, leaving the browser where it was to come back to. */
 export function useHandoff(mine: Mine) {
   const navigate = useNavigate();
+  const openComposer = useOpenComposer();
   const imported = useImported();
   const toProject = useAddToProject();
   const installs = useInstalls();
@@ -124,7 +126,7 @@ export function useHandoff(mine: Mine) {
         item.generation!.seed ?? "",
       );
       updateDraft(made);
-      go("/create");
+      openComposer();
     },
     /** Animate's, Edit's or Recreate's choices for an item, the gallery's own, which import it once one is chosen. */
     menu(item: CivitaiItem, use: "animate" | "edit" | "recreate") {

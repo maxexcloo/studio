@@ -308,6 +308,14 @@ export interface StudioRoutes {
     response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
+  "DELETE /api/plugins/shares/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -1364,6 +1372,14 @@ export interface StudioRoutes {
     response: { "items": Array<RedditComment> | null; "next"?: string; };
     transport: "json";
   };
+  "GET /api/plugins/shares/chats": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesChatLink> | null;
+    transport: "json";
+  };
   "GET /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1474,6 +1490,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: StoreWorkDefaults;
+    transport: "json";
+  };
+  "GET /api/shares/{token}/chat": {
+    params: { "token": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: SharesSharedChat;
     transport: "json";
   };
   "GET /api/shares/{token}/{part}": {
@@ -2364,6 +2388,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "POST /api/plugins/shares/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: SharesChatLink;
+    transport: "json";
+  };
   "POST /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2969,6 +3001,7 @@ export interface StudioEventMap {
   "session.revoked": { "id": string; };
   "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
+  "shares.chat.changed": { "chatId": string; };
   "shares.created": { "id": string; "mediaId": number; };
   "shares.revoked": { "id": string; "mediaId": number; };
   "taste.changed": { "action": string; };
@@ -3051,6 +3084,7 @@ export const STUDIO_EVENT_NAMES = [
   "session.revoked",
   "set.updated",
   "settings.work",
+  "shares.chat.changed",
   "shares.created",
   "shares.revoked",
   "taste.changed",
@@ -3170,7 +3204,7 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
-export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool"?: string; };
+export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "settings"?: Array<CivitaiSetting>; "steps"?: string; "tool"?: string; };
 
 export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
@@ -3188,13 +3222,15 @@ export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": numb
 
 export type CivitaiModelVersion = { "availability"?: string; "baseModel": string; "earlyAccess"?: boolean; "earlyAccessDeadline"?: string; "earlyAccessEndsAt"?: string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
-export type CivitaiResource = { "hash"?: string; "name"?: string; "type"?: string; "versionId"?: number; "weight"?: number; };
+export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 
+export type CivitaiSetting = { "name": string; "value": string; };
+
 export type CivitaiSyncStatus = { "failed"?: string; "syncedAt"?: number; "syncing": boolean; "username"?: string; };
 
-export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "type": string; "version": string; "versionId": number; };
+export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
 
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 
@@ -3402,9 +3438,13 @@ export type McpServerTool = { "changes": boolean; "description"?: string; "name"
 
 export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 
-export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+export type MediaAIMetadata = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
 
-export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+export type MediaAIMetadataInput = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResourceInput> | null; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
+
+export type MediaAIResource = { "name": string; "type": string; "weight"?: number; };
+
+export type MediaAIResourceInput = { "name": string; "type": string; "weight"?: number; };
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 
@@ -3482,7 +3522,15 @@ export type RedditPostMediaInput = { "caption"?: string; "file": string; "height
 
 export type RedditSubredditInfo = { "description": string; "icon"?: string; "karma"?: number; "members": number; "name": string; };
 
+export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
+
 export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
+
+export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
+
+export type SharesSharedItem = { "height": number; "id": number; "kind": string; "width": number; };
+
+export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "role": string; "text": string; };
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
@@ -3506,9 +3554,9 @@ export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "
 
 export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
-export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "hostGib"?: number; "loadSeconds"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
+export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "efficiency"?: number; "hostGib"?: number; "loadSeconds"?: number; "outputTokens"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
 
-export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
+export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "efficiency"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "outputTokens"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
 
 export type StoreCharacter = { "appearance": string; "body"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; };
 
@@ -3594,7 +3642,7 @@ export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?
 
 export type StoreSize = "large" | "small" | "standard";
 
-export type StoreSuite = "betterbench" | "media" | "mediabench" | "qualitybench";
+export type StoreSuite = "betterbench" | "media" | "mediabench" | "microbenchmark" | "qualitybench";
 
 export type StoreTileShow = "always" | "hover" | "never";
 

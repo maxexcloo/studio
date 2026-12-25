@@ -411,3 +411,22 @@ func TestAdmitRefusesAModelRadianceDoesNotList(t *testing.T) {
 	}
 	f.admit("cold", "")
 }
+
+// A model paused after repeated failures can't start its waiting jobs, so a load one of them asked
+// for before the pause holds no other model back.
+func TestPausedModelsOverdueLoadHoldsNothingBack(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.SetBreaker(Breaker{After: 2, For: time.Hour})
+	f.admit("warm", "")
+	f.next()
+	cold := f.admit("cold", "")
+	for range 2 {
+		f.q.failed(cold, nil)
+	}
+	setAffinityLimit(t, f.q, time.Millisecond)
+	time.Sleep(5 * time.Millisecond)
+	f.provider.finish <- struct{}{}
+	if job := f.admit("warm", ""); f.next() != job.ID {
+		t.Fatal("another model's job didn't start")
+	}
+}

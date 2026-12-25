@@ -1,5 +1,15 @@
 import { useNavigate } from "@solidjs/router";
-import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Undo2 } from "lucide";
+import {
+  Archive,
+  ArrowUpRight,
+  Blend,
+  Images,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Repeat2,
+  RotateCcw,
+} from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import { canRun } from "../../data/models";
@@ -62,7 +72,6 @@ export function useComparisonMenu() {
       return [
         {
           label: "Restore",
-          description: "Returns it to Comparisons.",
           icon: icon(RotateCcw),
           onSelect: () => void archive.mutate({ id: c.id, restore: true }).catch(noop),
         },
@@ -111,7 +120,7 @@ export function useComparisonMenu() {
             {
               label: "Open Earlier Comparison",
               description: "Opens the one this came from.",
-              icon: icon(Undo2),
+              icon: icon(ArrowUpRight),
               onSelect: () => navigate(`/compare/${c.parentId}`),
             },
           ]
@@ -144,7 +153,6 @@ export function useComparisonMenu() {
             {
               divider: true,
               label: "Show in Gallery",
-              description: "Shows its results.",
               icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
@@ -158,7 +166,6 @@ export function useComparisonMenu() {
       {
         divider: true,
         label: "Archive",
-        description: "Hides it from Comparisons.",
         icon: icon(Archive),
         onSelect: () => void archive.mutate({ id: c.id, restore: false }).then(back, noop),
       },

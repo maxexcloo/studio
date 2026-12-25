@@ -17,6 +17,7 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { composeWith } from "../composer/reference-characters";
+import { ABOUT } from "../gallery/about";
 import { CharacterForm } from "./character-form";
 
 type Sort = "name" | "created";
@@ -109,7 +110,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
           { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
           {
             label: "Use in Composer",
-            description: "Applies it to your draft.",
+            description: ABOUT.inComposer,
             icon: <Icon of={WandSparkles} />,
             onSelect: () => {
               composeWith(c());

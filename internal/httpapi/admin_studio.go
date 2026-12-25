@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// owners is Administration › Accounts' storage and usage columns: every account with its gallery, the
+// owners is Administration › Users' storage and usage columns: every account with its gallery, the
 // bytes its files take and what it made over the last 30 days.
 func (a API) owners(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	owners, err := a.DB.OwnerStats(r.Context(), session.Account.ID)

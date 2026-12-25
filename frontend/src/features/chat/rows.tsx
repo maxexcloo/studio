@@ -31,12 +31,13 @@ import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { useProjectMenu } from "./project-menu";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
+import { shareRows, useChatLinks } from "./share";
 import { useIsUnread } from "./unread";
 
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
  * thread header (which counts the chat's results): Select, its Project row from `useProjectMenu`,
- * organising, its link, export and gallery, then Delete. Rename and Delete wait while it replies.
+ * organising, its link, export, public link and gallery, then Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -93,13 +94,12 @@ export function chatMenu(
     },
     {
       label: "Export as Markdown",
-      description: "Downloads it as a text file.",
       icon: <Icon of={FileDown} />,
       onSelect: () => void exportChat(c),
     },
+    ...shareRows(c),
     {
       label: "Show in Gallery",
-      description: "Shows what this chat made.",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () =>
@@ -152,6 +152,8 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
   const openChat = useOpenChat();
   const chats = useChats(() => props.view);
   const isUnread = useIsUnread();
+  // Read ahead, so a menu opens with the chat's public link known.
+  useChatLinks();
   // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
   const [all, setAll] = createSignal(false, { ownedWrite: true });
   onSettled(() => {

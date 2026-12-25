@@ -82,7 +82,7 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	if image.ID != "1yeqa2g" || image.Subreddit != "EarthPorn" || image.Author != "jwoeste" || image.Created == 0 ||
 		len(image.Media) != 1 || image.Media[0].Path != "/img/df4kcustg16i1.jpeg" ||
 		image.Media[0].File != "/api/plugins/reddit/file/img/df4kcustg16i1.jpeg" ||
-		image.Media[0].Thumbnail != "/api/plugins/reddit/thumb?path=%2Fimg%2Fdf4kcustg16i1.jpeg" {
+		image.Media[0].Thumbnail != "/api/plugins/reddit/thumb?edge=1280&path=%2Fimg%2Fdf4kcustg16i1.jpeg" {
 		t.Errorf("image post = %+v", image)
 	}
 	if len(gallery.Media) != 2 || gallery.Media[1].Kind != "image" ||

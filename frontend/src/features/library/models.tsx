@@ -17,13 +17,12 @@ import {
   Trash2,
   WandSparkles,
 } from "lucide";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { modelLine, recordLine } from "../../lib/record-line";
-import { useFirstFrame, useRevealed } from "../../lib/reveal";
+import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
@@ -32,7 +31,7 @@ import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
-import { Group, RecordRow } from "../../ui/group";
+import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
@@ -41,6 +40,7 @@ import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
+import { ABOUT } from "../gallery/about";
 import { showFacet } from "../gallery/state";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
@@ -54,7 +54,6 @@ import { Duplicates } from "./model-duplicates";
 import { useModelList } from "./model-list";
 import {
   FACETS,
-  kindOf,
   ModelFilterChips,
   ModelFilters,
   output,
@@ -69,9 +68,10 @@ import {
 import { savedLine } from "./parts";
 import { reviewMark } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
+import { TypeGroups, typeTitle } from "./type-groups";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
-  by: "Type" as ModelSort,
+  by: "Name" as ModelSort,
   descending: false,
 });
 
@@ -93,6 +93,7 @@ export function Models() {
     types,
     options,
     named,
+    typeOf,
     nameOf,
     savedOf,
     uncensoredOf,
@@ -122,8 +123,6 @@ export function Models() {
   const [merging, setMerging] = createSignal(false);
   const importRecord = useImportRecord("models");
   const selection = useSelection(() => cards().map((m) => m.id));
-  const groups = createMemo(() => (cards().length ? [cards()] : []));
-  const revealed = useRevealed(groups, (rows) => rows);
   // The toolbar mounts with the page, and the lists in tasks of their own.
   const framed = useFirstFrame();
   // The model's own items, A–Z, and its Radiance group's.
@@ -132,7 +131,6 @@ export function Models() {
       ? [
           {
             label: "Show in Gallery",
-            description: "Shows what it made.",
             icon: <Icon of={Images} />,
             onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
           },
@@ -140,7 +138,7 @@ export function Models() {
       : []),
     {
       label: "Guide…",
-      description: "How its family is prompted.",
+      description: ABOUT.guide,
       icon: <Icon of={BookOpen} />,
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
@@ -171,7 +169,7 @@ export function Models() {
               ? [
                   {
                     label: "Edit Radiance…",
-                    description: "Changes how Radiance loads it.",
+                    description: ABOUT.editRadiance,
                     icon: <Icon of={SlidersHorizontal} />,
                     onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                   },
@@ -249,7 +247,7 @@ export function Models() {
         ? [
             {
               label: "Use in Composer",
-              description: "Applies it to your draft.",
+              description: ABOUT.inComposer,
               icon: <Icon of={WandSparkles} />,
               onSelect: use,
             },
@@ -264,10 +262,7 @@ export function Models() {
     const name = nameOf(m.id);
     return [
       admin() && reviewMark(savedOf(m.id)),
-      recordLine(
-        savedOf(m.id)?.description,
-        modelLine({ family: named(m.id)?.familyName, kind: kindOf(m) }),
-      ),
+      savedOf(m.id)?.description?.trim(),
       // A phone's row has room for what the model is and when it changed, not its guide and runs.
       desktop() && guideOf(m.id),
       desktop() && usedOf(m.id),
@@ -282,12 +277,13 @@ export function Models() {
         q={q()}
         onQ={setQ}
         noun="Models"
+        count={cards().length ? count(cards().length, "Local Model") : undefined}
         start={
           <ShowMenu
             value={types().includes(type()) ? type() : ""}
             options={[
               { value: "", label: "All" },
-              ...types().map((value) => ({ value, label: value })),
+              ...types().map((value) => ({ value, label: typeTitle(value) })),
             ]}
             onChange={setType}
           />
@@ -339,7 +335,7 @@ export function Models() {
             onChange={(by) => setSorting({ by })}
             descending={sorting.descending}
             onDescending={(descending) => setSorting({ descending })}
-            fallback="Type"
+            fallback="Name"
           />
         }
         filters={<ModelFilters filters={filters()} onFilter={onFilter} options={options()} />}
@@ -358,28 +354,30 @@ export function Models() {
           </Empty>
         }
       >
-        <Group title={count(cards().length, "Local Model")}>
-          <For each={framed() ? revealed.rows(cards()) : []} keyed={(m) => m.id}>
-            {(m) => (
-              <RecordRow
-                name={nameOf(m().id)}
-                flags={[m().pinned && "Pinned", uncensoredOf(m().id) && "Uncensored"]}
-                meta={metaFor(m())}
-                trailing={
-                  <Show when={m().state ? STATE[m().state!] : undefined}>
-                    {(s) => (
-                      <Chip size="sm" tone={s()[1]}>
-                        {(m().state === "failed" && entryOf(m().id)?.problem) || s()[0]}
-                      </Chip>
-                    )}
-                  </Show>
-                }
-                menu={menuFor(m())}
-                {...selectable(selection, m().id, () => editModel(m()))}
-              />
-            )}
-          </For>
-        </Group>
+        <TypeGroups
+          rows={framed() ? cards() : []}
+          typeOf={typeOf}
+          familyOf={(m) => named(m.id)?.familyName}
+        >
+          {(m) => (
+            <RecordRow
+              name={nameOf(m().id)}
+              flags={[m().pinned && "Pinned", uncensoredOf(m().id) && "Uncensored"]}
+              meta={metaFor(m())}
+              trailing={
+                <Show when={m().state ? STATE[m().state!] : undefined}>
+                  {(s) => (
+                    <Chip size="sm" tone={s()[1]}>
+                      {(m().state === "failed" && entryOf(m().id)?.problem) || s()[0]}
+                    </Chip>
+                  )}
+                </Show>
+              }
+              menu={menuFor(m())}
+              {...selectable(selection, m().id, () => editModel(m()))}
+            />
+          )}
+        </TypeGroups>
       </Show>
       <Show when={framed()}>
         <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />

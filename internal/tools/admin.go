@@ -26,11 +26,11 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Call: s.maintenance, InputSchema: plugin.Schema(`
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service"), Call: s.maintenance, InputSchema: plugin.Schema(`
 "action":{"enum":["status","usage","performance","connections","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; connections checks Radiance, cloud and the other connections; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
-"model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a text model for betterbench or qualitybench, an image or video model for media; benchmarks: only this model's results."},
-"suite":{"enum":["betterbench","qualitybench","media"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
+"model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a text model for betterbench, microbenchmark or qualitybench, an image or video model for media or mediabench; benchmarks: only this model's results."},
+"suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
 "quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},
 "days":{"type":"integer","minimum":1,"maximum":90,"description":"usage and performance: how many days back; performance takes 7 or 30, defaulting to 30."},
 "account":{"type":"integer","description":"usage: only this account."}`, ""),
@@ -44,11 +44,21 @@ func (s services) adminTools() map[string]plugin.Tool {
 "account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration › Settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset, what an off plugin still needs from studio.yaml (missing) and whether it waits on a restart."},
+			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration's settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset, what an off plugin still needs from studio.yaml (missing) and whether it waits on a restart."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
-"app":{"type":"object","description":"Administration › Settings' values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
-			Description: "Change Studio's defaults or Administration › Settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
+"app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
+			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
+	}
+}
+
+// asksFor holds a tool's calls whose action is one of these until the person allows them.
+func asksFor(actions ...string) func(json.RawMessage) bool {
+	return func(raw json.RawMessage) bool {
+		var args struct {
+			Action string `json:"action"`
+		}
+		return json.Unmarshal(raw, &args) == nil && slices.Contains(actions, args.Action)
 	}
 }
 
@@ -195,7 +205,7 @@ func (s services) admin() plugin.Admin {
 	return *s.Admin
 }
 
-// shownSettings is the app settings Administration › Settings shows, as Invoke decoded them: a
+// shownSettings is the app settings Administration shows, as Invoke decoded them: a
 // plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
 // leaving out what needs a plugin that is off. Given keys, it keeps only those.
 func (s services) shownSettings(listed any, keys []string) []map[string]any {
@@ -281,7 +291,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	return saved, nil
 }
 
-// saveApp sets each of Administration › Settings' values as the screen does, a plugin's switch
+// saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
 func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]map[string]any, error) {
 	if s.admin().SetSetting == nil {

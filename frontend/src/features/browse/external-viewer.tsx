@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Ellipsis, Info, Maximize, X } from "lucide";
+import { Info, Maximize, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
@@ -9,10 +9,10 @@ import { play } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton, BarDivider } from "../../ui/action-bar";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
+import { ActionButton } from "../../ui/action-bar";
+import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { Menu, type MenuItem } from "../../ui/menu";
+import type { MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { SKIP, skip, VideoControls } from "../../ui/video-controls";
@@ -27,11 +27,14 @@ import {
   viewerOptions,
   zoomShortcuts,
 } from "../viewer/slides";
+import { STRIP_HEIGHT } from "../viewer/strip";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
-import { dislikeRows, firstPart, likeRows, moreRows, type Offer } from "./offer";
-import { setViewing } from "./open";
+import { firstPart, type Offer } from "./offer";
+import { OfferBar } from "./offer-bar";
+import { setViewing, viewing } from "./open";
+import { ThumbsStrip } from "./thumbs-strip";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
 export type ExternalItem = {
@@ -97,6 +100,8 @@ const slide = (m: ExternalItem): SlideData =>
 export function ExternalViewer(props: {
   items: ExternalItem[];
   start: number;
+  /** The items belong together, as a model's previews do, so their thumbnails show under the media. */
+  strip?: boolean;
   /** The bar's actions for the item at `index`, by name. */
   actions?: (index: number) => ExternalAction[];
   /** What a browsed item offers in their place: its first part by name, then Like, Dislike and ⋯. */
@@ -146,6 +151,8 @@ export function ExternalViewer(props: {
   const closed = () => props.onClose();
 
   function show() {
+    // One opened over another, as a reference's is, leaves that one showing.
+    const beneath = viewing();
     setViewing(true);
     shownKey = props.items[0]?.key;
     const viewer = new PhotoSwipe({
@@ -305,8 +312,8 @@ export function ExternalViewer(props: {
       // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
       // such as a picker's search, doesn't: the top layer alone answers, so Escape closes only it.
       if (typing(e.target) && above(viewer.element, e.target as Node)) return;
-      // A dialog or menu opened over the viewer answers its own Escape.
-      if (e.key === "Escape" && !untrack(sheet) && layerAbove(viewer.element)) return;
+      // A dialog, such as the composer, or a menu opened over the viewer answers its own keys.
+      if (!untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       const v = untrack(video);
       if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
@@ -329,7 +336,7 @@ export function ExternalViewer(props: {
       const open = pswp;
       pswp = undefined;
       open?.destroy();
-      setViewing(false);
+      setViewing(beneath);
     };
   }
   // Back closes the viewer before what it opened over.
@@ -353,7 +360,9 @@ export function ExternalViewer(props: {
       if (items[0]!.key === shownKey) {
         if (items.length <= source.length) return;
         source.push(...items.slice(source.length).map(slide));
-        return pswp.refreshSlideContent(source.length - 1);
+        pswp.refreshSlideContent(source.length - 1);
+        // Its arrows go by the count they last heard of.
+        return void pswp.dispatch("change");
       }
       shownKey = items[0]!.key;
       source.splice(0, source.length, ...items.map(slide));
@@ -375,6 +384,7 @@ export function ExternalViewer(props: {
     },
   );
 
+  const strip = () => !!props.strip && props.items.length > 1;
   const Sign = (sign: { when: boolean }) => (
     <Show when={sign.when}>
       <div
@@ -414,6 +424,7 @@ export function ExternalViewer(props: {
               <MediaBox
                 {...(sizes()[item()?.key ?? ""] ?? videoSize(item()))}
                 right={panel() ? PANEL : 0}
+                foot={strip() ? STRIP_HEIGHT : undefined}
               >
                 <VideoControls
                   video={v}
@@ -486,6 +497,11 @@ export function ExternalViewer(props: {
             ]}
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
+            <Show when={strip()}>
+              <div class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center p-2">
+                <ThumbsStrip items={props.items} at={index()} onPick={(i) => pswp?.goTo(i)} />
+              </div>
+            </Show>
             {/* Its own short row, as these aren't Studio's items until imported. */}
             <div class="@container/bar flex items-center px-1 py-1">
               <div class="flex-1 basis-0" />
@@ -497,45 +513,7 @@ export function ExternalViewer(props: {
                   )}
                 </For>
                 <Show when={offer()}>
-                  {(o) => (
-                    <>
-                      <Show when={actions().length}>
-                        <BarDivider />
-                      </Show>
-                      <Menu
-                        label="Like"
-                        placement="top-end"
-                        items={() => likeRows(o())}
-                        trigger={(p) => (
-                          <ActionButton {...p} label="Like" on={o().saved} mark>
-                            <Show when={o().saved} fallback={<Icon of={LIKE} />}>
-                              <Icon of={LIKE} class="pop fill-star text-star" />
-                            </Show>
-                          </ActionButton>
-                        )}
-                      />
-                      <Menu
-                        label="Dislike"
-                        placement="top-end"
-                        items={() => dislikeRows(o())}
-                        trigger={(p) => (
-                          <ActionButton {...p} label="Dislike">
-                            <Icon of={DISLIKE} />
-                          </ActionButton>
-                        )}
-                      />
-                      <Menu
-                        label="More"
-                        placement="top-end"
-                        items={() => moreRows(o())}
-                        trigger={(p) => (
-                          <ActionButton {...p} label="More">
-                            <Icon of={Ellipsis} />
-                          </ActionButton>
-                        )}
-                      />
-                    </>
-                  )}
+                  {(o) => <OfferBar offer={o()} led={!!actions().length} compact={!roomy()} />}
                 </Show>
               </div>
               {/* Zoom at the right while there is room, as the main viewer's. */}

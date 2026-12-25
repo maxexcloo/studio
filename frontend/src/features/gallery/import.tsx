@@ -126,7 +126,6 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
           // Named only to part it from Browse: alone, the menu's own name says it.
           section: browse().length ? "Import" : undefined,
           label: "From Clipboard",
-          description: "Imports the picture you copied.",
           icon: <Icon of={ClipboardPaste} />,
           onSelect: () => void clipboard(),
         },

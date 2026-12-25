@@ -57,6 +57,39 @@ test("Recreate's More Like This offers Count, the other models, Original Model a
   });
 });
 
+test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A repeated cove");
+  const [made] = (await generate(request, { prompt, seed: 4242 })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  const menu = async () => {
+    await tile(page, made!).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
+  };
+  await page.route("**/api/jobs", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 202, json: { jobs: [] } })
+      : route.fallback(),
+  );
+  const run = async () => {
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
+    await page.getByRole("menuitem", { name: /^Original Model/ }).click();
+    return (await sent).postDataJSON();
+  };
+  await menu();
+  const same = page.getByRole("menuitemcheckbox", { name: "Same Seed", exact: true });
+  await expect(same).toHaveAttribute("aria-checked", "false");
+  expect((await run()).request.seed).toBeUndefined();
+  await menu();
+  await same.click();
+  await expect(same).toHaveAttribute("aria-checked", "true");
+  expect((await run()).request.seed).toBe(4242);
+});
+
 test("More Like This offers Count with no other model to run on @shared", async ({
   page,
   request,

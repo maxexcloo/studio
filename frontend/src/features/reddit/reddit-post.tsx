@@ -17,6 +17,7 @@ import { TextLink } from "../../ui/text-link";
 import { lengthOf } from "../browse/clip-length";
 import { Posted } from "../browse/posted";
 import { FactSection, PromptSection, TitleSection, type FactLink } from "../viewer/detail-parts";
+import { LoraSection } from "../viewer/lora-section";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
 import { allImported, openText } from "./reddit-state";
@@ -255,8 +256,18 @@ export function PostDetails(props: {
         rows={[
           ["Made With", metadata()?.tool],
           ["Model", metadata()?.model],
+          ["Guidance", metadata()?.guidance],
+          ["Sampler", metadata()?.sampler],
+          ["Scheduler", metadata()?.scheduler],
           ["Seed", metadata()?.seed],
+          ["Steps", metadata()?.steps],
         ]}
+      />
+      <LoraSection
+        items={(metadata()?.resources ?? []).map((r) => ({
+          name: r.name,
+          strength: r.weight || undefined,
+        }))}
       />
       <FactSection
         title="Origin"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,7 +19,9 @@ import (
 // and kept up to remoteKeep of them, the least recently made going first.
 const (
 	remoteDir  = ".remote-thumbs"
-	remoteKeep = 20000
+	remoteKeep = 10000
+	// RemoteEdge is their long edge: enough for a portrait picture across a phone or a feed's column.
+	RemoteEdge = 1280
 )
 
 // remoteRetry is the wait before a failed thumbnail's second try; the third waits twice it.
@@ -69,7 +72,7 @@ func (f *Files) WarmRemoteThumbs(ctx context.Context, keys []string, fetch func(
 // WarmRemoteThumb makes the thumbnail RemoteThumb serves for key, unless it is made already, and
 // names its file. Requests for one key wait for the first to make it.
 func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(context.Context) (io.ReadCloser, error)) (string, error) {
-	sum := sha256.Sum256([]byte(key))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s", RemoteEdge, key))
 	name := hex.EncodeToString(sum[:])
 	dir := filepath.Join(f.root, remoteDir)
 	path := filepath.Join(dir, name+".webp")
@@ -149,7 +152,7 @@ func (f *Files) makeRemoteThumb(ctx context.Context, dir, name string, fetch fun
 	}
 	made := filepath.Join(dir, ".made-"+name+".webp")
 	defer os.Remove(made)
-	if err := f.thumbnail(ctx, source.Name(), made); err != nil {
+	if err := f.remoteThumbnail(ctx, source.Name(), made); err != nil {
 		return err
 	}
 	return os.Rename(made, filepath.Join(dir, name+".webp"))

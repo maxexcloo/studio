@@ -1,6 +1,6 @@
 # Setup
 
-How to run Studio in each environment, and what its optional parts need. [`configuration.md`](configuration.md) lists what each service and plugin needs, and [`troubleshooting.md`](troubleshooting.md) explains Studio's messages.
+How to run Studio in each environment, and what its optional parts need. [`features.md`](features.md) describes what Studio does, [`configuration.md`](configuration.md) lists what each service and plugin needs, and [`troubleshooting.md`](troubleshooting.md) explains Studio's messages.
 
 ## Samples
 
@@ -15,7 +15,7 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 - **Binary:** Studio keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
 - **Docker or Podman:** the container uses the host's network, since single-user mode answers only this computer. Podman takes the same commands (`podman run`, `podman compose`).
 - **Compose:** copy [`config/.env.example`](../config/.env.example) to `config/.env` and fill it in first. The first visit sets up Studio's administrator.
-- **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create. Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is a fuller example.
+- **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create.
 
 ## First Visit
 

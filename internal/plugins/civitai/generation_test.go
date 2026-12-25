@@ -19,6 +19,15 @@ func TestReadGenerationTakesWhatEachToolWrites(t *testing.T) {
 	if file.Tool != "ComfyUI" || file.Scheduler != "Karras" || !reflect.DeepEqual(file.Resources, []resource{{Hash: "43C97C9EBF", Name: "ink", Type: "lora", Weight: 0.8}}) {
 		t.Fatalf("file: %+v", file)
 	}
+	numbered := readGeneration([]byte(`{"prompt":"a tern","Clip skip":"2","VAE":"ae","Lora_0 Model name":"film","Lora_0 Strength model":0.6}`), nil)
+	if !reflect.DeepEqual(numbered.Resources, []resource{{Name: "film", Type: "lora", Weight: 0.6}}) ||
+		!reflect.DeepEqual(numbered.Settings, []setting{{"Clip Skip", "2"}, {"VAE", "ae"}}) {
+		t.Fatalf("numbered: %+v", numbered)
+	}
+	called := readGeneration([]byte(`{"prompt":"a tern <lora:ink:0.7>"}`), nil)
+	if !reflect.DeepEqual(called.Resources, []resource{{Name: "ink", Type: "lora", Weight: 0.7}}) {
+		t.Fatalf("called by its prompt: %+v", called)
+	}
 	for raw, want := range map[string]float64{`{"duration":6}`: 6, `{"meta":{"frames":"48","fps":16}}`: 3, `{"prompt":"a fox"}`: 0} {
 		if got := clipSeconds("video", []byte(raw)); got != want {
 			t.Fatalf("%s runs %v s, want %v", raw, got, want)

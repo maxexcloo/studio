@@ -135,11 +135,14 @@
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
-# # sidecar, and its image holds neither.
+# # sidecar, and its image holds none.
 # benchmarks:
 #   # BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
 #   # that runs it.
 #   betterbench: betterbench
+#   # The microbenchmark command of maxexcloo/images, on the PATH or in full, or the http:// or
+#   # https:// URL of a sidecar that runs it.
+#   microbenchmark: microbenchmark
 #   # QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
 #   # that runs it.
 #   qualitybench: qualitybench
@@ -252,7 +255,7 @@
 #     # Never listed, suggested or imported, for anyone. (app)
 #     blocked-subreddits: [example]
 #   shares:
-#     # Gives gallery items public links. (app)
+#     # Gives gallery items and chats public links. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.

@@ -23,7 +23,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   page,
 }) => {
   const model = await openModel(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
@@ -42,7 +42,7 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?.*version=70/);
   await page.reload();
   const model = await modelDetails(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   // Back closes the model and leaves the listing.
   await page.goBack();
   await expect(viewer(page)).toHaveCount(0);
@@ -216,16 +216,18 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   await tile.getByRole("link", { name: "Image by painter", exact: true }).click();
   const details = await modelDetails(page);
   const generation = details.locator("section", {
-    has: page.getByText("Generation", { exact: true }),
+    has: page.getByText("Models & LoRAs", { exact: true }),
   });
   // Its name opens the model in Browse.
   const lora = generation.getByRole("link", { name: /^Ink Wash/ });
-  await expect(lora).toHaveText("Ink Wash · v2 · 0.8");
+  await expect(generation.getByRole("listitem").filter({ hasText: "Ink Wash" })).toContainText(
+    /Ink Wash.*0\.8.*LoRA · v2/,
+  );
   await lora.click();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 
-test("A Civitai image's prompt goes to Composer, and Back opens the image again", async ({
+test("A Civitai image's prompt goes to the composer over its viewer, and Back returns to the image", async ({
   page,
   browserName,
 }) => {
@@ -241,14 +243,15 @@ test("A Civitai image's prompt goes to Composer, and Back opens the image again"
     .getByRole("button", { name: "More", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Use Prompt", exact: true }).click();
-  await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
   );
   // An iPhone keeps no history of its own to step back through.
   if (isPhone(page) && browserName === "webkit") return;
-  // Back opens the image it was used from, then its listing.
+  // Back returns to the image it was used from, then its listing.
   await page.goBack();
+  await expect(composer).toBeHidden();
   await expect(viewer(page)).toBeAttached();
   await expect(page).toHaveURL(/\/browse\/civitai\/images\/\d+/);
   await page.goBack();
@@ -269,9 +272,14 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
-  await expect(page).toHaveURL(/\/create$/);
+  await page.getByRole("toolbar").getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Reference in Composer/ }).click();
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer).toBeVisible();
   expect(imports).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await expect(viewer(page)).toBeAttached();
 });
 
 test("Civitai's filters ask Civitai for several ratings, a creator and a tag @shared", async ({
@@ -417,7 +425,7 @@ test("Civitai's address names the tab, its sort and the image open: a reload kee
   // A link from before Browse had addresses of its own.
   await page.goto("/images?civitai=models%3Fopen%3D7");
   const model = await modelDetails(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 
