@@ -204,6 +204,14 @@ const SCREENS: Screen[] = [
     async (c) => {
       // The helper numbers its cards, which reads as Dream's variations of one idea.
       const prompt = "Blue boathouse on a jetty, study";
+      await c.page.route("**/api/plugins/dream/count", (route) =>
+        route.fulfill({
+          json: {
+            image: { comparisons: 0, failed: 0, pending: 0, ready: 3 },
+            video: { comparisons: 0, failed: 0, pending: 0, ready: 0 },
+          },
+        }),
+      );
       await routeCards(c.page, c.request, c.tour.card, "image", prompt, 3);
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
