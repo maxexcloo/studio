@@ -37,17 +37,22 @@ test("Review deals unrated results to like, dislike, skip and undo @shared", asy
   await expect(button("Skip")).toBeEnabled();
   await expect(left).toContainText("1 Left");
 
-  const items = await Promise.all(
-    ids.map(
-      async (id) =>
-        (await request.get(`/api/media/${id}`)).json() as Promise<{
-          verdict: string;
-          review: string;
-        }>,
-    ),
-  );
-  expect(items.map((m) => m.verdict).sort()).toEqual(["hide", "neutral", "star"]);
-  expect(items.find((m) => m.verdict === "neutral")?.review).toBe("pending");
+  // Undo shows at once and saves a moment later.
+  const items = async () =>
+    (
+      await Promise.all(
+        ids.map(
+          async (id) =>
+            (await (await request.get(`/api/media/${id}`)).json()) as {
+              verdict: string;
+              review: string;
+            },
+        ),
+      )
+    )
+      .map((m) => (m.verdict === "neutral" ? `neutral, ${m.review}` : m.verdict))
+      .sort();
+  await expect.poll(items).toEqual(["hide", "neutral, pending", "star"]);
 });
 
 test("Review's info button opens the shown result's Details @shared", async ({ page, request }) => {

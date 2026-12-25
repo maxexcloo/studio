@@ -65,6 +65,9 @@ test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ pag
   const word = always.getByRole("button", { name: "Remove film grain", exact: true });
   await expect(word).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove film grain", exact: true })).toHaveCount(1);
+  // Off again at once: while it holds, it refuses the other specs' chats, which don't say it.
+  await word.click();
+  await expect(word).toBeHidden();
 
   const never = list(page, "Never");
   await addKind(page, "Never", "Shape");
@@ -82,15 +85,13 @@ test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ pag
     .click();
   await open(page, "/settings/prompt-rules");
   await expect(shape).toBeHidden();
-  await word.click();
-  await expect(word).toBeHidden();
 });
 
 test("Taste adds a model to Likes by family and takes it off again @shared", async ({ page }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Likes", "Model");
-  // Its search narrows the list, each model under its family.
-  await popup(page).getByRole("textbox", { name: "Search", exact: true }).fill("fixture image");
+  // Its search finds a model by its family.
+  await popup(page).getByRole("textbox", { name: "Search", exact: true }).fill("sdxl");
   await expect(values(page)).toHaveText(["Fixture Image"]);
   const choice = value(page, "Fixture Image");
   await value(page, "Fixture Image").click();

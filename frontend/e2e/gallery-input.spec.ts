@@ -110,11 +110,12 @@ test("Filters list the gallery's own values with counts, each time they open", a
   await open(page, "/images");
   const search = await searchFor(page, dune, 2);
   if (isPhone(page)) await search.press("Enter");
+  // Named by ID until Studio next refreshes the Library's names, which another spec's save does.
   for (let opening = 0; opening < 2; opening++) {
     const filters = await openFilters(page);
     await expect(
       filters.getByRole("group", { name: "LoRA", exact: true }).getByRole("button"),
-    ).toHaveText([/^film-grain\s*1$/, /^ink-wash\s*1$/]);
+    ).toHaveText([/^film[- ]grain\s*1$/i, /^ink[- ]wash\s*1$/i]);
     await closeFilters(filters);
   }
 });

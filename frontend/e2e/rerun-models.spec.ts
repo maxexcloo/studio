@@ -62,8 +62,7 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   request,
 }) => {
   const prompt = unique("A repeated cove");
-  const [made] = (await generate(request, { prompt })).results;
-  const { settings } = await (await request.get(`/api/media/${made}`)).json();
+  const [made] = (await generate(request, { prompt, seed: 4242 })).results;
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   const menu = async () => {
@@ -84,11 +83,11 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   await menu();
   const same = page.getByRole("menuitemcheckbox", { name: "Same Seed", exact: true });
   await expect(same).toHaveAttribute("aria-checked", "false");
-  expect(JSON.stringify(await run())).not.toContain(String(settings.seed));
+  expect((await run()).request.seed).toBeUndefined();
   await menu();
   await same.click();
   await expect(same).toHaveAttribute("aria-checked", "true");
-  expect(JSON.stringify(await run())).toContain(String(settings.seed));
+  expect((await run()).request.seed).toBe(4242);
 });
 
 test("More Like This offers Count with no other model to run on @shared", async ({
