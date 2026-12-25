@@ -241,10 +241,28 @@ type Dream struct {
 type Chats struct {
 	// Conversations are those of the account's chats ids name, most recently updated first.
 	Conversations func(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]Conversation, error)
+	// Thread is an account's chat as it shows now: its title and its messages, in order.
+	Thread func(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []ThreadMessage, err error)
+	// Said is what those of messages the chat still holds show the person, in order, with the items
+	// messages name rather than any made since.
+	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
+}
+
+// ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.
+type ThreadMessage struct {
+	ID    int64   `json:"id"`
+	Media []int64 `json:"media,omitempty"`
 }
 
 type Conversation struct {
 	ID, Title, Instructions string
+}
+
+// Said is a message, by "user" or "assistant", as its thread shows it: its text, and the items it
+// attaches or made, which may since have been deleted.
+type Said struct {
+	Role, Text string
+	Media      []int64
 }
 
 // Compare is what the Compare plugin offers.
@@ -341,6 +359,9 @@ type Tool struct {
 	// Destructive marks a tool that deletes work or an account, or resets what Studio learnt. Chat never offers
 	// one; MCP clients ask the user first.
 	Destructive bool
+	// Asks says a call, by its arguments, is risky enough that Chat holds it until the person allows it:
+	// a restart, or a change to who may do what. Nil never asks.
+	Asks func(json.RawMessage) bool
 	// Admin limits a tool to Studio administrators.
 	Admin bool
 	// ReturnsImages marks a tool whose result is Images for the model to look at, so chat offers it
@@ -557,6 +578,9 @@ func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps 
 		return Contribution{}, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
 	}
 	part, err := factory.Configure(deps, cfg.Settings)
+	if env, ok := errors.AsType[*EnvError](err); ok && env.Name == "" {
+		env.Name = config.Variable("plugins." + id + "." + env.Field)
+	}
 	if err != nil {
 		return Contribution{}, fmt.Errorf("plugins.%s: %w", id, err)
 	}

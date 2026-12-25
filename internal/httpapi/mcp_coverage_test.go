@@ -109,6 +109,7 @@ var reach = map[string]string{
 	"POST /api/admin/gallery/descriptions":      "maintenance",
 	"PUT /api/admin/settings/{key}":             "set_settings",
 	"POST /api/admin/restart":                   "maintenance",
+	"POST /api/admin/setup":                     "no: closes the setup steps, the screen's own state; set_settings and maintenance make every change in them",
 	"POST /api/admin/benchmarks":                "no: a benchmark results file is uploaded from disk",
 	"DELETE /api/admin/benchmarks/{id}":         "delete_benchmark",
 	"POST /api/admin/benchmarks/run":            "maintenance",
@@ -176,6 +177,8 @@ var reach = map[string]string{
 	"PUT /api/plugins/dream/inbox/{id}/decision":               "judge_dream",
 	"DELETE /api/plugins/dream/inbox/{id}/decision":            "judge_dream",
 	"PUT /api/plugins/dream/settings":                          "judge_dream",
+	"PUT /api/plugins/dream/idea-lists/{list}":                 "judge_dream",
+	"DELETE /api/plugins/dream/idea-lists/{list}":              "judge_dream",
 	"POST /api/plugins/dream/pause":                            "judge_dream",
 	"POST /api/plugins/dream/resume":                           "judge_dream",
 	"POST /api/plugins/dream/failed/withdraw":                  "judge_dream",
@@ -238,6 +241,8 @@ var reach = map[string]string{
 	"DELETE /api/plugins/reddit/collections/{name}":    "reddit_save",
 	"POST /api/plugins/reddit/posts/{id}/import":       "reddit_save",
 
+	"POST /api/plugins/shares/chats/{chat}":         "share",
+	"DELETE /api/plugins/shares/chats/{chat}":       "share",
 	"POST /api/plugins/shares/media/{id}":           "share",
 	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
 

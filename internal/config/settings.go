@@ -50,7 +50,7 @@ type PluginType struct {
 	On       bool
 	// Description says what the plugin does, as its enabled setting's.
 	Description string
-	// Needs names the plugins that must also be on.
+	// Needs names the plugins that must also be on; with one off, this one's default is off too.
 	Needs []string
 }
 
@@ -72,6 +72,13 @@ func Settings(plugins map[string]PluginType) []Setting {
 		}
 	}
 	return settings
+}
+
+// Variable is the environment variable a setting ending -env reads while the file names none:
+// STUDIO_ and the setting's key, such as STUDIO_CLOUD_API_KEY for plugins.cloud.api-key-env.
+func Variable(key string) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(key, "plugins."), "-env")
+	return "STUDIO_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(name))
 }
 
 // AppSettings are the settings administrators may also set in the app.
@@ -126,6 +133,9 @@ func leaves(prefix string, t reflect.Type) []Setting {
 		s.Min, s.Max = bound(s.Key, f.Tag, "min"), bound(s.Key, f.Tag, "max")
 		if (s.Options != "" && s.Kind != "text" && s.Kind != "list") || ((s.Min != nil || s.Max != nil) && s.Kind != "number") {
 			panic("config: " + s.Key + "'s options or bounds don't fit a " + s.Kind)
+		}
+		if strings.HasSuffix(s.Key, "-env") && s.Example != Variable(s.Key) {
+			panic("config: " + s.Key + "'s example isn't " + Variable(s.Key))
 		}
 		if raw, ok := f.Tag.Lookup("default"); ok {
 			s.Default = parse(s.Key, s.Kind, raw)

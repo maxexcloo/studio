@@ -98,10 +98,13 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 	}
 	defer s.batching.Delete(account)
 	var ran int64
+	var used bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT coalesce((SELECT ran_at FROM dream_inbox_runs WHERE account_id=?),0)", account).Scan(&ran)
+		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT ran_at FROM dream_inbox_runs WHERE account_id=?1),0),
+			EXISTS(SELECT 1 FROM dream_accounts WHERE account_id=?1) OR EXISTS(SELECT 1 FROM dream_cards WHERE account_id=?1)`, account).Scan(&ran, &used)
 	})
-	if err != nil {
+	// An account that never used Dream gets no suggestions it didn't ask for.
+	if err != nil || !used {
 		return err
 	}
 	if due := time.UnixMilli(ran).Add(batchGap); time.Now().Before(due) {

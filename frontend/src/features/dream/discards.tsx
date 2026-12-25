@@ -30,6 +30,7 @@ import {
 import { choices, columnsOf } from "../gallery/state";
 import { galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
+import { type Reason, REASONS } from "./verdict";
 
 const KINDS: { value: DreamKind | ""; label: string }[] = [
   { value: "", label: "All" },
@@ -63,6 +64,14 @@ export function Discards() {
       .filter((m) => listed.has(m.id))
       .map((item) => ({ type: "media" as const, item }));
   });
+  const reasons = createMemo(
+    () =>
+      new Map(
+        past.data.pages
+          .flatMap((p) => p.results ?? [])
+          .flatMap((r) => (r.reason ? [[r.mediaId, REASONS[r.reason as Reason]] as const] : [])),
+      ),
+  );
   // The layer's section scrolls on desktop and the window on a phone.
   let root!: HTMLDivElement;
   const [pane, setPane] = createSignal<HTMLElement>();
@@ -117,6 +126,7 @@ export function Discards() {
                 models={models.isSuccess ? models.data : undefined}
                 lines={NONE}
                 differs={NONE}
+                reasons={reasons()}
                 upscaling={NONE}
                 scroller={() => (desktop() ? el() : documentScroller())}
                 shown

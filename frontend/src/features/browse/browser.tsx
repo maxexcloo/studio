@@ -7,13 +7,12 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Screen } from "../../ui/screen";
 import { Frame } from "./frame";
-import { browsing, openLink, places, setBrowsing, viewing } from "./open";
+import { browsing, openLink, places, setBrowsing, SOURCES, viewing } from "./open";
 
 import "./browse.css";
 
 const Reddit = lazy(() => import("../reddit/reddit"));
 const Civitai = lazy(() => import("../civitai/civitai"));
-const TITLES = { reddit: "Reddit", civitai: "Civitai" };
 
 /**
  * Reddit or Civitai as a full page over all of Studio, Settings and Administration included, keeping only
@@ -56,7 +55,7 @@ export function Browser() {
           <Loading
             fallback={
               <Frame>
-                <LoadingState label={`Loading ${TITLES[s()]}`} />
+                <LoadingState label={`Loading ${SOURCES[s()]}`} />
               </Frame>
             }
           >

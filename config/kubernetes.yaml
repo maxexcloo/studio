@@ -5,8 +5,8 @@
 #   kubectl -n studio create secret generic studio --from-env-file=studio.env
 #   kubectl -n studio apply -f kubernetes.yaml
 #
-# studio.env holds RADIANCE_API_KEY, STUDIO_AGENT_KEY, STUDIO_CLOUD_API_KEY and
-# STUDIO_OIDC_CLIENT_SECRET. Serve the Service over HTTPS at server.public-url, and allow
+# studio.env holds STUDIO_RADIANCE_API_KEY, STUDIO_AGENT_API_KEY, STUDIO_CLOUD_API_KEY
+# and STUDIO_AUTH_CLIENT_SECRET. Serve the Service over HTTPS at server.public-url, and allow
 # <public-url>/api/auth/callback as a redirect at the identity provider.
 apiVersion: v1
 kind: ConfigMap
@@ -21,22 +21,18 @@ data:
       mode: oidc
       issuer: https://login.example.org
       client-id: studio
-      client-secret-env: STUDIO_OIDC_CLIENT_SECRET
       # Whoever signs in from this group first becomes the administrator.
       admin-group: administrators
     radiance:
       url: http://radiance.radiance.svc:8000
-      api-key-env: RADIANCE_API_KEY
     # Without studio-agent, leave this out, with the Deployment and Service at the end.
     agent:
       url: http://studio-agent.radiance.svc:8790
-      api-key-env: STUDIO_AGENT_KEY
     # Without cloud models, leave this out.
     plugins:
       cloud:
         enabled: true
         url: https://cloud-gateway.example.org
-        api-key-env: STUDIO_CLOUD_API_KEY
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -105,7 +101,7 @@ spec:
 ---
 # Optional: studio-agent, in Radiance's namespace with the volume Radiance reads its models from
 # (here the claim radiance-models, holding its fleet file radiance.yaml and LoRAs in loras/), and a
-# Secret studio-agent holding the same STUDIO_AGENT_KEY.
+# Secret studio-agent holding the same STUDIO_AGENT_API_KEY.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -128,7 +124,7 @@ spec:
             - --model-dir=/models
             - --lora-dir=/models/loras
             - --radiance-config=/models/radiance.yaml
-            - --key-env=STUDIO_AGENT_KEY
+            - --key-env=STUDIO_AGENT_API_KEY
           envFrom:
             - secretRef:
                 name: studio-agent

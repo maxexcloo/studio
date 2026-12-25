@@ -925,7 +925,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if result, err = s.keepMemory(ctx, account, call.Function.Arguments); err != nil {
 					return nil, err
 				}
-			} else if _, theirs := outside[name]; theirs && usable[name].Mutates && !s.mayRun(ctx, account, c.ID, name) {
+			} else if _, theirs := outside[name]; (theirs && usable[name].Mutates || asks(usable[name], call.Function.Arguments)) &&
+				!s.mayRun(ctx, account, c.ID, name, call.Function.Arguments) {
 				result, asking = heldResult, true
 			} else if tool, ok := usable[name]; ok && allowedTool(name, tool, a) {
 				args := assistantArguments(name, json.RawMessage(call.Function.Arguments))

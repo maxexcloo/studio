@@ -369,8 +369,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if l.Action != "" {
 		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
 	}
-	if l.Expression != "" {
-		idea = append(idea, "Where the idea shows a person, give them "+l.Expression+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
+	if l.Expression != "" || l.Gaze != "" {
+		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
 	}
 	if l.Lighting != "" {
 		idea = append(idea, "Light it with "+l.Lighting+", unless the medium rules that out.")

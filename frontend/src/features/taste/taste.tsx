@@ -6,10 +6,10 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { EntryList } from "../../ui/entry-list";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { Asks } from "./asks";
-import { Cast } from "./cast";
 import { LikeRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
@@ -45,7 +45,14 @@ export default function Taste() {
       <div class="space-y-6 pb-8">
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Show when={hasPlugin(me, "dream")}>
-          <Cast cast={prefs().cast ?? []} onSave={(cast) => save.mutate({ cast })} />
+          <EntryList
+            title="Cast"
+            hint="People Dream casts, so faces and builds vary."
+            noun="Person"
+            empty="No People"
+            entries={prefs().cast ?? []}
+            onSave={(cast) => save.mutate({ cast })}
+          />
         </Show>
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Asks

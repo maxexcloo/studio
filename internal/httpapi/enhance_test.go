@@ -129,6 +129,13 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		t.Fatalf("a failed rewrite should send the prompt as written: %s", received["prompt"])
 	}
 
+	if _, done, prompt := sent("fixture:system", ""); done.Enhance != store.DefaultEnhance || !strings.Contains(prompt, "Resolve ambiguities") {
+		t.Fatalf("an account that never chose should get the default level and add-ons: %q %q", done.Enhance, prompt)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"off"}`, nil, 200).Body.Close()
+	if _, _, prompt := sent("fixture:system", ""); prompt != "fixture:system" {
+		t.Fatalf("an account that chose off should send its prompts as written: %q", prompt)
+	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
 	if _, _, prompt := sent("fixture:system", ""); !strings.Contains(prompt, "Keep the requested subject, action, and any named style") {
 		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)

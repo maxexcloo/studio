@@ -136,6 +136,7 @@ func (a API) Handler() http.Handler {
 		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
 		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
 		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
+		mux.HandleFunc("POST /api/admin/setup", a.authenticated(a.finishSetup))
 	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
@@ -390,11 +391,18 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		plugin.Internal(w, err)
 		return
 	}
+	setup, err := a.needsSetup(r, session.Account)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
 	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
 		// Password says the account signs in with a password, which it can change.
-		Password bool   `json:"password"`
-		Version  string `json:"version"`
-	}{session.Account, a.pluginNames, password, a.Version})
+		Password bool `json:"password"`
+		// Setup opens the setup steps, for the first administrator of a new Studio.
+		Setup   bool   `json:"setup"`
+		Version string `json:"version"`
+	}{session.Account, a.pluginNames, password, setup, a.Version})
 }

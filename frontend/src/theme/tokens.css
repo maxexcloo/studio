@@ -222,13 +222,12 @@
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
 
-  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> menus -> modals/sheets -> popovers -> submenus -> notifications -> tap bursts. */
+  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> modals/sheets -> menus and popovers -> submenus -> notifications -> tap bursts. */
   --layer-raised: 10;
   --layer-dock: 30;
   --layer-screen: 45;
   --layer-overlay: 60;
   --layer-browse: 61;
-  --layer-menu: 70;
   --z-index-overlay: 80;
   --layer-popover: 90;
   --layer-submenu: 91;

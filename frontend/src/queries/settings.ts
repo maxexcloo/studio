@@ -185,24 +185,6 @@ export const useSaveSetting = () => {
     ),
   };
 };
-/** Saves where Radiance runs, restarting Studio when the address needs it; a failure shows in the form. */
-export const useConnectRadiance = () =>
-  useMutation(() => ({
-    meta: { inlineError: true },
-    mutationFn: async (value: string) => {
-      const list = await api.request("PUT /api/admin/settings/{key}", {
-        params: { key: "radiance.url" },
-        body: { value },
-      });
-      queryClient.setQueryData(settingsKeys.configuration, list ?? []);
-      if (list?.find((s) => s.key === "radiance.url")?.restart)
-        await api.request("POST /api/admin/restart", {});
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: queries.deployment().queryKey,
-      }),
-  }));
 export const useSetUncensored = () => {
   const set = useMutation(() => ({
     mutationFn: (on: boolean) =>

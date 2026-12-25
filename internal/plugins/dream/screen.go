@@ -134,25 +134,36 @@ func (s *service) screen(ctx context.Context, account int64) error {
 			s.screened.mark(account, id)
 			continue
 		}
-		var outcome decision
-		err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
-			if outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "dislike", Reason: "similar"}); err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET decided_by='dream' WHERE id=?", id)
-			return err
-		})
-		if err != nil && !errors.Is(err, errConflict) {
+		held, err := s.setAside(ctx, account, id)
+		if err != nil {
 			return err
 		}
 		s.screened.mark(account, id)
-		if err != nil {
-			continue
+		if held {
+			slog.Info("Dream skipped a comparison as too similar", "account", account, "card", id, "likeness", alike, "threshold", threshold)
 		}
-		slog.Info("Dream skipped a comparison as too similar", "account", account, "card", id, "likeness", alike, "threshold", threshold)
-		s.decided(account, id, "dislike", outcome)
 	}
 	return nil
+}
+
+// setAside passes a ready card as Too Similar on Dream's own account, which teaches nothing, and
+// reports false when it was decided meanwhile.
+func (s *service) setAside(ctx context.Context, account, id int64) (bool, error) {
+	var outcome decision
+	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
+		if outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "dislike", Reason: "similar"}); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET decided_by='dream' WHERE id=?", id)
+		return err
+	})
+	if errors.Is(err, errConflict) {
+		return false, nil
+	}
+	if err == nil {
+		s.decided(account, id, "dislike", outcome)
+	}
+	return err == nil, err
 }
 
 // screenThreshold is the likeness above which a comparison is too similar to show, or more than

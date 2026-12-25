@@ -351,7 +351,7 @@ export function useGenerate() {
     }
   };
   /** Sends the draft unless it's blocked or already sending: true once it's queued, false when it can't be, nothing while a send is in flight. */
-  const run = async () => {
+  const run = async (written = asWritten()) => {
     if (inFlight) return;
     // A model that reads blocked may have started since its state was read, so it is read again first.
     if (reasons().length && current() && stateOf(current()!.state).blocked) await rereadModels();
@@ -360,8 +360,7 @@ export function useGenerate() {
     inFlight = true;
     setSending(true);
     try {
-      if (review.first() && !asWritten() && !draft().compare && (await enhanceFirst()))
-        return false;
+      if (review.first() && !written && !draft().compare && (await enhanceFirst())) return false;
       if (!(await submitDraft())) return false;
     } finally {
       inFlight = false;

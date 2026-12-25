@@ -61,7 +61,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
 		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
-		UpscaleKept: "off", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
+		TargetLength: autoLength, UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
 

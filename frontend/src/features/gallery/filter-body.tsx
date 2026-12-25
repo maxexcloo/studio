@@ -7,7 +7,8 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { FacetChoices, type FilterFacet, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
-import { FacetValues, TITLES, useShownFacets } from "./facets";
+import { FacetValues } from "./facet-values";
+import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { choices, choose, type Choices, type Kind } from "./state";
 

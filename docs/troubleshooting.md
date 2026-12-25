@@ -30,9 +30,13 @@ Check the username, which is not an email address unless it was created as one. 
 
 ## Connecting to Radiance
 
-### Connect to Radiance
+### Nothing Answers At… / Studio Can't Find… on Its Network
 
-A new Studio asks where Radiance runs. Give the address as Studio's server reaches it, not as the browser does: inside Compose or Kubernetes that is the service name, such as `http://radiance:8000`.
+The setup steps try Radiance's address before saving it. Give the address as Studio's server reaches it, not as the browser does: inside Compose or Kubernetes that is the service name, such as `http://radiance:8000`. Administration › Upkeep › Set Up Studio tries another.
+
+### Radiance Asks for a Key / Radiance Refused Studio's Key
+
+Put the key in the environment variable `STUDIO_RADIANCE_API_KEY`, or the one `radiance.api-key-env` names in `studio.yaml`, and restart Studio.
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 

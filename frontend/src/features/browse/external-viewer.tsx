@@ -33,7 +33,7 @@ import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
 import { firstPart, type Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
-import { setViewing } from "./open";
+import { setViewing, viewing } from "./open";
 import { ThumbsStrip } from "./thumbs-strip";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
@@ -151,6 +151,8 @@ export function ExternalViewer(props: {
   const closed = () => props.onClose();
 
   function show() {
+    // One opened over another, as a reference's is, leaves that one showing.
+    const beneath = viewing();
     setViewing(true);
     shownKey = props.items[0]?.key;
     const viewer = new PhotoSwipe({
@@ -310,8 +312,8 @@ export function ExternalViewer(props: {
       // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
       // such as a picker's search, doesn't: the top layer alone answers, so Escape closes only it.
       if (typing(e.target) && above(viewer.element, e.target as Node)) return;
-      // A dialog or menu opened over the viewer answers its own Escape.
-      if (e.key === "Escape" && !untrack(sheet) && layerAbove(viewer.element)) return;
+      // A dialog, such as the composer, or a menu opened over the viewer answers its own keys.
+      if (!untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       const v = untrack(video);
       if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
@@ -334,7 +336,7 @@ export function ExternalViewer(props: {
       const open = pswp;
       pswp = undefined;
       open?.destroy();
-      setViewing(false);
+      setViewing(beneath);
     };
   }
   // Back closes the viewer before what it opened over.
