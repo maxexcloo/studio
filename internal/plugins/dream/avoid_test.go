@@ -107,7 +107,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{excluded: []string{"hats", "music"}}}
-	s.writeClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8)
+	s.writeClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
 	// H3's own section labels, such as its music line, are not what the clip shows.
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, not even negated: hats, music") || c.Prompt != h3Prompt {
 		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)
@@ -162,6 +162,69 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	s.undo(w, r, a)
 	if got := suggested(); w.Code != 204 || len(got) != 0 {
 		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
+	}
+}
+
+func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for range 6 {
+			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+			ids, err := resultIDs(ctx, tx, card, a.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE media SET tags='["clown"]' WHERE id=?`, ids[1]); err != nil {
+				return err
+			}
+			if _, err := s.decide(ctx, tx, a.ID, card, feedback{
+				Action:  "members",
+				Members: map[int64]string{ids[0]: "keep", ids[1]: "dislike"},
+				Reasons: map[int64]string{ids[1]: "taste"},
+			}); err != nil {
+				return err
+			}
+		}
+		var project int64
+		if err := tx.QueryRow(`INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled,local_taste) VALUES (?,'Local','','','',1,1) RETURNING id`, a.ID).Scan(&project); err != nil {
+			return err
+		}
+		card := comparisonCard(t, tx, a.ID, "ready", "", project, [][]float32{angled(0)})
+		ids, err := resultIDs(ctx, tx, card, a.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.decide(ctx, tx, a.ID, card, feedback{Action: "like"}); err != nil {
+			return err
+		}
+		var verdict string
+		if err := tx.QueryRow(`SELECT verdict FROM media WHERE id=?`, ids[0]).Scan(&verdict); err != nil {
+			return err
+		}
+		if verdict != "star" {
+			t.Fatalf("like in a local-taste project should star the gallery item, got %q", verdict)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var suggested []string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		asks, err := taste.Asks(ctx, tx, a.ID)
+		for _, ask := range asks {
+			if ask.Suggested {
+				suggested = append(suggested, ask.Phrase)
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(suggested, []string{"clown"}) {
+		t.Fatalf("Not My Taste on comparison sides should teach Taste: %q", suggested)
 	}
 }
 

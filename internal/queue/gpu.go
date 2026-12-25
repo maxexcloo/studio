@@ -134,7 +134,47 @@ func (q *Queue) place(job store.Job) (store.Job, bool) {
 	defer q.mu.Unlock()
 	member, side := q.member(job, images, waiting, typical)
 	job.Member = member
+	job.SideBySide = side && member != ""
 	return job, side
+}
+
+// Annotate marks active and queued jobs that Automatic (or Side by Side) runs on one card beside
+// local text, so Activity can say so in words.
+func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
+	if len(jobs) == 0 {
+		return
+	}
+	counts := map[int64]int{}
+	for i := range jobs {
+		j := &jobs[i]
+		if !paced(*j) || (j.Status != "queued" && j.Status != "running" && j.Status != "cancelling") {
+			continue
+		}
+		q.mu.Lock()
+		if r := q.active[j.ID]; r != nil {
+			r.mu.Lock()
+			j.SideBySide = r.job.SideBySide
+			r.mu.Unlock()
+			q.mu.Unlock()
+			continue
+		}
+		q.mu.Unlock()
+		if j.Status != "queued" {
+			continue
+		}
+		n, ok := counts[j.GroupID]
+		if !ok {
+			images, _, err := q.db.GroupImages(ctx, j.AccountID, j.GroupID)
+			if err == nil {
+				n = images
+			}
+			counts[j.GroupID] = n
+		}
+		q.mu.Lock()
+		one, _ := q.members(j.Model)
+		j.SideBySide = one != "" && q.sideBySide(*j, n)
+		q.mu.Unlock()
+	}
 }
 
 // textMember is the member a text request for model names while Studio runs text and images side

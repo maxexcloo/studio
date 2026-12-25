@@ -23,6 +23,7 @@ type feedback struct {
 	WinnerID int64             `json:"winnerId,omitempty"`
 	Ratings  map[int64]float64 `json:"ratings,omitempty"`
 	Members  map[int64]string  `json:"members,omitempty"`
+	Reasons  map[int64]string  `json:"reasons,omitempty"`
 	Reason   string            `json:"reason,omitempty"`
 }
 
@@ -47,6 +48,16 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	n := float64(len(ids))
 	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "dislike" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
+	}
+	if len(v.Reasons) != 0 {
+		if v.Action != "members" {
+			return nil, errVerdict
+		}
+		for _, r := range v.Reasons {
+			if !slices.Contains(passReasons, r) {
+				return nil, errVerdict
+			}
+		}
 	}
 	// A whole-card Dislike or Neither without a reason is a plain Dislike. A member passed within
 	// Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
@@ -202,14 +213,17 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	for _, media := range ids {
 		ch := choices[media]
 		verdict := ""
+		if ch.verdict == "like" {
+			verdict = "star"
+		}
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
 				// The star counts 1 in Taste as well.
-				verdict, weights[media] = "star", ch.weight
+				weights[media] = ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
-				if vote.Reason == "taste" {
+				if vote.Reason == "taste" || vote.Reasons[media] == "taste" {
 					passed = append(passed, media)
 				}
 			case ch.weight != 0:

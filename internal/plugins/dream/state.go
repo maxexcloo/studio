@@ -26,15 +26,16 @@ type personal struct {
 	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
 	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
 	// NeverPause keeps Dream making cards however many wait unseen.
-	NeverPause bool `json:"neverPause"`
-	// NoDailyLimit lets Dream make cards past the daily limits, for administrators only.
-	NoDailyLimit   bool `json:"noDailyLimit"`
+	NeverPause     bool `json:"neverPause"`
 	MixNew         int  `json:"mixNew"`
 	MixComparisons int  `json:"mixComparisons"`
 	MixExisting    int  `json:"mixExisting"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is
 	// off and autoLength extends each kept clip once.
 	TargetLength int `json:"targetLength"`
+	// LongClips is how often Dream draws a long multi-beat clip on a model that makes them: off,
+	// sometimes or often.
+	LongClips string `json:"longClips"`
 	// UpscaleKept upscales results kept or liked this past week 2x, 4x or, on auto, images to a 4K
 	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
 	// account's own work is idle, or is off.
@@ -47,9 +48,10 @@ type personal struct {
 }
 
 var (
-	targetLengths  = []int{autoLength, 0, 20, 30}
-	upscaleChoices = []string{"off", "auto", "2x", "4x"}
-	explorations   = []string{"familiar", "balanced", "exploratory"}
+	targetLengths   = []int{autoLength, 0, 20, 30}
+	longClipChoices = []string{"off", "sometimes", "often"}
+	upscaleChoices  = []string{"off", "auto", "2x", "4x"}
+	explorations    = []string{"familiar", "balanced", "exploratory"}
 )
 
 const mixBudget = 100
@@ -61,7 +63,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
 		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
-		TargetLength: autoLength, UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
+		TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
 
@@ -114,7 +116,7 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 	if (n || c || e) && (slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] != mixBudget) {
 		return "Set the Dream mix to whole numbers totalling 100"
 	}
-	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) || !slices.Contains(explorations, p.Exploration) {
+	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(longClipChoices, p.LongClips) || !slices.Contains(upscaleChoices, p.UpscaleKept) || !slices.Contains(explorations, p.Exploration) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""
@@ -340,9 +342,6 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 			if _, ok := patch[key]; ok && !validUnseen(n, rules) {
 				return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 			}
-		}
-		if _, ok := patch["noDailyLimit"]; ok && next.NoDailyLimit && a.Role != store.Administrator {
-			return invalid("Only administrators can turn off Dream's daily limits")
 		}
 		if _, ok := patch["neverPause"]; ok && next.NeverPause && a.Role != store.Administrator {
 			return invalid("Only administrators can turn off Dream's pause")

@@ -27,6 +27,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -312,6 +313,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
+		if err := s.wantedSettings(ctx, a, model, settings, cards[model]); err != nil {
+			return nil, err
+		}
 		dropped = append(dropped, left...)
 		plan = append(plan, planned{Model: model, Size: settings.Size, Jobs: -len(jobs), Results: -results})
 		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
@@ -483,6 +487,88 @@ func (s services) wanted(ctx context.Context, a store.Account, whole bool, promp
 		return plugin.Ruled{Rule: "taste", Err: invalid(strings.Join(problems, "; "))}
 	}
 	return nil
+}
+
+// wantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
+// account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
+func (s services) wantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+	if s.Taste == nil || s.Taste.Steering == nil {
+		return nil
+	}
+	steering, err := s.Taste.Steering(ctx, a.ID, "")
+	if err != nil {
+		return err
+	}
+	never := steering.Never
+	if len(never.Refs) == 0 {
+		return nil
+	}
+	var facts taste.Facts
+	if s.Taste.Facts != nil {
+		if facts, err = s.Taste.Facts(ctx); err != nil {
+			return err
+		}
+	}
+	var problems []string
+	add := func(label, value string) {
+		if value == "" {
+			return
+		}
+		entry := label + " " + strconv.Quote(value)
+		if !slices.Contains(problems, entry) {
+			problems = append(problems, entry)
+		}
+	}
+	if model != "" {
+		if taste.HasFold(never.IDs("models"), model) {
+			add("model", model)
+		}
+		if fam := facts.Family(model); fam != "" && taste.HasFold(never.IDs("families"), fam) {
+			add("model family", fam)
+		}
+	}
+	loraNames := make([]string, 0, len(settings.LoRAs))
+	for _, l := range settings.LoRAs {
+		loraNames = append(loraNames, l.Name)
+		if taste.HasFold(never.IDs("loras"), l.Name) {
+			add("LoRA", l.Name)
+		}
+	}
+	for _, role := range facts.Roles(loraNames) {
+		if role != "" && taste.HasFold(never.IDs("roles"), role) {
+			add("LoRA role", role)
+		}
+	}
+	size := cmp.Or(settings.Size, card.DefaultSize)
+	if w, h, ok := parseSize(size); ok {
+		if shape := taste.Orientation(float64(w), float64(h)); shape != "" && taste.HasFold(never.IDs("shapes"), shape) {
+			add("shape", shape)
+		}
+		if res := taste.Resolution(float64(w), float64(h)); res != "" && taste.HasFold(never.IDs("resolutions"), res) {
+			add("resolution", cmp.Or(taste.ResolutionName(res), res))
+		}
+	}
+	if model != "" {
+		for _, trait := range facts.ResultTraits(model, loraNames) {
+			if taste.HasFold(never.IDs("traits"), trait) {
+				add("trait", trait)
+			}
+		}
+	}
+	if len(problems) > 0 {
+		return plugin.Ruled{Rule: "taste", Err: invalid("the user's taste never uses " + strings.Join(problems, ", ") + "; choose another option")}
+	}
+	return nil
+}
+
+func parseSize(size string) (int, int, bool) {
+	ws, hs, ok := strings.Cut(strings.ToLower(strings.TrimSpace(size)), "x")
+	if !ok {
+		return 0, 0, false
+	}
+	w, errW := strconv.Atoi(ws)
+	h, errH := strconv.Atoi(hs)
+	return w, h, errW == nil && errH == nil && w > 0 && h > 0
 }
 
 // quoted is each distinct word once, quoted, in the order they came.
@@ -1447,6 +1533,11 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 		if args.Settings.Settings.LoRAs, err = loras(known, args.Settings.LoRAs); err != nil {
+			return nil, err
+		}
+	}
+	if args.Model != "" || len(args.Settings.Settings.LoRAs) > 0 || args.Settings.Settings.Size != "" {
+		if err := s.wantedSettings(ctx, a, args.Model, args.Settings.Settings, queue.Capabilities{}); err != nil {
 			return nil, err
 		}
 	}

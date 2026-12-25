@@ -107,6 +107,8 @@ type Job struct {
 	// Speed is how the job shares Radiance's cards, a person's choice for its run: SpeedFull or
 	// SpeedSide, else empty for radiance.gpu-use's.
 	Speed string `json:"speed,omitempty"`
+	// SideBySide reports that the queue runs or plans this job on one card beside local text; never stored.
+	SideBySide bool `json:"sideBySide,omitempty"`
 	// Member is the pool member the queue names for this run in place of Model; never stored.
 	Member string `json:"-"`
 }

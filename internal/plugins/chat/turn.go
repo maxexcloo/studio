@@ -234,13 +234,29 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 }
 
 // regenerate answers a user message (or a reply's user message) again as a new version, the last
-// unless the form names one, on another model when the form names one.
+// unless the form names one, on another model when the form names one. With continue, a failed
+// reply resumes from its saved messages rather than starting from scratch.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		MessageID int64  `json:"messageId,omitempty"`
 		Model     string `json:"model,omitempty"`
+		Continue  bool   `json:"continue,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if form.Continue {
+		c, err := s.lookup(r.Context(), a.ID, r.PathValue("id"))
+		if !respond(w, err) {
+			return
+		}
+		if c.Status != "failed" {
+			respond(w, errInput)
+			return
+		}
+		s.run(w, r, a, form.Model, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+			return nil, nil, nil
+		})
 		return
 	}
 	s.run(w, r, a, form.Model, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {

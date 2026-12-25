@@ -213,10 +213,10 @@ export const useStop = () =>
   }));
 export const useRegenerate = () =>
   useMutation(() => ({
-    mutationFn: (v: { id: string; model?: string; messageId?: number }) =>
+    mutationFn: (v: { id: string; model?: string; messageId?: number; continue?: boolean }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id: v.id },
-        body: { model: v.model, messageId: v.messageId },
+        body: { model: v.model, messageId: v.messageId, continue: v.continue },
       }),
   }));
 /**

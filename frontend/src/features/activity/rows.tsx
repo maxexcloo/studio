@@ -158,6 +158,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       // reason to wait takes the model's place, so a phone shows it whole.
       !props.run && !reason() && name(),
       reason(),
+      !props.run && (live() || queued()) && !job().speed && job().sideBySide && "Side by Side",
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       ...(usual() ? [] : asker()),

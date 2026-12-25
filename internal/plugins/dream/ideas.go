@@ -373,7 +373,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		break
 	}
 	if c.Kind == "video" && c.Source != "remaster" && c.Source != "comparison" {
-		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds)
+		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips)
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)

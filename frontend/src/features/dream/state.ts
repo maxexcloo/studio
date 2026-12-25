@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import type { DreamCard } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import type { DeckView } from "../../queries/dream";
-import type { Member } from "./verdict";
+import type { Member, Reason } from "./verdict";
 
 /** What the deck shows, remembered across visits: both kinds, any source, model and project, mixed. */
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
@@ -38,13 +38,23 @@ export const deckId = (card: DreamCard, media?: number) => (media === undefined 
  * all as one verdict.
  */
 const [members, setMembers] = createSignal<Record<number, Record<number, Member>>>({});
+const [memberReasons, setMemberReasons] = createSignal<Record<number, Record<number, Reason>>>({});
 export const membersOf = (card: number) => members()[card] ?? {};
-export const setMember = (card: number, media: number, choice?: Member) =>
+export const memberReasonsOf = (card: number) => memberReasons()[card] ?? {};
+export const setMember = (card: number, media: number, choice?: Member, reason?: Reason) => {
   setMembers((all) => {
     const { [media]: _, ...rest } = all[card] ?? {};
     return { ...all, [card]: choice ? { ...rest, [media]: choice } : rest };
   });
-export const clearMembers = (card: number) => setMembers(({ [card]: _, ...rest }) => rest);
+  setMemberReasons((all) => {
+    const { [media]: _, ...rest } = all[card] ?? {};
+    return { ...all, [card]: choice && reason ? { ...rest, [media]: reason } : rest };
+  });
+};
+export const clearMembers = (card: number) => {
+  setMembers(({ [card]: _, ...rest }) => rest);
+  setMemberReasons(({ [card]: _, ...rest }) => rest);
+};
 
 /** Each comparison's side picked to show, by media id, until it is judged. */
 const [fronts, setFronts] = createSignal<Record<number, number>>({});

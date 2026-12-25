@@ -31,7 +31,7 @@ export function DeckEmpty() {
     if (!n) return;
     const quota = state.data[kind];
     const making = `${plural(n, kind === "image" ? "Image" : "Video")} on the Way`;
-    return quota.unlimited ? making : `${making} · ${quota.used} of ${quota.limit} Today`;
+    return `${making} · ${quota.used} of ${quota.limit} Today`;
   };
   const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
   const held = () =>

@@ -50,8 +50,17 @@ export function RunGroup(props: {
     [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
       .filter(Boolean)
       .join(" · ");
+  const sideBySide = () =>
+    !props.entry.dream &&
+    props.entry.jobs.some(
+      (j) => (j.status === "running" || j.status === "queued") && !j.speed && j.sideBySide,
+    );
   const state = () =>
-    [`${props.entry.done} of ${props.entry.total} Done`, held() && "Paused"]
+    [
+      `${props.entry.done} of ${props.entry.total} Done`,
+      sideBySide() && "Side by Side",
+      held() && "Paused",
+    ]
       .filter(Boolean)
       .join(" · ");
   const title = () => (

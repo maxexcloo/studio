@@ -406,7 +406,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`),
 		clip: clipWriting{opening: image, theme: "Cut once to reveal."}}
-	s.writeClip(ctx, a, &c, cards, 8)
+	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") || !strings.HasSuffix(c.Prompt, "non_diegetic_music: N/A") {
 		t.Fatalf("an H3 clip should take the written sections after one first-frame line, with nothing after its music:\n%s", c.Prompt)
 	}
@@ -423,7 +423,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	// Without a theme the clip is one take: a reply that cuts is asked again, and a second one leaves
 	// the source's prompt, led by the picture.
 	c = card{Kind: "video", Source: "extend", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
-	s.writeClip(ctx, a, &c, cards, 8)
+	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if len(*sent) != 3 || !strings.Contains((*sent)[2], "one continuous take; write it all as [Shot 1]") ||
 		!strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
 		strings.Count(c.Prompt, motion.H3FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
@@ -435,7 +435,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	s.writeClip(ctx, a, &c, cards, 8)
+	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
 		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
 		!strings.Contains((*sent)[0], "Aim for this energy") || !strings.Contains(string(c.Inputs), `"motion"`) {
@@ -450,13 +450,13 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	s.writeClip(ctx, a, &c, cards, 8)
+	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if c.Prompt != h3Prompt || len(*sent) != 2 || !strings.Contains((*sent)[1], "no JSON object") {
 		t.Fatalf("a clip should take only the written sections, asking again after a reply without them:\n%s\n%d chats", c.Prompt, len(*sent))
 	}
 
 	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-	(&service{}).writeClip(ctx, a, &c, cards, 8)
+	(&service{}).writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if c.Prompt != "A woman runs along a wet boardwalk at dawn." {
 		t.Fatalf("without a chat model the clip keeps its prompt: %q", c.Prompt)
 	}
