@@ -29,11 +29,6 @@ import { UpdateBanner } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
-const ConnectRadiance = lazy(() =>
-  import("../settings/connect-radiance").then((m) => ({
-    default: m.ConnectRadiance,
-  })),
-);
 const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
@@ -121,6 +116,17 @@ function Shell(props: { children: JSX.Element }) {
   );
   const pages = usePages();
   const me = useMe();
+  // A new Studio opens its first administrator's setup steps, once a load, so links in them lead out.
+  let greeted = false;
+  createEffect(
+    // The root moves on to Images by itself first.
+    () => !!me.data?.setup && location.pathname !== "/",
+    (setup) => {
+      if (!setup || greeted) return;
+      greeted = true;
+      if (!location.pathname.startsWith("/setup")) navigate("/setup", { replace: true });
+    },
+  );
   let linked = false;
   createEffect(
     () => me.isSuccess,
@@ -224,7 +230,6 @@ function Shell(props: { children: JSX.Element }) {
       <Loading fallback={null}>
         <Dialogs />
         <ShortcutsSheet />
-        <ConnectRadiance />
         <InstallSheet />
         <Browser />
       </Loading>

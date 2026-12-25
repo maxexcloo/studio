@@ -12,10 +12,28 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 | [`config/compose.yaml`](../config/compose.yaml) with [`studio.yaml`](../config/studio.yaml) | Usernames and passwords | Off          | Its own container                       |
 | [`config/kubernetes.yaml`](../config/kubernetes.yaml)                                       | Single sign-on          | On           | Optional                                |
 
-- **Binary:** Studio looks for Radiance at <http://localhost:8000> and asks for another address on first run. It keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
+- **Binary:** Studio keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
 - **Docker or Podman:** the container uses the host's network, since single-user mode answers only this computer. Podman takes the same commands (`podman run`, `podman compose`).
 - **Compose:** copy [`config/.env.example`](../config/.env.example) to `config/.env` and fill it in first. The first visit sets up Studio's administrator.
 - **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create. Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is a fuller example.
+
+## First Visit
+
+A new Studio opens its setup steps for its first administrator. Each step can be skipped, applies what it changes and has its usual place in Administration:
+
+1. **Your Account:** who you are and how people sign in. With local accounts, the first visit makes the administrator just before.
+2. **Connect Radiance:** its address, found by itself at <http://localhost:8000> or `http://radiance:8000`, and tried before it is saved. A failure says why: nothing answers, the name isn't found, a key is wanted or refused, or something else is there.
+3. **Choose Models:** the image, video and text models new work starts with, and those Studio captions, searches and writes with. Studio picks one for each job Radiance has a model for.
+4. **Choose Plugins:** a switch for each, with what an off one still needs. Studio restarts to apply them.
+5. **Make a First Picture:** a prompt to try, which Images shows as it is made.
+
+Administration › Upkeep › Set Up Studio opens them again. A Studio already in use when it gained these steps doesn't show them by itself. A value set in `studio.yaml` shows locked.
+
+Some things stay outside the app, as they decide how Studio starts or are secret. Set these in `studio.yaml` and the environment first, or later and then restart Studio:
+
+- Radiance itself, with at least one image model, and ffmpeg.
+- Sign-in, the server's address and HTTPS, for anyone but this computer.
+- The variables that hold keys: Radiance's if it wants one, Civitai's, the cloud gateway's and the MCP plugin's. The Reddit plugin needs a Redlib instance, whose address the app takes.
 
 ## Accounts
 
@@ -66,6 +84,6 @@ go run ./cmd/fake-radiance
 STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend
 ```
 
-Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, on first run. The last serves the web app with hot reload.
+Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, in the setup steps. The last serves the web app with hot reload.
 
 `go vet ./... && go test -vet=off ./...` runs the Go checks, `npm run check && npm test` in `frontend` the web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).

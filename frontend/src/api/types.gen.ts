@@ -785,7 +785,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "setup": boolean; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -1465,7 +1465,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/work": {
@@ -1738,6 +1738,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/admin/setup": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -3298,7 +3306,7 @@ export type DreamSplit = { "comparison": number; "existing": number; "new": numb
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 

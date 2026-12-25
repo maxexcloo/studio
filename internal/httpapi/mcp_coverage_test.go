@@ -109,6 +109,7 @@ var reach = map[string]string{
 	"POST /api/admin/gallery/descriptions":      "maintenance",
 	"PUT /api/admin/settings/{key}":             "set_settings",
 	"POST /api/admin/restart":                   "maintenance",
+	"POST /api/admin/setup":                     "no: closes the setup steps, the screen's own state; set_settings and maintenance make every change in them",
 	"POST /api/admin/benchmarks":                "no: a benchmark results file is uploaded from disk",
 	"DELETE /api/admin/benchmarks/{id}":         "delete_benchmark",
 	"POST /api/admin/benchmarks/run":            "maintenance",

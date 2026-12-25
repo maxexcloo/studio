@@ -46,7 +46,7 @@
 
 # # The Radiance server that runs local models.
 # radiance:
-#   # Radiance's address. A new Studio asks for it on first run. (app)
+#   # Radiance's address. A new Studio asks for it as it is set up. (app)
 #   url: http://localhost:8000
 #   # The environment variable holding Radiance's API key. Unset, Studio sends no key.
 #   api-key-env: RADIANCE_API_KEY

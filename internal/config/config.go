@@ -56,7 +56,7 @@ type Auth struct {
 }
 
 type Radiance struct {
-	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
+	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it as it is set up." default:"http://localhost:8000" app:"true"`
 	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key. Unset, Studio sends no key." example:"RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
