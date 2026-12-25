@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -36,7 +38,9 @@ type Service struct {
 	secure    bool
 	client    *http.Client
 	oauth     oauth2.Config
-	verifier  *oidc.IDTokenVerifier
+	// finding guards provider, read from the issuer once it answers.
+	finding  sync.Mutex
+	provider *oidc.Provider
 	// failures holds each username's wrong passwords in a row, guarded by checking.
 	failures map[string]failure
 }
@@ -59,21 +63,36 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 		return s, nil
 	}
 	s.client = &http.Client{Timeout: 10 * time.Second}
-	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, s.client), cfg.Issuer)
-	if err != nil {
-		return nil, err
-	}
-	s.verifier = provider.Verifier(&oidc.Config{ClientID: cfg.ClientID})
 	scopes := []string{oidc.ScopeOpenID, "profile"}
 	if cfg.AdminGroup != "" {
 		scopes = append(scopes, "groups")
 	}
 	s.oauth = oauth2.Config{
-		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Endpoint: provider.Endpoint(),
+		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
 		RedirectURL: strings.TrimRight(publicURL, "/") + "/api/auth/callback",
 		Scopes:      scopes,
 	}
+	// Those signed in need no provider, so Studio starts without it and asks again at a sign-in.
+	if _, _, err := s.signOn(ctx); err != nil {
+		slog.Warn("Single sign-on isn't answering; Studio tries again when someone signs in", "error", err)
+	}
 	return s, nil
+}
+
+// signOn is what a sign-in through the provider needs, asking the issuer for it until it answers.
+func (s *Service) signOn(ctx context.Context) (oauth2.Config, *oidc.IDTokenVerifier, error) {
+	s.finding.Lock()
+	defer s.finding.Unlock()
+	if s.provider == nil {
+		provider, err := oidc.NewProvider(oidc.ClientContext(ctx, s.client), s.issuer)
+		if err != nil {
+			return oauth2.Config{}, nil, err
+		}
+		s.provider = provider
+	}
+	oauth := s.oauth
+	oauth.Endpoint = s.provider.Endpoint()
+	return oauth, s.provider.Verifier(&oidc.Config{ClientID: oauth.ClientID}), nil
 }
 
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {

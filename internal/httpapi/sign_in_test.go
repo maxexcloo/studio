@@ -3,10 +3,13 @@ package httpapi_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -150,4 +153,37 @@ func TestSessionsLastUntilSignOut(t *testing.T) {
 	}
 	apitest.Request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
 	apitest.Request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
+}
+
+func TestStudioStartsWhileSingleSignOnIsDownAndSignsInOnceItAnswers(t *testing.T) {
+	t.Parallel()
+	var up atomic.Bool
+	var identity *httptest.Server
+	identity = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up.Load() {
+			http.Error(w, "no available server", http.StatusServiceUnavailable)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"issuer": identity.URL, "authorization_endpoint": identity.URL + "/auth",
+			"token_endpoint": identity.URL + "/token", "jwks_uri": identity.URL + "/keys"})
+	}))
+	t.Cleanup(identity.Close)
+	f := signInStudio(t, openStore(t), config.Auth{Mode: "oidc", Issuer: identity.URL, ClientID: "studio"})()
+	client := *f.Client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	login := func() string {
+		response, err := client.Get(f.URL + "/api/auth/login")
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.Header.Get("Location")
+	}
+	if got := login(); got != "/?sign-in=unavailable" {
+		t.Errorf("while down, sign-in goes to %q", got)
+	}
+	up.Store(true)
+	if got := login(); !strings.HasPrefix(got, identity.URL+"/auth?") {
+		t.Errorf("once up, sign-in goes to %q", got)
+	}
 }
