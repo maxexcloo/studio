@@ -50,7 +50,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await expect(position).not.toHaveAttribute("aria-valuenow", "1");
 });
 
-test("An audio clip's Recreate runs it again and opens it in the composer @shared", async ({
+test("An audio clip's Recreate runs it again and opens it in the composer over the viewer @shared", async ({
   page,
   request,
 }) => {
@@ -80,6 +80,6 @@ test("An audio clip's Recreate runs it again and opens it in the composer @share
     .toBe(2);
   await action(page, "Recreate").click();
   await pick(page, "Recreate in Composer");
-  await expect(page).toHaveURL(/\/create/);
-  await expect(page.getByText(lyrics, { exact: true }).first()).toBeVisible();
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox").first()).toHaveValue(lyrics);
 });
