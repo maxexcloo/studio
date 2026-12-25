@@ -119,8 +119,6 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-star: var(--star);
-  --color-segment: var(--segment);
-  --color-segment-foreground: var(--foreground);
   --color-border: var(--border);
   --color-separator: var(--separator);
   --color-focus: var(--focus);

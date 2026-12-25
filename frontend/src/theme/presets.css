@@ -2,7 +2,7 @@
  * Presets: each gives its page, ink, muted text, status, brand and media colours in light and dark;
  * the surfaces between page and ink are mixed from them below, so every theme steps the same way in
  * its own hue. Studio is also the root's, so a preset Studio doesn't know paints as Studio. Its brand
- * fills primary buttons, Generate, Likes and progress.
+ * fills primary buttons, Generate and progress, and colours what is on or chosen (`--accent`).
  */
 :root,
 [data-preset="studio"] {
@@ -105,8 +105,7 @@
 
 /*
  * The surface ladder, mixed from each scheme's page and ink: controls and cards one step above the
- * page, default fills and fields two, the selected segment three in dark (the page in light, where
- * menus and dialogs are the page too). Declared wherever a scheme is, so a dark island such as the
+ * page, default fills and fields two (menus and dialogs are the page itself in light). Declared wherever a scheme is, so a dark island such as the
  * viewer mixes from its own colours.
  */
 :root,
@@ -126,15 +125,15 @@
   --separator: color-mix(in srgb, var(--ink) var(--hairline), transparent);
   --border: var(--separator);
   --overlay: var(--ground);
-  --segment: var(--overlay);
-  /* A selected chip: darker than a default fill in light, the selected segment in dark. */
-  --selected: color-mix(in srgb, var(--ink) calc(var(--step) * 4), var(--ground));
+  /* What is chosen from a set, a chip or a segment: a tint of the brand under ink. */
+  --selected: color-mix(in srgb, var(--brand) 30%, var(--ground));
   --default-foreground: var(--foreground);
-  --accent: var(--foreground);
-  --accent-foreground: var(--background);
+  /* What is on: the brand, darkened to stand 3:1 clear of the page and a card. */
+  --accent: oklch(from var(--brand) min(l, 0.535) c h);
+  --accent-foreground: #ffffff;
   --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
   --accent-soft-foreground: var(--foreground);
-  --focus: var(--foreground);
+  --focus: var(--accent);
   /* Lifts the selected segment off its light track; dark steps it by fill alone. */
   --surface-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
   /* The Like mark, green beside Dislike's red. */
@@ -147,8 +146,9 @@
   --card-lift: 0.5;
   --hairline: 10%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
-  --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));
-  --selected: var(--segment);
+  /* Lightened, as a dark viewer on a light page keeps that page's brand. */
+  --accent: oklch(from var(--brand) max(l, 0.69) c h);
+  --accent-foreground: var(--page);
   --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
   --surface-shadow: none;
 }

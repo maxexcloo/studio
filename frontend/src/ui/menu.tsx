@@ -265,7 +265,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     when={item().toggle}
                     fallback={
                       <Show when={item().checked}>
-                        <Icon of={Check} class="ml-auto" />
+                        <Icon of={Check} class="ml-auto text-accent" />
                       </Show>
                     }
                   >
@@ -324,7 +324,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       </Show>
                     </span>
                     <Show when={item().checked}>
-                      <Icon of={Check} class="shrink-0" />
+                      <Icon of={Check} class="shrink-0 text-accent" />
                     </Show>
                     <Show when={item().hint}>
                       <span class="truncate text-xs text-muted">{item().hint}</span>

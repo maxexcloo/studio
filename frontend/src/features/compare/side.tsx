@@ -65,7 +65,7 @@ export function Side(props: {
           {
             // Only a side still to come is a box; a result stands on the page.
             "bg-shade": !props.item,
-            "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected,
+            "ring-2 ring-accent ring-offset-2 ring-offset-background": props.selected,
           },
         ]}
         style={{ "aspect-ratio": props.aspect }}
