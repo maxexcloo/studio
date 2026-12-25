@@ -29,7 +29,7 @@ func TestRemoteThumbIsMadeOnceAndKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
-	files.thumbnail = func(_ context.Context, input, output string) error {
+	files.remoteThumbnail = func(_ context.Context, input, output string) error {
 		<-release
 		source, err := os.ReadFile(input)
 		if err != nil {

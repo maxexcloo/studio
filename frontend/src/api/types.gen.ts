@@ -3176,7 +3176,7 @@ export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": numb
 
 export type CivitaiModelVersion = { "availability"?: string; "baseModel": string; "earlyAccess"?: boolean; "earlyAccessDeadline"?: string; "earlyAccessEndsAt"?: string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
-export type CivitaiResource = { "hash"?: string; "name"?: string; "type"?: string; "versionId"?: number; "weight"?: number; };
+export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 

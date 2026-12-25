@@ -41,6 +41,9 @@ type resource struct {
 	Name      string  `json:"name,omitempty"`
 	Type      string  `json:"type,omitempty"`
 	Weight    float64 `json:"weight,omitempty"`
+	// Version and BaseModel come with the name Civitai gives an import's.
+	Version   string `json:"version,omitempty"`
+	BaseModel string `json:"baseModel,omitempty"`
 }
 
 // loose reads a JSON text or number as text, and anything else as nothing.

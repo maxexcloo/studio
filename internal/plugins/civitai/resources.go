@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -60,23 +62,8 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 	if len(refs) > maxResources {
 		refs = refs[:maxResources]
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	found := make([]versionDetail, len(refs))
-	failures := make([]error, len(refs))
-	var lookups sync.WaitGroup
-	places := make(chan struct{}, 4)
-	for i, ref := range refs {
-		lookups.Go(func() {
-			places <- struct{}{}
-			defer func() { <-places }()
-			if failures[i] = s.get(ctx, paths[ref], &found[i]); notFound(failures[i]) {
-				failures[i] = nil
-			}
-		})
-	}
-	lookups.Wait()
-	if err := errors.Join(failures...); err != nil {
+	found, err := s.lookUp(r.Context(), refs, paths)
+	if err != nil {
 		failed(w, err, "Could not name the models used")
 		return
 	}
@@ -102,4 +89,46 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"items": items})
+}
+
+// lookUp reads the versions refs name at paths, four at a time; one Civitai doesn't know is empty.
+func (s *service) lookUp(ctx context.Context, refs []string, paths map[string]string) ([]versionDetail, error) {
+	found := make([]versionDetail, len(refs))
+	failures := make([]error, len(refs))
+	var lookups sync.WaitGroup
+	places := make(chan struct{}, 4)
+	for i, ref := range refs {
+		lookups.Go(func() {
+			places <- struct{}{}
+			defer func() { <-places }()
+			if failures[i] = s.get(ctx, paths[ref], &found[i]); notFound(failures[i]) {
+				failures[i] = nil
+			}
+		})
+	}
+	lookups.Wait()
+	return found, errors.Join(failures...)
+}
+
+// named is an item's resources with the names, versions and base models Civitai gives them, for an
+// import to keep; those it can't name now stay as they are.
+func (s *service) named(ctx context.Context, list []resource) []resource {
+	var refs []string
+	paths := map[string]string{}
+	for _, r := range list[:min(len(list), maxResources)] {
+		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 {
+			refs = append(refs, ref)
+			paths[ref] = "/model-versions/" + ref
+		}
+	}
+	found, _ := s.lookUp(ctx, refs, paths)
+	out := slices.Clone(list)
+	for i := range out {
+		for _, v := range found {
+			if v.ID > 0 && v.ID == out[i].VersionID {
+				out[i].Name, out[i].Type, out[i].Version, out[i].BaseModel = v.Model.Name, v.Model.Type, v.Name, v.BaseModel
+			}
+		}
+	}
+	return out
 }

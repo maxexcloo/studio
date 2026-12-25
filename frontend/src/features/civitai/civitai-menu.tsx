@@ -203,7 +203,8 @@ export function modelOffer(
   const creator = m.creator?.username || undefined;
   return {
     source: "civitai",
-    first: [...keep.lead, ...(keep.onMore ? moreActs(keep.onMore) : [])],
+    first: keep.lead,
+    more: keep.onMore && moreActs(keep.onMore),
     saved: !!keep.saved.of(ref),
     toggleSave: () => keep.saved.toggle(ref),
     collections: collectionItems(keep.saved, [ref]),

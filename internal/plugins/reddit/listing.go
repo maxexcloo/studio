@@ -185,8 +185,9 @@ func sitePath(raw string) string {
 	return path
 }
 
+// thumbURL names the edge too, so a browser that kept a smaller one asks again.
 func thumbURL(path string) string {
-	return "/api/plugins/reddit/thumb?" + url.Values{"path": {path}}.Encode()
+	return "/api/plugins/reddit/thumb?" + url.Values{"edge": {strconv.Itoa(media.RemoteEdge)}, "path": {path}}.Encode()
 }
 
 // shown is one of a post's media with Studio's URLs for showing it.

@@ -10,6 +10,7 @@ import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
 import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
+import { LoraSection, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { InstallMissing } from "./civitai-install";
@@ -27,6 +28,8 @@ type RecipeProps = {
   onModel: (id: number, version: number, name: string) => void;
   /** Leaves the viewer for a listing of the creator's or a tag's. */
   onLeave: () => void;
+  /** Its file is still being read for a prompt. */
+  reading?: boolean;
 };
 
 /**
@@ -49,12 +52,19 @@ export function Recipe(props: RecipeProps) {
 export const silent = (item: CivitaiItem) => item.kind === "image" && !item.generation?.prompt;
 export const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): CivitaiItem => ({
   ...item,
-  generation: { ...item.generation, ...metadata },
+  generation: {
+    ...item.generation,
+    ...metadata,
+    // The post's own list names Civitai's versions, where the file has only names.
+    resources: item.generation?.resources?.length ? item.generation.resources : metadata?.resources,
+  },
 });
 
 function FromFile(props: RecipeProps) {
   const file = useCivitaiMetadata(() => props.item.id);
-  return <Made {...props} item={withFile(props.item, ready(file)?.metadata)} />;
+  return (
+    <Made {...props} item={withFile(props.item, ready(file)?.metadata)} reading={file.isPending} />
+  );
 }
 
 /** An image's or video's Details, in the gallery viewer's order. */
@@ -149,7 +159,7 @@ const creatorPage = (username: string) =>
 
 /**
  * How an image or video was made, as the gallery's Details say it: its prompt, then its settings,
- * models and LoRAs, each model opening in Browse, and Install Missing for those this Studio could
+ * then its models and LoRAs, each opening in Browse, and Install Missing for those this Studio could
  * install. A model's Details show its sample's the same way.
  */
 export function Generation(props: Omit<RecipeProps, "onLeave">) {
@@ -174,42 +184,59 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
             : [],
         )
       : [];
+  const isModel = (type?: string) => /^(checkpoint|model)$/i.test(type ?? "");
+  const items = () =>
+    used().map((r): LoraFact => {
+      const m = r.model;
+      const type = m?.type ?? r.type;
+      const have = m && (props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId));
+      return {
+        // Civitai's API leaves out the models only its own generator runs.
+        name:
+          m?.name ??
+          (r.name ||
+            (named.fetchStatus === "fetching"
+              ? "Loading…"
+              : (isModel(type) && props.item.baseModel) || "Not Listed by Civitai")),
+        strength: r.weight || undefined,
+        about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, have ? "Installed" : ""],
+        triggers: m?.triggers,
+        how: m && {
+          href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,
+          open: () => props.onModel(m.modelId, m.versionId, m.name),
+        },
+      };
+    });
   const rows = (): Fact[] => [
     ["Base Model", props.item.baseModel],
     ["Guidance", made()?.guidance],
     ["Made With", made()?.tool],
-    ["Model", used().length ? undefined : made()?.model],
-    ...used().map((r): Fact => {
-      const m = r.model;
-      const name =
-        m?.name ?? r.name ?? (named.fetchStatus === "fetching" ? "Loading…" : "Unavailable");
-      const type = m?.type ?? r.type;
-      return [
-        type ? typeName(type) : "Model",
-        [name, m?.version, r.weight && r.weight !== 1 ? String(r.weight) : undefined]
-          .filter(Boolean)
-          .join(" · "),
-        m && {
-          href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,
-          open: () => props.onModel(m.modelId, m.versionId, m.name),
-        },
-      ];
-    }),
+    ["Model", used().some((r) => isModel(r.model?.type ?? r.type)) ? undefined : made()?.model],
     ["Sampler", made()?.sampler],
     ["Scheduler", made()?.scheduler],
     ["Seed", made()?.seed],
     ["Steps", made()?.steps],
+    ...(made()?.settings ?? []).map((x): Fact => [x.name, x.value]),
   ];
   return (
     <>
-      <Show when={made()?.prompt}>
+      <Show
+        when={made()?.prompt}
+        fallback={
+          <Show when={!props.reading}>
+            <DetailSection title="Prompt">
+              <p class="text-sm text-muted">Its post doesn't share a prompt.</p>
+            </DetailSection>
+          </Show>
+        }
+      >
         {(prompt) => (
           <PromptSection prompt={prompt()} negative={made()?.negative} of={props.item.id} />
         )}
       </Show>
-      <FactSection title="Generation" rows={rows()}>
-        <InstallMissing versions={[...new Set(missing())]} />
-      </FactSection>
+      <FactSection title="Generation" rows={rows()} />
+      <LoraSection title="Models & LoRAs" items={items()} />
+      <InstallMissing versions={[...new Set(missing())]} />
     </>
   );
 }
