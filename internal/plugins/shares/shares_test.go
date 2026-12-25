@@ -28,20 +28,22 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 	}
 	itemPath := fmt.Sprintf("/api/plugins/shares/media/%d", item.ID)
 	link := apitest.ReadJSON[struct{ ID, URL string }](t, apitest.Request(t, f, "POST", itemPath, "", nil, 201))
-	// A link made before Studio signed links has no salt, so it is never shown again.
+	// A link made without a key has no salt, and one signed with another key doesn't match, so neither
+	// is shown again; both still open.
 	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES ('unsigned',?,?,1,'')`,
-			store.TokenHash("unsigned-token"), item.ID)
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES ('unsigned',?1,?3,1,''),('other-key',?2,?3,1,'salt')`,
+			store.TokenHash("unsigned-token"), store.TokenHash("other-token"), item.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	listed := apitest.ReadJSON[[]struct{ ID, URL string }](t, apitest.Request(t, f, "GET", itemPath, "", nil, 200))
-	if len(listed) != 2 || listed[0] != link || !strings.HasPrefix(link.URL, f.URL+"/share/") || listed[1].URL != "" {
+	if len(listed) != 3 || listed[0] != link || !strings.HasPrefix(link.URL, f.URL+"/share/") || listed[1].URL != "" || listed[2].URL != "" {
 		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
 	}
 	public := f.Guest()
 	apitest.Request(t, public, "GET", "/api/shares/unsigned-token/file", "", nil, 200).Body.Close()
+	apitest.Request(t, public, "GET", "/api/shares/other-token/file", "", nil, 200).Body.Close()
 	path := strings.TrimPrefix(link.URL, f.URL)
 	response := apitest.Request(t, public, "GET", path, "", nil, 200)
 	page, _ := io.ReadAll(response.Body)

@@ -34,13 +34,13 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 		if s.Chats.Conversations == nil {
 			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt,token_hash FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
 		if err != nil {
 			return err
 		}
 		all, err := store.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
 			var signed share
-			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt)
+			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt, &signed.hash)
 			link.URL = s.signed(signed)
 			return link, err
 		})
@@ -94,9 +94,9 @@ func (s *service) shareChat(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		var kept share
 		if err := tx.QueryRowContext(ctx, `INSERT INTO shares_chats(chat_id,account_id,id,token_hash,salt,title,messages,created_at) VALUES (?,?,?,?,?,?,?,?)
-			ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,messages=excluded.messages RETURNING title,created_at,id,salt`,
+			ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,messages=excluded.messages RETURNING title,created_at,id,salt,token_hash`,
 			link.ChatID, a.ID, made.ID, store.TokenHash(token), made.salt, title, string(list), link.CreatedAt).
-			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt); err != nil {
+			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt, &kept.hash); err != nil {
 			return err
 		}
 		link.URL = s.signed(kept)

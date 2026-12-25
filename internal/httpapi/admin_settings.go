@@ -40,7 +40,7 @@ type Settings struct {
 // Restart marks a value that differs from the one Studio runs with until it restarts.
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
 // reports, the model another setting names, or what Studio uses in its place.
-// Missing is the key an off plugin's switch waits for, which only studio.yaml and its environment give.
+// Missing is the key an off plugin's switch waits for, which only the environment gives.
 type appSetting struct {
 	config.Setting
 	config.Value
@@ -180,7 +180,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 }
 
 // missing is what keeps the plugin a switch turns on from starting, where that is a key only
-// studio.yaml and the environment can give.
+// the environment can give.
 func (s *Settings) missing(stored map[string]json.RawMessage, key string) string {
 	candidate := maps.Clone(stored)
 	if candidate == nil {
@@ -192,11 +192,8 @@ func (s *Settings) missing(stored map[string]json.RawMessage, key string) string
 		err = s.Check(cfg)
 	}
 	env, ok := errors.AsType[*plugin.EnvError](err)
-	switch {
-	case !ok:
+	if !ok {
 		return ""
-	case env.Name == "":
-		return strings.TrimSuffix(key, "enabled") + env.Field + " in studio.yaml"
 	}
 	return "the environment variable " + env.Name
 }

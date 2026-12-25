@@ -38,7 +38,7 @@ func (Plugin) Description() string {
 func (Plugin) On() bool { return true }
 
 type settings struct {
-	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARE_SIGNING_KEY"`
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARES_SIGNING_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -110,8 +110,9 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 type share struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
-	// salt, with the share key, rebuilds the link's token; older and unsigned links have none.
-	salt string
+	// salt, with the share key, rebuilds the link's token, which hash checks; older and unsigned
+	// links have none.
+	salt, hash string
 }
 
 type listed struct {
@@ -133,13 +134,13 @@ func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media WHERE id=? AND account_id=?)`, item, a.ID).Scan(&owned); err != nil || !owned {
 				return cmp.Or(err, sql.ErrNoRows)
 			}
-			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
+			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt,token_hash FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
 			if err != nil {
 				return err
 			}
 			links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
 				var link listed
-				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt)
+				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt, &link.hash)
 				link.URL = s.signed(link.share)
 				return link, err
 			})
@@ -213,12 +214,16 @@ func (s *service) token(link share) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// signed is a signed link's address, empty for one Studio can't sign again.
+// signed is a signed link's address, empty for one Studio can't sign again, as when its key has changed.
 func (s *service) signed(link share) string {
 	if s.key == nil || link.salt == "" {
 		return ""
 	}
-	return s.url(s.token(link))
+	token := s.token(link)
+	if store.TokenHash(token) != link.hash {
+		return ""
+	}
+	return s.url(token)
 }
 
 func (s *service) url(token string) string {

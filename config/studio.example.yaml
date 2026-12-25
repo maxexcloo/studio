@@ -3,7 +3,8 @@
 # every key is optional and shows its default or an example. Settings marked (app) can also be set
 # in Administration, where a value here wins and shows locked; Studio keeps it, so
 # taking it out of this file leaves it as it was. Secrets are named by environment variable, never
-# written here.
+# written here: each setting ending -env shows the variable Studio reads by itself, and naming
+# another makes that one required.
 #
 #   studio --config studio.yaml --check
 #
@@ -39,7 +40,7 @@
 #   # Studio's single sign-on client ID, for oidc.
 #   client-id: studio
 #   # The environment variable holding the client secret, for oidc.
-#   client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+#   client-secret-env: STUDIO_AUTH_CLIENT_SECRET
 #   # Lets an administrator with a password, made with studio create-admin, sign in at
 #   # /sign-in?password=1 while single sign-on is out, for oidc.
 #   password-sign-in: false
@@ -48,8 +49,8 @@
 # radiance:
 #   # Radiance's address. A new Studio asks for it as it is set up. (app)
 #   url: http://localhost:8000
-#   # The environment variable holding Radiance's API key. Unset, Studio sends no key.
-#   api-key-env: RADIANCE_API_KEY
+#   # The environment variable holding Radiance's API key, if it wants one.
+#   api-key-env: STUDIO_RADIANCE_API_KEY
 #   # How models share Radiance's cards. (app)
 #   gpu-use: automatic
 
@@ -68,7 +69,7 @@
 #   # The address of Studio Agent running beside Radiance. (app)
 #   url: http://localhost:8790
 #   # The environment variable holding the key Studio and Studio Agent share, with url.
-#   api-key-env: STUDIO_AGENT_KEY
+#   api-key-env: STUDIO_AGENT_API_KEY
 #   # Radiance's models, when Studio runs Studio Agent. (app)
 #   model-dir: /models
 #   # Radiance's LoRAs, when Studio runs Studio Agent. (app)
@@ -76,9 +77,9 @@
 #   # Radiance's fleet file, when Studio runs Studio Agent. (app)
 #   radiance-config: /models/radiance.yaml
 #   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
-#   hf-token-env: HF_TOKEN
+#   hf-token-env: STUDIO_AGENT_HF_TOKEN
 #   # The environment variable holding a Civitai API token for downloads, with model-dir; optional.
-#   civitai-token-env: CIVITAI_API_TOKEN
+#   civitai-token-env: STUDIO_AGENT_CIVITAI_TOKEN
 
 # # The Radiance models Studio's own AI work uses; each is optional.
 # models:
@@ -164,7 +165,7 @@
 #     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
-#     api-key-env: CIVITAI_API_KEY
+#     api-key-env: STUDIO_CIVITAI_API_KEY
 #     # Checks Library LoRAs for new versions daily. (app)
 #     update-checks: true
 #   cloud:
@@ -197,7 +198,7 @@
 #       # Gateway management API address.
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the management API key.
-#       management-key-env: STUDIO_CLOUD_MANAGEMENT_KEY
+#       management-key-env: STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY
 #     # Optional OpenAI-compatible gateway for cloud text models.
 #     chat:
 #       # The gateway's address.
@@ -209,7 +210,7 @@
 #       metrics-url: https://text-gateway.example.org/metrics
 #       # The environment variable holding the metrics' token, sent as a bearer token unless
 #       # metrics-header is set; optional.
-#       metrics-token-env: STUDIO_CLOUD_METRICS_TOKEN
+#       metrics-token-env: STUDIO_CLOUD_CHAT_METRICS_TOKEN
 #       # The header to send the token in, unprefixed, in place of Authorization; optional.
 #       metrics-header: X-Metrics-Key
 #   compare:
@@ -259,7 +260,7 @@
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.
-#     signing-key-env: STUDIO_SHARE_SIGNING_KEY
+#     signing-key-env: STUDIO_SHARES_SIGNING_KEY
 #   taste:
 #     # Learns what each person likes from their ratings. (app)
 #     enabled: true

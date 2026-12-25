@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -26,8 +27,10 @@ type connection struct {
 	Plugin   string   `json:"plugin,omitempty"`
 	Settings []string `json:"settings"`
 	// Key names the environment variable holding its key, never the key itself.
-	Key    string `json:"key,omitempty"`
-	health func(context.Context) error
+	Key string `json:"key,omitempty"`
+	// Variable is the one to put its key in while it has none, where it may want one.
+	Variable string `json:"variable,omitempty"`
+	health   func(context.Context) error
 }
 
 // connectionHealth is whether a connection answers.
@@ -93,6 +96,9 @@ func (a API) connectionList() []connection {
 	if a.Radiance != nil {
 		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url"},
 			Key: env("radiance.api-key-env"), Health: a.Radiance.Reach})
+		if len(list) > 0 && list[0].Key == "" {
+			list[0].Variable = config.Variable("radiance.api-key-env")
+		}
 	}
 	if a.Agent != nil {
 		add("", 1, plugin.Connection{Name: "Studio Agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
