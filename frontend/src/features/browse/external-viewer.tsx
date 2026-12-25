@@ -317,7 +317,7 @@ export function ExternalViewer(props: {
       const v = untrack(video);
       if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
       else if (v && e.shiftKey && e.key === "ArrowRight") skip(v, SKIP);
-      else if (v && e.key === " ") {
+      else if (v && e.key === " " && !(e.target as Element).closest?.("button, a")) {
         if (v.paused) play(v);
         else v.pause();
       } else if (e.key === SHORTCUTS.Viewer.like.keys && untrack(offer)?.collections[0]?.onSelect)
