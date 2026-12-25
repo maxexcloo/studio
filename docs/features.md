@@ -79,7 +79,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 ## Let Studio Work While You're Away
 
-**Dream** makes images and videos while Radiance is idle and deals them as a deck of cards. Accept keeps a result without comment, Like keeps it and teaches Dream your taste, and Pass sets it aside in Discards, with a reason if you give one. Steer Dream Toward This points the next ideas at a card, and each card says why Dream made it.
+**Dream** makes images and videos while Radiance is idle and deals them as a deck of cards. Accept keeps a result without comment, Like keeps it and teaches Dream your taste, and Dislike sets it aside in Discards, with a reason if you give one. Steer Dream Toward This points the next ideas at a card, and each card says why Dream made it.
 
 - **What It Makes:** new ideas, comparisons, short series following one character, and new takes on things you liked: changed, animated, extended or remade on a better model.
 - **Projects:** a brief for Dream to work towards, with styles, things to avoid, preferred LoRAs and limits. Add pictures, posts, LoRAs or models as sources, and Dream can try them by itself.
