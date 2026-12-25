@@ -83,7 +83,7 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
-          tools: actionlint node npm:renovate oxfmt shellcheck
+          tools: arbitre node npm:renovate oxfmt shellcheck
       - run: mise run setup
       - run: mise run check
       - uses: actions/cache/save@v6
