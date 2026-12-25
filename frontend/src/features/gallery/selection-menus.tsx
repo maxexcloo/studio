@@ -85,7 +85,7 @@ export const animateItems = (sel: Applied): MenuItem[] =>
     others(sel).map((m) => sel.actions.menus.animate(m, false)),
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
-/** Edit's choices, each run on every selected image; Reference in Composer takes them all at once. */
+/** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
 export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] =>
   agreed(
     applied(
@@ -97,8 +97,12 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
   )
     .filter(
       (i) =>
-        i.label === REFERENCE ||
-        (!i.label.includes("Composer") && i.label !== "Custom…" && i.label !== "Paint Mask…"),
+        (i.label === REFERENCE && sel.picked[0]?.kind === "image") ||
+        (i.label !== REFERENCE &&
+          i.label !== "Review Prompt" &&
+          !i.label.includes("Composer") &&
+          i.label !== "Custom…" &&
+          i.label !== "Paint Mask…"),
     )
     .map((i) => (i.label === REFERENCE ? { ...i, onSelect: () => reference(sel) } : i));
 const REFERENCE = "Reference in Composer";

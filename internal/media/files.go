@@ -95,7 +95,7 @@ func webp(ctx context.Context, input, output string, edge, quality int) error {
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
-		"-map", "0:v:0", "-frames:v", "1", "-filter_threads", "1", "-vf",
+		"-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1", "-vf",
 		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
 		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
 	cmd.Stderr = &stderr

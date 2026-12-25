@@ -114,7 +114,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ),
               items: animateItems(sel()),
             },
-            ...(props.kind === "image"
+            ...(props.kind === "image" || picked().every((m) => m.kind === "video")
               ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
             { ...createAction("recreate"), items: recreateItems(sel(), each) },
