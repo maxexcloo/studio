@@ -141,6 +141,8 @@
   --star: var(--success);
 }
 [data-theme="dark"] {
+  /* Again, as the root's is already its own scheme's green: a light page's viewer is dark. */
+  --star: var(--success);
   --step: 9%;
   --card-lift: 0.5;
   --hairline: 10%;
