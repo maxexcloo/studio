@@ -301,7 +301,9 @@ func (a API) voices(w http.ResponseWriter, r *http.Request, session auth.Session
 		return
 	}
 	voices, err := a.Radiance.Voices(r.Context(), model)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
+	if err != nil {
+		plugin.Upstream(w, err)
+		return
 	}
+	plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
 }

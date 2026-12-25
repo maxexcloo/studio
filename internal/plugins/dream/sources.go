@@ -194,6 +194,9 @@ func sourceNote(p project, f sourceInput) (string, *projectInput) {
 		if len(next.Brief.LoRAs) >= 20 {
 			return "The project has as many preferred LoRAs as it can hold", nil
 		}
+		if len(next.Constraints.LoRAs) >= 20 && !slices.Contains(next.Constraints.LoRAs, f.Name) {
+			return "The project allows as many LoRAs as it can hold", nil
+		}
 		next.Brief.LoRAs = append(slices.Clone(next.Brief.LoRAs), f.Name)
 		if len(next.Constraints.LoRAs) > 0 && !slices.Contains(next.Constraints.LoRAs, f.Name) {
 			next.Constraints.LoRAs = append(slices.Clone(next.Constraints.LoRAs), f.Name)

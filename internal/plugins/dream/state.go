@@ -466,15 +466,29 @@ func (s *service) stopWaiting(ctx context.Context, account int64) error {
 		if err != nil {
 			break
 		}
+		if slices.ContainsFunc(jobs, s.Queue.Sent) {
+			continue
+		}
+		var reverted bool
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='pending' WHERE id=? AND status='generating'", card); err != nil {
+			res, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='pending' WHERE id=?1 AND status='generating'
+				AND NOT EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=?1 AND d.active=1 AND j.status<>'queued')`, card)
+			if err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=?", card)
+			n, err := res.RowsAffected()
+			if err != nil || n == 0 {
+				return err
+			}
+			reverted = true
+			_, err = tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=?", card)
 			return err
 		})
 		if err != nil {
 			break
+		}
+		if !reverted {
+			continue
 		}
 		for _, job := range jobs {
 			if _, err := s.Queue.Cancel(ctx, account, job); err != nil {

@@ -2,8 +2,12 @@ package civitai
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
@@ -50,5 +54,38 @@ func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 	f.s.comments(w, httptest.NewRequest("GET", "/comments?kind=post&id=1", nil), f.account)
 	if w.Code != 400 {
 		t.Fatalf("unknown kind = %d", w.Code)
+	}
+}
+
+func TestCommentsGateUncensoredAccessAndUnflattenBounds(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/models/7":
+			w.Write([]byte(`{"id":7,"name":"Mature","nsfw":true}`))
+		case "/images":
+			w.Write([]byte(`{"items":[{"id":10,"url":"https://image.civitai.com/a.jpg","nsfwLevel":"X"}]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer upstream.Close()
+	client, err := remote.New(upstream.URL, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{client: client, cache: &answers{entries: map[string]answer{}}}
+	restricted := store.Account{ID: 2, Access: store.Access{Features: map[string]bool{"uncensoredModels": false}}}
+	for _, query := range []string{"kind=model&id=7", "kind=media&id=10"} {
+		w := httptest.NewRecorder()
+		s.comments(w, httptest.NewRequest("GET", "/comments?"+query, nil), restricted)
+		if w.Code != 404 {
+			t.Fatalf("restricted comments %s = %d %s, want 404", query, w.Code, w.Body)
+		}
+	}
+	for _, bad := range []string{`[{"a":1e30}]`, `[{"a":1.5}]`, `[{"a":99}]`} {
+		if _, err := unflatten(bad); err == nil {
+			t.Fatalf("unflatten(%s) should fail", bad)
+		}
 	}
 }

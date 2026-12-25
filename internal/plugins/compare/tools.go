@@ -175,18 +175,33 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 // namedModels refuses a model the assistant named unless Radiance serves it, and puts each
 // variant's model by its ID.
 func (s *service) namedModels(ctx context.Context, a store.Account, variants []variantInput, vary *variation) error {
-	named := variants
-	if vary != nil {
-		named = []variantInput{vary.Base}
-	}
-	for i := range named {
+	for i := range variants {
 		var err error
-		if named[i].Model, err = tools.Model(ctx, s.Services, a, named[i].Kind, named[i].Model); err != nil {
+		if variants[i].Model, err = tools.Model(ctx, s.Services, a, variants[i].Kind, variants[i].Model); err != nil {
 			return err
 		}
 	}
-	if vary != nil {
-		vary.Base = named[0]
+	if vary == nil {
+		return nil
+	}
+	if vary.Axis != "model" || vary.Base.Model != "" {
+		var err error
+		if vary.Base.Model, err = tools.Model(ctx, s.Services, a, vary.Base.Kind, vary.Base.Model); err != nil {
+			return err
+		}
+	}
+	if vary.Axis == "model" {
+		for i, raw := range vary.Values {
+			var model string
+			if json.Unmarshal(raw, &model) != nil || strings.TrimSpace(model) == "" {
+				continue
+			}
+			resolved, err := tools.Model(ctx, s.Services, a, vary.Base.Kind, model)
+			if err != nil {
+				return err
+			}
+			vary.Values[i], _ = json.Marshal(resolved)
+		}
 	}
 	return nil
 }

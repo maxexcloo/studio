@@ -356,7 +356,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	defer cancel(nil)
 	silentErr := errSilent
 	if c.upstream != "" {
-		silentErr = fmt.Errorf("%w: %s stopped answering", ErrEnded, c.label())
+		silentErr = fmt.Errorf("%w: %s stopped answering", errSilent, c.label())
 	}
 	quiet := time.AfterFunc(c.Silence, func() { cancel(silentErr) })
 	defer quiet.Stop()

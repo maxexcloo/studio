@@ -256,7 +256,7 @@ func (s *service) ownerProfile(w http.ResponseWriter, r *http.Request, a store.A
 	if !ok {
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		s.readProfileOf(w, r, owner)
 	} else {
 		s.editProfileOf(w, r, owner)

@@ -160,7 +160,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Internal(w, err)
 		return
 	}
-	go s.syncAccount(s.Context, a.ID)
+	s.wg.Go(func() { s.syncAccount(s.Context, a.ID) })
 	plugin.JSON(w, 200, syncStatus{Username: me.Username, Syncing: true})
 }
 
@@ -200,7 +200,7 @@ func (s *service) syncNow(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 409, "Connect a Civitai account first")
 		return
 	}
-	go s.syncAccount(s.Context, a.ID)
+	s.wg.Go(func() { s.syncAccount(s.Context, a.ID) })
 	w.WriteHeader(202)
 }
 

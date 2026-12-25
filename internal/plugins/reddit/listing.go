@@ -347,15 +347,25 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 	if !ok {
 		return listingPage{}, 400, "Choose a subreddit, user, search or the front page"
 	}
-	details := s.details(ctx, route+query)
+	if match := subRoute.FindStringSubmatch(route); match != nil {
+		subs := strings.Split(match[1], "+")
+		if !slices.ContainsFunc(subs, func(sub string) bool { return !s.hides(sub) }) {
+			return listingPage{Items: []post{}}, 0, ""
+		}
+	}
+	detailsCtx, cancelDetails := context.WithCancel(ctx)
+	defer cancelDetails()
+	details := s.details(detailsCtx, route+query)
 	body, err := s.client.Download(ctx, s.client.Base.String()+route+".rss"+query, nil)
 	if err != nil {
+		cancelDetails()
 		slog.Warn("Redlib request failed", "error", err)
 		return listingPage{}, 502, "Redlib didn't answer; try again shortly"
 	}
 	defer body.Close()
 	page, _, err := readFeed(body)
 	if err != nil {
+		cancelDetails()
 		return listingPage{}, 502, "Redlib answered with a feed Studio can't read"
 	}
 	page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return s.hides(p.Subreddit) })

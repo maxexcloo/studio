@@ -155,9 +155,22 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	if len(marks) > 0 {
 		data["filled"] = marks
 	}
+	e.Name = truncateBytes(e.Name, MaxEntryName)
+	e.Description = truncateBytes(e.Description, MaxEntryDescription)
 	e.Data, _ = json.Marshal(data)
 	out.Entry = e
 	return out, nil
+}
+
+// truncateBytes trims s to at most limit UTF-8 bytes without splitting a rune.
+func truncateBytes(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && (s[limit]&0xc0) == 0x80 {
+		limit--
+	}
+	return strings.TrimSpace(s[:limit])
 }
 
 // loraBases maps each base model a card takes LoRAs of to that card's family.

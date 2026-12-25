@@ -61,14 +61,18 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 // chatDeleted detaches a deleted chat from its project, off the publisher's path.
 func (s *service) chatDeleted(account int64, payload any) {
 	deleted, _ := payload.(map[string]string)
-	go func() {
-		if err := s.Store.Write(s.Context, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(s.Context, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted["id"])
+	ctx := s.Context
+	if ctx == nil || ctx.Err() != nil {
+		return
+	}
+	s.wg.Go(func() {
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted["id"])
 			return err
 		}); err != nil {
 			slog.Error("Dream could not detach a deleted chat", "error", err)
 		}
-	}()
+	})
 }
 
 // attachChat attaches one of the account's chats to one of its projects, moving it from any other.

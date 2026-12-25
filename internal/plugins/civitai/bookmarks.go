@@ -96,6 +96,10 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
+	if len(input.Items) > maxIDs {
+		plugin.Problem(w, 400, "Change at most 200 bookmarks at a time")
+		return
+	}
 	for _, item := range input.Items {
 		if (item.Kind != "model" && item.Kind != "media") || item.ID < 1 || (item.Note != nil && len(*item.Note) > maxNote) {
 			plugin.Problem(w, 400, "Choose Civitai models or media, with notes up to 2,000 characters")
@@ -157,6 +161,9 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 		return
 	}
 	s.Publish(a.ID, "bookmark.changed", struct{}{})
+	if len(input.Items) > 0 && s.Enabled("taste") && s.Taste.Judged != nil {
+		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	}
 	w.WriteHeader(204)
 }
 

@@ -168,7 +168,7 @@ func (s *Server) checksum(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Invalid JSON request")
 		return
 	}
-	if err := checkName(req.Directory, req.Name); err != nil {
+	if err := checkListed(req.Directory, req.Name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}

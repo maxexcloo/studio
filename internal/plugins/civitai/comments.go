@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -79,6 +81,38 @@ func (s *service) comments(w http.ResponseWriter, r *http.Request, a store.Accou
 	if kind == "" || err != nil || id <= 0 {
 		plugin.Problem(w, 400, "Choose a Civitai model, image or video")
 		return
+	}
+	if !a.Access.Features["uncensoredModels"] {
+		switch kind {
+		case "model":
+			var m model
+			if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
+				if notFound(err) {
+					plugin.Problem(w, 404, "Civitai model not found")
+				} else {
+					failed(w, err, "Could not load the Civitai model")
+				}
+				return
+			}
+			if m.ID != id || m.NSFW {
+				plugin.Problem(w, 404, "Civitai model not found")
+				return
+			}
+		case "image":
+			items, err := s.readMedia(r.Context(), url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, safeLevels)
+			if err != nil {
+				if notFound(err) {
+					plugin.Problem(w, 404, "Civitai media not found")
+				} else {
+					failed(w, err, "Could not load Civitai media")
+				}
+				return
+			}
+			if !slices.ContainsFunc(items.Items, func(record item) bool { return record.ID == id }) {
+				plugin.Problem(w, 404, "Civitai media not found")
+				return
+			}
+		}
 	}
 	page := commentPage{Items: []comment{}}
 	key, err := s.commentKey(r.Context(), a.ID)

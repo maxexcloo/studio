@@ -288,10 +288,15 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	var mask string
-	if args.Mask != "" && !args.DryRun && refused == nil {
-		var err error
-		if mask, err = s.mask(ctx, a, args); err != nil {
-			return nil, err
+	if args.Mask != "" {
+		if args.Mask != "subject" && args.Mask != "background" || args.Kind != "image" || len(args.References) == 0 {
+			return nil, invalid("choose a mask of subject or background, for an image with a reference")
+		}
+		if !args.DryRun && refused == nil {
+			var err error
+			if mask, err = s.mask(ctx, a, args); err != nil {
+				return nil, err
+			}
 		}
 	}
 	jobs := []store.Job{}
@@ -1392,8 +1397,10 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		}
 		models[i].Guides = guides
 		if m.Capabilities.VoiceLibrary {
-			if models[i].Voices, err = s.Radiance.Voices(ctx, m.ID); err != nil {
-				return nil, err
+			if voices, err := s.Radiance.Voices(ctx, m.ID); err == nil {
+				models[i].Voices = voices
+			} else {
+				slog.Warn("List audio voices", "model", m.ID, "error", err)
 			}
 		}
 	}
@@ -1454,8 +1461,11 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	ours := map[int64]bool{}
 	for _, job := range jobs {
 		ours[job.ID] = true
-		if job.Kind == "video" {
+		switch job.Kind {
+		case "video":
 			gallery = "/videos"
+		case "audio":
+			gallery = "/audio"
 		}
 		out = append(out, queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback})
 	}
@@ -1566,6 +1576,9 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			args.IDs = append(args.IDs, item.ID)
 		}
 		args.Count = cmp.Or(args.Count, 1)
+	}
+	if !store.ValidSelection(args.IDs) || len(args.IDs) > queue.MaxReuse {
+		return nil, invalid(fmt.Sprintf("give 1 to %d distinct gallery item IDs", queue.MaxReuse))
 	}
 	parts := []string{args.Add}
 	if args.Swap != nil {

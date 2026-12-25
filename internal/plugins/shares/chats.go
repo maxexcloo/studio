@@ -299,6 +299,7 @@ func (s *service) chatItem(ctx context.Context, token string, id int64) (item st
 
 func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
 	unlisted(w)
+	w.Header().Set("Cache-Control", "no-store")
 	shown, err := s.chat(r.Context(), r.PathValue("token"))
 	if plugin.Respond(w, err, chatNotFound) {
 		plugin.JSON(w, http.StatusOK, shown)

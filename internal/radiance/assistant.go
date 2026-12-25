@@ -251,7 +251,10 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 	if model, ok := ResidentChat(models, preferred); ok {
 		return model, true
 	}
-	return a.cold(), waiting && a.cold() != ""
+	if cold := a.cold(); waiting && cold != "" && slices.ContainsFunc(models, func(m Model) bool { return m.ID == cold && m.Capabilities.Chat }) {
+		return cold, true
+	}
+	return "", false
 }
 
 // cold is the Radiance model loaded for a person who waits while no chat model is resident: the

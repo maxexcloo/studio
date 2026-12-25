@@ -162,14 +162,15 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 		plugin.Internal(w, err)
 		return
 	}
-	s.Publish(a.ID, "server.changed", map[string]string{"id": saved.ID})
+	s.publishServerChanged(ctx, a.ID, saved.ID, saved.Shared)
 	plugin.JSON(w, 200, saved)
 }
 
 func (s *service) removeServer(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx, id := r.Context(), r.PathValue("id")
+	var shared bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING id", id, a.ID).Scan(&id)
+		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING shared", id, a.ID).Scan(&shared)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		plugin.Problem(w, 404, errServer.Error())
@@ -179,8 +180,25 @@ func (s *service) removeServer(w http.ResponseWriter, r *http.Request, a store.A
 		plugin.Internal(w, err)
 		return
 	}
-	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
+	s.publishServerChanged(ctx, a.ID, id, shared)
 	w.WriteHeader(204)
+}
+
+// publishServerChanged notifies every account when a shared server changes, else only its owner.
+func (s *service) publishServerChanged(ctx context.Context, owner int64, id string, shared bool) {
+	payload := map[string]string{"id": id}
+	if !shared {
+		s.Publish(owner, "server.changed", payload)
+		return
+	}
+	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
+	if err != nil {
+		s.Publish(owner, "server.changed", payload)
+		return
+	}
+	for _, account := range recipients {
+		s.Publish(account, "server.changed", payload)
+	}
 }
 
 // bearer sends a server its token.

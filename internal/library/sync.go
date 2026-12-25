@@ -60,8 +60,12 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 		}
 		e := Entry{Kind: modelKind, ID: id}
 		err := l.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?
-				RETURNING version`, modelKind, id).Scan(&e.Version)
+			if err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?
+				RETURNING version`, modelKind, id).Scan(&e.Version); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
+			return err
 		})
 		switch {
 		case errors.Is(err, sql.ErrNoRows):

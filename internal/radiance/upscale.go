@@ -50,8 +50,7 @@ func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, sca
 
 // StartVideoUpscale queues a clip's upscale at scale, which then runs as any video job does.
 func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Reader, mime string, scale int) (Video, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
+	ctx = context.WithValue(ctx, patientKey{}, true)
 	var v Video
 	body, contentType, err := upscaleForm("input_reference", "clip", mime, clip,
 		append(priorityField(ctx), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})...)

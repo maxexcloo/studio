@@ -43,6 +43,7 @@ type service struct {
 	mediaBases atomic.Pointer[[]string]
 	// download fetches media originals, from public addresses only.
 	download *http.Client
+	wg       sync.WaitGroup
 }
 
 type model struct {
@@ -165,7 +166,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
 	s := &service{Services: deps, client: client, key: key, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
-	tasks := []func(context.Context){s.syncHourly}
+	tasks := []func(context.Context){s.syncHourly, func(ctx context.Context) { <-ctx.Done(); s.wg.Wait() }}
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}

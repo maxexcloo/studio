@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -98,11 +99,14 @@ func unflatten(text string) (any, error) {
 	var at func(place any, depth int) (any, error)
 	at = func(place any, depth int) (any, error) {
 		n, ok := place.(float64)
-		if !ok || int(n) >= len(values) || depth > 64 {
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) || depth > 64 {
 			return nil, errors.New("Civitai's reply could not be read")
 		}
 		if n < 0 {
 			return nil, nil
+		}
+		if n >= float64(len(values)) || n != math.Trunc(n) {
+			return nil, errors.New("Civitai's reply could not be read")
 		}
 		switch value := values[int(n)].(type) {
 		case map[string]any:

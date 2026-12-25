@@ -95,12 +95,12 @@ func (s *service) chooseServerTools(w http.ResponseWriter, r *http.Request, a st
 		plugin.Internal(w, err)
 		return
 	}
-	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
 	o, err := s.outsideServer(ctx, a, id)
 	if err != nil {
 		plugin.Internal(w, err)
 		return
 	}
+	s.publishServerChanged(ctx, a.ID, id, o.Shared)
 	plugin.JSON(w, 200, o)
 }
 
@@ -128,6 +128,9 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 		if !slices.Contains(ids, o.ID) || !strings.HasPrefix(name, toolPrefix(o.Name)) {
 			continue
 		}
+		if !o.Mine {
+			return store.ErrForbidden
+		}
 		listed, err := s.listTools(ctx, a, o, false)
 		if err != nil {
 			return err
@@ -136,7 +139,7 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 			if chatName(o, tool.Name) == name {
 				o.Tools[tool.Name] = "always"
 				if err = s.saveChoices(ctx, a, o.ID, o.Tools); err == nil {
-					s.Publish(a.ID, "server.changed", map[string]string{"id": o.ID})
+					s.publishServerChanged(ctx, a.ID, o.ID, o.Shared)
 				}
 				return err
 			}
@@ -200,7 +203,7 @@ func (s *service) shareServer(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Internal(w, err)
 		return
 	}
-	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
+	s.publishServerChanged(ctx, a.ID, id, true)
 	o, err := s.outsideServer(ctx, a, id)
 	if err != nil {
 		plugin.Internal(w, err)

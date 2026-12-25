@@ -98,7 +98,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		for i, item := range items {
 			ids[i] = strconv.FormatInt(item.ID, 10)
 		}
-		err := tx.QueryRowContext(ctx, `SELECT c.id FROM comparisons c WHERE c.account_id = ? AND c.parent_id IS NULL
+		err := tx.QueryRowContext(ctx, `SELECT c.id FROM comparisons c WHERE c.account_id = ? AND c.archived_at IS NULL AND c.parent_id IS NULL
 			AND c.source_id IS NULL AND (SELECT group_concat(coalesce(media_id, ''), ',') FROM
 			(SELECT media_id FROM comparison_variants WHERE comparison_id = c.id ORDER BY position)) = ?
 			ORDER BY c.id DESC LIMIT 1`, a.ID, strings.Join(ids, ",")).Scan(&out.ID)

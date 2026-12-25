@@ -47,7 +47,7 @@ var (
 		"a point-of-view shot through someone's eyes",
 		"a locked-off static camera that lets the performance fill the frame",
 		"a low, close tracking shot at the level of feet, hands or wheels",
-		"a slow lateral slide past foreground objects",
+		"a steady lateral slide past foreground objects",
 		"a descending aerial move that finds the action",
 	}
 	// Lenses are the optics a clip is seen through.
@@ -73,7 +73,7 @@ var (
 		"nature documentary: patient, attentive to behavior",
 		"noir: wary glances and hard shadows where the light allows",
 		"screwball comedy: quick, overlapping, physical",
-		"romance: closeness, glances, an unhurried exchange at natural speed",
+		"romance: closeness, glances, a warm exchange at natural speed",
 		"heist: precise hands, whispers, a clock running",
 		"coming-of-age: restless energy and open air",
 		"mockumentary: a glance at the camera, an aside",

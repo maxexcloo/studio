@@ -197,7 +197,7 @@ func (a API) stopService(w http.ResponseWriter, r *http.Request, session auth.Se
 // adminJobs lists every account's open jobs for an administrator, or stops, retries or clears
 // the chosen ones and lists what is left.
 func (a API) adminJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		jobs, err := a.DB.OpenJobs(r.Context(), session.Account.ID)
 		if adminResult(w, err) {
 			plugin.JSON(w, 200, jobs)

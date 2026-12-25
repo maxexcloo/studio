@@ -254,8 +254,8 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	list := map[string]string{"id": strconv.FormatInt(args.List, 10)}
 	switch args.Action {
 	case "like", "unlike":
-		if len(args.IDs) == 0 {
-			return nil, plugin.ToolError{Message: "Choose the models or media in ids"}
+		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
+			return nil, plugin.ToolError{Message: "Choose 1 to 200 models or media in ids"}
 		}
 		items := make([]bookmarkEdit, len(args.IDs))
 		for i, id := range args.IDs {
@@ -296,6 +296,9 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
 	case "import":
+		if len(args.IDs) > maxIDs {
+			return nil, plugin.ToolError{Message: "Import at most 200 images or videos at a time"}
+		}
 		if len(args.IDs) > 0 {
 			return s.importSeveral(ctx, a, args.IDs), nil
 		}

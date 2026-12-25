@@ -303,6 +303,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("ETag", `"`+name+`"`)
 	http.ServeContent(w, r, name, time.Time{}, file)

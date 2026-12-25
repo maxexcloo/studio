@@ -17,7 +17,7 @@ import (
 
 func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
-	if r.Method == "GET" {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		prefs, err := a.DB.Preferences(ctx, account)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, prefs)
@@ -47,7 +47,7 @@ func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Se
 
 func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
-	if r.Method == "GET" {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		list, err := a.DB.SessionDevices(ctx, account, session.Key)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, list)
@@ -95,7 +95,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		return
 	}
 	switch r.Method {
-	case "GET":
+	case http.MethodGet, http.MethodHead:
 		q := r.URL.Query().Get("q")
 		if len(q) > 512 {
 			plugin.Problem(w, 400, "Prompt search is too long")

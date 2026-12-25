@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -229,23 +230,38 @@ func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.Ra
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	var p Preferences
-	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		p, err = readPreferences(ctx, tx, a.ID)
+	args.Name = strings.TrimSpace(args.Name)
+	if args.Name == "" {
+		return nil, plugin.ToolError{Message: "Name the LoRA to rate"}
+	}
+	if args.Rating != "like" && args.Rating != "dislike" && args.Rating != "none" {
+		return nil, plugin.ToolError{Message: "Choose like, dislike or none"}
+	}
+	valid := false
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		p, err := readPreferences(ctx, tx, a.ID)
+		if err != nil {
+			return err
+		}
+		lora := taste.Ref{Kind: "loras", ID: args.Name}
+		for _, side := range []*taste.Side{&p.Likes, &p.Dislikes} {
+			side.Refs = slices.DeleteFunc(side.Refs, lora.Same)
+		}
+		switch args.Rating {
+		case "like":
+			p.Likes.Refs = append(p.Likes.Refs, lora)
+		case "dislike":
+			p.Dislikes.Refs = append(p.Dislikes.Refs, lora)
+		}
+		valid, err = editPreferences(ctx, tx, a.ID, preferenceEdit{Likes: &p.Likes, Dislikes: &p.Dislikes})
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	lora := taste.Ref{Kind: "loras", ID: args.Name}
-	for _, side := range []*taste.Side{&p.Likes, &p.Dislikes} {
-		side.Refs = slices.DeleteFunc(side.Refs, lora.Same)
+	if !valid {
+		return nil, plugin.ToolError{Message: "Keep likes and dislikes within 100 entries each"}
 	}
-	switch args.Rating {
-	case "like":
-		p.Likes.Refs = append(p.Likes.Refs, lora)
-	case "dislike":
-		p.Dislikes.Refs = append(p.Dislikes.Refs, lora)
-	}
-	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, preferenceEdit{Likes: &p.Likes, Dislikes: &p.Dislikes})
+	s.Publish(a.ID, "changed", map[string]string{"action": "preferences"})
+	return s.profile(ctx, a.ID)
 }

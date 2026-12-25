@@ -120,6 +120,9 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 			if errors.Is(err, sql.ErrNoRows) {
 				return errConflict
 			}
+			if err == nil && owner == 0 && kind == modelKind {
+				_, err = tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
+			}
 			return err
 		})
 		if !plugin.Respond(w, err, notFound) {

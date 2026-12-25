@@ -177,6 +177,9 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": action, "kind": kind, "id": id, "list": list})
+	if kind == "post" && s.Enabled("taste") && s.Taste.Judged != nil {
+		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	}
 	w.WriteHeader(204)
 }
 
@@ -189,6 +192,10 @@ func (s *service) renameCollection(w http.ResponseWriter, r *http.Request, a sto
 		return
 	}
 	from, to := r.PathValue("name"), strings.TrimSpace(input.Name)
+	if strings.EqualFold(from, likedList) || strings.EqualFold(to, likedList) {
+		plugin.Problem(w, 400, "Liked cannot be renamed")
+		return
+	}
 	if to == "" || len(to) > maxCollectionName {
 		plugin.Problem(w, 400, "Name the collection in up to 80 characters")
 		return
@@ -215,6 +222,10 @@ func (s *service) renameCollection(w http.ResponseWriter, r *http.Request, a sto
 // deleteCollection removes a collection, whose posts stay liked.
 func (s *service) deleteCollection(w http.ResponseWriter, r *http.Request, a store.Account) {
 	name := r.PathValue("name")
+	if strings.EqualFold(name, likedList) {
+		plugin.Problem(w, 400, "Liked cannot be deleted")
+		return
+	}
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post'", likedList, a.ID, name); err != nil {

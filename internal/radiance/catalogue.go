@@ -661,8 +661,8 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 	}
 	basis = fitBasis{read: time.Now(), stamps: map[string]string{}, open: map[string]bool{}}
 	for _, card := range cards.Data {
-		if present(card.Capabilities) == nil {
-			card.Capabilities = listed[card.ID]
+		if caps := recallCaps(card.State, card.Capabilities, listed[card.ID]); caps != nil {
+			card.Capabilities = caps
 		}
 		var adapters struct {
 			MaxLoRAs    int `json:"max_loras"`
@@ -706,19 +706,40 @@ func (c *Client) ranksExceed(ctx context.Context, model string, names []string) 
 	return sum > card.Capabilities.MaxLoRARank
 }
 
+// recallCaps chooses stored capabilities when a non-resident card states none or fewer fields.
+func recallCaps(state string, live, stored json.RawMessage) json.RawMessage {
+	caps := present(live)
+	if stored != nil && (caps == nil || state != "resident" && fewer(caps, stored)) {
+		return stored
+	}
+	return caps
+}
+
 // card is a model's card as Radiance lists it, empty where it isn't listed.
 func (c *Client) card(ctx context.Context, model string) (Model, error) {
 	raw, err := c.Models(ctx)
 	if err != nil {
 		return Model{}, err
 	}
-	var cards struct{ Data []Model }
+	var cards struct{ Data []json.RawMessage }
 	if err := json.Unmarshal(raw, &cards); err != nil {
 		return Model{}, err
 	}
-	i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == model })
-	if i < 0 {
-		return Model{}, nil
+	for _, entry := range cards.Data {
+		var m Model
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(entry, &m) != nil || json.Unmarshal(entry, &fields) != nil || m.ID != model {
+			continue
+		}
+		m.Card = entry
+		if c.Fits != nil {
+			if listed, err := c.Fits.ModelCapabilities(ctx); err == nil {
+				if caps := recallCaps(m.State, fields["capabilities"], listed[m.ID]); caps != nil {
+					m.Recall(caps)
+				}
+			}
+		}
+		return m, nil
 	}
-	return cards.Data[i], nil
+	return Model{}, nil
 }

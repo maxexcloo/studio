@@ -242,7 +242,7 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 	ctx, account := r.Context(), session.Account.ID
 	key := r.PathValue("collection")
 	switch r.Method {
-	case "GET":
+	case http.MethodGet, http.MethodHead:
 		rows, err := a.DB.Collections(ctx, account)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, rows)
