@@ -208,7 +208,7 @@ export function Loras() {
               },
             ]
           : []),
-        ...(hasPlugin(me, "compare")
+        ...(hasPlugin(me, "compare") && kindOf(l) === "image"
           ? [
               {
                 label: "Test…",

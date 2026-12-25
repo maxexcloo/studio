@@ -3,6 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { watchSeen } from "../../lib/seen";
 import { ready } from "../../queries/client";
 import { useModelTimes } from "../../queries/models";
 import { DISLIKE, LIKE } from "../../ui/icon";
@@ -12,22 +13,29 @@ import { timeLeft, useNow } from "../activity/model";
 // One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
 const [playing, setPlaying] = createSignal(0, { ownedWrite: true });
 let player: HTMLAudioElement | undefined;
+let unwatch: (() => void) | undefined;
 const stop = () => {
-  player?.pause();
-  player = undefined;
+  unwatch?.();
+  unwatch = undefined;
+  if (player) {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    player = undefined;
+  }
   setPlaying(0);
 };
-document.addEventListener("visibilitychange", () => document.hidden && stop());
 
 /** Play on an audio tile, above Like and Dislike: plays the clip in place, and Pause stops it. */
 export function TilePlay(props: { item: StoreMedia }) {
   const on = () => playing() === props.item.id;
   onCleanup(() => on() && stop());
-  const toggle = () => {
+  const toggle = (el: Element) => {
     const again = !on();
     stop();
     if (!again) return;
     const p = (player = new Audio(fileUrl(props.item)));
+    unwatch = watchSeen(el, (seen) => !seen && player === p && stop());
     p.addEventListener("ended", () => player === p && stop());
     void p.play().then(
       () => player === p && setPlaying(props.item.id),
@@ -39,7 +47,7 @@ export function TilePlay(props: { item: StoreMedia }) {
       label={on() ? "Pause" : "Play"}
       icon={on() ? Pause : Play}
       on="text-on-media"
-      onClick={toggle}
+      onClick={(e) => toggle(e.currentTarget as Element)}
     />
   );
 }

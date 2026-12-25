@@ -64,7 +64,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       selection(props.kind).has(m.id),
     );
   const loaded = () => picked().length === selection(props.kind).size;
-  const keep = (failed: number[]) => setSelection(props.kind, failed);
+  const keep = (failed: number[]) =>
+    failed.length ? setSelection(props.kind, failed) : setSelecting(props.kind, false);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
@@ -85,7 +86,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
             label: "Chat About These",
             icon: icon(MessageSquare),
             onSelect: () => {
-              chatAbout(picked());
+              const items = picked();
+              keep([]);
+              chatAbout(items);
               navigate("/chat");
             },
           },
@@ -118,8 +121,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
             { ...createAction("recreate"), items: recreateItems(sel(), each) },
-            ...(picked().some((m) => actions.menus.upscale.available(m))
-              ? [{ ...createAction("upscale"), items: upscaleItems(each, actions) }]
+            ...(upscaleItems(sel()).length
+              ? [{ ...createAction("upscale"), items: upscaleItems(sel()) }]
               : []),
           ],
     rate: [

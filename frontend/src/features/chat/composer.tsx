@@ -1,6 +1,15 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
-import { createEffect, createSignal, flush, For, Loading, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  flush,
+  For,
+  Loading,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
@@ -79,6 +88,15 @@ export function Composer(props: {
   const readable = () =>
     attachments().filter((a) => (readsImages() || !a.url) && (readsDocuments() || !a.pdf));
   let timer = 0;
+  let pending: { id: string; text: string } | undefined;
+  const flushPending = () => {
+    if (!pending) return;
+    clearTimeout(timer);
+    const saved = pending;
+    pending = undefined;
+    saveUnsentNow(saved.id, saved.text);
+  };
+  onCleanup(flushPending);
   const replying = () => props.conversation?.status === "running";
 
   const type = (v: string) => {
@@ -86,7 +104,11 @@ export function Composer(props: {
     typedIn = props.id;
     clearTimeout(timer);
     const id = props.id;
-    timer = window.setTimeout(() => saveUnsentNow(id, v), 500);
+    pending = { id, text: v };
+    timer = window.setTimeout(() => {
+      pending = undefined;
+      saveUnsentNow(id, v);
+    }, 500);
   };
   // A new chat keeps its Thinking, Tools, Variety and Standing Instructions until it's made; its
   // instructions start as the account's Chat Instructions, as the server's do.
@@ -155,6 +177,7 @@ export function Composer(props: {
         .map((a) => `\n\n\`\`\`${a.name}\n${a.text}\n\`\`\``)
         .join("");
     clearTimeout(timer);
+    pending = undefined;
     setText("");
     setAttachments((l) => l.filter((a) => !items.includes(a)));
     saveDraft(props.id, "");
@@ -211,11 +234,13 @@ export function Composer(props: {
       if (ready) void send();
     },
   );
-  // With a mouse, the box takes focus as a chat or a new chat opens.
+  // With a mouse, the box takes focus as a chat or a new chat opens; flush any pending draft for the previous chat.
   let box: HTMLTextAreaElement | undefined;
   createEffect(
     () => props.id,
     () => {
+      flushPending();
+      typedIn = "";
       if (!touchOnly) focus(box);
     },
   );

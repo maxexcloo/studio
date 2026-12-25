@@ -6,6 +6,7 @@ import { useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
 import { Modal } from "../../ui/modal";
+import { toast } from "../../ui/toast";
 import { referenceFailed, referenceOf } from "../composer/draft";
 import {
   fresh,
@@ -32,7 +33,9 @@ export function PictureChooser(props: {
   const files = async (list: FileList) => {
     const results = (await upload.mutate([...list])) ?? [];
     const image = results.find((r) => r.media?.kind === "image")?.media;
-    if (image) props.onPick(image.id);
+    if (image) return props.onPick(image.id);
+    const error = results.find((r) => r.error)?.error;
+    toast.error(error ?? "Couldn't add the picture.");
   };
   return (
     <Modal

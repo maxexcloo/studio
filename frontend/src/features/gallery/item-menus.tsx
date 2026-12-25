@@ -17,6 +17,7 @@ import {
   addItemReference,
   animate,
   editPicture,
+  randomSeed,
   recreate,
   referenceFailed,
   takeLoras,
@@ -222,7 +223,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       compare: (m) =>
         compose(() => {
           recreate(m);
-          updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
+          updateDraft({
+            compare: {
+              axis: "seed",
+              values: [String(randomSeed()), String(randomSeed()), String(randomSeed())],
+            },
+          });
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),

@@ -1,5 +1,5 @@
 import { SquareCheck, Upload } from "lucide";
-import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, lazy, Loading, onCleanup, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { usePageCounts } from "../../queries/media";
@@ -44,11 +44,17 @@ export function Toolbar(props: {
   const pages = usePageCounts(() => props.kind);
   const [text, setText] = createSignal(() => c().q);
   let timer = 0;
+  createEffect(
+    () => c().q,
+    () => clearTimeout(timer),
+  );
+  onCleanup(() => clearTimeout(timer));
   // Typing stays local; the list follows a moment later.
   const type = (v: string) => {
     setText(v);
     clearTimeout(timer);
-    timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
+    const kind = props.kind;
+    timer = window.setTimeout(() => choose(kind, { q: v }), 250);
   };
   // An empty gallery has nothing to search, sort or select.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());

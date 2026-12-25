@@ -27,13 +27,19 @@ export function useInstalling() {
 export function useInstall(version: () => number | undefined, replaces?: () => string | undefined) {
   const install = useCivitaiInstall();
   const files = useFiles();
+  const startedVersion = () => {
+    const v = install.variables;
+    return typeof v === "number" ? v : v?.id;
+  };
+  const forThis = () => version() !== undefined && startedVersion() === version();
   const download = () =>
     ready(files)?.downloads?.find(
-      (d) => version() !== undefined && (d.id === install.data?.id || from(version(), d)),
+      (d) =>
+        version() !== undefined && ((forThis() && d.id === install.data?.id) || from(version(), d)),
     );
   return {
     download,
-    running: () => install.isPending || download()?.state === "downloading",
+    running: () => (install.isPending && forThis()) || download()?.state === "downloading",
     percent: () => Math.round(((download()?.received ?? 0) / (download()?.total || 1)) * 100),
     start: () => {
       const old = replaces?.();

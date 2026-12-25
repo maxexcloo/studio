@@ -148,7 +148,7 @@ export function useRecreateMenu(ctx: {
             ]),
           ];
     const composer: MenuItem[] = [
-      ...(hasPlugin(me, "compare") && m.kind !== "audio"
+      ...(hasPlugin(me, "compare") && m.kind === "image"
         ? [
             {
               label: "Compare in Composer",

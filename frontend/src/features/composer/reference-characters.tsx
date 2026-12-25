@@ -15,19 +15,30 @@ import { SCROLLS } from "./picker";
 export const picturesOf = (c: StoreCharacter) =>
   [c.face, c.body, c.angle, c.scene, c.expressions].filter((id): id is number => !!id);
 
+/** Whether the character's appearance is in the prompt as its own block. */
+export function hasAppearance(c: StoreCharacter, prompt: string) {
+  const appearance = c.appearance.trim();
+  if (!appearance) return false;
+  const escaped = appearance.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|\\n{2,})${escaped}(?:\\n{2,}|$)`).test(prompt.trim());
+}
+
 /** The prompt starting with the character's appearance, once, as Studio's `Character.Prompt` does. */
 export function withCharacter(c: StoreCharacter, prompt: string) {
   const appearance = c.appearance.trim();
-  return !appearance || prompt.startsWith(appearance)
-    ? prompt
-    : `${appearance}\n\n${prompt}`.trim();
+  return !appearance || hasAppearance(c, prompt) ? prompt : `${appearance}\n\n${prompt}`.trim();
 }
 
-/** The prompt without the character's appearance at its start. */
-export const withoutCharacter = (c: StoreCharacter, prompt: string) =>
-  prompt.startsWith(c.appearance.trim())
-    ? prompt.slice(c.appearance.trim().length).trimStart()
-    : prompt;
+/** The prompt without the character's appearance block, wherever it sits. */
+export function withoutCharacter(c: StoreCharacter, prompt: string) {
+  const appearance = c.appearance.trim();
+  if (!appearance) return prompt;
+  const escaped = appearance.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return prompt
+    .trim()
+    .replace(new RegExp(`(?:^|\\n{2,})${escaped}(?=\\n{2,}|$)`), "")
+    .replace(/^\n+/, "");
+}
 
 /** Use in Composer: the image draft takes the character's pictures and starts with its appearance. */
 export function composeWith(c: StoreCharacter) {

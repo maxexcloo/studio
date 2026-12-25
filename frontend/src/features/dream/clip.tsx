@@ -1,8 +1,8 @@
-import { useLocation } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { play } from "../../lib/play";
+import { watchSeen } from "../../lib/seen";
 import { saveSound, sound } from "../../lib/sound";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { VideoControls } from "../../ui/video-controls";
@@ -28,23 +28,13 @@ export function Clip(props: {
   /** Full Screen: the buttons clear the home indicator. */
   alone?: boolean;
 }) {
-  const location = useLocation();
   let video!: HTMLVideoElement;
   const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined, {
     ownedWrite: true,
   });
   const [framed, setFramed] = createSignal(false, { ownedWrite: true });
-  const [shown, setShown] = createSignal(!document.hidden, { ownedWrite: true });
-  const visibility = () => setShown(!document.hidden);
-  document.addEventListener("visibilitychange", visibility);
-  onCleanup(() => document.removeEventListener("visibilitychange", visibility));
-  // The deck stays mounted beneath a viewer, Settings and Administration.
-  const on = createMemo(
-    () =>
-      props.active &&
-      shown() &&
-      !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
-  );
+  const [seen, setSeen] = createSignal(true, { ownedWrite: true });
+  const on = createMemo(() => props.active && seen());
   const load = useLoading();
   createEffect(
     () => clipUrl(props.media),
@@ -75,6 +65,7 @@ export function Clip(props: {
           video = v;
           setMounted(v);
           load.video(v);
+          onCleanup(watchSeen(v, setSeen));
         }}
         preload="auto"
         muted={sound.muted}

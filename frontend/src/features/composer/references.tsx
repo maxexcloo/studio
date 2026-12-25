@@ -37,6 +37,7 @@ import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "./profile"
 import {
   addCharacter,
   CharacterGrid,
+  hasAppearance,
   picturesOf,
   withCharacter,
   withoutCharacter,
@@ -261,7 +262,10 @@ function Picker(props: {
   };
   // A character adds its pictures to the free slots and starts the prompt with its appearance;
   // taken back, it takes both away again.
-  const characterPicked = (c: StoreCharacter) => draft().prompt.startsWith(c.appearance.trim());
+  const characterPicked = (c: StoreCharacter) =>
+    c.appearance.trim()
+      ? hasAppearance(c, draft().prompt)
+      : picturesOf(c).some((id) => refs().includes(id));
   const pickCharacter = (c: StoreCharacter, add: boolean) => {
     setReplacing(null);
     if (!add) {

@@ -48,7 +48,13 @@ export function Fitted(props: {
         <video
           ref={(v) => {
             load.video(v);
-            onCleanup(playWhileSeen(v));
+            const stop = playWhileSeen(v);
+            onCleanup(() => {
+              stop();
+              v.pause();
+              v.removeAttribute("src");
+              v.load();
+            });
           }}
           src={displayUrl(props.item)}
           poster={posterUrl(props.item)}
@@ -150,11 +156,14 @@ export function Split(props: {
       return within(r, { z: to, x: x - ((x - v.x) * to) / v.z, y: y - ((y - v.y) * to) / v.z });
     });
   // oxlint-disable-next-line solid/reactivity -- a key calls it, as a handler would
-  zoomShown = (by) => {
+  const zoom: (by: number) => void = (by) => {
     r = box.getBoundingClientRect();
     zoomAt(r.width / 2, r.height / 2, view().z * by);
   };
-  onCleanup(() => (zoomShown = undefined));
+  zoomShown = zoom;
+  onCleanup(() => {
+    if (zoomShown === zoom) zoomShown = undefined;
+  });
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     r = box.getBoundingClientRect();

@@ -392,9 +392,11 @@ function byRole(kind: Kind, refs: { id: number; role?: string }[]) {
  */
 export function addReference(id: number) {
   setComposer((c) => {
-    const refs = c[c.kind].references;
+    if (c.kind === "audio") c.kind = "image";
+    const d = c[c.kind];
+    const refs = c.kind === "video" && d.videoMode === "references" ? d.pictures : d.references;
     if (refs.includes(id)) return;
-    if (refs[0] === 0) refs[0] = id;
+    if (refs === d.references && refs[0] === 0) refs[0] = id;
     else refs.push(id);
   });
   touch();

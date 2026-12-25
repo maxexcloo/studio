@@ -130,8 +130,8 @@ export function Editor(props: {
   props.ref({
     busy: selecting,
     take: () => {
-      // Nothing painted is no mask, so the run is a plain edit.
-      if (!shot().data.some((v, i) => i % 4 === 3 && v)) return "";
+      // Nothing painted, or the picture hasn't loaded yet, is no mask, so the run is a plain edit.
+      if (!natural.w || !shot().data.some((v, i) => i % 4 === 3 && v)) return "";
       const white = document.createElement("canvas");
       white.width = canvas.width;
       white.height = canvas.height;
@@ -301,9 +301,9 @@ export function Editor(props: {
             known() && `min(100%, ${known()!.width}px, 55vh * ${known()!.width / known()!.height})`,
         }}
         onWheel={(e) => {
+          e.preventDefault();
           // A sideways swipe pans, as in the viewer; upright turns zoom.
           if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-            e.preventDefault();
             return void move((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }));
           }
           const r = e.currentTarget.getBoundingClientRect();
