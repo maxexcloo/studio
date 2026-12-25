@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowBigUp, Bookmark, Check, Download, ExternalLink, WandSparkles } from "lucide";
+import { ArrowBigUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CommentSort, RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
@@ -15,12 +15,13 @@ import { Sheet } from "../../ui/sheet";
 import { SortMenu } from "../../ui/sort-menu";
 import { TextLink } from "../../ui/text-link";
 import { lengthOf } from "../browse/clip-length";
+import { SheetBar } from "../browse/offer-bar";
 import { Posted } from "../browse/posted";
 import { FactSection, PromptSection, TitleSection, type FactLink } from "../viewer/detail-parts";
-import { LoraSection } from "../viewer/lora-section";
+import { LoraSection, useLoraFacts } from "../viewer/lora-section";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
-import { allImported, openText } from "./reddit-state";
+import { openText } from "./reddit-state";
 import { memberPath } from "./redlib";
 
 const BLOCKS: Record<string, string> = {
@@ -109,21 +110,6 @@ export function usePostMetadata(props: { post: RedditPost; image?: string }) {
   return () => file() ?? props.post.metadata ?? detail.data?.post?.metadata;
 }
 
-/** Use Prompt, pinned under a post's Details, which writes its settings in the composer. */
-export function PostActions(props: { post: RedditPost; reddit: Reddit; image?: string }) {
-  const metadata = usePostMetadata(props);
-  return (
-    <Show when={metadata()?.prompt ? metadata() : undefined}>
-      {(m) => (
-        <Button onClick={() => props.reddit.usePrompt(m())}>
-          <Icon of={WandSparkles} />
-          Use Prompt
-        </Button>
-      )}
-    </Show>
-  );
-}
-
 function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () => void }) {
   return (
     <li
@@ -202,6 +188,7 @@ export function PostDetails(props: {
   );
   const detail = useRedditPost(() => props.post);
   const metadata = usePostMetadata(props);
+  const loraFacts = useLoraFacts();
   const [sort, setSort] = createSignal<CommentSort | "best">("best");
   // Best is the post's own read, which the rest of its details share; another order is its own.
   const thread = useRedditPost(
@@ -265,6 +252,7 @@ export function PostDetails(props: {
       />
       <LoraSection
         items={(metadata()?.resources ?? []).map((r) => ({
+          ...loraFacts(r.name),
           name: r.name,
           strength: r.weight || undefined,
         }))}
@@ -363,13 +351,7 @@ export function PostSheet(props: {
   comments?: boolean;
   onClose: () => void;
 }) {
-  const saved = () => props.reddit.saved().has(props.post.id);
-  const [busy, setBusy] = createSignal(false);
-  const take = async () => {
-    setBusy(true);
-    await props.reddit.importAll(props.post);
-    setBusy(false);
-  };
+  const metadata = usePostMetadata(props);
   return (
     <Sheet
       open={props.open}
@@ -377,40 +359,7 @@ export function PostSheet(props: {
       placement="right"
       title="Post"
       onOpenChange={(o) => !o && props.onClose()}
-      footer={<PostActions post={props.post} reddit={props.reddit} />}
-      actions={
-        <>
-          <Show when={props.post.media?.length}>
-            <Button
-              variant="ghost"
-              label={allImported(props.post) ? "Imported" : "Import"}
-              disabled={allImported(props.post)}
-              pending={busy()}
-              onClick={() => void take()}
-            >
-              <Icon of={allImported(props.post) ? Check : Download} />
-            </Button>
-          </Show>
-          <Button
-            variant="ghost"
-            label={saved() ? "Saved" : "Save"}
-            aria-pressed={saved() ? "true" : "false"}
-            data-mark
-            onClick={() => props.reddit.toggleSaved(props.post)}
-          >
-            <Icon of={Bookmark} class={{ "fill-star text-star": saved() }} />
-          </Button>
-          <Button
-            variant="ghost"
-            label="Open on Reddit"
-            onClick={() =>
-              void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer")
-            }
-          >
-            <Icon of={ExternalLink} />
-          </Button>
-        </>
-      }
+      footer={<SheetBar offer={props.reddit.offer({ ...props.post, metadata: metadata() })} />}
     >
       <PostDetails
         post={props.post}

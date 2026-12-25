@@ -22,7 +22,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Where Civitai is looking, for the kind shown, laid out as the gallery's Show: All, the creators
- * followed and what was saved, then its collections and the saved searches, which the menu makes. The place shown has its own
+ * followed and what was liked, then its collections and the saved searches, which the menu makes. The place shown has its own
  * actions (`actions`): renaming and deleting a collection or search, following a creator.
  */
 export function useCivitaiPlace(props: {
@@ -46,7 +46,7 @@ export function useCivitaiPlace(props: {
   const all = () => !view.following && !view.saved && !view.creator && !model() && !search();
   const title = () =>
     view.saved
-      ? (list()?.name ?? "Saved")
+      ? (list()?.name ?? "Liked")
       : view.following
         ? "Following"
         : (model() ?? search()?.name ?? (view.creator || "All"));
@@ -107,7 +107,7 @@ export function useCivitaiPlace(props: {
     },
     following(),
     {
-      label: "Saved",
+      label: "Liked",
       checked: view.saved && !list(),
       onSelect: () => showOnly({ tab: view.tab, saved: true }),
     },
@@ -182,7 +182,7 @@ export function useCivitaiPlace(props: {
               confirmAction({
                 title: "Delete Collection",
                 action: "Delete",
-                body: `${name} is deleted; what is in it stays saved.`,
+                body: `“${name}” is deleted; what is in it stays liked.`,
                 danger: true,
                 run: () => {
                   setView({ list: undefined });

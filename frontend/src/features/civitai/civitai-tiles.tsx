@@ -71,7 +71,7 @@ function Tile(props: {
 
 /**
  * A tile in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right, the
- * caption bottom left and Save bottom right, where the gallery's Like sits, as the View menu's Show
+ * caption bottom left and Like bottom right, where the gallery's sits, as the View menu's Show
  * says.
  */
 function Savable(

@@ -5,5 +5,6 @@ export const ABOUT = {
   inComposer: "Applies it to your draft.",
   runAgain: "Same settings, new seed.",
   sameSeed: "Repeats it exactly, seed too.",
+  saveFrame: "Saves the frame showing, else its last.",
   toComposer: "Loads its prompt and settings.",
 };

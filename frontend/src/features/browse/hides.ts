@@ -1,6 +1,7 @@
 import { api } from "../../api/client";
 import type { PluginHidden } from "../../api/types.gen";
 import { queryOptions } from "../../data/cache/options";
+import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { useObserved } from "../../queries/observed";
 import { toast } from "../../ui/toast";
@@ -35,58 +36,72 @@ export function useHides(source: Source) {
 }
 export type Hides = ReturnType<typeof useHides>;
 
-/** Puts a hide's list in place at once, then as Studio answers. */
-const settle = (source: Source, edit: (items: PluginHidden[]) => PluginHidden[]) => {
-  const key = hidesKey(source);
-  const before = queryClient.getQueryData<{ items: PluginHidden[] | null }>(key);
-  queryClient.setQueryData(key, { items: edit(before?.items ?? []) });
-  return (answer?: { items: PluginHidden[] | null }) =>
-    void queryClient.setQueryData(key, answer ?? before);
-};
+/** What Hidden lists something by, and the prompt that teaches Taste. */
+type Hide = HideRef & { name: string; thumbnail?: string; prompt?: string };
+type Answer = { items: PluginHidden[] | null };
 
-/** Shows it again. */
-export function unhide(source: Source, ref: HideRef) {
-  const done = settle(source, (items) => items.filter((h) => !same(h, ref)));
-  const params = { kind: ref.kind, key: ref.key };
-  const request =
-    source === "civitai"
-      ? api.request("DELETE /api/plugins/civitai/hides/{kind}/{key}", { params })
-      : api.request("DELETE /api/plugins/reddit/hides/{kind}/{key}", { params });
-  void request.then(done, () => {
-    done();
-    toast.error("Couldn't show that again");
-  });
+/** Shows a change to the list at once, then as Studio answers. */
+async function settle(
+  source: Source,
+  edit: (items: PluginHidden[]) => PluginHidden[],
+  requests: Promise<Answer>[],
+) {
+  const queryKey = hidesKey(source);
+  const before = queryClient.getQueryData<Answer>(queryKey);
+  queryClient.setQueryData(queryKey, { items: edit(before?.items ?? []) });
+  // Several answer in any order, so the list is read again once they all have.
+  const many = requests.length > 1;
+  try {
+    const answers = await Promise.all(requests);
+    if (!many) queryClient.setQueryData(queryKey, answers[0]);
+  } catch (e) {
+    queryClient.setQueryData(queryKey, before);
+    throw e;
+  } finally {
+    if (many) void queryClient.invalidateQueries({ queryKey });
+  }
 }
 
-/**
- * Keeps something out of the source's listings, at once, offering Undo; an item's prompt teaches
- * Taste. `name` and `thumbnail` show it in the Hidden list.
- */
-export function hide(
-  source: Source,
-  ref: HideRef & { name: string; thumbnail?: string; prompt?: string },
-) {
-  const { kind, key } = ref;
-  const body = { name: ref.name, thumbnail: ref.thumbnail, prompt: ref.prompt };
-  const done = settle(source, (items) => [
-    { kind, key, name: ref.name, thumbnail: ref.thumbnail, hiddenAt: Date.now() },
-    ...items.filter((h) => !same(h, ref)),
-  ]);
-  const params = { kind, key };
-  const request =
-    source === "civitai"
-      ? api.request("PUT /api/plugins/civitai/hides/{kind}/{key}", { params, body })
-      : api.request("PUT /api/plugins/reddit/hides/{kind}/{key}", { params, body });
-  void request.then(
-    (answer) => {
-      done(answer);
-      toast.success(`Hid ${ref.name}`, {
-        action: { label: "Undo", onClick: () => unhide(source, ref) },
-      });
-    },
-    () => {
-      done();
-      toast.error("Couldn't hide that");
-    },
+/** Shows them again. */
+export function unhide(source: Source, ...refs: HideRef[]) {
+  void settle(
+    source,
+    (items) => items.filter((h) => !refs.some((r) => same(h, r))),
+    refs.map(({ kind, key }) => {
+      const params = { kind, key };
+      return source === "civitai"
+        ? api.request("DELETE /api/plugins/civitai/hides/{kind}/{key}", { params })
+        : api.request("DELETE /api/plugins/reddit/hides/{kind}/{key}", { params });
+    }),
+  ).catch(() => void toast.error("Couldn't show that again"));
+}
+
+/** Keeps things out of the source's listings, at once, offering Undo. */
+export function hide(source: Source, ...hidden: Hide[]) {
+  void settle(
+    source,
+    (items) => [
+      ...hidden.map(({ kind, key, name, thumbnail }) => ({
+        kind,
+        key,
+        name,
+        thumbnail,
+        hiddenAt: Date.now(),
+      })),
+      ...items.filter((h) => !hidden.some((r) => same(h, r))),
+    ],
+    hidden.map(({ kind, key, name, thumbnail, prompt }) => {
+      const params = { kind, key };
+      const body = { name, thumbnail, prompt };
+      return source === "civitai"
+        ? api.request("PUT /api/plugins/civitai/hides/{kind}/{key}", { params, body })
+        : api.request("PUT /api/plugins/reddit/hides/{kind}/{key}", { params, body });
+    }),
+  ).then(
+    () =>
+      toast.success(`Hid ${hidden.length === 1 ? hidden[0]!.name : count(hidden.length, "item")}`, {
+        action: { label: "Undo", onClick: () => unhide(source, ...hidden) },
+      }),
+    () => void toast.error("Couldn't hide that"),
   );
 }

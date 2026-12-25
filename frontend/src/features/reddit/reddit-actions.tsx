@@ -27,7 +27,14 @@ import { importEach } from "../browse/bulk-import";
 import type { ExternalAction } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import { useMakeMenus } from "../browse/make-menus";
-import { menuOf, type Hideable, type Offer, type Select } from "../browse/offer";
+import {
+  collectionRows,
+  menuOf,
+  removedFrom,
+  type Hideable,
+  type Offer,
+  type Select,
+} from "../browse/offer";
 import { setBrowsing } from "../browse/open";
 import { USES, useImported, type Use } from "../browse/use";
 import { usePrompt as promptDraft } from "../composer/draft";
@@ -37,7 +44,8 @@ import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
 
 const icon = (of: IconNode) => <Icon of={of} />;
-export const SAVED_LIST = "Saved";
+/** The collection of the liked posts in no other, as the server names it. */
+export const LIKED_LIST = "Liked";
 
 /** What a post was made from, as it says, or else its title, which teaches Taste. */
 const promptOf = (p: RedditPost) => p.metadata?.prompt || p.title;
@@ -56,7 +64,7 @@ export type FeedAsked = { id?: string; name?: string; subreddits: string[] };
 export const [asking, setAsking] = createSignal<{ feed: FeedAsked }>();
 
 type SavedPost = { post: RedditPost; lists: string[]; savedAt: number };
-/** Saved posts by ID with the collections each is in, newest first. */
+/** Liked posts by ID with the collections each is in, newest first. */
 function byPost(items: RedditBookmark[]) {
   const found = new Map<string, SavedPost>();
   for (const b of items) {
@@ -67,7 +75,7 @@ function byPost(items: RedditBookmark[]) {
       found.set(b.id, {
         lists: [b.list],
         savedAt: b.savedAt,
-        // A post saved without its details still opens by its ID.
+        // A post liked without its details still opens by its ID.
         post: b.post ?? {
           id: b.id,
           title: `Reddit Post ${b.id}`,
@@ -99,11 +107,11 @@ export function useReddit() {
   const marks = createMemo(() => bookmarks.data ?? []);
   const feeds = createMemo(() => feedList.data ?? []);
   const saved = createMemo(() => byPost(marks()));
-  /** Saved first, then the collections A–Z. */
+  /** Liked first, then the collections A–Z. */
   const collections = createMemo(() => {
     const names = new Set(marks().flatMap((b) => (b.kind === "post" ? [b.list] : [])));
-    names.delete(SAVED_LIST);
-    return [SAVED_LIST, ...[...names].toSorted(collate)];
+    names.delete(LIKED_LIST);
+    return [LIKED_LIST, ...[...names].toSorted(collate)];
   });
   const members = (kind: Member["kind"]) =>
     marks()
@@ -123,19 +131,50 @@ export function useReddit() {
       : feeds();
   });
 
-  /** Saves a post, or takes it out of every collection with Undo. */
-  const toggleSaved = (p: RedditPost) => {
-    const at = saved().get(p.id);
-    if (!at) return void add({ kind: "post", id: p.id, post: p, prompt: promptOf(p) });
-    void remove({ kind: "post", id: p.id });
-    undoable("Removed from Saved", () => {
-      for (const list of at.lists) void add({ kind: "post", id: p.id, list, post: at.post });
+  const liked = (posts: RedditPost[]) => posts.every((p) => saved().has(p.id));
+  const save = (posts: RedditPost[], list?: string) => {
+    for (const p of posts)
+      void add({ kind: "post", id: p.id, list, post: p, prompt: promptOf(p) }).catch(() => {});
+  };
+  /** Likes posts, or once all are liked takes them out of every collection with Undo. */
+  const toggleLike = (posts: RedditPost[]) => {
+    if (!liked(posts)) return save(posts.filter((p) => !saved().has(p.id)));
+    const had = posts.map((p) => saved().get(p.id)!);
+    for (const { post } of had) void remove({ kind: "post", id: post.id }).catch(() => {});
+    undoable(removedFrom(LIKED_LIST, had.length), () => {
+      for (const { post, lists } of had) for (const list of lists) save([post], list);
     });
   };
-  const collect = (p: RedditPost, list: string) =>
-    void (saved().get(p.id)?.lists.includes(list)
-      ? remove({ kind: "post", id: p.id, list })
-      : add({ kind: "post", id: p.id, list, post: p, prompt: promptOf(p) }));
+  const within = (posts: RedditPost[], list: string) =>
+    posts.every((p) => saved().get(p.id)?.lists.includes(list));
+  /** Puts posts in a collection, or once all are in it takes them out with Undo; they stay liked. */
+  const collect = (posts: RedditPost[], list: string) => {
+    if (!within(posts, list)) return save(posts, list);
+    for (const p of posts) void remove({ kind: "post", id: p.id, list }).catch(() => {});
+    undoable(removedFrom(list, posts.length), () => save(posts, list));
+  };
+  /** Asks a new collection's name, then puts the posts in it. */
+  const newCollection = (posts: RedditPost[]) =>
+    askText({
+      title: "New Collection",
+      label: "Name",
+      action: "Create",
+      refuse: taken(collections().map((name) => ({ name }))),
+      run: (list) => save(posts, list),
+    });
+  /** Like's rows for one post or several. */
+  const likeItems = (posts: RedditPost[]) =>
+    collectionRows({
+      liked: { on: liked(posts), toggle: () => toggleLike(posts) },
+      collections: collections()
+        .slice(1)
+        .map((name) => ({
+          name,
+          on: within(posts, name),
+          toggle: () => collect(posts, name),
+        })),
+      create: () => newCollection(posts),
+    });
 
   const view = (id: number, kind?: string) => {
     setBrowsing(undefined);
@@ -268,31 +307,6 @@ export function useReddit() {
       refuse: taken(feeds(), feed.name),
       run: (name) => void saveFeeds(feeds().map((f) => (f.id === feed.id ? { ...f, name } : f))),
     });
-  /** Asks a new collection's name, then saves the posts in it. */
-  const newCollection = (posts: RedditPost[]) =>
-    askText({
-      title: "New Collection",
-      label: "Name",
-      action: "Create",
-      refuse: taken(collections().map((name) => ({ name }))),
-      run: (list) => {
-        for (const post of posts) void add({ kind: "post", id: post.id, list, post });
-      },
-    });
-  const collectionItems = (p: RedditPost): MenuItem[] => [
-    ...collections().map((list) => ({
-      label: list,
-      checked: !!saved().get(p.id)?.lists.includes(list),
-      toggle: true,
-      onSelect: () => collect(p, list),
-    })),
-    {
-      label: "New Collection…",
-      icon: icon(Plus),
-      divider: true,
-      onSelect: () => newCollection([p]),
-    },
-  ];
   const link = (p: RedditPost) => redditUrl(site.data?.redlibUrl, postPath(p));
 
   const [busy, setBusy] = createSignal(false);
@@ -301,6 +315,17 @@ export function useReddit() {
     await run();
     setBusy(false);
   };
+  const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });
+  /** A post as Dislike hides it. */
+  const hideOf = (p: RedditPost) =>
+    hideable({
+      kind: "post",
+      key: p.id,
+      role: "item",
+      name: p.title,
+      thumbnail: p.media?.[0]?.thumbnail,
+      prompt: promptOf(p),
+    });
   /**
    * What a post offers for its image or video at `index`, for its viewer's bar, its tile and its menu
    * alike: importing it and making from it, then liking, hiding and where it leads.
@@ -320,7 +345,7 @@ export function useReddit() {
           const u = USES.find((x) => x.use === wanted)!;
           return {
             label: u.label,
-            icon: icon(u.icon),
+            icon: u.icon,
             busy: busy(),
             run: guard(() => use(p, index, wanted)),
             // Animate, Edit and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
@@ -339,7 +364,6 @@ export function useReddit() {
             }),
           };
         });
-    const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
       source: "reddit",
@@ -349,7 +373,7 @@ export function useReddit() {
           ? [
               {
                 label: "Show in Gallery",
-                icon: icon(Images),
+                icon: Images,
                 run: () => view(item, media[index]?.kind),
               },
             ]
@@ -357,7 +381,7 @@ export function useReddit() {
             ? [
                 {
                   label: "Import",
-                  icon: icon(Download),
+                  icon: Download,
                   busy: busy(),
                   run: guard(() => importOne(p, index)),
                 },
@@ -366,19 +390,18 @@ export function useReddit() {
         ...(media.length > 1
           ? [
               allImported(p)
-                ? { label: "Show Run", icon: icon(Layers), run: () => openRun(p) }
+                ? { label: "Show Run", icon: Layers, run: () => openRun(p) }
                 : {
                     label: "Import All",
-                    icon: icon(Images),
+                    icon: Images,
                     busy: busy(),
                     run: guard(() => importAll(p)),
                   },
             ]
           : []),
       ],
-      saved: saved().has(p.id),
-      toggleSave: () => toggleSaved(p),
-      collections: collectionItems(p),
+      liked: saved().has(p.id),
+      collections: likeItems([p]),
       follows: followable(p).map((m) => ({
         name: memberLabel(m),
         following: follows(m),
@@ -386,14 +409,7 @@ export function useReddit() {
       })),
       feeds: community ? feedItems(p.subreddit) : undefined,
       hides: [
-        hideable({
-          kind: "post",
-          key: p.id,
-          role: "item",
-          name: p.title,
-          thumbnail: media[0]?.thumbnail,
-          prompt: promptOf(p),
-        }),
+        hideOf(p),
         ...(author
           ? [hideable({ kind: "user", key: author, role: "creator", name: `u/${author}` })]
           : []),
@@ -439,8 +455,8 @@ export function useReddit() {
 
   return {
     offer,
+    hideOf,
     hides,
-    add,
     bookmarks,
     collections,
     feedItems,
@@ -451,19 +467,19 @@ export function useReddit() {
     importAll,
     importOne,
     importPosts,
+    liked,
+    likeItems,
     link,
     members,
     menu,
-    newCollection,
     openRun,
     postsToAdd,
     redlib: () => site.data?.redlibUrl,
-    remove,
     renameFeed,
     saved,
     saveFeeds,
     take,
-    toggleSaved,
+    toggleLike,
     use,
     usePrompt,
     view,

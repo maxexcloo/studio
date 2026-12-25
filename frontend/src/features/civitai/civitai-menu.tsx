@@ -13,7 +13,7 @@ import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
 import { followed, toggleFollow } from "./civitai-following";
 import { civitaiPage } from "./civitai-link";
-import { collectionItems, type Ref, type Saved } from "./civitai-lists";
+import type { Ref, Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
@@ -25,7 +25,12 @@ export const mediaEntry = (item: CivitaiItem): Entry => ({ key: `media:${item.id
 export const refOf = (e: Entry): Ref =>
   "model" in e
     ? { kind: "model", id: e.model.id, name: e.model.name }
-    : { kind: "media", id: e.item.id, name: mediaName(e.item) };
+    : {
+        kind: "media",
+        id: e.item.id,
+        name: mediaName(e.item),
+        prompt: e.item.generation?.prompt,
+      };
 
 /** An entry's page on Civitai, which a middle click or Open on Civitai opens. */
 export const pageOf = (e: Entry) =>
@@ -38,7 +43,7 @@ const useOf = (item: CivitaiItem, handoff: Handoff, wanted: Use): ExternalAction
   const u = USES.find((x) => x.use === wanted)!;
   return {
     label: u.label,
-    icon: <Icon of={u.icon} />,
+    icon: u.icon,
     busy: handoff.busy(),
     run: () => handoff.use(item, wanted),
   };
@@ -63,17 +68,17 @@ function mediaImports(
     item.mediaId
       ? {
           label: "Show in Gallery",
-          icon: <Icon of={Images} />,
+          icon: Images,
           run: () => handoff.inGallery(item),
         }
       : useOf(item, handoff, "import"),
     ...(post.length > 1
       ? [
           post.every((m) => m.mediaId)
-            ? { label: "Show Run", icon: <Icon of={Layers} />, run: () => handoff.showRun(post) }
+            ? { label: "Show Run", icon: Layers, run: () => handoff.showRun(post) }
             : {
                 label: "Import All",
-                icon: <Icon of={Images} />,
+                icon: Images,
                 busy: handoff.busy(),
                 run: () => handoff.importAll(post),
               },
@@ -82,13 +87,26 @@ function mediaImports(
   ];
 }
 
-/** What the account does with Civitai's items: save, hide and follow. */
+/** What the account does with Civitai's items: like, hide and follow. */
 export type Keep = { handoff: Handoff; saved: Saved; hides: Hides };
 
 const hideable = (hides: Hides, h: Omit<Hideable, "hidden">): Hideable => ({
   ...h,
   hidden: hides.hides(h),
 });
+
+/** An entry as Dislike hides it. */
+export const hideOf = (hides: Hides, e: Entry): Hideable => {
+  const { kind, id, name, prompt } = refOf(e);
+  return hideable(hides, {
+    kind,
+    key: String(id),
+    role: "item",
+    name,
+    thumbnail: "item" in e ? e.item.thumbnail : e.model.modelVersions?.[0]?.images?.[0]?.thumbnail,
+    prompt,
+  });
+};
 
 /** Where it leads: the creator's listing of this kind, then its page on Civitai. */
 const goTo = (
@@ -142,31 +160,22 @@ export function mediaOffer(
     ? queryClient.getQueryData<CivitaiItem[]>(civitaiKeys.post(item.postId))
     : undefined,
 ): Offer {
-  const prompt = item.generation?.prompt;
-  const ref: Ref = { kind: "media", id: item.id, name: mediaName(item), prompt };
+  const ref = refOf(mediaEntry(item));
   const creator = item.username || undefined;
   return {
     source: "civitai",
     first: mediaFirst(item, keep.handoff),
     imports: mediaImports(item, keep.handoff, post),
-    saved: !!keep.saved.of(ref),
-    toggleSave: () => keep.saved.toggle(ref),
-    collections: collectionItems(keep.saved, [ref]),
+    liked: keep.saved.liked([ref]),
+    collections: keep.saved.rows([ref]),
     follows: follows(creator),
     hides: [
-      hideable(keep.hides, {
-        kind: "media",
-        key: String(item.id),
-        role: "item",
-        name: ref.name,
-        thumbnail: item.thumbnail,
-        prompt,
-      }),
+      hideOf(keep.hides, mediaEntry(item)),
       ...(creator
         ? [hideable(keep.hides, { kind: "creator", key: creator, role: "creator", name: creator })]
         : []),
     ],
-    usePrompt: prompt ? () => keep.handoff.usePrompt(item) : undefined,
+    usePrompt: ref.prompt ? () => keep.handoff.usePrompt(item) : undefined,
     project: keep.handoff.mediaToProject([item]),
     goTo: goTo(
       creator,
@@ -181,13 +190,13 @@ export function mediaOffer(
 
 /** More Images and More Videos: a model's, listed in their tabs. */
 export const moreActs = (more: (tab: "images" | "videos") => void): ExternalAction[] => [
-  { label: "More Images", icon: <Icon of={Images} />, run: () => more("images") },
-  { label: "More Videos", icon: <Icon of={Film} />, run: () => more("videos") },
+  { label: "More Images", icon: Images, run: () => more("images") },
+  { label: "More Videos", icon: Film, run: () => more("videos") },
 ];
 
 /**
  * What a model offers: `lead` (its main action and Recreate from its first sample), More Images and
- * More Videos where `onMore` lists them, then saving, hiding and following its creator.
+ * More Videos where `onMore` lists them, then liking, hiding and following its creator.
  */
 export function modelOffer(
   m: Model,
@@ -199,24 +208,17 @@ export function modelOffer(
     version?: CivitaiModelVersion;
   },
 ): Offer {
-  const ref: Ref = { kind: "model", id: m.id, name: m.name };
+  const ref = refOf(modelEntry(m));
   const creator = m.creator?.username || undefined;
   return {
     source: "civitai",
     first: keep.lead,
     more: keep.onMore && moreActs(keep.onMore),
-    saved: !!keep.saved.of(ref),
-    toggleSave: () => keep.saved.toggle(ref),
-    collections: collectionItems(keep.saved, [ref]),
+    liked: keep.saved.liked([ref]),
+    collections: keep.saved.rows([ref]),
     follows: follows(creator),
     hides: [
-      hideable(keep.hides, {
-        kind: "model",
-        key: String(m.id),
-        role: "item",
-        name: m.name,
-        thumbnail: m.modelVersions?.[0]?.images?.[0]?.thumbnail,
-      }),
+      hideOf(keep.hides, modelEntry(m)),
       ...(creator
         ? [hideable(keep.hides, { kind: "creator", key: creator, role: "creator", name: creator })]
         : []),
@@ -259,14 +261,14 @@ function modelMain(
     return on.admin
       ? {
           label: "Show in Library",
-          icon: <Icon of={Library} />,
+          icon: Library,
           run: () => on.handoff.inLibrary(here),
         }
       : undefined;
   if (v.earlyAccess || !on.installs || !installable(m.type)) return undefined;
   return {
     label: old ? "Update" : "Install",
-    icon: <Icon of={Download} />,
+    icon: Download,
     run: () => on.install(old ? { id: v.id, replaces: old.libraryId! } : v.id),
   };
 }
@@ -285,7 +287,7 @@ export function modelActs(
       ? [
           {
             label: recreate.label,
-            icon: <Icon of={recreate.icon} />,
+            icon: recreate.icon,
             run: withSample(v, (item) => on.handoff.use(item, "recreate")),
           },
         ]

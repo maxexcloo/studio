@@ -43,7 +43,7 @@ import { useFollowing } from "./civitai-following";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
-import { ListsDialog, useSaved } from "./civitai-lists";
+import { useSaved } from "./civitai-lists";
 import {
   mediaEntry,
   modelEntry,
@@ -352,7 +352,7 @@ export default function Civitai() {
       selected() || ev.shiftKey || ev.metaKey || ev.ctrlKey
         ? toggle(e().key, ev.shiftKey)
         : openEntry(e()),
-    onLike: () => saved.toggle(refOf(e())),
+    onLike: () => saved.toggle([refOf(e())]),
     onDislike: () => hideItem(offerOf(e(), keep)),
   });
 
@@ -432,7 +432,7 @@ export default function Civitai() {
     setSeen(undefined);
     setModel({ id, version, name, stepped: true });
   };
-  // Each kind keeps the place it is looking in: Saved's videos, a creator's images.
+  // Each kind keeps the place it is looking in: the liked videos, a creator's images.
   const show = (tab: Tab) => {
     setSelected(undefined);
     step();
@@ -480,7 +480,7 @@ export default function Civitai() {
           entries={entries().filter((e) => selected()?.has(e.key))}
           total={entries().length}
           saved={saved}
-          refOf={refOf}
+          hides={hides}
           onAll={() => setSelected(new Set(entries().map((e) => e.key)))}
           onSelect={(keys) => setSelected(keys)}
         />
@@ -549,7 +549,6 @@ export default function Civitai() {
           onClose={() => (model()?.stepped ? back() : setModel(undefined))}
         />
       </Show>
-      <ListsDialog />
       <Show when={viewer()} keyed>
         {(v) => (
           <CivitaiViewer

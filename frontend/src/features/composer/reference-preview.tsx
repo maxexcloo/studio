@@ -4,7 +4,6 @@ import { createMemo, Show } from "solid-js";
 import { displayUrl, fileUrl, shown, thumbUrl } from "../../api/media";
 import { ready } from "../../queries/client";
 import { cachedMedia, useDelete, useItems } from "../../queries/media";
-import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { ExternalViewer } from "../browse/external-viewer";
 import { confirmDelete } from "../gallery/dialogs";
@@ -69,7 +68,7 @@ export function ReferencePreview(props: {
                 ? [
                     {
                       label: "Delete",
-                      icon: <Icon of={Trash2} />,
+                      icon: Trash2,
                       run: () => remove(items()[i]!.id),
                     },
                   ]

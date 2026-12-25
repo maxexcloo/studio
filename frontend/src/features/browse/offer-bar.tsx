@@ -1,22 +1,51 @@
 import { Ellipsis } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import { ActionButton, BarDivider } from "../../ui/action-bar";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { BarAction } from "./bar-action";
-import { dislikeRows, likeRows, moreRows, type Offer } from "./offer";
+import { dislikeRows, firstPart, likeRows, moreRows, type Offer } from "./offer";
 
-/** What a browsed item's bar holds after its first part: the listings it opens, then Like, Dislike and ⋯. */
-export function OfferBar(props: {
-  offer: Offer;
-  /** Actions come before it, which a divider parts from it. */
-  led: boolean;
-  compact: boolean;
-}) {
+/** Like, filled once liked, opening what it can keep something in. */
+export const LikeMenu = (props: { liked: boolean; items: () => MenuItem[] }) => (
+  <Menu
+    label="Like"
+    placement="top-end"
+    items={() => props.items()}
+    trigger={(p) => (
+      <ActionButton {...p} label="Like" on={props.liked} mark>
+        <Show when={props.liked} fallback={<Icon of={LIKE} />}>
+          <Icon of={LIKE} class="pop fill-star text-star" />
+        </Show>
+      </ActionButton>
+    )}
+  />
+);
+
+/** ⋯, holding what the bar has no button for. */
+export const MoreMenu = (props: { items: () => MenuItem[] }) => (
+  <Menu
+    label="More"
+    placement="top-end"
+    items={() => props.items()}
+    trigger={(p) => (
+      <ActionButton {...p} label="More">
+        <Icon of={Ellipsis} />
+      </ActionButton>
+    )}
+  />
+);
+
+/** What a browsed item's bar holds: its first part by name, the listings it opens, then Like, Dislike and ⋯. */
+export function OfferBar(props: { offer: Offer; compact: boolean }) {
+  const first = () => firstPart(props.offer);
   return (
     <>
-      <Show when={props.led}>
+      <For each={first()} keyed={(a) => a.label}>
+        {(a) => <BarAction action={a()} compact={props.compact} />}
+      </For>
+      <Show when={first().length}>
         <BarDivider />
       </Show>
       <Show when={props.offer.more?.length}>
@@ -25,18 +54,7 @@ export function OfferBar(props: {
         </For>
         <BarDivider />
       </Show>
-      <Menu
-        label="Like"
-        placement="top-end"
-        items={() => likeRows(props.offer)}
-        trigger={(p) => (
-          <ActionButton {...p} label="Like" on={props.offer.saved} mark>
-            <Show when={props.offer.saved} fallback={<Icon of={LIKE} />}>
-              <Icon of={LIKE} class="pop fill-star text-star" />
-            </Show>
-          </ActionButton>
-        )}
-      />
+      <LikeMenu liked={props.offer.liked} items={() => likeRows(props.offer)} />
       <Menu
         label="Dislike"
         placement="top-end"
@@ -47,16 +65,21 @@ export function OfferBar(props: {
           </ActionButton>
         )}
       />
-      <Menu
-        label="More"
-        placement="top-end"
-        items={() => moreRows(props.offer)}
-        trigger={(p) => (
-          <ActionButton {...p} label="More">
-            <Icon of={Ellipsis} />
-          </ActionButton>
-        )}
-      />
+      <MoreMenu items={() => moreRows(props.offer)} />
     </>
+  );
+}
+
+/** The bar at the foot of a sheet, for what has no picture and so no viewer; icons alone, as a sheet has no room for names. */
+export function SheetBar(props: { offer: Offer }) {
+  const offer = createMemo(() => props.offer);
+  return (
+    <div
+      role="toolbar"
+      aria-label="Actions"
+      class="flex w-full items-center justify-center gap-0.5"
+    >
+      <OfferBar offer={offer()} compact />
+    </div>
   );
 }

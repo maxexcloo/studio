@@ -10,7 +10,7 @@ import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
 import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
-import { LoraSection, type LoraFact } from "../viewer/lora-section";
+import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { InstallMissing } from "./civitai-install";
@@ -133,7 +133,7 @@ function Made(props: RecipeProps) {
       />
       <Show when={saved.of(ref())}>
         <DetailSection title="Collections">
-          <ListPicker refs={[ref()]} />
+          <ListPicker item={ref()} />
         </DetailSection>
       </Show>
       <FactSection
@@ -172,6 +172,7 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
     }),
   );
   const installs = useInstalls();
+  const loraFacts = useLoraFacts();
   /** The LoRA versions it used that this Studio could install and hasn't. */
   const missing = () =>
     installs()
@@ -200,6 +201,8 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
               : (isModel(type) && props.item.baseModel) || "Not Listed by Civitai")),
         strength: r.weight || undefined,
         about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, have ? "Installed" : ""],
+        // As the Library describes one it has, else as its page does.
+        description: (have && loraFacts(m.libraryId ?? "").description) || m?.description,
         triggers: m?.triggers,
         how: m && {
           href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,

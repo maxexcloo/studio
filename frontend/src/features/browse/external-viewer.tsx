@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, Maximize, X } from "lucide";
+import { Info, Maximize, X, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
@@ -31,9 +31,9 @@ import { STRIP_HEIGHT } from "../viewer/strip";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
-import { firstPart, type Offer } from "./offer";
+import type { Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
-import { setViewing, viewing } from "./open";
+import { setPlaying, setViewing, viewing } from "./open";
 import { ThumbsStrip } from "./thumbs-strip";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
@@ -55,7 +55,8 @@ export type ExternalItem = {
 
 export type ExternalAction = {
   label: string;
-  icon: JSX.Element;
+  /** The icon itself, drawn anew wherever the action shows, as one drawn twice leaves the first blank. */
+  icon: IconNode;
   run: () => unknown;
   /** Its choices, which a press opens in place of `run`, as the main viewer's create menus. */
   items?: () => MenuItem[];
@@ -107,7 +108,7 @@ export function ExternalViewer(props: {
   /** What a browsed item offers in their place: its first part by name, then Like, Dislike and ⋯. */
   offer?: (index: number) => Offer;
   details?: (index: number) => JSX.Element;
-  /** What Details does with the item, pinned under them while they scroll. */
+  /** What Details chooses about the item, pinned under them while they scroll. */
   detailActions?: (index: number) => JSX.Element;
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
@@ -142,10 +143,7 @@ export function ExternalViewer(props: {
   let shownKey: string | undefined;
   const item = () => props.items[index()];
   const offer = () => props.offer?.(index());
-  const actions = () => {
-    const o = offer();
-    return o ? firstPart(o) : (props.actions?.(index()) ?? []);
-  };
+  const actions = () => props.actions?.(index()) ?? [];
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -371,6 +369,10 @@ export function ExternalViewer(props: {
       for (const i of [0, 1]) pswp.refreshSlideContent(i);
     },
   );
+  createEffect(video, (v) => {
+    setPlaying(() => v);
+    return () => setPlaying(undefined);
+  });
   createEffect(ui, (on) => {
     pswp?.element?.classList.toggle("pswp--ui-visible", on);
   });
@@ -512,9 +514,7 @@ export function ExternalViewer(props: {
                     <BarAction action={a()} compact={!roomy()} />
                   )}
                 </For>
-                <Show when={offer()}>
-                  {(o) => <OfferBar offer={o()} led={!!actions().length} compact={!roomy()} />}
-                </Show>
+                <Show when={offer()}>{(o) => <OfferBar offer={o()} compact={!roomy()} />}</Show>
               </div>
               {/* Zoom at the right while there is room, as the main viewer's. */}
               <div class="flex flex-1 basis-0 justify-end">

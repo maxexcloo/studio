@@ -75,8 +75,21 @@ func TestRedditSavedPostsAndCollections(t *testing.T) {
 		t.Fatalf("renamed collection = %+v", named)
 	}
 	apitest.Request(t, f, "DELETE", r+"/collections/Morning", "", nil, 204).Body.Close()
-	if items = list().Items; len(items) != 1 || items[0].List != "Saved" {
+	if items = list().Items; len(items) != 1 || items[0].List != "Liked" {
 		t.Fatalf("after deleting the collection = %+v", items)
+	}
+	apitest.Request(t, f, "DELETE", r+"/bookmarks/post/heron1", "", nil, 204).Body.Close()
+	// A post only in a collection stays liked as it leaves it, or as the collection goes.
+	apitest.Request(t, f, "PUT", r+"/bookmarks/post/heron1?list=Dawn", heron, nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", r+"/bookmarks/post/heron1?list=Dawn", "", nil, 204).Body.Close()
+	if items = list().Items; len(items) != 1 || items[0].List != "Liked" || items[0].Post == nil {
+		t.Fatalf("after leaving its only collection = %+v", items)
+	}
+	apitest.Request(t, f, "DELETE", r+"/bookmarks/post/heron1", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "PUT", r+"/bookmarks/post/heron1?list=Dusk", heron, nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", r+"/collections/Dusk", "", nil, 204).Body.Close()
+	if items = list().Items; len(items) != 1 || items[0].List != "Liked" {
+		t.Fatalf("after deleting its only collection = %+v", items)
 	}
 	apitest.Request(t, f, "PUT", r+"/bookmarks/post/heron1?list=Dawn", heron, nil, 204).Body.Close()
 	apitest.Request(t, f, "DELETE", r+"/bookmarks/post/heron1", "", nil, 204).Body.Close()

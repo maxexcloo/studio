@@ -5,6 +5,7 @@ import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useItemMenus } from "../gallery/action-menus";
 import { useItemJobs } from "../gallery/item-jobs";
+import { playing } from "./open";
 
 /** What Studio will hold of a browsed item once imported: its kind, prompt and size, and the model and LoRAs it runs on here. */
 export type Browsed = {
@@ -43,7 +44,11 @@ const asMedia = (b: Browsed): StoreMedia => ({
  * Rows that import only once one is chosen: a setting (Length, Count, Review Prompt First…) changes
  * at once, and any other row imports the item, then runs the same row of the imported item's menu.
  */
-function chosen(rows: MenuItem[], real: () => Promise<MenuItem[]>, path: string[] = []) {
+function chosen(
+  rows: MenuItem[],
+  real: () => Promise<MenuItem[]>,
+  path: string[] = [],
+): MenuItem[] {
   return rows.map((row): MenuItem => {
     const at = [...path, row.label];
     const run = () =>
@@ -68,10 +73,13 @@ function chosen(rows: MenuItem[], real: () => Promise<MenuItem[]>, path: string[
  * the copy already imported); the imported item runs on the model and LoRAs `item` names.
  */
 export function useMakeMenus() {
-  const { menus } = useItemMenus({}, useItemJobs({}));
+  // The frame the viewer showed as a row was chosen, as the clip plays on while it imports.
+  let frame: number | undefined;
+  const { menus } = useItemMenus({ frameAt: () => frame }, useItemJobs({}));
   return (use: "animate" | "edit" | "recreate", item: Browsed, take: () => Promise<StoreMedia>) => {
-    const real = () =>
-      take().then((m) => {
+    const real = () => {
+      frame = playing()?.currentTime;
+      return take().then((m) => {
         const own: StoreMedia = {
           ...m,
           prompt: m.prompt || item.prompt,
@@ -80,6 +88,7 @@ export function useMakeMenus() {
         };
         return menus[use](own, false);
       });
+    };
     return chosen(menus[use](asMedia(item), false), real);
   };
 }

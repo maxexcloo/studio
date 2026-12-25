@@ -6,7 +6,6 @@ import { useCivitaiInstall } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
 /** Whether a download is a version's, started here or anywhere else: by its address on Civitai. */
@@ -41,51 +40,6 @@ export function useInstall(version: () => number | undefined, replaces?: () => s
       void install.mutate(old ? { id: version()!, replaces: old } : version()!).catch(() => {});
     },
   };
-}
-
-/** Installs a LoRA version into Radiance, its progress as its label. */
-export function InstallButton(props: {
-  version: number;
-  size?: "sm" | "md";
-  /** The label before it starts, naming what it installs or updates to. */
-  label?: string;
-  /** The Library record this version takes the place of. */
-  replaces?: string;
-}) {
-  const install = useInstall(
-    () => props.version,
-    () => props.replaces,
-  );
-  const state = () => install.download()?.state;
-  return (
-    <Button
-      size={props.size}
-      variant={props.size === "sm" ? "secondary" : "primary"}
-      class="shrink-0 tabular-nums"
-      title={props.label}
-      disabled={install.running() || state() === "done"}
-      onClick={install.start}
-    >
-      <Show
-        when={install.running()}
-        fallback={
-          <>
-            <Icon of={Download} />
-            <span class="min-w-0 truncate">
-              {state() === "done"
-                ? "Installed"
-                : state() === "failed"
-                  ? "Retry"
-                  : (props.label ?? "Install")}
-            </span>
-          </>
-        }
-      >
-        <Spinner />
-        {install.percent()}%
-      </Show>
-    </Button>
-  );
 }
 
 /** Installs every LoRA version given at one press, but for those already on their way. */
