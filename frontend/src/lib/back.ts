@@ -159,8 +159,9 @@ export function useReopen(on: () => boolean, reopen?: () => void) {
   createEffect(on, (shown) => {
     if (!shown) return;
     showing.add(key);
-    // A task later: a link's press may close the layer before its navigation writes history.
-    return () => setTimeout(() => showing.delete(key));
+    // A moment later: a link's press may close the layer before its navigation writes history, which
+    // WebKit takes more than a task over.
+    return () => setTimeout(() => showing.delete(key), 100);
   });
 }
 
