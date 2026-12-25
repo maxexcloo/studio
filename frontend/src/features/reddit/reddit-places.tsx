@@ -1,16 +1,4 @@
-import {
-  Bookmark,
-  Globe,
-  House,
-  Import,
-  Layers,
-  Plus,
-  Rss,
-  Star,
-  TrendingUp,
-  User,
-  type IconNode,
-} from "lucide";
+import { Import, Plus } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
@@ -24,8 +12,6 @@ import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
 import { go, open, prefs, spot } from "./reddit-state";
 import { feedPlace, HOME, memberLabel, memberOf, memberPath, placeLabel, SAVED } from "./redlib";
-
-const HOMES: Record<string, IconNode> = { "": House, "/r/popular": TrendingUp, "/r/all": Globe };
 
 /**
  * Where Reddit is, opening every place it can go in sections, as the gallery's View: Reddit's own,
@@ -50,12 +36,11 @@ export function PlacesMenu(props: {
     const named = placeLabel(spot().place, props.reddit.places());
     return spot().q && (spot().everywhere || !spot().place) ? "All of Reddit" : named;
   };
-  const row = (place: string, label: string, icon: IconNode, hint?: number): MenuItem => {
+  const row = (place: string, label: string, hint?: number): MenuItem => {
     const m = memberOf(place);
     const sub = place.startsWith("/r/") && place.slice(3);
     return {
       label,
-      icon: <Icon of={icon} />,
       hint: hint ? String(hint) : undefined,
       checked: here() === place.toLowerCase() && !(place === SAVED && spot().list),
       // The front page and saved posts open from Reddit itself.
@@ -68,18 +53,17 @@ export function PlacesMenu(props: {
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
   const places = (): MenuItem[] => [
-    ...Object.entries(HOME).map(([place, label]) => row(place, label, HOMES[place]!)),
+    ...Object.entries(HOME).map(([place, label]) => row(place, label)),
     // Every subreddit followed, as one feed.
     ...props.reddit
       .places()
       .filter((f) => f.id === "following")
-      .map((f) => row(feedPlace(f), f.name, Star, f.subreddits?.length)),
-    row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
+      .map((f) => row(feedPlace(f), f.name, f.subreddits?.length)),
+    row(SAVED, "Saved", props.reddit.saved().size),
     ...titled(
       "Collections",
       collections().map((c) => ({
         label: c,
-        icon: <Icon of={Bookmark} />,
         checked: onSaved() && spot().list === c,
         onSelect: () => go({ place: SAVED, list: c }),
       })),
@@ -90,20 +74,18 @@ export function PlacesMenu(props: {
         .feeds()
         .toSorted((a, b) => collate(a.name, b.name))
         .map((f) => {
-          const whole = row(feedPlace(f), f.name, f.user ? User : Layers, f.subreddits?.length);
+          const whole = row(feedPlace(f), f.name, f.subreddits?.length);
           if (f.user) return whole;
           const subs = f.subreddits ?? [];
           // A feed opens whole or one subreddit at a time.
           return {
             label: f.name,
-            icon: whole.icon,
             hint: whole.hint,
             checked: whole.checked,
             items: [
-              { ...whole, label: "Open Feed", icon: undefined, hint: undefined },
+              { ...whole, label: "Open Feed", hint: undefined },
               ...subs.toSorted(collate).map((name, i) => ({
-                ...row(`/r/${name}`, `r/${name}`, Rss),
-                icon: undefined,
+                ...row(`/r/${name}`, `r/${name}`),
                 divider: !i,
               })),
             ],
@@ -112,18 +94,18 @@ export function PlacesMenu(props: {
     ),
     ...titled(
       "Subreddits",
-      props.reddit.members("subreddit").map((m) => row(memberPath(m), memberLabel(m), Rss)),
+      props.reddit.members("subreddit").map((m) => row(memberPath(m), memberLabel(m))),
     ),
     ...titled(
       "Users",
-      props.reddit.members("user").map((m) => row(memberPath(m), memberLabel(m), User)),
+      props.reddit.members("user").map((m) => row(memberPath(m), memberLabel(m))),
     ),
     ...titled(
       "Recent",
       prefs.recent
         .filter((p) => !known(p))
         .slice(0, 5)
-        .map((p) => row(p, placeLabel(p), p.startsWith("/user/") ? User : Rss)),
+        .map((p) => row(p, placeLabel(p))),
     ),
     ...hiddenPlace("reddit", hides.items(), {
       post: "Posts",

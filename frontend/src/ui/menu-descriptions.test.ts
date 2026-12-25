@@ -27,3 +27,15 @@ test("a menu description fits one short line", () => {
     );
   expect(long).toEqual([]);
 });
+
+test("a menu row's label has the same icon everywhere", () => {
+  const icons = new Map<string, Set<string>>();
+  for (const [path, text] of Object.entries(sources))
+    if (!path.includes(".test."))
+      for (const [, label, icon] of text.matchAll(
+        /\blabel: "([^"]+)",[^{}]*?\bicon: (?:<Icon of=\{|icon\()(\w+)/g,
+      ))
+        icons.set(label!, (icons.get(label!) ?? new Set()).add(icon!));
+  expect(icons.size).toBeGreaterThan(80);
+  expect([...icons].filter(([, of]) => of.size > 1).map(([l, of]) => [l, ...of])).toEqual([]);
+});

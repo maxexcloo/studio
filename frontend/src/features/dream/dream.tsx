@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, FolderKanban, Lightbulb, Settings2, Sparkles, Undo2 } from "lucide";
+import { ArchiveRestore, FolderKanban, Lightbulb, Settings, Sparkles, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -64,7 +64,7 @@ function DreamMenu() {
           {
             label: "Settings",
             description: "What Dream makes and how much.",
-            icon: <Icon of={Settings2} />,
+            icon: <Icon of={Settings} />,
             divider: true,
             onSelect: () => navigate("/settings/dream"),
           },

@@ -1,6 +1,6 @@
 // Add to Project: a Civitai, Reddit or gallery item, or a LoRA or model, as a source of a Dream project.
 import { useNavigate } from "@solidjs/router";
-import { FolderKanban } from "lucide";
+import { FolderKanban, Plus } from "lucide";
 
 import { api } from "../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../api/types.gen";
@@ -91,6 +91,7 @@ export function useAddToProject() {
               })),
               {
                 label: "New Project…",
+                icon: <Icon of={Plus} />,
                 divider: !!projects.data?.length,
                 onSelect: () => create(what),
               },

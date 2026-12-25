@@ -1,4 +1,4 @@
-import { Pencil, Trash2, Wrench } from "lucide";
+import { Pencil, SquareCheck, Trash2, UsersRound, Wrench } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_SERVER_NAME, type McpOutsideServer } from "../../../api/types.gen";
@@ -35,6 +35,7 @@ export function Servers() {
   const mine = (server: McpOutsideServer) => [
     {
       label: "Tick for New Chats",
+      icon: <Icon of={SquareCheck} />,
       checked: server.default,
       onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
     },
@@ -42,6 +43,7 @@ export function Servers() {
       ? [
           {
             label: "Offer to Everyone",
+            icon: <Icon of={UsersRound} />,
             checked: server.shared,
             onSelect: () =>
               void share.mutate({ id: server.id, on: !server.shared }).catch(() => {}),

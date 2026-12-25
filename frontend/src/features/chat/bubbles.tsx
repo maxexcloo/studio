@@ -176,7 +176,6 @@ export function Reply(props: {
                 ? [
                     {
                       label: "Show in Gallery",
-                      description: "Shows what this reply made.",
                       hint: String(props.made.count),
                       icon: <Icon of={Images} />,
                       onSelect: () => navigate(props.made!.href),
