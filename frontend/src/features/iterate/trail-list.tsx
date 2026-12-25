@@ -124,7 +124,7 @@ export function useTrailMenu() {
       disabled: !t.first,
       onSelect: () =>
         askText({
-          title: "Rename Iterate",
+          title: "Rename Session",
           label: "Title",
           action: "Rename",
           initial: t.name,
@@ -132,7 +132,7 @@ export function useTrailMenu() {
         }),
     },
     {
-      label: "Copy Iterate Link",
+      label: "Copy Session Link",
       divider: true,
       icon: <Icon of={Link} />,
       disabled: !t.first,
@@ -159,13 +159,13 @@ export function useTrailMenu() {
 /** Whether a trail has a step still being written, which has no job to stop yet. */
 const writing = (ref: string) => pending().some((p) => p.trail === ref && !p.jobs.length);
 
-/** New Iterate, beside the list's search and, on phones, in the open trail's header. */
+/** New Session, beside the list's search and, on phones, in the open session's header. */
 export function NewTrail(props: { class?: string }) {
   const open = useOpenTrail();
   return (
     <Button
       variant="ghost"
-      label="New Iterate"
+      label="New Session"
       class={props.class}
       onClick={() => open(newTrailPath())}
     >
@@ -311,7 +311,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
           ) : q().trim() || filters() ? (
             <Empty>No Matches</Empty>
           ) : (
-            <Empty>No Iterates</Empty>
+            <Empty>No Sessions</Empty>
           )
         }
       >

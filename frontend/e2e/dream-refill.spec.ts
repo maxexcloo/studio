@@ -26,7 +26,7 @@ test("An empty Dream page fetches on while Studio still counts ready cards @shar
   await expect(page.getByText("No More Results")).toHaveCount(0);
 });
 
-test("A paused, empty Dream says so in one line and resumes from its menu @shared", async ({
+test("A paused, empty Dream shows only No More Results and resumes from its menu @shared", async ({
   page,
 }) => {
   await page.route("**/api/plugins/dream/cards?*", (route) =>
@@ -35,14 +35,15 @@ test("A paused, empty Dream says so in one line and resumes from its menu @share
   const resumed = page.waitForRequest("**/api/plugins/dream/resume");
   await page.route("**/api/plugins/dream/resume", (route) => route.fulfill({ json: {} }));
   await open(page, "/dream");
-  await expect(page.getByText("Dream Is Paused")).toBeVisible();
+  await expect(page.getByText("No More Results")).toBeVisible();
+  await expect(page.getByText("Dream Is Paused")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Resume", exact: true }).click();
   await resumed;
 });
 
-test("An empty Dream says why it waits and when it resumes @shared", async ({ page }) => {
+test("Dream's menu shows why it waits and when it resumes @shared", async ({ page }) => {
   await page.route("**/api/plugins/dream/cards?*", (route) =>
     route.fulfill({ json: { cards: [] } }),
   );
@@ -60,6 +61,8 @@ test("An empty Dream says why it waits and when it resumes @shared", async ({ pa
     });
   });
   await open(page, "/dream");
+  await expect(page.getByText("No More Results")).toBeVisible();
+  await page.getByRole("button", { name: "More" }).click();
   await expect(page.getByText(/Cloud Limit Reached · Resumes \d\d:\d\d/)).toBeVisible();
 });
 

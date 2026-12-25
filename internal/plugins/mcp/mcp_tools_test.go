@@ -311,15 +311,18 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("edit_project's create didn't name the project most like it: %+v", twin)
 	}
 	var edited map[string]any
-	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true},{"kind":"words","id":"chrome","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
-	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
+	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true},{"kind":"words","id":"chrome","never":true},{"kind":"shapes","id":"portrait","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
+	if instructions := initialize(); strings.Contains(instructions, "What they like:") ||
 		!strings.Contains(instructions, "Never include these or anything equivalent, not even negated: neon") {
-		t.Fatalf("the instructions lack the user's taste: %s", instructions)
+		t.Fatalf("MCP instructions should include Always and Never rules only, not soft taste: %s", instructions)
 	}
 	// Prompts naming what their taste never includes are refused, naming every word at once; leaving
-	// them out is fine.
+	// them out is fine. Non-word Never rules (shapes, models, LoRAs, etc.) are enforced too.
 	if reply := call("generate", `{"prompts":["a street of neon signs","a chrome car"]}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `never includes "neon", "chrome"`) {
 		t.Fatalf("generate ran a prompt their taste never includes: %+v", reply)
+	}
+	if reply := call("generate", `{"prompt":"a street without neon","aspect":"2:3","dry_run":true}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `never uses shape "portrait"`) {
+		t.Fatalf("generate ran a shape their taste never uses: %+v", reply)
 	}
 	if reply := call("generate", `{"prompt":"a street without neon","dry_run":true}`); reply.IsError {
 		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
@@ -419,7 +422,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 	}
 	ok("taste", `{}`, &explained)
-	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Dislikes.Refs) != 2 || !explained.Preferences.Dislikes.Refs[0].Never {
+	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Dislikes.Refs) != 3 || !explained.Preferences.Dislikes.Refs[0].Never {
 		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
 	}
 	var note struct{ ID int64 }

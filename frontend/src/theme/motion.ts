@@ -11,9 +11,8 @@ const FAST = 110,
   SETTLE = 250;
 const OUT = "var(--ease-out)";
 
-/** What opens over the page comes in, as a dialog or the viewer does, and goes a little faster. */
+/** What opens over the page comes in, as a dialog does. */
 export const ENTER = { duration: OPEN, easing: OUT };
-export const LEAVE = { duration: BASE, easing: OUT };
 /** What goes back under something else, seen all the way: evenly, not gone in its first frames. */
 export const FOLD = { duration: SETTLE, easing: "ease-in-out" };
 /** A sheet slides in on the spring and out a little faster. */
@@ -144,8 +143,15 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     );
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
-    // Hidden, it has no size to move from or to.
-    if (!from?.height || !height || was !== screen || reducedMotion.matches) return;
+    // Hidden or already closing, it has no size to move from or to.
+    if (
+      !from?.height ||
+      !height ||
+      was !== screen ||
+      reducedMotion.matches ||
+      el.closest("[data-closed], [inert]")
+    )
+      return;
     const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
     // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
     // still opening takes its content's size at once, so it arrives whole rather than growing.

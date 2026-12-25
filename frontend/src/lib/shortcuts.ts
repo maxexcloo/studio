@@ -157,8 +157,11 @@ export const allShortcuts = (): { name: string; list: Key[] }[] => [
 /** The shortcuts the topmost surface answers, for the ? help sheet. */
 export const activeShortcuts = () => scopes().at(-1);
 
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+/** Whether a key goes to a field; a radio button keeps none, so arrows still page after a press. */
+export const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  !t.matches("[type=radio]") &&
+  (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 // An open sheet, popover, dialog or menu answers its own keys, Escape first, even once the button
 // that held focus is gone; full screens and the viewer are surfaces that host shortcuts.
 const layerOpen = () =>
@@ -180,7 +183,7 @@ const matches = (e: KeyboardEvent, keys: string) =>
 // Studio's own keys work beside a page's, such as Gallery's or Chat's, but not under a full screen.
 const fullScreen = () => !!document.querySelector(".pswp, [data-screen]");
 const answers = (e: KeyboardEvent, s: Shortcut) =>
-  !!s.run && matches(e, s.keys) && (!!s.inFields || !typing(e.target));
+  !!s.run && matches(e, s.keys) && (!!s.inFields || !isTyping(e.target));
 
 /**
  * Keys for one surface while it is mounted. The latest surface answers, then Studio's; keys never fire

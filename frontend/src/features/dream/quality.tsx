@@ -52,17 +52,14 @@ export function Quality() {
         </Empty>
       }
     >
-      <Group
-        title="Marks"
-        hint="Dream's images over 30 days, each marked from 1 to 10 by the vision model."
-      >
+      <Group title="Marks">
         <StatTable
           sorted="Name"
           rows={models().map((m) => ({ key: m.model, name: m.modelName, stats: marks(m) }))}
         />
       </Group>
       <Show when={found().length}>
-        <Group title="What Works" hint="Settings whose images marked a point or more apart.">
+        <Group title="What Works">
           <For each={found()} keyed={(m) => m.model}>
             {(m) => (
               <RecordRow
@@ -75,7 +72,7 @@ export function Quality() {
         </Group>
       </Show>
       <Show when={misplaced().length}>
-        <Group title="Placement Faults" hint="The worst ways each model placed people.">
+        <Group title="Placement Faults">
           <For each={misplaced()} keyed={(m) => m.model}>
             {(m) => <RecordRow name={m().modelName} meta={m().faults!.join(" · ")} wrapMeta />}
           </For>

@@ -2112,7 +2112,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "messageId"?: number; "model"?: string; };
+    request: { "continue"?: boolean; "messageId"?: number; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -3310,7 +3310,7 @@ export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount
 
 export type DreamDeckFacets = { "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
-export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
+export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
@@ -3322,9 +3322,9 @@ export type DreamModelQuality = { "adherence": number; "anatomy": number; "artef
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; "reason"?: string; };
 
-export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonalInput = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3340,7 +3340,7 @@ export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft"
 
 export type DreamQualityFinding = { "better": string; "gap": number; "of": number; "others": number; };
 
-export type DreamQuota = { "admitted": number; "ceiling": number; "limit": number; "unlimited": boolean; "used": number; };
+export type DreamQuota = { "admitted": number; "ceiling": number; "limit": number; "used": number; };
 
 export type DreamSameness = { "likes": Array<number> | null; "results": Array<number> | null; };
 
@@ -3560,7 +3560,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -3614,7 +3614,7 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "strength"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 

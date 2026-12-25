@@ -86,7 +86,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			rated(id,at,weight) AS (
 			  SELECT m.id,coalesce(nullif((SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
 			         CASE m.verdict WHEN 'star' THEN 1.0 ELSE -1.0 END
-			    FROM media m WHERE m.account_id=?1 AND m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
+			    FROM media m WHERE m.account_id=?1 AND m.verdict != 'neutral' AND `+verdictTeaches+` AND (NOT EXISTS(SELECT 1 FROM state)
 			    OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			  UNION ALL
 			  SELECT c.media_id,r.created_at,c.weight FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id

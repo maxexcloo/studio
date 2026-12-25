@@ -103,7 +103,6 @@ type Held = {
 export function Placed(props: {
   held?: Held;
   section: string;
-  hint?: string;
   groupOf?: (key: string) => string;
   /** The section's own groups by title, A–Z among the settings' groups. */
   own?: Record<string, () => JSX.Element>;
@@ -114,7 +113,6 @@ export function Placed(props: {
   return (
     <Settings
       section={props.section}
-      hint={props.hint}
       groupOf={props.groupOf}
       own={props.own}
       lead={props.lead}
@@ -127,7 +125,6 @@ export function Placed(props: {
 function Settings(props: {
   match: (s: HttpapiAppSetting) => boolean;
   section: string;
-  hint?: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
   own?: Record<string, () => JSX.Element>;
@@ -194,7 +191,7 @@ function Settings(props: {
       <For each={shown.groups()} keyed={(g) => g.group}>
         {(g) => (
           <Show when={!props.own?.[g().group]} fallback={untrack(() => props.own![g().group]!())}>
-            <Group title={g().group} hint={props.hint}>
+            <Group title={g().group}>
               {untrack(() => props.lead?.[g().group]?.())}
               <For each={shown.rows(g())} keyed={(s) => s.key}>
                 {(s) => (

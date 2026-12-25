@@ -188,4 +188,20 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	apitest.Request(t, f, "POST", path+"/messages", `{"content":"again"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
 	reply("chat-fixture read 0 images")
+
+	// Retry with continue resumes a failed reply from its saved messages without discarding them,
+	// and is refused once the conversation is idle.
+	apitest.Request(t, f, "POST", path+"/regenerate", `{"continue":true}`, nil, 400).Body.Close()
+	before := apitest.ReadJSON[struct{ Messages []struct{ ID int64 } }](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET status='failed',error='upstream failed'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	apitest.Request(t, f, "POST", path+"/regenerate", `{"continue":true}`, nil, 202).Body.Close()
+	after := reply("chat-fixture read 0 images")
+	if len(after.Messages) != len(before.Messages)+1 || after.Messages[len(before.Messages)-1].ID != before.Messages[len(before.Messages)-1].ID {
+		t.Fatalf("continue retry should keep saved messages and append the continued reply: before=%d after=%d", len(before.Messages), len(after.Messages))
+	}
 }

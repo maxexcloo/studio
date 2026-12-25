@@ -148,7 +148,7 @@ export function CivitaiModel(props: Props) {
     () => page.model.isError && !props.open.seed,
     (failed) => {
       if (!failed) return;
-      toast.error("Couldn't open that model");
+      toast.error("Couldn't open that model.");
       props.onClose();
     },
   );

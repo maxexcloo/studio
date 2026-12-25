@@ -234,13 +234,29 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 }
 
 // regenerate answers a user message (or a reply's user message) again as a new version, the last
-// unless the form names one, on another model when the form names one.
+// unless the form names one, on another model when the form names one. With continue, a failed
+// reply resumes from its saved messages rather than starting from scratch.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		MessageID int64  `json:"messageId,omitempty"`
 		Model     string `json:"model,omitempty"`
+		Continue  bool   `json:"continue,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if form.Continue {
+		c, err := s.lookup(r.Context(), a.ID, r.PathValue("id"))
+		if !respond(w, err) {
+			return
+		}
+		if c.Status != "failed" {
+			respond(w, errInput)
+			return
+		}
+		s.run(w, r, a, form.Model, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+			return nil, nil, nil
+		})
 		return
 	}
 	s.run(w, r, a, form.Model, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
@@ -570,6 +586,9 @@ const unmadeNudge = "Your reply said you made or queued media, but no tool ran i
 // blankNudge asks once more for a reply that held neither text nor tool calls.
 const blankNudge = "Your last reply was empty. Reply to the person in text."
 
+// continueNudge asks a resumed reply whose last message was cut off to finish from where it stopped.
+const continueNudge = "Your last reply was cut off. Continue from where it stopped without repeating what you already wrote."
+
 // maxRounds bounds the model-and-tool rounds in one reply.
 const maxRounds = 24
 
@@ -679,6 +698,16 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank := false, false, false
+	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
+	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
+		if len(records[i].Calls) > 0 {
+			called = true
+			break
+		}
+	}
+	if last := len(records) - 1; last >= 0 && records[last].Role == "assistant" && len(records[last].Calls) == 0 && strings.TrimSpace(records[last].Content) != "" {
+		records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
+	}
 	found := map[string]bool{}
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.

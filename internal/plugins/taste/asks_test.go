@@ -481,6 +481,41 @@ func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
 	}
 }
 
+func TestNonTeachingVerdictExcludedFromSamplesAndJudged(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	now := time.Now().UnixMilli()
+	var id int64
+	write(t, s, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','local star','m',?,'dream','star') RETURNING id`, a.ID, now).Scan(&id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,'neutral',?,0)`, id, now)
+		return err
+	})
+	samples, _, err := s.samples(ctx, a.ID)
+	if err != nil || len(samples) != 0 {
+		t.Fatalf("a non-teaching star should stay out of samples: %+v %v", samples, err)
+	}
+	var judged []result
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		judged, err = readResults(ctx, tx, a.ID, "m.verdict IN ('star','hide') AND "+verdictTeaches, judgedRead)
+		return err
+	}); err != nil || len(judged) != 0 {
+		t.Fatalf("a non-teaching star should stay out of judged results: %+v %v", judged, err)
+	}
+	// A later gallery star (teaches=1) counts again.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,'neutral',?,1)`, id, now+1)
+		return err
+	})
+	samples, _, err = s.samples(ctx, a.ID)
+	if err != nil || len(samples) != 1 || samples[0].prompt != "local star" {
+		t.Fatalf("a later teaching star should enter samples: %+v %v", samples, err)
+	}
+}
+
 // Dream's cast grows only to taste.CastSize, without repeating anyone.
 func TestCastStopsGrowingOnceFull(t *testing.T) {
 	t.Parallel()

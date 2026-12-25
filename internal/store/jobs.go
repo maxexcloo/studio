@@ -107,6 +107,8 @@ type Job struct {
 	// Speed is how the job shares Radiance's cards, a person's choice for its run: SpeedFull or
 	// SpeedSide, else empty for radiance.gpu-use's.
 	Speed string `json:"speed,omitempty"`
+	// SideBySide reports that the queue runs or plans this job on one card beside local text; never stored.
+	SideBySide bool `json:"sideBySide,omitempty"`
 	// Member is the pool member the queue names for this run in place of Model; never stored.
 	Member string `json:"-"`
 }
@@ -576,7 +578,8 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
-	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns
+	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide =
+		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide
 	return updated, err
 }
 

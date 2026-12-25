@@ -18,6 +18,7 @@ import { useDeleteCollection, useRenameCollection } from "../../queries/reddit";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel, group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { BrowseSort } from "../browse/sort";
 import { setAsking, type Reddit } from "./reddit-actions";
@@ -191,82 +192,87 @@ export function usePlaceActions(reddit: Reddit) {
     const multi = !feed && place.startsWith("/r/") && place.includes("+");
     if (!m && !feed && !multi) return [];
     return [
-      ...(m
-        ? [
-            {
-              label: reddit.follows(m) ? "Unfollow" : "Follow",
-              icon: <Icon of={reddit.follows(m) ? UserCheck : UserPlus} />,
-              onSelect: () => reddit.follow(m),
-            },
-            ...(m.kind === "user"
-              ? [
-                  {
-                    label: "Comments",
-                    icon: <Icon of={MessageSquare} />,
-                    onSelect: () => showComments(m.name),
-                  },
-                ]
-              : []),
-            ...(m.kind === "subreddit"
-              ? [
-                  {
-                    label: "Add to Feed",
-                    icon: <Icon of={ListPlus} />,
-                    items: reddit.feedItems(m.name),
-                  },
-                ]
-              : []),
-          ]
-        : []),
-      ...(own
-        ? [
-            {
-              label: "Edit Feed…",
-              icon: <Icon of={SlidersHorizontal} />,
-              onSelect: () =>
-                setAsking({
-                  feed: { id: own.id, name: own.name, subreddits: own.subreddits ?? [] },
-                }),
-            },
-            {
-              label: "Rename Feed…",
-              icon: <Icon of={Pencil} />,
-              onSelect: () => reddit.renameFeed(own),
-            },
-          ]
-        : []),
-      ...(multi
-        ? [
-            {
-              label: "Save as Feed…",
-              icon: <Icon of={ListPlus} />,
-              onSelect: () => setAsking({ feed: { subreddits: place.slice(3).split("+") } }),
-            },
-          ]
-        : []),
-      {
-        label: "Open First",
-        description: "Reddit opens here.",
-        icon: <Icon of={House} />,
-        checked: prefs.home === place,
-        divider: true,
-        onSelect: () => savePrefs({ home: prefs.home === place ? "" : place }),
-      },
-      ...(own
-        ? [
-            {
-              label: "Copy as Multireddit",
-              icon: <Icon of={Copy} />,
-              onSelect: () => void copy((own.subreddits ?? []).join("+")),
-            },
-          ]
-        : []),
-      {
-        label: "Open on Reddit",
-        icon: <Icon of={ExternalLink} />,
-        onSelect: () =>
-          void window.open(redditUrl(reddit.redlib(), path()), "_blank", "noopener,noreferrer"),
-      },
+      ...byLabel([
+        ...(m
+          ? [
+              {
+                label: reddit.follows(m) ? "Unfollow" : "Follow",
+                icon: <Icon of={reddit.follows(m) ? UserCheck : UserPlus} />,
+                onSelect: () => reddit.follow(m),
+              },
+              ...(m.kind === "user"
+                ? [
+                    {
+                      label: "Comments",
+                      icon: <Icon of={MessageSquare} />,
+                      onSelect: () => showComments(m.name),
+                    },
+                  ]
+                : []),
+              ...(m.kind === "subreddit"
+                ? [
+                    {
+                      label: "Add to Feed",
+                      icon: <Icon of={ListPlus} />,
+                      items: reddit.feedItems(m.name),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+        ...(own
+          ? [
+              {
+                label: "Edit Feed…",
+                icon: <Icon of={SlidersHorizontal} />,
+                onSelect: () =>
+                  setAsking({
+                    feed: { id: own.id, name: own.name, subreddits: own.subreddits ?? [] },
+                  }),
+              },
+              {
+                label: "Rename Feed…",
+                icon: <Icon of={Pencil} />,
+                onSelect: () => reddit.renameFeed(own),
+              },
+            ]
+          : []),
+        ...(multi
+          ? [
+              {
+                label: "Save as Feed…",
+                icon: <Icon of={ListPlus} />,
+                onSelect: () => setAsking({ feed: { subreddits: place.slice(3).split("+") } }),
+              },
+            ]
+          : []),
+      ]),
+      ...group(
+        byLabel([
+          ...(own
+            ? [
+                {
+                  label: "Copy as Multireddit",
+                  icon: <Icon of={Copy} />,
+                  onSelect: () => void copy((own.subreddits ?? []).join("+")),
+                },
+              ]
+            : []),
+          {
+            label: "Open First",
+            description: "Reddit opens here.",
+            icon: <Icon of={House} />,
+            checked: prefs.home === place,
+            onSelect: () => savePrefs({ home: prefs.home === place ? "" : place }),
+          },
+          {
+            label: "Open on Reddit",
+            icon: <Icon of={ExternalLink} />,
+            onSelect: () =>
+              void window.open(redditUrl(reddit.redlib(), path()), "_blank", "noopener,noreferrer"),
+          },
+        ]),
+      ),
       ...(feed
         ? [
             {

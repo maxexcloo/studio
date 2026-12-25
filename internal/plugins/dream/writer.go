@@ -809,7 +809,7 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 // writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
 // model, LoRAs and size (on another model only its pictures carry over), and has the motion writer
 // write the second take anew from the opening picture, so the takes differ by more than their seed.
-func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, never []string) error {
+func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, never []string) error {
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.SourceID == nil || len(in.Prompts) >= c.Members {
@@ -832,7 +832,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
 	}
-	s.writeClip(ctx, a, &take, cards, seconds)
+	s.writeClip(ctx, a, &take, cards, seconds, longClips)
 	var written inputs
 	_ = json.Unmarshal(take.Inputs, &written)
 	// Without a writer both takes keep the liked clip's prompt.
@@ -857,7 +857,7 @@ type clipWriting struct {
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
 // writes for its model, as Chat's Animate does. Without a chat model, or with an unusable reply,
 // the prompt stays, led by its opening picture where the model is H3.
-func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int) {
+func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) {
 	w := c.clip
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
@@ -867,7 +867,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	// One of Dream's own clips is sometimes a long scene; a theme, a continuation or a closing
 	// picture decides its clip's length itself.
 	if w.theme == "" && w.closing == 0 && c.Source != "extend" {
-		longClip(in.Params, cards[in.Model])
+		longClip(in.Params, cards[in.Model], longClips)
 	}
 	// The writer paces the clip to the length its jobs then keep.
 	clipSettings(in.Params, cards[in.Model], seconds)

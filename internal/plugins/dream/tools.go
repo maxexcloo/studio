@@ -31,10 +31,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."},
 "allocation":{"type":"object","additionalProperties":false,"description":"allocation: daily limits from 0 to 10,000; null for the default.","properties":{"imageLimit":{"type":["integer","null"]},"videoLimit":{"type":["integer","null"]}}},
-"kind":{"enum":["image","video"],"description":"reset_limit: the kind."},
-"entries":{"type":"array","items":{"type":"string"},"description":"edit_list: every entry the list should hold, in place of its own; none and Dream draws nothing for that part."},
-"add":{"type":"array","items":{"type":"string"},"description":"edit_list: entries to add, in American English."},
-"remove":{"type":"array","items":{"type":"string"},"description":"edit_list: entries to take out."}`
+"kind":{"enum":["image","video"],"description":"reset_limit: the kind."}`
 	project := `"id":{"type":"integer","description":"The project."}`
 	aspects, _ := json.Marshal(projectAspects)
 	fields := `"version":{"type":"integer","minimum":1,"description":"update: the version you read."},

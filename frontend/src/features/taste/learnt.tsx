@@ -62,7 +62,6 @@ function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add })
 export function Learnt(props: {
   title: string;
   traits: TasteTrait[];
-  hint?: string;
   /** An action on the whole list; the list then keeps its card while empty, as Notes does. */
   action?: JSX.Element;
   onAdd: Add;
@@ -70,11 +69,7 @@ export function Learnt(props: {
   const name = useRefName();
   const action = createMemo(() => props.action);
   return (
-    <Group
-      title={props.title}
-      hint={props.hint}
-      empty={!props.traits.length && !action() && "Nothing Yet"}
-    >
+    <Group title={props.title} empty={!props.traits.length && !action() && "Nothing Yet"}>
       <Preview items={props.traits} empty="Nothing Yet" action={action()}>
         {(t) => (
           <Row label={t.modelName ?? name(t.kind, t.name)} hint={KIND[t.kind]}>

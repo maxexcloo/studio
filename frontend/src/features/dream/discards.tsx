@@ -1,4 +1,4 @@
-import { Check, SquareCheck, SquareCheckBig, X } from "lucide";
+import { Check, SquareCheck, SquareCheckBig, Trash2, X } from "lucide";
 import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -15,6 +15,7 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
+import { Menu, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { ShowMenu } from "../../ui/show-menu";
 import { Toolbar } from "../../ui/toolbar";
@@ -100,14 +101,19 @@ export function Discards() {
           </Button>
         }
         primary={
-          <Button
-            variant="secondary"
-            tone="danger"
-            disabled={!ids().length}
-            onClick={() => setConfirming(true)}
-          >
-            Delete All
-          </Button>
+          <Menu
+            label="More"
+            trigger={(p) => <MoreButton {...p} />}
+            items={[
+              {
+                label: "Delete All",
+                icon: <Icon of={Trash2} />,
+                danger: true,
+                disabled: !ids().length,
+                onSelect: () => setConfirming(true),
+              },
+            ]}
+          />
         }
       />
       <Show when={ids().length} fallback={<Empty>No Discards</Empty>}>

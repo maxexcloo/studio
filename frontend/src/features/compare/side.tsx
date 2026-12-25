@@ -168,10 +168,7 @@ export function SideBar(props: {
             mark
             onClick={() => rating.hide(m())}
           >
-            <Icon
-              of={DISLIKE}
-              class={m().verdict === "hide" ? "pop fill-danger text-danger" : "opacity-60"}
-            />
+            <Icon of={DISLIKE} class={{ "pop fill-danger text-danger": m().verdict === "hide" }} />
           </ActionButton>
           <Show when={props.onPick}>
             <ActionButton
@@ -222,7 +219,7 @@ export function SideBar(props: {
               </ActionButton>
             )}
           />
-          <Sheet open={details()} onOpenChange={setDetails} title="Details">
+          <Sheet open={details()} onOpenChange={setDetails} title="Details" placement="right">
             <Details item={m()} />
           </Sheet>
         </ActionBar>

@@ -95,7 +95,7 @@ func (s *service) tidy(ctx context.Context, account int64) error {
 		if _, t.asks, err = effective(ctx, tx, account); err != nil {
 			return err
 		}
-		if t.judged, err = readResults(ctx, tx, account, "m.verdict IN ('star','hide')", judgedRead); err != nil {
+		if t.judged, err = readResults(ctx, tx, account, "m.verdict IN ('star','hide') AND "+verdictTeaches, judgedRead); err != nil {
 			return err
 		}
 		if t.made, err = readResults(ctx, tx, account, "m.kind IN ('image','video')", madeRead); err != nil {

@@ -101,8 +101,8 @@ export const headingOf = (
   media?: StoreMedia,
 ) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
 /**
- * The line under a card's title: what a comparison varies, the result's place and the prompt; a set's
- * place and what sets the result apart; or the card's model.
+ * The line under a card's title: a set's place and what sets the result apart, or the card's model.
+ * Comparison cards take no subtitle (their side badge already names the axis and place).
  */
 export const captionOf = (
   card: DreamCard,
@@ -110,16 +110,11 @@ export const captionOf = (
   loraTitle: Titled,
   media?: StoreMedia,
 ) => {
+  if (card.axis) return "";
   if (!media) return modelOf(card, modelName) ?? "";
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
-  return (
-    card.axis
-      ? [axisOf(card), place, titleOfCard(card, media)]
-      : [place, sideOf(card, media, modelName, loraTitle)]
-  )
-    .filter(Boolean)
-    .join(" · ");
+  return [place, sideOf(card, media, modelName, loraTitle)].filter(Boolean).join(" · ");
 };
 
 type FaceProps = {
@@ -183,7 +178,9 @@ export function CardFace(props: FaceProps) {
       >
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{props.title}</span>
-          <span class="block truncate text-xs text-muted">{props.caption}</span>
+          <Show when={props.caption}>
+            <span class="block truncate text-xs text-muted">{props.caption}</span>
+          </Show>
         </span>
         <Icon of={Info} class="size-5 shrink-0 text-muted" />
       </button>

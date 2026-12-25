@@ -37,6 +37,7 @@ import {
   fits,
   isOff,
   letGo,
+  memberReasonsOf,
   membersOf,
   prefs,
   pushJudged,
@@ -208,10 +209,18 @@ export function DreamDeck() {
         }
         const choice = member(action, liked, reason);
         const members = { ...membersOf(e.card.id), [e.media.id]: choice };
-        setMember(e.card.id, e.media.id, choice);
+        const reasons = {
+          ...memberReasonsOf(e.card.id),
+          ...(reason ? { [e.media.id]: reason } : {}),
+        };
+        setMember(e.card.id, e.media.id, choice, reason);
         pushJudged({ card: e.card, liked, media: e.media.id });
         if (mediaOf(e.card).every((m) => members[m.id]))
-          send(e.card, { action: "members", members });
+          send(e.card, {
+            action: "members",
+            members,
+            ...(Object.keys(reasons).length ? { reasons } : {}),
+          });
       }}
       details={(p) => (
         <Show when={entryOf(p.card)}>

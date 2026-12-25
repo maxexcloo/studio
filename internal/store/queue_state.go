@@ -207,7 +207,7 @@ func (s *Store) FailedJobs(ctx context.Context, account int64) ([]Job, error) {
 
 // MoveWaiting moves the account's waiting jobs ids, keeping their order, to position among its other
 // waiting jobs, counting from 0, ahead of whatever their origin and kind would put first: each
-// takes the lane of the job it now follows, else of the one it now leads. A person's own work
+// takes the lane of the job it now follows, or of the one it now leads where the first is not of its kind. A person's own work
 // stays ahead of Dream's. Every waiting job keeps its new place against work sent later.
 func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, position int) ([]Job, error) {
 	var moved []Job
@@ -238,20 +238,18 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 				rest = append(rest, w)
 			}
 		}
-		if len(block) != len(slices.Compact(slices.Sorted(slices.Values(ids)))) {
+		if len(block) == 0 || len(block) != len(slices.Compact(slices.Sorted(slices.Values(ids)))) {
 			return sql.ErrNoRows
 		}
 		position = min(max(position, 0), len(rest))
 		lane := -1
-		if position > 0 {
-			lane = rest[position-1].lane
-		} else if position < len(rest) {
-			lane = rest[position].lane
-		}
-		for _, w := range block {
-			if lane >= 0 && w.dream != (lane >= 8) {
-				return ErrForbidden
+		for _, w := range rest[max(position-1, 0):min(position+1, len(rest))] {
+			if lane < 0 && w.dream == block[0].dream {
+				lane = w.lane
 			}
+		}
+		if lane < 0 && len(rest) > 0 || slices.ContainsFunc(block, func(w waiting) bool { return w.dream != block[0].dream }) {
+			return ErrForbidden
 		}
 		order := slices.Concat(rest[:position], block, rest[position:])
 		now := time.Now().UnixMilli()

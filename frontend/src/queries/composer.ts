@@ -79,7 +79,7 @@ export const usePin = () => {
 export const likePrompt = (prompt: string, kind: PromptKind, field: PromptField = "prompt") =>
   api
     .request("POST /api/prompts", { query: { field, kind }, body: { prompt } })
-    .then(() => toast("Pinned in Recent"));
+    .then(() => toast("Pinned in Recent."));
 
 /**
  * Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change

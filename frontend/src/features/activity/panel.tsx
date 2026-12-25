@@ -33,6 +33,7 @@ import {
   linePositions,
   movable,
   ownFirst,
+  placedRun,
   wantedJob,
   type Entry,
   type Section,
@@ -93,24 +94,21 @@ export default function QueuePanel(props: { close: () => void }) {
     },
   );
   const entryOf = (id: string) => base().find((e) => e.id === id)!;
-  // A row goes where it is dropped, its jobs together, placed by the waiting jobs ahead of it.
-  const placed = (ids: string[], id: string) => ({
-    ids: entryOf(id).jobs.map((j) => j.id),
-    position: ids.slice(0, ids.indexOf(id)).flatMap((other) => entryOf(other).jobs).length,
-  });
+  /** Every row with the movable ones in `order`, in their own slots; the rest stay put. */
+  const arranged = (order: string[]) => {
+    const next = [...order];
+    return base().map((e) => (movable(e) ? entryOf(next.shift()!) : e));
+  };
+  const placed = (ids: string[], id: string) => placedRun(arranged(ids), line(), id);
   const reorder = createReorder(
     ids,
     (ids) => ownFirst(ids.map(entryOf)),
     (ids, id) => move.mutate(placed(ids, id)).catch(reorder.reset),
   );
   createEffect(ids, () => reorder.reset());
-  // Movable rows take the dragged order in their own slots; the rest stay put.
   const rows = createMemo(() => {
     const order = reorder.order();
-    if (!order) return base();
-    const byId = new Map(base().map((e) => [e.id, e]));
-    const next = [...order];
-    return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
+    return order ? arranged(order) : base();
   });
   // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
   // opening and closing cost the same however long the queue is.

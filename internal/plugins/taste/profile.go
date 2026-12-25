@@ -388,7 +388,7 @@ func SteeringFor(ctx context.Context, db *store.Store, account int64, area strin
 }
 
 func (s *service) steering(ctx context.Context, account int64, area string) (taste.Steering, error) {
-	if !slices.Contains(areaNames, area) {
+	if area != "" && !slices.Contains(areaNames, area) {
 		return taste.Steering{}, errArea
 	}
 	var p Preferences
@@ -401,7 +401,7 @@ func (s *service) steering(ctx context.Context, account int64, area string) (tas
 	}
 	always, likes := p.Likes.Split()
 	never, rest := p.Dislikes.Split()
-	out := taste.Steering{On: slices.Contains(p.Areas, area), Always: always, Never: never}
+	out := taste.Steering{On: area != "" && slices.Contains(p.Areas, area), Always: always, Never: never}
 	if !out.On {
 		return out, nil
 	}

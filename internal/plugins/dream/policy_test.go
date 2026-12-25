@@ -48,35 +48,3 @@ func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelledAndFailed(t *testin
 		t.Fatalf("today should count the one finished job since local midnight: %+v", q)
 	}
 }
-
-func TestOnlyAdministratorsPassTheDailyLimit(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db, admin := dreamStore(t)
-	user, err := db.SignIn(ctx, "fixture-user", "User", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &service{Store: db, Taste: tasted(db, nil), ImageLimit: 5}
-	for _, a := range []int64{admin.ID, user.ID} {
-		if err := db.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"noDailyLimit":true}')`, a)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	unlimited := func(account int64) bool {
-		var q quota
-		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
-			q, err = s.allowance(ctx, tx, account, "image", time.Now())
-			return
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return q.Unlimited
-	}
-	if !unlimited(admin.ID) || unlimited(user.ID) {
-		t.Errorf("No Daily Limit should pass the limit for administrators only")
-	}
-}

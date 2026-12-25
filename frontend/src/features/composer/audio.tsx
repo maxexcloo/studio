@@ -1,9 +1,10 @@
 // The composer's audio inputs, each shown only where the model's card offers it.
 import { useQuery } from "@tanstack/solid-query";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
 import { collate } from "../../lib/sort";
+import { ready } from "../../queries/client";
 import { gated } from "../../queries/gate";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -42,13 +43,20 @@ export function VoiceChip() {
   const library = useQuery(() => ({
     ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
   }));
+  // A name typed that a voice also has stays in its field.
+  const [typed, setTyped] = createSignal("");
   // A library voice shadows a built-in one of the same name, so each name shows once.
   const voices = () =>
-    [...new Set([...(library.data?.voices ?? []), ...(caps()?.builtInVoices ?? [])])].toSorted(
+    [...new Set([...(ready(library)?.voices ?? []), ...(caps()?.builtInVoices ?? [])])].toSorted(
       collate,
     );
   return (
-    <Show when={caps()?.voice || caps()?.voiceLibrary}>
+    <Show
+      when={
+        (caps()?.voice || caps()?.voiceLibrary) &&
+        (library.isPending || voices().length > 0 || caps()?.voiceFree)
+      }
+    >
       <PickerChip
         label="Voice"
         text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}
@@ -83,8 +91,15 @@ export function VoiceChip() {
                 <TextField
                   label="Voice Name"
                   hideLabel
-                  value={draft().voice ?? ""}
-                  onChange={(voice) => updateDraft({ voice })}
+                  value={
+                    draft().voice === typed() || !voices().includes(draft().voice ?? "")
+                      ? (draft().voice ?? "")
+                      : ""
+                  }
+                  onChange={(voice) => {
+                    setTyped(voice);
+                    updateDraft({ voice });
+                  }}
                   placeholder="Voice Name"
                 />
               </div>

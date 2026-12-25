@@ -91,13 +91,15 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
             </div>
           )}
         </Show>
-        <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
-        <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
+        <div class="space-y-1">
+          <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
+          <p class="text-xs text-muted">The name requests use for this model.</p>
+        </div>
         {!entry && (
-          <>
+          <div class="space-y-1">
             <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />
-            <p class="-mt-3 text-xs text-muted">The GPUs the model spans. Fixed once added.</p>
-          </>
+            <p class="text-xs text-muted">The GPUs the model spans. Fixed once added.</p>
+          </div>
         )}
         <Labelled label="Aliases">
           <TextArea
@@ -117,10 +119,14 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
           max={1000}
           onChange={setPriority}
         />
-        <Stepper label="LoRA Slots" value={slots()} min={0} max={64} onChange={setSlots} />
-        <p class="-mt-3 text-xs text-muted">The most LoRAs it holds at once.</p>
-        <TextField label="LoRA Folder" value={loraDir()} onChange={setLoraDir} />
-        <p class="-mt-3 text-xs text-muted">Where Radiance finds its LoRAs.</p>
+        <div class="space-y-1">
+          <Stepper label="LoRA Slots" value={slots()} min={0} max={64} onChange={setSlots} />
+          <p class="text-xs text-muted">The most LoRAs it holds at once.</p>
+        </div>
+        <div class="space-y-1">
+          <TextField label="LoRA Folder" value={loraDir()} onChange={setLoraDir} />
+          <p class="text-xs text-muted">Where Radiance finds its LoRAs.</p>
+        </div>
         <SwitchRow
           label="Pin"
           hint="Keeps it loaded; Radiance never unloads it for others."

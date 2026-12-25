@@ -45,10 +45,7 @@ export function useCivitaiPlace(props: {
   const model = () => (isMedia() ? (view.post ?? view.version ?? view.model)?.name : undefined);
   const all = () => !view.following && !view.saved && !view.creator && !model() && !search();
   const visiting = () =>
-    view.saved || view.following || search()
-      ? undefined
-      : (model() ??
-        (view.creator && !props.following.has(view.creator) ? view.creator : undefined));
+    view.saved || view.following || search() ? undefined : (model() ?? (view.creator || undefined));
   const title = () =>
     view.saved
       ? (list()?.name ?? "Liked")
@@ -104,7 +101,7 @@ export function useCivitaiPlace(props: {
       : row;
   };
   const items = (): MenuItem[] => [
-    // One no other row names: a model's or post's pictures, or a creator not followed.
+    // One the rows below don't show: a model's or post's pictures, or a creator.
     ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
     {
       section: "Show",

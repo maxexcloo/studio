@@ -43,9 +43,10 @@ export function statusOf(state: DreamState) {
 
 /** The kinds Dream makes that have a daily limit, or none at all. */
 const kinds = (state: DreamState) =>
-  KINDS.filter(
-    (k) => state.effective[k.on] && (state[k.kind].limit > 0 || state[k.kind].unlimited),
-  ).map((k) => ({ ...k, q: state[k.kind] }));
+  KINDS.filter((k) => state.effective[k.on] && state[k.kind].limit > 0).map((k) => ({
+    ...k,
+    q: state[k.kind],
+  }));
 
 /** Today's share of a kind's cards from each source of the mix that gave any, or nothing before its first. */
 const shares = (state: DreamState, kind: DreamKind) => {
@@ -104,11 +105,9 @@ export function DreamStatus() {
           <div class="flex flex-col gap-1">
             <p class="flex justify-between gap-3">
               <span class="text-foreground">{k().label}</span>
-              <span>{k().q.unlimited ? k().q.used : `${k().q.used} of ${k().q.limit}`}</span>
+              <span>{`${k().q.used} of ${k().q.limit}`}</span>
             </p>
-            <Show when={!k().q.unlimited}>
-              <Meter value={k().q.used} max={k().q.limit} label={`${k().label} Today`} />
-            </Show>
+            <Meter value={k().q.used} max={k().q.limit} label={`${k().label} Today`} />
             <Show when={shares(state.data, k().kind)}>{(line) => <p>{line()}</p>}</Show>
           </div>
         )}
@@ -131,7 +130,7 @@ export function useStatusActions() {
   const failed = () => state.data.counts.image.failed + state.data.counts.video.failed;
   const rows = (): MenuItem[] => [
     ...kinds(state.data)
-      .filter((k) => !k.q.unlimited && k.q.used >= k.q.limit && k.q.admitted < k.q.ceiling)
+      .filter((k) => k.q.used >= k.q.limit && k.q.admitted < k.q.ceiling)
       .map((k) => ({
         label: `Reset ${k.kind === "image" ? "Image" : "Video"} Limit`,
         description: "Lifts today's limit.",

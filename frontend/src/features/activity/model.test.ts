@@ -5,6 +5,7 @@ import {
   entries,
   failure,
   linePositions,
+  placedRun,
   runJobTitle,
   runs,
   runState,
@@ -23,7 +24,7 @@ const job = (id: number, groupId: number, status: string, more: Partial<StoreJob
     ...more,
   }) as StoreJob;
 
-test("runs list by section: running, waiting in the server's line, then failed newest first", () => {
+test("runs keep running and waiting jobs together by run, then failed newest first", () => {
   const ids = (jobs: StoreJob[]) => runs(jobs).map((run) => run.map((j) => j.id));
   expect(
     ids([
@@ -36,7 +37,7 @@ test("runs list by section: running, waiting in the server's line, then failed n
       job(7, 20, "failed"),
       job(8, 50, "queued"),
     ]),
-  ).toEqual([[6], [2], [4], [8], [5], [3], [7], [1]]);
+  ).toEqual([[6, 8], [2], [4], [5], [3], [7], [1]]);
 });
 
 test("a run says what it is and its jobs what tells them apart", () => {
@@ -210,4 +211,22 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
     title: "Live-action, cinematic, a woman on a platform",
   });
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
+});
+
+test("placedRun places a dragged run before the next waiting row rather than after a running run's tail", () => {
+  // Run 10 has a running job (1) and a waiting job (5) at the back of the line; runs 20 and 30 wait in between.
+  const jobs = [
+    job(1, 10, "running"),
+    job(2, 20, "queued", { line: 1 }),
+    job(3, 30, "queued", { line: 2 }),
+    job(5, 10, "queued", { line: 3 }),
+  ];
+  const base = entries(jobs);
+  const waiting = linePositions(jobs);
+  // Dragging run 30 above run 20 places it before run 20 (position 0), not after run 10's tail job 5.
+  const reordered = [base[0]!, base[2]!, base[1]!];
+  expect(placedRun(reordered, waiting, base[2]!.id)).toEqual({ ids: [3], position: 0 });
+  // Dragging run 20 to the bottom (no waiting row below) places it after run 30.
+  const toEnd = [base[0]!, base[2]!, base[1]!];
+  expect(placedRun(toEnd, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
 });

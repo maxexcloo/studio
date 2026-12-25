@@ -58,7 +58,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   // Each side's strength and LoRA lead the card.
   const side = (i: number) => {
     const [lora, strength] = labels[i]!.split(" ");
-    return new RegExp(`^${strength} · ${lora}.*Strength · ${i + 1} of 3 · A compared card$`);
+    return new RegExp(`^${strength} · ${lora}$`);
   };
   // The old Comparisons address shows the deck.
   await open(page, "/dream/comparisons");

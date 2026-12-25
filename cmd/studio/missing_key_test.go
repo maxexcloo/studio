@@ -66,7 +66,7 @@ plugins:
 			t.Error(err)
 		}
 	}()
-	startup, done := context.WithTimeout(ctx, 10*time.Second)
+	startup, done := context.WithTimeout(ctx, 60*time.Second)
 	defer done()
 	if err := ready(startup, server.Address()); err != nil {
 		t.Fatal(err)

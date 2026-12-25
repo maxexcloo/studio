@@ -298,16 +298,27 @@ var clipLengths = []float64{5, 8, 10}
 const longerShare = 0.7
 
 // longLengths are the lengths in seconds a long clip draws from, on a model whose card continues a
-// clip past its usual longest; longShare of Dream's own clips on such a model are long, each a
-// scene of several beats.
+// clip past its usual longest; longShareFor picks how often Dream's own clips on such a model are
+// long, each a scene of several beats.
 var longLengths = []float64{20, 30}
 
-const longShare = 0.1
+func longShareFor(frequency string) float64 {
+	switch frequency {
+	case "off":
+		return 0
+	case "often":
+		return 0.35
+	default:
+		return 0.1
+	}
+}
 
-// longClip makes a clip long for longShare of the draws, where the model's card makes one.
-func longClip(params map[string]any, card queue.Capabilities) {
+// longClip makes a clip long according to frequency (off, sometimes, often), where the model's card
+// makes one.
+func longClip(params map[string]any, card queue.Capabilities, frequency string) {
 	l := card.Length
-	if l == nil || l.FPS <= 0 || rand.Float64() >= longShare {
+	share := longShareFor(frequency)
+	if l == nil || l.FPS <= 0 || share <= 0 || rand.Float64() >= share {
 		return
 	}
 	lengths := slices.DeleteFunc(slices.Clone(longLengths), func(s float64) bool { return s*l.FPS > float64(l.MaxLongFrames) })

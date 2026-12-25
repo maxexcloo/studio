@@ -27,6 +27,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
@@ -183,16 +184,14 @@ function Body(props: { project: DreamProject }) {
       </Group>
       <Show when={chats().length}>
         <Group title="Chats">
-          <div role="list" class="divide-y divide-separator">
-            <Preview items={chats()}>
-              {(c) => (
-                <div role="listitem" class="flex items-center gap-2 py-2">
-                  <a
-                    href={`/chat/${c.chatId}`}
-                    class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
-                  >
-                    {c.title}
-                  </a>
+          <Preview items={chats()}>
+            {(c) => (
+              <RecordRow
+                name={c.title}
+                oneLine
+                href={`/chat/${c.chatId}`}
+                onOpen={() => navigate(`/chat/${c.chatId}`)}
+                trailing={
                   <Button
                     variant="secondary"
                     size="sm"
@@ -200,10 +199,10 @@ function Body(props: { project: DreamProject }) {
                   >
                     Remove
                   </Button>
-                </div>
-              )}
-            </Preview>
-          </div>
+                }
+              />
+            )}
+          </Preview>
         </Group>
       </Show>
       <Group title="Creative Brief" empty={!brief().length && "No Brief"}>
@@ -226,14 +225,16 @@ function Body(props: { project: DreamProject }) {
         </Group>
       </Show>
       <Show when={waiting()}>
-        <Button
-          variant="secondary"
-          onClick={() => navigate(`/dream-settings/suggestions?for=${p().id}`)}
-        >
-          {count(waiting(), "Suggestion")} Waiting
-        </Button>
+        <Group>
+          <RecordRow
+            name={`${count(waiting(), "Suggestion")} Waiting`}
+            href={`/dream-settings/suggestions?for=${p().id}`}
+            onOpen={() => navigate(`/dream-settings/suggestions?for=${p().id}`)}
+          />
+        </Group>
       </Show>
       <Sources project={p().id} />
+      <ProjectChanges project={p()} />
       <Group
         title="Results"
         action={
@@ -303,20 +304,9 @@ function Body(props: { project: DreamProject }) {
               )}
             </For>
           </div>
-          <Show when={results.hasNextPage}>
-            <div class="flex justify-center">
-              <Button
-                variant="secondary"
-                disabled={results.isFetchingNextPage}
-                onClick={() => void results.fetchNextPage()}
-              >
-                Load More
-              </Button>
-            </div>
-          </Show>
+          <More query={results} />
         </Guard>
       </Group>
-      <ProjectChanges project={p()} />
     </div>
   );
 }

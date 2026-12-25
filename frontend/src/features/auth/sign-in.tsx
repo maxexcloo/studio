@@ -14,7 +14,7 @@ import { TextField } from "../../ui/text-field";
 // plain sign-out too, stops the automatic redirect.
 const BANNERS: Record<string, string> = {
   failed: "Single sign-on didn't finish. Try again.",
-  refused: "Account disabled or deleted. Ask an admin.",
+  refused: "Account disabled or deleted. Ask an administrator.",
   unavailable: "Single sign-on is unavailable right now.",
 };
 const LOGIN = "/api/auth/login";
@@ -120,7 +120,7 @@ function Form() {
         <h1 class="text-lg font-medium">{local() && setUp() ? "Set Up Studio" : "Welcome Back"}</h1>
         <p class="text-sm text-muted">
           {local() && setUp()
-            ? "Create the first account. It will be the admin."
+            ? "Create the first account. It will be the administrator."
             : "Your creative workspace."}
         </p>
       </div>
