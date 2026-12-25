@@ -138,7 +138,7 @@ func (s *service) dreamChanged(account int64, value any) {
 }
 
 // account is the argument an administrator's taste tools take to work on another account, as
-// Administration › Accounts does.
+// Administration › Users does.
 const account = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
 
 // owner names the other account a tool call works on, for ownerProfile and resetOwner.

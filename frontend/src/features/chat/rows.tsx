@@ -93,13 +93,11 @@ export function chatMenu(
     },
     {
       label: "Export as Markdown",
-      description: "Downloads it as a text file.",
       icon: <Icon of={FileDown} />,
       onSelect: () => void exportChat(c),
     },
     {
       label: "Show in Gallery",
-      description: "Shows what this chat made.",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () =>

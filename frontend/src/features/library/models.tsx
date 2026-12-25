@@ -40,6 +40,7 @@ import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
+import { ABOUT } from "../gallery/about";
 import { showFacet } from "../gallery/state";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
@@ -130,7 +131,6 @@ export function Models() {
       ? [
           {
             label: "Show in Gallery",
-            description: "Shows what it made.",
             icon: <Icon of={Images} />,
             onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
           },
@@ -138,7 +138,7 @@ export function Models() {
       : []),
     {
       label: "Guide…",
-      description: "How its family is prompted.",
+      description: ABOUT.guide,
       icon: <Icon of={BookOpen} />,
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
@@ -169,7 +169,7 @@ export function Models() {
               ? [
                   {
                     label: "Edit Radiance…",
-                    description: "Changes how Radiance loads it.",
+                    description: ABOUT.editRadiance,
                     icon: <Icon of={SlidersHorizontal} />,
                     onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                   },
@@ -247,7 +247,7 @@ export function Models() {
         ? [
             {
               label: "Use in Composer",
-              description: "Applies it to your draft.",
+              description: ABOUT.inComposer,
               icon: <Icon of={WandSparkles} />,
               onSelect: use,
             },

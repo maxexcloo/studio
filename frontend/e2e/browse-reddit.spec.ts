@@ -58,7 +58,7 @@ test("Reddit lists the posts of its front page", async ({ page }) => {
   await expect(post(page, "A flock over the bay")).toBeVisible();
 });
 
-test("Reddit's Show menu lists every post, or only its words and links, pictures or videos, each with its address @shared", async ({
+test("Reddit's pages list every post with media, every post, or only words and links, pictures or videos, each with its address @shared", async ({
   page,
 }) => {
   // One post of the stand-in's without media, and one a video.
@@ -72,7 +72,8 @@ test("Reddit's Show menu lists every post, or only its words and links, pictures
     await route.fulfill({ response: res, json });
   });
   await openSource(page, "Reddit");
-  await expect(post(page, "A heron long gone")).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(post(page, "A heron long gone")).toHaveCount(0);
   await showTab(page, "Posts");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot\?show=posts$/);
   await expect(post(page, "A heron long gone")).toBeVisible();
@@ -86,6 +87,10 @@ test("Reddit's Show menu lists every post, or only its words and links, pictures
   await page.reload();
   await expectTab(page, "Images");
   await showTab(page, "All");
+  await expect(page).toHaveURL(/show=all$/);
+  await expect(post(page, "A heron long gone")).toBeVisible();
+  await expect(post(page, "A slow egret")).toBeVisible();
+  await showTab(page, "Media");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
 });
 
@@ -252,7 +257,7 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("One sort menu lists Reddit's sorts in its order, each ranked one with its times @shared", async ({
+test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked one with its times @shared", async ({
   page,
 }) => {
   await openSource(page, "Reddit");
@@ -263,9 +268,9 @@ test("One sort menu lists Reddit's sorts in its order, each ranked one with its 
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Hot",
     "New",
-    ...times.map((t) => `Top ${t}`),
+    ...times.map((t) => `Controversial – ${t}`),
     "Rising",
-    ...times.map((t) => `Controversial ${t}`),
+    ...times.map((t) => `Top – ${t}`),
   ]);
   // One pick sets both.
   await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();
@@ -339,7 +344,8 @@ test("A Reddit post's link given to Import opens the post in Reddit @shared", as
 test("A gallery post imports all its pictures, then opens as its run @shared", async ({ page }) => {
   await openOwn(page);
   await post(page, "A flock over the bay").click();
-  await page.getByRole("button", { name: "Import All", exact: true }).click();
+  await action(page, "Import").click();
+  await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   await action(page, "Show Run").click();
   await expect(browser(page)).toHaveCount(0);

@@ -1,5 +1,15 @@
 import type { JSX } from "@solidjs/web";
-import { Eye, Images, ImagePlus, RefreshCw, Sparkles, Square, Undo2, Upload, X } from "lucide";
+import {
+  ArrowUpRight,
+  Images,
+  ImagePlus,
+  RefreshCw,
+  Sparkles,
+  Square,
+  Trash2,
+  Undo2,
+  Upload,
+} from "lucide";
 import { Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -33,10 +43,19 @@ export function PictureTile(props: {
   const items = (): MenuItem[] =>
     props.running
       ? props.onStop
-        ? [{ label: "Stop", icon: icon(Square), onSelect: props.onStop }]
+        ? [
+            {
+              label: "Stop",
+              icon: <Icon of={Square} class="fill-current" />,
+              danger: true,
+              onSelect: props.onStop,
+            },
+          ]
         : []
       : [
-          ...(props.id ? [{ label: "Open", icon: icon(Eye), onSelect: props.onOpen }] : []),
+          ...(props.id
+            ? [{ label: "Open", icon: icon(ArrowUpRight), onSelect: props.onOpen }]
+            : []),
           {
             label: "Choose…",
             icon: icon(Images),
@@ -57,7 +76,6 @@ export function PictureTile(props: {
             ? [
                 {
                   label: "Undo",
-                  description: "Returns the last picture.",
                   icon: icon(Undo2),
                   divider: true,
                   onSelect: props.onUndo,
@@ -68,7 +86,7 @@ export function PictureTile(props: {
             ? [
                 {
                   label: "Remove",
-                  icon: icon(X),
+                  icon: icon(Trash2),
                   divider: !props.onUndo,
                   onSelect: props.onRemove,
                 },

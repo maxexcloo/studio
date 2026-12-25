@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { PenLine, RefreshCw } from "lucide";
+import { BookOpen, RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
 
 import { StudioError } from "../../api/client";
@@ -161,7 +161,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
         {
           label: "Guide…",
           description: "Notes to steer its suggestions.",
-          icon: <Icon of={PenLine} />,
+          icon: <Icon of={BookOpen} />,
           hint: itemContext(m.id) ? "Set" : undefined,
           disabled: busy,
           onSelect: () =>

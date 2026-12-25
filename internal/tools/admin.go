@@ -44,11 +44,11 @@ func (s services) adminTools() map[string]plugin.Tool {
 "account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration › Settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset and whether it waits on a restart."},
+			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration's settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset and whether it waits on a restart."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
-"app":{"type":"object","description":"Administration › Settings' values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
-			Description: "Change Studio's defaults or Administration › Settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
+"app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
+			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
 	}
 }
 
@@ -195,7 +195,7 @@ func (s services) admin() plugin.Admin {
 	return *s.Admin
 }
 
-// shownSettings is the app settings Administration › Settings shows, as Invoke decoded them: a
+// shownSettings is the app settings Administration shows, as Invoke decoded them: a
 // plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
 // leaving out what needs a plugin that is off. Given keys, it keeps only those.
 func (s services) shownSettings(listed any, keys []string) []map[string]any {
@@ -281,7 +281,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	return saved, nil
 }
 
-// saveApp sets each of Administration › Settings' values as the screen does, a plugin's switch
+// saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
 func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]map[string]any, error) {
 	if s.admin().SetSetting == nil {

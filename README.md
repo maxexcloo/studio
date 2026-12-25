@@ -11,16 +11,24 @@ Studio is a clean, fast app for generating and refining images, videos and audio
 
 ## Features
 
-- **Images, Videos & Audio:** generate, edit, compare and organise media.
-- **Iterate:** refine a result step by step.
-- **Chat:** talk to models that generate and edit media.
-- **Dream:** new images and videos made while Radiance is idle, guided by what you like.
-- **Civitai & Reddit:** browse, import media, reuse prompts and install LoRAs.
-- **MCP:** use Studio from other apps.
+- **Images, Videos & Audio:** generate them, edit them in words or by painting a mask, animate a picture, extend a clip and upscale. The LoRAs, references and settings on offer are those the model takes.
+- **Ideas & Suggestions:** menus offer changes and motions written for the picture you are looking at, beside a library of templates.
+- **Iterate:** say what to change and get the next step, vary a prompt several ways, or go back and branch.
+- **Compare:** one prompt across models, seeds, sizes, prompts or LoRA strengths, side by side. Pick a winner.
+- **Chat:** ask for what you want. A text model writes the prompts, makes and edits the media, looks at the results and can use outside tools.
+- **Dream:** new images and videos made while Radiance is idle, dealt as a deck of cards to keep or pass.
+- **Taste:** learns what you like from your ratings and requests, steers Dream and suggestions, and shows you all of it to change.
+- **Civitai & Reddit:** browse them inside Studio, import media with its prompt, install LoRAs and turn finds into projects.
+- **Characters:** save a person's looks and pictures, and use them again by name.
+- **Gallery:** search, find similar items, collections, version history, sharing and export.
+- **MCP:** drive Studio from Claude, LibreChat, Open WebUI or any other MCP client.
+- **For Administrators:** accounts and groups, model files, usage, performance and benchmarks.
+
+Chat, comparisons, notifications and share links are on from the start. Taste, Dream, Civitai, Reddit, cloud models and MCP are plugins an administrator turns on. [`docs/features.md`](docs/features.md) goes through each part and how they work together.
 
 ## Quick Start
 
-Studio needs a Radiance server, and ffmpeg for thumbnails and video. It opens at <http://localhost:8787>.
+Studio needs a Radiance server, and ffmpeg for thumbnails and video (the container images include it). It opens at <http://localhost:8787>.
 
 - **Binary**, for one person on this computer, from the [latest release](https://github.com/maxexcloo/studio/releases/latest):
 

@@ -142,7 +142,7 @@ export function useStatusActions() {
       ? [
           {
             label: "Withdraw Failed…",
-            description: count(failed(), "failed card"),
+            hint: String(failed()),
             icon: <Icon of={Trash2} />,
             onSelect: () => setConfirming(true),
           },

@@ -392,7 +392,6 @@ function useRerun() {
     if (!others[0]) return { ...row, disabled: true };
     const original: MenuItem = {
       label: "Original Model",
-      description: "Runs it on its own model.",
       hint: own?.name,
       disabled: !runsAsIs,
       divider: true,

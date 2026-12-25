@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ExternalLink, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
+import { ArrowUpRight, Lightbulb, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -190,7 +190,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
               onSelect: () => set({ favoured: !p().favoured }),
             },
             { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
-            { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: open },
+            { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: open },
             // Its waiting results are judged in the deck, narrowed to it by the deck's own filter.
             ...(p().unseen
               ? [

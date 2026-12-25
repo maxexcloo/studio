@@ -25,19 +25,10 @@ export async function openSource(
 
 /** Chooses a layout in Browse's View menu. */
 export async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
-  await openFromHeader(page, "View");
+  await browser(page).locator("header").getByRole("button", { name: "View", exact: true }).click();
   const row = page.getByRole("menuitemradio", { name: layout, exact: true });
   if ((await row.getAttribute("aria-checked")) !== "true") await row.click();
   await closeMenus(page);
-}
-
-/** Opens View, or Show: its own button on desktop, atop View on a phone. */
-async function openFromHeader(page: Page, name: "View" | "Show") {
-  const view = browser(page).locator("header").getByRole("button", { name: "View", exact: true });
-  if (name === "View") return view.click();
-  if (!isPhone(page)) return showMenu(page).click();
-  await view.click();
-  await page.getByRole("menuitem", { name: "Show", exact: true }).click();
 }
 
 /** Closes any menu left open; a phone's drilled-in submenu may take an Escape to step out first. */
@@ -97,41 +88,22 @@ export async function civitaiPictures(page: Page) {
   );
 }
 
-/** Reddit's Show menu after Back, named by the kind listed; a phone keeps it atop View. */
-export const showMenu = (page: Page) =>
-  browser(page)
-    .locator("header")
-    .getByRole("button", { name: /^(All|Posts|Images|Videos)$/ });
-
-/** Civitai's pages, in the top bar as Studio's, once the browser shows; Reddit has none. */
-async function civitaiPages(page: Page) {
+/** Civitai's and Reddit's pages, in the top bar as Studio's, once the browser shows. */
+async function browsePages(page: Page) {
   await browser(page).getByRole("button", { name: "Refresh", exact: true }).waitFor();
-  const pages = browser(page).getByRole("navigation", { name: "Civitai", exact: true });
-  return (await pages.count()) ? pages : undefined;
+  return browser(page).getByRole("navigation", { name: /^(Civitai|Reddit)$/ });
 }
 
-/** Shows one of the kinds of item a browser lists: Civitai's page, or from Reddit's Show. */
-export async function showTab(page: Page, name: string) {
-  const pages = await civitaiPages(page);
-  if (pages) return pages.getByRole("button", { name, exact: true }).click();
-  await openFromHeader(page, "Show");
-  await page.getByRole("menuitemradio", { name, exact: true }).click();
-  await closeMenus(page);
-}
+/** Shows one of the kinds of item a browser lists. */
+export const showTab = async (page: Page, name: string) =>
+  (await browsePages(page)).getByRole("button", { name, exact: true }).click();
 
 /** The kind of item shown. */
-export async function expectTab(page: Page, name: string) {
-  const pages = await civitaiPages(page);
-  if (pages)
-    return expect(pages.getByRole("button", { name, exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  if (!isPhone(page)) return expect(showMenu(page)).toHaveText(name);
-  await openFromHeader(page, "Show");
-  await expect(page.getByRole("menuitemradio", { name, exact: true })).toBeChecked();
-  await closeMenus(page);
-}
+export const expectTab = async (page: Page, name: string) =>
+  expect((await browsePages(page)).getByRole("button", { name, exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
 /** The Sort button, named by the sort chosen. */
 export const sortButton = (page: Page) =>
