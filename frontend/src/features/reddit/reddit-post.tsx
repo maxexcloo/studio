@@ -252,8 +252,8 @@ export function PostDetails(props: {
       />
       <LoraSection
         items={(metadata()?.resources ?? []).map((r) => ({
-          ...loraFacts(r.name),
           name: r.name,
+          ...loraFacts(r.name),
           strength: r.weight || undefined,
         }))}
       />
