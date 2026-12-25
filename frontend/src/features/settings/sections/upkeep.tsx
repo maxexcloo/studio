@@ -76,29 +76,40 @@ export default function Upkeep() {
           </Group>
         )}
       </Show>
-      <Placed section="upkeep" />
+      <Placed
+        section="upkeep"
+        lead={{
+          Server: () => (
+            <>
+              <Row label="Restart Studio" hint="Applies changed settings.">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  pending={restart.isPending}
+                  onClick={() => setRestarting(true)}
+                >
+                  Restart
+                </Button>
+              </Row>
+              <Row
+                label="Set Up Studio"
+                hint="Opens the setup steps again: account, Radiance, models and plugins."
+              >
+                <Button
+                  as="a"
+                  size="sm"
+                  variant="secondary"
+                  href="/setup"
+                  onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
+                >
+                  Open
+                </Button>
+              </Row>
+            </>
+          ),
+        }}
+      />
       <Metadata />
-      <Group title="Server">
-        <Row label="Restart Studio" hint="Applies changed settings.">
-          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
-            Restart
-          </Button>
-        </Row>
-        <Row
-          label="Set Up Studio"
-          hint="Opens the setup steps again: Radiance, models and plugins."
-        >
-          <Button
-            as="a"
-            size="sm"
-            variant="secondary"
-            href="/setup"
-            onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
-          >
-            Open
-          </Button>
-        </Row>
-      </Group>
       <Confirm
         open={restarting()}
         onOpenChange={setRestarting}

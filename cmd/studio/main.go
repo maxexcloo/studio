@@ -99,6 +99,11 @@ func run() error {
 			fmt.Println("Studio configuration is valid")
 			return nil
 		case !*check && len(args) == 1 && args[0] == "healthcheck":
+			if file.Path() == "" {
+				if resolved, err := resolveStored(ctx, settings, cfg.DataDir); err == nil {
+					cfg = resolved
+				}
+			}
 			return healthcheck(cfg.Server.Address())
 		case !*check && len(args) == 2 && args[0] == "create-admin":
 			return createAdmin(ctx, settings, cfg.DataDir, args[1], os.Stdin)
@@ -148,7 +153,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			return err
 		}
 		if cfg, err = settings.File.Resolve(settings.List, stored); err != nil {
-			return err
+			if cfgEdit, editErr := settings.File.ResolveEdit(settings.List, stored, "agent."); editErr == nil &&
+				cfgEdit.Agent != nil && cfgEdit.Agent.URL == "" && (cfgEdit.Agent.ModelDir == "" || cfgEdit.Agent.LoRADir == "") {
+				slog.Warn("Studio Agent needs both agent.model-dir and agent.lora-dir; starting without it")
+				cfg = cfgEdit
+			} else {
+				return err
+			}
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
@@ -223,7 +234,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
-	} else if a != nil {
+	} else if a != nil && a.ModelDir != "" && a.LoRADir != "" {
 		services.Agent, err = agent.Start(ctx, agent.Config{MaxBytes: agent.MaxBytes, Fleet: a.RadianceConfig,
 			Directories: map[string]string{"loras": a.LoRADir, "models": a.ModelDir},
 			Sources:     agent.Sources(a.CivitaiToken, a.HFToken)})
@@ -351,23 +362,28 @@ func (t *taskGroup) names() []string {
 	return slices.Sorted(maps.Keys(t.running))
 }
 
-// checkStored checks the file with the settings stored in its database, if there is one yet, as
-// Studio would start with them.
-func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+// resolveStored resolves the file together with any settings already stored in SQLite.
+func resolveStored(ctx context.Context, settings *httpapi.Settings, dataDir string) (config.Config, error) {
 	var stored map[string]json.RawMessage
 	path := filepath.Join(dataDir, "studio.sqlite")
 	if _, err := os.Stat(path); err == nil {
 		db, err := store.Open(ctx, path)
 		if err != nil {
-			return err
+			return config.Config{}, err
 		}
 		stored, err = db.Settings(ctx)
 		db.Close()
 		if err != nil {
-			return err
+			return config.Config{}, err
 		}
 	}
-	cfg, err := settings.File.Resolve(settings.List, stored)
+	return settings.File.Resolve(settings.List, stored)
+}
+
+// checkStored checks the file with the settings stored in its database, if there is one yet, as
+// Studio would start with them.
+func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+	cfg, err := resolveStored(ctx, settings, dataDir)
 	if err != nil {
 		return err
 	}

@@ -22,11 +22,12 @@ import (
 )
 
 type appSetting struct {
-	Key     string
-	Value   any
-	Source  string
-	Options string
-	Restart bool
+	Key      string
+	Value    any
+	Source   string
+	Options  string
+	Writable bool
+	Restart  bool
 	// Effective is what stands in for an unset setting.
 	Effective string
 }
@@ -41,9 +42,10 @@ data-dir: /data
 auth: { mode: single-user }
 radiance: { url: "http://radiance", api-key-env: RADIANCE_API_KEY }
 models: { vision: from-file }
-`), 0o600); err != nil {
+`), 0o444); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
 	file, err := config.Read(path)
 	if err != nil {
 		t.Fatal(err)
@@ -174,4 +176,115 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 
 	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead.URL+`"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+radiance.URL+`"}`, nil, 200).Body.Close()
+}
+
+func TestWritableStudioYAMLAndTestRadianceAndRenameMe(t *testing.T) {
+	t.Setenv("STUDIO_TEST_RADIANCE_KEY", "secret-token")
+	radiance := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret-token" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(`{"data":[{"id":"m1"},{"id":"m2"}]}`))
+	}))
+	defer radiance.Close()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "studio.yaml")
+	if err := os.WriteFile(path, []byte("# comment kept\nserver:\n  host: 127.0.0.1\n  port: 8787\nmodels:\n  vision: from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config, string) error { return nil }}
+	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
+	server := httptest.NewServer(api.Handler())
+	defer server.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
+
+	// Writable studio.yaml exposes server/auth/env settings and writes edits to disk.
+	got := apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 200))
+	find := func(items []appSetting, key string) appSetting {
+		for _, s := range items {
+			if s.Key == key {
+				return s
+			}
+		}
+		t.Fatalf("missing setting %s", key)
+		return appSetting{}
+	}
+	if s := find(got, "models.vision"); s.Source != "file" || !s.Writable {
+		t.Fatalf("models.vision = %+v, want source=file writable=true", s)
+	}
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"updated"}`, nil, 200))
+	if s := find(got, "models.vision"); s.Value != "updated" || s.Source != "file" || !s.Restart {
+		t.Fatalf("updated models.vision = %+v", s)
+	}
+	apitest.Request(t, f, "PUT", "/api/admin/settings/server.public-url", `{"value":"https://studio.example.org"}`, nil, 200).Body.Close()
+	// Agent local directories can be saved one half at a time.
+	apitest.Request(t, f, "PUT", "/api/admin/settings/agent.model-dir", `{"value":"/models"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/agent.lora-dir", `{"value":"/models/loras"}`, nil, 200).Body.Close()
+	// Rejects raw secret values in -env fields.
+	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.api-key-env", `{"value":"sk-raw-secret"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.api-key-env", `{"value":"STUDIO_TEST_RADIANCE_KEY"}`, nil, 200).Body.Close()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# comment kept", "vision: updated", "public-url: https://studio.example.org", "model-dir: /models", "lora-dir: /models/loras", "api-key-env: STUDIO_TEST_RADIANCE_KEY"} {
+		if !contains(string(raw), want) {
+			t.Errorf("studio.yaml missing %q:\n%s", want, raw)
+		}
+	}
+
+	// Test Radiance endpoint reports missing env var, auth failure, and live model count.
+	type probeResult struct {
+		OK         bool
+		Models     int
+		Error      string
+		MissingEnv string
+	}
+	missing := apitest.ReadJSON[probeResult](t, apitest.Request(t, f, "POST", "/api/admin/radiance/test", `{"url":"`+radiance.URL+`","apiKeyEnv":"UNSET_RADIANCE_VAR"}`, nil, 200))
+	if missing.OK || missing.MissingEnv != "UNSET_RADIANCE_VAR" {
+		t.Fatalf("missing env test = %+v", missing)
+	}
+	ok := apitest.ReadJSON[probeResult](t, apitest.Request(t, f, "POST", "/api/admin/radiance/test", `{"url":"`+radiance.URL+`","apiKeyEnv":"STUDIO_TEST_RADIANCE_KEY"}`, nil, 200))
+	if !ok.OK || ok.Models != 2 {
+		t.Fatalf("valid radiance test = %+v", ok)
+	}
+
+	// PATCH /api/me renames the signed-in account's display name.
+	renamed := apitest.ReadJSON[struct{ Name string }](t, apitest.Request(t, f, "PATCH", "/api/me", `{"name":"Ada Lovelace"}`, nil, 200))
+	if renamed.Name != "Ada Lovelace" {
+		t.Fatalf("renamed = %+v", renamed)
+	}
+	me := apitest.ReadJSON[struct{ Name string }](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	if me.Name != "Ada Lovelace" {
+		t.Fatalf("GET /api/me after rename = %+v", me)
+	}
+}
+
+func contains(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && indexString(s, sub) >= 0)
+}
+
+func indexString(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
 }

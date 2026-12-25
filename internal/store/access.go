@@ -180,6 +180,20 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	return a, err
 }
 
+// RenameAccount updates an account's display name without changing its sign-in identity.
+func (s *Store) RenameAccount(ctx context.Context, id int64, name string) (Account, error) {
+	var a Account
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET name=? WHERE id=? AND deleted=0", name, id); err != nil {
+			return err
+		}
+		var err error
+		a, err = fetchAccount(ctx, tx, id)
+		return err
+	})
+	return a, err
+}
+
 var ErrModelAccess = errors.New("Your account does not have access to this model")
 
 func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {

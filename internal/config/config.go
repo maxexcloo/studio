@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.yaml.in/yaml/v4"
@@ -47,7 +48,7 @@ type Server struct {
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Auth struct {
-	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
+	Mode            string `yaml:"mode" options:"values:single-user,local,oidc" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
 	AdminGroup      string `yaml:"admin-group" doc:"The trusted single sign-on group whose members become administrator on sign-in while there is none." example:"administrators"`
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
@@ -98,7 +99,7 @@ type Generation struct {
 	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Doubles with each retry." default:"30" app:"true"`
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
-	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"Images and videos each." default:"4" app:"true"`
+	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" needs:"cloud" doc:"Images and videos each." default:"4" app:"true"`
 	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"In a row; 0 never pauses." default:"5" app:"true"`
 	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Before a paused model runs." default:"30" app:"true"`
 }
@@ -140,12 +141,19 @@ type Plugin struct {
 
 // File is studio.yaml as read, before the settings stored in the app fill what it leaves out.
 type File struct {
+	state *fileState
+}
+
+type fileState struct {
+	mu   sync.RWMutex
+	path string
 	tree map[string]any
 }
 
 // Read parses studio.yaml, an empty File without a path; Resolve checks it against Config.
 func Read(path string) (File, error) {
-	f := File{tree: map[string]any{}}
+	s := &fileState{path: path, tree: map[string]any{}}
+	f := File{state: s}
 	if path == "" {
 		return f, nil
 	}
@@ -153,18 +161,56 @@ func Read(path string) (File, error) {
 	if err != nil {
 		return f, fmt.Errorf("--config: %w", err)
 	}
-	if err := yaml.Unmarshal(raw, &f.tree); err != nil {
+	if err := yaml.Unmarshal(raw, &s.tree); err != nil {
 		return f, fmt.Errorf("--config: %w", err)
 	}
-	if f.tree == nil {
-		f.tree = map[string]any{}
+	if s.tree == nil {
+		s.tree = map[string]any{}
 	}
 	return f, nil
 }
 
+func (f File) snapshot() map[string]any {
+	if f.state == nil {
+		return map[string]any{}
+	}
+	f.state.mu.RLock()
+	defer f.state.mu.RUnlock()
+	return clone(f.state.tree)
+}
+
+// WithSetting returns a copy of f with key set to value (or removed when value is nil) in memory,
+// without touching disk, for validating a candidate edit before writing it.
+func (f File) WithSetting(key string, value any) File {
+	tree := f.snapshot()
+	if value == nil {
+		removeKey(tree, key)
+	} else {
+		assign(tree, key, value)
+	}
+	return File{state: &fileState{path: f.Path(), tree: tree}}
+}
+
+// EditableSettings returns the settings administrators can edit in-app for this File:
+// every scalar/list setting (except data-dir) when studio.yaml is writable or no config file is
+// used, or only app:"true" settings when running against a read-only studio.yaml.
+func (f File) EditableSettings(settings []Setting) []Setting {
+	if f.Writable() || f.Path() == "" {
+		return slices.DeleteFunc(slices.Clone(settings), func(s Setting) bool {
+			return !s.Editable() || s.Key == "data-dir"
+		})
+	}
+	return AppSettings(settings)
+}
+
 // Has reports whether the file sets key, a Setting's dotted path.
 func (f File) Has(key string) bool {
-	_, ok := lookup(f.tree, key)
+	if f.state == nil {
+		return false
+	}
+	f.state.mu.RLock()
+	defer f.state.mu.RUnlock()
+	_, ok := lookup(f.state.tree, key)
 	return ok
 }
 
@@ -172,11 +218,14 @@ func (f File) Has(key string) bool {
 // (JSON by key) or the setting's default, which for the name of a variable holding a key is
 // Variable's while that one is set. Settings set nowhere are left out.
 func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[string]Value {
+	tree := f.snapshot()
+	noFile := f.Path() == ""
 	values := map[string]Value{}
 	for _, s := range settings {
-		if v, ok := lookup(f.tree, s.Key); ok {
+		allowStored := s.App || (noFile && s.Editable() && s.Key != "data-dir")
+		if v, ok := lookup(tree, s.Key); ok {
 			values[s.Key] = Value{v, "file"}
-		} else if raw, ok := stored[s.Key]; ok && s.App {
+		} else if raw, ok := stored[s.Key]; ok && allowStored {
 			var v any
 			if json.Unmarshal(raw, &v) == nil {
 				values[s.Key] = Value{v, "app"}
@@ -201,9 +250,10 @@ func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[
 // Kept is each app setting the file sets whose stored value differs, as the JSON to store, so
 // taking a setting out of the file leaves it as it was.
 func (f File) Kept(settings []Setting, stored map[string]json.RawMessage) map[string]json.RawMessage {
+	tree := f.snapshot()
 	kept := map[string]json.RawMessage{}
 	for _, s := range AppSettings(settings) {
-		if v, ok := lookup(f.tree, s.Key); ok {
+		if v, ok := lookup(tree, s.Key); ok {
 			if raw, err := json.Marshal(v); err == nil && !bytes.Equal(raw, stored[s.Key]) {
 				kept[s.Key] = raw
 			}
@@ -221,8 +271,19 @@ type Value struct {
 // Resolve is the configuration the file and the stored app settings make together, the file
 // winning, with each required secret read from its environment variable.
 func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Config, error) {
+	return f.resolve(settings, stored, "")
+}
+
+// ResolveEdit validates a candidate configuration while editing key in-app, deferring cross-field
+// completeness errors for multi-field blocks (such as agent.model-dir + agent.lora-dir) so one
+// half can be saved before the other while still checking conflicts, bounds and types.
+func (f File) ResolveEdit(settings []Setting, stored map[string]json.RawMessage, key string) (Config, error) {
+	return f.resolve(settings, stored, key)
+}
+
+func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, editingKey string) (Config, error) {
 	var c Config
-	tree := clone(f.tree)
+	tree := f.snapshot()
 	values := f.Values(settings, stored)
 	for key, v := range values {
 		if v.Source != "file" && !strings.HasSuffix(key, "-env") {
@@ -232,6 +293,10 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 	// A variable alone doesn't turn on an optional block, such as agent.
 	for key, v := range values {
 		if v.Source == "file" || !strings.HasSuffix(key, "-env") {
+			continue
+		}
+		if v.Source == "app" && !isOptionalBlock(key) {
+			assign(tree, key, v.Value)
 			continue
 		}
 		block, _ := lookup(tree, key[:strings.LastIndex(key, ".")])
@@ -245,7 +310,13 @@ func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Co
 	if err := checkBounds(settings, tree); err != nil {
 		return c, err
 	}
-	return c, c.validate()
+	return c, c.validate(editingKey)
+}
+
+func isOptionalBlock(key string) bool {
+	return strings.HasPrefix(key, "agent.") ||
+		strings.HasPrefix(key, "plugins.cloud.chat.") ||
+		strings.HasPrefix(key, "plugins.cloud.grok-usage.")
 }
 
 // checkBounds enforces min and max tags on every numeric setting present in tree.
@@ -314,6 +385,26 @@ func assign(tree map[string]any, key string, value any) {
 	tree[parts[len(parts)-1]] = value
 }
 
+func removeKey(tree map[string]any, key string) {
+	parts := strings.Split(key, ".")
+	removeParts(tree, parts)
+}
+
+func removeParts(tree map[string]any, parts []string) {
+	if len(parts) == 1 {
+		delete(tree, parts[0])
+		return
+	}
+	next, ok := tree[parts[0]].(map[string]any)
+	if !ok {
+		return
+	}
+	removeParts(next, parts[1:])
+	if len(next) == 0 {
+		delete(tree, parts[0])
+	}
+}
+
 func clone(tree map[string]any) map[string]any {
 	out := make(map[string]any, len(tree))
 	for k, v := range tree {
@@ -325,7 +416,7 @@ func clone(tree map[string]any) map[string]any {
 	return out
 }
 
-func (c *Config) validate() error {
+func (c *Config) validate(editingKey string) error {
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
 		return fmt.Errorf("server.port: expected a TCP port")
 	}
@@ -337,8 +428,10 @@ func (c *Config) validate() error {
 	switch c.Auth.Mode {
 	case "single-user", "local":
 	case "oidc":
-		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
-			field{"auth.client-id", c.Auth.ClientID})
+		if !strings.HasPrefix(editingKey, "auth.") {
+			fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
+				field{"auth.client-id", c.Auth.ClientID})
+		}
 	default:
 		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
@@ -349,12 +442,20 @@ func (c *Config) validate() error {
 		return fmt.Errorf("radiance.gpu-use: expected automatic, side-by-side or full-speed")
 	}
 	if a := c.Agent; a != nil {
+		localAgent := a.ModelDir != "" || a.LoRADir != "" || a.RadianceConfig != ""
 		switch {
-		case a.URL != "" && a.ModelDir != "":
+		case a.URL != "" && localAgent:
 			return fmt.Errorf("agent: set url or model-dir, not both")
-		case a.ModelDir != "":
-			fields = append(fields, field{"agent.lora-dir", a.LoRADir})
-		default:
+		case localAgent:
+			if editingKey == "" {
+				if a.ModelDir == "" {
+					fields = append(fields, field{"agent.model-dir", a.ModelDir})
+				}
+				if a.LoRADir == "" {
+					fields = append(fields, field{"agent.lora-dir", a.LoRADir})
+				}
+			}
+		case editingKey == "" || !strings.HasPrefix(editingKey, "agent."):
 			fields = append(fields, field{"agent.url", a.URL})
 		}
 	}
@@ -364,20 +465,20 @@ func (c *Config) validate() error {
 		}
 	}
 	var err error
-	if c.Radiance.APIKeyEnv != "" {
+	if c.Radiance.APIKeyEnv != "" && editingKey != "radiance.api-key-env" {
 		c.Radiance.APIKey, err = secret("radiance.api-key-env", c.Radiance.APIKeyEnv)
 	}
-	if err == nil && c.Auth.Mode == "oidc" {
+	if err == nil && c.Auth.Mode == "oidc" && !strings.HasPrefix(editingKey, "auth.") {
 		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)
 	}
 	if a := c.Agent; err == nil && a != nil {
-		if a.URL != "" {
+		if a.URL != "" && !strings.HasPrefix(editingKey, "agent.") {
 			a.APIKey, err = secret("agent.api-key-env", a.APIKeyEnv)
 		}
-		if err == nil && a.HFTokenEnv != "" {
+		if err == nil && a.HFTokenEnv != "" && editingKey != "agent.hf-token-env" {
 			a.HFToken, err = secret("agent.hf-token-env", a.HFTokenEnv)
 		}
-		if err == nil && a.CivitaiTokenEnv != "" {
+		if err == nil && a.CivitaiTokenEnv != "" && editingKey != "agent.civitai-token-env" {
 			a.CivitaiToken, err = secret("agent.civitai-token-env", a.CivitaiTokenEnv)
 		}
 	}

@@ -129,9 +129,87 @@ func TestNoFileRunsSingleUserOnThisComputer(t *testing.T) {
 	if c.DataDir != "data" {
 		t.Errorf("data-dir %s", c.DataDir)
 	}
-	stored := map[string]json.RawMessage{"radiance.url": json.RawMessage(`"http://radiance:8000"`), "server.port": json.RawMessage(`1`)}
-	if c, _ := f.Resolve(config.Settings(nil), stored); c.Radiance.URL != "http://radiance:8000" || c.Server.Port != 8787 {
-		t.Errorf("stored settings: radiance %s, port %d", c.Radiance.URL, c.Server.Port)
+	stored := map[string]json.RawMessage{
+		"radiance.url": json.RawMessage(`"http://radiance:8000"`),
+		"server.port":  json.RawMessage(`9090`),
+		"data-dir":     json.RawMessage(`"/elsewhere"`),
+	}
+	if c, err := f.Resolve(config.Settings(nil), stored); err != nil || c.Radiance.URL != "http://radiance:8000" || c.Server.Port != 9090 || c.DataDir != "data" {
+		t.Errorf("stored settings: radiance %s, port %d, data-dir %s, err %v", c.Radiance.URL, c.Server.Port, c.DataDir, err)
+	}
+}
+
+func TestWritableFilePreservesCommentsAndValidatesEnvNames(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "studio.yaml")
+	original := "# Top comment\nserver:\n  host: 127.0.0.1 # keep me\n  port: 8787\n"
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Path() != path || !f.Writable() {
+		t.Fatalf("Path=%q Writable=%v", f.Path(), f.Writable())
+	}
+	if err := f.WriteSetting("server.public-url", "https://studio.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WriteSetting("radiance.api-key-env", "sk-secret-value-not-env"); err == nil {
+		t.Fatal("WriteSetting accepted a raw secret for an -env key")
+	}
+	if err := f.WriteSetting("radiance.api-key-env", "STUDIO_RADIANCE_API_KEY"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WriteSetting("agent.model-dir", "/models"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"# Top comment", "# keep me", "public-url: https://studio.example.org", "api-key-env: STUDIO_RADIANCE_API_KEY", "model-dir: /models"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("written YAML missing %q:\n%s", want, text)
+		}
+	}
+	// Removing the last key in a block prunes the empty block so agent.url isn't required.
+	if err := f.WriteSetting("agent.model-dir", nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.Has("agent.model-dir") || f.Has("agent") {
+		t.Error("removing agent.model-dir left agent block behind")
+	}
+	// Read-only file reports Writable() == false.
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if f.Writable() {
+		t.Error("read-only studio.yaml reported Writable() == true")
+	}
+}
+
+func TestResolveEditAllowsPartialAgentSetupWhileRejectingConflicts(t *testing.T) {
+	t.Parallel()
+	settings := config.Settings(nil)
+	f, _ := config.Read("")
+	half := map[string]json.RawMessage{"agent.model-dir": json.RawMessage(`"/models"`)}
+	if _, err := f.Resolve(settings, half); err == nil || !strings.Contains(err.Error(), "agent.lora-dir is required") {
+		t.Errorf("strict Resolve should require agent.lora-dir, got %v", err)
+	}
+	if _, err := f.ResolveEdit(settings, half, "agent.model-dir"); err != nil {
+		t.Errorf("ResolveEdit rejected partial agent.model-dir: %v", err)
+	}
+	conflict := map[string]json.RawMessage{
+		"agent.url":       json.RawMessage(`"http://agent:8790"`),
+		"agent.model-dir": json.RawMessage(`"/models"`),
+	}
+	if _, err := f.ResolveEdit(settings, conflict, "agent.model-dir"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("ResolveEdit allowed url + model-dir conflict: %v", err)
 	}
 }
 

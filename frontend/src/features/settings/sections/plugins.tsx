@@ -10,6 +10,7 @@ import { collate } from "../../../lib/sort";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { EnvCallout, extractEnvVar } from "../../../ui/env-callout";
 import { Group } from "../../../ui/group";
 import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
@@ -29,19 +30,39 @@ const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
   "background.timezone": "Time Zone",
+  "plugins.cloud.api-key-env": "Media Gateway Key Variable",
+  "plugins.cloud.chat.api-key-env": "Text & Embedding Key Variable",
+  "plugins.cloud.chat.metrics-header": "Gateway Metrics Header",
+  "plugins.cloud.chat.metrics-token-env": "Gateway Metrics Token Variable",
+  "plugins.cloud.chat.metrics-url": "Gateway Metrics URL",
+  "plugins.cloud.chat.url": "Text & Embedding Gateway URL",
+  "plugins.cloud.grok-usage.management-key-env": "Grok Quota Key Variable",
+  "plugins.cloud.grok-usage.url": "Grok Quota API URL",
+  "plugins.cloud.url": "Media Gateway URL",
+  "radiance.api-key-env": "API Key Variable",
+  "radiance.url": "Radiance Address",
+  "server.public-url": "Public Address",
 };
 /** Group titles that say more than a block's key. */
-const BLOCKS: Record<string, string> = { agent: "Studio Agent", background: "Schedule" };
+const BLOCKS: Record<string, string> = {
+  agent: "Studio Agent",
+  auth: "Sign-In",
+  background: "Schedule",
+  benchmarks: "Benchmarks",
+  server: "Server",
+};
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
-  if (LABELS[key]) return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: LABELS[key] };
+  const blockGroup =
+    parts[0] === "plugins" ? title([parts[1]]) : (BLOCKS[parts[0]] ?? title([parts[0]]));
+  if (LABELS[key]) return { group: blockGroup, label: LABELS[key] };
   if (parts[0] === "plugins")
     return parts[2] === "enabled"
       ? { group: "Enabled", label: title([parts[1]]) }
       : { group: title([parts[1]]), label: title(parts.slice(2)) };
   if (parts.length === 1) return { group: "Studio", label: title(parts) };
-  return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: title(parts.slice(1)) };
+  return { group: blockGroup, label: title(parts.slice(1)) };
 };
 /** A value as text: what is set, else what Studio uses in its place. */
 const effective = (s: HttpapiAppSetting, agent: boolean) => {
@@ -61,7 +82,9 @@ const NONE = "unset";
 const HOMES: Record<string, string> = {
   agent: "connections",
   assistant: "assistant",
+  auth: "upkeep",
   background: "upkeep",
+  benchmarks: "upkeep",
   civitai: "connections",
   cloud: "connections",
   dream: "dream",
@@ -70,6 +93,7 @@ const HOMES: Record<string, string> = {
   models: "assistant",
   radiance: "generation",
   reddit: "connections",
+  server: "upkeep",
 };
 /** Whether a setting holds something: a number of 0 is none. */
 const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
@@ -178,7 +202,7 @@ function Settings(props: {
         required.length &&
           !required.some(filled) &&
           `Set ${required.map((r) => names(r.key).label).join(" or ")} first.`,
-        s.missing && `Needs ${s.missing}.`,
+        s.missing && !extractEnvVar(s.missing) && `Needs ${s.missing}.`,
       ]
         .filter(Boolean)
         .join(" ") || undefined
@@ -238,7 +262,9 @@ function Setting(props: {
   const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
-  const locked = () => s().source === "file";
+  const locked = () => s().source === "file" && !s().writable;
+  const waitingEnv = () => extractEnvVar(s().waiting);
+  const missingEnv = () => (!s().waiting ? extractEnvVar(s().missing) : undefined);
   // A running plugin's switch links to the page holding its settings.
   const page = () => {
     const [block, plugin, field] = s().key.split(".");
@@ -272,16 +298,23 @@ function Setting(props: {
     (s().restart && !locked()) ||
     props.unavailable ||
     s().waiting ||
+    missingEnv() ||
     props.waits ||
     page();
+  const restartNote = () =>
+    s().restart && !locked()
+      ? s().writable
+        ? " Saved to studio.yaml. Applies once Studio restarts."
+        : " Applies once Studio restarts."
+      : "";
   const hint = () =>
     said() && (
       <>
         {s().description}
         {leaves()}
-        {s().restart && !locked() ? " Applies once Studio restarts." : ""}
+        {restartNote()}
         {props.unavailable ? " Cloud models are unavailable." : ""}
-        {s().waiting ? ` ${s().waiting}.` : ""}
+        {s().waiting && !waitingEnv() ? ` ${s().waiting}.` : ""}
         {props.waits ? ` ${props.waits}` : ""}
         <Show when={page()}>
           {(href) => (
@@ -291,6 +324,20 @@ function Setting(props: {
                 Settings
               </TextLink>
             </>
+          )}
+        </Show>
+        <Show when={waitingEnv()}>
+          {(env) => (
+            <EnvCallout
+              name={env()}
+              lead="Off until"
+              trail="is set in your environment, then restart Studio."
+            />
+          )}
+        </Show>
+        <Show when={missingEnv()}>
+          {(env) => (
+            <EnvCallout name={env()} lead="Set" trail="in your environment, then restart Studio." />
           )}
         </Show>
       </>
@@ -303,9 +350,9 @@ function Setting(props: {
     const chosen = set.length || (props.models?.filter((m) => !m.cloud).length ?? 0);
     return `${chosen} of ${props.choices.length}`;
   };
-  // A value set here that differs from the default; the file's and what a plugin can't start without keep theirs.
+  // A value set here that differs from the default; read-only file values and required off-plugin fields keep theirs.
   const diverged = () =>
-    s().source === "app" &&
+    (s().source === "app" || (s().source === "file" && !!s().writable)) &&
     !s().required &&
     !props.waits &&
     JSON.stringify(s().value) !== JSON.stringify(s().default ?? null);
@@ -320,7 +367,7 @@ function Setting(props: {
     return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
   };
   return (
-    <Locked why={locked() ? "Set in studio.yaml" : undefined}>
+    <Locked why={locked() ? "Set in read-only studio.yaml" : undefined}>
       <Show
         when={s().kind === "switch"}
         fallback={
@@ -422,7 +469,7 @@ function Setting(props: {
           label={label()}
           hint={hint()}
           checked={value() === true}
-          disabled={locked() || !!props.waits}
+          disabled={locked() || !!props.waits || !!missingEnv()}
           onChange={set}
           onDefault={diverged() ? putBack : undefined}
         />

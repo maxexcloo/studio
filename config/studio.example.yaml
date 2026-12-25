@@ -172,13 +172,14 @@
 #   cloud:
 #     # Makes images and videos with cloud models. (app)
 #     enabled: false
-#     # OpenAI-compatible gateway for images and video. (app)
+#     # OpenAI-compatible media gateway for cloud image and video models (for example xAI, OpenAI or
+#     # CLIProxyAPI). (app)
 #     url: https://cloud-gateway.example.org
-#     # Environment variable holding the gateway API key.
+#     # Environment variable holding the media gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Hosts cloud media may download from. (app)
+#     # Extra hostnames Studio may download generated cloud media from. (app)
 #     media-hosts: [media.example.org]
-#     # Optional text provider balance endpoints.
+#     # Optional provider credit balance endpoints (DeepSeek or Refuseless).
 #     text-credits:
 #         # The provider: deepseek or refuseless.
 #       - kind: deepseek
@@ -188,23 +189,25 @@
 #         api-key-env: DEEPSEEK_API_KEY
 #         # Its usage page.
 #         dashboard-url: https://platform.deepseek.com/usage
-#     # Optional links to provider usage pages.
+#     # Optional links to provider billing and usage dashboards.
 #     dashboards:
 #         # The link's name.
 #       - label: Cloud Gateway
 #         # The page.
 #         url: https://cloud-gateway.example.org/management.html
-#     # Optional weekly credit check; falls back locally past 80% usage.
+#     # Optional Grok weekly quota check via CLIProxyAPI; falls back locally past 80% usage.
 #     grok-usage:
-#       # Gateway management API address.
+#       # CLIProxyAPI management API address for Grok weekly quota checks.
 #       url: https://cloud-gateway.example.org
-#       # Environment variable holding the management API key.
+#       # Environment variable holding the CLIProxyAPI management key.
 #       management-key-env: STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY
-#     # Optional OpenAI-compatible gateway for cloud text and embedding models.
+#     # Optional OpenAI-compatible text and embedding gateway (for example OpenAI, OpenRouter,
+#     # LiteLLM or Bifrost).
 #     chat:
-#       # The gateway's address.
+#       # OpenAI-compatible text and embedding gateway URL (for example OpenAI, OpenRouter, LiteLLM
+#       # or Bifrost).
 #       url: https://text-gateway.example.org
-#       # The environment variable holding its API key.
+#       # Environment variable holding the text and embedding gateway API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
 #       # The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and
 #       # costs to Administration › Performance; optional.

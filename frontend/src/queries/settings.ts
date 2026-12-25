@@ -194,8 +194,11 @@ export const useSaveSetting = () => {
         patchCached<HttpapiAppSetting[] | null>(
           settingsKeys.configuration,
           (list) =>
-            list?.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)) ??
-            null,
+            list?.map((s) =>
+              s.key === key
+                ? { ...s, value, source: s.writable ? "file" : "app", restart: true }
+                : s,
+            ) ?? null,
         ).rollBack,
     ),
   };
@@ -224,6 +227,15 @@ export const changePassword = (body: { current: string; password: string }) =>
   api.request("PUT /api/me/password", { body });
 export const changeUsername = (body: { current: string; username: string }) =>
   api.request("PUT /api/me/username", { body });
+/** Updates the signed-in account's display name without altering its sign-in identity. */
+export const useRenameMe = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (name: string) => api.request("PATCH /api/me", { body: { name } }),
+    onSuccess: (account) => {
+      queryClient.setQueryData<Me>(keys.me, (me) => (me ? { ...me, name: account.name } : me));
+    },
+  }));
 /** Ends this session, then shows sign-in; the shell's Sign Out calls it. */
 export const signOut = async () => {
   await disablePush().catch(() => {});

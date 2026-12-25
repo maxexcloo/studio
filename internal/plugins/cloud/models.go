@@ -3,18 +3,16 @@ package cloud
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// gatewayModels keeps a gateway's models with the context length it lists,
-// each reading images or files when the gateway lists them among its input modalities, chatting
-// when it lists text as its only output or lists none (the gateway lists Studio only chat models), reasoning
-// when it takes a reasoning parameter, embedding when it reads text and writes only embeddings and
-// answering in a JSON object when it takes response_format.
+// gatewayModels keeps a gateway's models with the context length and modalities it lists.
 // The first request waits for the list; later ones get the kept list at once, which refreshes in
 // the background once it is a minute old.
 type gatewayModels struct {
@@ -43,6 +41,16 @@ func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	}
 	m.mu.Unlock()
 	return models, nil
+}
+
+// cached returns the last fetched model list without triggering a network call.
+func (m *gatewayModels) cached() []radiance.Model {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.models
 }
 
 // health asks the gateway for its models now, whatever list is kept.
@@ -80,9 +88,120 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 		})
 		models[i].Capabilities.Grammar = slices.Contains(listed.Parameters, "response_format")
 		out := listed.Architecture.OutputModalities
+		models[i].Capabilities.Image = slices.Contains(out, "image")
+		models[i].Capabilities.Video = slices.Contains(out, "video")
 		models[i].Capabilities.Embedding = slices.Equal(out, []string{"embeddings"}) && slices.Contains(listed.Architecture.InputModalities, "text")
-		models[i].Capabilities.Chat = len(out) == 0 || slices.Equal(out, []string{"text"})
+		if len(out) == 0 {
+			switch mediaKindByID(listed.ID) {
+			case "image":
+				models[i].Capabilities.Image = true
+			case "video":
+				models[i].Capabilities.Video = true
+			}
+		}
+		models[i].Capabilities.Chat = (len(out) == 0 && !models[i].Capabilities.Image && !models[i].Capabilities.Video) ||
+			slices.Equal(out, []string{"text"})
 	}
 	m.models, m.at = models, time.Now()
 	return models, nil
+}
+
+func isGrokModel(id string) bool {
+	return id == radiance.CloudFamily || strings.HasPrefix(id, radiance.CloudFamily+"-")
+}
+
+// mediaKind returns "image", "video", or "" for a model returned by a cloud gateway.
+func mediaKind(m radiance.Model) string {
+	if matchesGrok("video", m.ID) || m.Capabilities.Video {
+		return "video"
+	}
+	if matchesGrok("image", m.ID) || m.Capabilities.Image {
+		return "image"
+	}
+	return ""
+}
+
+func matchesGrok(kind, model string) bool {
+	prefix := radiance.CloudFamily + "-" + kind
+	return model == prefix || strings.HasPrefix(model, prefix+"-")
+}
+
+var (
+	imageModelPrefixes = []string{
+		"dall-e", "gpt-image", "imagen", "flux", "ideogram", "recraft", "midjourney",
+		"sd3", "sdxl", "stable-diffusion", "seedream", "qwen-image", "nano-banana",
+		"gpt-4o-image", "hidream", "aura-flow", "playground-v",
+	}
+	videoModelPrefixes = []string{
+		"sora", "veo", "kling", "runway", "luma", "ray-2", "minimax-video", "hailuo",
+		"wan-", "wan2", "seedance", "pika", "gen-3", "gen-4", "vidu", "cogvideo",
+		"hunyuan-video", "ltx-video", "mochi",
+	}
+)
+
+// mediaKindByID infers "image" or "video" from well-known model ID prefixes when a gateway omits
+// architecture.output_modalities (as standard OpenAI and LiteLLM /v1/models responses do).
+func mediaKindByID(id string) string {
+	if matchesGrok("image", id) {
+		return "image"
+	}
+	if matchesGrok("video", id) {
+		return "video"
+	}
+	base := strings.ToLower(strings.TrimPrefix(id, "cloud/"))
+	if i := strings.LastIndex(base, "/"); i >= 0 {
+		base = base[i+1:]
+	}
+	for _, p := range videoModelPrefixes {
+		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
+			return "video"
+		}
+	}
+	for _, p := range imageModelPrefixes {
+		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
+			return "image"
+		}
+	}
+	if strings.Contains(base, "-image-") || strings.HasSuffix(base, "-image") {
+		// Avoid treating bare "image" or "cloud/image" chat aliases as image generators.
+		if base != "image" {
+			return "image"
+		}
+	}
+	if strings.Contains(base, "-video-") || strings.HasSuffix(base, "-video") {
+		if base != "video" {
+			return "video"
+		}
+	}
+	return ""
+}
+
+// cloudFamily derives the prompting-guide family key for a cloud generation model.
+// Grok Imagine models keep radiance.CloudFamily ("grok-imagine"); other models take their
+// normalised model family prefix (for example "dall-e", "gpt-image", "flux", "imagen", "sora").
+func cloudFamily(id string) string {
+	if isGrokModel(id) {
+		return radiance.CloudFamily
+	}
+	base := strings.ToLower(strings.TrimPrefix(id, "cloud/"))
+	if i := strings.LastIndex(base, "/"); i >= 0 {
+		base = base[i+1:]
+	}
+	for _, p := range append(slices.Clone(imageModelPrefixes), videoModelPrefixes...) {
+		stem := strings.TrimSuffix(p, "-")
+		if base == stem || strings.HasPrefix(base, stem+"-") || strings.HasPrefix(base, stem+"_") || strings.HasPrefix(base, stem+".") {
+			return stem
+		}
+	}
+	// Strip trailing version segments (digits/dots) for generic model IDs.
+	parts := strings.Split(base, "-")
+	for len(parts) > 1 {
+		last := parts[len(parts)-1]
+		if last != "" && (unicode.IsDigit(rune(last[0])) || last == "pro" || last == "lite" || last == "fast" || last == "mini" || last == "turbo" || last == "preview") {
+			parts = parts[:len(parts)-1]
+			continue
+		}
+		break
+	}
+	return strings.Join(parts, "-")
 }

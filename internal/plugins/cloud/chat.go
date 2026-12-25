@@ -17,19 +17,38 @@ import (
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant.model,
-// assistant.away-model and Chat conversations may name and the embedding models models.embedding may:
-// its cloud/ aliases.
+// assistant.away-model and Chat conversations may name and the embedding models models.embedding may.
+// Gateways that list cloud/ aliases (such as Bifrost) use those aliases; standard OpenAI-compatible
+// gateways without cloud/ aliases have their chat and embedding models exposed under cloud/<id>.
 type chatGateway struct {
-	URL    string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
-	KeyEnv string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
+	URL    string `yaml:"url" doc:"OpenAI-compatible text and embedding gateway URL (for example OpenAI, OpenRouter, LiteLLM or Bifrost)." example:"https://text-gateway.example.org"`
+	KeyEnv string `yaml:"api-key-env" doc:"Environment variable holding the text and embedding gateway API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
 	// Metrics are Bifrost's, for Administration › Performance.
 	MetricsURL      string `yaml:"metrics-url" doc:"The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and costs to Administration › Performance; optional." example:"https://text-gateway.example.org/metrics"`
 	MetricsTokenEnv string `yaml:"metrics-token-env" doc:"The environment variable holding the metrics' token, sent as a bearer token unless metrics-header is set; optional." example:"STUDIO_CLOUD_CHAT_METRICS_TOKEN"`
 	MetricsHeader   string `yaml:"metrics-header" doc:"The header to send the token in, unprefixed, in place of Authorization; optional." example:"X-Metrics-Key"`
 }
 
-// cloud returns how Studio writes and chats through the gateway, sending model IDs as written.
-// cloud is the text gateway's functions and its health check.
+// upstreamModel resolves Studio's cloud/<id> model name back to the model ID the gateway listed:
+// cloud/ aliases stay as written on gateways that list them, while standard gateways receive the
+// unprefixed upstream model ID.
+func upstreamModel(all []radiance.Model, model string) string {
+	for _, m := range all {
+		if m.ID == model {
+			return model
+		}
+	}
+	if trimmed, ok := strings.CutPrefix(model, "cloud/"); ok {
+		for _, m := range all {
+			if m.ID == trimmed {
+				return trimmed
+			}
+		}
+	}
+	return radiance.GatewayModel(model)
+}
+
+// cloud returns how Studio writes and chats through the gateway, plus its health check.
 func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context) error, error) {
 	key, err := plugin.Env("chat.api-key-env", g.KeyEnv)
 	if err != nil {
@@ -45,26 +64,63 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		if err != nil {
 			return nil, err
 		}
+		hasPrefixed := slices.ContainsFunc(all, func(m radiance.Model) bool {
+			return radiance.CloudModel(m.ID)
+		})
 		chat := []radiance.Model{}
 		for _, m := range all {
-			// The gateway also lists the providers behind its cloud/ aliases, and Radiance's own models.
-			if m.Capabilities.Chat && radiance.CloudModel(m.ID) {
-				m.Capabilities.Tools = true
-				chat = append(chat, m)
+			if !m.Capabilities.Chat {
+				continue
 			}
+			if hasPrefixed {
+				// The gateway also lists the providers behind its cloud/ aliases, and Radiance's own models.
+				if !radiance.CloudModel(m.ID) {
+					continue
+				}
+			} else {
+				if m.Capabilities.Embedding || mediaKind(m) != "" {
+					continue
+				}
+				m.ID = radiance.CloudID(m.ID)
+			}
+			m.Capabilities.Tools = true
+			chat = append(chat, m)
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
 		return chat, nil
 	}
 	embedders := func(ctx context.Context) ([]radiance.Model, error) {
 		all, err := listed.list(ctx)
-		return slices.DeleteFunc(slices.Clone(all), func(m radiance.Model) bool {
-			return !m.Capabilities.Embedding || !m.Capabilities.ImageInput || !radiance.CloudModel(m.ID)
-		}), err
+		if err != nil {
+			return nil, err
+		}
+		hasPrefixed := slices.ContainsFunc(all, func(m radiance.Model) bool {
+			return radiance.CloudModel(m.ID)
+		})
+		out := []radiance.Model{}
+		for _, m := range all {
+			if !m.Capabilities.Embedding || !m.Capabilities.ImageInput {
+				continue
+			}
+			if hasPrefixed && !radiance.CloudModel(m.ID) {
+				continue
+			}
+			m.ID = radiance.CloudID(m.ID)
+			out = append(out, m)
+		}
+		return out, nil
+	}
+	resolve := func(ctx context.Context, model string) string {
+		all := listed.cached()
+		if len(all) == 0 {
+			all, _ = listed.list(ctx)
+		}
+		return upstreamModel(all, model)
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
 	gateway.Samples = db
+	gateway.ResolveModel = func(model string) string { return upstreamModel(listed.cached(), model) }
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
 	// on once; "" when ctx doesn't allow it or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {
@@ -78,12 +134,12 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		return ""
 	}
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		reply, err := gateway.Chat(ctx, radiance.GatewayModel(model), messages, tools, delta)
+		reply, err := gateway.Chat(ctx, resolve(ctx, model), messages, tools, delta)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
 		if delta == nil && radiance.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				return gateway.Chat(ctx, radiance.GatewayModel(other), messages, tools, nil)
+				return gateway.Chat(ctx, resolve(ctx, other), messages, tools, nil)
 			}
 		}
 		return reply, err
@@ -113,16 +169,16 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 
 func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		all, _ := listed.list(ctx)
+		target := upstreamModel(all, model)
 		// Studio asks the cloud only for short structured replies, which need no reasoning first.
-		request := map[string]any{"model": radiance.GatewayModel(model), "messages": radiance.Wire(messages), "reasoning_effort": "none"}
+		request := map[string]any{"model": target, "messages": radiance.Wire(messages), "reasoning_effort": "none"}
 		fitted := radiance.Model{ID: model}
-		if all, err := listed.list(ctx); err == nil {
-			for _, m := range all {
-				if m.ID == radiance.GatewayModel(model) {
-					fitted = m
-					fitted.ID = model
-					break
-				}
+		for _, m := range all {
+			if m.ID == target {
+				fitted = m
+				fitted.ID = model
+				break
 			}
 		}
 		if format := radiance.ReplyFormat(radiance.Fit(ctx, fitted)); format != nil {

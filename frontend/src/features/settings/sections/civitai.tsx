@@ -56,7 +56,7 @@ export default function Civitai() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={s().syncing}
+                  pending={s().syncing || now.isPending}
                   onClick={() => now.mutate()}
                 >
                   Sync Now
@@ -102,7 +102,7 @@ function Connect(props: { open: boolean; onDone: () => void }) {
           <Button variant="tertiary" onClick={() => props.onDone()}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!key().trim() || connect.isPending}>
+          <Button type="submit" form={form} pending={connect.isPending} disabled={!key().trim()}>
             Connect
           </Button>
         </DialogFooter>

@@ -1636,6 +1636,14 @@ export interface StudioRoutes {
     response: AgentFile;
     transport: "json";
   };
+  "PATCH /api/me": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
+    response: StoreAccount;
+    transport: "json";
+  };
   "PATCH /api/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1754,6 +1762,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "action": string; "ids": Array<number> | null; };
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "POST /api/admin/radiance/test": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiRadianceTestRequestInput;
+    response: HttpapiRadianceTestResult;
     transport: "json";
   };
   "POST /api/admin/restart": {
@@ -3386,7 +3402,7 @@ export type DreamSplit = { "comparison": number; "existing": number; "new": numb
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; "writable"?: boolean; };
 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 
@@ -3411,6 +3427,10 @@ export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
 
 export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
+
+export type HttpapiRadianceTestRequestInput = { "apiKeyEnv"?: string; "url": string; };
+
+export type HttpapiRadianceTestResult = { "error"?: string; "latencyMs"?: number; "missingEnv"?: string; "models"?: number; "ok": boolean; };
 
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
 

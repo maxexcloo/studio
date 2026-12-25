@@ -48,6 +48,9 @@ type Client struct {
 	// Gateway is the Cloud plugin's text gateway, which serves the cloud models Embed and EmbedImages
 	// are asked for; nil without one.
 	Gateway *Client
+	// ResolveModel maps a Studio cloud model ID to the model ID expected by this gateway; when nil,
+	// GatewayModel is used.
+	ResolveModel func(string) string
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration

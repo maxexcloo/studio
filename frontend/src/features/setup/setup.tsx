@@ -19,7 +19,7 @@ import { beneath } from "../shell/pages";
 import { AccountStep, ModelsStep, PluginsStep } from "./choices";
 import { PictureStep } from "./picture";
 import { RadianceStep } from "./radiance";
-import type { StepProps } from "./step";
+import type { StepDirection, StepProps } from "./step";
 
 const STEPS = [
   { id: "account", view: AccountStep },
@@ -39,6 +39,8 @@ export default function Setup() {
   const location = useLocation();
   const navigate = useNavigate();
   const [closing, setClosing] = createSignal(false);
+  const [direction, setDirection] = createSignal<StepDirection>("forward");
+  let previous = 0;
   let then: string | undefined;
   createEffect(
     () => me.data && !isAdmin(me),
@@ -49,6 +51,15 @@ export default function Setup() {
       0,
       STEPS.findIndex((s) => s.id === params.step),
     );
+  createEffect(
+    () => at(),
+    (index) => {
+      if (index !== previous) {
+        setDirection(index < previous ? "back" : "forward");
+        previous = index;
+      }
+    },
+  );
   // Closing goes back past every step taken, so Back never opens a finished one.
   createEffect(
     () => closing() && location.pathname.startsWith("/setup") && location.pathname,
@@ -69,8 +80,14 @@ export default function Setup() {
     closeScreen(() => setClosing(true));
   };
   const step: StepProps = {
-    back: () => navigate(`/setup/${STEPS[at() - 1]!.id}`, { replace: true }),
-    next: () => navigate(`/setup/${STEPS[at() + 1]!.id}`),
+    back: () => {
+      setDirection("back");
+      navigate(`/setup/${STEPS[at() - 1]!.id}`, { replace: true });
+    },
+    next: () => {
+      setDirection("forward");
+      navigate(`/setup/${STEPS[at() + 1]!.id}`);
+    },
     close,
   };
   // Holds back the keys of the page beneath.
@@ -107,6 +124,7 @@ export default function Setup() {
             <Dynamic
               component={STEPS[at()]!.view}
               {...step}
+              direction={direction()}
               back={at() ? () => leave(step.back!) : undefined}
             />
           </Loading>

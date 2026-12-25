@@ -48,14 +48,14 @@ export function CloudCredit() {
                   p().reported
                     ? (p().reason ??
                       ([
-                        // Grok's weekly credits are nearly used, so Studio holds cloud work back.
+                        // Weekly quota is nearly used, so Studio routes background cloud work locally.
                         credits.data?.held && p().used !== undefined && "Running Locally",
                         p().resetsAt && `Resets ${dayLabel(Date.parse(p().resetsAt!))}`,
                       ]
                         .filter(Boolean)
                         .join(" · ") ||
                         undefined))
-                    : "Credit isn't reported here."
+                    : "Billing & usage dashboard."
                 }
               >
                 <Show when={p().reported}>
@@ -67,7 +67,7 @@ export function CloudCredit() {
                               `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
                           )
                           .join(", ")
-                      : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly credits left`}
+                      : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly quota left`}
                   </span>
                 </Show>
                 <Show when={p().url}>

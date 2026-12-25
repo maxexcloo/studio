@@ -6,15 +6,16 @@ import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { TextArea } from "../../ui/text-field";
 import { composer, draft, switchKind, updateDraft } from "../composer/draft";
-import { modelLabel } from "../composer/profile";
 import { error, useGenerate } from "../composer/submit";
 import { NothingYet } from "../gallery/nothing-yet";
+import { ModelSelect } from "../settings/model-select";
 import { Step, type StepProps } from "./step";
 
 const SAMPLE = "A lighthouse on a rocky headland at dusk, warm light in its windows, calm sea";
 
 const TITLE = "Make a First Picture";
-const HINT = "Describe it, and Images shows it as it is made.";
+const HINT =
+  "Describe a picture and choose any ready image model. Studio opens Images so you can watch it generate.";
 
 /** Without an image model, as while Radiance isn't answering, there is nothing to make yet. */
 export function PictureStep(props: StepProps) {
@@ -25,7 +26,8 @@ export function PictureStep(props: StepProps) {
       fallback={
         <Step
           title={TITLE}
-          hint={HINT}
+          hint="Connect Radiance with at least one image model to test generation here — you can head straight to Images now."
+          direction={props.direction}
           back={props.back}
           action="Done"
           onAction={() => void props.close("/images")}
@@ -47,6 +49,8 @@ function FirstPicture(props: StepProps) {
     switchKind("image");
     if (!composer.image.prompt) updateDraft({ prompt: SAMPLE });
   });
+  const models = () => media.loaded("image");
+  const selectedModel = () => draft().model || generate.current()?.id;
   const run = async () => {
     // Its prompt goes as written, as there is nowhere here to review one Enhance rewrote.
     if (await generate.run(true)) await props.close("/images");
@@ -55,6 +59,7 @@ function FirstPicture(props: StepProps) {
     <Step
       title={TITLE}
       hint={HINT}
+      direction={props.direction}
       back={props.back}
       action="Generate"
       pending={generate.pending()}
@@ -71,10 +76,14 @@ function FirstPicture(props: StepProps) {
       />
       <Show when={error()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
       <Group>
-        <Row label="Model">
-          <span class="truncate text-sm text-muted">
-            {generate.current() && modelLabel(generate.current()!, media.loaded("image"))}
-          </span>
+        <Row label="Model" hint="Pick any ready local or cloud image model." stack>
+          <ModelSelect
+            label="Model"
+            models={models()}
+            value={selectedModel()}
+            unset="Automatic"
+            onChange={(id) => updateDraft({ model: id ?? "" })}
+          />
         </Row>
       </Group>
     </Step>

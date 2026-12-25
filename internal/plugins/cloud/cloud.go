@@ -53,13 +53,13 @@ type provider struct {
 }
 
 type settings struct {
-	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for images and video." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
-	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
-	Hosts      []string         `yaml:"media-hosts" doc:"Hosts cloud media may download from." example:"[media.example.org]" app:"true"`
-	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
-	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
-	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
-	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text and embedding models."`
+	URL        string           `yaml:"url" doc:"OpenAI-compatible media gateway for cloud image and video models (for example xAI, OpenAI or CLIProxyAPI)." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
+	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the media gateway API key." example:"STUDIO_CLOUD_API_KEY"`
+	Hosts      []string         `yaml:"media-hosts" doc:"Extra hostnames Studio may download generated cloud media from." example:"[media.example.org]" app:"true"`
+	Credits    []creditSource   `yaml:"text-credits" doc:"Optional provider credit balance endpoints (DeepSeek or Refuseless)."`
+	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider billing and usage dashboards."`
+	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional Grok weekly quota check via CLIProxyAPI; falls back locally past 80% usage."`
+	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible text and embedding gateway (for example OpenAI, OpenRouter, LiteLLM or Bifrost)."`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -104,10 +104,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	c := &cloud{db: deps.Store, client: client, download: download, hosts: cfg.Hosts,
 		grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
-		for _, kind := range []string{"image", "video"} {
-			if matches(kind, id) {
-				return capabilities(kind, id), true
-			}
+		if kind, ok := c.knownKind(id); ok {
+			return capabilities(kind, id), true
 		}
 		return queue.Capabilities{}, false
 	}
@@ -115,7 +113,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		listed, err := c.listed.list(ctx)
 		ids := []string{}
 		for _, m := range listed {
-			if matches("image", m.ID) || matches("video", m.ID) {
+			if mediaKind(m) != "" {
 				ids = append(ids, m.ID)
 			}
 		}
@@ -123,10 +121,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	shared.Quota = grok.quota
 	migrations, _ := fs.Sub(migration, "migrations")
-	connections := []plugin.Connection{{Name: "Cloud", URL: cfg.URL, Uses: "Images & Videos",
-		Settings: []string{"plugins.cloud.url"}, Key: cfg.KeyEnv, Health: c.listed.health}}
+	connections := []plugin.Connection{{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway (Images & Videos)",
+		Settings: []string{"plugins.cloud.url", "plugins.cloud.api-key-env"}, Key: cfg.KeyEnv, Health: c.listed.health}}
 	if text != nil {
-		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text & Embedding Models", Key: cfg.Chat.KeyEnv, Health: text})
+		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text & Embedding Gateway",
+			Settings: []string{"plugins.cloud.chat.url", "plugins.cloud.chat.api-key-env"}, Key: cfg.Chat.KeyEnv, Health: text})
 	}
 	c.embedders = shared.Embedders
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
@@ -139,16 +138,62 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}, nil
 }
 
-func matches(kind, model string) bool {
-	prefix := radiance.CloudFamily + "-" + kind
-	return model == prefix || strings.HasPrefix(model, prefix+"-")
+func (c *cloud) knownKind(id string) (string, bool) {
+	if matchesGrok("image", id) {
+		return "image", true
+	}
+	if matchesGrok("video", id) {
+		return "video", true
+	}
+	for _, m := range c.listed.cached() {
+		if m.ID == id {
+			if k := mediaKind(m); k != "" {
+				return k, true
+			}
+			return "", false
+		}
+	}
+	if k := mediaKindByID(id); k != "" {
+		return k, true
+	}
+	return "", false
 }
-func (p provider) Authorize(_ context.Context, a store.Account, model string) error {
+
+func (c *cloud) modelKind(ctx context.Context, id string) (string, bool) {
+	if kind, ok := c.knownKind(id); ok {
+		return kind, true
+	}
+	if c.listed != nil && len(c.listed.cached()) == 0 {
+		if listed, err := c.listed.list(ctx); err == nil {
+			for _, m := range listed {
+				if m.ID == id {
+					if k := mediaKind(m); k != "" {
+						return k, true
+					}
+					return "", false
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+func (p provider) Authorize(ctx context.Context, a store.Account, model string) error {
 	if !a.Access.Features["cloudModels"] {
 		return store.FeatureError("cloudModels")
 	}
-	if !matches(p.kind, model) {
+	kind, ok := p.modelKind(ctx, model)
+	if !ok || kind != p.kind {
 		return store.ErrModelAccess
+	}
+	if !a.Access.Features["uncensoredModels"] && p.db != nil {
+		restricted, err := p.db.RestrictedModel(ctx, model)
+		if err != nil {
+			return err
+		}
+		if restricted {
+			return store.ErrModelAccess
+		}
 	}
 	return nil
 }
@@ -164,7 +209,8 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if !takes(capabilities(p.kind, j.Model), j.References) {
 		return queue.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", queue.ErrInvalidJob, radiance.CloudModelName(j.Model))}
 	}
-	if r := request.Resolution; r != "" && !slices.Contains(resolutionsFor(j.Model, j.References), r) {
+	allowed := resolutionsFor(j.Model, j.References)
+	if r := request.Resolution; r != "" && (len(allowed) > 0 || isGrokModel(j.Model)) && !slices.Contains(allowed, r) {
 		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
 	return nil
@@ -190,15 +236,26 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 500, "Studio could not read the Library's models")
 		return
 	}
+	restricted := map[string]bool{}
+	if !a.Access.Features["uncensoredModels"] {
+		restricted, err = c.db.RestrictedModels(r.Context())
+		if err != nil {
+			plugin.Problem(w, 500, "Studio could not read restricted models")
+			return
+		}
+	}
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID
-		for _, kind := range []string{"image", "video"} {
-			if matches(kind, id) {
-				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: radiance.CloudFamily,
-					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
-			}
+		if restricted[id] {
+			continue
 		}
+		kind := mediaKind(m)
+		if kind == "" {
+			continue
+		}
+		items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: cloudFamily(id),
+			Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})
 }
@@ -264,18 +321,21 @@ func resolutionsFor(model string, refs []store.Reference) []string {
 	return resolutions[model]
 }
 
-// capabilities are what a Grok model takes, which the gateway doesn't list: Image 2.0 edits one
-// picture; a video starts from a picture and lasts 1 to 15 seconds at 24 fps, Video 1.5 and its
-// tiers add sound, and only 1.5 itself also ends on a picture.
+// capabilities are what a cloud generation model takes: Grok Imagine models keep their documented
+// limits and audio/keyframe support, while other OpenAI-compatible models get sensible defaults.
 func capabilities(kind, id string) queue.Capabilities {
 	if kind == "image" {
-		if id == "grok-imagine-image-2.0" {
+		lower := strings.ToLower(id)
+		if id == "grok-imagine-image-2.0" || strings.Contains(lower, "gpt-image") || lower == "dall-e-2" {
 			return queue.Capabilities{Kind: kind, Edit: true, References: 1}
 		}
 		return queue.Capabilities{Kind: kind}
 	}
-	return queue.Capabilities{Kind: kind, References: 1, StartFrame: true, EndFrame: id == "grok-imagine-video-1.5",
-		Audio: strings.HasPrefix(id, "grok-imagine-video-1.5"), Length: &queue.VideoLength{MinFrames: 25, MaxFrames: 361, FrameStep: 24, FPS: 24}}
+	if isGrokModel(id) {
+		return queue.Capabilities{Kind: kind, References: 1, StartFrame: true, EndFrame: id == "grok-imagine-video-1.5",
+			Audio: strings.HasPrefix(id, "grok-imagine-video-1.5"), Length: &queue.VideoLength{MinFrames: 25, MaxFrames: 361, FrameStep: 24, FPS: 24}}
+	}
+	return queue.Capabilities{Kind: kind, References: 1, StartFrame: true}
 }
 
 // takes says whether a Grok model takes a job's references: a picture to edit, or a video's start
