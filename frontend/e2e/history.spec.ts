@@ -241,11 +241,12 @@ test("Details' model filters the gallery, Back returns to the viewer, and a tag 
 }) => {
   const prompt = unique("A model by the weir");
   const [id] = (await generate(request, { prompt })).results;
-  // Captions tag an item only once a model writes them, so its reads carry one here.
-  await page.route(/\/api\/media\?/, async (route) => {
+  // Captions tag an item only once a model writes them, so each read of it carries one here.
+  await page.route(/\/api\/media[?/]/, async (route) => {
     const response = await route.fetch();
-    const json = (await response.json()) as { items: { id: number; tags?: string[] }[] };
-    for (const m of json.items) if (m.id === id) m.tags = ["weir"];
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    const json = await response.json();
+    for (const m of json.items ?? [json]) if (m.id === id) m.tags = ["weir"];
     await route.fulfill({ response, json });
   });
   await open(page, "/images");

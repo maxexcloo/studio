@@ -65,11 +65,20 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   await expect.poll(runs).toBe(2);
   await page.keyboard.press("p");
   await expect(page).toHaveURL(/\/create$/);
-  const field = page.getByRole("textbox", { name: "Prompt", exact: true }).first();
-  await expect(field).toHaveValue(prompt);
-  // It has the focus, so Escape goes back to the viewer.
-  await expect(field).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toHaveValue(
+    prompt,
+  );
+});
+
+test("The composer opened from the viewer holds the focus, and Escape returns to the viewer @shared", async ({
+  page,
+  request,
+}) => {
+  const { media } = await viewNew(page, request);
+  await page.keyboard.press("p");
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await viewerReady(page);
 });
 
