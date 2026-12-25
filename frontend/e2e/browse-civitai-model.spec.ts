@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, upload } from "./fixtures";
-import { browser, openModel, openSource } from "./helpers-browse";
+import {
+  browser,
+  civitaiPictures,
+  civitaiViewer,
+  modelDetails,
+  openModel,
+  openSource,
+  showTab,
+} from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
 // A model whose version has three samples: an image, a video and an image without a prompt.
@@ -128,4 +136,30 @@ test("A Civitai model's tile imports all of its samples @shared", async ({ page,
   await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 3 to Images")).toBeVisible();
   expect(imports).toBe(3);
+});
+
+test("More Images of a model opened from an image lists the model's, and a reload keeps the sample shown", async ({
+  page,
+}) => {
+  await samples(page);
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/sample=10/);
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("2 / 3");
+  await expect(page).toHaveURL(/sample=10/);
+
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(civitaiViewer(page)).toHaveCount(0);
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await bar(page).getByRole("button", { name: "More Images", exact: true }).click();
+  await expect(civitaiViewer(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\?.*modelVersion=/);
 });

@@ -115,6 +115,12 @@ test("A model's other version takes the viewer's place, and one without pictures
   await page.getByRole("option", { name: /^v0\.9/ }).click();
   await expect(place).toHaveText("1 / 2");
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v0.9");
+  // A reload keeps the version chosen.
+  await page.reload();
+  await expect(place).toHaveText("1 / 2");
+  await expect((await modelDetails(page)).getByRole("button", { name: /^Version/ })).toHaveText(
+    "v0.9",
+  );
   await model.getByRole("button", { name: /^Version/ }).click();
   await page.getByRole("option", { name: /^v0\.1/ }).click();
   await expect(viewer(page)).toHaveCount(0);

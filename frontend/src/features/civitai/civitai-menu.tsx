@@ -88,7 +88,13 @@ export function mediaImports(
 }
 
 /** What the account does with Civitai's items: like, hide and follow. */
-export type Keep = { handoff: Handoff; saved: Saved; hides: Hides };
+export type Keep = {
+  handoff: Handoff;
+  saved: Saved;
+  hides: Hides;
+  /** Closes what shows the item, as a listing it leads to opens. */
+  onLeave?: () => void;
+};
 
 const hideable = (hides: Hides, h: Omit<Hideable, "hidden">): Hideable => ({
   ...h,
@@ -113,6 +119,7 @@ const goTo = (
   creator: string | undefined,
   tab: Tab,
   page: string,
+  onLeave?: () => void,
   post?: { id: number; name: string },
 ): MenuItem[] => [
   ...(creator
@@ -120,13 +127,25 @@ const goTo = (
         {
           label: `More from ${creator}`,
           icon: <Icon of={User} />,
-          onSelect: () => showOnly({ tab, creator }),
+          onSelect: () => {
+            showOnly({ tab, creator });
+            onLeave?.();
+          },
         },
       ]
     : []),
   // The post of several it came in, its images and videos listed together.
   ...(post
-    ? [{ label: "Whole Post", icon: <Icon of={Images} />, onSelect: () => showOnly({ tab, post }) }]
+    ? [
+        {
+          label: "Whole Post",
+          icon: <Icon of={Images} />,
+          onSelect: () => {
+            showOnly({ tab, post });
+            onLeave?.();
+          },
+        },
+      ]
     : []),
   {
     label: "Open on Civitai",
@@ -181,6 +200,7 @@ export function mediaOffer(
       creator,
       item.kind === "video" ? "videos" : "images",
       civitaiPage(item.source, mature(item.nsfwLevel)),
+      keep.onLeave,
       item.postId && (post?.length ?? 0) > 1
         ? { id: item.postId, name: creator ? `${creator}'s Post` : "Post" }
         : undefined,
@@ -242,7 +262,7 @@ export function modelOffer(
     ],
     usePrompt: keep.usePrompt,
     project: keep.handoff.modelToProject(m, version),
-    goTo: goTo(creator, "models", pageOf(modelEntry(m))),
+    goTo: goTo(creator, "models", pageOf(modelEntry(m)), keep.onLeave),
   };
 }
 

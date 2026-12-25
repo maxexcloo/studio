@@ -52,8 +52,11 @@ import { PostsViewer } from "./reddit-viewer";
 import { placeKind, placeLabel, SAVED } from "./redlib";
 
 /** One place gone through, whose history entry Back takes before leaving Reddit. */
-function Step() {
-  useBack(() => true, back);
+function Step(props: { back: () => void }) {
+  useBack(
+    () => true,
+    () => props.back(),
+  );
   return null;
 }
 
@@ -148,6 +151,11 @@ export default function Reddit() {
     if (p.media?.length) setViewing({ id: p.id, at });
     else setReading({ post: p });
   };
+  const goBack = () => {
+    const id = back();
+    setSeen(undefined);
+    if (id) setLinked({ id });
+  };
   const onText = (text: string, everywhere: boolean) => {
     const link = openText(text, reddit.redlib(), everywhere);
     if (!link) return;
@@ -233,7 +241,7 @@ export default function Reddit() {
   };
   return (
     <Frame
-      back={<BackButton steps={trail().length} onBack={back} />}
+      back={<BackButton steps={trail().length} onBack={goBack} />}
       pages={{
         label: "Reddit",
         value: spot().show,
@@ -330,7 +338,7 @@ export default function Reddit() {
         </Show>
       </Show>
       <For each={trail()} keyed={false}>
-        {() => <Step />}
+        {() => <Step back={goBack} />}
       </For>
       <Show when={viewing()} keyed>
         {(at) => (
