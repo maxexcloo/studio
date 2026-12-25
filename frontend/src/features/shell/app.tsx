@@ -17,7 +17,7 @@ import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
-import { kindAt, narrowFromLink } from "../gallery/state";
+import { choices, kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useReadyNotice, useTitle } from "./away";
@@ -188,6 +188,11 @@ function Shell(props: { children: JSX.Element }) {
     skipAway();
     navigate(url.pathname + url.search + url.hash);
   };
+  // Dream and a gallery in Review show a deck.
+  const onDeck = () => {
+    const kind = kindAt(`/${page()}`);
+    return page() === "dream" || (!!kind && choices(kind).view === "review");
+  };
   useAwayNotice();
   useTitle();
   useReadyNotice();
@@ -215,7 +220,7 @@ function Shell(props: { children: JSX.Element }) {
         <div class="relative flex min-h-0 flex-1 flex-col">
           <PageStack />
           <Show when={awayNotice()}>
-            {(n) => <NewPill label={n().message} onClick={n().show} />}
+            {(n) => <NewPill label={n().message} deck={onDeck()} onClick={n().show} />}
           </Show>
           <Loading fallback={null}>
             <Dock />

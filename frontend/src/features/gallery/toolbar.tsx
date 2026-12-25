@@ -11,6 +11,7 @@ import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar as ToolbarShell } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import { TABS } from "../shell/pages";
+import { DeckUndo, reviewUndo } from "./deck-undo";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
 import { ImportMenu } from "./import";
@@ -62,7 +63,14 @@ export function Toolbar(props: {
       onQ={type}
       searchDisabled={empty()}
       opener={untrack(() => props.search)}
-      start={<ViewMenu kind={props.kind} count={props.count} />}
+      start={
+        <>
+          <ViewMenu kind={props.kind} count={props.count} />
+          <Show when={c().view === "review"}>
+            <DeckUndo run={reviewUndo()[galleryPage(props.kind)]} />
+          </Show>
+        </>
+      }
       after={
         <Show when={desktop()}>
           <FilterChips kind={props.kind} inline />
@@ -115,15 +123,18 @@ export function Toolbar(props: {
         />
       }
       select={
-        <Button
-          variant="ghost"
-          label="Select"
-          aria-pressed={selecting(props.kind) ? "true" : "false"}
-          disabled={empty()}
-          onClick={() => setSelecting(props.kind, !selecting(props.kind))}
-        >
-          <Icon of={SquareCheck} />
-        </Button>
+        // Review shows one card, so there is nothing to select.
+        <Show when={c().view !== "review"}>
+          <Button
+            variant="ghost"
+            label="Select"
+            aria-pressed={selecting(props.kind) ? "true" : "false"}
+            disabled={empty()}
+            onClick={() => setSelecting(props.kind, !selecting(props.kind))}
+          >
+            <Icon of={SquareCheck} />
+          </Button>
+        </Show>
       }
     />
   );

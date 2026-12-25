@@ -1,19 +1,18 @@
 import { useNavigate } from "@solidjs/router";
-import { ArchiveRestore, FolderKanban, Lightbulb, Settings, Sparkles, Undo2 } from "lucide";
+import { ArchiveRestore, Dices, FolderKanban, Lightbulb, Settings, Sparkles } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
-import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { Toolbar } from "../../ui/toolbar";
+import { DeckUndo } from "../gallery/deck-undo";
 import { page, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
@@ -34,9 +33,15 @@ function DreamMenu() {
         items={[
           {
             label: "Discards",
-            description: "Results you passed.",
+            description: "Results you disliked.",
             icon: <Icon of={ArchiveRestore} />,
             onSelect: () => navigate("/dream-settings/discards"),
+          },
+          {
+            label: "Ideas",
+            description: "Lists Dream draws ideas from.",
+            icon: <Icon of={Dices} />,
+            onSelect: () => navigate("/dream-settings/ideas"),
           },
           {
             label: "Projects",
@@ -101,15 +106,7 @@ export default function Dream() {
           start={
             <>
               <KindMenu />
-              <Button
-                variant="ghost"
-                label="Undo"
-                keys={SHORTCUTS.Deck.undo.keys}
-                disabled={!lastJudged()}
-                onClick={undoLast}
-              >
-                <Icon of={Undo2} />
-              </Button>
+              <DeckUndo run={lastJudged() && undoLast} />
             </>
           }
           filters={
