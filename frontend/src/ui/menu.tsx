@@ -309,11 +309,19 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       });
                     }}
                     disabled={item().disabled}
+                    aria-description={item().description}
                     onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
                     class={[row, { "text-danger": item().danger }]}
                   >
                     {item().icon}
-                    <span class="min-w-0 flex-1 truncate">{item().label}</span>
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate">{item().label}</span>
+                      <Show when={item().description}>
+                        <span aria-hidden="true" class="block truncate text-xs text-muted">
+                          {item().description}
+                        </span>
+                      </Show>
+                    </span>
                     <Show when={item().checked}>
                       <Icon of={Check} class="shrink-0" />
                     </Show>

@@ -24,7 +24,6 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily, byLabel, choice, group } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import type { ChangeAsk } from "../viewer/change";
-import { ABOUT } from "./about";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
@@ -139,9 +138,6 @@ export function useEditMenu(ctx: {
     );
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
-    description: takesReferences()
-      ? "Adds it as a reference."
-      : "The composer's model takes no references.",
     icon: icon(ImagePlus),
     disabled: !takesReferences(),
     onSelect: () => ctx.referenceInComposer(m),
@@ -196,7 +192,6 @@ export function useEditMenu(ctx: {
             ? [
                 {
                   label: "Continue in Iterate",
-                  description: ABOUT.iterate,
                   icon: icon(IterationCw),
                   onSelect: () => ctx.iterate!(m),
                 },

@@ -120,7 +120,6 @@ export function useTrailMenu() {
     },
     {
       label: "Show in Gallery",
-      description: "Shows what this iterate made.",
       divider: true,
       icon: <Icon of={Images} />,
       disabled: !t.first,

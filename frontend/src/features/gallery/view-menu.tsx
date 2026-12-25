@@ -240,8 +240,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     {
       divider: !collection() && !saved(),
       label: "Save View…",
-      // Alone in its group it takes no icon, as the rows above it have none.
-      icon: collection() || updating() ? <Icon of={BookmarkPlus} /> : undefined,
+      icon: <Icon of={BookmarkPlus} />,
       disabled:
         !activeCount(c()) &&
         !c().q &&

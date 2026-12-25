@@ -28,6 +28,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer, useLoraKind } from "./compose";
 import { blank, openEditor } from "./editor";
@@ -117,7 +118,6 @@ export function useRecordMenu() {
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
-        description: "Opens a copy to save as new.",
         icon: <Icon of={CopyPlus} />,
         onSelect: () => {
           // The first of id-copy, id-copy-2 and so on that no record has.
@@ -136,7 +136,6 @@ export function useRecordMenu() {
     if (edit && e.version > 1)
       own.push({
         label: "Versions…",
-        description: "Shows versions to restore.",
         icon: <Icon of={History} />,
         onSelect: () => openEditor({ entry: e, versions: true }),
       });
@@ -159,7 +158,7 @@ export function useRecordMenu() {
             {
               // An administrator tries a record no one has reviewed before choosers offer it.
               label: unreviewed(e) ? "Try" : "Use in Composer",
-              description: "Applies it to your draft.",
+              description: ABOUT.inComposer,
               icon: <Icon of={WandSparkles} />,
               onSelect: compose,
             },

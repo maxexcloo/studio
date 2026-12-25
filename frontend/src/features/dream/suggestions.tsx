@@ -263,6 +263,7 @@ function Proposal(props: {
             {
               label: "Decline With Reason…",
               description: "Says why, to steer later ones.",
+              icon: <Icon of={X} />,
               onSelect: () =>
                 askText({
                   title: "Decline With Reason",

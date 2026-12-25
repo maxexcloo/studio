@@ -3,11 +3,11 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileSearch,
   FlaskConical,
   Images,
   Plus,
   RefreshCw,
-  WandSparkles,
 } from "lucide";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 
@@ -148,7 +148,7 @@ export function Loras() {
               {
                 label: filling(l) ? "Filling Details…" : "Fill Details…",
                 description: "Reads its source and file.",
-                icon: <Icon of={WandSparkles} />,
+                icon: <Icon of={FileSearch} />,
                 disabled: filling(l),
                 onSelect: () =>
                   void fill
@@ -198,7 +198,6 @@ export function Loras() {
           : []),
         {
           label: "Show in Gallery",
-          description: "Shows what it was used in.",
           icon: <Icon of={Images} />,
           onSelect: () => showFacet(navigate, kindOf(l) ?? "image", "lora", l.id),
         },
