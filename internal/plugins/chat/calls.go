@@ -31,7 +31,18 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 	if err != nil {
 		return nil, err
 	}
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	// What the model is told beside the messages counts with them.
 	var asked []string
+	if c.Instructions != "" {
+		asked = append(asked, c.Instructions)
+	}
+	if prefs.ChatMemory != nil && *prefs.ChatMemory != "" {
+		asked = append(asked, *prefs.ChatMemory)
+	}
 	for _, m := range records {
 		if m.Role == "user" {
 			asked = append(asked, m.Content)

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -17,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -716,9 +718,14 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 	if err != nil {
 		return *new(T), err
 	}
-	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction + "\n" + prompts.Adults}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.assistantReply(ctx, models, messages)
-	}, check)
+	}, func(reply *T) string {
+		if written, err := json.Marshal(reply); err != nil || safety.Refused(string(written)) {
+			return "Everyone must be clearly an adult."
+		}
+		return check(reply)
+	})
 }
 
 // Reviews: a result whose review keeps failing is set aside after reviewAttempts, retrying after
