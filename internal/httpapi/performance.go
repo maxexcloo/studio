@@ -172,7 +172,7 @@ func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
 // maxBenchmark bounds a results file; BetterBench records every request it made.
 const maxBenchmark = 8 << 20
 
-// addBenchmark takes a results file exactly as BetterBench or QualityBench wrote it, or a result
+// addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
 // in Studio's own form, as MediaBench's are. ?model= and ?provider= name what a file's own endpoint called otherwise.
 func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {
@@ -231,8 +231,8 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 
 func invalidBenchmark(b store.Benchmark) string {
 	switch {
-	case b.Suite != store.SuiteBetterBench && b.Suite != store.SuiteQualityBench && b.Suite != store.SuiteMediaBench:
-		return "Name the suite: betterbench, qualitybench or mediabench"
+	case b.Suite != store.SuiteBetterBench && b.Suite != store.SuiteMicroBenchmark && b.Suite != store.SuiteQualityBench && b.Suite != store.SuiteMediaBench:
+		return "Name the suite: betterbench, mediabench, microbenchmark or qualitybench"
 	case b.Model == "" || len(b.Model) > 200:
 		return "Name the model in up to 200 characters"
 	case len(b.Setup) > 200:

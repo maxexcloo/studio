@@ -27,6 +27,7 @@ export const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
   media: "Smoke Test",
   mediabench: "MediaBench",
+  microbenchmark: "microBenchmark",
   qualitybench: "QualityBench",
 };
 /** What each benchmark tests on the models picked, which run one after another. */
@@ -34,6 +35,7 @@ const TESTS: Record<StoreSuite, string> = {
   betterbench: "Measures the speed of the text models picked.",
   media: "Runs a quick test on the image and video models picked.",
   mediabench: "Measures the speed, memory and quality of the media models picked.",
+  microbenchmark: "Scores the answers of the text models picked, and how briefly they get there.",
   qualitybench: "Scores the answers of the text models picked.",
 };
 const STATUSES: Record<string, string> = {
@@ -42,7 +44,7 @@ const STATUSES: Record<string, string> = {
   running: "Running",
   stopped: "Stopped",
 };
-const RESULTS = ["betterbench", "mediabench", "qualitybench"] as const;
+const RESULTS = ["betterbench", "mediabench", "microbenchmark", "qualitybench"] as const;
 export type ResultSuite = (typeof RESULTS)[number];
 const underWay = (r: BenchmarkEntry) => r.status === "queued" || r.status === "running";
 const RunRow = (props: { run: BenchmarkEntry }) => (

@@ -7,16 +7,17 @@ import (
 	"time"
 )
 
-// Suite is a benchmark Studio keeps results of: BetterBench measures speed, QualityBench answers
-// and MediaBench media models' speed, memory and judged quality. Media is Studio's own quick test of
+// Suite is a benchmark Studio keeps results of: BetterBench measures speed, microBenchmark and
+// QualityBench answers and MediaBench media models' speed, memory and judged quality. Media is Studio's own quick test of
 // an image or video model, whose output and figures it doesn't keep.
 type Suite string
 
 const (
-	SuiteBetterBench  Suite = "betterbench"
-	SuiteQualityBench Suite = "qualitybench"
-	SuiteMediaBench   Suite = "mediabench"
-	SuiteMedia        Suite = "media"
+	SuiteBetterBench    Suite = "betterbench"
+	SuiteMicroBenchmark Suite = "microbenchmark"
+	SuiteQualityBench   Suite = "qualitybench"
+	SuiteMediaBench     Suite = "mediabench"
+	SuiteMedia          Suite = "media"
 )
 
 // Benchmark is one benchmark run's result for a model.
@@ -33,16 +34,16 @@ type Benchmark struct {
 	Reasoning string `json:"reasoning,omitempty"`
 	// Setup is what a MediaBench result was measured on, such as "2 cards" or "Text to video".
 	Setup string `json:"setup,omitempty"`
-	// Score is QualityBench's overall accuracy in percent or MediaBench's judged quality out of
-	// 10, and Tasks each task's or criterion's by its label.
+	// Score is microBenchmark's or QualityBench's overall accuracy in percent or MediaBench's judged
+	// quality out of 10, and Tasks each area's, task's or criterion's by its label.
 	Score   *float64           `json:"score,omitempty"`
 	Tasks   map[string]float64 `json:"tasks,omitempty"`
 	Metrics BenchmarkMetrics   `json:"metrics"`
 	RanAt   int64              `json:"ranAt"`
 }
 
-// BenchmarkMetrics are BetterBench's speeds, rates in tokens a second, and MediaBench's times and
-// memory.
+// BenchmarkMetrics are BetterBench's speeds, rates in tokens a second, microBenchmark's output
+// length and MediaBench's times and memory.
 type BenchmarkMetrics struct {
 	DecodeMedian  *float64 `json:"decodeMedian,omitempty"`
 	DecodeAverage *float64 `json:"decodeAverage,omitempty"`
@@ -50,6 +51,10 @@ type BenchmarkMetrics struct {
 	DecodeP99     *float64 `json:"decodeP99,omitempty"`
 	Prefill       *float64 `json:"prefill,omitempty"`
 	TTFTMs        *float64 `json:"ttftMs,omitempty"`
+	// OutputTokens is the mean length of an answer, reasoning included, and Efficiency the score
+	// weighed against it.
+	OutputTokens *float64 `json:"outputTokens,omitempty"`
+	Efficiency   *float64 `json:"efficiency,omitempty"`
 	// Seconds is a warm run's time for one output, and PerSecond that over the output's length
 	// for video and audio.
 	Seconds     *float64 `json:"seconds,omitempty"`

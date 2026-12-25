@@ -120,7 +120,7 @@ func (r *Runner) Status() Status {
 	if r == nil {
 		return status
 	}
-	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMedia, store.SuiteQualityBench}
+	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMedia, store.SuiteMicroBenchmark, store.SuiteQualityBench}
 	found := make([]bool, len(suites))
 	var wg sync.WaitGroup
 	for i, suite := range suites {
@@ -239,10 +239,17 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	defer unpin()
 	args := []string{"run", "--endpoint", r.endpoint, "--model", run.Model}
 	env := map[string]string{}
-	if run.Suite == store.SuiteBetterBench {
+	switch run.Suite {
+	case store.SuiteBetterBench:
 		args = append(args, "--no-html", "--no-update-check")
 		env["BETTERBENCH_API_KEY"] = r.key
-	} else {
+	case store.SuiteMicroBenchmark:
+		args = append(args, "--concurrency", strconv.Itoa(concurrency(fleet)))
+		if !model.Capabilities.ImageInput {
+			args = append(args, "--text-only")
+		}
+		env["OPENCAST_BENCH_KEY"] = r.key
+	default:
 		args = append(args, "--yes")
 		env["QUALITYBENCH_API_KEY"] = r.key
 		env["QUALITYBENCH_NO_UPDATE_CHECK"] = "1"
@@ -330,12 +337,16 @@ func (r *Runner) hold(ctx context.Context, id string) (radiance.Model, radiance.
 	}
 }
 
+// concurrency is how many requests a benchmark sends a model at once: as many as it runs, at most
+// 8, and one while Radiance doesn't say.
+func concurrency(fleet radiance.FleetModel) int { return min(max(fleet.MaxNumSeqs, 1), 8) }
+
 // qualityFlags fits a sidecar's QualityBench run to the model. A sidecar has no Docker to sandbox
 // the model's code in, being a container itself.
 func qualityFlags(model radiance.Model, fleet radiance.FleetModel) []string {
 	flags := []string{"--sandbox", "native"}
 	if fleet.MaxNumSeqs > 0 {
-		flags = append(flags, "--concurrency", strconv.Itoa(min(fleet.MaxNumSeqs, 8)))
+		flags = append(flags, "--concurrency", strconv.Itoa(concurrency(fleet)))
 	}
 	if model.Capabilities.Reasoning {
 		return append(flags, "--thinking", "on", "--thinking-max-tokens", "8192")

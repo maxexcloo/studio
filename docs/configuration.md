@@ -106,11 +106,11 @@ Public links to gallery items. Plugin: `shares`, on by default.
 
 ### Benchmarks
 
-BetterBench and QualityBench, run from Administration › Performance. Studio offers each one it finds.
+BetterBench, microBenchmark and QualityBench, run from Administration › Performance. Studio offers each one it finds. microBenchmark has no single command of its own, so Studio runs the one in [`maxexcloo/images`](https://github.com/maxexcloo/images).
 
-| Setting                                             | For                                             | Required |
-| --------------------------------------------------- | ----------------------------------------------- | -------- |
-| `benchmarks.betterbench`, `benchmarks.qualitybench` | The command, or the URL of a sidecar running it | Optional |
+| Setting                                                                          | For                                             | Required |
+| -------------------------------------------------------------------------------- | ----------------------------------------------- | -------- |
+| `benchmarks.betterbench`, `benchmarks.microbenchmark`, `benchmarks.qualitybench` | The command, or the URL of a sidecar running it | Optional |
 
 ## Plugins Without a Service
 
