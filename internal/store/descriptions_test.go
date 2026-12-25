@@ -55,6 +55,24 @@ func TestUnembeddedFollowsVectors(t *testing.T) {
 	if got := unembedded(); len(got) != 3 {
 		t.Fatalf("an item whose vector was dropped was not embedded again: %v", got)
 	}
+	if err := db.SaveVector(ctx, items[1], "another", []float32{1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RetryLater(ctx, items[0].ID, "embed"); err != nil {
+		t.Fatal(err)
+	}
+	// An item a model failed on waits its turn, until another model takes over.
+	for _, next := range []struct {
+		model string
+		want  int
+	}{{"another", 1}, {"third", 3}} {
+		if err := db.KeepVectors(ctx, next.model); err != nil {
+			t.Fatal(err)
+		}
+		if got := unembedded(); len(got) != next.want {
+			t.Fatalf("with model %s, to embed: %v, want %d", next.model, got, next.want)
+		}
+	}
 }
 
 func TestAVersionKeepsItsGroupsTitle(t *testing.T) {
