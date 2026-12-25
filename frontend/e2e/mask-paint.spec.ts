@@ -91,6 +91,18 @@ test("Painting a mask paints under the pointer and leaves the picture in place",
   expect(alphas.corners).toEqual([0, 0]);
 });
 
+test("A press alone paints a dot @shared", async ({ page }) => {
+  const canvas = (await mask(page)).locator("canvas");
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0);
+  await canvas.click();
+  expect(
+    await canvas.evaluate(
+      (c: HTMLCanvasElement) =>
+        c.getContext("2d")!.getImageData(c.width / 2, c.height / 2, 1, 1).data[3],
+    ),
+  ).toBeGreaterThan(0);
+});
+
 test("Space, the middle button and a sideways swipe pan a large picture without painting, and its mask keeps its size @shared", async ({
   page,
 }) => {

@@ -238,6 +238,8 @@ var reach = map[string]string{
 	"DELETE /api/plugins/reddit/collections/{name}":    "reddit_save",
 	"POST /api/plugins/reddit/posts/{id}/import":       "reddit_save",
 
+	"POST /api/plugins/shares/chats/{chat}":         "share",
+	"DELETE /api/plugins/shares/chats/{chat}":       "share",
 	"POST /api/plugins/shares/media/{id}":           "share",
 	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
 

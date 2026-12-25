@@ -486,17 +486,17 @@ test("An event changed from its default offers Use Default, which puts it back a
   const finished = page.getByRole("switch", { name: "Finished", exact: true });
   const failed = page.getByRole("switch", { name: "Failed", exact: true });
   const useDefault = page.getByRole("button", { name: "Use Default", exact: true });
-  await expect(finished).toBeChecked();
+  await expect(finished).not.toBeChecked();
   await expect(useDefault).toHaveCount(0);
   await page.getByText("Finished", { exact: true }).click();
-  await expect(finished).not.toBeChecked();
-  await useDefault.click();
   await expect(finished).toBeChecked();
+  await useDefault.click();
+  await expect(finished).not.toBeChecked();
   await expect(useDefault).toHaveCount(0);
   // Each change saves with the other events as they stand.
   await page.reload();
-  await expect(finished).toBeChecked();
-  await expect(failed).toBeChecked();
+  await expect(finished).not.toBeChecked();
+  await expect(failed).not.toBeChecked();
 });
 
 test("Account's Sessions shows the three latest, this device first, until Show More @shared", async ({

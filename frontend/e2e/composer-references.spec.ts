@@ -152,20 +152,20 @@ test("Edit in Composer drops the last draft's size for the picture's own shape @
 }) => {
   const id = await upload(request, `${unique("Portrait")}.png`, [120, 90, 60]);
   await open(page, "/create");
-  const size = page
-    .getByRole("group", { name: "Generation Inputs", exact: true })
-    .getByRole("button", { name: "Size & Aspect", exact: true });
-  await size.click();
+  const size = () =>
+    page
+      .getByRole("group", { name: "Generation Inputs", exact: true })
+      .getByRole("button", { name: "Size & Aspect", exact: true });
+  await size().click();
   const picker = page.getByRole("dialog", { name: "Size & Aspect", exact: true });
   await picker.getByRole("button", { name: /^16:9/ }).click();
-  await expect(size).toContainText("16:9");
+  await expect(size()).toContainText("16:9");
   await open(page, `/images/${id}`);
   await viewerReady(page);
   await viewerAction(page, "Edit");
   await pick(page, "Edit in Composer");
-  await expect(page).toHaveURL(/\/create$/);
   // The upload is 384 × 512.
-  await expect(size).toContainText("Reference · 3:4");
+  await expect(size()).toContainText("Reference · 3:4");
 });
 
 test("A saved character adds its pictures and starts the prompt with its appearance @shared", async ({

@@ -19,7 +19,7 @@ func (s *service) signal() {
 }
 
 func (s *service) enqueue(ctx context.Context, tx *sql.Tx, account int64, entries []embedding) error {
-	if len(entries) == 0 {
+	if len(entries) == 0 || s.embedder == nil {
 		return nil
 	}
 	payload := make([][2]string, 0, len(entries))
@@ -105,6 +105,15 @@ func (s *service) next(ctx context.Context) (int64, []embedding, error) {
 }
 
 func (s *service) worker(ctx context.Context) {
+	if s.embedder == nil {
+		// Work left from when there was an embedding model is found again once there is one.
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM taste_work")
+			return err
+		}); err != nil {
+			slog.Warn("clear Taste's embedding work", "error", err)
+		}
+	}
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()

@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -116,7 +117,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Chats:   &plugin.Chats{Conversations: conversations},
+		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said},
 		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
 		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
 		Tasks:   tasks,
@@ -231,7 +232,7 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate), errors.Is(err, safety.ErrRefused):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})

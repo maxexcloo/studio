@@ -1,7 +1,7 @@
 import { Dynamic, type JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
-import { keyboard } from "../../lib/viewport";
+import { desktop, keyboard } from "../../lib/viewport";
 import { unanswered, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -19,6 +19,7 @@ import {
   sendKey,
   useEnterSends,
 } from "./prompt-tools";
+import { undoProposal } from "./proposal";
 import { recentKey, RecentChip } from "./recent";
 import { usePromptText } from "./submit";
 
@@ -37,6 +38,8 @@ type PanelComponent = Component<{
 export function ComposerDrawer(props: {
   open: boolean;
   panel: PanelComponent;
+  /** Over a viewer rather than as its page, on desktop too. */
+  over?: boolean;
   onClose: () => void;
   onSwitchKind: (kind: Kind) => void;
 }) {
@@ -62,24 +65,32 @@ export function ComposerDrawer(props: {
       open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
       title="Composer"
-      untitled
+      untitled={!desktop()}
       tall={typing()}
-      routed
+      routed={!props.over}
+      wide
     >
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
-        onKeyDown={(e) =>
-          sendKey(e, e.currentTarget, enter()) || recentKey(e, prompt, e.currentTarget)
-        }
+        onKeyDown={(e) => {
+          if (sendKey(e, e.currentTarget, enter()) || recentKey(e, prompt, e.currentTarget)) return;
+          // As the dock's: an assistant proposal goes first, and a popup keeps its own Escape.
+          if (e.key === "Escape" && e.currentTarget.contains(e.target) && undoProposal())
+            e.preventDefault();
+        }}
         class={["flex flex-col gap-1", { "h-full": typing() }]}
       >
         <EditStatus class="pb-1" />
         <AssistStatus class="pb-1" />
         {/* Typing ends when focus leaves the prompt within the sheet, or the keyboard closes; a popup over it keeps it. */}
         <div
-          class={["flex flex-col", { "min-h-0 flex-1 *:min-h-0 *:flex-1": typing() }]}
-          onFocusIn={() => setTyping(true)}
+          class={[
+            "flex",
+            desktop() ? "items-start" : "flex-col",
+            { "min-h-0 flex-1 *:min-h-0 *:flex-1": typing() },
+          ]}
+          onFocusIn={() => !desktop() && setTyping(true)}
           onFocusOut={(e) => {
             const to = e.relatedTarget as Node | null;
             if (!to || e.currentTarget.closest("[role=dialog]")!.contains(to)) setTyping(false);
@@ -96,6 +107,10 @@ export function ComposerDrawer(props: {
             bare
             class={`px-0! text-base! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
           />
+          <Show when={desktop()}>
+            <RecentChip />
+            <PromptTools />
+          </Show>
         </div>
         <Loading fallback={<ModelsLoading class="min-h-44" />}>
           <ModelsGuard class="min-h-44">

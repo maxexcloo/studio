@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
@@ -23,9 +24,9 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}},
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "mcp": mcp.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"shares": {Enabled: true}, "push": {Enabled: true}},
+			"chat": {Enabled: true}, "shares": {Enabled: true}, "push": {Enabled: true}},
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
@@ -141,6 +142,17 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	call("share", fmt.Sprintf(`{"action":"list","id":%d}`, made.ID), &links)
 	if len(links) != 0 {
 		t.Fatalf("share revoke left %+v", links)
+	}
+	talk := apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":"fixture-chat"}`, nil, 201)).ID
+	apitest.Request(t, f, "POST", "/api/plugins/chat/conversations/"+talk+"/messages", `{"content":"fixture:reply Hello"}`, nil, 202).Body.Close()
+	call("share", fmt.Sprintf(`{"action":"create","chat":%q}`, talk), &link)
+	var chats []struct{ ChatID string }
+	if call("share", `{"action":"list"}`, &chats); link.URL == "" || len(chats) != 1 || chats[0].ChatID != talk {
+		t.Fatalf("share create on a chat: %+v %+v", link, chats)
+	}
+	call("share", fmt.Sprintf(`{"action":"revoke","chat":%q}`, talk), &struct{}{})
+	if call("share", `{"action":"list"}`, &chats); len(chats) != 0 {
+		t.Fatalf("share revoke left %+v", chats)
 	}
 
 	var notifications struct{ JobDone, JobFailed bool }

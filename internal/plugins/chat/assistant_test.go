@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,6 +32,16 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 	}
 	if got := string(draft.Patch["prompt"]); got != `"a clown with a wide, full-lipped mouth"` {
 		t.Fatalf("prompt = %s", got)
+	}
+}
+
+// A change whose words make the prompt refused never reaches a writer, which could leave them out.
+func TestARefusedChangeIsNeverWritten(t *testing.T) {
+	s, a, asked := replying(t, `{"prompt":"a woman in lingerie"}`)
+	a.Access.Features = map[string]bool{"promptAssistant": true}
+	_, err := s.assist(t.Context(), a, assistantInput{Action: "ask-change", Model: "cloud/talker", GenerationModel: "flux", Prompt: "a woman in lingerie", Change: "make her a teen"})
+	if !errors.Is(err, safety.ErrRefused) || len(*asked) != 0 {
+		t.Fatalf("%v after %d writes", err, len(*asked))
 	}
 }
 

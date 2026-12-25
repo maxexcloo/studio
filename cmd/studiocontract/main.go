@@ -186,13 +186,15 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// limits are Go constants the browser offers up to, by their TypeScript names.
+// limits are Go constants the browser shares, the most it offers and defaults, by their TypeScript names.
 var limits = []struct{ pkg, name, ts string }{
 	{module + "/internal/store", "MaxImageCount", "MAX_IMAGE_COUNT"},
 	{module + "/internal/store", "MaxAccountName", "MAX_ACCOUNT_NAME"},
 	{module + "/internal/store", "MaxSubject", "MAX_SUBJECT"},
 	{module + "/internal/store", "MaxGroupName", "MAX_GROUP_NAME"},
 	{module + "/internal/store", "MaxChatInstructions", "MAX_CHAT_INSTRUCTIONS"},
+	{module + "/internal/store", "DefaultEnhance", "DEFAULT_ENHANCE"},
+	{module + "/internal/store", "DefaultAddOns", "DEFAULT_ADD_ONS"},
 	{module + "/internal/auth", "MaxUsername", "MAX_USERNAME"},
 	{module + "/internal/library", "MaxEntryID", "MAX_ENTRY_ID"},
 	{module + "/internal/library", "MaxEntryName", "MAX_ENTRY_NAME"},

@@ -83,7 +83,7 @@ func TestSidecarRuns(t *testing.T) {
 	}
 	fleet := http.NewServeMux()
 	fleet.HandleFunc("GET /v1/models", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"pool","virtual":true,"pool":["a","b"],"routes_to":"b","capabilities":{"chat":true,"reasoning":true}},
+		fmt.Fprint(w, `{"data":[{"id":"pool","virtual":true,"pool":["a","b"],"routes_to":"b","capabilities":{"chat":true,"image":true,"reasoning":true}},
 			{"id":"kept","capabilities":{"chat":true}}]}`)
 	})
 	fleet.HandleFunc("GET /admin/fleet", func(w http.ResponseWriter, _ *http.Request) {
@@ -106,6 +106,8 @@ func TestSidecarRuns(t *testing.T) {
 		switch {
 		case body.Suite == "betterbench" && len(body.Env) == 1 && body.Env["BETTERBENCH_API_KEY"] == "key":
 			fmt.Fprint(w, betterBenchFile)
+		case body.Suite == "microbenchmark" && len(body.Env) == 1 && body.Env["OPENCAST_BENCH_KEY"] == "key":
+			fmt.Fprint(w, microBenchmarkFile)
 		case body.Suite == "qualitybench" && len(body.Env) == 2 && body.Env["QUALITYBENCH_API_KEY"] == "key" && body.Env["QUALITYBENCH_NO_UPDATE_CHECK"] == "1":
 			fmt.Fprint(w, qualityBenchFile)
 		default:
@@ -114,8 +116,9 @@ func TestSidecarRuns(t *testing.T) {
 	})
 	db, sidecar, origin := database(t), serve(t, tools), serve(t, fleet)
 	runner := NewRunner(t.Context(), db, radiance.New(origin, "key"), origin, "key",
-		map[store.Suite]string{store.SuiteBetterBench: sidecar, store.SuiteQualityBench: sidecar})
-	for _, run := range []Run{{store.SuiteBetterBench, "pool", true}, {store.SuiteQualityBench, "pool", false}, {store.SuiteQualityBench, "kept", false}} {
+		map[store.Suite]string{store.SuiteBetterBench: sidecar, store.SuiteMicroBenchmark: sidecar, store.SuiteQualityBench: sidecar})
+	for _, run := range []Run{{store.SuiteBetterBench, "pool", true}, {store.SuiteQualityBench, "pool", false}, {store.SuiteQualityBench, "kept", false},
+		{store.SuiteMicroBenchmark, "pool", false}, {store.SuiteMicroBenchmark, "kept", true}} {
 		if err := runner.Start(run, "max"); err != nil {
 			t.Fatal(err)
 		}
@@ -130,6 +133,8 @@ func TestSidecarRuns(t *testing.T) {
 		"pin b", "betterbench" + base + "pool --no-html --no-update-check --quick", "unpin b",
 		"pin b", "qualitybench" + base + "pool --yes --sandbox native --concurrency 8 --thinking on --thinking-max-tokens 8192", "unpin b",
 		"qualitybench" + base + "kept --yes --sandbox native --concurrency 4 --thinking off",
+		"pin b", "microbenchmark" + base + "pool --concurrency 8", "unpin b",
+		"microbenchmark" + base + "kept --concurrency 4 --text-only --quick",
 	}
 	if !slices.Equal(events, want) {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(events, "\n"), strings.Join(want, "\n"))
@@ -199,7 +204,7 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMedia}) {
+	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMediaBench, store.SuiteMedia}) {
 		t.Fatalf("installed %v", got)
 	}
 	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {

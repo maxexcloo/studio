@@ -49,6 +49,7 @@ import {
 } from "./draft";
 import { ComposerDrawer, ModelsGuard, ModelsLoading } from "./drawer";
 import { ModelChip } from "./model-chip";
+import { composing, masking, setComposing, setMasking, useOverViewer } from "./over";
 import { clipSlots, slots } from "./profile";
 import {
   AssistStatus,
@@ -66,20 +67,69 @@ import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
 import { undoKey } from "./undo";
 
 const Panel = lazy(() => import("./panel"));
-const preloadPanel = () => void Panel.preload();
+const MaskDialog = lazy(() => import("./mask-dialog"));
+const preloadPanel = () => (void Panel.preload(), void MaskDialog.preload());
 
 /** Layers above the dock (popovers, menus, sheets) and a notification's action don't count as leaving it. */
 const above = (el: Element | null) =>
   !!el?.closest(
     ".popover, [role=dialog], [role=menu], [role=listbox], [role=status], [data-viewer]",
   );
+/** The composer in its two places: docked under the pages, and over a viewer. */
+export function Dock() {
+  return (
+    <>
+      <Docked />
+      <OverViewer />
+    </>
+  );
+}
+
+/** The composer, and the mask editor before it, over a viewer, which stays as it is beneath. */
+function OverViewer() {
+  // A send or a notification that moves on takes them along.
+  createEffect(useOverViewer(), (over) => {
+    if (over) return;
+    setComposing(false);
+    setMasking();
+  });
+  // Kept through its editor's exit, which would otherwise ask for a picture.
+  const masked = createMemo<number | undefined>((was) => masking()?.id ?? was);
+  return (
+    <>
+      <ComposerDrawer
+        over
+        open={composing()}
+        panel={Panel}
+        onClose={() => setComposing(false)}
+        onSwitchKind={switchKind}
+      />
+      <Loading fallback={null}>
+        <Show when={masked()}>
+          <MaskDialog
+            open={!!masking()}
+            id={masked()}
+            mask=""
+            onCancel={() => setMasking()}
+            onUse={(mask) => {
+              const { use } = masking()!;
+              setMasking();
+              use(mask);
+            }}
+          />
+        </Show>
+      </Loading>
+    </>
+  );
+}
+
 /**
  * The composer docked at the bottom of Images and Videos, and held open under Iterate's steps,
  * where phones type in place too; a list of trails in their place goes without it. The same prompt
  * field stays in place as it expands, so nothing typed during the change is lost. `/create` expands
  * it, and `/create/<id>` expands it prefilled from an item (Recreate in Composer), closing back to it.
  */
-export function Dock() {
+function Docked() {
   const location = useLocation();
   const navigate = useNavigate();
   const upload = useUploadReferences();
@@ -113,7 +163,7 @@ export function Dock() {
   // The composer opening reads the models' states again, which may have changed since, in a task
   // apart from the press that opens it.
   createEffect(
-    () => open() || held(),
+    () => open() || composing() || held(),
     (shown) => {
       if (shown) setTimeout(rereadModels);
     },
@@ -167,7 +217,7 @@ export function Dock() {
     return kind === "audio" && !models.list("audio").length ? undefined : kind;
   };
   createEffect(
-    () => (!open() ? gallery() : undefined),
+    () => (!open() && !composing() ? gallery() : undefined),
     (kind) => {
       if (kind) switchKind(kind);
     },

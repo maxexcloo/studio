@@ -27,7 +27,18 @@ var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true
 // tool refused. It fails only when a stop ends the turn.
 func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
-	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	var asked []string
+	for _, m := range records {
+		if m.Role == "user" {
+			asked = append(asked, m.Content)
+		}
+	}
+	work := queue.WithAsked(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), asked)
+	result, err := tool.Call(work, a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
 	case err == nil:

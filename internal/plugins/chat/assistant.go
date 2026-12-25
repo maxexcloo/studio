@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -227,6 +228,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if len(input.Context) > 2000 {
 		return assistantDraft{}, plugin.ErrToolArguments
+	}
+	// What it writes may leave out the words that make this refused.
+	if safety.Refused(input.Prompt, input.Issue, input.Change, input.Context) {
+		return assistantDraft{}, safety.ErrRefused
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
