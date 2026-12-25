@@ -298,11 +298,9 @@ export const useMarkReviewed = () =>
     onSuccess: refresh,
   }));
 /** A LoRA record with its empty fields filled in from its source and file, not saved. */
-export const useFillLora = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("POST /api/library/fill/loras/{id...}", { params: { id } }),
-  }));
+export const fillLora = (id: string) =>
+  api.request("POST /api/library/fill/loras/{id...}", { params: { id } });
+export const useFillLora = () => useMutation(() => ({ mutationFn: fillLora }));
 export const useCheckUpdates = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

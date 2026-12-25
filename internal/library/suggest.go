@@ -47,7 +47,7 @@ func topTags(header map[string]string, limit int) []string {
 	return tags[:min(limit, len(tags))]
 }
 
-// suggestLora asks the Library's text model for what Fill In Details couldn't find: a tidy name,
+// suggestLora asks the Library's text model for what Fill Details couldn't find: a tidy name,
 // a description, a role, trigger words and tags, from what the file and its source say. It answers
 // nothing, without error, where no text model is set.
 func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, source *Source, header map[string]string) (loraSuggestion, error) {
