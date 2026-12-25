@@ -145,7 +145,7 @@ type modelFile struct {
 
 type settings struct {
 	URL          string `yaml:"url" hint:"-" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
-	KeyEnv       string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+	KeyEnv       string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"STUDIO_CIVITAI_API_KEY"`
 	UpdateChecks bool   `yaml:"update-checks" doc:"Checks Library LoRAs for new versions daily." default:"true" app:"true"`
 }
 

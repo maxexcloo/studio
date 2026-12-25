@@ -76,6 +76,9 @@ func newCreditCache(sources []creditSource, dashboards []dashboard, grok *grokUs
 		if !slices.Contains([]string{"deepseek", "refuseless"}, src.Kind) {
 			return nil, fmt.Errorf("text-credits kind must be deepseek or refuseless")
 		}
+		if src.KeyEnv == "" {
+			return nil, fmt.Errorf("text-credits.api-key-env is required")
+		}
 		key, err := plugin.Env("text-credits.api-key-env", src.KeyEnv)
 		if err != nil {
 			return nil, err

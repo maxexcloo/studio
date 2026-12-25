@@ -61,7 +61,7 @@ func TestSetupOpensForTheFirstAdministratorUntilFinished(t *testing.T) {
 		}
 		return ""
 	}
-	if got := missing(); got != "plugins.civitai.api-key-env in studio.yaml" {
+	if got := missing(); got != "the environment variable STUDIO_CIVITAI_API_KEY" {
 		t.Errorf("Civitai without a key misses %q", got)
 	}
 

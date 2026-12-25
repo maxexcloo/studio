@@ -578,6 +578,9 @@ func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps 
 		return Contribution{}, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
 	}
 	part, err := factory.Configure(deps, cfg.Settings)
+	if env, ok := errors.AsType[*EnvError](err); ok && env.Name == "" {
+		env.Name = config.Variable("plugins." + id + "." + env.Field)
+	}
 	if err != nil {
 		return Contribution{}, fmt.Errorf("plugins.%s: %w", id, err)
 	}
