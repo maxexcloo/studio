@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/solid-query";
 import { Sparkles } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { saveCharacter, writeCharacter } from "../../queries/characters";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
@@ -18,7 +18,8 @@ import { WrittenArea } from "../../ui/written-area";
 import { referenceFailed } from "../composer/draft";
 import { ReferencePreview } from "../composer/reference-preview";
 import { useCards } from "./cards";
-import { change, making, place, ROLES, type Making, type Role, type Step } from "./open";
+import { begin, change, making, place, ROLES, type Making, type Role, type Step } from "./making";
+import type { From } from "./open";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
 
@@ -28,13 +29,39 @@ const STEPS: { value: Step; label: string }[] = [
   { value: "pictures", label: "Pictures" },
 ];
 
+/** The wizard for each character asked for, kept mounted so it plays its exit. */
+export default function Wizard(props: { from: From }) {
+  const [open, setOpen] = createSignal(false);
+  createEffect(
+    () => props.from,
+    (from) => {
+      begin(from);
+      setOpen(true);
+    },
+  );
+  return (
+    <Show when={making()}>
+      {(m) => (
+        <Steps
+          making={m()}
+          open={open()}
+          onClose={(ended) => {
+            if (ended) change({ ended });
+            setOpen(false);
+          }}
+        />
+      )}
+    </Show>
+  );
+}
+
 /**
  * New Character and Edit Character: a picture or a few words to start from, the name and appearance
  * the text model writes from them, then the reference pictures. Every step can be filled in by hand,
  * and nothing is kept until Create or Save. Appearance is text for generation models, so American
  * English.
  */
-export default function Wizard(props: {
+function Steps(props: {
   making: Making;
   open: boolean;
   /** `ended` drops what was made; otherwise the next opening carries on from here. */

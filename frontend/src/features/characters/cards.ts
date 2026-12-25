@@ -4,7 +4,6 @@ import { createEffect } from "solid-js";
 
 import { canRun, firstReady } from "../../data/models";
 import { useCharacterCards } from "../../queries/characters";
-import { noop } from "../../queries/client";
 import { useJobs } from "../../queries/job-batch";
 import { useSubmit } from "../../queries/jobs";
 import { useMediaModels } from "../../queries/models";
@@ -13,7 +12,7 @@ import { OFF } from "../composer/enhance";
 import { dimensions } from "../composer/profile";
 import { useItemChoices } from "../gallery/item-jobs";
 import { automaticEditor } from "../gallery/item-models";
-import { making, place, ROLES, track, type Making, type Role } from "./open";
+import { making, place, ROLES, track, type Making, type Role } from "./making";
 
 const PIXELS = 1024 * 1024;
 /** The most pictures of the person one card is made from: more only blur who they are. */
@@ -53,6 +52,7 @@ export function useCards() {
     const m = making()!,
       model = modelFor(m, role)!,
       sources = sourcesOf(m, role).slice(0, model.caps.references || 1);
+    track(m.run, role, 0);
     const size = dimensions(cards.data!.aspect, PIXELS, model.caps);
     void submit
       .mutate({
@@ -73,7 +73,10 @@ export function useCards() {
           references: sources.length ? sources.map((id) => ({ id, role: "reference" })) : undefined,
         },
       })
-      .then((job) => track(m.run, role, job.id), noop);
+      .then(
+        (job) => track(m.run, role, job.id),
+        () => track(m.run, role),
+      );
   };
 
   const asked = () => ROLES.filter(({ role }) => making()?.jobs[role]);
@@ -96,7 +99,8 @@ export function useCards() {
     },
   );
   const running = (role: Role) =>
-    !!making()?.jobs[role] && !["failed", "done", "cancelled"].includes(jobOf(role)?.status ?? "");
+    making()?.jobs[role] !== undefined &&
+    !["failed", "done", "cancelled"].includes(jobOf(role)?.status ?? "");
   return {
     make,
     can: (role: Role) => !!modelFor(making()!, role),
