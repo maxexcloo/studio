@@ -106,13 +106,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
   // An edit the assistant writes runs on the Edit menu's model, keeping the image, or a clip's on a
   // video model that takes it; with Review Prompt on, its proposal opens for review first.
-  const editChange = (m: StoreMedia, ask: ChangeAsk) => {
+  const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
     const run = (prompt: string) =>
       m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
     if (!model || !hasPlugin(me, "chat")) return "change" in ask && run(ask.change);
-    if (review.first())
+    if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,
         write: () => proposeChange(m, ask, model, contextOf(m), { generationModel }),

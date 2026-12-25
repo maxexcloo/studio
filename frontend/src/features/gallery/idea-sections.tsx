@@ -1,8 +1,18 @@
-import { Layers, Palette, Sparkles } from "lucide";
+import { Layers, Palette, ScanText, Sparkles } from "lucide";
 
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
+import type { useReviewFirst } from "../viewer/change";
+
+/** The box that has the assistant's prompt shown before it runs, in every menu whose actions write one. */
+export const reviewRow = (review: ReturnType<typeof useReviewFirst>): MenuItem => ({
+  label: "Review Prompt First",
+  icon: <Icon of={ScanText} />,
+  checked: review.first(),
+  toggle: true,
+  onSelect: review.toggle,
+});
 
 /**
  * A create menu's body, the same in every one: the Library's templates ending with the menu's own

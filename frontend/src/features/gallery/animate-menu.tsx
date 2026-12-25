@@ -1,4 +1,4 @@
-import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } from "lucide";
+import { Clapperboard, FileCog, PenLine, SlidersHorizontal, Timer } from "lucide";
 
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
@@ -10,7 +10,7 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily, byLabel, choice } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
-import { ideaSections } from "./idea-sections";
+import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
@@ -144,18 +144,7 @@ export function useAnimateMenu(
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
       ...animating.settings(m),
-      ...(writing()
-        ? [
-            ...modifiers(),
-            {
-              label: "Review Prompt First",
-              icon: <Icon of={ScanText} />,
-              checked: animating.review.first(),
-              toggle: true,
-              onSelect: animating.review.toggle,
-            },
-          ]
-        : []),
+      ...(writing() ? [...modifiers(), reviewRow(animating.review)] : []),
       ...ideaSections(
         templateGroups(themes(), (t) =>
           batch

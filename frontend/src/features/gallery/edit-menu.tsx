@@ -23,8 +23,8 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, byLabel, choice, group } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
-import type { ChangeAsk } from "../viewer/change";
-import { ideaSections } from "./idea-sections";
+import { useReviewFirst, type ChangeAsk } from "../viewer/change";
+import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
@@ -85,8 +85,8 @@ export function useClipEditor() {
 }
 
 /**
- * An item's Edit menu. An image: Model; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer and Iterate. A video: the change templates and
+ * An item's Edit menu. An image: Model and Review Prompt; the change templates A–Z and Custom…; the assistant's
+ * suggestions and Refresh; then the composer and Iterate. A video: Review Prompt, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -94,7 +94,8 @@ export function useEditMenu(ctx: {
   suggestions: ReturnType<typeof useSuggestions>;
   templates: () => LibraryTemplate[];
   writing: () => boolean;
-  change: (m: StoreMedia, ask: ChangeAsk) => void;
+  /** `now` runs it without a review, as each of a selection does. */
+  change: (m: StoreMedia, ask: ChangeAsk, now?: boolean) => void;
   editInComposer: (m: StoreMedia) => void;
   /** Opens the composer's mask editor on the item, on `model`, which takes a mask. */
   maskInComposer: (m: StoreMedia, model: string) => void;
@@ -104,6 +105,7 @@ export function useEditMenu(ctx: {
 }) {
   const choices = useItemChoices(),
     settings = useEditSettings(),
+    review = useReviewFirst(),
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame(),
@@ -111,12 +113,12 @@ export function useEditMenu(ctx: {
     clipEditor = useClipEditor();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   // The change templates for an action, run by the assistant, and Custom…; none without it.
-  const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>) =>
+  const changes = (m: StoreMedia, ideas: ReturnType<typeof ctx.suggestions.items>, now = false) =>
     ideaSections(
       ctx.writing()
         ? templateGroups(
             ctx.templates().filter((t) => allows(t, "edit")),
-            (t) => ctx.change(m, { template: t.id }),
+            (t) => ctx.change(m, { template: t.id }, now),
           )
         : [],
       ideas,
@@ -136,6 +138,7 @@ export function useEditMenu(ctx: {
           }),
       },
     );
+  const reviewing = () => (ctx.writing() ? [reviewRow(review)] : []);
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
     icon: icon(ImagePlus),
@@ -143,7 +146,7 @@ export function useEditMenu(ctx: {
     onSelect: () => ctx.referenceInComposer(m),
   });
   const video = (m: StoreMedia): MenuItem[] => [
-    ...(clipEditor(m) ? changes(m, { options: [], refresh: [] }) : []),
+    ...(clipEditor(m) ? [...reviewing(), ...changes(m, { options: [], refresh: [] })] : []),
     ...VIDEO_EDITS.map(([label, id, of, description], i) => ({
       label,
       description,
@@ -178,7 +181,8 @@ export function useEditMenu(ctx: {
       suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     return [
       ...settings(m),
-      ...changes(m, ideas),
+      ...(suggest ? reviewing() : []),
+      ...changes(m, ideas, !suggest),
       ...group(
         byLabel([
           {
