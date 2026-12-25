@@ -1,66 +1,72 @@
 # Studio
 
-Studio is a clean, fast app for generating and refining images, videos and audio with [Radiance](https://codeberg.org/StillDeadcode/radiance). It is a single Go binary with its installable web app embedded.
+Studio is a fast, self-hosted app for generating, refining and organising images, videos and audio with [Radiance](https://codeberg.org/StillDeadcode/radiance) locally and optional cloud models. It ships as a single Go binary with an embedded, installable web app (PWA) and starts with zero configuration.
 
 |                                                             |                                                               |
 | ----------------------------------------------------------- | ------------------------------------------------------------- |
 | ![The gallery](docs/screenshots/desktop-light/images.png)   | ![The viewer](docs/screenshots/desktop-dark/viewer-image.png) |
 | ![The composer](docs/screenshots/tablet-light/composer.png) | ![Dream on a phone](docs/screenshots/phone-dark/dream.png)    |
 
-[`docs/screenshots`](docs/screenshots) holds each on desktop, tablet and phone, in light and dark.
+[`docs/screenshots`](docs/screenshots) has all four views across desktop, tablet and phone, in light and dark themes.
 
 ## Features
 
-- **Images, Videos & Audio:** generate them, edit them in words or by painting a mask, animate a picture, extend a clip and upscale. The LoRAs, references and settings on offer are those the model takes.
-- **Ideas & Suggestions:** menus offer changes and motions written for the picture you are looking at, beside a library of templates.
-- **Iterate:** say what to change and get the next step, vary a prompt several ways, or go back and branch.
-- **Compare:** one prompt across models, seeds, sizes, prompts or LoRA strengths, side by side. Pick a winner.
-- **Chat:** ask for what you want. A text model writes the prompts, makes and edits the media, looks at the results and can use outside tools.
-- **Dream:** new images and videos made while Radiance is idle, dealt as a deck of cards to keep or pass.
-- **Taste:** learns what you like from your ratings and requests, steers Dream and suggestions, and shows you all of it to change.
-- **Civitai & Reddit:** browse them inside Studio, import media with its prompt, install LoRAs and turn finds into projects.
-- **Characters:** save a person's looks and pictures, and use them again by name.
-- **Gallery:** search, find similar items, collections, version history, sharing and export.
-- **MCP:** drive Studio from Claude, LibreChat, Open WebUI or any other MCP client.
-- **For Administrators:** accounts and groups, model files, usage, performance and benchmarks.
+- **Images, Videos & Audio:** generate, edit in words or with a painted mask, animate, extend clips, reverse or smooth motion and upscale, plus speech with model voices and music from lyrics. Only the LoRAs, references and settings the chosen model supports are shown.
+- **Guided Setup & Zero-Config Start:** runs with defaults and no config file. A 5-step setup wizard connects Radiance, picks default models, switches plugins and makes a first picture.
+- **Characters & Character Wizard:** turn a photo or short description into a reusable character with an AI-written appearance and up to five consistent reference cards, then insert them into prompts by name.
+- **Ideas, Suggestions & Iterate:** picture-aware edit and motion suggestions, ready-made templates, and branched Iterate trails to refine a result step by step or vary one change several ways.
+- **Compare & Review:** test one prompt across models, seeds, sizes, prompts or LoRA strengths side by side (up to 26 at once), pick winners, show run differences on gallery tiles and review unrated work card by card.
+- **Chat & External Tools:** ask a text model to write prompts, generate, edit, inspect results and organise your gallery; attach files, branch replies, connect outside MCP tool servers with per-tool approval and share read-only public chat links.
+- **Dream & Taste:** generates images, comparisons and long videos while Radiance is idle, dealt as a deck of cards to keep or pass. Taste learns from your ratings and requests, steers Dream and suggestions, and enforces `Always` and `Never` Prompt Rules.
+- **Civitai & Reddit:** browse both inside Studio, spot compatible LoRAs with `Works Here` and `Won't Run Here` indicators and base-model filters, install LoRAs into Library, import media with prompts and send finds straight to Dream projects.
+- **Gallery, Activity & GPU Sharing:** search, visual similarity, collections, version history, public share links and ZIP export. Activity lets you reorder, pause, retry and see `Side by Side` GPU sharing live.
+- **MCP Server:** drive Studio from Claude Desktop, LibreChat, Open WebUI or any Streamable HTTP MCP client under your account's permissions.
+- **Administration & Library:** single-user, local password or OIDC single sign-on accounts and groups, `studio-agent` model, LoRA and fleet management, Radiance GPU use (`Automatic`, `Side by Side`, `Full Speed`), usage, performance, Bifrost cloud metrics and benchmarks.
 
-Chat, comparisons, Dream, Taste, notifications and share links are on from the start. Civitai, Reddit, cloud models and MCP are plugins an administrator turns on. [`docs/features.md`](docs/features.md) goes through each part and how they work together.
+Chat, comparisons, Dream, Taste, notifications and share links are on by default; Civitai, Reddit, cloud models and MCP are compiled-in plugins an administrator turns on in Administration › Plugins. See [`docs/features.md`](docs/features.md) for the full tour.
 
 ## Quick Start
 
-Studio needs a Radiance server, and ffmpeg for thumbnails and video (the container images include it). It opens at <http://localhost:8787>.
+Studio needs a running Radiance server (with at least one image model) and `ffmpeg` for thumbnails and video tools (the container images include `ffmpeg`). Once running, open <http://localhost:8787>.
 
-- **Binary**, for one person on this computer, from the [latest release](https://github.com/maxexcloo/studio/releases/latest):
+- **Single binary** (Linux and macOS, single-user mode on this computer) from the [latest release](https://github.com/maxexcloo/studio/releases/latest):
 
   ```sh
   curl -fLo studio "https://github.com/maxexcloo/studio/releases/latest/download/studio-$(uname -s)-$(uname -m)" && chmod +x studio && ./studio
   ```
 
-- **Docker or Podman**, the same in a container:
+  On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
+
+- **Docker or Podman** (single-user mode):
 
   ```sh
   docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexcloo/studio:latest
   ```
 
-- **Compose**, with Radiance, studio-agent and accounts with passwords ([`config/compose.yaml`](config/compose.yaml)):
+- **Docker Compose** (with Radiance, `studio-agent` and local password accounts — copy [`config/.env.example`](config/.env.example) to `config/.env` and fill it in first):
 
   ```sh
   docker compose -f config/compose.yaml up -d
   ```
 
-- **Kubernetes**, with single sign-on and cloud models ([`config/kubernetes.yaml`](config/kubernetes.yaml)):
+- **Kubernetes** (with OIDC single sign-on, cloud models and optional `studio-agent` — see [`config/kubernetes.yaml`](config/kubernetes.yaml) for the namespace and secrets):
 
   ```sh
   kubectl -n studio apply -f config/kubernetes.yaml
   ```
 
-Services that need a key take it from an environment variable alone, such as `STUDIO_CIVITAI_API_KEY`, and Administration › Plugins names the one each plugin needs. [`docs/configuration.md`](docs/configuration.md#environment-variables) lists them.
+Secrets are passed through environment variables only (such as `STUDIO_RADIANCE_API_KEY` or `STUDIO_CIVITAI_API_KEY`), never written to YAML. Administration › Plugins names the variable each plugin needs.
 
-[`docs/setup.md`](docs/setup.md) covers what each needs first, studio-agent, other apps and development; [`docs/troubleshooting.md`](docs/troubleshooting.md) explains Studio's messages.
+## Documentation
 
-## Configuration
-
-Studio runs with defaults and no file. Administrators change settings and turn plugins on in the app; a `studio.yaml` passed with `--config` sets how Studio runs and fixes any setting it names. [`docs/configuration.md`](docs/configuration.md) has a table for each service and plugin, and [`config/studio.example.yaml`](config/studio.example.yaml) lists every key.
+| Guide                                                      | Covers                                                                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [`docs/setup.md`](docs/setup.md)                           | Installation, Compose, Kubernetes, reverse proxies, `studio-agent`, MCP, backups |
+| [`docs/features.md`](docs/features.md)                     | Every screen and workflow, and how Studio's parts link together                  |
+| [`docs/configuration.md`](docs/configuration.md)           | All settings, defaults, plugins and environment variables                        |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md)       | Error messages, diagnostics and common self-hosting fixes                        |
+| [`config/studio.example.yaml`](config/studio.example.yaml) | Complete generated reference of every YAML key                                   |
+| [`SECURITY.md`](SECURITY.md)                               | Trust model, sessions, tokens and vulnerability reporting                        |
 
 ## Credits & Licence
 

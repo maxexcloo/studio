@@ -1,82 +1,212 @@
 # Setup
 
-How to run Studio in each environment, and what its optional parts need. [`features.md`](features.md) describes what Studio does, [`configuration.md`](configuration.md) lists what each service and plugin needs, and [`troubleshooting.md`](troubleshooting.md) explains Studio's messages.
+Step-by-step installation, deployment, upgrades, backups and integrations for Studio. See [`features.md`](features.md) for what Studio does, [`configuration.md`](configuration.md) for every setting and environment variable, and [`troubleshooting.md`](troubleshooting.md) when something goes wrong.
 
-## Samples
+- [Prerequisites](#prerequisites)
+- [Choose a Deployment](#choose-a-deployment)
+- [Single Binary](#single-binary)
+- [Docker or Podman](#docker-or-podman)
+- [Docker Compose](#docker-compose)
+- [Kubernetes](#kubernetes)
+- [First Visit](#first-visit)
+- [Accounts & Single Sign-On](#accounts--single-sign-on)
+- [Reverse Proxy & HTTPS](#reverse-proxy--https)
+- [studio-agent](#studio-agent)
+- [Use From Other Apps](#use-from-other-apps)
+- [Upgrades & Backups](#upgrades--backups)
+- [Local Development](#local-development)
 
-Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian and Ubuntu or `winget install ffmpeg` on Windows.
+## Prerequisites
 
-| Sample                                                                                      | Sign-In                 | Cloud Models | studio-agent                            |
-| ------------------------------------------------------------------------------------------- | ----------------------- | ------------ | --------------------------------------- |
-| The binary or `docker run`, with no file                                                    | None, for this computer | Off          | Run by Studio, once its folders are set |
-| [`config/compose.yaml`](../config/compose.yaml) with [`studio.yaml`](../config/studio.yaml) | Usernames and passwords | Off          | Its own container                       |
-| [`config/kubernetes.yaml`](../config/kubernetes.yaml)                                       | Single sign-on          | On           | Optional                                |
+- **Radiance:** a running [Radiance](https://codeberg.org/StillDeadcode/radiance) server with at least one image model configured.
+- **ffmpeg & ffprobe:** required for thumbnails and video tools when running the bare binary. Studio's container images already bundle both.
+  - macOS: `brew install ffmpeg`
+  - Debian / Ubuntu: `sudo apt install ffmpeg`
+  - Fedora: `sudo dnf install ffmpeg`
+  - Windows: `winget install ffmpeg`
 
-- **Binary:** Studio keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
-- **Docker or Podman:** the container uses the host's network, since single-user mode answers only this computer. Podman takes the same commands (`podman run`, `podman compose`).
-- **Compose:** copy [`config/.env.example`](../config/.env.example) to `config/.env` and fill it in first. The first visit sets up Studio's administrator.
-- **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create.
+## Choose a Deployment
+
+| Option                                                                                      | Sign-In                 | Cloud Models | studio-agent                                  |
+| ------------------------------------------------------------------------------------------- | ----------------------- | ------------ | --------------------------------------------- |
+| Single binary or `docker run` (no config file)                                              | None (this computer)    | Off          | Built-in once `agent.model-dir` is configured |
+| [`config/compose.yaml`](../config/compose.yaml) with [`studio.yaml`](../config/studio.yaml) | Usernames and passwords | Off          | Dedicated container                           |
+| [`config/kubernetes.yaml`](../config/kubernetes.yaml)                                       | OIDC single sign-on     | On           | Optional Deployment in Radiance's namespace   |
+
+## Single Binary
+
+Download the static binary for your platform from the [latest release](https://github.com/maxexcloo/studio/releases/latest):
+
+| Platform              | Asset Name                  |
+| --------------------- | --------------------------- |
+| Linux (x86_64)        | `studio-Linux-x86_64`       |
+| Linux (ARM64)         | `studio-Linux-aarch64`      |
+| macOS (Intel)         | `studio-Darwin-x86_64`      |
+| macOS (Apple Silicon) | `studio-Darwin-arm64`       |
+| Windows (x86_64)      | `studio-Windows-x86_64.exe` |
+
+Each release also includes `SHA256SUMS` to verify your download (`sha256sum -c SHA256SUMS --ignore-missing`).
+
+On Linux and macOS:
+
+```sh
+curl -fLo studio "https://github.com/maxexcloo/studio/releases/latest/download/studio-$(uname -s)-$(uname -m)" && chmod +x studio && ./studio
+```
+
+Without a `--config` file, Studio listens on `127.0.0.1:8787` in single-user mode, stores its database and media in `./data`, and opens at <http://localhost:8787>. Pass `--config studio.yaml` to run with a configuration file, or `--config studio.yaml --check` to validate a file without starting the server.
+
+## Docker or Podman
+
+Studio's container image (`ghcr.io/maxexcloo/studio:latest`) is a minimal `scratch` image containing Studio, static `ffmpeg` and `ffprobe`, CA certificates and a built-in healthcheck. It runs as UID/GID `1000:1000` and stores data in `/data`. Podman uses the same commands (`podman run`, `podman compose`).
+
+**Single-user mode on this computer:**
+
+```sh
+docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexcloo/studio:latest
+```
+
+`--network host` is needed for single-user mode so loopback requests reach Studio and Studio can reach a local Radiance at `http://localhost:8000`.
+
+**Multi-user mode with a config file:**
+
+```sh
+docker run -d --name studio -p 8787:8787 -v studio-data:/data -v ./studio.yaml:/etc/studio/studio.yaml:ro --env-file .env ghcr.io/maxexcloo/studio:latest --config /etc/studio/studio.yaml
+```
+
+If you bind-mount a host directory to `/data`, ensure UID/GID `1000:1000` can write to it (or pass `--user`).
+
+## Docker Compose
+
+[`config/compose.yaml`](../config/compose.yaml) runs Radiance, `studio-agent` and Studio together using [`config/studio.yaml`](../config/studio.yaml) with local username/password accounts.
+
+1. Copy [`config/.env.example`](../config/.env.example) to `config/.env`.
+2. Fill in `RADIANCE_MODELS`, `RADIANCE_CHAT_TEMPLATES`, `RENDER_GID`, `VIDEO_GID` and two random keys generated with `openssl rand -hex 32` for `STUDIO_RADIANCE_API_KEY` and `STUDIO_AGENT_API_KEY`.
+3. Adjust the `radiance` service's GPU device settings if needed (the sample is configured for AMD ROCm with `/dev/kfd` and `/dev/dri`; follow Radiance's documentation for NVIDIA or other hardware).
+4. Start the stack:
+
+   ```sh
+   docker compose -f config/compose.yaml up -d
+   ```
+
+Open <http://localhost:8787> to create the first administrator and walk through setup.
+
+## Kubernetes
+
+[`config/kubernetes.yaml`](../config/kubernetes.yaml) deploys Studio with OIDC single sign-on, the Cloud plugin and an optional `studio-agent` beside a Radiance instance already running in the cluster.
+
+1. Edit the hostnames, OIDC issuer/client ID, `radiance.url` and optional `agent` / `plugins.cloud` blocks in [`config/kubernetes.yaml`](../config/kubernetes.yaml).
+2. Create a `studio.env` file containing `STUDIO_RADIANCE_API_KEY`, `STUDIO_AUTH_CLIENT_SECRET`, and (if enabled) `STUDIO_AGENT_API_KEY` and `STUDIO_CLOUD_API_KEY`.
+3. Create the namespace, secrets and resources:
+
+   ```sh
+   kubectl create namespace studio
+   kubectl -n studio create secret generic studio --from-env-file=studio.env
+   kubectl -n radiance create secret generic studio-agent --from-literal=STUDIO_AGENT_API_KEY=<same-key>
+   kubectl -n studio apply -f config/kubernetes.yaml
+   ```
+
+   Skip the `studio-agent` secret and remove the `agent` block and bottom Deployment/Service if you do not need file management.
+
+4. Expose the `studio` Service (port `8787`) over HTTPS at `server.public-url` via your Ingress or Gateway.
+
+Keep `replicas: 1` with `strategy: Recreate` because Studio writes to a single SQLite database on its PersistentVolumeClaim.
 
 ## First Visit
 
-A new Studio opens its setup steps for its first administrator. Each step can be skipped, applies what it changes and has its usual place in Administration:
+A new Studio opens its 5-step guided setup (**Set Up Studio**) for its first administrator. Every step can be skipped, saves as you go, and corresponds to its regular screen in Administration:
 
-1. **Your Account:** who you are and how people sign in. With local accounts, the first visit makes the administrator just before.
-2. **Connect Radiance:** its address, found by itself at <http://localhost:8000> or `http://radiance:8000`, and tried before it is saved. A failure says why: nothing answers, the name isn't found, a key is wanted or refused, or something else is there.
-3. **Choose Models:** the image, video and text models new work starts with, and those Studio captions, searches and writes with. Studio picks one for each job Radiance has a model for.
-4. **Choose Plugins:** a switch for each, with what an off one still needs. Studio restarts to apply them.
-5. **Make a First Picture:** a prompt to try, which Images shows as it is made.
+1. **Your Account:** shows your administrator account, sign-in mode and address. With `auth.mode: local`, you create the first administrator just before this step.
+2. **Connect Radiance:** detects `http://localhost:8000` or `http://radiance:8000` and tests the connection before saving. Failures explain the exact reason (nothing answers, host not found, key required or key refused).
+3. **Choose Models:** sets default image, video and text models for new work, plus the assistant, vision and embedding models Studio uses. Studio pre-selects ready models from Radiance where available.
+4. **Choose Plugins:** enables or disables compiled-in plugins and shows any required setting or environment variable an off plugin needs. Changing plugins restarts Studio automatically (taking a few seconds).
+5. **Make a First Picture:** runs a sample or custom prompt and takes you to Images to watch it generate.
 
-Administration › Upkeep › Set Up Studio opens them again. A Studio already in use when it gained these steps doesn't show them by itself. A value set in `studio.yaml` shows locked.
+Reopen the wizard any time from **Administration › Upkeep › Set Up Studio**. Settings defined in `studio.yaml` appear locked.
 
-Some things stay outside the app, as they decide how Studio starts or are secret. Set these first, or later and then restart Studio:
+A few items always live outside the app because they control startup or hold secrets:
 
-- Radiance itself, with at least one image model, and ffmpeg.
-- Sign-in, the server's address and HTTPS, in `studio.yaml`, for anyone but this computer.
-- Keys, each in its environment variable, with no line in `studio.yaml`: `STUDIO_RADIANCE_API_KEY` if Radiance wants one, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, and `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, which `openssl rand -hex 32` makes. [`configuration.md`](configuration.md#environment-variables) lists them all.
-- A Redlib instance for the Reddit plugin, whose address the app takes.
+- Radiance itself (with at least one image model) and `ffmpeg`.
+- Network binding, HTTPS `server.public-url` and sign-in mode in `studio.yaml` whenever other devices access Studio.
+- Secret keys in environment variables (never in YAML): `STUDIO_RADIANCE_API_KEY`, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, `STUDIO_MCP_SIGNING_KEY`, `STUDIO_SHARES_SIGNING_KEY` and others listed in [`configuration.md`](configuration.md#environment-variables). Generate signing keys with `openssl rand -hex 32`.
+- A [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled if you turn on the Reddit plugin.
 
-## Accounts
+## Accounts & Single Sign-On
 
-- **First administrator:** with local accounts, `studio --config studio.yaml create-admin <username>` makes one without a browser, reading the password from `STUDIO_ADMIN_PASSWORD` or its input.
-- **Single sign-on:** turning on `auth.password-sign-in` lets that administrator sign in at `/sign-in?password=1` while the identity provider is out.
+- **Local accounts (`auth.mode: local`):** create the first administrator on first visit in the browser, or headlessly before exposing Studio:
+
+  ```sh
+  STUDIO_ADMIN_PASSWORD='your-password' studio --config studio.yaml create-admin alice
+  ```
+
+  Without `STUDIO_ADMIN_PASSWORD`, `create-admin` reads the password from standard input.
+
+- **OIDC single sign-on (`auth.mode: oidc`):** serve Studio over HTTPS at `server.public-url` and register `<server.public-url>/api/auth/callback` as an allowed redirect URI at your identity provider. Set `auth.admin-group` or `auth.admin-subject` so your account becomes administrator on first sign-in.
+- **Emergency password sign-in:** setting `auth.password-sign-in: true` alongside `auth.mode: oidc` allows an administrator created with `studio create-admin` to sign in at `/sign-in?password=1` if your identity provider is unavailable.
+
+## Reverse Proxy & HTTPS
+
+Studio does not terminate TLS itself. Whenever Studio is reached from another computer — and always for OIDC single sign-on or Web Push notifications — place it behind an HTTPS reverse proxy (Caddy, Nginx, Traefik, or a Kubernetes Ingress) and set `server.public-url` to the exact `https://` origin browsers use.
+
+- **Server-Sent Events (SSE):** Studio streams live generation progress, chat replies and UI updates over `GET /api/events` (with `X-Accel-Buffering: no` and `Cache-Control: no-store, no-transform`, sending heartbeats every 15 seconds). Ensure your proxy does not buffer SSE responses and does not drop long-lived streams on a short idle read timeout. WebSockets are not required.
+- **Upload Size Limits:** Studio accepts files up to 128 MiB each (up to 512 MiB for multi-file imports, and 32 MiB for generation requests). Raise your proxy's maximum request body size accordingly (for example, `client_max_body_size 512m;` in Nginx) so video and folder imports do not fail with HTTP 413.
+- **Health Endpoints:** `GET /api/ping` returns HTTP 200 while the server is up; `GET /api/ready` returns HTTP 200 when Studio's data folder is writable (and HTTP 503 otherwise).
 
 ## studio-agent
 
-studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
+`studio-agent` (`cmd/studio-agent`) is optional. It enables **Administration › Files**, Library downloads from Hugging Face and Civitai, and live editing of Radiance's `radiance.yaml` fleet file. Choose one mode — never set both `agent.url` and `agent.model-dir`:
 
-- **Compose:** the `agent` service, which `agent.url` names.
-- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` with the key both share in `STUDIO_AGENT_API_KEY`, as the end of `config/kubernetes.yaml` shows.
-- **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself (reading `STUDIO_AGENT_HF_TOKEN` and `STUDIO_AGENT_CIVITAI_TOKEN` if set).
+- **Built-in (same host as Radiance):** set `agent.model-dir`, `agent.lora-dir` and optionally `agent.radiance-config` in `studio.yaml` or Administration › Connections. Studio manages downloads directly and reads `STUDIO_AGENT_HF_TOKEN` and `STUDIO_AGENT_CIVITAI_TOKEN` if set.
+- **Standalone (separate container or host beside Radiance):** run the `ghcr.io/maxexcloo/studio-agent:latest` image or `studio-agent` binary with access to Radiance's model directory:
 
-When running standalone, pass `--hf-token-env` and `--civitai-token-env` to name its download token environment variables, and `--max-bytes` to change the download size limit.
+  ```sh
+  studio-agent --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_API_KEY
+  ```
+
+  Optional flags: `--hf-token-env`, `--civitai-token-env` and `--max-bytes` (default 256 GiB). Point Studio at it with `agent.url` and the same `STUDIO_AGENT_API_KEY`. Run `studio-agent` on a private network reachable only by Studio, with file ownership matching Radiance's models volume.
 
 ## Use From Other Apps
 
-Set `STUDIO_MCP_SIGNING_KEY` to what `openssl rand -hex 32` makes, restart Studio and turn on the MCP plugin in Administration › Plugins, then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+To connect external MCP clients to Studio:
 
-LibreChat, in `librechat.yaml`:
+1. Set `STUDIO_MCP_SIGNING_KEY` to at least 32 random bytes (`openssl rand -hex 32`) and restart Studio.
+2. Turn on **MCP** in **Administration › Plugins** and restart Studio.
+3. Create a named token in **Settings › MCP** and copy your endpoint URL (`<public-url>/mcp`).
 
-```yaml
-mcpServers:
-  studio:
-    type: streamable-http
-    url: https://studio.example.com/mcp
-    serverInstructions: true
-    headers:
-      Authorization: "Bearer ${STUDIO_MCP_TOKEN}"
-    requestHeaders:
-      X-Studio-Conversation-Id: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
-      X-Studio-Turn-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
-```
+Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
 
-The two `X-Studio` headers are optional, for any client: they file each conversation's results as their own run, and without them a client's work is filed under its token. Each is an ID of up to 128 letters, digits, dots, dashes or underscores; Studio ignores any other value.
+- **Claude Desktop:** add a custom remote MCP connector pointing to `<public-url>/mcp` with your Bearer token (or bridge it via a Streamable HTTP MCP proxy if your client version requires local stdio configuration).
+- **LibreChat** (in `librechat.yaml`):
 
-Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Streamable HTTP) with the URL above, Auth set to Bearer and the token.
+  ```yaml
+  mcpServers:
+    studio:
+      type: streamable-http
+      url: https://studio.example.com/mcp
+      serverInstructions: true
+      headers:
+        Authorization: "Bearer ${STUDIO_MCP_TOKEN}"
+      requestHeaders:
+        X-Studio-Conversation-Id: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+        X-Studio-Turn-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+  ```
 
-## Develop
+  The two `X-Studio-*` headers are optional for any client: they group each conversation's outputs as their own run in the gallery (up to 128 letters, digits, dots, dashes or underscores). Without them, a client's runs group under its token.
 
-Use [Mise](https://mise.jdx.dev/) for the tools and tasks. Studio runs in single-user mode, with no sign-in, unless `studio.yaml` says otherwise:
+- **Open WebUI:** open **Admin Settings › External Tools**, add a server of type **MCP (Streamable HTTP)** with URL `<public-url>/mcp`, Auth set to **Bearer**, and paste your token.
+
+## Upgrades & Backups
+
+- **Upgrades:** Studio runs database migrations automatically on startup. Replace the binary or pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or a pinned release tag) and restart. Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
+- **Backups:** all persistent state lives in `data-dir` (`/data` in containers):
+  - `studio.sqlite` — Studio's SQLite database (in WAL mode). Back it up either while Studio is stopped (copying `studio.sqlite`, `studio.sqlite-wal` and `studio.sqlite-shm` together) or online with `sqlite3 /path/to/data/studio.sqlite ".backup /path/to/studio-backup.sqlite"`.
+  - `studio/` — generated and imported media files and thumbnails.
+  - Generated key files in `data-dir` (used for Web Push subscriptions and encrypted user Civitai keys).
+
+  Also back up your `studio.yaml` and secret environment variables — especially `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, so existing tokens and share links keep their reveal/copy capability.
+
+## Local Development
+
+Use [Mise](https://mise.jdx.dev/) to install the Go, Node and `ffmpeg` toolchain and run project tasks. Studio starts in single-user mode with no sign-in unless `--config` says otherwise:
 
 ```sh
 mise run setup
@@ -86,6 +216,6 @@ go run ./cmd/fake-radiance
 STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend
 ```
 
-Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, in the setup steps. The last serves the web app with hot reload.
+Run the last three commands in separate terminals. `fake-radiance` serves fixture images, videos, chat and embeddings without a GPU — enter `http://127.0.0.1:8090` in the setup wizard. The Vite dev server reloads frontend changes live.
 
-`go vet ./... && go test -vet=off ./...` runs the Go checks, `npm run check && npm test` in `frontend` the web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).
+Run `mise run check` for all Go, contract, lint, format and frontend unit checks, and `mise run browser` to run the Playwright browser specs in a container (Podman or Docker).

@@ -1,153 +1,250 @@
 # Configuration
 
-Studio runs with defaults and no file. A `studio.yaml` passed with `--config` sets how it runs, and [`config/studio.example.yaml`](../config/studio.example.yaml) lists every key with its default or an example.
+Studio runs with sensible defaults and no configuration file. Pass `--config studio.yaml` to fix startup settings or override defaults; [`config/studio.example.yaml`](../config/studio.example.yaml) is generated directly from the codebase and lists every key.
 
-- **In the app:** administrators change the settings marked `(app)` in the example, and turn plugins on, in Administration. A value in the file wins and shows locked.
-- **Secrets** are never written in the file. Each comes from [its environment variable](#environment-variables), such as `STUDIO_CLOUD_API_KEY`, which a setting ending `-env` can rename.
-- **Checking:** `studio --config studio.yaml --check` validates a file and serves nothing. An error names the setting to fix, such as `plugins.reddit: redlib-url: …`.
-- **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Dream, Push, Shares and Taste run unless turned off; the rest start off.
-- **Health:** Administration › Connections says whether Radiance, studio-agent and each running plugin's service (a cloud gateway, Redlib, Civitai) answer, with the service's own error.
+- **In the app:** administrators can edit any setting marked **App** in Administration (or toggle plugins in Administration › Plugins). A setting present in `studio.yaml` overrides the database and shows locked in the UI. Most changes apply after restarting Studio; `radiance.gpu-use` and `assistant.away-model` apply live.
+- **Secrets:** never written to YAML. Each comes from [its environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key can rename.
+- **Validation:** run `studio --config studio.yaml --check` to validate your YAML and stored settings without starting the server. Errors name the exact key to fix.
+- **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
+- **Connection Health:** **Administration › Connections** tests Radiance, `studio-agent` and every enabled plugin's upstream service live and reports any error.
 
-## Services
+- [Server & Storage](#server--storage)
+- [Authentication](#authentication)
+- [Radiance & Models](#radiance--models)
+- [studio-agent](#studio-agent)
+- [Generation, Gallery & Background Work](#generation-gallery--background-work)
+- [Benchmarks & Library](#benchmarks--library)
+- [Plugins](#plugins)
+- [Environment Variables](#environment-variables)
 
-Each table lists what Studio needs to reach a service: settings, and [environment variables](#environment-variables) in capitals. Required means required once that service or plugin is in use.
+## Server & Storage
 
-### Radiance
+| Setting             | Default                   | App | Purpose                                                                                     |
+| ------------------- | ------------------------- | --- | ------------------------------------------------------------------------------------------- |
+| `server.host`       | `127.0.0.1`               | No  | Interface to bind; use `0.0.0.0` for other devices. Single-user mode answers loopback only. |
+| `server.port`       | `8787`                    | No  | TCP port Studio listens on (`1`–`65535`).                                                   |
+| `server.public-url` | `http://localhost:<port>` | No  | Origin browsers and MCP clients use; must be `https://…` for OIDC and Web Push.             |
+| `data-dir`          | `data`                    | No  | Folder holding `studio.sqlite`, media and generated keys (`/data` in container images).     |
 
-Runs the local models. Studio always needs one.
+## Authentication
 
-| Setting                   | For                                                                           | Required                          |
-| ------------------------- | ----------------------------------------------------------------------------- | --------------------------------- |
-| `radiance.url`            | Radiance's address                                                            | Asked for in the setup steps      |
-| `radiance.gpu-use`        | How models share Radiance's cards (`automatic`, `side-by-side`, `full-speed`) | Optional                          |
-| `STUDIO_RADIANCE_API_KEY` | Its API key                                                                   | Only when Radiance asks for a key |
-| `models.embedding`        | Similar, and Taste (local or Cloud gateway)                                   | Optional                          |
-| `models.vision`           | Captions, tags and Dream reviews                                              | Optional                          |
-| `assistant.model`         | Writing next steps and reading images                                         | Optional                          |
-| `assistant.away-model`    | Writing suggestions, titles and Dream's prompts                               | Optional                          |
+| Setting                  | Default                     | App | Purpose                                                                                 |
+| ------------------------ | --------------------------- | --- | --------------------------------------------------------------------------------------- |
+| `auth.mode`              | `single-user`               | No  | `single-user` (loopback, no sign-in), `local` (passwords), or `oidc` (single sign-on).  |
+| `auth.issuer`            | —                           | No  | OIDC issuer URL (required for `oidc`).                                                  |
+| `auth.client-id`         | —                           | No  | OIDC client ID (required for `oidc`).                                                   |
+| `auth.client-secret-env` | `STUDIO_AUTH_CLIENT_SECRET` | No  | Environment variable holding the OIDC client secret (required for `oidc`).              |
+| `auth.admin-group`       | —                           | No  | OIDC group whose members become administrator on sign-in while no administrator exists. |
+| `auth.admin-subject`     | —                           | No  | OIDC subject who becomes administrator on sign-in while no administrator exists.        |
+| `auth.password-sign-in`  | `false`                     | No  | For `oidc`: lets a `create-admin` administrator sign in at `/sign-in?password=1`.       |
 
-### studio-agent
+For `auth.mode: oidc`, serve Studio over HTTPS at `server.public-url` and register `<server.public-url>/api/auth/callback` as a redirect URI at your identity provider.
 
-Manages Radiance's model and LoRA files and its fleet file from Administration. Without it Studio offers no downloads. Set `url`, or `model-dir`, never both.
+## Radiance & Models
 
-| Setting                                               | For                                                         | Required         |
-| ----------------------------------------------------- | ----------------------------------------------------------- | ---------------- |
-| `agent.url`                                           | A studio-agent running beside Radiance                      | With its key     |
-| `STUDIO_AGENT_API_KEY`                                | The key the two share                                       | With `url`       |
-| `agent.model-dir`                                     | Radiance's models, for Studio to run it itself              | With `lora-dir`  |
-| `agent.lora-dir`                                      | Radiance's LoRAs                                            | With `model-dir` |
-| `agent.radiance-config`                               | Radiance's fleet file, to edit it                           | Optional         |
-| `STUDIO_AGENT_HF_TOKEN`, `STUDIO_AGENT_CIVITAI_TOKEN` | Download tokens, when Studio runs it with `agent.model-dir` | Optional         |
+Radiance runs your local models. Studio always connects to a Radiance server; every assistant, vision and embedding model is optional.
 
-A standalone studio-agent (named by `agent.url`) takes its own flags instead: `--hf-token-env`, `--civitai-token-env` and `--max-bytes`.
+| Setting                | Default                   | App        | Purpose                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `radiance.url`         | `http://localhost:8000`   | Yes        | Radiance server address (tested and saved during setup).                                                                                                                                                                  |
+| `radiance.api-key-env` | `STUDIO_RADIANCE_API_KEY` | No         | Environment variable holding Radiance's API key, if Radiance requires one.                                                                                                                                                |
+| `radiance.gpu-use`     | `automatic`               | Yes (live) | How multi-GPU models share cards: `automatic` (full speed for videos and small runs, side by side for Dream, batches of 8+ or busy text), `side-by-side` (one card beside local text), or `full-speed` (all cards alone). |
+| `assistant.model`      | Any ready text model      | Yes        | Text model that writes next steps, enhances prompts and inspects images. Accepts local or `cloud/` models.                                                                                                                |
+| `assistant.away-model` | `assistant.model`         | Yes (live) | Text model for suggestions, titles and Dream prompts. Accepts local or `cloud/` models.                                                                                                                                   |
+| `models.vision`        | —                         | Yes        | Vision model for gallery captions, import descriptions, image inspection and Dream reviews.                                                                                                                               |
+| `models.embedding`     | —                         | Yes        | Embedding model for Similar search, Near-Twins and Taste. Accepts local or `cloud/` embedding models from `plugins.cloud.chat`.                                                                                           |
 
-### Single Sign-On
+Using a `cloud/` model for `models.embedding` sends item thumbnails, prompts and captions to the configured `plugins.cloud.chat` gateway. Studio lists cloud models that declare `text` and `image` in `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never configure a fallback to a different embedding model or alias one name to another: vectors from different models cannot be compared, and Studio re-embeds only when the model name changes.
 
-OpenID Connect, with `auth.mode: oidc`. Serve Studio over HTTPS at `server.public-url` and allow `<public-url>/api/auth/callback` as a redirect at the identity provider.
+## studio-agent
 
-| Setting                                  | For                                                   | Required |
-| ---------------------------------------- | ----------------------------------------------------- | -------- |
-| `server.public-url`                      | The address browsers reach Studio at                  | Yes      |
-| `auth.issuer`                            | The identity provider                                 | Yes      |
-| `auth.client-id`                         | Studio's client ID there                              | Yes      |
-| `STUDIO_AUTH_CLIENT_SECRET`              | The client secret                                     | Yes      |
-| `auth.admin-group`, `auth.admin-subject` | Who becomes the first administrator                   | Optional |
-| `auth.password-sign-in`                  | An administrator's password while the provider is out | Optional |
+Optional file and fleet manager for Radiance. Configure either `agent.url` (standalone) or `agent.model-dir` + `agent.lora-dir` (built-in) — never both.
 
-### Cloud Gateway
+| Setting                   | Default                      | App | Purpose                                                                 |
+| ------------------------- | ---------------------------- | --- | ----------------------------------------------------------------------- |
+| `agent.url`               | —                            | Yes | Address of a standalone `studio-agent` running beside Radiance.         |
+| `agent.api-key-env`       | `STUDIO_AGENT_API_KEY`       | No  | Shared secret environment variable (required with `agent.url`).         |
+| `agent.model-dir`         | —                            | Yes | Radiance's models directory when Studio runs `studio-agent` itself.     |
+| `agent.lora-dir`          | —                            | Yes | Radiance's LoRAs directory (required with `agent.model-dir`).           |
+| `agent.radiance-config`   | —                            | Yes | Path to Radiance's `radiance.yaml` fleet file (with `agent.model-dir`). |
+| `agent.hf-token-env`      | `STUDIO_AGENT_HF_TOKEN`      | No  | Optional Hugging Face token variable (with `agent.model-dir`).          |
+| `agent.civitai-token-env` | `STUDIO_AGENT_CIVITAI_TOKEN` | No  | Optional Civitai token variable (with `agent.model-dir`).               |
 
-An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
+A standalone `studio-agent` uses CLI flags (`--hf-token-env`, `--civitai-token-env`, `--max-bytes`) instead of the last two keys.
 
-| Setting                                                    | For                                                                                                 | Required |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
-| `plugins.cloud.url`                                        | The gateway's address                                                                               | Yes      |
-| `STUDIO_CLOUD_API_KEY`                                     | Its API key                                                                                         | Yes      |
-| `plugins.cloud.media-hosts`                                | Other hosts its results may download from                                                           | Optional |
-| `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text and embedding models                                               | Optional |
-| `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |
-| `STUDIO_CLOUD_CHAT_METRICS_TOKEN`                          | The metrics' token                                                                                  | Optional |
-| `plugins.cloud.chat.metrics-header`                        | Header to send the metrics' token in, unprefixed, in place of `Authorization`                       | Optional |
-| `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Connections                                            | Optional |
+## Generation, Gallery & Background Work
 
-`models.embedding` may name a model of the second gateway, which then receives the thumbnail, prompt and caption of every item. Studio offers its `cloud/` models that list `text` and `image` among `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never give one a fallback to a different model, or point its name at another: vectors from two models can't be compared, and Studio starts over only when the name changes.
+### Generation
 
-### Civitai
+Controls automatic retries, concurrency and circuit breaking (Administration › Generation).
 
-Browses Civitai and imports from it. Plugin: `civitai`. Each person adds their own key in Settings › Connections for their collections.
+| Setting                           | Default | Range      | App | Purpose                                                |
+| --------------------------------- | ------- | ---------- | --- | ------------------------------------------------------ |
+| `generation.retry-attempts`       | `1`     | `0`–`10`   | Yes | Retries on the same model before switching models.     |
+| `generation.retry-delay-seconds`  | `30`    | `1`–`3600` | Yes | Initial retry delay (doubles on each retry).           |
+| `generation.upscale-runs`         | `1`     | `1`–`16`   | Yes | Concurrent upscale jobs.                               |
+| `generation.audio-runs`           | `1`     | `1`–`16`   | Yes | Concurrent audio jobs.                                 |
+| `generation.cloud-runs`           | `4`     | `1`–`32`   | Yes | Concurrent cloud jobs (images and videos each).        |
+| `generation.pause-after-failures` | `5`     | `0`–`100`  | Yes | Consecutive failures before pausing a model (`0` off). |
+| `generation.pause-minutes`        | `30`    | `1`–`1440` | Yes | Minutes a paused model waits before retrying.          |
 
-| Setting                         | For                                   | Required                  |
-| ------------------------------- | ------------------------------------- | ------------------------- |
-| `STUDIO_CIVITAI_API_KEY`        | A Civitai API key                     | Yes                       |
-| `plugins.civitai.url`           | The Civitai API                       | Defaults to Civitai's own |
-| `plugins.civitai.update-checks` | A daily check for newer LoRA versions | Optional                  |
+### Gallery
 
-### Redlib
+| Setting                        | Default | Range      | App | Purpose                                                       |
+| ------------------------------ | ------- | ---------- | --- | ------------------------------------------------------------- |
+| `gallery.archive-unrated-days` | `0`     | `0`–`3650` | Yes | Days before unused, unrated results are archived (`0` never). |
 
-Reddit, read through a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled. Plugin: `reddit`.
+### Background Work
 
-| Setting                             | For                                | Required |
-| ----------------------------------- | ---------------------------------- | -------- |
-| `plugins.reddit.redlib-url`         | The Redlib instance                | Yes      |
-| `plugins.reddit.redlib-link-url`    | The address links to posts open at | Optional |
-| `plugins.reddit.blocked-subreddits` | Subreddits Studio never shows      | Optional |
+Paces and switches background AI tasks (Administration › Upkeep). Background work always yields to interactive runs and runs only while its model is resident or a GPU has room; inside the daily window, captions and Dream reviews may also load the vision model in place of idle models.
 
-### Notifications
+| Setting                      | Default       | App | Purpose                                                                  |
+| ---------------------------- | ------------- | --- | ------------------------------------------------------------------------ |
+| `background.window`          | `01:00-07:00` | Yes | Daily window (`HH:MM-HH:MM`); `00:00-00:00` runs at any hour.            |
+| `background.timezone`        | Server local  | Yes | IANA time zone for `background.window` (such as `Australia/Sydney`).     |
+| `background.idle-minutes`    | `15`          | Yes | Also run after this many idle minutes (`0` disables idle runs).          |
+| `background.max-per-minute`  | `12`          | Yes | Rate limit for background requests (`1`–`600`).                          |
+| `background.captions`        | `true`        | Yes | Title and tag gallery media using `models.vision`.                       |
+| `background.titles`          | `true`        | Yes | Generate quick prompt-based titles for new items until captioned.        |
+| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar search using `models.embedding`.          |
+| `background.dream-reviews`   | `true`        | Yes | Vision-score Dream images (requires `dream` plugin).                     |
+| `background.dream-proposals` | `true`        | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin). |
 
-Web Push, to browsers and phones. Plugin: `push`, on by default. It has no settings: Studio makes its own keys in its data folder. Browsers accept notifications only over HTTPS or on `localhost`, so set `server.public-url` to the HTTPS address.
-
-### MCP
-
-Lets other apps use Studio, and Chat use the outside MCP servers people add in Settings › Chat. Plugin: `mcp`. [`setup.md`](setup.md) shows how clients connect.
-
-| Setting                  | For                                                            | Required                       |
-| ------------------------ | -------------------------------------------------------------- | ------------------------------ |
-| `STUDIO_MCP_SIGNING_KEY` | At least 32 random bytes, such as `openssl rand -hex 32` makes | Yes                            |
-| `server.public-url`      | The address clients reach Studio at                            | For clients on other computers |
-
-### Share Links
-
-Public links to gallery items and chats. Plugin: `shares`, on by default.
-
-| Setting                     | For                                                           | Required |
-| --------------------------- | ------------------------------------------------------------- | -------- |
-| `STUDIO_SHARES_SIGNING_KEY` | At least 32 random bytes, so a link can be copied again later | Optional |
+## Benchmarks & Library
 
 ### Benchmarks
 
-BetterBench, microBenchmark and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test and MediaBench for image and video models, which need no setup. microBenchmark has no single command of its own, so Studio runs the one in [`maxexcloo/images`](https://github.com/maxexcloo/images).
+Smoke Test and MediaBench (for image and video models) work out of the box. For Radiance text models, Studio exposes each text benchmark suite it finds on `PATH`, at a configured binary path, or at an HTTP(S) sidecar URL (Studio's container image ships none of these tools):
 
-| Setting                                                                          | For                                             | Required |
-| -------------------------------------------------------------------------------- | ----------------------------------------------- | -------- |
-| `benchmarks.betterbench`, `benchmarks.microbenchmark`, `benchmarks.qualitybench` | The command, or the URL of a sidecar running it | Optional |
+| Setting                     | Default          | App | Purpose                                                                                                   |
+| --------------------------- | ---------------- | --- | --------------------------------------------------------------------------------------------------------- |
+| `benchmarks.betterbench`    | `betterbench`    | No  | BetterBench command or sidecar URL.                                                                       |
+| `benchmarks.microbenchmark` | `microbenchmark` | No  | `microbenchmark` command (from [`maxexcloo/images`](https://github.com/maxexcloo/images)) or sidecar URL. |
+| `benchmarks.qualitybench`   | `qualitybench`   | No  | QualityBench command or sidecar URL.                                                                      |
 
-## Plugins Without a Service
+### Library
 
-| Plugin    | Starts | Needs                                        |
-| --------- | ------ | -------------------------------------------- |
-| `chat`    | On     | A text model, in Radiance or a cloud gateway |
-| `compare` | On     | Nothing                                      |
-| `taste`   | On     | Nothing                                      |
-| `dream`   | On     | Taste                                        |
+| Setting                 | Default | App | Purpose                                                                   |
+| ----------------------- | ------- | --- | ------------------------------------------------------------------------- |
+| `library.adapter-paths` | —       | No  | Map of adapter ID to LoRA file path, for adapters Radiance does not list. |
+
+## Plugins
+
+Every plugin has a `plugins.<name>.enabled` switch (editable in Administration › Plugins). A plugin enabled by default stays off if a plugin it depends on (`Needs`) is turned off.
+
+### Overview
+
+| Plugin    | Default | Needs   | Purpose                                                                                   |
+| --------- | ------- | ------- | ----------------------------------------------------------------------------------------- |
+| `chat`    | **On**  | —       | Conversational assistant with Studio media, gallery and external tools                    |
+| `compare` | **On**  | —       | Side-by-side multi-parameter comparisons                                                  |
+| `dream`   | **On**  | `taste` | Idle-time image and video generation deck                                                 |
+| `push`    | **On**  | —       | Web Push notifications (generates its own keys in `data-dir`; needs HTTPS or `localhost`) |
+| `shares`  | **On**  | —       | Revocable public share links for gallery items and chats                                  |
+| `taste`   | **On**  | —       | Learnt taste profile and `Always` / `Never` Prompt Rules                                  |
+| `civitai` | Off     | —       | Browse Civitai, import media and install LoRAs                                            |
+| `cloud`   | Off     | —       | OpenAI-compatible cloud image, video, text and embedding gateways                         |
+| `mcp`     | Off     | —       | Streamable HTTP MCP server (`/mcp`) and outside MCP servers for Chat                      |
+| `reddit`  | Off     | —       | Browse Reddit through Redlib and import posts                                             |
+
+### Civitai (`plugins.civitai`)
+
+Each user can also add their own Civitai API key in Settings › Connections to sync personal collections.
+
+| Setting                         | Default                      | App | Purpose                                                  |
+| ------------------------------- | ---------------------------- | --- | -------------------------------------------------------- |
+| `plugins.civitai.enabled`       | `false`                      | Yes | Enable the Civitai plugin.                               |
+| `plugins.civitai.url`           | `https://civitai.com/api/v1` | Yes | Civitai API base URL.                                    |
+| `plugins.civitai.api-key-env`   | `STUDIO_CIVITAI_API_KEY`     | No  | Required environment variable holding a Civitai API key. |
+| `plugins.civitai.update-checks` | `true`                       | Yes | Check Library LoRAs daily for newer versions on Civitai. |
+
+### Cloud (`plugins.cloud`)
+
+Connects an OpenAI-compatible gateway for cloud images and videos, plus an optional second gateway for cloud text and embedding models.
+
+| Setting                                       | Default                                  | App | Purpose                                                                                                         |
+| --------------------------------------------- | ---------------------------------------- | --- | --------------------------------------------------------------------------------------------------------------- |
+| `plugins.cloud.enabled`                       | `false`                                  | Yes | Enable the Cloud plugin.                                                                                        |
+| `plugins.cloud.url`                           | — (required)                             | Yes | OpenAI-compatible image/video gateway URL.                                                                      |
+| `plugins.cloud.api-key-env`                   | `STUDIO_CLOUD_API_KEY`                   | No  | Required environment variable holding the gateway API key.                                                      |
+| `plugins.cloud.media-hosts`                   | —                                        | Yes | Extra lowercase HTTPS hostnames cloud media may download from (besides the gateway's host).                     |
+| `plugins.cloud.chat.url`                      | —                                        | No  | Optional OpenAI-compatible gateway URL for cloud text and embedding models.                                     |
+| `plugins.cloud.chat.api-key-env`              | `STUDIO_CLOUD_CHAT_API_KEY`              | No  | Environment variable holding the text/embedding gateway API key.                                                |
+| `plugins.cloud.chat.metrics-url`              | —                                        | No  | Optional [Bifrost](https://github.com/maximhq/bifrost) Prometheus metrics URL for Administration › Performance. |
+| `plugins.cloud.chat.metrics-token-env`        | `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | No  | Optional environment variable holding the metrics token (sent as `Bearer` unless header set).                   |
+| `plugins.cloud.chat.metrics-header`           | —                                        | No  | Optional header name to send the metrics token unprefixed instead of `Authorization`.                           |
+| `plugins.cloud.grok-usage.url`                | —                                        | No  | Optional gateway management URL for weekly credit checks (falls back locally past 80%).                         |
+| `plugins.cloud.grok-usage.management-key-env` | `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | No  | Environment variable holding the management API key.                                                            |
+| `plugins.cloud.text-credits`                  | —                                        | No  | Optional list of balance endpoints (`kind`: `deepseek` or `refuseless`, `url`, `api-key-env`, `dashboard-url`). |
+| `plugins.cloud.dashboards`                    | —                                        | No  | Optional list of provider usage links (`label`, `url`) shown in Administration › Connections.                   |
+
+### Dream (`plugins.dream`)
+
+Needs `taste` enabled. Settings appear in Administration › Dream.
+
+| Setting                            | Default                      | Range        | App | Purpose                                                                          |
+| ---------------------------------- | ---------------------------- | ------------ | --- | -------------------------------------------------------------------------------- |
+| `plugins.dream.enabled`            | `true`                       | —            | Yes | Enable Dream (requires `taste`).                                                 |
+| `plugins.dream.models`             | Every local model in Library | —            | Yes | Image and video models Dream may choose from.                                    |
+| `plugins.dream.stops-cloud-at`     | `50`                         | `0`–`100`    | Yes | Cloud quota percentage after which Dream uses local models only (needs `cloud`). |
+| `plugins.dream.daily-limit-images` | `200`                        | `0`–`10000`  | Yes | Maximum Dream images per account per day (`0` disables).                         |
+| `plugins.dream.daily-limit-videos` | `100`                        | `0`–`10000`  | Yes | Maximum Dream videos per account per day (`0` disables).                         |
+| `plugins.dream.override`           | Unset (each user chooses)    | `on` / `off` | Yes | Force Dream on or off for every account.                                         |
+| `plugins.dream.unseen-limit`       | `1000`                       | `0`–`2000`   | Yes | Highest unseen-card cap users can set (`0` never pauses).                        |
+| `plugins.dream.idle-minutes`       | `10`                         | `0`–`120`    | Yes | Idle minutes before Dream starts generating.                                     |
+| `plugins.dream.quality-steering`   | `true`                       | —            | Yes | Use vision quality reviews to draw weaker models less often.                     |
+| `plugins.dream.writer-model`       | `assistant.away-model`       | —            | Yes | Cloud text model for writing Dream prompts (needs `cloud`).                      |
+
+### MCP (`plugins.mcp`)
+
+| Setting                       | Default                  | App | Purpose                                                                                  |
+| ----------------------------- | ------------------------ | --- | ---------------------------------------------------------------------------------------- |
+| `plugins.mcp.enabled`         | `false`                  | Yes | Enable the MCP server (`/mcp`) and external MCP servers in Chat.                         |
+| `plugins.mcp.signing-key-env` | `STUDIO_MCP_SIGNING_KEY` | No  | Required environment variable holding at least 32 random bytes (`openssl rand -hex 32`). |
+
+Set `server.public-url` whenever MCP clients connect from another computer.
+
+### Reddit (`plugins.reddit`)
+
+Reads Reddit through a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled.
+
+| Setting                             | Default      | App | Purpose                                                           |
+| ----------------------------------- | ------------ | --- | ----------------------------------------------------------------- |
+| `plugins.reddit.enabled`            | `false`      | Yes | Enable the Reddit plugin.                                         |
+| `plugins.reddit.redlib-url`         | — (required) | Yes | Redlib base URL (must have RSS enabled).                          |
+| `plugins.reddit.redlib-link-url`    | `reddit.com` | Yes | Optional base URL used when opening external post links.          |
+| `plugins.reddit.blocked-subreddits` | —            | Yes | Subreddits hidden from listings, suggestions and imports for all. |
+
+### Shares (`plugins.shares`)
+
+| Setting                          | Default                     | App | Purpose                                                                                                 |
+| -------------------------------- | --------------------------- | --- | ------------------------------------------------------------------------------------------------------- |
+| `plugins.shares.enabled`         | `true`                      | Yes | Enable public share links for items and chats.                                                          |
+| `plugins.shares.signing-key-env` | `STUDIO_SHARES_SIGNING_KEY` | No  | Optional environment variable (at least 32 random bytes) so owners can copy existing share links again. |
 
 ## Environment Variables
 
-A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins. While a key a turned-on plugin needs is unset, Studio starts with that plugin off and Administration › Plugins names the variable; any other named variable that is unset stops Studio from starting. Studio never logs a key or shows one in the app, only its variable's name.
+Secrets reach Studio through environment variables alone. Each `-env` key defaults to `STUDIO_` plus its path without `plugins.` and `-env`; set that variable and restart Studio with no line needed in `studio.yaml`. Naming a different variable in `studio.yaml` overrides the default and makes that variable required.
 
-| Variable                                 | Named Otherwise By                            | Holds                                                       |
-| ---------------------------------------- | --------------------------------------------- | ----------------------------------------------------------- |
-| `STUDIO_RADIANCE_API_KEY`                | `radiance.api-key-env`                        | Radiance's API key, if it asks for one                      |
-| `STUDIO_AGENT_API_KEY`                   | `agent.api-key-env`                           | The key Studio and studio-agent share                       |
-| `STUDIO_AGENT_HF_TOKEN`                  | `agent.hf-token-env`                          | A Hugging Face token for downloads (with `agent.model-dir`) |
-| `STUDIO_AGENT_CIVITAI_TOKEN`             | `agent.civitai-token-env`                     | A Civitai token for downloads (with `agent.model-dir`)      |
-| `STUDIO_AUTH_CLIENT_SECRET`              | `auth.client-secret-env`                      | The single sign-on client secret                            |
-| `STUDIO_CIVITAI_API_KEY`                 | `plugins.civitai.api-key-env`                 | A Civitai API key                                           |
-| `STUDIO_CLOUD_API_KEY`                   | `plugins.cloud.api-key-env`                   | The cloud gateway's API key                                 |
-| `STUDIO_CLOUD_CHAT_API_KEY`              | `plugins.cloud.chat.api-key-env`              | The cloud text gateway's API key                            |
-| `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | `plugins.cloud.chat.metrics-token-env`        | The text gateway's metrics token                            |
-| `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | `plugins.cloud.grok-usage.management-key-env` | The gateway's management key                                |
-| `STUDIO_MCP_SIGNING_KEY`                 | `plugins.mcp.signing-key-env`                 | At least 32 bytes, from `openssl rand -hex 32`              |
-| `STUDIO_SHARES_SIGNING_KEY`              | `plugins.shares.signing-key-env`              | At least 32 bytes, from `openssl rand -hex 32`              |
+While an enabled plugin's required key variable is unset, Studio starts with that plugin off and Administration › Plugins shows which variable it is waiting for. Any other explicitly named `-env` variable that is unset prevents Studio from starting. Studio never logs or displays secret values — only variable names.
 
-Each `plugins.cloud.text-credits` entry names its own variable. `STUDIO_ADMIN_PASSWORD` gives `studio create-admin` its password.
+| Variable                                 | Overridden By                                 | Holds                                                          |
+| ---------------------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
+| `STUDIO_RADIANCE_API_KEY`                | `radiance.api-key-env`                        | Radiance's API key, if required                                |
+| `STUDIO_AGENT_API_KEY`                   | `agent.api-key-env`                           | Shared key between Studio and standalone `studio-agent`        |
+| `STUDIO_AGENT_HF_TOKEN`                  | `agent.hf-token-env`                          | Hugging Face download token (built-in `agent.model-dir`)       |
+| `STUDIO_AGENT_CIVITAI_TOKEN`             | `agent.civitai-token-env`                     | Civitai download token (built-in `agent.model-dir`)            |
+| `STUDIO_AUTH_CLIENT_SECRET`              | `auth.client-secret-env`                      | OIDC client secret                                             |
+| `STUDIO_CIVITAI_API_KEY`                 | `plugins.civitai.api-key-env`                 | Civitai API key                                                |
+| `STUDIO_CLOUD_API_KEY`                   | `plugins.cloud.api-key-env`                   | Cloud image/video gateway API key                              |
+| `STUDIO_CLOUD_CHAT_API_KEY`              | `plugins.cloud.chat.api-key-env`              | Cloud text/embedding gateway API key                           |
+| `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | `plugins.cloud.chat.metrics-token-env`        | Bifrost gateway metrics token                                  |
+| `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | `plugins.cloud.grok-usage.management-key-env` | Cloud gateway management API key                               |
+| `STUDIO_MCP_SIGNING_KEY`                 | `plugins.mcp.signing-key-env`                 | At least 32 random bytes (`openssl rand -hex 32`)              |
+| `STUDIO_SHARES_SIGNING_KEY`              | `plugins.shares.signing-key-env`              | At least 32 random bytes (`openssl rand -hex 32`)              |
+| `STUDIO_ADMIN_PASSWORD`                  | —                                             | Password for `studio create-admin` (otherwise read from stdin) |
+| `STUDIO_POLL_INTERVAL`                   | —                                             | Optional Go duration for Radiance job polling (default `1s`)   |
 
-Keep a signing key once it is set. Adding one changes nothing already made: share links keep opening, though only links made from then on can be copied again. After changing the share key, older links still open but can't be copied again. After changing the MCP key, clients' tokens still work, but can't be shown again, and outside servers need theirs entered again.
+Each `plugins.cloud.text-credits` entry specifies its own `api-key-env`.
+
+**Keep signing keys stable once set:** adding `STUDIO_SHARES_SIGNING_KEY` later keeps existing links working (only links created afterwards can be copied again); rotating it leaves older links working but uncopyable. Rotating `STUDIO_MCP_SIGNING_KEY` keeps existing MCP client tokens working, though they can no longer be revealed in Settings › MCP and outside Chat MCP server tokens must be re-entered.

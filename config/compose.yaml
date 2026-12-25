@@ -13,6 +13,7 @@ services:
     init: true
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
+    # AMD ROCm GPU devices; adjust for NVIDIA or other hardware per Radiance's docs.
     devices:
       - /dev/kfd
       - /dev/dri
