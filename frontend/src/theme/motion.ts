@@ -1,3 +1,5 @@
+import { getOwner, onCleanup } from "solid-js";
+
 /** A no-bounce spring as a CSS `linear()` easing: it settles to within 0.1% by its end. */
 const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
   const t = (i / 20) * 9.23;
@@ -62,16 +64,24 @@ export function fadeIn(el: Element) {
   animate(el, { opacity: [0, 1] }, { duration: FAST, easing: OUT });
 }
 
+const fading = new WeakSet<HTMLElement>();
+
 /** Fades `els` out, as a layer or screen closing, then runs `done`, which unmounts them. */
 export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
   const shown = els.filter((el): el is HTMLElement => el instanceof HTMLElement);
   // Already closing: a second Escape or button tap while fading must not run `done` again.
-  if (shown.some((el) => el.inert)) return;
+  if (shown.some((el) => fading.has(el))) return;
   if (reducedMotion.matches || !shown.length) return done();
-  for (const el of shown) el.inert = true;
+  for (const el of shown) {
+    fading.add(el);
+    el.style.pointerEvents = "none";
+  }
   const out = { duration: FAST, easing: OUT };
   void Promise.allSettled(shown.map((el) => animate(el, { opacity: [1, 0] }, out).finished)).then(
-    done,
+    () => {
+      for (const el of shown) fading.delete(el);
+      done();
+    },
   );
 }
 
@@ -129,9 +139,9 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
   let last: Record<string, number> | undefined,
     running = false,
     screen = "";
-  new ResizeObserver(([entry]) => {
-    // Its own animation resizes it too.
-    if (running) return;
+  const observer = new ResizeObserver(([entry]) => {
+    // Its own animation resizes it too; skip DOM reads when motion is off.
+    if (running || reducedMotion.matches) return;
     const from = last;
     const { blockSize: height, inlineSize: width } = entry!.borderBoxSize[0]!;
     const to = (last = { height, width });
@@ -144,14 +154,7 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
     // Hidden or already closing, it has no size to move from or to.
-    if (
-      !from?.height ||
-      !height ||
-      was !== screen ||
-      reducedMotion.matches ||
-      el.closest("[data-closed], [inert]")
-    )
-      return;
+    if (!from?.height || !height || was !== screen || el.closest("[data-closed], [inert]")) return;
     const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
     // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
     // still opening takes its content's size at once, so it arrives whole rather than growing.
@@ -175,7 +178,9 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
       Object.fromEntries(moved.map((side) => [side, [`${from[side]}px`, `${to[side]}px`]])),
       { duration: BASE, easing: OUT },
     ).finished.then(done, done);
-  }).observe(el);
+  });
+  observer.observe(el);
+  if (getOwner()) onCleanup(() => observer.disconnect());
 }
 
 /**
@@ -201,17 +206,27 @@ export const glide = (row: HTMLElement) => {
         .filter((el) => el.offsetParent)
         .map((el) => [el, { x: el.offsetLeft - row.offsetLeft, y: el.offsetTop - row.offsetTop }]),
     );
-  new MutationObserver(() => {
+  const mutate = new MutationObserver(() => {
+    if (reducedMotion.matches) return;
     const before = places;
     places = read();
     // Showing for the first time, or arriving with what holds it, it comes in whole.
-    if (!before.size || !places.size || reducedMotion.matches || arriving(row)) return;
+    if (!before.size || !places.size || arriving(row)) return;
     for (const [el, { x, y }] of places) {
       const was = before.get(el);
       if (was?.y !== y) fadeIn(el);
       else if (was.x !== x) slideFrom(el, `translate(${was.x - x}px, 0px)`);
     }
-  }).observe(row, { childList: true, subtree: true, characterData: true });
+  });
+  mutate.observe(row, { childList: true, subtree: true, characterData: true });
   // The window's own changes are followed at once.
-  new ResizeObserver(() => (places = read())).observe(row);
+  const resized = new ResizeObserver(() => {
+    if (!reducedMotion.matches) places = read();
+  });
+  resized.observe(row);
+  if (getOwner())
+    onCleanup(() => {
+      mutate.disconnect();
+      resized.disconnect();
+    });
 };

@@ -122,7 +122,8 @@
               }
             ]
           }
-        ]
+        ],
+        "studio/keyed-derived-for": "error"
       }
     },
     {

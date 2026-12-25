@@ -1,6 +1,6 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createSignal, merge, Show, untrack } from "solid-js";
+import { createSignal, merge, onCleanup, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { fluidBox } from "../theme/motion";
@@ -45,11 +45,13 @@ export function Popup(props: PopupProps) {
   // The tallest a tall popover has been since it opened, as `--held`.
   const hold = (el: HTMLElement) => {
     let held = 0;
-    new ResizeObserver(() => {
+    const observer = new ResizeObserver(() => {
       if (!open()) return;
       held = props.tall ? Math.max(held, el.offsetHeight) : 0;
       el.style.setProperty("--held", `${held}px`);
-    }).observe(el);
+    });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
   };
   return (
     <Show

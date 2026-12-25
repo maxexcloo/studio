@@ -1,8 +1,7 @@
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
 import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
@@ -11,19 +10,11 @@ import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import { mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
+import { shownUrl } from "./civitai-options";
 import { Recipe, silent, withFile } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 
-/**
- * The copy the viewer shows. Originals run to many megabytes: Civitai's own viewer shows a picture at
- * this size, and a video plays transcoded to the screen's. Import keeps the original.
- */
-export const shownUrl = (m: { url: string; width: number }, video: boolean) =>
-  video
-    ? m.url.replace("/original=true/", `/transcode=true,width=${desktop() ? 1080 : 720}/`)
-    : m.width > 1600
-      ? m.url.replace("/original=true/", "/width=1600/")
-      : m.url;
+export { shownUrl };
 
 /** Civitai's images and videos in the viewer, stepping through the listing as it loads. */
 export function CivitaiViewer(props: {
@@ -48,7 +39,7 @@ export function CivitaiViewer(props: {
       if (more.length) setList((l) => [...l, ...more]);
     },
   );
-  const items = (): ExternalItem[] =>
+  const items = createMemo((): ExternalItem[] =>
     list().map((m) => ({
       key: String(m.id),
       kind: m.kind === "video" ? "video" : "image",
@@ -60,7 +51,8 @@ export function CivitaiViewer(props: {
       subtitle: [m.baseModel, m.createdAt && ago(Date.parse(m.createdAt))]
         .filter(Boolean)
         .join(" · "),
-    }));
+    })),
+  );
   // The image shown gives Use Prompt what its file says where its post says nothing.
   const [at, setAt] = createSignal(untrack(() => props.start));
   const quiet = () => (list()[at()] && silent(list()[at()]!) ? list()[at()] : undefined);

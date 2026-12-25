@@ -22,11 +22,13 @@ const BAND = 400;
 /** Where each listing was left, so returning to it from Studio or another tab lands there. */
 const places = new Map<string, number>();
 
+const MAX_WARMED = 500;
 const warmed = new Set<string>();
 /** Loads thumbnails ahead of the tiles that show them, each once, so scrolling lands on pictures. */
 function warm(thumbnails: (string | undefined)[]) {
   for (const src of thumbnails) {
     if (!src || warmed.has(src)) continue;
+    if (warmed.size >= MAX_WARMED) warmed.delete(warmed.values().next().value!);
     warmed.add(src);
     new Image().src = src;
   }
@@ -115,11 +117,14 @@ export function Masonry<T extends { key: string }>(props: {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     // What loads above the grid, such as Saved's searches, moves it down.
-    requestAnimationFrame(() => {
+    const raf = requestAnimationFrame(() => {
       const around = el.closest("[data-browse-scroller]");
       if (around) watch.observe(around);
     });
-    onCleanup(() => watch.disconnect());
+    onCleanup(() => {
+      cancelAnimationFrame(raf);
+      watch.disconnect();
+    });
   };
   // Back to where the listing was left once it is laid out, and only then noting where it goes.
   createEffect(

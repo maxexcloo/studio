@@ -46,15 +46,22 @@ const fresh = (value: unknown): unknown =>
         !("id" in value)
       ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fresh(v)]))
       : value;
-/** Every query hands its view a fresh copy, whatever its own `select`. */
-const wrapped = new WeakSet<object>();
+/** Every query hands its view a fresh copy, whatever its own `select`, reusing wrapper references so TanStack memoises `select`. */
+const freshOnly = (data: unknown) => fresh(data);
+const wrapped = new WeakSet<object>([freshOnly]);
+const wrappedFor = new WeakMap<object, (data: unknown) => unknown>();
 const defaults = queryClient.defaultQueryOptions.bind(queryClient);
 queryClient.defaultQueryOptions = ((options) => {
   const o = defaults(options);
   const own = o.select;
-  if (own && wrapped.has(own)) return o;
-  const select = (data: never) => fresh(own ? own(data) : data);
-  wrapped.add(select);
+  if (!own) return { ...o, select: freshOnly };
+  if (wrapped.has(own)) return o;
+  let select = wrappedFor.get(own);
+  if (!select) {
+    select = (data: unknown) => fresh(own(data as never));
+    wrapped.add(select);
+    wrappedFor.set(own, select);
+  }
   return { ...o, select };
 }) as typeof queryClient.defaultQueryOptions;
 

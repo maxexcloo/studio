@@ -1,3 +1,4 @@
+import "photoswipe/style.css";
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";

@@ -93,11 +93,11 @@ export const Locked = (props: { why?: string; children: JSX.Element }) => (
 
 /** Dense detail rows from label and value pairs, leaving out those without a value. */
 export const Facts = (props: { rows: readonly (readonly [string, JSX.Element])[] }) => (
-  <For each={props.rows}>
-    {([label, value]) => (
-      <Show when={value}>
-        <Row dense label={label}>
-          {value}
+  <For each={props.rows} keyed={([label]) => label}>
+    {(row) => (
+      <Show when={row()[1]}>
+        <Row dense label={row()[0]}>
+          {row()[1]}
         </Row>
       </Show>
     )}
@@ -135,7 +135,9 @@ export const RowValue = (props: { text: string; title?: string }) => {
       class="flex min-w-0 flex-col text-sm text-muted md:max-w-80 md:items-end"
       title={props.title ?? props.text}
     >
-      <For each={parts()}>{(part) => <span class="max-w-full truncate">{middle(part)}</span>}</For>
+      <For each={parts()} keyed={false}>
+        {(part) => <span class="max-w-full truncate">{middle(part())}</span>}
+      </For>
     </span>
   );
 };

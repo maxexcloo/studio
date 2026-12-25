@@ -268,6 +268,7 @@ export function pullDown(
 ) {
   let press: AbortController | undefined,
     pulling = false,
+    frame = 0,
     x0 = 0,
     y0 = 0;
   const speed = speedometer();
@@ -277,7 +278,13 @@ export function pullDown(
       if (n.scrollTop > 0) return false;
     return true;
   };
+  const clearFrame = () => {
+    if (!frame) return;
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
   const stop = () => {
+    clearFrame();
     press?.abort();
     press = undefined;
     const was = pulling;
@@ -305,11 +312,16 @@ export function pullDown(
     if (e.cancelable) e.preventDefault();
     d.y = t.clientY - y0;
     speed.add(e.timeStamp, t.clientY);
-    h.move(d);
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      if (pulling) h.move(d);
+    });
   };
   const end = (e: TouchEvent) => {
+    const pending = frame !== 0;
     if (!stop()) return;
     if (e.cancelable) e.preventDefault();
+    if (pending) h.move(d);
     d.vy = speed.at(e.timeStamp) / 1000;
     h.end(d);
   };

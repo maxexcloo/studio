@@ -104,23 +104,27 @@ export const useLoraStrength = shared(() => {
   return (name: string) => strengths().get(name) ?? 1;
 });
 /** The LoRAs Radiance offers for a model, or every installed one. */
-export const useLoras = (model: () => string | undefined = () => undefined) => {
+export const useLoras = (
+  model: () => string | undefined = () => undefined,
+  enabled: () => boolean = () => true,
+) => {
   const entries = useLibraryItems(() => "loras");
   const ratings = useLoraRatings();
   const me = useMe();
   const usage = useQuery(() => ({
-    ...libraryQueries.loraUsage(),
+    ...gated(libraryQueries.loraUsage(), enabled(), { items: [] }),
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
-  const rates = useLikeRates(() => hasPlugin(me, "dream"));
+  const rates = useLikeRates(() => enabled() && hasPlugin(me, "dream"));
   const likedOf = (r?: { liked: number; decided: number }) =>
     r && r.decided >= likeRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
   return useQuery(() => {
-    const chosen = model();
+    const on = enabled();
+    const chosen = on ? model() : undefined;
     // Read once they arrive: reading one still loading in `select` would hold every other change.
-    const records = ready(entries) ?? [],
-      uses = ready(usage),
-      rated = ready(ratings);
+    const records = on ? (ready(entries) ?? []) : [],
+      uses = on ? ready(usage) : undefined,
+      rated = on ? ready(ratings) : undefined;
     return {
       // Radiance lists LoRAs per model; without one, the installed catalogue stands in.
       ...gated(libraryQueries.loras(chosen ?? ""), !!chosen, { data: [] }),

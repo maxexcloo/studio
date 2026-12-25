@@ -261,6 +261,7 @@ export function Grid(props: GridProps) {
 
   // The grid's top in what scrolls: the window's when the page scrolls with it.
   const measure = (s: HTMLElement) => {
+    if (!shown() || !grid.clientWidth) return;
     setWidth(grid.clientWidth);
     setMargin(
       grid.getBoundingClientRect().top +
@@ -273,8 +274,10 @@ export function Grid(props: GridProps) {
     (s) => void (s && measure(s)),
   );
   onSettled(() => {
-    if (!shown()) setWidth(grid.clientWidth);
-    const resize = new ResizeObserver(() => measure(props.scroller()));
+    if (!shown() && grid.clientWidth) setWidth(grid.clientWidth);
+    const resize = new ResizeObserver(() => {
+      if (shown()) measure(props.scroller());
+    });
     resize.observe(grid);
     resize.observe(props.pane.firstElementChild!);
     return () => resize.disconnect();

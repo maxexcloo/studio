@@ -43,10 +43,44 @@ const [last, saveLast] = persisted("compare-setup", {
  * just its controls.
  */
 export function CompareChip() {
-  const { list, current } = useCurrent();
-  const all = useLoras(),
-    loras = useLoras(() => current()?.id);
   const c = () => draft().compare;
+  // A phone's sheet shows a LoRA comparison's choices or their strengths.
+  const [adding, setAdding] = createSignal(true, { ownedWrite: true });
+  return (
+    <PickerChip
+      label="Compare"
+      panel
+      icon={<Icon of={Columns2} />}
+      active={!!c()}
+      text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
+      wide={c()?.axis === "lora"}
+      tall={c()?.axis === "model"}
+      actions={
+        <Show when={c()?.axis === "lora"}>
+          <PickerSwitch
+            adding={adding()}
+            onChange={setAdding}
+            noun="LoRAs"
+            title="Strengths"
+            count={c()!.loras?.length ?? 0}
+          />
+        </Show>
+      }
+    >
+      {() => {
+        setAdding(true);
+        return <CompareBody adding={adding()} />;
+      }}
+    </PickerChip>
+  );
+}
+
+function CompareBody(props: { adding: boolean }) {
+  const { list, current } = useCurrent();
+  const c = () => draft().compare;
+  const loraAxis = () => c()?.axis === "lora";
+  const all = useLoras(undefined, loraAxis),
+    loras = useLoras(() => current()?.id, loraAxis);
   // Compare runs images only. Sizes are remembered by name, since their pixels follow the aspect.
   const sizes = () =>
     tiers("image", current()?.caps).map((t) => {
@@ -132,93 +166,65 @@ export function CompareChip() {
       />
     </div>
   );
-  // A phone's sheet shows a LoRA comparison's choices or their strengths.
-  const [adding, setAdding] = createSignal(true, { ownedWrite: true });
   return (
-    <PickerChip
-      label="Compare"
-      panel
-      icon={<Icon of={Columns2} />}
-      active={!!c()}
-      text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
-      wide={c()?.axis === "lora"}
-      tall={c()?.axis === "model"}
-      actions={
-        <Show when={c()?.axis === "lora"}>
-          <PickerSwitch
-            adding={adding()}
-            onChange={setAdding}
-            noun="LoRAs"
-            title="Strengths"
-            count={c()!.loras?.length ?? 0}
-          />
-        </Show>
+    <Show
+      when={c()?.axis === "lora"}
+      fallback={
+        <div class="flex flex-1 flex-col gap-3">
+          {vary()}
+          <Show when={c()?.axis === "model"}>
+            <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
+          </Show>
+          <Show when={c()?.axis === "seed"}>
+            <div class="flex items-center justify-between gap-2">
+              <Stepper
+                label="Seeds"
+                value={c()!.values.length}
+                onChange={(n) => set({ values: seeds(n) })}
+                min={2}
+                max={maxVariants}
+              />
+              <Button
+                variant="ghost"
+                label="New Seeds"
+                onClick={() => set({ values: seeds(c()!.values.length) })}
+              >
+                <Icon of={Dices} />
+              </Button>
+            </div>
+          </Show>
+          <Show when={c()?.axis === "prompt"}>
+            <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
+          </Show>
+          <Show when={c()?.axis === "size"}>
+            <div class="-mx-3">
+              <For each={sizes()} keyed={(t) => t.name}>
+                {(t) => (
+                  <Choice
+                    toggle
+                    on={c()!.values.includes(t().value)}
+                    onClick={() => toggle(t().value)}
+                    hint={t().label}
+                  >
+                    {t().name}
+                  </Choice>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
       }
     >
-      {() => {
-        setAdding(true);
-        return (
-          <Show
-            when={c()?.axis === "lora"}
-            fallback={
-              <div class="flex flex-1 flex-col gap-3">
-                {vary()}
-                <Show when={c()?.axis === "model"}>
-                  <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
-                </Show>
-                <Show when={c()?.axis === "seed"}>
-                  <div class="flex items-center justify-between gap-2">
-                    <Stepper
-                      label="Seeds"
-                      value={c()!.values.length}
-                      onChange={(n) => set({ values: seeds(n) })}
-                      min={2}
-                      max={maxVariants}
-                    />
-                    <Button
-                      variant="ghost"
-                      label="New Seeds"
-                      onClick={() => set({ values: seeds(c()!.values.length) })}
-                    >
-                      <Icon of={Dices} />
-                    </Button>
-                  </div>
-                </Show>
-                <Show when={c()?.axis === "prompt"}>
-                  <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
-                </Show>
-                <Show when={c()?.axis === "size"}>
-                  <div class="-mx-3">
-                    <For each={sizes()} keyed={(t) => t.name}>
-                      {(t) => (
-                        <Choice
-                          toggle
-                          on={c()!.values.includes(t().value)}
-                          onClick={() => toggle(t().value)}
-                          hint={t().label}
-                        >
-                          {t().name}
-                        </Choice>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            }
-          >
-            <LoraAxis
-              c={c()!}
-              set={set}
-              all={all.data ?? []}
-              usable={(name) => !loras.data || loras.data.some((l) => l.name === name)}
-              loading={all.isPending}
-              adding={adding()}
-              head={vary()}
-            />
-          </Show>
-        );
-      }}
-    </PickerChip>
+      <LoraAxis
+        c={c()!}
+        set={set}
+        all={all.data ?? []}
+        usable={(name) => !loras.data || loras.data.some((l) => l.name === name)}
+        loading={all.isPending}
+        adding={props.adding}
+        head={vary()}
+      />
+    </Show>
   );
 }
 

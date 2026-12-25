@@ -106,6 +106,7 @@ export function useGridInput(
   };
   const warm = (e: PointerEvent) => {
     cool();
+    if ((e.target as Element).closest("button")) return;
     const m = item(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
     if (!e.isPrimary || e.button !== 0 || e.metaKey || e.ctrlKey || selecting(kind())) return;
     if (m?.kind !== "image") return;
