@@ -1,7 +1,6 @@
 import { Plus } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createSignal, For, untrack } from "solid-js";
 
-import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import {
   useCivitaiBookmark,
@@ -12,77 +11,81 @@ import {
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
+import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
+import { collectionRows, removedFrom } from "../browse/offer";
 
-/** Something to save: a model, or an image or video, whose prompt teaches Taste once saved. */
+/** Something to like: a model, or an image or video, whose prompt teaches Taste once liked. */
 export type Ref = { kind: "model" | "media"; id: number; name: string; prompt?: string };
 const edit = ({ kind, id, prompt }: Ref) => ({ kind, id, prompt });
 
-/** What the account saved, and saving, removing and listing more. */
+/** What the account likes, and liking, unliking and collecting more. */
 export function useSaved() {
   const bookmarks = useCivitaiBookmarks();
   const change = useCivitaiBookmark();
+  const saveList = useSaveCivitaiList();
   const all = () => ready(bookmarks);
   const of = (r: Pick<Ref, "kind" | "id">) =>
     (r.kind === "model" ? all()?.models : all()?.media)?.find((b) => b.id === r.id);
+  const lists = () => all()?.lists ?? [];
+  const liked = (refs: Ref[]) => refs.every((r) => of(r));
+  const list = (refs: Ref[], options: Pick<CivitaiBookmarkChange, "add" | "from">) =>
+    void change.mutate({ items: refs.map(edit), ...options }).catch(() => {});
+  /** Likes items, or once all are liked takes them out, offering to put them back with the lists and notes they had. */
+  const toggle = (refs: Ref[]) => {
+    if (!liked(refs)) return list(refs, {});
+    const had = refs.map((r) => {
+      const b = of(r)!;
+      return { kind: r.kind, id: r.id, note: b.note ?? "", lists: [...(b.lists ?? [])] };
+    });
+    void change.mutate({ items: refs.map(edit), remove: true }).catch(() => {});
+    undoable(
+      removedFrom("Liked", refs.length),
+      () => void change.mutate({ items: had }).catch(() => {}),
+    );
+  };
   return {
     query: bookmarks,
     all,
-    lists: () => all()?.lists ?? [],
+    lists,
     of,
     change: change.mutate,
-    /** Removes items, offering to put them back with the lists and notes they had. */
-    remove: (refs: Ref[]) => {
-      const had = refs.flatMap((r) => {
-        const b = of(r);
-        return b
-          ? [{ kind: r.kind, id: r.id, note: b.note ?? "", lists: [...(b.lists ?? [])] }]
-          : [];
-      });
-      undoable(
-        refs.length === 1 ? "Removed from Saved" : `Removed ${refs.length} from Saved`,
-        () => void change.mutate({ items: had }).catch(() => {}),
-      );
-      return change.mutate({ items: refs.map(edit), remove: true });
-    },
-    toggle(r: Ref) {
-      void (of(r) ? this.remove([r]) : change.mutate({ items: [edit(r)] })).catch(() => {});
-    },
-    list: (refs: Ref[], options: Pick<CivitaiBookmarkChange, "add" | "from">) =>
-      change.mutate({ items: refs.map(edit), ...options }),
+    toggle,
+    list,
+    liked,
+    /** Like's rows for one item or several. */
+    rows: (refs: Ref[]) =>
+      collectionRows({
+        liked: { on: liked(refs), toggle: () => toggle(refs) },
+        collections: lists().map((l) => {
+          const on = refs.every((r) => of(r)?.lists?.includes(l.id));
+          return {
+            name: l.name,
+            on,
+            toggle: () => {
+              if (!on) return list(refs, { add: l.id });
+              list(refs, { from: l.id });
+              undoable(removedFrom(l.name, refs.length), () => list(refs, { add: l.id }));
+            },
+          };
+        }),
+        create: () =>
+          askText({
+            title: "New Collection",
+            label: "Name",
+            action: "Create",
+            refuse: taken(lists()),
+            run: (name) =>
+              void saveList.mutate({ name }).then(
+                (l) => list(refs, { add: l.id }),
+                () => {},
+              ),
+          }),
+      }),
   };
 }
 export type Saved = ReturnType<typeof useSaved>;
-
-/**
- * Save to Collection's rows, as Reddit's: Saved, which bookmarks at once, then each collection, a
- * tick after those holding every item, and a new one.
- */
-export const collectionItems = (saved: Saved, refs: Ref[]): MenuItem[] => {
-  const row = (label: string, on: boolean, change: () => Promise<unknown>) => ({
-    label,
-    checked: on,
-    toggle: true,
-    onSelect: () => void change().catch(() => {}),
-  });
-  const all = refs.every((r) => saved.of(r));
-  return [
-    row("Saved", all, () => (all ? saved.remove(refs) : saved.list(refs, {}))),
-    ...saved.lists().map((l) => {
-      const within = refs.every((r) => saved.of(r)?.lists?.includes(l.id));
-      return row(l.name, within, () => saved.list(refs, within ? { from: l.id } : { add: l.id }));
-    }),
-    {
-      label: "New Collection…",
-      icon: <Icon of={Plus} />,
-      divider: true,
-      onSelect: () => openLists(refs),
-    },
-  ];
-};
 
 /** A collection's name on a line with Add, for a new one; the code and API call it a list. */
 function NewList(props: { onMade: (id: number) => void }) {
@@ -112,13 +115,11 @@ function NewList(props: { onMade: (id: number) => void }) {
   );
 }
 
-/** The account's lists to tick for one or more items, a new one, and one item's note. */
-export function ListPicker(props: { refs: Ref[] }) {
+/** The account's collections to tick for an item, a new one, and the item's note. */
+export function ListPicker(props: { item: Ref }) {
   const saved = useSaved();
-  const within = (list: number) =>
-    props.refs.every((r) => saved.of(r)?.lists?.includes(list)) && props.refs.length > 0;
   const set = (list: number, on: boolean) =>
-    void saved.list(props.refs, on ? { add: list } : { from: list }).catch(() => {});
+    saved.list([props.item], on ? { add: list } : { from: list });
   return (
     <div class="flex flex-col gap-3">
       <div class="flex flex-col">
@@ -126,21 +127,19 @@ export function ListPicker(props: { refs: Ref[] }) {
           {(l) => (
             <Checkbox
               label={l().name}
-              checked={within(l().id)}
+              checked={!!saved.of(props.item)?.lists?.includes(l().id)}
               onChange={(on) => set(l().id, on)}
             />
           )}
         </For>
       </div>
       <NewList onMade={(id) => set(id, true)} />
-      <Show when={props.refs.length === 1 && props.refs[0]} keyed>
-        {(r) => <Note item={r} saved={saved} />}
-      </Show>
+      <Note item={props.item} saved={saved} />
     </div>
   );
 }
 
-/** The account's own note on a saved item, kept when the field is left. */
+/** The account's own note on a liked item, kept when the field is left. */
 function Note(props: { item: Ref; saved: Saved }) {
   const now = () => props.saved.of(props.item)?.note ?? "";
   const [text, setText] = createSignal(untrack(now));
@@ -161,49 +160,5 @@ function Note(props: { item: Ref; saved: Saved }) {
         rows={2}
       />
     </div>
-  );
-}
-
-const [listing, setListing] = createSignal<Ref[]>();
-/** Opens Save to Collection for these items. */
-export const openLists = (refs: Ref[]) => setListing(refs);
-
-/** Save to Collection: one dialog for every tile, as a list of them would each build their own. */
-export function ListsDialog() {
-  const saved = useSaved();
-  const refs = () => listing() ?? [];
-  const done = () => setListing();
-  const known = () => refs().some((r) => saved.of(r));
-  return (
-    <Modal
-      open={!!listing()}
-      onOpenChange={(open) => !open && done()}
-      title="Save to Collection"
-      size="sm"
-      footer={
-        <DialogFooter
-          leading={
-            <Show when={known()}>
-              <Button
-                variant="tertiary"
-                onClick={() => {
-                  void saved.remove(refs().filter((r) => saved.of(r))).catch(() => {});
-                  done();
-                }}
-              >
-                Remove
-              </Button>
-            </Show>
-          }
-        >
-          <Button onClick={done}>Done</Button>
-        </DialogFooter>
-      }
-    >
-      <p class="truncate pb-2 text-sm text-muted">
-        {refs().length === 1 ? refs()[0]!.name : count(refs().length, "Item")}
-      </p>
-      <Show when={listing()}>{(r) => <ListPicker refs={r()} />}</Show>
-    </Modal>
   );
 }

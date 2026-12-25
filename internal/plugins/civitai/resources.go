@@ -2,8 +2,10 @@ package civitai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -34,6 +36,8 @@ type usedResource struct {
 	LibraryID string `json:"libraryId,omitempty"`
 	// Triggers are the words its version says call it.
 	Triggers []string `json:"triggers,omitempty"`
+	// Description is what its LoRA's page says of it, as Library keeps it.
+	Description string `json:"description,omitempty"`
 }
 
 // resources names the model versions an image or video used, by version ID or file hash, four
@@ -88,7 +92,34 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 			items[i].LibraryID = ""
 		}
 	}
+	s.describe(r.Context(), items)
 	plugin.JSON(w, 200, map[string]any{"items": items})
+}
+
+// describe adds what each LoRA's page says of it, read together; without an answer they go without.
+func (s *service) describe(ctx context.Context, items []usedResource) {
+	var ids []string
+	for _, item := range items {
+		if isLora(item.Type) {
+			ids = append(ids, strconv.FormatInt(item.ModelID, 10))
+		}
+	}
+	// The account may already see each of these, so mature ones are asked for too.
+	records, err := s.getByIDs(ctx, "/models", url.Values{"nsfw": {"true"}}, ids)
+	if err != nil {
+		return
+	}
+	for _, record := range records {
+		var m model
+		if json.Unmarshal(record, &m) != nil {
+			continue
+		}
+		for i := range items {
+			if isLora(items[i].Type) && items[i].ModelID == m.ID {
+				items[i].Description = truncate(plainText(m.Description), 1000)
+			}
+		}
+	}
 }
 
 // lookUp reads the versions refs name at paths, four at a time; one Civitai doesn't know is empty.

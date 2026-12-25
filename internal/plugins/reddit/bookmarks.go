@@ -15,7 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// bookmark is a saved subreddit, user or post. List is a post's collection, Saved unless named.
+// likedList holds the liked posts that are in no collection.
+const likedList = "Liked"
+
+// bookmark is a liked post, or a subreddit or user followed. List is a post's collection, Liked unless named.
 type bookmark struct {
 	List    string `json:"list"`
 	Kind    string `json:"kind"`
@@ -145,10 +148,15 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if r.Method == http.MethodDelete {
 			action = "removed"
+			if kind == "post" && list != "" && list != likedList {
+				if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post' AND id=?", likedList, a.ID, list, id); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND (?='' OR list=?) AND kind=? AND id=?", a.ID, list, list, kind, id); err != nil || kind != "post" {
 				return err
 			}
-			// A post still in another collection is still liked.
+			// Out of one collection, a post is still liked.
 			var kept bool
 			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?)", a.ID, id).Scan(&kept); err != nil || kept {
 				return err
@@ -156,7 +164,7 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 			return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", kind, id, "", false)
 		}
 		if list == "" {
-			list = "Saved"
+			list = likedList
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
 			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, list, kind, id, time.Now().UnixMilli(), snapshot); err != nil || kind != "post" {
@@ -204,11 +212,14 @@ func (s *service) renameCollection(w http.ResponseWriter, r *http.Request, a sto
 	w.WriteHeader(204)
 }
 
-// deleteCollection removes a collection and its posts' places in it.
+// deleteCollection removes a collection, whose posts stay liked.
 func (s *service) deleteCollection(w http.ResponseWriter, r *http.Request, a store.Account) {
 	name := r.PathValue("name")
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post'", likedList, a.ID, name); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND list=? AND kind='post'", a.ID, name)
 		return err
 	})

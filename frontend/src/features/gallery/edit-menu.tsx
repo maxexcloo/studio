@@ -24,6 +24,7 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily, byLabel, choice, group } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
+import { ABOUT } from "./about";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
@@ -159,7 +160,7 @@ export function useEditMenu(ctx: {
       reference(m),
       {
         label: "Save Frame as Image",
-        description: ctx.options.frameAt ? undefined : "Saves the last frame.",
+        description: ABOUT.saveFrame,
         icon: icon(ImageDown),
         // Outside the viewer no frame is showing, so the clip's last one is saved.
         onSelect: () =>

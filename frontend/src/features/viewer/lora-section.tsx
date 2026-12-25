@@ -25,16 +25,17 @@ export type LoraFact = {
   how?: "stored" | FactLink;
 };
 
-/** What the Library says of a LoRA by its ID: its family, role, version, description and words. */
+/** What the Library says of a LoRA by its ID, which its file is named: its name, family, role, version, description and words. */
 export function useLoraFacts() {
   const loras = useLibraryItems(() => "loras");
   const familyName = useFamilyName();
   const me = useMe();
-  return (id: string): Pick<LoraFact, "about" | "description" | "record" | "triggers"> => {
+  return (id: string): Partial<Omit<LoraFact, "strength" | "how">> => {
     const record = ready(loras)?.find((l) => l.id === id);
     if (!record) return {};
     const data = dataOf(record);
     return {
+      name: record.name || id,
       about: [
         data.family ? familyName(data.family) : data.base,
         data.role && data.role[0]!.toUpperCase() + data.role.slice(1),

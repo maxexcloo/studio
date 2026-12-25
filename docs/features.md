@@ -98,10 +98,10 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 Both open inside Studio from the menu on its name, and going back returns to where you were.
 
 - **Civitai:** models, images and videos with search, filters, comments and the settings each item was made with. Install a LoRA into the Library, or go from a model to what others made with it. With your own Civitai key, your collections there and in Studio stay the same.
-- **Reddit:** subreddits, users, search, posts and comments, read through Redlib without a Reddit account. Group subreddits into feeds, and save posts to collections.
+- **Reddit:** subreddits, users, search, posts and comments, read through Redlib without a Reddit account. Group subreddits into feeds, and gather posts in collections.
 - **Bring It In:** import one item, a selection or a whole post. Studio keeps the prompt and settings an image carries from Automatic1111 or ComfyUI, so it can be recreated.
 - **Add to Project:** sends a picture, post, LoRA or model straight to a Dream project.
-- **Like & Dislike:** Like saves an item and Dislike hides it. Creators and subreddits can be hidden too. An item with a prompt also teaches Taste, and Dream can suggest projects from what you save.
+- **Like & Dislike:** Like keeps an item in Liked, or in collections of your own, and Dislike hides it. Creators and subreddits can be hidden too. An item with a prompt also teaches Taste, and Dream can suggest projects from what you like.
 
 ## Organise & Share
 

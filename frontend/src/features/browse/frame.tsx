@@ -212,6 +212,8 @@ export const SelectingBar = (props: {
       onAll={() => props.onAll()}
       onExit={() => props.onDone()}
     >
+      {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
+      <span class="ml-auto h-12 @max-xs:h-11" />
       <Show when={props.count}>{props.children}</Show>
     </SelectionBar>
   </Floating>

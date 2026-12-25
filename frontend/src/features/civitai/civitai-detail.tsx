@@ -1,4 +1,4 @@
-import { Bookmark, Check, Download, ExternalLink, Library } from "lucide";
+import { Check, Download, Library } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
@@ -7,7 +7,6 @@ import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
@@ -22,10 +21,11 @@ import { toast } from "../../ui/toast";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import type { Offer } from "../browse/offer";
+import { SheetBar } from "../browse/offer-bar";
 import { FactSection, TitleSection } from "../viewer/detail-parts";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
-import { InstallButton, useInstall } from "./civitai-install";
+import { useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import { mediaFirst, modelOffer } from "./civitai-menu";
@@ -100,9 +100,7 @@ function useModelPage(props: Props) {
       () => older()?.libraryId,
     ),
     file: () => current()?.files?.find((f) => f.install),
-    lists: saved,
-    saved: () => !!saved.of(ref()),
-    save: () => saved.toggle(ref()),
+    saved,
     /** The installed version's Library record. */
     installed: () => (props.mine.lora(current()?.libraryId)?.installed ? current()!.libraryId : ""),
     canInstall: () =>
@@ -175,7 +173,7 @@ export function CivitaiModel(props: Props) {
         ? [
             {
               label: "Show in Library",
-              icon: <Icon of={Library} />,
+              icon: Library,
               run: () => page.inLibraryPage(page.installed()!),
             },
           ].filter(page.admin)
@@ -183,7 +181,7 @@ export function CivitaiModel(props: Props) {
           ? [
               {
                 label: page.older() ? "Update" : "Install",
-                icon: <Icon of={Download} />,
+                icon: Download,
                 busy: page.install.running() || state === "done",
                 run: page.install.start,
               },
@@ -193,7 +191,7 @@ export function CivitaiModel(props: Props) {
     ];
     return modelOffer(page.m()!, {
       handoff: props.handoff,
-      saved: page.lists,
+      saved: page.saved,
       hides,
       lead,
       version: page.current(),
@@ -215,17 +213,11 @@ export function CivitaiModel(props: Props) {
           title={page.m()?.name ?? "Model"}
           placement="right"
           tall
-          footer={<ModelActions page={page} />}
-          actions={
-            <>
-              <Button
-                variant="ghost"
-                label="Open on Civitai"
-                onClick={() => open(page.page(), "_blank", "noreferrer")}
-              >
-                <Icon of={ExternalLink} />
-              </Button>
-            </>
+          footer={
+            <Show when={page.m()}>
+              <ModelVersion page={page} />
+              <SheetBar offer={offer(0)} />
+            </Show>
           }
         >
           <Show when={page.m()}>
@@ -254,7 +246,7 @@ export function CivitaiModel(props: Props) {
             onModel={props.onModel}
           />
         )}
-        detailActions={() => <ModelActions page={page} />}
+        detailActions={() => <ModelVersion page={page} />}
       />
     </Show>
   );
@@ -370,9 +362,9 @@ function ModelDetails(props: {
           ],
         ]}
       />
-      <Show when={p().saved()}>
+      <Show when={p().saved.liked([p().ref()])}>
         <DetailSection title="Collections">
-          <ListPicker refs={[p().ref()]} />
+          <ListPicker item={p().ref()} />
         </DetailSection>
       </Show>
       <FactSection
@@ -418,8 +410,8 @@ function ModelDetails(props: {
   );
 }
 
-/** The version, how it is installing, then Install and Save on it, pinned under a model's Details. */
-function ModelActions(props: { page: Page }) {
+/** The version shown and how it is installing, pinned under a model's Details; what it can do is in the bar. */
+function ModelVersion(props: { page: Page }) {
   const p = () => props.page;
   return (
     <Show when={p().m()}>
@@ -466,39 +458,6 @@ function ModelActions(props: { page: Page }) {
             </div>
           )}
         </Show>
-        <div class="flex gap-2 *:min-w-0 *:flex-1">
-          <Show
-            when={p().installed()}
-            fallback={
-              <Show when={p().canInstall() && p().current()}>
-                {(v) => (
-                  <InstallButton
-                    version={v().id}
-                    replaces={p().older()?.libraryId}
-                    label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
-                  />
-                )}
-              </Show>
-            }
-          >
-            {(id) => (
-              <Show when={p().admin()}>
-                <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
-                  <Icon of={Library} />
-                  Show in Library
-                </Button>
-              </Show>
-            )}
-          </Show>
-          <Button
-            variant="secondary"
-            aria-pressed={p().saved() ? "true" : "false"}
-            onClick={() => p().save()}
-          >
-            <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
-            {p().saved() ? "Saved" : "Save"}
-          </Button>
-        </div>
       </div>
     </Show>
   );

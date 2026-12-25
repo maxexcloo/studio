@@ -3264,7 +3264,7 @@ export type CivitaiSetting = { "name": string; "value": string; };
 
 export type CivitaiSyncStatus = { "failed"?: string; "syncedAt"?: number; "syncing": boolean; "username"?: string; };
 
-export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
+export type CivitaiUsedResource = { "baseModel": string; "description"?: string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
 
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 

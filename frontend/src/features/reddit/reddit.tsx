@@ -1,27 +1,22 @@
-import { Bookmark, BookmarkX, Download, FolderKanban, Plus } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
 import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
-import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
-import { undoable } from "../../lib/undo";
 import { queryClient } from "../../queries/client";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/reddit";
-import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Empty } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useAddToProject } from "../browse/add-to-project";
 import { BackButton } from "../browse/back-button";
 import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
 import { asked, setAsked, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
+import { SelectedActions } from "../browse/selected-actions";
 import { useReddit } from "./reddit-actions";
 import { SortControls, usePlaceActions, Where, type SavedSort } from "./reddit-bar";
 import { UserComments } from "./reddit-comments";
@@ -31,6 +26,7 @@ import { Posts } from "./reddit-posts";
 import { SearchField } from "./reddit-search";
 import {
   address,
+  allImported,
   back,
   openAddress,
   openText,
@@ -88,7 +84,7 @@ export default function Reddit() {
   setTrail([]);
   setReading(undefined);
 
-  // A collection goes with its last post, and the choice returns to every saved post.
+  // A collection goes with its last post, and the choice returns to every liked post.
   const collected = () => (reddit.collections().includes(spot().list) ? spot().list : "");
   const pages = () => (!onSaved() && listing.data?.pages) || [];
   const saves = createMemo(() => {
@@ -127,7 +123,7 @@ export default function Reddit() {
           ).values(),
         ],
   );
-  // Saved posts of the kind shown all show, whatever the view or the account's hides leave out elsewhere.
+  // Liked posts of the kind shown all show, whatever the view or the account's hides leave out elsewhere.
   const listed = (p: RedditPost) =>
     visible(p) &&
     !reddit.hides.hides(
@@ -197,30 +193,13 @@ export default function Reddit() {
   );
 
   const chosen = () => posts().filter((p) => selected()?.has(p.id));
+  const pictured = () => chosen().filter((p) => p.media?.length);
   const toProject = useAddToProject();
-  /** Add to Project's rows for the posts chosen with pictures or videos, none while Dream is off. */
-  const projectRows = () =>
-    toProject(reddit.postsToAdd(chosen().filter((p) => p.media?.length)))[0]?.items;
   const importSelected = async () => {
     setImporting(true);
     const left = await reddit.importPosts(chosen());
     setImporting(false);
     setSelected(left.length ? new Set(left.map((p) => p.id)) : undefined);
-  };
-  const saveSelected = (list: string) => {
-    for (const p of chosen()) void reddit.add({ kind: "post", id: p.id, list, post: p });
-    setSelected(undefined);
-  };
-  const removeSelected = () => {
-    const list = collected() || undefined;
-    const gone = chosen().map((p) => ({ post: p, lists: reddit.saved().get(p.id)?.lists ?? [] }));
-    for (const { post: p } of gone) void reddit.remove({ kind: "post", id: p.id, list });
-    setSelected(undefined);
-    undoable(`Removed ${count(gone.length, "post")} from ${list ?? "Saved"}`, () => {
-      for (const { post: p, lists } of gone)
-        for (const l of list ? [list] : lists)
-          void reddit.add({ kind: "post", id: p.id, list: l, post: p });
-    });
   };
 
   // Each listing keeps its scroll, across places and while Studio's own pages are open.
@@ -247,7 +226,7 @@ export default function Reddit() {
     });
   };
   const empty = () => {
-    if (onSaved()) return spot().q || collected() ? "No Matches" : "No Saved Posts";
+    if (onSaved()) return spot().q || collected() ? "No Matches" : "No Liked Posts";
     if (spot().q || all().length) return "No Matches";
     // Reddit leaves a hidden profile's posts out of its listing and of author searches alike.
     return placeKind(spot().place) === "user" ? "This profile hides its posts" : "No Posts";
@@ -292,67 +271,21 @@ export default function Reddit() {
       refreshing={loading().isFetching && !listing.isFetchingNextPage}
       selection={
         <SelectingBar
-          count={selected()?.size ?? 0}
+          count={chosen().length}
           total={posts().length}
           onAll={() => setSelected(new Set(posts().map((p) => p.id)))}
           onDone={() => setSelected(undefined)}
         >
-          <Show when={chosen().some((p) => p.media?.length)}>
-            <Button
-              variant="ghost"
-              label="Import"
-              pending={importing()}
-              onClick={() => void importSelected()}
-            >
-              <Icon of={Download} />
-            </Button>
-          </Show>
-          <Show when={chosen().some((p) => p.media?.length) && projectRows()}>
-            <Menu
-              label="Add to Project"
-              placement="top-end"
-              items={() =>
-                (projectRows() ?? []).map((row) => ({
-                  ...row,
-                  onSelect: () => {
-                    row.onSelect?.();
-                    setSelected(undefined);
-                  },
-                }))
-              }
-              trigger={(p) => (
-                <Button {...p} variant="ghost" label="Add to Project">
-                  <Icon of={FolderKanban} />
-                </Button>
-              )}
-            />
-          </Show>
-          <Menu
-            label="Save"
-            placement="top-end"
-            items={[
-              ...reddit.collections().map((list) => ({
-                label: list,
-                onSelect: () => saveSelected(list),
-              })),
-              {
-                label: "New Collection…",
-                icon: <Icon of={Plus} />,
-                divider: true,
-                onSelect: () => reddit.newCollection(chosen()),
-              },
-            ]}
-            trigger={(p) => (
-              <Button variant="ghost" {...p} label="Save">
-                <Icon of={Bookmark} />
-              </Button>
-            )}
+          <SelectedActions
+            source="reddit"
+            onImport={pictured().some((p) => !allImported(p)) ? importSelected : undefined}
+            importing={importing()}
+            liked={reddit.liked(chosen())}
+            collections={() => reddit.likeItems(chosen())}
+            hides={() => chosen().map(reddit.hideOf)}
+            project={pictured().length ? toProject(reddit.postsToAdd(pictured())) : []}
+            onDone={() => setSelected(undefined)}
           />
-          <Show when={onSaved() || chosen().every((p) => reddit.saved().has(p.id))}>
-            <Button variant="ghost" label="Remove" onClick={removeSelected}>
-              <Icon of={BookmarkX} />
-            </Button>
-          </Show>
         </SelectingBar>
       }
     >

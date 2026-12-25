@@ -42,12 +42,17 @@ async function closeMenus(page: Page) {
 export const sheet = (page: Page, title: string) =>
   page.getByRole("dialog", { name: title, exact: true });
 
-/** Imports the selected tiles from the selection bar. */
-export const importSelected = (page: Page) =>
-  browser(page)
-    .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Import", exact: true })
-    .click();
+/** The bar of what can be done with the tiles selected. */
+export const selectionBar = (page: Page) =>
+  browser(page).getByRole("toolbar", { name: "Selection", exact: true });
+
+/** Imports the selected tiles from the selection bar, whose ⋯ holds it on a phone. */
+export async function importSelected(page: Page) {
+  const bar = selectionBar(page);
+  if (!isPhone(page)) return bar.getByRole("button", { name: "Import", exact: true }).click();
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+}
 
 /** Switches between Studio, Civitai and Reddit from the mark. */
 export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Reddit") {
@@ -150,7 +155,7 @@ export async function placeAction(page: Page, name: string) {
   return page.getByRole("menuitem", { name, exact: true });
 }
 
-/** Opens a place from the dropdown, such as Saved or a collection. */
+/** Opens a place from the dropdown, such as Liked or a collection. */
 export async function showPlace(page: Page, name: string) {
   await places(page).click();
   await page.getByRole("menuitemradio", { name, exact: true }).click();

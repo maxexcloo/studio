@@ -236,8 +236,9 @@ function Body(props: { item: StoreMedia }) {
                 .filter((r) => r.name)
                 .map((r) => ({
                   name: r.name!,
-                  strength: r.weight || undefined,
                   about: [r.version, r.baseModel],
+                  ...loraFacts(r.name!),
+                  strength: r.weight || undefined,
                 }))}
             />
           </>
