@@ -128,7 +128,8 @@ func (s *service) runFile(w http.ResponseWriter, r *http.Request) {
 	}
 	items, _, err := s.run(r.Context(), r.PathValue("token"), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		items, err = s.chatItem(r.Context(), r.PathValue("token"), id)
+		items = make([]store.Media, 1)
+		items[0], err = s.chatItem(r.Context(), r.PathValue("token"), id)
 	}
 	if !plugin.Respond(w, err, notFound) {
 		return

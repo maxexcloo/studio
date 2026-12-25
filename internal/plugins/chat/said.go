@@ -11,17 +11,33 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// thread reads a chat's title and the IDs of the messages on the branch it shows, for plugin.Chats.
-func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []int64, err error) {
+// thread reads a chat's title and the messages on the branch it shows, for plugin.Chats.
+func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []plugin.ThreadMessage, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT title FROM chat_conversations WHERE id=? AND account_id=?`, chat, account).Scan(&title); err != nil {
 		return "", nil, err
 	}
-	rows, err := tx.QueryContext(ctx, branch+`SELECT id FROM branch ORDER BY id`, chat)
+	rows, err := tx.QueryContext(ctx, branch+`SELECT `+messageFields+` FROM chat_messages WHERE id IN branch ORDER BY id`, chat)
 	if err != nil {
 		return "", nil, err
 	}
-	messages, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
-	return title, messages, err
+	records, err := store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) })
+	if err != nil {
+		return "", nil, err
+	}
+	making := map[string]bool{}
+	for _, m := range records {
+		message := plugin.ThreadMessage{ID: m.ID, Media: m.Images}
+		for _, call := range m.Calls {
+			making[call.ID] = makes[call.Function.Name]
+		}
+		if m.Role == "tool" && making[m.ToolCallID] {
+			if message.Media, err = madeBy(ctx, tx, account, m.Content); err != nil {
+				return "", nil, err
+			}
+		}
+		messages = append(messages, message)
+	}
+	return title, messages, nil
 }
 
 // makes are the tools whose jobs' results the thread shows as what the reply made. Others list jobs
@@ -33,8 +49,12 @@ var inlineMedia = regexp.MustCompile(`!\[([^\]]*)\]\(/api/media/[^)]*\)`)
 
 // said reads what a chat's messages show the person, for plugin.Chats: never reasoning, arguments,
 // results as the model reads them or attached files.
-func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []int64) ([]plugin.Said, error) {
-	list, err := json.Marshal(messages)
+func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []plugin.ThreadMessage) ([]plugin.Said, error) {
+	ids, media := make([]int64, len(messages)), map[int64][]int64{}
+	for i, m := range messages {
+		ids[i], media[m.ID] = m.ID, m.Media
+	}
+	list, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
 	}
@@ -49,26 +69,19 @@ func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages 
 		return nil, err
 	}
 	out := []plugin.Said{}
-	making := map[string]bool{}
 	for _, m := range records {
 		switch m.Role {
 		case "user":
-			out = append(out, plugin.Said{Role: m.Role, Text: m.Content, Media: m.Images})
+			out = append(out, plugin.Said{Role: m.Role, Text: m.Content, Media: media[m.ID]})
 		case "assistant":
-			for _, call := range m.Calls {
-				making[call.ID] = makes[call.Function.Name]
-			}
 			out = append(out, plugin.Said{Role: m.Role, Text: inlineMedia.ReplaceAllString(m.Content, "$1")})
 		case "tool":
-			if !making[m.ToolCallID] || len(out) == 0 {
-				continue
-			}
-			made, err := madeBy(ctx, tx, account, m.Content)
-			if err != nil {
-				return nil, err
+			// messages may name a result without the reply that asked for it.
+			if len(out) == 0 || out[len(out)-1].Role != "assistant" {
+				out = append(out, plugin.Said{Role: "assistant"})
 			}
 			last := &out[len(out)-1]
-			last.Media = append(last.Media, made...)
+			last.Media = append(last.Media, media[m.ID]...)
 		}
 	}
 	shown := out[:0]

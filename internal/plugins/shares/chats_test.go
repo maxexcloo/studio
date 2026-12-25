@@ -1,6 +1,7 @@
 package shares_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
@@ -225,5 +227,92 @@ func TestSharedChatIsASnapshotUntilUpdatedAndGoesWithItsLinkChatAndAccount(t *te
 	gone(again, "a deleted chat")
 	if list := apitest.ReadJSON[[]chatLink](t, apitest.Request(t, f, "GET", "/api/plugins/shares/chats", "", nil, 200)); len(list) != 0 {
 		t.Fatalf("a deleted chat is still listed: %+v", list)
+	}
+}
+
+func TestSharedChatServesTheItemsItHadWhenSharedAndNothingOnceTheyGo(t *testing.T) {
+	t.Parallel()
+	f, start, say := chatStudio(t)
+	guest := f.Guest()
+	jobs := func() []store.Job {
+		return apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items
+	}
+	id := start("Later Pictures")
+	say(id, `{"content":"fixture:tool generate {\"prompt\":\"a gum tree\",\"models\":[\"fixture-image\"]}"}`)
+	made, job := finished(t, jobs), jobs()[0].ID
+	path := "/api/plugins/shares/chats/" + id
+	link := apitest.ReadJSON[chatLink](t, apitest.Request(t, f, "POST", path, "", nil, 201))
+	page := strings.TrimPrefix(link.URL, f.URL)
+	api := strings.Replace(page, "/share/", "/api/shares/", 1)
+	answers := func(item int64, want int) {
+		t.Helper()
+		for _, part := range []string{"file", "thumb"} {
+			if got := status(t, guest, fmt.Sprintf("%s/%s/%d", api, part, item)).StatusCode; got != want {
+				t.Errorf("%s of item %d answers %d, want %d", part, item, got, want)
+			}
+		}
+	}
+	shown := func() (out []int64) {
+		for _, m := range apitest.ReadJSON[sharedChat](t, apitest.Request(t, guest, "GET", api+"/chat", "", nil, 200)).Messages {
+			for _, item := range m.Media {
+				out = append(out, item.ID)
+			}
+		}
+		return out
+	}
+
+	// The job makes another item after the chat is shared.
+	later := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image"}})[0]
+	apitest.Exec(t, f, "UPDATE media SET job_id=? WHERE id=?", job, later)
+	if got := shown(); !slices.Equal(got, []int64{made}) {
+		t.Errorf("the page shows %v, want only %d", got, made)
+	}
+	answers(made, 200)
+	answers(later, 404)
+	apitest.Request(t, f, "POST", path, "", nil, 201).Body.Close()
+	if got := shown(); !slices.Equal(got, []int64{made, later}) {
+		t.Errorf("Update Link shows %v, want %v", got, []int64{made, later})
+	}
+	answers(later, 200)
+	apitest.Exec(t, f, "UPDATE media SET hidden=1 WHERE id=?", later)
+	answers(later, 404)
+
+	// With no text, deleting its last picture leaves nothing to show.
+	apitest.Exec(t, f, "UPDATE chat_messages SET content='' WHERE role<>'tool'")
+	if got := status(t, guest, page).StatusCode; got == 404 {
+		t.Errorf("a chat with only a picture answers %d", got)
+	}
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("/api/media/%d", made), "", nil, 204).Body.Close()
+	for _, address := range []string{page, api + "/chat"} {
+		if got := status(t, guest, address).StatusCode; got != 404 {
+			t.Errorf("a chat with nothing left answers %d", got)
+		}
+	}
+	apitest.Request(t, f, "POST", path, "", nil, 400).Body.Close()
+}
+
+func TestSharedChatForgetsALinkSignedWithAnotherKeyAndADeletedChat(t *testing.T) {
+	t.Parallel()
+	f, start, say := chatStudio(t)
+	id := start("Old Key")
+	say(id, `{"content":"fixture:reply First"}`)
+	path := "/api/plugins/shares/chats/" + id
+	apitest.Request(t, f, "POST", path, "", nil, 201).Body.Close()
+	apitest.Exec(t, f, "UPDATE shares_chats SET token_hash=?", store.TokenHash("old-token"))
+	if list := apitest.ReadJSON[[]chatLink](t, apitest.Request(t, f, "GET", "/api/plugins/shares/chats", "", nil, 200)); len(list) != 1 || list[0].URL != "" {
+		t.Errorf("the list shows an address that doesn't open: %+v", list)
+	}
+	if link := apitest.ReadJSON[chatLink](t, apitest.Request(t, f, "POST", path, "", nil, 201)); link.URL != "" {
+		t.Errorf("Update Link shows an address that doesn't open: %+v", link)
+	}
+	apitest.Request(t, f.Guest(), "GET", "/api/shares/old-token/chat", "", nil, 200).Body.Close()
+
+	apitest.Request(t, f, "DELETE", "/api/plugins/chat/conversations/"+id, "", nil, 204).Body.Close()
+	for left := 1; left > 0 && !t.Failed(); time.Sleep(5 * time.Millisecond) {
+		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM shares_chats").Scan(&left)
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -40,6 +40,13 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 	if len(listed) != 2 || listed[0] != link || !strings.HasPrefix(link.URL, f.URL+"/share/") || listed[1].URL != "" {
 		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
 	}
+	// Nor is one signed with another key, whose address wouldn't open.
+	hash := store.TokenHash(link.URL[strings.LastIndex(link.URL, "/")+1:])
+	apitest.Exec(t, f, "UPDATE media_shares SET token_hash='another key' WHERE id=?", link.ID)
+	if listed := apitest.ReadJSON[[]struct{ URL string }](t, apitest.Request(t, f, "GET", itemPath, "", nil, 200)); listed[0].URL != "" {
+		t.Fatalf("the list shows an address that doesn't open: %+v", listed)
+	}
+	apitest.Exec(t, f, "UPDATE media_shares SET token_hash=? WHERE id=?", hash, link.ID)
 	public := f.Guest()
 	apitest.Request(t, public, "GET", "/api/shares/unsigned-token/file", "", nil, 200).Body.Close()
 	path := strings.TrimPrefix(link.URL, f.URL)
@@ -86,5 +93,27 @@ func TestSharedAudioPlaysOnThePublicPage(t *testing.T) {
 	response.Body.Close()
 	if !strings.Contains(string(page), "<audio") || strings.Contains(string(page), "<img") {
 		t.Fatalf("shared audio isn't playable: %s", page)
+	}
+}
+
+func TestSharedVideoIsServedAsACopyInRanges(t *testing.T) {
+	t.Parallel()
+	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
+		map[string]config.Plugin{"shares": {Enabled: true}})
+	for mime, want := range map[string]int{"video/mp4": 206, "video/unknown": 404} {
+		item, err := f.Files.Ingest(t.Context(), mime, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: mime,
+			Width: 16, Height: 16, Duration: 1}, Body: io.NopCloser(strings.NewReader("original of " + mime))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		link := apitest.ReadJSON[struct{ URL string }](t, apitest.Request(t, f, "POST", fmt.Sprintf("/api/plugins/shares/media/%d", item.ID), "", nil, 201))
+		path := strings.Replace(strings.TrimPrefix(link.URL, f.URL), "/share/", "/api/shares/", 1) + "/file"
+		response := apitest.Request(t, f.Guest(), "GET", path, "", map[string]string{"Range": "bytes=0-6"}, want)
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		// The stand-in ffmpeg writes "fixture thumb".
+		if want == 206 && string(body) != "fixture" || strings.Contains(string(body), "original") {
+			t.Errorf("%s: served %q", mime, body)
+		}
 	}
 }

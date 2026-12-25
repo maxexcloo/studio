@@ -55,7 +55,7 @@ func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, erro
 	if suffix == playbackSuffix {
 		return nil, ErrNoDisplay
 	}
-	if err := f.makeDisplay(ctx, record.Path, suffix, true); err != nil {
+	if err := f.makeDisplay(ctx, record, suffix, true); err != nil {
 		return nil, err
 	}
 	return os.Open(cached)
@@ -83,33 +83,34 @@ func playback(ctx context.Context, input, output string) error {
 	return exec.CommandContext(ctx, "ffmpeg", append(args, "-map", "0:a:0?", "-c:a", "aac", output)...).Run()
 }
 
-// makeDisplay makes the display copy of the original at path unless it exists or is being made,
+// makeDisplay makes an item's display copy, or its clean one, unless it exists or is being made,
 // in which case it waits for that copy.
-func (f *Files) makeDisplay(ctx context.Context, path, suffix string, request bool) error {
+func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string, request bool) error {
+	path, cached := item.Path, f.derivedPath(item.Path, suffix)
 	f.displayMu.Lock()
-	if err, ok := f.settled[path]; ok {
+	if err, ok := f.settled[cached]; ok {
 		f.displayMu.Unlock()
 		return err
 	}
-	if done, ok := f.making[path]; ok {
+	if done, ok := f.making[cached]; ok {
 		f.displayMu.Unlock()
 		select {
 		case <-done:
 			// The maker may have been cancelled; this call finds the copy or makes it.
-			return f.makeDisplay(ctx, path, suffix, request)
+			return f.makeDisplay(ctx, item, suffix, request)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
 	done := make(chan struct{})
-	f.making[path] = done
+	f.making[cached] = done
 	if request {
 		f.requests++
 	}
 	f.displayMu.Unlock()
 	defer func() {
 		f.displayMu.Lock()
-		delete(f.making, path)
+		delete(f.making, cached)
 		if request {
 			f.requests--
 		}
@@ -117,15 +118,23 @@ func (f *Files) makeDisplay(ctx context.Context, path, suffix string, request bo
 		close(done)
 	}()
 
-	cached := f.derivedPath(path, suffix)
 	if _, err := os.Stat(cached); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	maker := f.display
-	if suffix == playbackSuffix {
+	maker, refusal := f.display, ErrNoDisplay
+	switch suffix {
+	case playbackSuffix:
 		maker = f.playback
+	case cleanSuffix:
+		maker, refusal = func(ctx context.Context, input, output string) error { return f.clean(ctx, item.MIME, input, output) }, ErrNoClean
+		select {
+		case f.cleaning <- struct{}{}:
+			defer func() { <-f.cleaning }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	source := f.original(store.Media{Path: path})
+	source := f.original(item)
 	dir, err := os.MkdirTemp(f.root, ".staging-")
 	if err != nil {
 		return err
@@ -139,10 +148,10 @@ func (f *Files) makeDisplay(ctx context.Context, path, suffix string, request bo
 		if errors.Is(err, errPlays) {
 			err = f.db.SetPlays(ctx, path)
 		} else {
-			err = fmt.Errorf("%w: %w", ErrNoDisplay, err)
+			err = fmt.Errorf("%w: %w", refusal, err)
 		}
 		f.displayMu.Lock()
-		f.settled[path] = err
+		f.settled[cached] = err
 		f.displayMu.Unlock()
 		return err
 	}
@@ -225,7 +234,7 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 			}
 		}
 		start := time.Now()
-		if err := f.makeDisplay(ctx, path, suffix, false); err != nil {
+		if err := f.makeDisplay(ctx, item, suffix, false); err != nil {
 			if ctx.Err() == nil {
 				slog.Warn("make display copy", "path", path, "error", err)
 			}
