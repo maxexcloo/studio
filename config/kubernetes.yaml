@@ -130,6 +130,10 @@ spec:
                 name: studio-agent
           ports:
             - containerPort: 8790
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8790
           volumeMounts:
             - name: models
               mountPath: /models

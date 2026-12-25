@@ -17,5 +17,10 @@
 !NOTICE
 **/*_test.go
 **/node_modules
+frontend/AGENTS.md
+frontend/DESIGN.md
 frontend/dist
 frontend/e2e
+frontend/playwright*.config.ts
+frontend/test
+frontend/test-results

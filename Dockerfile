@@ -13,12 +13,13 @@ FROM docker.io/library/golang:alpine AS build
 ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY frontend/embed.go frontend/
 COPY --from=web /src/dist/ frontend/dist/
-RUN --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio ./cmd/studio && mkdir -p /data
 
 FROM scratch AS prebuilt
@@ -30,9 +31,11 @@ FROM docker.io/library/golang:alpine AS agent-build
 ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/studio-agent/ cmd/studio-agent/
 COPY internal/agent/ internal/agent/
-RUN --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio-agent ./cmd/studio-agent
 
 # Built with --target agent; a plain build makes Studio, the last stage.
