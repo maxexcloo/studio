@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
@@ -191,5 +192,14 @@ func TestRequestSettingsDropsWhatTheCardDoesNotTake(t *testing.T) {
 	// A card Studio hasn't read drops nothing.
 	if settings, dropped, _ := (services{}).requestSettings(t.Context(), args, "new", queue.Capabilities{}); settings.Negative != "fog" || len(dropped) != 0 {
 		t.Fatalf("settings %+v, dropped %v", settings, dropped)
+	}
+}
+
+// TestCharacterCardsRunAsWritten checks that an MCP client can send every card's prompt as it is.
+func TestCharacterCardsRunAsWritten(t *testing.T) {
+	for _, card := range prompts.Cards.Cards {
+		if problem := promptProblem([]string{prompts.Cards.Keep + " " + card.Prompt}); problem != "" {
+			t.Errorf("%s: %s", card.Role, problem)
+		}
 	}
 }

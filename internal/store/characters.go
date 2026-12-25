@@ -22,12 +22,16 @@ type Character struct {
 	Face  int64 `json:"face,omitempty"`
 	Body  int64 `json:"body,omitempty"`
 	Scene int64 `json:"scene,omitempty"`
+	// A three-quarter view, and a sheet of expressions.
+	Angle       int64 `json:"angle,omitempty"`
+	Expressions int64 `json:"expressions,omitempty"`
 }
 
-// Pictures are the character's pictures in the order a model's slots take them.
+// Pictures are the character's pictures in the order a model's slots take them, the ones that hold
+// a person best first.
 func (c Character) Pictures() []int64 {
 	var ids []int64
-	for _, id := range []int64{c.Face, c.Body, c.Scene} {
+	for _, id := range []int64{c.Face, c.Body, c.Angle, c.Scene, c.Expressions} {
 		if id != 0 {
 			ids = append(ids, id)
 		}
@@ -48,11 +52,13 @@ func (c Character) Prompt(prompt string) string {
 const characterColumns = `c.id,c.name,c.appearance,
 	coalesce((SELECT id FROM media WHERE id=c.face AND deleted_at IS NULL),0),
 	coalesce((SELECT id FROM media WHERE id=c.body AND deleted_at IS NULL),0),
-	coalesce((SELECT id FROM media WHERE id=c.scene AND deleted_at IS NULL),0)`
+	coalesce((SELECT id FROM media WHERE id=c.scene AND deleted_at IS NULL),0),
+	coalesce((SELECT id FROM media WHERE id=c.angle AND deleted_at IS NULL),0),
+	coalesce((SELECT id FROM media WHERE id=c.expressions AND deleted_at IS NULL),0)`
 
 func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 	var c Character
-	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene)
+	err := row.Scan(&c.ID, &c.Name, &c.Appearance, &c.Face, &c.Body, &c.Scene, &c.Angle, &c.Expressions)
 	return c, err
 }
 
@@ -101,11 +107,11 @@ func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (
 	}
 	var err error
 	if c.ID == 0 {
-		err = s.write.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene) VALUES (?,?,?,?,?,?) RETURNING id",
-			account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene)).Scan(&c.ID)
+		err = s.write.QueryRowContext(ctx, "INSERT INTO characters(account_id,name,appearance,face,body,scene,angle,expressions) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+			account, c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions)).Scan(&c.ID)
 	} else {
-		err = s.write.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=? WHERE account_id=? AND id=? RETURNING id",
-			c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), account, c.ID).Scan(&c.ID)
+		err = s.write.QueryRowContext(ctx, "UPDATE characters SET name=?,appearance=?,face=?,body=?,scene=?,angle=?,expressions=? WHERE account_id=? AND id=? RETURNING id",
+			c.Name, c.Appearance, picture(c.Face), picture(c.Body), picture(c.Scene), picture(c.Angle), picture(c.Expressions), account, c.ID).Scan(&c.ID)
 	}
 	if err != nil {
 		return Character{}, err

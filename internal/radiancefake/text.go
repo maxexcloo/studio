@@ -275,6 +275,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			}
 		}
 	}
+	if strings.HasPrefix(system, "Write a character: ") {
+		parts = []string{`{"name":"Mara","appearance":"a tall woman in her thirties with short silver hair and green eyes, wearing a navy wool peacoat"}`}
+	}
 	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
 	// "fixture:tools <count> <name> <arguments>" calls it count times at once.
 	name, arguments, count := "search", `{"query":"fixture"}`, 1

@@ -58,7 +58,8 @@ export function Grid(props: {
   const picked = (m: StoreMedia) => slotOf().has(m.id);
   // The run a mouse is sweeping, shown as it would end; it is picked once let go.
   const [sweep, setSweep] = createSignal<{ from: number; to: number; add: boolean } | null>(null);
-  let anchor = -1;
+  // The last item tapped, by ID: others may arrive before it meanwhile.
+  let anchor = 0;
   const run = (a: number, b: number) => items().slice(Math.min(a, b), Math.max(a, b) + 1);
   const swept = (i: number) => {
     const s = sweep();
@@ -71,7 +72,7 @@ export function Grid(props: {
     if (!s) return;
     setSweep(null);
     if (s.from === s.to) return;
-    anchor = s.to;
+    anchor = items()[s.to].id;
     props.onPick(run(s.from, s.to), s.add);
   };
   window.addEventListener("pointerup", release);
@@ -84,9 +85,10 @@ export function Grid(props: {
     const m = items()[i];
     const add = !picked(m);
     if (add && props.full) return;
-    if (e.shiftKey && anchor >= 0 && anchor !== i) props.onPick(run(anchor, i), add);
+    const from = items().findIndex((x) => x.id === anchor);
+    if (e.shiftKey && from >= 0 && from !== i) props.onPick(run(from, i), add);
     else props.onPick([m], add);
-    anchor = i;
+    anchor = m.id;
   };
   const move = (e: KeyboardEvent, i: number) => {
     const by = KEYS[e.key];

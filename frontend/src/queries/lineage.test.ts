@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob } from "../api/types.gen";
 import { newest } from "./lineage";
 
 const job = (id: number, status: string, retryOf?: number) => ({ id, status, retryOf }) as StoreJob;

@@ -117,6 +117,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sets", a.authenticated(a.listSets))
 	mux.HandleFunc("PUT /api/sets/{set}", a.authenticated(a.updateSet))
 	mux.HandleFunc("GET /api/characters", a.authenticated(a.characters))
+	mux.HandleFunc("GET /api/characters/cards", a.authenticated(a.characterCards))
 	mux.HandleFunc("POST /api/characters", a.authenticated(a.characters))
 	mux.HandleFunc("PUT /api/characters/{id}", a.authenticated(a.characters))
 	mux.HandleFunc("DELETE /api/characters/{id}", a.authenticated(a.characters))
