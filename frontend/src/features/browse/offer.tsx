@@ -14,7 +14,7 @@ import {
 
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { type MenuItem, newTab } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { byLabel, group } from "../../ui/menu-items";
 import type { ExternalAction } from "./external-viewer";
 import { hide, unhide, type HideRef, type Source } from "./hides";
 
@@ -57,9 +57,6 @@ export type Offer = {
   /** Its own address in Studio, which a tile's menu opens in a new tab. */
   href: string;
 };
-
-const byLabel = <T extends { label: string }>(list: T[]) =>
-  list.toSorted((a, b) => a.label.localeCompare(b.label));
 
 /** Its imports, one `Import` holding both where it can bring in the item or its whole post. */
 const importsOf = (o: Offer): ExternalAction[] => {

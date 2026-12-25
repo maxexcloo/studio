@@ -14,7 +14,6 @@ import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { chatAbout } from "../../lib/handover";
-import { desktop } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
@@ -160,10 +159,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const g = groups();
     return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
-  // As the viewer's bar: the create actions by name, a hairline, the likes, then everything else in
-  // one ⋯, Delete last. A phone's create actions are in it too.
-  const overflow = (): MenuItem[] =>
-    sections(desktop() ? ["record", "share", "delete"] : ["create", "record", "share", "delete"]);
+  // As the viewer's bar: the create actions (named on desktop, icons on phones), a hairline, the
+  // likes, then everything else in one ⋯, Delete last.
+  const overflow = (): MenuItem[] => sections(["record", "share", "delete"]);
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
@@ -182,7 +180,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
       <span class="ml-auto h-12 @max-xs:h-11" />
       <Show when={selection(props.kind).size}>
-        <Show when={desktop() && groups().create.length}>
+        <Show when={groups().create.length}>
           <For each={groups().create} keyed={(i) => i.label}>
             {(i) => <CreateAction item={i()} />}
           </For>

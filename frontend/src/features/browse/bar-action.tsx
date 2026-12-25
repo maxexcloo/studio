@@ -15,7 +15,6 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
         <NamedAction
           label={a().label}
           icon={<Icon of={a().icon} />}
-          iconed
           compact={props.compact}
           aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
           data-mark
@@ -34,7 +33,6 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
               {...p}
               label={a().label}
               icon={<Icon of={a().icon} />}
-              iconed
               compact={props.compact}
               menu
               data-mark

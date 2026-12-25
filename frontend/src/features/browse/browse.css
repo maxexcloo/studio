@@ -1,4 +1,4 @@
 /* Browse scrolls with the window on a phone, so a layer it opened over leaves the document's flow. */
-html[data-scroll="layer"]:has(.browse) .layer {
+html[data-scroll="layer"][data-browse] .layer {
   display: none;
 }

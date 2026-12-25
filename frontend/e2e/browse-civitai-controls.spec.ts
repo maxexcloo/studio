@@ -333,7 +333,14 @@ test("Civitai's viewer closes with × back to its listing, and the mark leads ba
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await expect(viewer(page)).toBeAttached();
-  await page.locator("[data-chrome]").getByRole("button", { name: "Close", exact: true }).click();
+  if (isPhone(page)) {
+    await expect(
+      page.locator("[data-chrome]").getByRole("button", { name: "Close", exact: true }),
+    ).toHaveCount(0);
+    await page.goBack();
+  } else {
+    await page.locator("[data-chrome]").getByRole("button", { name: "Close", exact: true }).click();
+  }
   await expect(viewer(page)).toHaveCount(0);
   await expect(browser(page).getByRole("link", { name: "Image by painter" }).first()).toBeVisible();
   await pickFromMark(page, "Studio");
