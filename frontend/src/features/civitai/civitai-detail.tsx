@@ -93,9 +93,13 @@ function useModelPage(props: Props) {
     id: props.open.id,
     name: m()?.name ?? "Model",
   });
+  /** Whether a version runs on a model Studio has. */
+  const works = (v?: { baseModel: string }) =>
+    m() && v ? props.mine.works(m()!.type, [v.baseModel]) : undefined;
   return {
     model,
     m,
+    works,
     versions,
     current,
     version,
@@ -114,12 +118,12 @@ function useModelPage(props: Props) {
     installed: () => (props.mine.lora(current()?.libraryId)?.installed ? current()!.libraryId : ""),
     canInstall: () =>
       !!m() && installable(m()!.type) && installs() && !!current() && !current()!.earlyAccess,
-    /** What runs it here, said only when something does. */
+    /** What runs it here, or that nothing does. */
     runs: () => {
       const served = props.mine.served(props.open.id);
       if (served) return `Running here as ${served}`;
       const takers = new Set(props.mine.takers(current()?.baseModel ?? "").map((t) => t.name));
-      if (!installable(m()!.type) || !takers.size) return undefined;
+      if (!takers.size || !installable(m()!.type)) return works(current());
       return `Works with ${takers.size > 2 ? count(takers.size, "model") : [...takers].join(" & ")}`;
     },
     inLibraryPage: (id: string) => props.handoff.inLibrary(id),
@@ -311,6 +315,17 @@ function ModelDetails(props: { page: Page }) {
   return (
     <div class="divide-y divide-separator">
       <TitleSection title={m().name}>
+        <Show when={creator()}>
+          <p>
+            <button
+              type="button"
+              class="cursor-pointer rounded-sm font-medium text-muted outline-none hover:text-foreground focus-visible:status-focused"
+              onClick={() => p().leave({ tab: "models", creator: creator() })}
+            >
+              by {creator()}
+            </button>
+          </p>
+        </Show>
         <p class="text-muted">
           {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
         </p>
@@ -457,7 +472,9 @@ function ModelVersion(props: { page: Page }) {
               .map((v) => ({
                 value: String(v.id),
                 label: v.name,
-                description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+                description: [v.baseModel, p().inLibrary(v) || p().works(v)]
+                  .filter(Boolean)
+                  .join(" · "),
               }))}
             onChange={(v) => p().setVersion(Number(v))}
           />

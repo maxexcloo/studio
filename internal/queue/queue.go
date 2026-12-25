@@ -445,12 +445,12 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 			q.showWait(job, why)
 			return nil
 		}
-		delete(q.expansions, job.ID)
 	}
 	if job.Status == "queued" && job.RadianceID == "" && q.routeFull(job) {
 		q.mu.Unlock()
 		return nil
 	}
+	delete(q.expansions, job.ID)
 	ctx, cancel := context.WithCancel(q.ctx)
 	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}

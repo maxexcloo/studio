@@ -109,7 +109,7 @@ plugins:
 		"plugins.cloud.enabled":   "Off until STUDIO_CLOUD_API_KEY is set",
 	}
 	for _, s := range list {
-		if s.Waiting != want[s.Key] || want[s.Key] != "" && (s.Value != false || s.Restart) {
+		if s.Waiting != want[s.Key] || want[s.Key] != "" && (s.Value != true || s.Restart) {
 			t.Errorf("setting %+v, want %q", s, want[s.Key])
 		}
 	}

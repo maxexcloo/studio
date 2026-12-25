@@ -78,7 +78,6 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 			return err
 		}
 		vectors[own] = embedded[own]
-		s.unique.mark(account, card)
 		for _, other := range earlier {
 			alike, ok := likeness([]int64{own, other}, vectors)
 			if !ok || alike <= threshold {
@@ -92,6 +91,10 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 				slog.Info("Dream held back a near-twin", "account", account, "card", card, "like", other, "likeness", alike, "threshold", threshold)
 			}
 			break
+		}
+		// An earlier picture without its vector yet is measured against once it has one.
+		if len(vectors) > len(earlier) {
+			s.unique.mark(account, card)
 		}
 	}
 	return nil

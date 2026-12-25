@@ -27,10 +27,13 @@ func TestACallNamingAnArgumentTwiceIsRefused(t *testing.T) {
 	for args, want := range map[string]bool{
 		`{"action":"status","id":1}`:             false,
 		`{"action":"restart","Action":"status"}`: true,
-		`not JSON`:                               false,
+		`{"group":{"all":false,"All":true}}`:     true,
+		`{"action":"restart"}{}`:                 true,
+		`not JSON`:                               true,
+		``:                                       false,
 	} {
-		if got := namedTwice(args); got != want {
-			t.Errorf("namedTwice(%s) = %v", args, got)
+		if got := unclear(args); got != want {
+			t.Errorf("unclear(%s) = %v", args, got)
 		}
 	}
 }

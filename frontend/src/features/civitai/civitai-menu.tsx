@@ -183,6 +183,7 @@ export function mediaOffer(
   const creator = item.username || undefined;
   return {
     source: "civitai",
+    href: `/browse/civitai/${item.kind === "video" ? "videos" : "images"}/${item.id}`,
     first: mediaFirst(item, keep.handoff),
     imports: mediaImports(item, keep.handoff, post),
     liked: keep.saved.liked([ref]),
@@ -248,6 +249,7 @@ export function modelOffer(
   const version = keep.version ?? m.modelVersions?.[0];
   return {
     source: "civitai",
+    href: `/browse/civitai/models/${m.id}`,
     first: keep.lead,
     imports: oneImport(keep.imports ?? (version ? sampleImports(m, version, keep.handoff) : [])),
     more: keep.onMore && moreActs(keep.onMore),

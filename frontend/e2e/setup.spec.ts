@@ -84,7 +84,7 @@ test("A new Studio's administrator is taken from an account to a first picture, 
     page.getByText("Needs the environment variable STUDIO_MCP_SIGNING_KEY."),
   ).toBeVisible();
   await expect(page.getByText("Off until STUDIO_CIVITAI_API_KEY is set.")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Civitai", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
   // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.

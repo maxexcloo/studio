@@ -155,7 +155,9 @@ export function Tile(props: {
     setBroken(false);
   };
   const navigate = useNavigate();
-  const skim = useSkim(() => props.item);
+  // Dealt out, a pile lies flat: its tile is one of its items.
+  const piled = () => stacked(props.item) && !props.open;
+  const skim = useSkim(piled);
   // An upscale listed as an item is told from its original by its mark, wherever it came from.
   const mark = () =>
     (props.item.action === "upscale" ? ACTION_MARKS.upscale : undefined) ??
@@ -188,10 +190,10 @@ export function Tile(props: {
             : "md:after:ring-1 md:after:ring-on-media/10",
         // Its own fill, so a sound or a clip without a poster stands off the page and backs its pills.
         "bg-default",
-        { [PILE]: stacked(props.item) },
+        { [PILE]: piled() },
       ]}
       style={{
-        ...place(props.box, stacked(props.item), props.line?.height ?? 0),
+        ...place(props.box, piled(), props.line?.height ?? 0),
       }}
       onPointerEnter={clip.enter}
       onPointerMove={skim.move}
@@ -203,7 +205,7 @@ export function Tile(props: {
       <div
         class="relative overflow-hidden"
         style={{
-          height: `${props.box.height - (stacked(props.item) ? 14 : 0)}px`,
+          height: `${props.box.height - (piled() ? 14 : 0)}px`,
           background: audio() ? undefined : warmedPlaceholderOf(props.item),
         }}
       >

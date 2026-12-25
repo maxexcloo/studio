@@ -43,7 +43,7 @@ type Settings struct {
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
 // reports, the model another setting names, or what Studio uses in its place.
 // Missing is the key an off plugin's switch waits for, which only the environment gives.
-// Waiting is why a plugin that is turned on is off, its Value false, until a key is there.
+// Waiting is why a plugin that is turned on is off until a key is there.
 type appSetting struct {
 	config.Setting
 	config.Value
@@ -154,10 +154,10 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	for i, setting := range app {
 		v := values[setting.Key]
 		out[i] = appSetting{Setting: setting, Value: v, Restart: !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
-		id := strings.TrimSuffix(strings.TrimPrefix(setting.Key, "plugins."), ".enabled")
-		if reason := s.Waiting[id]; reason != "" && v.Value == true {
-			out[i].Value.Value, out[i].Waiting = false, reason
-		} else if strings.HasSuffix(setting.Key, ".enabled") && v.Value != true && v.Source != "file" {
+		id, isSwitch := strings.CutSuffix(strings.TrimPrefix(setting.Key, "plugins."), ".enabled")
+		if isSwitch && v.Value == true {
+			out[i].Waiting = s.Waiting[id]
+		} else if isSwitch && v.Source != "file" {
 			out[i].Missing = s.missing(stored, setting.Key)
 		}
 		if v.Source != "" {

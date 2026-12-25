@@ -210,6 +210,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   // Select, making from it A–Z, rating, keeping it, then its creator and page.
   expect(rows).toEqual([
     "Select",
+    "Open in New Tab",
     "Animate",
     "Edit",
     "Recreate",
@@ -280,6 +281,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     .filter((name) => !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
   expect(names).toEqual([
     "Select",
+    "Open in New Tab",
     "Recreate",
     "More Images",
     "More Videos",

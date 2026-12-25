@@ -150,13 +150,11 @@ function Settings(props: {
   });
   const shown = useRevealed(groups, (g) => g.list);
   const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
-  // What a plugin's switch waits for: a key, while it is turned on without one; the plugins that
-  // need it while it is on; while it is off, the plugins it needs, then the settings it can't start
+  // What a plugin's switch waits for: the plugins that need it while it is on; while it is off, the plugins it needs, then the settings it can't start
   // without, while none is set, and its key.
   const waits = (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block !== "plugins" || field !== "enabled") return undefined;
-    if (s.waiting) return `${s.waiting}.`;
     const switches = (settings.data ?? []).filter((o) => /^plugins\.[^.]+\.enabled$/.test(o.key));
     if (on(s)) {
       const needing = switches.filter((o) => on(o) && o.requires?.includes(plugin));
@@ -256,7 +254,12 @@ function Setting(props: {
         : " With a cloud model, thumbnails, prompts and captions leave this server.";
   // A setting whose label says it all has no description, and no hint unless something else needs saying.
   const said = () =>
-    s().description || (s().restart && !locked()) || props.unavailable || props.waits || page();
+    s().description ||
+    (s().restart && !locked()) ||
+    props.unavailable ||
+    s().waiting ||
+    props.waits ||
+    page();
   const hint = () =>
     said() && (
       <>
@@ -264,6 +267,7 @@ function Setting(props: {
         {leaves()}
         {s().restart && !locked() ? " Applies once Studio restarts." : ""}
         {props.unavailable ? " Cloud models are unavailable." : ""}
+        {s().waiting ? ` ${s().waiting}.` : ""}
         {props.waits ? ` ${props.waits}` : ""}
         <Show when={page()}>
           {(href) => (

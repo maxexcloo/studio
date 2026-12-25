@@ -102,6 +102,7 @@ export function chatMenu(
     {
       label: "Show in Gallery",
       hint: results ? String(results) : undefined,
+      divider: true,
       icon: <Icon of={Images} />,
       onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
     },
