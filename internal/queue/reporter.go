@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -159,13 +158,6 @@ func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 	q.mu.Unlock()
 	if dream && !yields {
 		yields = q.ownWorkWaitsDB()
-	}
-	if dream && !yields {
-		waiting, err := q.db.ReleasableAll(ctx)
-		if err != nil {
-			return false, err
-		}
-		yields = slices.ContainsFunc(waiting, ownWork)
 	}
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()

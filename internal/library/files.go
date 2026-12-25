@@ -241,9 +241,9 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 	switch file.Directory {
 	case "loras":
-		go l.recordNewLora(l.Context, file.Name)
+		l.goTask(func() { l.recordNewLora(l.Context, file.Name) })
 	case modelKind:
-		go l.joinRadiance(l.Context, file.Name, file.Path)
+		l.goTask(func() { l.joinRadiance(l.Context, file.Name, file.Path) })
 	}
 	plugin.JSON(w, 201, file)
 }
@@ -296,7 +296,7 @@ func (l library) download(ctx context.Context, request agent.Request) (agent.Dow
 		if json.Unmarshal(request.Metadata, &source) == nil && source.Name != "" && l.titles != nil {
 			l.titles.Store(d.ID, source.Name)
 		}
-		go l.follow(d.ID)
+		l.goTask(func() { l.follow(d.ID) })
 	}
 	return d, err
 }
@@ -328,7 +328,7 @@ func (l library) followRunning(ctx context.Context) {
 	}
 	for _, d := range listing.Downloads {
 		if d.Active() {
-			go l.follow(d.ID)
+			l.goTask(func() { l.follow(d.ID) })
 		}
 	}
 }

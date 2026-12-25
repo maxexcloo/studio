@@ -25,9 +25,56 @@ import (
 
 const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 
-func (s services) galleryTools() map[string]plugin.Tool {
-	return map[string]plugin.Tool{
-		"search": {Title: "Search Gallery", Call: s.search, InputSchema: plugin.Schema(`
+func (s services) searchSchema() json.RawMessage {
+	origins := []string{"composer"}
+	originText := []string{"Studio's composer"}
+	if s.Enabled("chat") {
+		origins = append(origins, "chat")
+		originText = append(originText, "its chat")
+	}
+	if s.Enabled("mcp") {
+		origins = append(origins, "mcp")
+		originText = append(originText, "an MCP client")
+	}
+	if s.Enabled("dream") {
+		origins = append(origins, "dream")
+		originText = append(originText, "Dream")
+	}
+	if s.Enabled("compare") {
+		origins = append(origins, "compare")
+		originText = append(originText, "Compare")
+	}
+	origins = append(origins, "upload", "share", "import")
+	external := []string{"a URL"}
+	var browse []string
+	if s.Enabled("civitai") {
+		origins = append(origins, "civitai")
+		external = append(external, "Civitai")
+		browse = append(browse, "Civitai")
+	}
+	if s.Enabled("reddit") {
+		origins = append(origins, "reddit")
+		external = append(external, "Reddit")
+		browse = append(browse, "Reddit")
+	}
+	joinList := func(items []string, conj string) string {
+		if len(items) == 1 {
+			return items[0]
+		}
+		return strings.Join(items[:len(items)-1], ", ") + " " + conj + " " + items[len(items)-1]
+	}
+	originText = append(originText, "files uploaded, shared, or imported from "+joinList(external, "or"))
+	originsJSON, _ := json.Marshal(origins)
+	uploadsDesc := "Only what the Uploads view lists (files brought in"
+	if len(browse) > 0 {
+		uploadsDesc += ", and " + joinList(browse, "or") + " imports without a prompt"
+	}
+	uploadsDesc += "), narrowed by origins when given."
+	comparison := ""
+	if s.Enabled("compare") {
+		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
+	}
+	return plugin.Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
 "kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
 "verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
@@ -36,10 +83,9 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
 "aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
-"origins":{"type":"array","items":{"enum":["composer","chat","mcp","dream","compare","upload","share","import","civitai","reddit"]},"description":"Only items from these origins: Studio's composer, its chat, an MCP client, Dream, Compare, or files uploaded, shared, imported from a URL, Civitai or Reddit. Uploads and shares list only when asked for."},
-"uploads":{"type":"boolean","description":"Only what the Uploads view lists (files brought in, and Civitai or Reddit imports without a prompt), narrowed by origins when given."},
-"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
-"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
+"origins":{"type":"array","items":{"enum":`+string(originsJSON)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Uploads and shares list only when asked for."},
+"uploads":{"type":"boolean","description":"`+uploadsDesc+`"},
+`+comparison+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
@@ -56,7 +102,12 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "similar":{"type":"integer","description":"Rank items by how alike they look to this gallery item, closest first; other filters still apply."},
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
-"limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
+"limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, "")
+}
+
+func (s services) galleryTools() map[string]plugin.Tool {
+	return map[string]plugin.Tool{
+		"search": {Title: "Search Gallery", Call: s.search, InputSchema: s.searchSchema(),
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`

@@ -35,7 +35,7 @@ func (s *service) checkNow(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	s.wg.Go(func() { s.checkUpdates(s.Context) })
+	s.goTask(func() { s.checkUpdates(s.Context) })
 	w.WriteHeader(202)
 }
 

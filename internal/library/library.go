@@ -40,6 +40,12 @@ type Plugin struct{ AdapterPaths map[string]string }
 // Core makes Library part of every Studio rather than a plugin.
 func (Plugin) Core() bool { return true }
 
+type bgTasks struct {
+	mu       sync.Mutex
+	stopping bool
+	wg       sync.WaitGroup
+}
+
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
@@ -48,6 +54,27 @@ type library struct {
 	titles *sync.Map
 	// hub is Hugging Face's API, which New's search reads.
 	hub *remote.Client
+	bg  *bgTasks
+}
+
+func (l library) goTask(fn func()) {
+	if l.bg == nil {
+		go fn()
+		return
+	}
+	l.bg.mu.Lock()
+	defer l.bg.mu.Unlock()
+	if !l.bg.stopping {
+		l.bg.wg.Go(fn)
+	}
+}
+
+func (l library) shutdown(ctx context.Context) {
+	<-ctx.Done()
+	l.bg.mu.Lock()
+	l.bg.stopping = true
+	l.bg.mu.Unlock()
+	l.bg.wg.Wait()
 }
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
@@ -55,9 +82,9 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub}
+	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub, bg: &bgTasks{}}
 	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export, Install: l.install}
-	tasks := []func(context.Context){l.normaliseOnStart}
+	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
 		shared.Download = l.download
 		tasks = append(tasks, l.followRunning, l.syncModels)

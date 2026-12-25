@@ -65,7 +65,7 @@ func (s *service) chatDeleted(account int64, payload any) {
 	if ctx == nil || ctx.Err() != nil {
 		return
 	}
-	s.wg.Go(func() {
+	s.goTask(func() {
 		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted["id"])
 			return err

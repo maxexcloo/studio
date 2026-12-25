@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -347,7 +348,11 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			prompt, err := s.writeMotion(ctx, a, brief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
-				result.Prompts[i].Error = "Studio couldn't write this motion prompt: " + err.Error()
+				if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
+					result.Prompts[i].Error = because("Studio couldn't write this motion prompt", refused.Message)
+				} else {
+					result.Prompts[i].Error = "Studio couldn't write this motion prompt"
+				}
 				return
 			}
 			result.Prompts[i].Prompt = prompt

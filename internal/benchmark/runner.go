@@ -41,10 +41,11 @@ type Runner struct {
 	wg sync.WaitGroup
 	mu sync.Mutex
 	// runs are those asked for since Studio started, oldest first, the ended ones trimmed to history.
-	runs    []*Entry
-	last    int64
-	working bool
-	cancel  context.CancelFunc
+	runs     []*Entry
+	last     int64
+	working  bool
+	stopping bool
+	cancel   context.CancelFunc
 }
 
 // history is how many ended runs the runner remembers.
@@ -174,6 +175,9 @@ func (r *Runner) Start(run Run, requester string) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.stopping || r.ctx.Err() != nil {
+		return context.Canceled
+	}
 	r.last++
 	r.runs = append(r.runs, &Entry{Run: run, ID: r.last, Requester: requester, Status: "queued", At: time.Now().UnixMilli()})
 	if !r.working {
@@ -254,7 +258,14 @@ func (r *Runner) Stop() {
 }
 
 // Wait returns once no run is under way.
-func (r *Runner) Wait() { r.wg.Wait() }
+func (r *Runner) Wait() {
+	if r.ctx.Err() != nil {
+		r.mu.Lock()
+		r.stopping = true
+		r.mu.Unlock()
+	}
+	r.wg.Wait()
+}
 
 func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	model, fleet, unpin := r.hold(ctx, run.Model)

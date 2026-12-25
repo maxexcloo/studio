@@ -97,7 +97,7 @@ func (s *service) instructions() string {
 	}
 	destructive := []string{"delete_media"}
 	if s.Enabled("dream") {
-		destructive = append(destructive, "delete_project")
+		destructive = append(destructive, "delete_discards")
 	}
 	if s.Enabled("taste") {
 		destructive = append(destructive, "reset_taste")
