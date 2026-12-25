@@ -20,7 +20,7 @@ import {
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
-import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
+import { cleanTourMedia, isolateTourScreen, TOUR_DIR, type TourSeed, tourSeed } from "./tour";
 
 type Context = { page: Page; request: APIRequestContext; seeded: Seeded; tour: TourSeed };
 /** A screen: its file name, then how to reach it. `only` leaves it to one layout, which a tablet is neither of. */
@@ -563,37 +563,7 @@ for (const scheme of ["light", "dark"] as const)
         const layout = isPhone(page) ? "phone" : hasTouch ? "tablet" : "desktop";
         test.skip(only !== undefined && only !== layout);
         const tour = tourSeed();
-        const mutates = name === "iterate" || name === "character-pictures";
-        // Hide the seeded failed job outside Activity/Workers so public screenshots don't show a red error badge.
-        if (!name.startsWith("activity") && name !== "administration-workers") {
-          await page.route(/\/api\/jobs(\?|$)/, async (route) => {
-            if (route.request().method() !== "GET") return route.continue();
-            const response = await route.fetch();
-            const json = (await response.json()) as { items?: { status?: string }[] };
-            if (!Array.isArray(json.items)) return route.fulfill({ response });
-            await route.fulfill({
-              response,
-              json: { ...json, items: json.items.filter((job) => job.status !== "failed") },
-            });
-          });
-        }
-        // Keep parallel mutating screens (`iterate`, `character-pictures`) from leaking into gallery/composer shots.
-        if (!mutates) {
-          await page.route(/\/api\/media(\?|$)/, async (route) => {
-            if (route.request().method() !== "GET") return route.continue();
-            const response = await route.fetch();
-            const json = (await response.json()) as {
-              items?: { id: number }[];
-              total?: number;
-            };
-            if (!Array.isArray(json.items)) return route.fulfill({ response });
-            const items = json.items.filter((item) => item.id <= tour.lastMedia);
-            const dropped = json.items.length - items.length;
-            const total =
-              typeof json.total === "number" ? Math.max(0, json.total - dropped) : json.total;
-            await route.fulfill({ response, json: { ...json, items, total } });
-          });
-        }
+        await isolateTourScreen(page, name, tour.lastMedia);
         try {
           await show({ page, request, seeded, tour });
           await settled(page);
@@ -607,15 +577,8 @@ for (const scheme of ["light", "dark"] as const)
         } finally {
           // A listing a screen's own route is still answering can outlast the test.
           await page.unrouteAll({ behavior: "ignoreErrors" });
-          if (mutates) {
-            const listed = (await (await request.get("/api/media?limit=100")).json()) as {
-              items?: { id: number }[];
-            };
-            const extra = (listed.items ?? [])
-              .map((item) => item.id)
-              .filter((id) => id > tour.lastMedia);
-            for (const id of extra) await request.delete(`/api/media/${id}`).catch(() => {});
-          }
+          if (name === "iterate" || name === "character-pictures")
+            await cleanTourMedia(request, tour.lastMedia);
         }
       });
   });
