@@ -230,6 +230,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
+	waiting := plugin.Waiting(withLibrary(cfg), cfg.Plugins, services)
+	for _, id := range slices.Sorted(maps.Keys(waiting)) {
+		slog.Warn("Studio starting without a plugin", "plugin", id, "reason", waiting[id])
+	}
+	cfg = without(cfg, waiting)
+	services.Assistant.Model = cfg.Assistant.Model
+	services.Assistant.SetAway(cfg.Assistant.AwayModel)
 	enabled, err := plugin.Load(ctx, withLibrary(cfg), cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
@@ -243,8 +250,15 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		services.Assistant.CloudChat, services.Assistant.CloudModels = gateway.Chat, gateway.Models
 	}
 	if settings != nil {
-		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
+		settings.Waiting = waiting
+		settings.Check = func(c config.Config, key string) error {
+			// A waiting plugin's own settings are checked as if it ran, as it will once its key is there.
+			others := maps.Clone(waiting)
+			maps.DeleteFunc(others, func(id, _ string) bool { return strings.HasPrefix(key, "plugins."+id+".") })
+			return checkPlugins(without(c, others), services)
+		}
 		settings.Apply = func(c config.Config) {
+			c = without(c, waiting)
 			jobs.SetGPUUse(c.Radiance.GPUUse)
 			services.Assistant.SetAway(c.Assistant.AwayModel)
 		}
@@ -358,6 +372,23 @@ func checkPlugins(cfg config.Config, services plugin.Services) error {
 		err = assistantCloud(cfg, gateway)
 	}
 	return err
+}
+
+// without is cfg with the waiting plugins off and, while Cloud waits, no cloud assistant model.
+func without(cfg config.Config, waiting map[string]string) config.Config {
+	cfg.Plugins = maps.Clone(cfg.Plugins)
+	for id := range waiting {
+		cfg.Plugins[id] = config.Plugin{}
+	}
+	if waiting["cloud"] != "" {
+		if radiance.CloudModel(cfg.Assistant.Model) {
+			cfg.Assistant.Model = ""
+		}
+		if radiance.CloudModel(cfg.Assistant.AwayModel) {
+			cfg.Assistant.AwayModel = ""
+		}
+	}
+	return cfg
 }
 
 // withLibrary is the compiled-in plugins with Library, part of every Studio.

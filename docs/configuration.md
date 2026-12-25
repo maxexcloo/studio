@@ -125,7 +125,7 @@ BetterBench, microBenchmark and QualityBench, run from Administration › Perfor
 
 ## Environment Variables
 
-A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins and stops Studio from starting while it is unset. Studio never logs a key or shows one in the app, only its variable's name.
+A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins. While a key a turned-on plugin needs is unset, Studio starts with that plugin off and Administration › Plugins names the variable; any other named variable that is unset stops Studio from starting. Studio never logs a key or shows one in the app, only its variable's name.
 
 | Variable                                 | Named Otherwise By                            | Holds                                          |
 | ---------------------------------------- | --------------------------------------------- | ---------------------------------------------- |
