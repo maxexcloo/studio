@@ -219,6 +219,29 @@ func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
 	return times, rows.Err()
 }
 
+// TypicalTime is one media model's median finished job time over the last 30 days in milliseconds,
+// or 0 when fewer than five samples exist.
+func (s *Store) TypicalTime(ctx context.Context, model string) (float64, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT duration_ms FROM model_samples WHERE model=? AND succeeded
+		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, model, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var durations []float64
+	for rows.Next() {
+		var duration float64
+		if err := rows.Scan(&duration); err != nil {
+			return 0, err
+		}
+		durations = append(durations, duration)
+	}
+	if err := rows.Err(); err != nil || len(durations) < 5 {
+		return 0, err
+	}
+	return *Percentile(durations, 50), nil
+}
+
 // Mean is the average of values, nil without any.
 func Mean(values []float64) *float64 {
 	if len(values) == 0 {

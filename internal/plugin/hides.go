@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"database/sql"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -88,6 +89,37 @@ func (h Hides) Change(ctx context.Context, account int64, kind, key string, hide
 		return h.Taste.Judged(ctx, tx, account, from, hide.Prompt, false)
 	})
 	return change, taught && err == nil, err
+}
+
+// ListHandler answers what the account hid from its listings, newest first.
+func (h Hides) ListHandler(w http.ResponseWriter, r *http.Request, a store.Account) {
+	items, err := h.List(r.Context(), a.ID)
+	if err != nil {
+		Internal(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// ChangeHandler hides something with PUT, naming it, and unhides it with DELETE.
+func (h Hides) ChangeHandler(w http.ResponseWriter, r *http.Request, a store.Account, publish func(HideChange)) {
+	var input Hide
+	var hide *Hide
+	if r.Method == http.MethodPut {
+		if !Decode(w, r, &input) {
+			return
+		}
+		hide = &input
+	}
+	change, taught, err := h.Change(r.Context(), a.ID, r.PathValue("kind"), r.PathValue("key"), hide)
+	if !Respond(w, err, "") {
+		return
+	}
+	publish(change)
+	if taught {
+		h.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	}
+	h.ListHandler(w, r, a)
 }
 
 func judgedSource(source, kind, key string) string {

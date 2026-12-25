@@ -39,8 +39,8 @@ func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, re
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
 func refusal(err error) string {
-	var upstream *remote.Error
-	if !errors.As(err, &upstream) {
+	upstream, ok := errors.AsType[*remote.Error](err)
+	if !ok {
 		return ""
 	}
 	detail := strings.ToLower(upstream.Detail)
@@ -57,8 +57,8 @@ func refusal(err error) string {
 // userError maps raw upstream billing, quota, account or 502 gateway errors to neutral user-facing
 // messages without leaking provider billing URLs, logging the raw detail server-side at WARN.
 func userError(err error) error {
-	var upstream *remote.Error
-	if !errors.As(err, &upstream) {
+	upstream, ok := errors.AsType[*remote.Error](err)
+	if !ok {
 		return err
 	}
 	switch {

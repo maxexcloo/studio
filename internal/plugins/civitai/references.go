@@ -166,8 +166,7 @@ func (s *service) loadVersion(w http.ResponseWriter, r *http.Request, a store.Ac
 		return v, false
 	}
 	if err := s.get(r.Context(), "/model-versions/"+strconv.FormatInt(id, 10), &v); err != nil {
-		var upstream *remote.Error
-		if errors.As(err, &upstream) && upstream.Status == 404 {
+		if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status == 404 {
 			plugin.Problem(w, 404, "Civitai version not found")
 		} else {
 			failed(w, err, "Could not load Civitai version")

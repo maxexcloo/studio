@@ -88,7 +88,6 @@ func (q *Queue) failed(job store.Job, cause error) {
 	_, paused := q.paused[job.Model]
 	trip := b.After > 0 && q.streaks[job.Model] >= b.After && !paused
 	var until time.Time
-	var name string
 	if trip {
 		until = time.Now().Add(b.For)
 		q.paused[job.Model] = until
@@ -97,15 +96,18 @@ func (q *Queue) failed(job store.Job, cause error) {
 		if q.turn.model == job.Model {
 			q.turn = turn{}
 		}
-		name = q.modelName(job.Model)
 	}
 	q.mu.Unlock()
 	if !trip {
 		return
 	}
+	name := q.modelName(job.Model)
 	slog.Warn("pause a model after repeated failures", "model", job.Model, "failures", b.After, "until", until)
 	q.announcePauses(q.ctx, name)
-	time.AfterFunc(b.For, func() {
+	q.wg.Go(func() {
+		if wait(q.ctx, b.For) != nil {
+			return
+		}
 		q.mu.Lock()
 		ended := q.paused[job.Model].Equal(until)
 		if ended {
@@ -141,12 +143,10 @@ func breaks(err error) bool {
 	if err == nil {
 		return true
 	}
-	var response *radiance.HTTPError
-	var upstream *remote.Error
 	status := 0
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		status = response.Status
-	} else if errors.As(err, &upstream) {
+	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
 		status = upstream.Status
 	}
 	if errors.Is(err, context.Canceled) || Refusal(err) {

@@ -15,18 +15,17 @@ import (
 func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64, error) {
 	var total int64
 	for {
-		f.mu.Lock()
 		batch, err := f.db.PurgeGalleryBatch(ctx, actor, account, 500)
-		if err == nil {
-			for _, item := range batch {
-				if err := f.cleanBlob(context.WithoutCancel(ctx), item.Path); err != nil {
-					slog.Error("remove purged media blob", "error", err)
-				}
-			}
-		}
-		f.mu.Unlock()
 		if err != nil || len(batch) == 0 {
 			return total, err
+		}
+		for _, item := range batch {
+			f.mu.Lock()
+			err := f.cleanBlob(context.WithoutCancel(ctx), item.Path)
+			f.mu.Unlock()
+			if err != nil {
+				slog.Error("remove purged media blob", "error", err)
+			}
 		}
 		ids := make([]int64, len(batch))
 		for i, item := range batch {
@@ -41,7 +40,7 @@ func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64,
 
 // OriginalSize is the bytes an original takes, or 0 when it can't be read.
 func (f *Files) OriginalSize(record store.Media) int64 {
-	info, err := os.Stat(filepath.Join(f.root, record.Path))
+	info, err := f.dir.Stat(record.Path)
 	if err != nil {
 		return 0
 	}

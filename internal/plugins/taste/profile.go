@@ -210,6 +210,20 @@ type resolution struct {
 	Name string `json:"name"`
 }
 
+func (s *service) enabledAreas() []string {
+	if s.Enabled == nil {
+		return areaNames
+	}
+	var out []string
+	if s.Enabled("chat") {
+		out = append(out, "chats")
+	}
+	if s.Enabled("dream") {
+		out = append(out, "dream")
+	}
+	return append(out, "suggestions", "writing")
+}
+
 func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	var out profile
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -227,6 +241,13 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	})
 	if err != nil {
 		return profile{}, err
+	}
+	if s.Enabled != nil {
+		allowed := s.enabledAreas()
+		out.Preferences.Areas = slices.DeleteFunc(slices.Clone(out.Preferences.Areas), func(a string) bool { return !slices.Contains(allowed, a) })
+		if !s.Enabled("dream") {
+			out.Preferences.Cast = nil
+		}
 	}
 	for _, band := range store.GallerySizes {
 		out.Resolutions = append(out.Resolutions, resolution{band.ID, band.Label})
@@ -256,7 +277,7 @@ func (s *service) ownerProfile(w http.ResponseWriter, r *http.Request, a store.A
 	if !ok {
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		s.readProfileOf(w, r, owner)
 	} else {
 		s.editProfileOf(w, r, owner)
@@ -285,6 +306,7 @@ func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account 
 	if !plugin.Decode(w, r, &edit) {
 		return
 	}
+	dreamOn := s.Enabled == nil || s.Enabled("dream")
 	ctx := r.Context()
 	valid := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
@@ -292,7 +314,11 @@ func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account 
 		return err
 	})
 	if err == nil && !valid {
-		plugin.Problem(w, 400, "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, the cast to 12 people of 200 characters, and areas known")
+		msg := "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known"
+		if dreamOn {
+			msg = "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, the cast to 12 people of 200 characters, and areas known"
+		}
+		plugin.Problem(w, 400, msg)
 		return
 	}
 	if !respond(w, err) {

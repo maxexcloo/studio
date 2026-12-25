@@ -96,6 +96,10 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
+	if len(input.Items) > maxIDs {
+		plugin.Problem(w, 400, "Change at most 200 bookmarks at a time")
+		return
+	}
 	for _, item := range input.Items {
 		if (item.Kind != "model" && item.Kind != "media") || item.ID < 1 || (item.Note != nil && len(*item.Note) > maxNote) {
 			plugin.Problem(w, 400, "Choose Civitai models or media, with notes up to 2,000 characters")
@@ -103,20 +107,28 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 		}
 	}
 	ctx := r.Context()
+	mediaChanged := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
 		for i, item := range input.Items {
+			if item.Kind == "media" {
+				mediaChanged = true
+			}
 			if input.Remove {
 				if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_bookmarks WHERE account_id=? AND kind=? AND id=?", a.ID, item.Kind, item.ID); err != nil {
 					return err
 				}
-				if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), "", false); err != nil {
-					return err
+				if item.Kind == "media" {
+					if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), "", false); err != nil {
+						return err
+					}
 				}
 				continue
 			}
-			if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), item.Prompt, true); err != nil {
-				return err
+			if item.Kind == "media" {
+				if err := plugin.Judge(ctx, tx, s.Services, a.ID, "civitai", item.Kind, strconv.FormatInt(item.ID, 10), item.Prompt, true); err != nil {
+					return err
+				}
 			}
 			// A batch keeps its order, the first the newest.
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO civitai_bookmarks(account_id,kind,id,saved_at) VALUES (?,?,?,?)`,
@@ -157,6 +169,9 @@ func (s *service) changeBookmarks(w http.ResponseWriter, r *http.Request, a stor
 		return
 	}
 	s.Publish(a.ID, "bookmark.changed", struct{}{})
+	if mediaChanged && s.Enabled("taste") && s.Taste.Judged != nil {
+		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	}
 	w.WriteHeader(204)
 }
 

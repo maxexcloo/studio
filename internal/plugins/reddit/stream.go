@@ -20,15 +20,17 @@ var (
 	streamVariant = regexp.MustCompile(`(?m)^#EXT-X-STREAM-INF:([^\r\n]+)\r?\n([^#\r\n]+)`)
 	streamMedia   = regexp.MustCompile(`(?m)^#EXT-X-MEDIA:([^\r\n]+)`)
 	streamMap     = regexp.MustCompile(`(?m)^#EXT-X-MAP:URI="([^"]+)"`)
+	streamAttrPat = regexp.MustCompile(`(?:^|,)([A-Z-]+)=("[^"]*"|[^,]*)`)
 )
 
 // streamAttr is one attribute of a playlist tag, without its quotes.
 func streamAttr(attributes, name string) string {
-	match := regexp.MustCompile(`(?:^|,)` + name + `=("[^"]*"|[^,]*)`).FindStringSubmatch(attributes)
-	if match == nil {
-		return ""
+	for _, match := range streamAttrPat.FindAllStringSubmatch(attributes, -1) {
+		if match[1] == name {
+			return strings.Trim(match[2], `"`)
+		}
 	}
-	return strings.Trim(match[1], `"`)
+	return ""
 }
 
 // streamTracks names a master playlist's sharpest picture playlist and the sound playlist it plays

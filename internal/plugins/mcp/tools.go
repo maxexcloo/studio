@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"math"
 	"strings"
@@ -80,16 +78,21 @@ func (s *service) handover(ctx context.Context, a store.Account, raw json.RawMes
 	if err != nil {
 		return nil, err
 	}
+	var allIDs []int64
+	for _, job := range jobs {
+		allIDs = append(allIDs, job.ResultIDs...)
+	}
+	byID, err := s.Store.MediaByID(ctx, a.ID, allIDs)
+	if err != nil {
+		return nil, err
+	}
 	recent := []any{}
 	for _, job := range jobs {
 		results := []any{}
 		for _, id := range job.ResultIDs {
-			item, err := s.Store.Media(ctx, a.ID, id)
-			if errors.Is(err, sql.ErrNoRows) {
+			item, ok := byID[id]
+			if !ok {
 				continue
-			}
-			if err != nil {
-				return nil, err
 			}
 			results = append(results, plugin.MediaLinks(item))
 		}

@@ -29,7 +29,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"search": {Title: "Search Gallery", Call: s.search, InputSchema: plugin.Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
-"kind":{"enum":["image","video"],"description":"Only images or videos."},
+"kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
 "verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
@@ -479,12 +479,12 @@ func each(ids []int64, act func(int64) (any, error)) (any, error) {
 
 // refusalText is the reason one item of several failed.
 func refusalText(err error) string {
-	var refused plugin.ToolError
-	switch {
-	case errors.As(err, &refused):
+	if refused, ok := errors.AsType[plugin.ToolError](err); ok {
 		return refused.Message
-	case errors.Is(err, media.ErrFrame), errors.As(err, new(media.EditRefusal)), errors.Is(err, media.ErrEditBusy), errors.Is(err, media.ErrNoVideo),
-		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
+	}
+	_, editRefusal := errors.AsType[media.EditRefusal](err)
+	if editRefusal || errors.Is(err, media.ErrFrame) || errors.Is(err, media.ErrEditBusy) || errors.Is(err, media.ErrNoVideo) ||
+		errors.Is(err, media.ErrFramePosition) || errors.Is(err, store.ErrDetails) || errors.Is(err, store.ErrIssue) {
 		return err.Error()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {

@@ -115,6 +115,9 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if got := apitest.ReadJSON[work](t, apitest.Request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)
 	}
+	for _, path := range []string{"/api/preferences", "/api/sessions", "/api/characters", "/api/gallery/collections", "/api/admin/accounts/1/work", "/api/admin/jobs"} {
+		apitest.Request(t, f, "HEAD", path, "", nil, 200).Body.Close()
+	}
 	var published struct {
 		Work    work
 		Version int64

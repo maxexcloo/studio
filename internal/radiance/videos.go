@@ -122,8 +122,7 @@ func (c *Client) CancelVideo(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	body, err := c.request(ctx, http.MethodDelete, videoPath(id), nil)
-	var response *HTTPError
-	if errors.As(err, &response) && (response.Status == http.StatusNotFound || response.Status == http.StatusConflict || response.Status == http.StatusGone) {
+	if response, ok := errors.AsType[*HTTPError](err); ok && (response.Status == http.StatusNotFound || response.Status == http.StatusConflict || response.Status == http.StatusGone) {
 		return nil
 	}
 	if err != nil {

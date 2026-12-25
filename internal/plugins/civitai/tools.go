@@ -226,7 +226,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "pages":
 		return plugin.Invoke(ctx, s.listPages, a, http.MethodGet, "/", nil, nil)
 	case "hidden":
-		return plugin.Invoke(ctx, s.listHides, a, http.MethodGet, "/", nil, nil)
+		return plugin.Invoke(ctx, s.hiding.ListHandler, a, http.MethodGet, "/", nil, nil)
 	case "sync":
 		return plugin.Invoke(ctx, s.sync, a, http.MethodGet, "/", nil, nil)
 	}
@@ -254,15 +254,16 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	list := map[string]string{"id": strconv.FormatInt(args.List, 10)}
 	switch args.Action {
 	case "like", "unlike":
-		if len(args.IDs) == 0 {
-			return nil, plugin.ToolError{Message: "Choose the models or media in ids"}
+		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
+			return nil, plugin.ToolError{Message: "Choose 1 to 200 models or media in ids"}
+		}
+		var prompts map[int64]string
+		if args.Action == "like" && args.Kind == "media" {
+			prompts = s.mediaPrompts(ctx, a, args.IDs)
 		}
 		items := make([]bookmarkEdit, len(args.IDs))
 		for i, id := range args.IDs {
-			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note}
-			if args.Action == "like" && args.Kind == "media" {
-				items[i].Prompt = s.mediaPrompt(ctx, a, id)
-			}
+			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Prompt: prompts[id]}
 		}
 		body := map[string]any{"items": items, "remove": args.Action == "unlike", "add": args.Add, "from": args.From}
 		if _, err := plugin.Invoke(ctx, s.changeBookmarks, a, http.MethodPost, "/", nil, body); err != nil {
@@ -294,8 +295,15 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if args.Action == "unhide" {
 			return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", hidden, nil)
 		}
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
+		body := plugin.Hide{Name: cmp.Or(args.Name, key)}
+		if args.Kind == "media" && args.ID > 0 {
+			body.Prompt = s.mediaPrompt(ctx, a, args.ID)
+		}
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, body)
 	case "import":
+		if len(args.IDs) > maxIDs {
+			return nil, plugin.ToolError{Message: "Import at most 200 images or videos at a time"}
+		}
 		if len(args.IDs) > 0 {
 			return s.importSeveral(ctx, a, args.IDs), nil
 		}
@@ -326,9 +334,8 @@ func (s *service) importSeveral(ctx context.Context, a store.Account, ids []int6
 			out[i].ID = id
 			saved, err := plugin.InvokeAs[store.Media](ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
 			if err != nil {
-				var refused plugin.ToolError
 				out[i].Error = "Couldn't import"
-				if errors.As(err, &refused) {
+				if refused, ok := errors.AsType[plugin.ToolError](err); ok {
 					out[i].Error = refused.Message
 				}
 				return
@@ -363,18 +370,31 @@ func (s *service) installTool(ctx context.Context, a store.Account, raw json.Raw
 	return plugin.Invoke(ctx, s.install, a, http.MethodPost, path, map[string]string{"id": strconv.FormatInt(args.Version, 10)}, nil)
 }
 
+// mediaPrompts fetches what Civitai images or videos were made from in batches via getByIDs.
+func (s *service) mediaPrompts(ctx context.Context, a store.Account, ids []int64) map[int64]string {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out
+	}
+	rawIDs := make([]string, len(ids))
+	for i, id := range ids {
+		rawIDs[i] = strconv.FormatInt(id, 10)
+	}
+	levels, _ := ratingLevels("", a)
+	records, err := s.getByIDs(ctx, "/images", mediaQuery(url.Values{}, levels), rawIDs)
+	if err != nil {
+		return out
+	}
+	for _, record := range s.readItems(records, "", levels) {
+		if record.Generation != nil && record.Generation.Prompt != "" {
+			out[record.ID] = record.Generation.Prompt
+		}
+	}
+	return out
+}
+
 // mediaPrompt is what a Civitai image or video was made from, which the screen sends with a bookmark
 // so Taste learns from it, or "" when Civitai doesn't say.
 func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
-	levels, _ := ratingLevels("", a)
-	items, err := s.readMedia(ctx, url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, levels)
-	if err != nil {
-		return ""
-	}
-	for _, record := range items.Items {
-		if record.ID == id && record.Generation != nil {
-			return record.Generation.Prompt
-		}
-	}
-	return ""
+	return s.mediaPrompts(ctx, a, []int64{id})[id]
 }

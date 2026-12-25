@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -57,6 +58,27 @@ func (s *service) tools() map[string]plugin.Tool {
 "favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
+	sites, siteLabels, outsideSites := []string{"gallery"}, []string{}, []string{}
+	if s.Enabled("civitai") {
+		sites = append(sites, "civitai")
+		siteLabels = append(siteLabels, "Civitai")
+		outsideSites = append(outsideSites, "Civitai")
+	}
+	if s.Enabled("reddit") {
+		sites = append(sites, "reddit")
+		siteLabels = append(siteLabels, "Reddit")
+		outsideSites = append(outsideSites, "Reddit")
+	}
+	siteLabels = append(siteLabels, "the gallery")
+	fromPlaces := siteLabels[0]
+	if len(siteLabels) > 1 {
+		fromPlaces = strings.Join(siteLabels[:len(siteLabels)-1], ", ") + " or " + siteLabels[len(siteLabels)-1]
+	}
+	sourceAbout := "add_source: what was added. Give a gallery item's media, or install a LoRA or model first and give its ID."
+	if len(outsideSites) > 0 {
+		sourceAbout = "add_source: what was added. Import a " + strings.Join(outsideSites, " or ") + " picture, video or post first and give its media; install a LoRA or model first and give its ID."
+	}
+	siteEnum, _ := json.Marshal(sites)
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
 "action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
@@ -78,7 +100,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
 			Description: "Keep a Dream card's result and queue new seeds of it, which join the user's gallery as they finish."},
 		"project": {Title: "Dream Project", Call: s.projectTool("list", "get", "results", "sources"), InputSchema: plugin.Schema(`
-"action":{"enum":["list","get","results","sources"],"description":"List projects, read one, read its results, or read what was added to it from Civitai, Reddit or the gallery."},
+"action":{"enum":["list","get","results","sources"],"description":"List projects, read one, read its results, or read what was added to it from `+fromPlaces+`."},
 `+project+`,
 "archived":{"type":"boolean","description":"list: archived projects instead."},
 "cursor":{"type":"string","description":"results: the nextCursor of the previous page."}`, `"action"`),
@@ -87,9 +109,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["create","update","undo","add_source","remove_source"],"description":"Create a project, update one at the version you read, undo its last change, or add or remove a source."},
 `+project+`,
 `+fields+`,
-"source":{"type":"object","additionalProperties":false,"description":"add_source: what was added. Import a Civitai or Reddit picture, video or post first and give its media; install a LoRA or model first and give its ID.","properties":{
+"source":{"type":"object","additionalProperties":false,"description":"`+sourceAbout+`","properties":{
 "kind":{"enum":["image","video","post","lora","model"],"description":"What it is."},
-"site":{"enum":["gallery","civitai","reddit"],"description":"Where it came from."},
+"site":{"enum":`+string(siteEnum)+`,"description":"Where it came from."},
 "title":{"type":"string","description":"Its title on its site."},
 "link":{"type":"string","description":"Its HTTPS page on its site."},
 "media":{"type":"array","items":{"type":"integer"},"description":"image, video or post: the gallery items imported for it."},

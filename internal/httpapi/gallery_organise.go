@@ -61,13 +61,16 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
-	for i, v := range facets.Models {
-		if v.Label == v.Value {
-			parts := strings.Split(v.Value, ", ")
-			for j, part := range parts {
-				parts[j] = radiance.NameOfModel(r.Context(), a.DB, part)
+	if len(facets.Models) > 0 {
+		nameOf := radiance.ModelNamer(r.Context(), a.DB)
+		for i, v := range facets.Models {
+			if v.Label == v.Value {
+				parts := strings.Split(v.Value, ", ")
+				for j, part := range parts {
+					parts[j] = nameOf(part)
+				}
+				facets.Models[i].Label = strings.Join(parts, ", ")
 			}
-			facets.Models[i].Label = strings.Join(parts, ", ")
 		}
 	}
 	if lookup(w, err) {
@@ -242,7 +245,7 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 	ctx, account := r.Context(), session.Account.ID
 	key := r.PathValue("collection")
 	switch r.Method {
-	case "GET":
+	case http.MethodGet, http.MethodHead:
 		rows, err := a.DB.Collections(ctx, account)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, rows)

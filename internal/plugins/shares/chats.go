@@ -161,7 +161,7 @@ func (s *service) chatTool(ctx context.Context, a store.Account, action, chat st
 	case action == "revoke" && chat != "":
 		return plugin.Invoke(ctx, s.revokeChat, a, http.MethodDelete, "/", values, nil)
 	case action == "create" || action == "revoke":
-		return nil, plugin.ToolError{Message: "give id or chat"}
+		return nil, plugin.ToolError{Message: "Give id or chat"}
 	}
 	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }
@@ -299,6 +299,7 @@ func (s *service) chatItem(ctx context.Context, token string, id int64) (item st
 
 func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
 	unlisted(w)
+	w.Header().Set("Cache-Control", "no-store")
 	shown, err := s.chat(r.Context(), r.PathValue("token"))
 	if plugin.Respond(w, err, chatNotFound) {
 		plugin.JSON(w, http.StatusOK, shown)

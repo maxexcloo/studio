@@ -38,7 +38,10 @@ func (r *Reporter) started() error {
 
 // Loading tells the account's screens that Radiance is loading the model its job waits on.
 func (r *Reporter) Loading(model string) {
-	r.queue.hub.Publish(r.run.job.AccountID, "model.loading", map[string]string{"model": model})
+	r.run.mu.Lock()
+	account := r.run.job.AccountID
+	r.run.mu.Unlock()
+	r.queue.hub.Publish(account, "model.loading", map[string]string{"model": model})
 }
 
 func (r *Reporter) Progress(progress int) error {

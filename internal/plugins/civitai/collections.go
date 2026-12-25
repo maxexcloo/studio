@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -98,11 +99,14 @@ func unflatten(text string) (any, error) {
 	var at func(place any, depth int) (any, error)
 	at = func(place any, depth int) (any, error) {
 		n, ok := place.(float64)
-		if !ok || int(n) >= len(values) || depth > 64 {
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) || depth > 64 {
 			return nil, errors.New("Civitai's reply could not be read")
 		}
 		if n < 0 {
 			return nil, nil
+		}
+		if n >= float64(len(values)) || n != math.Trunc(n) {
+			return nil, errors.New("Civitai's reply could not be read")
 		}
 		switch value := values[int(n)].(type) {
 		case map[string]any:
@@ -144,8 +148,8 @@ func unflatten(text string) (any, error) {
 // refused reports whether Civitai turned a request down for what it asked, rather than for the
 // key, its limits or a fault of Civitai's own.
 func refused(err error) bool {
-	var upstream *remote.Error
-	return errors.As(err, &upstream) && (upstream.Status == 400 || upstream.Status == 404 || upstream.Status == 409 || upstream.Status == 422)
+	upstream, ok := errors.AsType[*remote.Error](err)
+	return ok && (upstream.Status == 400 || upstream.Status == 404 || upstream.Status == 409 || upstream.Status == 422)
 }
 
 // all lists the collections the account owns or follows.

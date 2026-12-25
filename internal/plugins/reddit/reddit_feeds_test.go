@@ -78,6 +78,11 @@ func TestRedditSavedPostsAndCollections(t *testing.T) {
 	if items = list().Items; len(items) != 1 || items[0].List != "Liked" {
 		t.Fatalf("after deleting the collection = %+v", items)
 	}
+	apitest.Request(t, f, "PUT", r+"/collections/Liked", `{"name":"Other"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "DELETE", r+"/collections/Liked", "", nil, 400).Body.Close()
+	if items = list().Items; len(items) != 1 || items[0].List != "Liked" {
+		t.Fatalf("Liked must survive rename/delete attempts = %+v", items)
+	}
 	apitest.Request(t, f, "DELETE", r+"/bookmarks/post/heron1", "", nil, 204).Body.Close()
 	// A post only in a collection stays liked as it leaves it, or as the collection goes.
 	apitest.Request(t, f, "PUT", r+"/bookmarks/post/heron1?list=Dawn", heron, nil, 204).Body.Close()

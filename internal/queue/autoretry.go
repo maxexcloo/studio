@@ -35,7 +35,8 @@ func permanent(err error) bool {
 		// The cloud's, whose moderation refusals its provider has already moved to a local model.
 		status = response.Status
 	}
-	return errors.As(err, new(Permanent)) || Refusal(err) ||
+	_, isPermanent := errors.AsType[Permanent](err)
+	return isPermanent || Refusal(err) ||
 		status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
 }
 
@@ -237,9 +238,7 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 // Switched says on a job which model it switched to, by the name its card gives it, and why where
 // there is a reason: "Switched to Flux 2 after a failure".
 func (q *Queue) Switched(job store.Job, why string) store.Job {
-	q.mu.Lock()
 	job.Fallback = strings.TrimSpace("Switched to " + q.modelName(job.Model) + " " + why)
-	q.mu.Unlock()
 	return job
 }
 

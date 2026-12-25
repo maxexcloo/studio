@@ -1,7 +1,6 @@
 package radiance
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -25,7 +24,7 @@ func TestGenerationRequestsWaitForRadianceToLoadTheModel(t *testing.T) {
 	defer upstream.Close()
 	client := New(upstream.URL, "fixture-key")
 	client.http.Transport.(*http.Transport).ResponseHeaderTimeout = 50 * time.Millisecond
-	ctx := context.Background()
+	ctx := t.Context()
 
 	request := []byte(`{"model":"` + radiancefake.ImageModel + `","prompt":"a gum tree","stream":true}`)
 	images := 0

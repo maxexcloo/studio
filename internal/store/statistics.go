@@ -39,13 +39,19 @@ type JobTiming struct {
 // Usage reads an account's runs, or every account's when account is 0.
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
-	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,provider,
-	  CASE WHEN origin='composer' AND origin_ref<>'' THEN 'iterate' ELSE origin END,
-	  sum(status='done'),sum(status='failed'),sum((SELECT count(*) FROM media WHERE job_id = jobs.id)),
-	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END),
-	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict='star')),
-	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict<>'neutral'))
-	  FROM jobs WHERE (?=0 OR account_id=?) AND created_at>=?
+	rows, err := s.read.QueryContext(ctx, `WITH j AS (
+	    SELECT id, created_at, model, kind, provider, origin, origin_ref, status, started_at, updated_at
+	    FROM jobs WHERE (?=0 OR account_id=?) AND created_at>=?
+	  ), m AS (
+	    SELECT job_id, count(*) AS outputs, sum(verdict='star') AS starred, sum(verdict<>'neutral') AS marked
+	    FROM media WHERE job_id IN (SELECT id FROM j) GROUP BY job_id
+	  )
+	  SELECT date(j.created_at/1000,'unixepoch'),j.model,j.kind,j.provider,
+	    CASE WHEN j.origin='composer' AND j.origin_ref<>'' THEN 'iterate' ELSE j.origin END,
+	    sum(j.status='done'),sum(j.status='failed'),coalesce(sum(m.outputs),0),
+	    sum(CASE WHEN j.status='done' AND j.updated_at>j.started_at THEN j.updated_at-j.started_at ELSE 0 END),
+	    coalesce(sum(m.starred),0),coalesce(sum(m.marked),0)
+	  FROM j LEFT JOIN m ON m.job_id=j.id
 	  GROUP BY 1,2,3,4,5 ORDER BY 1 DESC,3,4,2,5 LIMIT 5000`, account, account, start)
 	if err != nil {
 		return nil, err
@@ -55,6 +61,49 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Provider, &row.Origin, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Starred, &row.Marked)
 		return row, err
 	})
+}
+
+// recentByAccount totals each account's recent outputs, cloud jobs and GPU time in one query.
+func (s *Store) recentByAccount(ctx context.Context, days int) (map[int64]Recent, error) {
+	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
+	rows, err := s.read.QueryContext(ctx, `WITH j AS (
+	    SELECT id, account_id, kind, provider, status, started_at, updated_at
+	    FROM jobs WHERE created_at>=?
+	  ), m AS (
+	    SELECT job_id, count(*) AS outputs FROM media WHERE job_id IN (SELECT id FROM j) GROUP BY job_id
+	  )
+	  SELECT j.account_id, j.kind, j.provider,
+	    sum(j.status='done'), coalesce(sum(m.outputs),0),
+	    sum(CASE WHEN j.status='done' AND j.updated_at>j.started_at THEN j.updated_at-j.started_at ELSE 0 END)
+	  FROM j LEFT JOIN m ON m.job_id=j.id
+	  GROUP BY 1,2,3`, start)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]Recent{}
+	for rows.Next() {
+		var account, completed, outputs, ms int64
+		var kind string
+		var provider Provider
+		if err := rows.Scan(&account, &kind, &provider, &completed, &outputs, &ms); err != nil {
+			return nil, err
+		}
+		r := out[account]
+		switch kind {
+		case "image":
+			r.Images += outputs
+		case "video":
+			r.Videos += outputs
+		}
+		if provider == ProviderCloud {
+			r.CloudJobs += completed
+		} else {
+			r.GPUMilliseconds += ms
+		}
+		out[account] = r
+	}
+	return out, rows.Err()
 }
 
 // Proven is the models of a kind any account's job finished on in the last 30 days.

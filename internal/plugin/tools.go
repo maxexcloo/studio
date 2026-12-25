@@ -59,8 +59,7 @@ func Arguments(raw json.RawMessage, target any) error {
 			return fmt.Errorf("%w: %s", ErrToolArguments, unknownField(strings.TrimSuffix(name, `"`), reflect.TypeOf(target)))
 		}
 		// The decoder's own text is not for a Chat card: name the argument and what it takes, else say only that they don't parse.
-		var typed *json.UnmarshalTypeError
-		if errors.As(err, &typed) && typed.Field != "" {
+		if typed, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && typed.Field != "" {
 			kind, article := argumentType(typed.Type), "a"
 			if strings.ContainsRune("aeio", rune(kind[0])) {
 				article = "an"
@@ -163,17 +162,17 @@ func MediaLinks(m store.Media) map[string]any {
 
 // ToolRefusal gives the caller Studio's reason when it is the caller's to fix.
 func ToolRefusal(err error) string {
-	var refused ToolError
-	var field queue.FieldError
-	switch {
-	case errors.As(err, &refused):
+	if refused, ok := errors.AsType[ToolError](err); ok {
 		return refused.Message
+	}
+	if field, ok := errors.AsType[queue.FieldError](err); ok {
+		return field.Field + ": " + err.Error()
+	}
+	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return "Studio could not find that item"
-	case errors.As(err, &field):
-		return field.Field + ": " + err.Error()
 	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
-		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
+		errors.Is(err, queue.ErrUnknownKind), hasType[store.FeatureError](err), errors.Is(err, queue.ErrJobState),
 		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
 		return err.Error()
 	case errors.Is(err, ErrToolArguments):

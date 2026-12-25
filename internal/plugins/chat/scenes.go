@@ -61,8 +61,15 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 	if err := json.Unmarshal(arguments, &args); err != nil || scenes < 1 {
 		return arguments, nil
 	}
+	if scenes > 100 {
+		return nil, errors.New("Ask for at most 100 scenes at a time")
+	}
 	if strings.TrimSpace(args.Prompt) == "" {
 		return nil, errors.New("Give what every scene shares in prompt")
+	}
+	steering, err := s.taste(ctx, a.ID, "chats")
+	if err != nil {
+		return nil, err
 	}
 	model := ""
 	if len(args.Models) > 0 {
@@ -98,7 +105,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		if c.Variety == "low" {
 			drawn = strings.TrimSpace(variety["low"])
 		}
-		messages[i] = written(prompts.Lines(sceneInstruction, guide, drawn, prompts.Examples(rng, 1)), args.Prompt)
+		messages[i] = written(prompts.Lines(sceneInstruction, guide, steering, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
 	list, err := s.eachPrompt(ctx, a, c.Model, messages)
 	if err != nil {

@@ -39,7 +39,7 @@ func cardMemory(live radiance.Fleet) int64 {
 		total += c.FreeBytes
 	}
 	for _, m := range live.Models {
-		if !m.Adapter {
+		if !m.Adapter && m.State == "resident" {
 			total += m.Charge * int64(max(m.TP, 1))
 		}
 	}

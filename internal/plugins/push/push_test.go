@@ -66,7 +66,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if err := s.init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for event, observe := range s.observers() {
+	for event, observe := range s.observers(true, true) {
 		hub.Observe(event, observe)
 	}
 	s.send = func(_ context.Context, device Subscription, msg Notification) (Result, error) {

@@ -534,10 +534,8 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 	reporter *Reporter, reason func(context.Context) (string, string), record func(radiance.Video) (store.Media, error)) error {
 	for {
 		video, err := client.Video(ctx, id)
-		var response *radiance.HTTPError
-		switch {
 		// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, once.
-		case errors.As(err, &response) && response.Status == http.StatusNotFound:
+		if response, ok := errors.AsType[*radiance.HTTPError](err); ok && response.Status == http.StatusNotFound {
 			again, claimErr := reporter.Resubmit()
 			if claimErr != nil {
 				return claimErr
@@ -549,6 +547,8 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				return err
 			}
 			continue
+		}
+		switch {
 		case err != nil && !radiance.Temporary(err):
 			return err
 		case err == nil:

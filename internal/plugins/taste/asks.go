@@ -249,13 +249,24 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 		written                                  bool
 	}
 	var jobs []request
+	var cursor, maxSeen int64
 	changed := map[int64]bool{}
 	read := func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT job_id FROM taste_jobs_read").Scan(&cursor); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(id), 0) FROM jobs WHERE id>?", cursor).Scan(&maxSeen); err != nil {
+			return err
+		}
+		if maxSeen <= cursor {
+			jobs = nil
+			return nil
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT j.id,j.account_id,j.created_at,j.origin,j.action,j.prompt,j.negative_prompt,
 			coalesce((SELECT i.data->>'$.defaults.negative_prompt' FROM library_items i WHERE i.owner_id=0 AND i.kind='models' AND i.id=j.model),''),
 			j.origin_ref LIKE 'trail:%' AND EXISTS (SELECT 1 FROM sets s WHERE s.id=j.set_id AND (s.origin_ref LIKE 'step:%' OR s.origin_ref LIKE 'vary:%'))
-			FROM jobs j WHERE j.id>(SELECT job_id FROM taste_jobs_read) AND j.origin IN ('composer','chat') AND j.kind IN ('image','video')
-			ORDER BY j.id LIMIT ?`, readJobs)
+			FROM jobs j WHERE j.id>? AND j.origin IN ('composer','chat') AND j.kind IN ('image','video')
+			ORDER BY j.id LIMIT ?`, cursor, readJobs)
 		if err != nil {
 			return err
 		}
@@ -265,11 +276,11 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 		return err
 	}
 	// Most wakes find no new job, which needs no write.
-	if err := s.Store.Read(ctx, read); err != nil || len(jobs) == 0 {
+	if err := s.Store.Read(ctx, read); err != nil || maxSeen <= cursor {
 		return false, err
 	}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := read(tx); err != nil || len(jobs) == 0 {
+		if err := read(tx); err != nil || maxSeen <= cursor {
 			return err
 		}
 		byAccount := map[int64][]request{}
@@ -304,7 +315,11 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 			}
 			changed[account] = differs
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE taste_jobs_read SET job_id=?", jobs[len(jobs)-1].id)
+		next := maxSeen
+		if len(jobs) == readJobs {
+			next = jobs[len(jobs)-1].id
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE taste_jobs_read SET job_id=?", next)
 		return err
 	})
 	if err != nil {

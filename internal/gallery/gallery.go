@@ -99,6 +99,22 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
+	if embedding != "" {
+		hub.Observe("media.deleted", func(account int64, value any) {
+			if deleted, ok := value.(struct {
+				ID int64 `json:"id"`
+			}); ok {
+				s.vectors.remove(account, deleted.ID)
+			}
+		})
+		hub.Observe("gallery.purged", func(account int64, value any) {
+			if purged, ok := value.(struct {
+				IDs []int64 `json:"ids"`
+			}); ok {
+				s.vectors.remove(account, purged.IDs...)
+			}
+		})
+	}
 	if switches.Titles && assistant != nil {
 		hub.Observe("job.done", func(_ int64, value any) {
 			if job, ok := value.(store.Job); ok {
@@ -236,24 +252,42 @@ func (s *Service) pass(ctx context.Context, name string, wake chan struct{}, ste
 // and once more when they stop.
 func (s *Service) report(ctx context.Context, worked bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.unreported = s.unreported || worked
 	if !s.unreported || worked && time.Since(s.reported) < time.Second {
+		s.mu.Unlock()
+		return
+	}
+	s.reported, s.unreported = time.Now(), false
+	s.mu.Unlock()
+	// No account and no group leave the administrators.
+	admins, err := s.db.AccessRecipients(ctx, 0, "")
+	if err != nil {
+		s.mu.Lock()
+		s.unreported = true
+		s.mu.Unlock()
+		if ctx.Err() == nil {
+			slog.Warn("Gallery description progress", "error", err)
+		}
+		return
+	}
+	if !slices.ContainsFunc(admins, s.hub.HasConnections) {
 		return
 	}
 	status, err := s.Status(ctx)
-	// No account and no group leave the administrators.
-	admins, recipientsErr := s.db.AccessRecipients(ctx, 0, "")
-	if err = errors.Join(err, recipientsErr); err != nil {
+	if err != nil {
+		s.mu.Lock()
+		s.unreported = true
+		s.mu.Unlock()
 		if ctx.Err() == nil {
 			slog.Warn("Gallery description progress", "error", err)
 		}
 		return
 	}
 	for _, id := range admins {
-		s.hub.Publish(id, "descriptions.progress", status)
+		if s.hub.HasConnections(id) {
+			s.hub.Publish(id, "descriptions.progress", status)
+		}
 	}
-	s.reported, s.unreported = time.Now(), false
 }
 
 // caption describes the newest undescribed item while Studio's queue is idle, reporting whether

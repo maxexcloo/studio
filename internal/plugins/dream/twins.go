@@ -56,6 +56,10 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
+	cutoff := time.Now().Add(-similarPause).UnixMilli()
+	earlierByCard := make(map[int64][]int64, len(unmeasured))
+	seenEarlier := map[int64]bool{}
+	var allEarlier []int64
 	for _, card := range unmeasured {
 		own := media[card]
 		if embedded[own] == nil {
@@ -64,7 +68,7 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 		var earlier []int64
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx, "SELECT x.id"+newIdeas+" AND x.id<?2 AND c.created_at>=?3 ORDER BY x.id DESC LIMIT ?4",
-				account, own, time.Now().Add(-similarPause).UnixMilli(), twinHistory)
+				account, own, cutoff, twinHistory)
 			if err != nil {
 				return err
 			}
@@ -73,11 +77,34 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 		}); err != nil {
 			return err
 		}
-		vectors, err := s.Store.VectorsOf(ctx, account, earlier)
+		earlierByCard[card] = earlier
+		for _, id := range earlier {
+			if !seenEarlier[id] {
+				seenEarlier[id] = true
+				allEarlier = append(allEarlier, id)
+			}
+		}
+	}
+	allVectors := map[int64][]float32{}
+	if len(allEarlier) > 0 {
+		allVectors, err = s.Store.VectorsOf(ctx, account, allEarlier)
 		if err != nil {
 			return err
 		}
+	}
+	for _, card := range unmeasured {
+		own := media[card]
+		if embedded[own] == nil {
+			continue
+		}
+		earlier := earlierByCard[card]
+		vectors := make(map[int64][]float32, len(earlier)+1)
 		vectors[own] = embedded[own]
+		for _, other := range earlier {
+			if v, ok := allVectors[other]; ok {
+				vectors[other] = v
+			}
+		}
 		for _, other := range earlier {
 			alike, ok := likeness([]int64{own, other}, vectors)
 			if !ok || alike <= threshold {

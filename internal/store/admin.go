@@ -214,22 +214,6 @@ func saveAccount(ctx context.Context, tx *sql.Tx, actor int64, a *AdminAccount, 
 				return ErrAccountConflict
 			}
 		}
-		if a.Role == User {
-			if a.GroupID == nil {
-				a.GroupID = new(string)
-				if err := tx.QueryRowContext(ctx, "SELECT group_id FROM account_defaults").Scan(a.GroupID); err != nil {
-					return err
-				}
-			} else {
-				var exists bool
-				if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM account_groups WHERE id=?)", *a.GroupID).Scan(&exists); err != nil {
-					return err
-				}
-				if !exists {
-					return ErrAccountConflict
-				}
-			}
-		}
 		if a.ID == 0 {
 			return tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled) VALUES(?,?,?,?,?)
 				RETURNING id`, a.Subject, a.Name, a.Role, a.GroupID, a.Disabled).Scan(&a.ID)

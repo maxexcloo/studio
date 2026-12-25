@@ -39,7 +39,7 @@ func (a API) accountWork(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 	var work store.WorkOverrides
 	var err error
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		work, err = a.DB.AccountWork(r.Context(), session.Account.ID, account)
 	} else {
 		var form store.WorkOverrides

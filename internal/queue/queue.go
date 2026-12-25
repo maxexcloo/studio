@@ -52,11 +52,11 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
-	// they were last here (attended, in Unix milliseconds), and quietTimer, which q.mu guards, looks
-	// again once it has passed.
-	quiet      time.Duration
-	quietTimer *time.Timer
-	attended   atomic.Int64
+	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,
+	// cancels the timer waiting to look again once it has passed.
+	quiet       time.Duration
+	quietCancel context.CancelFunc
+	attended    atomic.Int64
 
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
@@ -315,7 +315,15 @@ func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
 	}
 }
 
-func (q *Queue) Wait() { q.wg.Wait() }
+func (q *Queue) Wait() {
+	q.mu.Lock()
+	if q.quietCancel != nil {
+		q.quietCancel()
+		q.quietCancel = nil
+	}
+	q.mu.Unlock()
+	q.wg.Wait()
+}
 
 // Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
 // start sends them again; a run cut without it, as by a crash, starts again only once.
@@ -426,13 +434,17 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		}
 		if turnWaits && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
 			holder := q.turn.model
-			why := "Waiting for " + q.modelName(holder) + " to finish"
 			q.mu.Unlock()
+			why := "Waiting for " + q.modelName(holder) + " to finish"
 			q.showWait(job, why+q.finishesIn(holder))
 			return nil
 		}
-		if why, after := q.waitsForLoad(job); why != "" {
+		if waitModel, loading, after := q.waitsForLoad(job); waitModel != "" {
 			q.mu.Unlock()
+			why := "Waiting for " + q.modelName(waitModel) + " to finish"
+			if loading {
+				why = "Waiting for " + q.modelName(waitModel) + " to load"
+			}
 			if after != "" {
 				why += q.finishesIn(after)
 			}
@@ -627,16 +639,26 @@ func (q *Queue) quietHolds(job store.Job) bool {
 		}
 		return true
 	}
-	wait := time.Until(time.UnixMilli(changed).Add(quiet))
-	if wait <= 0 {
+	delay := time.Until(time.UnixMilli(changed).Add(quiet))
+	if delay <= 0 {
 		return false
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.quietTimer != nil {
-		q.quietTimer.Stop()
+	if q.ctx.Err() != nil {
+		return true
 	}
-	q.quietTimer = time.AfterFunc(wait, q.releaseNext)
+	if q.quietCancel != nil {
+		q.quietCancel()
+	}
+	tctx, cancel := context.WithCancel(q.ctx)
+	q.quietCancel = cancel
+	q.wg.Go(func() {
+		defer cancel()
+		if wait(tctx, delay) == nil {
+			q.releaseNext()
+		}
+	})
 	return true
 }
 
@@ -1047,20 +1069,10 @@ var (
 // stripping raw HTTP status lines, network addresses and filesystem paths while keeping
 // refusal reasons and Radiance load failures intact.
 func userJobError(err error) string {
-	var response *radiance.HTTPError
-	var held HeldError
-	var urlErr *url.Error
-	var netErr net.Error
-	var pathErr *os.PathError
-	var linkErr *os.LinkError
-	var sysErr *os.SyscallError
-	var fsPathErr *fs.PathError
-	var execErr *exec.Error
-	var exitErr *exec.ExitError
-	switch {
-	case radiance.Refused(err):
+	if radiance.Refused(err) {
 		return radiance.LoadRefusal
-	case errors.As(err, &response):
+	}
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		if reason := radiance.LoadFailure(response.Code); reason != "" {
 			return reason
 		}
@@ -1082,8 +1094,11 @@ func userJobError(err error) string {
 			return "The generator could not complete this run: " + message
 		}
 		return "The generator returned an error — try again or switch models"
-	case errors.As(err, &held):
+	}
+	if held, ok := errors.AsType[HeldError](err); ok {
 		return held.Error()
+	}
+	switch {
 	case errors.Is(err, media.ErrJoin):
 		return media.ErrJoin.Error()
 	case Refusal(err):
@@ -1093,16 +1108,21 @@ func userJobError(err error) string {
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
 		return "The run was stopped"
-	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
+	case hasErr[*url.Error](err), hasErr[net.Error](err), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
 		return "Studio could not reach the generator — try again in a moment"
-	case errors.As(err, &pathErr), errors.As(err, &linkErr), errors.As(err, &sysErr), errors.As(err, &fsPathErr):
+	case hasErr[*os.PathError](err), hasErr[*os.LinkError](err), hasErr[*os.SyscallError](err), hasErr[*fs.PathError](err):
 		return "Studio could not access the media file"
-	case errors.As(err, &execErr), errors.As(err, &exitErr):
+	case hasErr[*exec.Error](err), hasErr[*exec.ExitError](err):
 		return "Studio could not process the media file"
 	default:
 		return err.Error()
 	}
+}
+
+func hasErr[T error](err error) bool {
+	_, ok := errors.AsType[T](err)
+	return ok
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {

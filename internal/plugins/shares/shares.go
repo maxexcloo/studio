@@ -88,6 +88,18 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "id":{"type":"integer","description":"The gallery item."},
 "share":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action","id"`),
 		Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."}
+	events := []string{"created", "revoked"}
+	routes := []plugin.Route{
+		{Method: "GET", Path: "/media/{id}", Handler: s.shares},
+		{Method: "POST", Path: "/media/{id}", Handler: s.shares},
+		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: s.shares},
+	}
+	mounts := []plugin.Mount{
+		{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
+		{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
+		{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
+	}
+	var observe map[string]func(int64, any)
 	if s.Enabled("chat") {
 		tool.InputSchema = plugin.Schema(`
 "action":{"enum":["list","create","revoke"],"description":"list an item's public links, or every shared chat; create one; or revoke one."},
@@ -96,28 +108,24 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "share":{"type":"string","description":"revoke an item's link: its ID, from list. A chat has one link, so it needs none."}`, `"action"`)
 		tool.Description = "Make a public link anyone can open to an item or a chat, list links or revoke one. A chat's page shows its title, " +
 			"its messages so far and their pictures and videos; create again adds what was said and made since to the same link. Only when the user asks."
+		events = append([]string{"chat.changed"}, events...)
+		observe = map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted}
+		routes = append([]plugin.Route{
+			{Method: "GET", Path: "/chats", Handler: s.chats},
+			{Method: "POST", Path: "/chats/{chat}", Handler: s.shareChat},
+			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.revokeChat},
+		}, routes...)
+		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)})
 	}
 	return plugin.Contribution{
 		Migrations: files,
 		Shares:     &plugin.Shares{Run: s.runLink},
-		Events:     []string{"chat.changed", "created", "revoked"},
-		Observe:    map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted},
+		Events:     events,
+		Observe:    observe,
 		Tasks:      []func(context.Context){s.shutdown},
 		Tools:      map[string]plugin.Tool{"share": tool},
-		Routes: []plugin.Route{
-			{Method: "GET", Path: "/chats", Handler: s.chats},
-			{Method: "POST", Path: "/chats/{chat}", Handler: s.shareChat},
-			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.revokeChat},
-			{Method: "GET", Path: "/media/{id}", Handler: s.shares},
-			{Method: "POST", Path: "/media/{id}", Handler: s.shares},
-			{Method: "DELETE", Path: "/media/{id}/{share}", Handler: s.shares},
-		},
-		Mounts: []plugin.Mount{
-			{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
-			{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)},
-			{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
-			{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
-		},
+		Routes:     routes,
+		Mounts:     mounts,
 	}, nil
 }
 
@@ -303,6 +311,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("ETag", `"`+name+`"`)
 	http.ServeContent(w, r, name, time.Time{}, file)

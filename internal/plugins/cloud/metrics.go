@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ type gatewayMetrics struct {
 	url, header, token string
 	client             *http.Client
 	mu                 sync.Mutex
+	fetching           chan struct{}
 	current            []plugin.Traffic
 	err                error
 	until              time.Time
@@ -37,7 +39,8 @@ func (g chatGateway) metrics() (*gatewayMetrics, error) {
 	if g.MetricsURL == "" {
 		return nil, nil
 	}
-	if _, err := http.NewRequest(http.MethodGet, g.MetricsURL, nil); err != nil || !strings.HasPrefix(g.MetricsURL, "http") {
+	u, err := url.Parse(g.MetricsURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("chat.metrics-url: provide an HTTP or HTTPS URL")
 	}
 	m := &gatewayMetrics{url: g.MetricsURL, header: g.MetricsHeader, client: &http.Client{Timeout: 5 * time.Second}}
@@ -55,18 +58,39 @@ func (g chatGateway) metrics() (*gatewayMetrics, error) {
 }
 
 // read is the last minute's reading; a failed one is kept as long, so a gateway that is down
-// doesn't hold up every request.
+// doesn't hold up every request. Concurrent callers share one fetch without holding mu across HTTP.
 func (m *gatewayMetrics) read(ctx context.Context) ([]plugin.Traffic, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if time.Now().After(m.until) {
-		m.current, m.err = m.fetch(context.WithoutCancel(ctx))
-		if m.err != nil {
-			slog.Warn("read cloud gateway metrics", "error", m.err)
+	for {
+		m.mu.Lock()
+		if time.Now().Before(m.until) {
+			current, err := m.current, m.err
+			m.mu.Unlock()
+			return current, err
 		}
-		m.until = time.Now().Add(time.Minute)
+		if wait := m.fetching; wait != nil {
+			m.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		m.fetching = done
+		m.mu.Unlock()
+
+		current, err := m.fetch(context.WithoutCancel(ctx))
+		if err != nil {
+			slog.Warn("read cloud gateway metrics", "error", err)
+		}
+
+		m.mu.Lock()
+		m.current, m.err, m.until, m.fetching = current, err, time.Now().Add(time.Minute), nil
+		close(done)
+		m.mu.Unlock()
+		return current, err
 	}
-	return m.current, m.err
 }
 
 func (m *gatewayMetrics) fetch(ctx context.Context) ([]plugin.Traffic, error) {

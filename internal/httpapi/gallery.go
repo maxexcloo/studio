@@ -208,9 +208,12 @@ func (a API) upscales(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !lookup(w, err) {
 		return
 	}
-	for i, u := range upscales {
-		if u.ModelName == "" && u.Model != "" {
-			upscales[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, u.Model)
+	if len(upscales) > 0 {
+		nameOf := radiance.ModelNamer(r.Context(), a.DB)
+		for i, u := range upscales {
+			if u.ModelName == "" && u.Model != "" {
+				upscales[i].ModelName = nameOf(u.Model)
+			}
 		}
 	}
 	plugin.JSON(w, http.StatusOK, upscales)

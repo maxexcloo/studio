@@ -131,6 +131,11 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 			if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?", kind, r.ID); err != nil {
 				return err
 			}
+			if kind == modelKind {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", r.ID); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})

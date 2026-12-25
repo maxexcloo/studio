@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -64,8 +65,9 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !adminResult(w, err) {
 		return
 	}
+	nameOf := radiance.ModelNamer(r.Context(), a.DB)
 	for i := range models {
-		models[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, models[i].Model)
+		models[i].ModelName = nameOf(models[i].Model)
 	}
 	out := Performance{Models: models}
 	var wg sync.WaitGroup
@@ -78,11 +80,11 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 	wg.Wait()
 	for i := range out.Fleet {
-		out.Fleet[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, out.Fleet[i].Model)
+		out.Fleet[i].ModelName = nameOf(out.Fleet[i].Model)
 	}
 	if out.Gateway != nil {
 		for i := range out.Gateway.Models {
-			out.Gateway.Models[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, out.Gateway.Models[i].Model)
+			out.Gateway.Models[i].ModelName = nameOf(out.Gateway.Models[i].Model)
 		}
 	}
 	plugin.JSON(w, http.StatusOK, out)
@@ -153,18 +155,24 @@ func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth
 	}
 	results, err := a.DB.Benchmarks(r.Context(), store.Suite(r.URL.Query().Get("suite")), r.URL.Query().Get("model"))
 	if adminResult(w, err) {
+		nameOf := radiance.ModelNamer(r.Context(), a.DB)
 		for i := range results {
-			results[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, results[i].Model)
+			results[i].ModelName = nameOf(results[i].Model)
 		}
-		plugin.JSON(w, http.StatusOK, Benchmarks{results, a.benchmarkRuns(r.Context())})
+		status := a.Benchmarks.Status()
+		for i := range status.Runs {
+			status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
+		}
+		plugin.JSON(w, http.StatusOK, Benchmarks{results, status})
 	}
 }
 
 // benchmarkRuns is the runner's status with each run's model named.
 func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
 	status := a.Benchmarks.Status()
+	nameOf := radiance.ModelNamer(ctx, a.DB)
 	for i := range status.Runs {
-		status.Runs[i].ModelName = radiance.NameOfModel(ctx, a.DB, status.Runs[i].Model)
+		status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
 	}
 	return status
 }
@@ -180,7 +188,11 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBenchmark))
 	if err != nil {
-		plugin.Problem(w, http.StatusRequestEntityTooLarge, "Keep benchmark results under 8 MB")
+		if _, large := errors.AsType[*http.MaxBytesError](err); large {
+			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Keep benchmark results under 8 MB")
+		} else {
+			plugin.Problem(w, http.StatusBadRequest, "Studio could not read these benchmark results")
+		}
 		return
 	}
 	results, known, err := benchmark.Parse(raw)
@@ -192,7 +204,7 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 		var form store.BenchmarkDetails
 		body := json.NewDecoder(bytes.NewReader(raw))
 		body.DisallowUnknownFields()
-		if body.Decode(&form) != nil {
+		if body.Decode(&form) != nil || !errors.Is(body.Decode(new(any)), io.EOF) {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
 			return
 		}

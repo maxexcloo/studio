@@ -66,7 +66,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	}
 	// Near the end of Grok's week, limited work runs locally, leaving what remains for work a person
 	// picks Grok for.
-	if j.RadianceID == "" && p.grok.held(ctx) {
+	if j.RadianceID == "" && limited(j) && p.grok.held(ctx) {
 		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
 			return err
 		}
@@ -195,8 +195,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		}
 		err := p.client.JSON(pollCtx, "GET", "/v1/videos/"+url.PathEscape(id), nil, &response)
 		if err != nil {
-			var upstream *remote.Error
-			if errors.As(err, &upstream) && upstream.Status < 500 && upstream.Status != 429 {
+			if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status < 500 && upstream.Status != 429 {
 				return p.rerun(ctx, j, r, err)
 			}
 		} else {
@@ -249,8 +248,7 @@ func (p provider) Cancel(ctx context.Context, j store.Job) error {
 		return nil
 	}
 	err := p.client.JSON(ctx, "DELETE", "/v1/videos/"+url.PathEscape(j.RadianceID), nil, nil)
-	var upstream *remote.Error
-	if errors.As(err, &upstream) {
+	if upstream, ok := errors.AsType[*remote.Error](err); ok {
 		switch upstream.Status {
 		case 404, 405, 409, 410, 501:
 			return nil

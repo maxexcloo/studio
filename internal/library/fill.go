@@ -155,9 +155,22 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	if len(marks) > 0 {
 		data["filled"] = marks
 	}
+	e.Name = truncateBytes(e.Name, MaxEntryName)
+	e.Description = truncateBytes(e.Description, MaxEntryDescription)
 	e.Data, _ = json.Marshal(data)
 	out.Entry = e
 	return out, nil
+}
+
+// truncateBytes trims s to at most limit UTF-8 bytes without splitting a rune.
+func truncateBytes(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && (s[limit]&0xc0) == 0x80 {
+		limit--
+	}
+	return strings.TrimSpace(s[:limit])
 }
 
 // loraBases maps each base model a card takes LoRAs of to that card's family.
@@ -278,8 +291,7 @@ func (l library) applyBase(ctx context.Context, e Entry) {
 		return
 	}
 	_, err := l.Agent.PatchLoRAMetadata(ctx, e.ID+".safetensors", map[string]any{"base_model": data.Base})
-	var missing *agent.Error
-	if err != nil && !(errors.As(err, &missing) && missing.Status == http.StatusNotFound) {
+	if missing, ok := errors.AsType[*agent.Error](err); err != nil && (!ok || missing.Status != http.StatusNotFound) {
 		slog.Warn("Studio could not write a LoRA's base model to its metadata", "lora", e.ID, "error", err)
 	}
 }

@@ -64,7 +64,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			return nil, &uploadProblem{413, "Send at most 16 files at once"}
 		}
 		staged := part{name: filename, path: filepath.Join(scratch, strconv.Itoa(len(parts)))}
-		if err := saveTo(staged.path, http.MaxBytesReader(w, next, media.MaxUpload)); err != nil {
+		if err := saveTo(staged.path, http.MaxBytesReader(nil, next, media.MaxUpload)); err != nil {
 			// The file is too large or unreadable; the others still import.
 			staged.problem = "Studio could not import this file"
 			if _, large := errors.AsType[*http.MaxBytesError](err); large {

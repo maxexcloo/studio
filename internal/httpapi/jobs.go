@@ -84,8 +84,16 @@ func (a API) modelTimes(w http.ResponseWriter, r *http.Request, session auth.Ses
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
 		return
 	}
+	var restricted map[string]bool
+	if !session.Account.Access.Features["uncensoredModels"] {
+		restricted, err = a.DB.RestrictedModels(r.Context())
+		if err != nil {
+			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
+			return
+		}
+	}
 	for model := range times {
-		if a.DB.CheckModel(r.Context(), session.Account, model) != nil {
+		if !session.Account.AllowsModel(model) || restricted[model] {
 			delete(times, model)
 		}
 	}
@@ -301,7 +309,9 @@ func (a API) voices(w http.ResponseWriter, r *http.Request, session auth.Session
 		return
 	}
 	voices, err := a.Radiance.Voices(r.Context(), model)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
+	if err != nil {
+		plugin.Upstream(w, err)
+		return
 	}
+	plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
 }

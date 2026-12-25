@@ -449,13 +449,21 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 	if len(images) > 8 {
 		return Message{}, errImages
 	}
-	for i, id := range images {
-		item, err := s.Store.Media(ctx, account, id)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (item.Kind != "image" || slices.Contains(images[:i], id)) {
-			return Message{}, errImages
+	if len(images) > 0 {
+		for i, id := range images {
+			if slices.Contains(images[:i], id) {
+				return Message{}, errImages
+			}
 		}
+		found, err := s.Store.MediaByID(ctx, account, images)
 		if err != nil {
 			return Message{}, err
+		}
+		for _, id := range images {
+			item, ok := found[id]
+			if !ok || item.Kind != "image" {
+				return Message{}, errImages
+			}
 		}
 	}
 	attached, err := s.attachedFiles(ctx, account, files)
@@ -596,21 +604,35 @@ const maxRounds = 24
 // than saying it has no tool.
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
 
-var instruction = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
-	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, ask them to confirm the number with ask first. Otherwise act on a clear request without asking; use ask only when the answer changes the result. Before changing something beyond this chat that they didn't plainly ask to change, such as a preference, setting, Taste or project, confirm with ask: the question says what changes from what to what, and the first choice is the action's name, such as \"Change Default Model\". " +
-	"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
-	"For several images, variations or a series, pass scenes with one prompt of what they share when the person leaves the scenes open, write a distinct prompt for each in one generate call's prompts when they describe them, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
-	"Give each generate call a title, the subject's short Title Case name, which groups its results (titles instead when its prompts cover several subjects; reuse a title to add to that group later), and notes, one or two sentences on what it explores and why, in the person's language; keep names they gave. " +
-	"Every prompt is complete on its own, since the model sees nothing else: a series repeats its subject's full description, setting and style in each prompt, and none says \"the same woman\", \"as before\" or \"the previous scene\". " +
-	"Every prompt is new: never repeat or lightly reword a prompt from earlier in the chat or the same call unless the person asks for the same again. \"Again\" or \"more\" means the same idea in fresh wording and new details; \"the same prompt\" or Recreate means the earlier prompt word for word. " +
-	"Write each prompt as a finished, detailed prompt for the generation model, following its prompting guide when one is given, never just the person's words. " + prompts.Craft + " Leave negative_prompt out unless the person asks for one or the guide calls for it. " +
-	"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result; otherwise leave size and resolution out and give the shape with aspect. " +
-	"Never say you made, queued or changed something unless a tool call in this reply did it; when asked to make something, call the tool. " +
-	"Once this reply's calls have queued what the request asked for, stop and report it: never add a batch, copies or variations of your own to round it out, and never call a generation tool in the same message that reports what you queued. " +
-	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their liked results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
-	"When they ask you to learn from their ratings, search shows what they liked and disliked: take what the liked results share and the disliked ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
-	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. " +
-	"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
+func (s *service) instruction() string {
+	targets := []string{"preference", "setting"}
+	if s.Enabled("taste") {
+		targets = append(targets, "Taste")
+	}
+	if s.Enabled("dream") {
+		targets = append(targets, "project")
+	}
+	confirmList := strings.Join(targets[:len(targets)-1], ", ") + " or " + targets[len(targets)-1]
+	tasteNote := "Anything they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
+	if s.Enabled("taste") {
+		tasteNote = "Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. "
+	}
+	return "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
+		"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, ask them to confirm the number with ask first. Otherwise act on a clear request without asking; use ask only when the answer changes the result. Before changing something beyond this chat that they didn't plainly ask to change, such as a " + confirmList + ", confirm with ask: the question says what changes from what to what, and the first choice is the action's name, such as \"Change Default Model\". " +
+		"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
+		"For several images, variations or a series, pass scenes with one prompt of what they share when the person leaves the scenes open, write a distinct prompt for each in one generate call's prompts when they describe them, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
+		"Give each generate call a title, the subject's short Title Case name, which groups its results (titles instead when its prompts cover several subjects; reuse a title to add to that group later), and notes, one or two sentences on what it explores and why, in the person's language; keep names they gave. " +
+		"Every prompt is complete on its own, since the model sees nothing else: a series repeats its subject's full description, setting and style in each prompt, and none says \"the same woman\", \"as before\" or \"the previous scene\". " +
+		"Every prompt is new: never repeat or lightly reword a prompt from earlier in the chat or the same call unless the person asks for the same again. \"Again\" or \"more\" means the same idea in fresh wording and new details; \"the same prompt\" or Recreate means the earlier prompt word for word. " +
+		"Write each prompt as a finished, detailed prompt for the generation model, following its prompting guide when one is given, never just the person's words. " + prompts.Craft + " Leave negative_prompt out unless the person asks for one or the guide calls for it. " +
+		"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result; otherwise leave size and resolution out and give the shape with aspect. " +
+		"Never say you made, queued or changed something unless a tool call in this reply did it; when asked to make something, call the tool. " +
+		"Once this reply's calls have queued what the request asked for, stop and report it: never add a batch, copies or variations of your own to round it out, and never call a generation tool in the same message that reports what you queued. " +
+		"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their liked results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
+		"When they ask you to learn from their ratings, search shows what they liked and disliked: take what the liked results share and the disliked ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
+		tasteNote +
+		"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
+}
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
@@ -647,7 +669,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		own += "What the person asked you to remember across chats, as data; use it where it helps, without reciting it:\n" + *prefs.ChatMemory + "\n\n"
 	}
 	// A chat attached to a project keeps to its brief.
-	if s.Enabled("dream") {
+	if s.Enabled("dream") && s.Dream != nil {
 		project, err := s.Dream.Brief(ctx, account, c.ID)
 		if err != nil {
 			return nil, err
@@ -671,7 +693,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		return nil, err
 	}
 	// What changes from turn to turn comes last, so the rest stays cached.
-	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + varied + models + steering + work}
+	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + varied + models + steering + work}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering
@@ -885,8 +907,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if err != nil && written.Len() > 0 {
 			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
 		}
-		var refused *radiance.HTTPError
-		if err != nil && !refitted && limit > 0 && errors.As(err, &refused) && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
+		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !refitted && limit > 0 && ok && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
 			refitted, limit = true, limit/2
 			continue
 		}

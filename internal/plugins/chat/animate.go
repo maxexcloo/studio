@@ -134,7 +134,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}
-	if s.Enabled("taste") {
+	if s.Enabled("taste") && s.Taste != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return brief, err
@@ -305,11 +305,15 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
 		return result, store.FeatureError("promptAssistant")
 	}
+	found, err := s.Store.MediaByID(ctx, a.ID, input.IDs)
+	if err != nil {
+		return result, err
+	}
 	items := make([]store.Media, 0, len(input.IDs))
 	for _, id := range input.IDs {
-		item, err := s.Store.Media(ctx, a.ID, id)
-		if err != nil {
-			return result, err
+		item, ok := found[id]
+		if !ok {
+			return result, sql.ErrNoRows
 		}
 		if item.Kind != "image" && item.Kind != "video" {
 			return result, errInput

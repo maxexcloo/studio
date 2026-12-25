@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -14,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -302,7 +302,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 		listing.Downloads = append(listing.Downloads, d.Download)
 	}
 	s.mu.Unlock()
-	sort.Slice(listing.Downloads, func(i, j int) bool { return listing.Downloads[i].Started < listing.Downloads[j].Started })
+	slices.SortFunc(listing.Downloads, func(a, b Download) int { return cmp.Compare(a.Started, b.Started) })
 	reply(w, http.StatusOK, listing)
 }
 
@@ -349,7 +349,7 @@ func (s *Server) source(raw string) (Source, bool) {
 		return Source{}, false
 	}
 	for _, source := range s.cfg.Sources {
-		if origin, err := url.Parse(source.Origin); err == nil && origin.Scheme == u.Scheme && origin.Host == u.Host {
+		if origin, err := url.Parse(source.Origin); err == nil && origin.Scheme == u.Scheme && strings.EqualFold(origin.Host, u.Host) {
 			return source, true
 		}
 	}
@@ -400,8 +400,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli(), metadata: req.Metadata}
 	s.downloads[d.ID] = d
 	s.prune()
-	s.workers.Add(1)
-	go s.run(ctx, d)
+	s.workers.Go(func() { s.run(ctx, d) })
 	reply(w, http.StatusAccepted, d.Download)
 }
 
@@ -413,7 +412,7 @@ func (s *Server) prune() {
 			finished = append(finished, d)
 		}
 	}
-	sort.Slice(finished, func(i, j int) bool { return finished[i].Finished < finished[j].Finished })
+	slices.SortFunc(finished, func(a, b *download) int { return cmp.Compare(a.Finished, b.Finished) })
 	for len(finished) > kept {
 		delete(s.downloads, finished[0].ID)
 		finished = finished[1:]

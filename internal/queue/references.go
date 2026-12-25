@@ -130,16 +130,35 @@ func (v videoInputs) describe() string {
 	return strings.Join(takes, ", or ")
 }
 
+type cardCacheKey struct{}
+
+type cachedCard struct {
+	model string
+	card  radiance.Model
+	seen  bool
+}
+
+// withKnownCard caches one model's capabilities on ctx so prepare/withReferences read it once.
+func (q *Queue) withKnownCard(ctx context.Context, model string) (context.Context, error) {
+	if cached, ok := ctx.Value(cardCacheKey{}).(cachedCard); ok && cached.model == model {
+		return ctx, nil
+	}
+	card, seen, err := q.knownCard(ctx, model)
+	if err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, cardCacheKey{}, cachedCard{model: model, card: card, seen: seen}), nil
+}
+
 // knownCard reads the model's last card Radiance listed, and whether Studio has seen one.
 func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bool, error) {
-	var card radiance.Model
-	known, err := q.db.ModelCapabilities(ctx)
-	if err != nil {
-		return card, false, err
+	if cached, ok := ctx.Value(cardCacheKey{}).(cachedCard); ok && cached.model == model {
+		return cached.card, cached.seen, nil
 	}
-	raw := known[model]
-	if raw == nil {
-		return card, false, nil
+	var card radiance.Model
+	raw, seen, err := q.db.ModelCapability(ctx, model)
+	if err != nil || !seen {
+		return card, false, err
 	}
 	return card, true, json.Unmarshal(raw, &card.Capabilities)
 }
@@ -203,6 +222,10 @@ func (q *Queue) reference(ctx context.Context, account int64, ref store.Referenc
 func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, error) {
 	if len(job.References) == 0 {
 		return job, nil
+	}
+	var err error
+	if ctx, err = q.withKnownCard(ctx, job.Model); err != nil {
+		return job, err
 	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &params); err != nil {

@@ -295,7 +295,7 @@ func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patc
 
 // adminOf refuses an actor who isn't an administrator and an account that doesn't exist.
 func (s *Store) adminOf(ctx context.Context, admin, account int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.Read(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, admin); err != nil {
 			return err
 		}

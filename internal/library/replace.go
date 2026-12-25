@@ -50,9 +50,10 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	if queued {
 		return nil
 	}
-	var missing *agent.Error
-	if err := l.dropFile(ctx, "loras", from+".safetensors"); err != nil && !(errors.As(err, &missing) && missing.Status == 404) {
-		return err
+	if err := l.dropFile(ctx, "loras", from+".safetensors"); err != nil {
+		if missing, ok := errors.AsType[*agent.Error](err); !ok || missing.Status != 404 {
+			return err
+		}
 	}
 	return nil
 }

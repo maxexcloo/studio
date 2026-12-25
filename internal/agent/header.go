@@ -15,7 +15,7 @@ const maxHeader = 100 << 20
 // other file or a header without it.
 func (s *Server) header(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := checkName(directory, name); err != nil {
+	if err := checkListed(directory, name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}

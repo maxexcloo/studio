@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -69,11 +68,8 @@ type trailStepWritten struct {
 func (s *service) trailStep(w http.ResponseWriter, r *http.Request, a store.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	// A job's request may carry an inpainting mask, as POST /api/jobs takes.
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<20))
-	decoder.DisallowUnknownFields()
 	var input trailStepInput
-	if decoder.Decode(&input) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
+	if !plugin.DecodeLimit(w, r, &input, 32<<20) {
 		return
 	}
 	input.Change = strings.TrimSpace(input.Change)

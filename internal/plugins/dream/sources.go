@@ -109,7 +109,7 @@ func (s *service) addSource(w http.ResponseWriter, r *http.Request, a store.Acco
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if !input.valid() {
+	if !input.valid() || (input.Site != "gallery" && s.Enabled != nil && !s.Enabled(input.Site)) {
 		plugin.Problem(w, http.StatusBadRequest, "Give a source's kind, where it came from, and its items or its LoRA or model")
 		return
 	}
@@ -193,6 +193,9 @@ func sourceNote(p project, f sourceInput) (string, *projectInput) {
 		}
 		if len(next.Brief.LoRAs) >= 20 {
 			return "The project has as many preferred LoRAs as it can hold", nil
+		}
+		if len(next.Constraints.LoRAs) >= 20 && !slices.Contains(next.Constraints.LoRAs, f.Name) {
+			return "The project allows as many LoRAs as it can hold", nil
 		}
 		next.Brief.LoRAs = append(slices.Clone(next.Brief.LoRAs), f.Name)
 		if len(next.Constraints.LoRAs) > 0 && !slices.Contains(next.Constraints.LoRAs, f.Name) {

@@ -77,7 +77,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
 		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
 	}
-	for _, line := range strings.Split(user, "\n") {
+	for line := range strings.SplitSeq(user, "\n") {
 		if len([]rune(line)) > likeCharacters+2 {
 			t.Fatalf("every line should be bounded: %d runes", len([]rune(line)))
 		}

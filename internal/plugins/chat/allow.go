@@ -112,7 +112,10 @@ func (s *service) allowCall(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	if form.Always {
-		if err = s.Servers.Allow(ctx, a, c.Servers, name); err != nil {
+		if err = s.Servers.Allow(ctx, a, c.Servers, name); errors.Is(err, store.ErrForbidden) {
+			plugin.Problem(w, http.StatusForbidden, "Only the server's owner can always allow its tools")
+			return
+		} else if err != nil {
 			plugin.Problem(w, http.StatusBadGateway, "Couldn't reach the server to remember this")
 			return
 		}

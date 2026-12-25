@@ -421,16 +421,6 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id = ?", id))
 }
 
-// JobSet returns the set a job's results join, making its group's when it has none yet.
-func (s *Store) JobSet(ctx context.Context, account, job int64) (int64, error) {
-	var set int64
-	err := s.Write(ctx, func(tx *sql.Tx) (err error) {
-		set, _, err = jobSet(ctx, tx, account, job)
-		return err
-	})
-	return set, err
-}
-
 // jobSet reads a job's set and whether it is staged. A run is what was submitted together,
 // unless the job joins a set of its own, so a job without one makes its group's.
 func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, error) {

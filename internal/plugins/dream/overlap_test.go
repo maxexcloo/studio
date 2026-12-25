@@ -100,7 +100,7 @@ func TestSavedBrowsingSuggestsAProject(t *testing.T) {
 	ctx := t.Context()
 	s, a, _ := fakeChat(t, "resident",
 		`{"name":"Alpine Huts","description":"remote mountain huts in every season","styles":"film photography","scope":"Fixed: mountain huts; open: season, weather, people","examples":["a hut under deep snow","hikers resting by a hut in summer","a hut lit at dusk","fog around a ridge hut","a hut kitchen at breakfast"],"why":"From huts you saved"}`)
-	s.Enabled = func(name string) bool { return name == "taste" }
+	s.Enabled = func(name string) bool { return name == "taste" || name == "civitai" }
 	saved := make([]taste.Browsed, browsedLeast)
 	for i := range saved {
 		saved[i] = taste.Browsed{Site: "civitai", Phrases: []string{"mountain hut", "snow"}}

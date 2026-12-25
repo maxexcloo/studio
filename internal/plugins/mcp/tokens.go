@@ -173,6 +173,7 @@ func (s *service) rotate(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Internal(w, err)
 		return
 	}
+	s.Publish(a.ID, "token.changed", t)
 	plugin.JSON(w, 200, struct {
 		token
 		Bearer string `json:"token"`

@@ -90,6 +90,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 			turns <- value.(map[string]string)
 		}
 	})
+	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Tools = map[string]plugin.Tool{"edit_taste": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`)}}
 
 	const words = "Remember this for later: my favourite colour is teal"

@@ -56,14 +56,14 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 	case errors.Is(err, sql.ErrNoRows):
 		Problem(w, http.StatusNotFound, notFound)
 		return false
-	case errors.As(err, new(*radiance.HTTPError)):
+	case hasType[*radiance.HTTPError](err):
 		Upstream(w, err)
 		return false
-	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), errors.As(err, new(ConflictError)):
+	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), hasType[ConflictError](err):
 		status = http.StatusConflict
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), hasType[store.FeatureError](err):
 		status = http.StatusForbidden
-	case queue.Refusal(err), errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)), errors.As(err, new(InputError)):
+	case queue.Refusal(err), errors.Is(err, ErrToolArguments), hasType[ToolError](err), hasType[InputError](err):
 		status = http.StatusBadRequest
 	case errors.Is(err, queue.ErrUpscaleUnavailable):
 		status = http.StatusServiceUnavailable
@@ -79,22 +79,31 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 	return false
 }
 
+func hasType[T error](err error) bool {
+	_, ok := errors.AsType[T](err)
+	return ok
+}
+
 // Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
 // they stand, 503 while a model cannot be served yet, 424 when Radiance cannot be reached at all
 // (unlike the gateway's 502, 503 and 504, which the web client retries as a Studio restart), and
 // any other failure as 502.
 func Upstream(w http.ResponseWriter, err error) {
-	var response *radiance.HTTPError
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		switch {
+		case response.Status >= 400 && response.Status < 500:
+			Problem(w, response.Status, response.Message)
+		case response.Status == http.StatusServiceUnavailable:
+			Problem(w, response.Status, response.Error())
+		default:
+			Problem(w, http.StatusBadGateway, response.Error())
+		}
+		return
+	}
 	switch {
-	case errors.As(err, &response) && response.Status >= 400 && response.Status < 500:
-		Problem(w, response.Status, response.Message)
-	case errors.As(err, &response) && response.Status == http.StatusServiceUnavailable:
-		Problem(w, response.Status, response.Error())
-	case errors.As(err, &response):
-		Problem(w, http.StatusBadGateway, response.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		Problem(w, http.StatusGatewayTimeout, "Radiance did not answer in time")
-	case errors.As(err, new(*net.OpError)):
+	case hasType[*net.OpError](err):
 		Problem(w, http.StatusFailedDependency, "Radiance isn't answering")
 	default:
 		slog.Warn("Radiance request", "error", err)
@@ -119,8 +128,7 @@ func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
 // DownloadFailed answers a failed studio-agent call with its refusal (4xx) as it stands, and any
 // other failure, including a rejected Studio key, as 502.
 func DownloadFailed(w http.ResponseWriter, err error) {
-	var refusal *agent.Error
-	if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
+	if refusal, ok := errors.AsType[*agent.Error](err); ok && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
 		Problem(w, refusal.Status, refusal.Message)
 		return
 	}
@@ -139,7 +147,11 @@ func PathID(w http.ResponseWriter, r *http.Request, name, label string) (int64, 
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
+	return DecodeLimit(w, r, v, 256<<10)
+}
+
+func DecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || !errors.Is(d.Decode(new(any)), io.EOF) {
 		Problem(w, http.StatusBadRequest, "Invalid JSON request")

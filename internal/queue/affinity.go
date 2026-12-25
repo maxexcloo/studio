@@ -221,13 +221,9 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	return ordered
 }
 
-// waitsForLoad says why a job waits, empty when it goes: it needs its model loaded while Radiance
-// runs another of Studio's models, someone's own for their own work, which the load would slow or
-// evict; or the longest overdue load is another model's, which goes once Radiance's work on other
-// models ends, unless the job's model holds the turn its own overdue load took. Dream's work gives
-// way to any overdue load, someone's own only to own. after is the model whose run it waits to
-// finish, if any. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job) (why, after string) {
+// waitsForLoad reports which model job waits on, whether it waits for that model to load (else to
+// finish), and after (the model whose run it waits to finish, if any). q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job) (waitModel string, loading bool, after string) {
 	var due *deferral
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
@@ -243,7 +239,7 @@ func (q *Queue) waitsForLoad(job store.Job) (why, after string) {
 	}
 	known, warm := q.warm(cmp.Or(job.Member, job.Model))
 	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
-		return "Waiting for " + q.modelName(due.model) + " to load", ""
+		return due.model, true, ""
 	}
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
@@ -253,12 +249,12 @@ func (q *Queue) waitsForLoad(job store.Job) (why, after string) {
 			q.turn = turn{job.Model, time.Now()}
 			q.turns[job.AccountID] = q.turn.since
 		}
-		return "", ""
+		return "", false, ""
 	}
 	if _, ok := q.deferred[job.ID]; !ok {
 		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID, job.Model}
 	}
-	return "Waiting for " + q.modelName(other) + " to finish", other
+	return other, false, other
 }
 
 // finishesIn says about how long the run on model has left, from its pace so far, as ", about 3
@@ -291,12 +287,14 @@ func (q *Queue) finishesIn(model string) string {
 	return fmt.Sprintf(", about %d min", int(left.Round(time.Minute)/time.Minute))
 }
 
-// modelName is a model as Studio names it everywhere; q.mu is held.
+// modelName is a model as Studio names it everywhere; callers must not hold q.mu.
 func (q *Queue) modelName(model string) string {
 	var card radiance.Model
+	q.mu.Lock()
 	if q.view != nil {
 		card = q.view.cards[model]
 	}
+	q.mu.Unlock()
 	return radiance.NameOfCard(q.ctx, q.db, model, card)
 }
 

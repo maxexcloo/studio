@@ -1,7 +1,6 @@
 package cloud
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +29,7 @@ func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &gatewayModels{client: client}
-	ctx := context.Background()
+	ctx := t.Context()
 	list := func() string {
 		t.Helper()
 		models, err := m.list(ctx)

@@ -550,19 +550,23 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 		return out, nil
 	}
 	slices.Sort(missing)
-	var vectors [][]float64
-	embed := func(ctx context.Context) (err error) {
-		vectors, err = s.Embed(ctx, s.model, missing)
-		return err
-	}
-	if s.Background != nil {
-		err = s.Background.Do(ctx, radiance.Embedding, s.model, embed)
-	} else {
-		err = embed(ctx)
-	}
-	if err != nil || len(vectors) != len(missing) {
-		// Without embeddings, phrases are compared by their words alone.
-		return out, nil
+	vectors := make([][]float64, 0, len(missing))
+	for batch := range slices.Chunk(missing, 64) {
+		var chunk [][]float64
+		embed := func(ctx context.Context) (err error) {
+			chunk, err = s.Embed(ctx, s.model, batch)
+			return err
+		}
+		if s.Background != nil {
+			err = s.Background.Do(ctx, radiance.Embedding, s.model, embed)
+		} else {
+			err = embed(ctx)
+		}
+		if err != nil || len(chunk) != len(batch) {
+			// Without embeddings, phrases are compared by their words alone.
+			return out, nil
+		}
+		vectors = append(vectors, chunk...)
 	}
 	return out, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for i, phrase := range missing {

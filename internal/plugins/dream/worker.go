@@ -699,6 +699,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 					}
 				}
 				pending = first
+				written = false
 			} else if !errors.Is(err, errNothing) {
 				return err
 			}

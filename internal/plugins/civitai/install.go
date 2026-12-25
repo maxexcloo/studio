@@ -62,6 +62,9 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 // download or version link (/api/download/models/{version}, /model-versions/{version}) or a model
 // page's ?modelVersionId=, else a model page's newest version.
 func (s *service) installLink(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !s.Downloads(w, a) {
+		return
+	}
 	var form struct {
 		Link string `json:"link"`
 	}

@@ -19,13 +19,20 @@ import (
 )
 
 func (s *service) tools() map[string]plugin.Tool {
+	provider := ""
+	if s.Enabled("cloud") {
+		provider = `"provider":{"enum":["radiance","cloud"],"description":"Where it runs; radiance when omitted."},` + "\n"
+	}
 	variant := `{"type":"object","additionalProperties":false,"properties":{
 "label":{"type":"string","description":"A short name for the variant."},
 "kind":{"enum":["image","video"],"description":"What the variant makes."},
-"provider":{"enum":["radiance","cloud"],"description":"Where it runs; radiance when omitted."},
-"model":{"type":"string","description":"The model ID."},
+` + provider + `"model":{"type":"string","description":"The model ID."},
 "settings":{"type":"object","description":"The variant's settings by Studio's names, such as steps, guidance, negative, seed, size, seconds, count, sampler, loras as [{name, strength}] and its own prompt."}}}`
 	id := `"id":{"type":"integer","description":"The comparison."}`
+	returnsLink := ""
+	if s.Enabled("shares") {
+		returnsLink = " Returns a link to the results."
+	}
 	return map[string]plugin.Tool{
 		"comparisons": {Title: "Comparisons", Call: s.toolCall("list", "get"), InputSchema: plugin.Schema(`
 "action":{"enum":["list","get"],"description":"list comparisons, or read one with its lettered variants."},
@@ -48,7 +55,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
 "winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again, adds or retries variants, renames it, picks its winner, or archives or restores it. Returns a link to the results."},
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again, adds or retries variants, renames it, picks its winner, or archives or restores it." + returnsLink},
 	}
 }
 
@@ -110,26 +117,21 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}
 		}
-		// An MCP client gets the page that shows the variants as they finish, without signing in.
-		if err == nil && len(out.JobIDs) > 0 && queue.From(ctx).Kind == "mcp" && s.Shares != nil && s.Shares.Run != nil {
-			job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])
-			if err != nil {
-				return nil, err
-			}
-			link, err := s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID))
-			return struct {
-				submission
-				Link string `json:"link"`
-			}{out, link}, err
+		if err != nil {
+			return nil, err
 		}
-		return out, err
+		return s.withShareLink(ctx, a, out)
 	case "list":
 		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query)+"&cursor="+url.QueryEscape(args.Cursor), nil, nil)
 	case "get":
 		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
 	case "again":
 		if len(args.Choices) == 0 {
-			return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
+			out, err := plugin.InvokeAs[submission](ctx, s.again, a, http.MethodPost, "/", values, nil)
+			if err != nil {
+				return nil, err
+			}
+			return s.withShareLink(ctx, a, out)
 		}
 		input, err := s.template(ctx, a.ID, args.ID)
 		if err != nil {
@@ -145,7 +147,11 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			return nil, plugin.ToolError{Message: "Choose two or more of the comparison's letters"}
 		}
 		input.Variants = chosen
-		return s.create(ctx, a, input, &args.ID)
+		out, err := s.create(ctx, a, input, &args.ID)
+		if err != nil {
+			return nil, err
+		}
+		return s.withShareLink(ctx, a, out)
 	case "add":
 		if len(args.Variants) == 0 {
 			return nil, plugin.ToolError{Message: "Give the variants to add"}
@@ -172,21 +178,52 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
+// withShareLink gives an MCP client the public page that shows the variants as they finish.
+func (s *service) withShareLink(ctx context.Context, a store.Account, out submission) (any, error) {
+	if len(out.JobIDs) == 0 || queue.From(ctx).Kind != "mcp" || s.Shares == nil || s.Shares.Run == nil {
+		return out, nil
+	}
+	job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])
+	if err != nil {
+		return nil, err
+	}
+	link, err := s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID))
+	return struct {
+		submission
+		Link string `json:"link"`
+	}{out, link}, err
+}
+
 // namedModels refuses a model the assistant named unless Radiance serves it, and puts each
 // variant's model by its ID.
 func (s *service) namedModels(ctx context.Context, a store.Account, variants []variantInput, vary *variation) error {
-	named := variants
-	if vary != nil {
-		named = []variantInput{vary.Base}
-	}
-	for i := range named {
+	for i := range variants {
 		var err error
-		if named[i].Model, err = tools.Model(ctx, s.Services, a, named[i].Kind, named[i].Model); err != nil {
+		if variants[i].Model, err = tools.Model(ctx, s.Services, a, variants[i].Kind, variants[i].Model); err != nil {
 			return err
 		}
 	}
-	if vary != nil {
-		vary.Base = named[0]
+	if vary == nil {
+		return nil
+	}
+	if vary.Axis != "model" || vary.Base.Model != "" {
+		var err error
+		if vary.Base.Model, err = tools.Model(ctx, s.Services, a, vary.Base.Kind, vary.Base.Model); err != nil {
+			return err
+		}
+	}
+	if vary.Axis == "model" {
+		for i, raw := range vary.Values {
+			var model string
+			if json.Unmarshal(raw, &model) != nil || strings.TrimSpace(model) == "" {
+				continue
+			}
+			resolved, err := tools.Model(ctx, s.Services, a, vary.Base.Kind, model)
+			if err != nil {
+				return err
+			}
+			vary.Values[i], _ = json.Marshal(resolved)
+		}
 	}
 	return nil
 }

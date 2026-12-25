@@ -341,14 +341,18 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "Problem", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
+	case "lookup", "Problem", "Internal", "Respond", "Upstream", "DownloadFailed", "Downloads", "PathID", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
-	case "Decode":
-		if len(n.Args) == 3 || len(n.Args) == 1 {
-			last := n.Args[len(n.Args)-1]
-			if ref, ok := last.(*ast.UnaryExpr); ok && ref.Op.String() == "&" {
-				w.input[g.expression(pkg, ref.X, true)] = true
-			}
+	case "Decode", "DecodeLimit":
+		var target ast.Expr
+		switch {
+		case fn == "Decode" && (len(n.Args) == 3 || len(n.Args) == 1):
+			target = n.Args[len(n.Args)-1]
+		case fn == "DecodeLimit" && len(n.Args) == 4:
+			target = n.Args[2]
+		}
+		if ref, ok := target.(*ast.UnaryExpr); ok && ref.Op.String() == "&" {
+			w.input[g.expression(pkg, ref.X, true)] = true
 		}
 		return
 	case "Get":
@@ -390,7 +394,7 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 		return
 	}
 	f := function(pkg, n.Fun)
-	if f == nil || f.Pkg() == nil || f.Pkg().Path() != pkg.PkgPath {
+	if f == nil || f.Pkg() == nil || (f.Pkg().Path() != pkg.PkgPath && f.Pkg().Path() != module+"/internal/plugin") {
 		return
 	}
 	params := f.Signature().Params()

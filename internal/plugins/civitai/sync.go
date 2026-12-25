@@ -38,6 +38,11 @@ type syncStatus struct {
 
 // sealer encrypts stored API keys with a key Studio keeps in its data directory.
 func (s *service) sealer() (cipher.AEAD, error) {
+	s.sealerMu.Lock()
+	defer s.sealerMu.Unlock()
+	if s.sealerAEAD != nil {
+		return s.sealerAEAD, nil
+	}
 	path := filepath.Join(s.DataDir, "studio-civitai.key")
 	key, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -53,7 +58,12 @@ func (s *service) sealer() (cipher.AEAD, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cipher.NewGCMWithRandomNonce(block)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	s.sealerAEAD = aead
+	return aead, nil
 }
 
 // newSealKey writes a key file whole, and reads back whichever a request made first.
@@ -121,8 +131,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		Username string `json:"username"`
 	}
 	if err := client.JSON(ctx, "GET", "/me", nil, &me); err != nil {
-		var upstream *remote.Error
-		if errors.As(err, &upstream) && (upstream.Status == 401 || upstream.Status == 403) {
+		if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == 401 || upstream.Status == 403) {
 			plugin.Problem(w, 400, "Civitai refused that key")
 			return
 		}
@@ -160,7 +169,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Internal(w, err)
 		return
 	}
-	go s.syncAccount(s.Context, a.ID)
+	s.wg.Go(func() { s.syncAccount(s.Context, a.ID) })
 	plugin.JSON(w, 200, syncStatus{Username: me.Username, Syncing: true})
 }
 
@@ -200,7 +209,7 @@ func (s *service) syncNow(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 409, "Connect a Civitai account first")
 		return
 	}
-	go s.syncAccount(s.Context, a.ID)
+	s.wg.Go(func() { s.syncAccount(s.Context, a.ID) })
 	w.WriteHeader(202)
 }
 
@@ -267,13 +276,13 @@ func (s *service) syncAccount(ctx context.Context, account int64) {
 	s.Publish(account, "sync.changed", struct{}{})
 	changed, err := s.syncLists(within, account)
 	failed, stopped := "", false
-	var upstream *remote.Error
+	upstream, _ := errors.AsType[*remote.Error](err)
 	switch {
 	case err == nil:
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, errReconnected), within.Err() != nil:
 		// Disconnected, connected anew or stopped meanwhile: how it went is no longer this account's.
 		stopped = true
-	case errors.As(err, &upstream) && (upstream.Status == 401 || upstream.Status == 403):
+	case upstream != nil && (upstream.Status == 401 || upstream.Status == 403):
 		failed = "Civitai refused the key"
 	default:
 		failed = "Civitai isn't answering"
@@ -337,7 +346,6 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 	var sealed []byte
 	var syncedAt int64
 	var links []link
-	lists := map[int64]string{}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT sealed,synced_at FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed, &syncedAt); err != nil {
 			return err
@@ -349,23 +357,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		links, err = store.Collect(rows, func(rows *sql.Rows) (l link, err error) {
 			return l, rows.Scan(&l.collection, &l.list, &l.kind, &l.name)
 		})
-		if err != nil {
-			return err
-		}
-		rows, err = tx.QueryContext(ctx, "SELECT id,name FROM civitai_lists WHERE account_id=?", account)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return err
-			}
-			lists[id] = name
-		}
-		return rows.Err()
+		return err
 	})
 	if err != nil {
 		return false, err

@@ -49,7 +49,7 @@ func main() {
 
 func generate(root string, check bool) error {
 	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: packages.LoadSyntax},
-		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/queue", "./internal/media", "./internal/library", "./internal/plugins/...")
+		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/queue", "./internal/media", "./internal/library", "./internal/plugin", "./internal/plugins/...")
 	if err != nil {
 		return err
 	}
