@@ -1,4 +1,5 @@
-import { PenLine } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { Columns2, PenLine } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -356,6 +357,7 @@ export function Grid(props: GridProps) {
     () => props.kind in GALLERIES && page() === galleryPage(props.kind as keyof typeof GALLERIES),
     (open) => (open ? registerReveal(reveal, follow) : undefined),
   );
+  const navigate = useNavigate();
   const input = useGridInput(
     () => props.kind,
     item,
@@ -373,8 +375,19 @@ export function Grid(props: GridProps) {
           : target()
             ? context(target()!, {
                 select: () => input.select(target()!),
-                href: comparisonOf(target()!) ?? viewerPath(target()!),
-                open: desktop() ? [] : [details.row(target()!)],
+                href: viewerPath(target()!),
+                open: [
+                  ...(comparisonOf(target()!)
+                    ? [
+                        {
+                          label: "Open Comparison",
+                          icon: icon(Columns2),
+                          onSelect: () => navigate(comparisonOf(target()!)!),
+                        },
+                      ]
+                    : []),
+                  ...(desktop() ? [] : [details.row(target()!)]),
+                ],
                 record: inRuns(target()!)
                   ? [
                       {

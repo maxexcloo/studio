@@ -1,14 +1,5 @@
-import {
-  Blend,
-  Hash,
-  Layers,
-  PenLine,
-  Repeat,
-  Repeat2,
-  ScanText,
-  Shuffle,
-  WandSparkles,
-} from "lucide";
+import { Blend, Hash, Layers, PenLine, Repeat2, ScanText, Shuffle, WandSparkles } from "lucide";
+import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
 import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
@@ -26,6 +17,40 @@ import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
+
+/** Whether Run Again keeps an item's seed, for the session. */
+const [sameSeed, setSameSeed] = createSignal(false);
+
+/** The seed Run Again keeps, if it does. */
+const keptSeed = (m: StoreMedia) => (sameSeed() ? { seed: m.settings.seed } : {});
+
+/** A run's row whose submenu holds its settings over the models it can run on, one tap away. */
+export const runMenu = (
+  rerun: ReturnType<typeof useItemJobs>["rerun"],
+  m: StoreMedia,
+  row: MenuItem,
+  run: (model?: string) => void,
+  settings: MenuItem[],
+): MenuItem => {
+  const picked = rerun(m, row, run, true);
+  if (picked.disabled) return picked;
+  return {
+    ...picked,
+    onSelect: rerun(m, row, run).onSelect,
+    items: [
+      ...settings,
+      // With no other model to run on, its own is the one row under the settings.
+      ...group(
+        picked.items ?? [
+          {
+            label: "Original Model",
+            onSelect: () => run(),
+          },
+        ],
+      ),
+    ],
+  };
+};
 
 /** The settings an item recreates with, as its Recreate menu's rows: Count, the item's own joining the quick choices. */
 export function useRecreateSettings() {
@@ -45,8 +70,8 @@ export function useRecreateSettings() {
 
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
- * the assistant's suggestions and Refresh; then the runs (Run Again on any model, Same Seed and
- * More Like This) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
+ * the assistant's suggestions and Refresh; then the runs (More Like This, and Run Again with Same
+ * Seed, each on any model) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
  * in Composer).
  */
 export function useRecreateMenu(ctx: {
@@ -110,36 +135,31 @@ export function useRecreateMenu(ctx: {
           run: (change) => ctx.change(m, { change }),
         }),
     };
-    const runs: MenuItem[] = [
-      rerun(
-        m,
-        {
-          label: "Run Again",
-          description: ABOUT.runAgain,
-          icon: icon(Shuffle),
-          disabled: !m.prompt,
-          hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
-        },
-        (model) => again(m, {}, model),
-        true,
-      ),
+    const againRow: MenuItem = {
+      label: "Run Again",
+      description: ABOUT.runAgain,
+      icon: icon(Shuffle),
+      disabled: !m.prompt,
+      hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
+    };
+    const runs: MenuItem[] =
       // A clip records no seed to run again with.
-      ...(m.kind === "audio"
-        ? []
+      m.kind === "audio"
+        ? [rerun(m, againRow, (model) => again(m, {}, model), true)]
         : [
-            rerun(
-              m,
-              {
-                label: "Run Again, Same Seed",
-                description: ABOUT.sameSeed,
-                icon: icon(Repeat),
-                disabled: !m.prompt || !m.settings.seed,
-              },
-              (model) => again(m, { seed: m.settings.seed }, model),
-            ),
             ...(ctx.moreLikeThis ? [ctx.moreLikeThis(m)] : []),
-          ]),
-    ];
+            // oxlint-disable-next-line solid/reactivity -- runs from the menu's row
+            runMenu(rerun, m, againRow, (model) => again(m, keptSeed(m), model), [
+              {
+                label: "Same Seed",
+                description: ABOUT.sameSeed,
+                checked: sameSeed() && !!m.settings.seed,
+                toggle: true,
+                disabled: !m.settings.seed,
+                onSelect: () => setSameSeed((on) => !on),
+              },
+            ]),
+          ];
     const composer: MenuItem[] = [
       ...(hasPlugin(me, "compare") && m.kind !== "audio"
         ? [
@@ -185,7 +205,6 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Use LoRAs in Composer",
-              description: "Adds its LoRAs to your draft.",
               icon: icon(Layers),
               onSelect: () => ctx.lorasInComposer(m),
             },

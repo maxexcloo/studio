@@ -4,9 +4,17 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -65,5 +73,40 @@ func TestATrailStepFromAClipSavesOnlyTheFrameItUses(t *testing.T) {
 	}
 	if len(frames) != 1 || frames[0] != job.References[0].ID {
 		t.Fatalf("the clip's frames %v, the job's %d", frames, job.References[0].ID)
+	}
+}
+
+// A clip's motion prompt is written from the frame it ends on, by a writer that reads images.
+func TestExtendWritesMotionFromTheClipsLastFrame(t *testing.T) {
+	t.Parallel()
+	seen := make(chan string, 4)
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"cloud/fixture-vision","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		seen <- string(body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"{\"prompt\":\"The water runs on.\"}"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(gateway.Close)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	})
+	clip := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "video", Prompt: "a creek", Params: "{}", Width: 64, Height: 64, Created: 1000}})[0]
+	body := fmt.Sprintf(`{"ids":[%d],"model":"cloud/fixture-vision","generationModel":%q,"seconds":5}`, clip, radiancefake.VideoModel)
+	out := apitest.ReadJSON[struct {
+		Prompts []struct{ Prompt, Error string }
+	}](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
+	if len(out.Prompts) != 1 || out.Prompts[0].Prompt != "The water runs on." {
+		t.Fatalf("no motion prompt for the clip: %+v", out)
+	}
+	if !strings.Contains(<-seen, `"image_url"`) {
+		t.Fatal("the writer was not shown the clip's last frame")
 	}
 }

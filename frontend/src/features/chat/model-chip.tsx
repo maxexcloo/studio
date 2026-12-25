@@ -70,7 +70,8 @@ export function ChatModelChip(props: {
   return (
     <PickerChip
       label="Model"
-      fill
+      shrink
+      ghost
       size="md"
       tall
       disabled={props.disabled}

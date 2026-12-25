@@ -82,7 +82,7 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 		t.Fatalf("metadata: %s %v", sidecarFile, err)
 	}
 
-	// Fill In Details then suggests the family the card taking that base belongs to.
+	// Fill Details then suggests the family the card taking that base belongs to.
 	filled := apitest.ReadJSON[library.Filled](t, apitest.Request(t, f, "POST", "/api/library/fill/loras/harbour", "", nil, 200))
 	if !slices.Contains(filled.Suggested, "family") || !strings.Contains(string(filled.Entry.Data), `"family":"sdxl"`) ||
 		!strings.Contains(string(filled.Entry.Data), `"family":{"by":"suggested","value":"sdxl"}`) {

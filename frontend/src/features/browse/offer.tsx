@@ -37,6 +37,8 @@ export type Offer = {
   first: ExternalAction[];
   /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Project in a tile's menu. */
   imports?: ExternalAction[];
+  /** Listings it opens, such as a model's More Images: a part of their own after the first. */
+  more?: ExternalAction[];
   /** Whether it is saved, which Like shows. */
   saved: boolean;
   toggleSave: () => void;
@@ -56,10 +58,19 @@ export type Offer = {
   goTo: MenuItem[];
 };
 
-const byLabel = (list: ExternalAction[]) => list.toSorted((a, b) => a.label.localeCompare(b.label));
+const byLabel = <T extends { label: string }>(list: T[]) =>
+  list.toSorted((a, b) => a.label.localeCompare(b.label));
+
+/** Its imports, one `Import` holding both where it can bring in the item or its whole post. */
+const importsOf = (o: Offer): ExternalAction[] => {
+  const all = o.imports ?? [];
+  return all.length > 1 && all.every((a) => a.label.startsWith("Import"))
+    ? [{ ...all[0]!, items: () => all.map((a) => actionRow({ ...a, items: undefined })) }]
+    : all;
+};
 
 /** The bar's first part, A–Z, so Animate leads wherever it shows. */
-export const firstPart = (o: Offer) => byLabel([...o.first, ...(o.imports ?? [])]);
+export const firstPart = (o: Offer) => byLabel([...o.first, ...importsOf(o)]);
 
 /** An action as a menu's row: a press runs it, or its choices open. */
 const actionRow = (a: ExternalAction): MenuItem => {
@@ -78,7 +89,7 @@ const actionRow = (a: ExternalAction): MenuItem => {
 
 const hideIcon = { item: EyeOff, creator: User, model: Box, place: Rss };
 
-/** Like's rows: saving it to Saved or a collection, then its model. */
+/** Like's rows: saving it to Saved or a collection, then its model, then following who made it and where. */
 export const likeRows = (o: Offer): MenuItem[] => [
   ...o.collections,
   ...group(
@@ -86,18 +97,23 @@ export const likeRows = (o: Offer): MenuItem[] => [
       ? [{ label: "Save Model", checked: o.model.saved, toggle: true, onSelect: o.model.toggle }]
       : [],
   ),
+  ...group(followRows(o)),
 ];
 
-/** Following who made it and where, and adding its subreddit to a feed. */
-const followRows = (o: Offer): MenuItem[] => [
-  ...o.follows.map((f) => ({
+/** Following who made it and where. */
+const followRows = (o: Offer): MenuItem[] =>
+  o.follows.map((f) => ({
     label: `${f.following ? "Unfollow" : "Follow"} ${f.name}`,
     icon: <Icon of={f.following ? UserCheck : UserPlus} />,
     onSelect: f.toggle,
-  })),
+  }));
+
+/** Adding it to a project and its subreddit to a feed, A–Z. */
+const addRows = (o: Offer): MenuItem[] => [
   ...(o.feeds
     ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
     : []),
+  ...(o.project ?? []),
 ];
 
 /** Dislike's rows: hiding it, then who made it, its model or its place, each undone the same way. */
@@ -117,14 +133,11 @@ const promptRow = (o: Offer): MenuItem[] =>
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : [];
 
-/** Who made it and where it is from, together: following them, their listings, then its page on the site. */
-const sourceRows = (o: Offer): MenuItem[] => [...followRows(o), ...o.goTo];
-
-/** ⋯'s rows beside the bar's own actions: Use Prompt and Add to Project, then its source. */
+/** ⋯'s rows beside the bar's own actions: Add to Feed, Add to Project and Use Prompt, then where it leads. */
 export const moreRows = (o: Offer): MenuItem[] => [
+  ...addRows(o),
   ...promptRow(o),
-  ...(o.project ?? []),
-  ...group(sourceRows(o)),
+  ...group(byLabel(o.goTo)),
 ];
 
 /**
@@ -134,12 +147,13 @@ export const moreRows = (o: Offer): MenuItem[] => [
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
   ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
+  ...group((o.more ?? []).map(actionRow)),
   ...group([
     { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },
     { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },
   ]),
-  ...group([...(o.project ?? []), ...(o.imports ?? []).map(actionRow)]),
-  ...group(sourceRows(o)),
+  ...group([...addRows(o), ...importsOf(o).map(actionRow)]),
+  ...group(byLabel(o.goTo)),
 ];
 
 /** Hides the item itself at once, as a tile's Dislike does. */

@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -19,18 +21,19 @@ const imageHost = "https://image.civitai.com/"
 
 var renditionOptions = regexp.MustCompile(`^(width|original|anim|transcode)=`)
 
-// thumbnail is Studio's thumbnail of a Civitai picture or video; a picture elsewhere shows as is.
+// thumbnail is Studio's thumbnail of a Civitai picture or video, its edge named so a browser that kept a
+// smaller one asks again; a picture elsewhere shows as is.
 func thumbnail(raw string) string {
 	if !strings.HasPrefix(raw, imageHost) {
 		return raw
 	}
-	return "/api/plugins/civitai/thumb?" + url.Values{"src": {raw}}.Encode()
+	return "/api/plugins/civitai/thumb?" + url.Values{"edge": {strconv.Itoa(media.RemoteEdge)}, "src": {raw}}.Encode()
 }
 
-// rendition is the small still Civitai makes of a picture, or of a video's first frame, which
+// rendition is the still Civitai makes of a picture, or of a video's first frame, which
 // Studio makes its thumbnail from rather than the original.
 func rendition(raw string) string {
-	return withOptions(raw, "anim=false,width=450,optimized=true")
+	return withOptions(raw, "anim=false,width=800,optimized=true")
 }
 
 // withOptions is a Civitai picture or video's address asking for the rendition options name.
@@ -64,7 +67,7 @@ func (s *service) fetchRendition(src string) func(context.Context) (io.ReadClose
 		body, err := s.fetchPicture(ctx, rendition(src))
 		var refused refusedError
 		if errors.As(err, &refused) && videoFile.MatchString(src) {
-			return s.fetchPicture(ctx, withOptions(src, "transcode=true,width=450"))
+			return s.fetchPicture(ctx, withOptions(src, "transcode=true,width=800"))
 		}
 		return body, err
 	}

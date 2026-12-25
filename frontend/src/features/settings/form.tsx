@@ -1,7 +1,3 @@
-import { Lock } from "lucide";
-
-import { Icon } from "../../ui/icon";
-
 /** Words a key spells differently from its label. */
 const WORDS: Record<string, string> = {
   api: "API",
@@ -26,11 +22,3 @@ export const keyTitle = (words: string[]) => {
     .join(" ");
   return label.replace(/ (Images|Text|Videos)$/, ": $1");
 };
-
-/** A row's value set in studio.yaml: shown, never editable here. */
-export const Locked = () => (
-  <span class="inline-flex items-center gap-1 align-middle whitespace-nowrap">
-    <Icon of={Lock} class="size-3" />
-    Set in studio.yaml
-  </span>
-);

@@ -60,7 +60,7 @@ export default function Connections() {
         (
           list.data?.find((c) => c.settings?.includes(key)) ??
           list.data?.find((c) => c.plugin && key.startsWith(`plugins.${c.plugin}.`))
-        )?.name ?? (key.startsWith("agent.") ? "studio-agent" : "")
+        )?.name ?? (key.startsWith("agent.") ? "Studio Agent" : "")
       }
       own={hasPlugin(me, "cloud") ? { "Cloud Credit": CloudCredit } : undefined}
       lead={Object.fromEntries(

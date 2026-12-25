@@ -1,4 +1,4 @@
-import { ExternalLink, Flag } from "lucide";
+import { ArrowUpRight, Flag } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -18,6 +18,59 @@ import { Details as ItemDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
+
+/** A result's details, as the viewer gives them; a link in them leaves the sheet for its page. */
+const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (
+  <div onClick={(e) => (e.target as Element).closest("a") && props.onLeave()}>
+    <ItemDetails item={props.media} />
+  </div>
+);
+
+/** Review's Details: the shown result's, with Open and Report under its ⋯. */
+export function ReviewDetails(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  media?: StoreMedia;
+  onReport: () => void;
+}) {
+  const openViewer = useOpenViewer();
+  const leaving = (run: () => void) => () => {
+    props.onOpenChange(false);
+    run();
+  };
+  return (
+    <Sheet
+      open={props.open && !!props.media}
+      onOpenChange={props.onOpenChange}
+      title="Details"
+      placement="right"
+      reopens
+      actions={
+        <Menu
+          label="More"
+          trigger={(p) => <MoreButton {...p} size="sm" />}
+          items={[
+            {
+              label: "Open",
+              icon: <Icon of={ArrowUpRight} />,
+              onSelect: leaving(() => openViewer(props.media!)),
+            },
+            {
+              label: "Report…",
+              icon: <Icon of={Flag} />,
+              divider: true,
+              onSelect: leaving(props.onReport),
+            },
+          ]}
+        />
+      }
+    >
+      <Show when={props.media}>
+        {(m) => <Shown media={m()} onLeave={() => props.onOpenChange(false)} />}
+      </Show>
+    </Sheet>
+  );
+}
 
 /** Why Dream made this card and its notes (Dream reads them), then the shown result's details as the viewer shows them. */
 export function Details(props: {
@@ -67,7 +120,7 @@ export function Details(props: {
     openViewer(to);
   };
   const cardActions = (m: StoreMedia): MenuItem[] => [
-    { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: () => go(m) },
+    { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => go(m) },
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,
@@ -156,7 +209,6 @@ export function Details(props: {
           placeholder="Tell Dream what to change next time"
         />
       </Section>
-      {/* The shown result's details, as the viewer gives them; a link in them leaves for the viewer. */}
       <Show
         when={props.media}
         fallback={
@@ -172,11 +224,8 @@ export function Details(props: {
         }
       >
         {(m) => (
-          <div
-            onClick={(e) => (e.target as Element).closest("a") && props.onOpenChange(false)}
-            class="border-t border-separator"
-          >
-            <ItemDetails item={m()} />
+          <div class="border-t border-separator">
+            <Shown media={m()} onLeave={() => props.onOpenChange(false)} />
           </div>
         )}
       </Show>

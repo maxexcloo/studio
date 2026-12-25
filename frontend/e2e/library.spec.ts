@@ -77,7 +77,8 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
   await open(page, "/administration/models");
   await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(1);
   await search(page, "Models", "fixture-image");
-  const row = page.getByRole("button", { name: /^Fixture Image SDXL · Image/ });
+  const row = page.getByRole("button", { name: /^Fixture Image( |$)/ });
+  await expect(library(page).getByRole("heading", { level: 3 })).toContainText(["Images", /sdxl/i]);
   await row.click();
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
@@ -93,7 +94,8 @@ test("Models sorts by name either way and opens Civitai from its toolbar @shared
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
   await expect(names.first()).not.toHaveText(first!);
-  await page.getByRole("button", { name: "Civitai", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Browse Civitai");
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
 });
 
@@ -116,7 +118,9 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(library(page)).toBeVisible();
 });
 
-test("LoRAs filters by family, named as its model's card names it @shared", async ({ page }) => {
+test("LoRAs groups by type and family and filters by family, named as its model's card names it @shared", async ({
+  page,
+}) => {
   await page.route("**/api/models", async (route) => {
     const response = await route.fetch();
     const models = await response.json();
@@ -148,6 +152,12 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
     exact: true,
   });
   await expect(reef).toBeVisible();
+  // A family no model here runs has no type of its own to sit under.
+  await expect(
+    library(page)
+      .getByRole("heading", { level: 3 })
+      .filter({ hasText: /^(Images|Harbour Family|Other|reef)$/ }),
+  ).toHaveText(["Images", "Harbour Family", "Other", "reef"]);
   const panel = await openFilters(page);
   await pickFilter(panel, "Family", "Harbour Family");
   await page.keyboard.press("Escape");
@@ -207,7 +217,7 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
     return route.fulfill({ status: 409, json: { error: "Not saved" } });
   });
   await open(page, "/administration/models");
-  await page.getByRole("button", { name: /^Fixture Image SDXL/ }).click();
+  await page.getByRole("button", { name: /^Fixture Image( |$)/ }).click();
   const editor = page.getByRole("dialog").last();
   await editor.getByRole("button", { name: /Rebalance/ }).click();
   await expect(page.getByRole("option")).toHaveText(["Default", "Off", "On", "Legacy", "Balanced"]);
@@ -263,8 +273,7 @@ test("Files filters by family, status and type, and Use Default shows every file
   await open(page, "/administration/files");
   const names = library(page).getByText(/^harbour-/);
   await expect(names).toHaveCount(3);
-  // Show picks a folder; one disk goes unnamed.
-  await expect(library(page).getByText("Disk", { exact: true })).toBeVisible();
+  // Show picks a folder.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await pick(page, "LoRAs");
   await expect(names).toHaveText(["harbour-ink.safetensors"]);
@@ -365,7 +374,7 @@ test("Files selects several files and deletes them together @shared", async ({ p
   await expect(bar).toBeHidden();
 });
 
-test("Fill In Details opens a LoRA's editor with what it found and suggested @shared", async ({
+test("Fill Details opens a LoRA's editor with what it found and suggested @shared", async ({
   page,
 }) => {
   await page.route("**/api/settings/deployment", async (route) => {
@@ -396,14 +405,14 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
   );
   await open(page, "/administration/loras");
   await page.getByRole("button", { name: "More for Harbour Ink", exact: true }).click();
-  await pick(page, "Fill In Details…");
+  await pick(page, "Fill Details…");
   const editor = page.getByRole("dialog", { name: "Edit LoRA", exact: true });
   await expect(
     editor.getByText("Found Trigger Words. Suggested Base Model and Family. Save to keep them."),
   ).toBeVisible();
 });
 
-test("A LoRA's editor names the fields Fill In Details gave and those a person changed since @shared", async ({
+test("A LoRA's editor names the fields Fill Details gave and those a person changed since @shared", async ({
   page,
 }) => {
   const lora = {

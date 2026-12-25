@@ -75,7 +75,12 @@ export const collectionItems = (saved: Saved, refs: Ref[]): MenuItem[] => {
       const within = refs.every((r) => saved.of(r)?.lists?.includes(l.id));
       return row(l.name, within, () => saved.list(refs, within ? { from: l.id } : { add: l.id }));
     }),
-    { label: "New Collection…", divider: true, onSelect: () => openLists(refs) },
+    {
+      label: "New Collection…",
+      icon: <Icon of={Plus} />,
+      divider: true,
+      onSelect: () => openLists(refs),
+    },
   ];
 };
 

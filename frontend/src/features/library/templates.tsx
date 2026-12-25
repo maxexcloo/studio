@@ -85,9 +85,12 @@ export function Templates() {
   const modifier = () => (anyModifier() ? filter().modifier : "");
   const anyUncensored = () => (items.data ?? []).some((e) => e.uncensored);
   const uncensored = () => (anyUncensored() ? filter().uncensored : "");
-  // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
+  // Modifiers and add-ons lead either way. Updated lists the newest first, as its menu offers that
+  // direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
-    sign * (by === "updated" ? (b.savedAt ?? 0) - (a.savedAt ?? 0) : byName(a, b)) || byName(a, b);
+    +!!dataOf(b).modifier - +!!dataOf(a).modifier ||
+    sign * (by === "updated" ? (b.savedAt ?? 0) - (a.savedAt ?? 0) : byName(a, b)) ||
+    byName(a, b);
   const shown = createMemo(() =>
     (items.data ?? [])
       .filter(
@@ -126,7 +129,6 @@ export function Templates() {
       isAdmin(me) && reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
-      dataOf(e).modifier && (dataOf(e).kind === "improve" ? "Add-On" : "Modifier"),
       savedLine(e),
     ]
       .filter(Boolean)
@@ -276,6 +278,8 @@ export function Templates() {
                     name={e().name}
                     flags={[
                       !enabled(e()) && "Disabled",
+                      dataOf(e()).modifier &&
+                        (dataOf(e()).kind === "improve" ? "Add-On" : "Modifier"),
                       e().uncensored &&
                         e().name.trim().toLowerCase() !== "uncensored" &&
                         "Uncensored",

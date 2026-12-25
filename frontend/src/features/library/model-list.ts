@@ -19,6 +19,7 @@ import {
   type ModelSort,
 } from "./model-view";
 import { reviewMark } from "./review";
+import { NO_FAMILY, typeOrder } from "./type-groups";
 
 const VARIANT_SUFFIX = /^(.+?)\s+\(([^)]*\d[^)]*)\)$/;
 const VARIANT_ID =
@@ -87,7 +88,7 @@ export function useModelList(
   };
   const facetsOf = (m: Card): Facets => ({
     Content: uncensoredOf(m.id) ? "Uncensored" : "Censored",
-    Family: named(m.id)?.familyName ?? "No Family",
+    Family: named(m.id)?.familyName ?? NO_FAMILY,
     Guide: guideOf(m.id) ?? "No Guide",
     // Only administrators review, so only they can filter on it.
     Reviewed: admin() ? reviewMark(savedOf(m.id)) || "Reviewed" : "",
@@ -120,7 +121,7 @@ export function useModelList(
       ) as Record<Facet, string[]>,
   );
   // The types listed, for Show.
-  const types = createMemo(() => [...new Set(listed().map(typeOf))].sort(collate));
+  const types = createMemo(() => [...new Set(listed().map(typeOf))].sort(typeOrder));
   const cards = createMemo(() => {
     const by = sorting.by,
       sign = sorting.descending ? -1 : 1,
@@ -143,13 +144,7 @@ export function useModelList(
       .map((r) => ({ ...r, saved: savedOf(r.m.id) }));
     // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-      by === "Updated"
-        ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0)
-        : by === "Family"
-          ? collate(a.facets.Family, b.facets.Family)
-          : by === "Type"
-            ? collate(a.type, b.type)
-            : byName(a, b);
+      by === "Updated" ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0) : byName(a, b);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return {
@@ -157,6 +152,7 @@ export function useModelList(
     types,
     options,
     named,
+    typeOf,
     nameOf,
     savedOf,
     uncensoredOf,

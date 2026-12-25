@@ -49,7 +49,8 @@ test("A Civitai post of several imports as one run from Import All, which then s
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
-  await bar.getByRole("button", { name: "Import All", exact: true }).click();
+  await bar.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   expect(imports).toBe(2);
   await expect(bar.getByRole("button", { name: "Show Run", exact: true })).toBeVisible();
@@ -73,7 +74,7 @@ test("A Civitai image's Whole Post lists its post's images together, kept in the
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
-  await expect(bar.getByRole("button", { name: "Import All", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Import", exact: true })).toBeVisible();
   await bar.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Whole Post", exact: true }).click();
   await expect(page).toHaveURL(/post=5/);

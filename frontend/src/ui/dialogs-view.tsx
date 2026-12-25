@@ -139,6 +139,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
               <For each={group().rows} keyed={false}>
                 {(i) => (
                   <Choice
+                    toggle
                     on={ticked().has(i())}
                     hint={props.choose.options[i()]?.hint}
                     onClick={() => toggle(i())}

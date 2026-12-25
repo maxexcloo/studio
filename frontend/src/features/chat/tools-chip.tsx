@@ -28,6 +28,7 @@ export function ToolsChip(props: { servers: string[]; onServers: (ids: string[])
             <For each={listed()} keyed={(s) => s.id}>
               {(server) => (
                 <Choice
+                  toggle
                   on={on().includes(server().id)}
                   onClick={() => {
                     const id = server().id;

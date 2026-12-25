@@ -97,7 +97,7 @@ export function readCurrent() {
 export const CurrentModel = createContext<ReturnType<typeof readCurrent> | null>(null);
 export const useCurrent = () => useContext(CurrentModel) ?? readCurrent();
 
-/** Whether the draft's model takes a reference of any kind: the References chip and Reference in Composer show only then. */
+/** Whether the draft's model takes a reference of any kind: the References chip shows, and Reference in Composer runs, only then. */
 export function useTakesReferences() {
   const { current } = useCurrent();
   return () => {

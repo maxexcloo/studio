@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from "lucide";
+import { BookmarkPlus, Pencil, Plus, Trash2 } from "lucide";
 
 import {
   useCivitaiPages,
@@ -143,7 +143,7 @@ export function useCivitaiPlace(props: {
       ? [
           {
             label: "Save Search…",
-            icon: <Icon of={Plus} />,
+            icon: <Icon of={BookmarkPlus} />,
             onSelect: () => nameSearch({ id: crypto.randomUUID(), ...props.listing()! }, false),
           },
         ]

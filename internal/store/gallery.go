@@ -45,6 +45,8 @@ type GalleryFilter struct {
 	// Comparisons lists each comparison in use by its newest item alone, which carries the
 	// comparison's count as its Stack; it needs the Compare plugin.
 	Comparisons bool `json:"comparisons,omitempty"`
+	// ComparisonID lists what that comparison's tile stands for; it needs the Compare plugin.
+	ComparisonID int64 `json:"comparisonId,omitempty"`
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
@@ -395,7 +397,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
 	// Uploads list only when asked for, or chosen, or in a set, a collection or a comparison.
-	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons:
+	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons && filter.ComparisonID == 0:
 		where = append(where, "NOT "+uploaded)
 	}
 	if filter.OriginRef != "" {
@@ -466,6 +468,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Comparisons {
 		// Its comparison's newest item of its kind.
 		add("media.id IN (SELECT max(id) FROM (" + comparisonMembers + ") GROUP BY comparison, kind)")
+	}
+	if filter.ComparisonID > 0 {
+		add("media.id IN (SELECT id FROM ("+comparisonMembers+") WHERE comparison = ?)", filter.ComparisonID)
 	}
 	switch filter.Verdict {
 	case "any":

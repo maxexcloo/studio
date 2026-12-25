@@ -520,6 +520,5 @@ func countWithin(count int, c constraints) int {
 	return max(1, min(8, count))
 }
 
-// projectAspects are the shapes a project may keep to: an orientation, or one of the composer's
-// ratios.
-var projectAspects = []string{"landscape", "portrait", "square", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"}
+// projectAspects are the shapes a project may keep to.
+var projectAspects = []string{"landscape", "portrait", "square"}

@@ -294,7 +294,7 @@ export function VideoControls(props: {
             style={{ transform: `scaleX(${length() ? Math.min(loaded() / length(), 1) : 0})` }}
           />
           <span
-            class="absolute inset-0 origin-left bg-star will-change-transform"
+            class="absolute inset-0 origin-left bg-brand will-change-transform"
             style={{ transform: `scaleX(${part()})` }}
           />
         </span>

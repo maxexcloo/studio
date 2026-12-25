@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkX, Download, FolderKanban } from "lucide";
+import { Bookmark, BookmarkX, Download, FolderKanban, Plus } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
@@ -255,7 +255,8 @@ export default function Reddit() {
   return (
     <Frame
       back={<BackButton steps={trail().length} onBack={back} />}
-      show={{
+      pages={{
+        label: "Reddit",
         value: spot().show,
         options: SHOWS,
         onChange: (show) => go({ ...spot(), show: show as PostKind }),
@@ -336,6 +337,7 @@ export default function Reddit() {
               })),
               {
                 label: "New Collection…",
+                icon: <Icon of={Plus} />,
                 divider: true,
                 onSelect: () => reddit.newCollection(chosen()),
               },

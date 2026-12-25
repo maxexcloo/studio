@@ -59,10 +59,10 @@ export const Group = (props: {
   </Show>
 );
 
-/** A popup's titled stretch under a small label, as a filter's chips; elsewhere a `Group`. */
+/** A popup's titled stretch, as a filter's chips, its title over any quiet headings within it; elsewhere a `Group`. */
 export const Section = (props: { title: string; children: JSX.Element }) => (
   <section class="space-y-2">
-    <h3 class="text-xs text-muted">{props.title}</h3>
+    <h3 class="text-sm font-medium">{props.title}</h3>
     {props.children}
   </section>
 );

@@ -1,12 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Clapperboard, GitBranch, Maximize2, Shuffle, Sparkles, Pencil } from "lucide";
+import { Clapperboard, GitBranch, Maximize2, Pencil, RefreshCw } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { ContextMenu } from "../../ui/context-menu";
 import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
@@ -17,7 +16,7 @@ import { showVersions } from "../viewer/strip";
 
 type Actions = ReturnType<typeof useItemActions>;
 /** The actions the row shows; the rest, but Chat About This, are under More. */
-const SHOWN = new Set(["animate", "edit", "upscale", "chat"]);
+const SHOWN = new Set(["animate", "edit", "recreate", "upscale", "chat"]);
 
 /**
  * `items` but those `drop` matches, each dropped row's divider passing to the row after it so its
@@ -91,9 +90,8 @@ function ActMenu(props: {
 }
 
 /**
- * A result card's visible actions for one of its results: More Like This and Run Again (the run as
- * it was with a new seed: its prompt, settings, model and count), then the gallery's Animate (a
- * clip's Extend), Edit and Upscale menus, Versions for an edit, then everything else under More.
+ * A result card's visible actions for one of its results: the viewer's Animate (a clip's Extend),
+ * Edit, Recreate and Upscale menus, Versions for an edit, then everything else under More.
  */
 export function CardActions(props: {
   id: number;
@@ -115,45 +113,8 @@ export function CardActions(props: {
   );
 }
 
-/**
- * An action that runs at once, or a menu of models when the item's own model is gone. One that both
- * runs and has choices runs on a tap, and offers them on a hold or right-click, as Dream's Upscale.
- */
-function Rerun(props: { row: MenuItem }) {
-  return (
-    <Show
-      when={!props.row.disabled && props.row.items}
-      fallback={
-        <Act
-          label={props.row.label}
-          icon={props.row.icon}
-          disabled={props.row.disabled}
-          onClick={() => props.row.onSelect?.()}
-        />
-      }
-    >
-      {(items) => (
-        <Show
-          when={props.row.onSelect}
-          fallback={<ActMenu label={props.row.label} icon={props.row.icon} items={items} />}
-        >
-          <ContextMenu items={items} class="contents">
-            <Act
-              label={props.row.label}
-              icon={props.row.icon}
-              onClick={() => props.row.onSelect?.()}
-            />
-          </ContextMenu>
-        </Show>
-      )}
-    </Show>
-  );
-}
-
 function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?: JSX.Element }) {
   const menus = () => props.actions.menus;
-  const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
-  const more = () => pick(menus().recreate(props.m, false), "More Like This");
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
   // With several images on the card, Animate also runs on all of them, or on those liked.
   const animate = (): MenuItem[] => {
@@ -188,16 +149,6 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
   const openViewer = useOpenViewer();
   return (
     <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
-      <Rerun
-        row={more() ?? { label: "More Like This", icon: <Icon of={Sparkles} />, disabled: true }}
-      />
-      <Rerun
-        row={props.actions.rerun(
-          props.m,
-          { label: "Run Again", icon: <Icon of={Shuffle} />, disabled: !props.m.prompt },
-          (model) => props.actions.again(props.m, { count: props.m.settings.count ?? 1 }, model),
-        )}
-      />
       {/* Animate continues a clip, so a clip's is Extend. */}
       <Show when={props.m.kind !== "audio"}>
         <ActMenu
@@ -207,17 +158,27 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
           want={want("motion")}
         />
       </Show>
+      <Show when={props.m.kind !== "audio"}>
+        <ActMenu
+          label="Edit"
+          icon={<Icon of={Pencil} />}
+          items={() => menus().edit(props.m)}
+          want={want("edit")}
+        />
+      </Show>
       <ActMenu
-        label="Edit"
-        icon={<Icon of={Pencil} />}
-        items={() => menus().edit(props.m)}
-        want={want("edit")}
+        label="Recreate"
+        icon={<Icon of={RefreshCw} />}
+        items={() => menus().recreate(props.m)}
+        want={want("recreate")}
       />
-      <ActMenu
-        label="Upscale"
-        icon={<Icon of={Maximize2} />}
-        items={() => menus().upscale(props.m)}
-      />
+      <Show when={menus().upscale.available(props.m)}>
+        <ActMenu
+          label="Upscale"
+          icon={<Icon of={Maximize2} />}
+          items={() => menus().upscale(props.m)}
+        />
+      </Show>
       {/* An edit has earlier versions, which the viewer steps through. */}
       <Show when={props.m.parentId}>
         <Act

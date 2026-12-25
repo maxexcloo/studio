@@ -21,6 +21,7 @@ import { choose, GALLERIES, setTransient, showFacet, type Kind } from "../galler
 import { FactSection, PromptSection, TitleSection, type Fact, type FactLink } from "./detail-parts";
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
+import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { useUpscaleNames } from "./upscale";
 
 /** The item's details, once its versions first land, so nothing moves down when they do. */
@@ -34,12 +35,28 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
+/** What an import's post or file says made it, beyond its prompt and seed. */
+type Embedded = {
+  guidance?: string;
+  resources?: {
+    name?: string;
+    weight?: number;
+    version?: string;
+    baseModel?: string;
+  }[];
+  sampler?: string;
+  scheduler?: string;
+  settings?: { name: string; value: string }[];
+  steps?: string;
+};
+
 /** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const models = useModels(),
     modelName = useModelNameOrId(),
     cloud = useCloudModels();
+  const loraFacts = useLoraFacts();
   const me = useMe();
   const admin = () => isAdmin(me);
   const p = () => props.item.settings;
@@ -55,8 +72,10 @@ function Body(props: { item: StoreMedia }) {
   };
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
   const embedded = () => {
-    const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
-    return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
+    const m = props.item.sourceMetadata as
+      | { metadata?: string; model_name?: string; generation?: Embedded }
+      | undefined;
+    return m?.metadata ? { ...m.generation, tool: m.metadata, model: m.model_name } : undefined;
   };
   // A model's or LoRA's row opens the gallery filtered to it.
   const showIn = (facet: ["model" | "lora", string]): FactLink => ({
@@ -99,6 +118,16 @@ function Body(props: { item: StoreMedia }) {
       showIn(["model", props.item.model]),
     ];
   };
+  const loras = () =>
+    (p().loras ?? []).map((l): LoraFact => {
+      const name = named(l.name, props.item.loraNames?.[l.name]);
+      return {
+        ...loraFacts(l.name),
+        name: name ?? l.name,
+        strength: l.strength,
+        how: name ? showIn(["lora", l.name]) : "stored",
+      };
+    });
   const generation = (): Fact[] => [
     modelRow(),
     [
@@ -106,14 +135,6 @@ function Body(props: { item: StoreMedia }) {
       admin() && p().served && p().served !== props.item.model ? modelName(p().served!) : undefined,
     ],
     ["Fallback", props.item.fallback],
-    ...(p().loras ?? []).map((l): Fact => {
-      const name = named(l.name, props.item.loraNames?.[l.name]);
-      return [
-        "LoRA",
-        `${name ?? l.name} · ${l.strength}`,
-        name ? showIn(["lora", l.name]) : "stored",
-      ];
-    }),
     ...settingRows(
       props.item,
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
@@ -185,15 +206,33 @@ function Body(props: { item: StoreMedia }) {
       <Show when={props.item.model}>
         <FactSection title="Generation" rows={generation()} />
       </Show>
+      <LoraSection items={loras()} />
       <Show when={embedded()}>
         {(e) => (
-          <FactSection
-            title="Embedded Metadata"
-            rows={[
-              ["Made With", e().tool],
-              ["Model", e().model],
-            ]}
-          />
+          <>
+            <FactSection
+              title="Embedded Metadata"
+              rows={[
+                ["Guidance", e().guidance],
+                ["Made With", e().tool],
+                ["Model", e().model],
+                ["Sampler", e().sampler],
+                ["Scheduler", e().scheduler],
+                ["Steps", e().steps],
+                ...(e().settings ?? []).map((x): Fact => [x.name, x.value]),
+              ]}
+            />
+            <LoraSection
+              title="Made With"
+              items={(e().resources ?? [])
+                .filter((r) => r.name)
+                .map((r) => ({
+                  name: r.name!,
+                  strength: r.weight || undefined,
+                  about: [r.version, r.baseModel],
+                }))}
+            />
+          </>
         )}
       </Show>
       <Lineage item={props.item} />
