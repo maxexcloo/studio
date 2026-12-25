@@ -47,14 +47,32 @@ type titledDownload struct {
 // titled names downloads by their Library records, else by what their sources called them.
 func (l library) titled(ctx context.Context, downloads []agent.Download) []titledDownload {
 	out := make([]titledDownload, len(downloads))
+	if len(downloads) == 0 {
+		return out
+	}
+	names := map[[2]string]string{}
+	_ = l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT kind, id, name FROM library_items WHERE owner_id=0 AND kind IN ('loras', 'models')`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind, id, name string
+			if rows.Scan(&kind, &id, &name) == nil {
+				names[[2]string{kind, id}] = name
+			}
+		}
+		return rows.Err()
+	})
 	for i, d := range downloads {
 		out[i] = titledDownload{Download: d}
 		kind := map[string]string{"loras": "loras", modelKind: modelKind}[d.Directory]
 		if kind == "" {
 			continue
 		}
-		if e, err := get(ctx, l.Store, 0, kind, strings.TrimSuffix(d.Name, path.Ext(d.Name))); err == nil {
-			out[i].Title = e.Name
+		if name, ok := names[[2]string{kind, strings.TrimSuffix(d.Name, path.Ext(d.Name))}]; ok {
+			out[i].Title = name
 		} else if l.titles == nil {
 			continue
 		} else if title, ok := l.titles.Load(d.ID); ok {

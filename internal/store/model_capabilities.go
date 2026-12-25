@@ -4,7 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 )
+
+// ModelCapability reads the capabilities object of one model's last card Radiance listed.
+func (s *Store) ModelCapability(ctx context.Context, model string) (json.RawMessage, bool, error) {
+	var card sql.NullString
+	err := s.read.QueryRowContext(ctx, "SELECT card FROM model_capabilities WHERE model=?", model).Scan(&card)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil || !card.Valid {
+		return nil, false, err
+	}
+	return json.RawMessage(card.String), true, nil
+}
 
 // ModelCapabilities maps each model to the capabilities object of its last card Radiance listed,
 // for checks that do not ask Radiance.

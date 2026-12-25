@@ -133,16 +133,18 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 	}
 	item := batch.items[0]
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	if err := f.installPending(ctx, batch, []store.Media{item.record}); err != nil {
+		f.mu.Unlock()
 		return store.Media{}, err
 	}
 	record := item.record
 	created, err := f.db.IngestMedia(ctx, cmp.Or(key, fmt.Sprintf("%d:%s", record.AccountID, path.Base(record.Path))), &record)
 	if err != nil || !created {
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
+		f.mu.Unlock()
 		return record, err
 	}
+	f.mu.Unlock()
 	f.queueDisplays(record)
 	f.hub.Publish(record.AccountID, "media.created", record)
 	return record, nil

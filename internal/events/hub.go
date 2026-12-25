@@ -90,6 +90,39 @@ func (h *Hub) Observe(kind string, notify func(int64, any)) {
 }
 
 func (h *Hub) Publish(account int64, kind string, value any) error {
+	if liveOnly[kind] {
+		h.mu.Lock()
+		f := h.feeds[account]
+		hasConn := f != nil && len(f.connections) > 0
+		notify := h.observers[kind]
+		h.mu.Unlock()
+		if !hasConn && len(notify) == 0 {
+			return nil
+		}
+		if hasConn {
+			data, err := json.Marshal(value)
+			if err != nil {
+				return err
+			}
+			h.mu.Lock()
+			if f = h.feeds[account]; f != nil && len(f.connections) > 0 {
+				// It carries the last replayable ID, so a stream resumes from there.
+				ev := Event{ID: f.cursor, Type: kind, Data: data}
+				for id, subscriber := range f.connections {
+					select {
+					case subscriber.events <- ev:
+					default:
+						f.disconnect(id)
+					}
+				}
+			}
+			h.mu.Unlock()
+		}
+		for _, observer := range notify {
+			observer(account, value)
+		}
+		return nil
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -98,9 +131,6 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	h.mu.Lock()
 	f := h.account(account)
 	switch {
-	case liveOnly[kind]:
-		// It carries the last replayable ID, so a stream resumes from there.
-		ev.ID = f.cursor
 	case len(f.replay) < replayCount:
 		f.cursor = ev.ID
 		f.published = time.Now()

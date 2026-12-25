@@ -449,13 +449,21 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 	if len(images) > 8 {
 		return Message{}, errImages
 	}
-	for i, id := range images {
-		item, err := s.Store.Media(ctx, account, id)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (item.Kind != "image" || slices.Contains(images[:i], id)) {
-			return Message{}, errImages
+	if len(images) > 0 {
+		for i, id := range images {
+			if slices.Contains(images[:i], id) {
+				return Message{}, errImages
+			}
 		}
+		found, err := s.Store.MediaByID(ctx, account, images)
 		if err != nil {
 			return Message{}, err
+		}
+		for _, id := range images {
+			item, ok := found[id]
+			if !ok || item.Kind != "image" {
+				return Message{}, errImages
+			}
 		}
 	}
 	attached, err := s.attachedFiles(ctx, account, files)

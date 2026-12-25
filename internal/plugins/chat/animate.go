@@ -305,11 +305,15 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
 		return result, store.FeatureError("promptAssistant")
 	}
+	found, err := s.Store.MediaByID(ctx, a.ID, input.IDs)
+	if err != nil {
+		return result, err
+	}
 	items := make([]store.Media, 0, len(input.IDs))
 	for _, id := range input.IDs {
-		item, err := s.Store.Media(ctx, a.ID, id)
-		if err != nil {
-			return result, err
+		item, ok := found[id]
+		if !ok {
+			return result, sql.ErrNoRows
 		}
 		if item.Kind != "image" && item.Kind != "video" {
 			return result, errInput

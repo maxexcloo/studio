@@ -150,26 +150,12 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 	if err != nil {
 		return nil, err
 	}
+	recent, err := s.recentByAccount(ctx, UsageDays)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
-		usage, err := s.Usage(ctx, out[i].AccountID, UsageDays)
-		if err != nil {
-			return nil, err
-		}
-		r := &out[i].Recent
-		for _, row := range usage {
-			cloud := row.Provider == ProviderCloud
-			switch row.Kind {
-			case "image":
-				r.Images += row.Outputs
-			case "video":
-				r.Videos += row.Outputs
-			}
-			if cloud {
-				r.CloudJobs += row.Completed
-			} else {
-				r.GPUMilliseconds += row.Milliseconds
-			}
-		}
+		out[i].Recent = recent[out[i].AccountID]
 	}
 	return out, nil
 }

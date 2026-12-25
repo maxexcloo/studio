@@ -277,23 +277,27 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			q.frameEdit(ctx, a.ID, job, params)
 		}
 	}
-	if err := q.validateReferences(ctx, a.ID, job); err != nil {
-		return job, FieldError{"request.references", err}
-	}
-	if err := q.validateMask(ctx, a.ID, job, params); err != nil {
-		return job, FieldError{"request.mask", err}
-	}
-	if err := q.fitSize(ctx, job, params); err != nil {
-		return job, FieldError{"request.size", err}
-	}
-	if err := q.fitBackground(ctx, job, params); err != nil {
+	if ctx, err := q.withKnownCard(ctx, job.Model); err != nil {
 		return job, err
-	}
-	if err := q.dropLoRAs(ctx, &job, params); err != nil {
-		return job, err
-	}
-	if err := q.checkSeconds(ctx, job, params); err != nil {
-		return job, FieldError{"request.seconds", err}
+	} else {
+		if err := q.validateReferences(ctx, a.ID, job); err != nil {
+			return job, FieldError{"request.references", err}
+		}
+		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
+			return job, FieldError{"request.mask", err}
+		}
+		if err := q.fitSize(ctx, job, params); err != nil {
+			return job, FieldError{"request.size", err}
+		}
+		if err := q.fitBackground(ctx, job, params); err != nil {
+			return job, err
+		}
+		if err := q.dropLoRAs(ctx, &job, params); err != nil {
+			return job, err
+		}
+		if err := q.checkSeconds(ctx, job, params); err != nil {
+			return job, FieldError{"request.seconds", err}
+		}
 	}
 	if !a.Access.Features["loras"] {
 		var prompt string

@@ -67,6 +67,17 @@ func NameOfModel(ctx context.Context, db *store.Store, id string) string {
 	return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
 }
 
+// ModelNamer resolves model IDs to display names from one bulk read of library_names.
+func ModelNamer(ctx context.Context, db *store.Store) func(string) string {
+	names := db.LibraryNames(ctx, "model")
+	return func(id string) string {
+		if name, ok := names[id]; ok && name != "" {
+			return name
+		}
+		return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
+	}
+}
+
 // NameOfCard names a model whose card is in hand as NameOfModel does, with the card's own name
 // for a Studio whose Library hasn't read the cards.
 func NameOfCard(ctx context.Context, db *store.Store, id string, card Model) string {

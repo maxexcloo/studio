@@ -417,6 +417,9 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		out = append(out, m)
 	}
 	// A reply written again arrives with its versions, so the thread shows the stepper at once.
+	if !slices.ContainsFunc(out, func(m Message) bool { return m.Queue == "" && (m.Role == "user" || m.Role == "assistant") }) {
+		return out, nil
+	}
 	return out, versions(ctx, tx, c.ID, out)
 }
 

@@ -237,9 +237,7 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 // Switched says on a job which model it switched to, by the name its card gives it, and why where
 // there is a reason: "Switched to Flux 2 after a failure".
 func (q *Queue) Switched(job store.Job, why string) store.Job {
-	q.mu.Lock()
 	job.Fallback = strings.TrimSpace("Switched to " + q.modelName(job.Model) + " " + why)
-	q.mu.Unlock()
 	return job
 }
 

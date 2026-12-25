@@ -250,19 +250,21 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 		return job, err
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	records := make([]store.Media, 0, len(batch.items))
 	for _, item := range batch.items {
 		records = append(records, item.record)
 	}
 	if err := f.installPending(ctx, batch, records); err != nil {
+		f.mu.Unlock()
 		return job, err
 	}
 	updated, err := f.db.CompleteJob(ctx, job, records)
 	if err != nil {
 		f.removeUnused(ctx, records)
+		f.mu.Unlock()
 		return job, err
 	}
+	f.mu.Unlock()
 	f.queueDisplays(records...)
 	for _, m := range records {
 		f.hub.Publish(m.AccountID, "media.created", m)

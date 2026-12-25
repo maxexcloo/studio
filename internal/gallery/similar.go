@@ -26,6 +26,8 @@ type vectorCache struct {
 	limit    int
 	use      *list.List
 	accounts map[int64]*list.Element
+	loading  map[int64]chan struct{}
+	gen      map[int64]uint64
 }
 
 type accountVectors struct {
@@ -35,38 +37,58 @@ type accountVectors struct {
 }
 
 func newVectorCache(limit int) *vectorCache {
-	return &vectorCache{limit: limit, use: list.New(), accounts: map[int64]*list.Element{}}
+	return &vectorCache{limit: limit, use: list.New(), accounts: map[int64]*list.Element{}, loading: map[int64]chan struct{}{}, gen: map[int64]uint64{}}
 }
 
-// get returns a snapshot of an account's vectors, loading them on first use.
+// get returns a snapshot of an account's vectors, loading them on first use without holding mu
+// across SQLite reads. Concurrent requests for the same account singleflight.
 func (c *vectorCache) get(ctx context.Context, db *store.Store, account int64) ([]int64, [][]float32, error) {
-	c.mu.Lock()
-	if e, ok := c.accounts[account]; ok {
-		c.use.MoveToFront(e)
-		v := e.Value.(*accountVectors)
-		ids, vectors := v.ids, v.vectors
+	for {
+		c.mu.Lock()
+		if e, ok := c.accounts[account]; ok {
+			c.use.MoveToFront(e)
+			v := e.Value.(*accountVectors)
+			ids, vectors := v.ids, v.vectors
+			c.mu.Unlock()
+			return ids, vectors, nil
+		}
+		if wait, ok := c.loading[account]; ok {
+			c.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		c.loading[account] = done
+		gen := c.gen[account]
 		c.mu.Unlock()
-		return ids, vectors, nil
+
+		ids, vectors, err := db.Vectors(ctx, account)
+
+		c.mu.Lock()
+		delete(c.loading, account)
+		if err == nil && c.gen[account] == gen {
+			c.accounts[account] = c.use.PushFront(&accountVectors{account, ids, vectors})
+			if c.use.Len() > c.limit {
+				oldest := c.use.Back()
+				c.use.Remove(oldest)
+				delete(c.accounts, oldest.Value.(*accountVectors).account)
+			}
+		}
+		close(done)
+		c.mu.Unlock()
+		return ids, vectors, err
 	}
-	defer c.mu.Unlock()
-	// Loading under the lock keeps add from missing a vector stored while the load runs.
-	ids, vectors, err := db.Vectors(ctx, account)
-	if err != nil {
-		return nil, nil, err
-	}
-	c.accounts[account] = c.use.PushFront(&accountVectors{account, ids, vectors})
-	if c.use.Len() > c.limit {
-		oldest := c.use.Back()
-		c.use.Remove(oldest)
-		delete(c.accounts, oldest.Value.(*accountVectors).account)
-	}
-	return ids, vectors, nil
 }
 
 // add appends or replaces a vector in a loaded account without mutating existing snapshots.
 func (c *vectorCache) add(account, id int64, vector []float32) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen[account]++
 	if e, ok := c.accounts[account]; ok {
 		v := e.Value.(*accountVectors)
 		if i := slices.Index(v.ids, id); i >= 0 {
@@ -86,6 +108,7 @@ func (c *vectorCache) remove(account int64, ids ...int64) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen[account]++
 	e, ok := c.accounts[account]
 	if !ok {
 		return

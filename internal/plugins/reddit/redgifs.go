@@ -50,26 +50,34 @@ func (g *redgifs) path(ctx context.Context, path string) string {
 	return "/redgifs/" + file
 }
 
-// file names a clip's HD file, or its SD one. Lookups run one at a time and are remembered.
+// file names a clip's HD file, or its SD one. Lookups avoid holding mu across HTTP calls.
 func (g *redgifs) file(ctx context.Context, id string) (string, error) {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	if file := g.files[id]; file != "" {
+		g.mu.Unlock()
 		return file, nil
 	}
 	if wait := time.Until(g.limited); wait > 0 {
+		g.mu.Unlock()
 		return "", fmt.Errorf("RedGIFs takes no requests for another %s", wait.Round(time.Second))
 	}
+	token := g.token
+	g.mu.Unlock()
+
 	var found struct {
 		Gif struct {
 			URLs struct{ HD, SD string } `json:"urls"`
 		} `json:"gif"`
 	}
-	status, err := g.get(ctx, "/v2/gifs/"+id, &found)
+	token, status, err := g.get(ctx, token, "/v2/gifs/"+id, &found)
 	if status == http.StatusUnauthorized {
 		// RedGIFs stops taking a token before it expires, such as when the address it was issued to changes.
-		g.token = ""
-		status, err = g.get(ctx, "/v2/gifs/"+id, &found)
+		g.mu.Lock()
+		if g.token == token {
+			g.token = ""
+		}
+		g.mu.Unlock()
+		token, status, err = g.get(ctx, "", "/v2/gifs/"+id, &found)
 	}
 	if err != nil {
 		return "", err
@@ -85,23 +93,29 @@ func (g *redgifs) file(ctx context.Context, id string) (string, error) {
 	if !redgifsFile.MatchString(file) {
 		return "", fmt.Errorf("RedGIFs named no video file")
 	}
+	g.mu.Lock()
 	if len(g.files) >= 5000 {
 		clear(g.files)
 	}
 	g.files[id] = file
+	g.mu.Unlock()
 	return file, nil
 }
 
 // get reads one of the API's answers with the temporary token, asking for one first when none is held.
-func (g *redgifs) get(ctx context.Context, path string, into any) (int, error) {
-	if g.token == "" {
+func (g *redgifs) get(ctx context.Context, token, path string, into any) (string, int, error) {
+	if token == "" {
 		var auth struct{ Token string }
 		if status, err := g.request(ctx, "/v2/auth/temporary", "", &auth); err != nil || status != http.StatusOK || auth.Token == "" {
-			return status, fmt.Errorf("RedGIFs issued no token (HTTP %d): %v", status, err)
+			return "", status, fmt.Errorf("RedGIFs issued no token (HTTP %d): %v", status, err)
 		}
-		g.token = auth.Token
+		token = auth.Token
+		g.mu.Lock()
+		g.token = token
+		g.mu.Unlock()
 	}
-	return g.request(ctx, path, g.token, into)
+	status, err := g.request(ctx, path, token, into)
+	return token, status, err
 }
 
 func (g *redgifs) request(ctx context.Context, path, token string, into any) (int, error) {
@@ -119,7 +133,9 @@ func (g *redgifs) request(ctx context.Context, path, token string, into any) (in
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusTooManyRequests {
 		after, _ := strconv.Atoi(res.Header.Get("Retry-After"))
+		g.mu.Lock()
 		g.limited = time.Now().Add(time.Duration(max(after, 60)) * time.Second)
+		g.mu.Unlock()
 	}
 	if res.StatusCode != http.StatusOK {
 		return res.StatusCode, nil

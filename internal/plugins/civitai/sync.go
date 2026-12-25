@@ -38,6 +38,11 @@ type syncStatus struct {
 
 // sealer encrypts stored API keys with a key Studio keeps in its data directory.
 func (s *service) sealer() (cipher.AEAD, error) {
+	s.sealerMu.Lock()
+	defer s.sealerMu.Unlock()
+	if s.sealerAEAD != nil {
+		return s.sealerAEAD, nil
+	}
 	path := filepath.Join(s.DataDir, "studio-civitai.key")
 	key, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -53,7 +58,12 @@ func (s *service) sealer() (cipher.AEAD, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cipher.NewGCMWithRandomNonce(block)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	s.sealerAEAD = aead
+	return aead, nil
 }
 
 // newSealKey writes a key file whole, and reads back whichever a request made first.

@@ -164,8 +164,9 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 	rows, err := a.DB.Usage(r.Context(), owner, days)
 	if lookup(w, err) {
+		nameOf := radiance.ModelNamer(r.Context(), a.DB)
 		for i := range rows {
-			rows[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, rows[i].Model)
+			rows[i].ModelName = nameOf(rows[i].Model)
 		}
 		plugin.JSON(w, 200, rows)
 	}

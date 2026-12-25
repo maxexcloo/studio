@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -38,10 +39,11 @@ func (Plugin) On() bool { return true }
 
 type service struct {
 	plugin.Services
-	saved    savedSteps
-	mu       sync.Mutex
-	stopping bool
-	wg       sync.WaitGroup
+	saved       savedSteps
+	mu          sync.Mutex
+	stopping    bool
+	wg          sync.WaitGroup
+	lastCleaned atomic.Int64
 	// recreating holds the recreations being written, by item and model.
 	recreating map[string]bool
 	// running stops each conversation's running turn, by conversation.

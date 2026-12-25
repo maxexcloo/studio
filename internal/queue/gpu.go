@@ -122,17 +122,40 @@ func (q *Queue) loadSeconds(model string) float64 {
 // place names the pool member a waiting image or video job would run on and says whether it runs
 // side by side, which text follows once it starts (TextMember). Callers must not hold q.mu.
 func (q *Queue) place(job store.Job) (store.Job, bool) {
-	images, waiting, err := q.db.GroupImages(q.ctx, job.AccountID, job.GroupID)
-	if err != nil {
-		slog.Warn("count a group's images", "group", job.GroupID, "error", err)
-	}
-	typical := 10.0
-	if times, err := q.db.TypicalTimes(q.ctx); err == nil && times[job.Model] > 0 {
-		typical = times[job.Model] / 1000
-	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
+	one, two := q.members(job.Model)
+	auto := job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
+	needGroup := (job.Kind != "video" && cmp.Or(job.Speed, q.gpuUse) == "" && !job.Background() && !q.textBusy()) || (one != "" && auto)
+	q.mu.Unlock()
+
+	var images, waiting int
+	if needGroup {
+		var err error
+		if images, waiting, err = q.db.GroupImages(q.ctx, job.AccountID, job.GroupID); err != nil {
+			slog.Warn("count a group's images", "group", job.GroupID, "error", err)
+		}
+	}
+
+	typical := 10.0
+	q.mu.Lock()
+	if one != "" && auto && waiting > 0 {
+		side := q.sideBySide(job, images)
+		want, other := two, one
+		if side {
+			want, other = one, two
+		}
+		_, wantWarm := q.warm(want)
+		_, otherWarm := q.warm(other)
+		if otherWarm && !wantWarm {
+			q.mu.Unlock()
+			if ms, err := q.db.TypicalTime(q.ctx, job.Model); err == nil && ms > 0 {
+				typical = ms / 1000
+			}
+			q.mu.Lock()
+		}
+	}
 	member, side := q.member(job, images, waiting, typical)
+	q.mu.Unlock()
 	job.Member = member
 	job.SideBySide = side && member != ""
 	return job, side

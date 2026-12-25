@@ -55,6 +55,7 @@ type creditCache struct {
 	providers  []creditProvider
 	grok       *grokUsage
 	mu         sync.Mutex
+	fetching   chan struct{}
 	until      time.Time
 	result     []textCredit
 }
@@ -115,21 +116,42 @@ func (c *creditCache) serve(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 func (c *creditCache) read(ctx context.Context) []textCredit {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if time.Now().Before(c.until) {
-		return c.result
+	for {
+		c.mu.Lock()
+		if time.Now().Before(c.until) {
+			result := c.result
+			c.mu.Unlock()
+			return result
+		}
+		if wait := c.fetching; wait != nil {
+			c.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		done := make(chan struct{})
+		c.fetching = done
+		c.mu.Unlock()
+
+		result := make([]textCredit, len(c.providers))
+		var requests sync.WaitGroup
+		for i, p := range c.providers {
+			requests.Go(func() { result[i] = p.balance(ctx) })
+		}
+		requests.Wait()
+
+		c.mu.Lock()
+		if ctx.Err() == nil {
+			c.result, c.until = result, time.Now().Add(time.Minute)
+		}
+		c.fetching = nil
+		close(done)
+		c.mu.Unlock()
+		return result
 	}
-	result := make([]textCredit, len(c.providers))
-	var requests sync.WaitGroup
-	for i, p := range c.providers {
-		requests.Go(func() { result[i] = p.balance(ctx) })
-	}
-	requests.Wait()
-	if ctx.Err() == nil {
-		c.result, c.until = result, time.Now().Add(time.Minute)
-	}
-	return result
 }
 
 func (p creditProvider) balance(ctx context.Context) textCredit {

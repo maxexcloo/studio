@@ -2,6 +2,7 @@ package civitai
 
 import (
 	"context"
+	"crypto/cipher"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -42,8 +43,10 @@ type service struct {
 	// mediaBases is the base models the media listing takes, once it has refused one.
 	mediaBases atomic.Pointer[[]string]
 	// download fetches media originals, from public addresses only.
-	download *http.Client
-	wg       sync.WaitGroup
+	download   *http.Client
+	wg         sync.WaitGroup
+	sealerMu   sync.Mutex
+	sealerAEAD cipher.AEAD
 }
 
 type model struct {

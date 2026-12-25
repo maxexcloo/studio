@@ -123,17 +123,35 @@ func (r *Runner) Status() Status {
 		return status
 	}
 	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMediaBench, store.SuiteMicroBenchmark, store.SuiteQualityBench, store.SuiteMedia}
-	found := make([]bool, len(suites))
-	var wg sync.WaitGroup
+	// Suites sharing one sidecar URL probe /healthz only once.
+	type probe struct {
+		suite store.Suite
+		ok    bool
+	}
+	probes := map[string]*probe{}
+	keys := make([]string, len(suites))
 	for i, suite := range suites {
+		key := string(suite)
+		if !suite.Media() {
+			if cmd := strings.TrimRight(r.commands[suite], "/"); sidecar(cmd) {
+				key = "url:" + cmd
+			}
+		}
+		keys[i] = key
+		if _, seen := probes[key]; !seen {
+			probes[key] = &probe{suite: suite}
+		}
+	}
+	var wg sync.WaitGroup
+	for _, p := range probes {
 		wg.Go(func() {
-			_, err := r.find(suite)
-			found[i] = err == nil
+			_, err := r.find(p.suite)
+			p.ok = err == nil
 		})
 	}
 	wg.Wait()
 	for i, suite := range suites {
-		if found[i] {
+		if probes[keys[i]].ok {
 			status.Installed = append(status.Installed, suite)
 		}
 	}

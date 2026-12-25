@@ -52,6 +52,23 @@ func (s *Store) LibraryName(ctx context.Context, kind, alias string) string {
 	return name
 }
 
+// LibraryNames maps every known alias of kind (model or lora) to its record's name.
+func (s *Store) LibraryNames(ctx context.Context, kind string) map[string]string {
+	out := map[string]string{}
+	rows, err := s.read.QueryContext(ctx, "SELECT alias, coalesce(nullif(name,''), id) FROM library_names WHERE kind=?", kind)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var alias, name string
+		if rows.Scan(&alias, &name) == nil {
+			out[alias] = name
+		}
+	}
+	return out
+}
+
 // resolved is the record a stored model or LoRA spelling names, else the spelling as stored.
 func resolved(kind, column string) string {
 	return fmt.Sprintf("coalesce((SELECT id FROM library_names WHERE kind='%s' AND alias=%s), %s)", kind, column, column)

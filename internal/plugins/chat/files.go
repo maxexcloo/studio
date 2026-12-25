@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -59,12 +60,19 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, errFile.Error())
 		return
 	}
+	now := time.Now().UnixMilli()
+	clean := false
+	if prev := s.lastCleaned.Load(); now-prev >= int64(time.Hour/time.Millisecond) {
+		clean = s.lastCleaned.CompareAndSwap(prev, now)
+	}
 	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		if err := clearUnattached(r.Context(), tx); err != nil {
-			return err
+		if clean {
+			if err := clearUnattached(r.Context(), tx); err != nil {
+				return err
+			}
 		}
 		return tx.QueryRowContext(r.Context(), `INSERT INTO chat_files(account_id,name,mime,data,created_at) VALUES (?,?,?,?,?) RETURNING id`,
-			a.ID, f.Name, f.MIME, data, time.Now().UnixMilli()).Scan(&f.ID)
+			a.ID, f.Name, f.MIME, data, now).Scan(&f.ID)
 	})
 	if respond(w, err) {
 		plugin.JSON(w, 201, f)
@@ -112,17 +120,40 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 	if len(ids) > 8 {
 		return nil, errFiles
 	}
-	var out []File
+	if len(ids) == 0 {
+		return nil, nil
+	}
 	for i, id := range ids {
-		f := File{ID: id}
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT name,mime,length(data) FROM chat_files WHERE id=? AND account_id=?`, id, account).Scan(&f.Name, &f.MIME, &f.Size)
-		})
-		if errors.Is(err, sql.ErrNoRows) || err == nil && slices.Contains(ids[:i], id) {
+		if slices.Contains(ids[:i], id) {
 			return nil, errFiles
 		}
+	}
+	rawIDs, _ := json.Marshal(ids)
+	found := map[int64]File{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,length(data) FROM chat_files
+			WHERE account_id=? AND id IN (SELECT value FROM json_each(?))`, account, string(rawIDs))
 		if err != nil {
-			return nil, err
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var f File
+			if err := rows.Scan(&f.ID, &f.Name, &f.MIME, &f.Size); err != nil {
+				return err
+			}
+			found[f.ID] = f
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]File, 0, len(ids))
+	for _, id := range ids {
+		f, ok := found[id]
+		if !ok {
+			return nil, errFiles
 		}
 		out = append(out, f)
 	}
@@ -132,14 +163,46 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 // withFiles gives a message its files as its model reads them: as file parts on a model that
 // reads documents, else text files inline after its text and PDFs named as unreadable.
 func (s *service) withFiles(ctx context.Context, account int64, m *Message, documents bool) error {
-	for _, ref := range m.Files {
-		f, data, err := s.fileData(ctx, account, ref.ID)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
+	if len(m.Files) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(m.Files))
+	for i, ref := range m.Files {
+		ids[i] = ref.ID
+	}
+	rawIDs, _ := json.Marshal(ids)
+	type loaded struct {
+		file File
+		data []byte
+	}
+	found := map[int64]loaded{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,data FROM chat_files
+			WHERE account_id=? AND id IN (SELECT value FROM json_each(?))`, account, string(rawIDs))
 		if err != nil {
 			return err
 		}
+		defer rows.Close()
+		for rows.Next() {
+			var f File
+			var data []byte
+			if err := rows.Scan(&f.ID, &f.Name, &f.MIME, &data); err != nil {
+				return err
+			}
+			f.Size = int64(len(data))
+			found[f.ID] = loaded{f, data}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return err
+	}
+	for _, ref := range m.Files {
+		entry, ok := found[ref.ID]
+		if !ok {
+			continue
+		}
+		f, data := entry.file, entry.data
 		switch {
 		case documents:
 			m.ChatMessage.Files = append(m.ChatMessage.Files, radiance.File{Name: f.Name, MIME: f.MIME, Data: data})

@@ -88,7 +88,6 @@ func (q *Queue) failed(job store.Job, cause error) {
 	_, paused := q.paused[job.Model]
 	trip := b.After > 0 && q.streaks[job.Model] >= b.After && !paused
 	var until time.Time
-	var name string
 	if trip {
 		until = time.Now().Add(b.For)
 		q.paused[job.Model] = until
@@ -97,12 +96,12 @@ func (q *Queue) failed(job store.Job, cause error) {
 		if q.turn.model == job.Model {
 			q.turn = turn{}
 		}
-		name = q.modelName(job.Model)
 	}
 	q.mu.Unlock()
 	if !trip {
 		return
 	}
+	name := q.modelName(job.Model)
 	slog.Warn("pause a model after repeated failures", "model", job.Model, "failures", b.After, "until", until)
 	q.announcePauses(q.ctx, name)
 	q.wg.Go(func() {
