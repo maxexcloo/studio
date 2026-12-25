@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/solid-query";
 import { Sparkles } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
+import { StudioError } from "../../api/client";
 import { saveCharacter, writeCharacter } from "../../queries/characters";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
 import { useCancel } from "../../queries/jobs";
@@ -38,6 +39,9 @@ const STEPS: { value: Step; label: string }[] = [
   { value: "details", label: "Details" },
   { value: "pictures", label: "Pictures" },
 ];
+
+/** Whether another character has the name, the one conflict saving meets. */
+const taken = (e: unknown) => e instanceof StudioError && e.status === 409;
 
 /** The wizard for each character asked for, kept mounted so it plays its exit. */
 export default function Wizard(props: { from: From }) {
@@ -142,7 +146,11 @@ function Steps(props: {
       m().onSaved?.(saved);
       props.onClose(true);
     },
+    onError: (e) => {
+      if (taken(e)) change({ step: "details" });
+    },
   }));
+  const nameTaken = () => taken(save.error);
   const complete = () => !!m().name.trim() && !!m().appearance.trim();
   const submit = () =>
     save.mutate({
@@ -250,7 +258,11 @@ function Steps(props: {
             <TextField
               label="Name"
               value={m().name}
-              onChange={(name) => change({ name })}
+              onChange={(name) => {
+                change({ name });
+                if (nameTaken()) save.reset();
+              }}
+              error={nameTaken() ? "Another character has this name." : undefined}
               maxLength={80}
               placeholder={writing() ? "Writing…" : "Mara"}
             />
@@ -304,7 +316,9 @@ function Steps(props: {
               </For>
             </div>
           </Show>
-          <Show when={save.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
+          <Show when={!nameTaken() && save.error}>
+            {(err) => <ErrorMessage>{err().message}</ErrorMessage>}
+          </Show>
         </div>
       </Sheet>
       <PictureChooser
