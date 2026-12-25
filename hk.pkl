@@ -8,9 +8,12 @@ local unformatted = List("**/package-lock.json", ".mise.toml")
 // Fails when the formatter would change a file's staged content.
 local function staged(formatter: String): String = """
   status=0
+  tmp="$(mktemp)"
+  fmt="$(mktemp)"
+  trap 'rm -f "$tmp" "$fmt"' EXIT
   for file in {{files}}; do
-    staged="$(git show ":$file")"
-    if [ "$(printf '%s\\n' "$staged" | \(formatter))" != "$staged" ]; then
+    git show ":$file" > "$tmp"
+    if ! \(formatter) < "$tmp" > "$fmt" || ! cmp -s "$tmp" "$fmt"; then
       echo "$file needs formatting"
       status=1
     fi

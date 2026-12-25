@@ -44,22 +44,33 @@ jobs:
           files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
           grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
-          # The main screens' specs always run, then those named for each part or spec changed; new packages run them all.
+          # The main screens' specs always run, then those named for each part or spec changed;
+          # shared layers, core backend, E2E harness and new packages run them all.
           specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
           while read -r name; do
             case "$name" in
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
+              cloud) specs+=" cloud-models" ;;
+              composer) specs+=" audio composer" ;;
               dream) specs+=" deck dream" ;;
               gallery) specs+=" gallery review tile-thumbs" ;;
               library) specs+=" library workflows" ;;
               settings) specs+=" settings upkeep" ;;
+              shares) specs+=" share" ;;
               shell) specs+=" history page top-tap" ;;
               viewer) specs+=" mask-paint upscale viewer" ;;
-              activity | chat | compare | composer | iterate | taste | *.spec) specs+=" $name" ;;
+              activity | characters | chat | compare | iterate | setup | taste | *.spec) specs+=" $name" ;;
+              *) specs=; break ;;
             esac
-          done < <(sed -nE 's#^(frontend/src/features|internal/plugins|internal)/([a-z]+)/.*#\2#p; s#^frontend/e2e/([a-z-]+)\.spec\.ts$#\1.spec#p' <<< "$files" | sort -u)
-          if grep -qxE 'frontend/(package(-lock)?\.json|playwright\.config\.ts)|go\.(mod|sum)|\.github/workflows/studio\.yaml' <<< "$files"; then specs=; fi
+          done < <(sed -nE '
+            s#^(frontend/src/features|internal/plugins|internal)/([a-z0-9-]+)/.*#\2#p; t
+            s#^frontend/e2e/([a-z0-9-]+)\.spec\.ts$#\1.spec#p; t
+            s#^frontend/e2e/([^/]+\.ts|container\.sh)$#e2e#p
+          ' <<< "$files" | sort -u)
+          if [[ -n "$specs" ]] && grep -qE '^(frontend/(package(-lock)?\.json$|playwright\.config\.ts$|src/(ui|data|lib|queries|theme|pwa|api)/|src/main\.tsx$)|internal/(httpapi|queue|radiance|store|media|agent)/|cmd/(studio|fake-radiance)/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files"; then
+            specs=
+          fi
           echo "specs=$specs" >> "$GITHUB_OUTPUT"
 
   check:
@@ -95,7 +106,7 @@ jobs:
             ~/.npm
             ~/go/pkg/mod
 
-  # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in two.
+  # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in four.
   race:
     name: Race (${{ matrix.packages }})
     if: github.event_name == 'push'
@@ -179,6 +190,7 @@ jobs:
           } | sha256sum | cut -c1-64)"
           echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
         with:
           name: release
           path: .studio-ci/release/
@@ -188,6 +200,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           build-args: STUDIO_BINARY_STAGE=prebuilt
+          cache-from: type=gha,scope=studio
           cache-to: type=gha,mode=max,scope=studio
           context: .
           load: true
@@ -212,6 +225,7 @@ jobs:
       - name: Build Agent Image
         uses: docker/build-push-action@v7
         with:
+          cache-from: type=gha,scope=agent
           cache-to: type=gha,mode=max,scope=agent
           context: .
           load: true
@@ -290,7 +304,7 @@ jobs:
           name: browser-${{ strategy.job-index }}
           path: frontend/test-results/
 
-  # Screenshots of every screen for review by eye, on main only and outside Verified.
+  # Screenshots of every screen for review by eye, on main only; must pass for Release, without blocking pull requests.
   tour:
     name: Tour
     if: github.event_name == 'push'
