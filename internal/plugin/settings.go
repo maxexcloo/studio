@@ -2,14 +2,11 @@ package plugin
 
 import "os"
 
-// EnvError is a key a setting ending -env doesn't give: Name is the variable it names, empty while
-// it names none.
+// EnvError is a key a setting ending -env doesn't give: Name is the unset variable, the one it
+// names or its own (config.Variable).
 type EnvError struct{ Field, Name string }
 
 func (e *EnvError) Error() string {
-	if e.Name == "" {
-		return e.Field + " is required"
-	}
 	return e.Field + ": the environment variable " + e.Name + " is not set"
 }
 

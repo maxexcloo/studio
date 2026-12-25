@@ -254,7 +254,8 @@ func respond(w http.ResponseWriter, err error) bool {
 
 func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	models, err := s.Radiance.Catalogue(r.Context(), s.Store, a)
-	if !respond(w, err) {
+	if err != nil {
+		plugin.Upstream(w, err)
 		return
 	}
 	names, err := library.ModelNames(r.Context(), s.Store)

@@ -27,9 +27,9 @@ func (c *Client) Reach(ctx context.Context) error {
 	switch {
 	case answered && (response.Status == http.StatusUnauthorized || response.Status == http.StatusForbidden):
 		if c.key != "" {
-			return errors.New("Radiance refused Studio's key. Check the variable radiance.api-key-env names.")
+			return errors.New("Radiance refused Studio's key. Check the environment variable holding it.")
 		}
-		return errors.New("Radiance asks for a key. Name its variable in studio.yaml as radiance.api-key-env.")
+		return errors.New("Radiance asks for a key. Put it in the environment variable STUDIO_RADIANCE_API_KEY and restart Studio.")
 	case answered && response.Status >= http.StatusInternalServerError:
 		return fmt.Errorf("%s answers with an error (HTTP %d).", c.url, response.Status)
 	case errors.Is(err, context.DeadlineExceeded), failed && network.Timeout():

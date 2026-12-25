@@ -3380,7 +3380,7 @@ export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCard = { "card": number; "freeBytes": number; };
 
-export type HttpapiConnection = { "id": string; "key"?: string; "name": string; "plugin"?: string; "settings": Array<string> | null; "url": string; "uses": string; };
+export type HttpapiConnection = { "id": string; "key"?: string; "name": string; "plugin"?: string; "settings": Array<string> | null; "url": string; "uses": string; "variable"?: string; };
 
 export type HttpapiConnectionHealth = { "detail"?: string; "healthy": boolean; "id": string; };
 
