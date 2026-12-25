@@ -6,7 +6,6 @@ import { desktop } from "../../lib/viewport";
 import { useRedditSubreddits } from "../../queries/reddit";
 import { Icon } from "../../ui/icon";
 import { LIST_ITEM } from "../../ui/menu";
-import { useOverlay } from "../../ui/overlay";
 import { pickerKeys } from "../../ui/picker-keys";
 import { SearchField as Field } from "../../ui/text-field";
 import type { Reddit } from "./reddit-actions";
@@ -149,7 +148,6 @@ export function SearchField(props: {
   const rows = () => rowsFor(text().trim());
   const openList = () => active() && rows().length > 0;
   const listId = createUniqueId();
-  useOverlay(openList, close);
   return (
     <div
       ref={root}
@@ -195,8 +193,6 @@ export function SearchField(props: {
             {(row) => (
               <button
                 type="button"
-                role="option"
-                aria-selected="false"
                 data-option
                 tabindex={-1}
                 class={`${LIST_ITEM} text-left text-sm data-highlighted:bg-default`}

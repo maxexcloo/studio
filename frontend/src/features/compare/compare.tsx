@@ -189,7 +189,7 @@ function Workspace(props: { id: number; back: () => void }) {
         <Menu
           label="Comparison"
           lone
-          items={() =>
+          items={
             desktop()
               ? menu(c(), first(), props.back)
               : [...layoutItems(layout(), setLayout), ...group(menu(c(), first(), props.back))]
