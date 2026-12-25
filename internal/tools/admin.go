@@ -72,7 +72,7 @@ func asksForSettings(raw json.RawMessage) bool {
 		return true
 	}
 	for key := range args.App {
-		if strings.HasSuffix(key, "url") || strings.HasSuffix(key, "hosts") || strings.HasPrefix(key, "plugins.") && strings.HasSuffix(key, ".enabled") {
+		if strings.HasSuffix(key, "url") || strings.HasSuffix(key, "hosts") || key == "models.embedding" || strings.HasPrefix(key, "plugins.") && strings.HasSuffix(key, ".enabled") {
 			return true
 		}
 	}

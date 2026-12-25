@@ -11,9 +11,8 @@ const FAST = 110,
   SETTLE = 250;
 const OUT = "var(--ease-out)";
 
-/** What opens over the page comes in, as a dialog or the viewer does, and goes a little faster. */
+/** What opens over the page comes in, as a dialog does. */
 export const ENTER = { duration: OPEN, easing: OUT };
-export const LEAVE = { duration: BASE, easing: OUT };
 /** What goes back under something else, seen all the way: evenly, not gone in its first frames. */
 export const FOLD = { duration: SETTLE, easing: "ease-in-out" };
 /** A sheet slides in on the spring and out a little faster. */

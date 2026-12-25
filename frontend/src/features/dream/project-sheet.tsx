@@ -234,6 +234,7 @@ function Body(props: { project: DreamProject }) {
         </Group>
       </Show>
       <Sources project={p().id} />
+      <ProjectChanges project={p()} />
       <Group
         title="Results"
         action={
@@ -306,7 +307,6 @@ function Body(props: { project: DreamProject }) {
           <More query={results} />
         </Guard>
       </Group>
-      <ProjectChanges project={p()} />
     </div>
   );
 }

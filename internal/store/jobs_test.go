@@ -300,4 +300,11 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	if got, want := line(waiting), []int64{chat, video, image, later, dream}; !slices.Equal(got, want) {
 		t.Fatalf("after new work %v, want %v", got, want)
 	}
+	second := add("video", "dream")
+	if moved, err = db.MoveWaiting(ctx, a.ID, []int64{second}, 4); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := line(moved), []int64{chat, video, image, later, second, dream}; !slices.Equal(got, want) {
+		t.Fatalf("Dream's work behind own work %v, want %v", got, want)
+	}
 }
