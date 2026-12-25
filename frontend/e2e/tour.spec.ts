@@ -1,7 +1,7 @@
 // The screen tour: opens every screen, menu, dialog and sheet on the seeded account and saves a
 // named screenshot of each, for a person or the daily review to look over. It asserts only that a
 // screen opened; `mise run tour` runs it, apart from the functional specs.
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, type Seeded, settled, test } from "./fixtures";
 import {
@@ -30,8 +30,8 @@ type Screen = [
   only?: "desktop" | "phone",
 ];
 
-const button = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: true }).first();
+const button = (scope: Page | Locator, name: string | RegExp) =>
+  scope.getByRole("button", { name, exact: true }).first();
 const dialog = (page: Page, name: string | RegExp) =>
   page.getByRole("dialog", { name, exact: true });
 const menu = (page: Page) => expect(page.getByRole("menu").first()).toBeVisible();
@@ -429,14 +429,14 @@ const SCREENS: Screen[] = [
       await viewerAction(c.page, "New Character");
       const wizard = dialog(c.page, "New Character");
       if (step !== "Start") {
-        await button(c.page, "Next").click();
+        await button(wizard, "Next").click();
         await expect(
           wizard.getByRole("textbox", { name: "Appearance", exact: true }),
         ).not.toBeEmpty();
       }
       if (step !== "Pictures") return expect(wizard).toBeVisible();
-      await button(c.page, "Next").click();
-      await button(c.page, "Make All").click();
+      await button(wizard, "Next").click();
+      await button(wizard, "Make All").click();
       await expect(wizard.getByRole("group", { name: "Pictures" }).locator("img")).toHaveCount(4);
     },
   ]),
