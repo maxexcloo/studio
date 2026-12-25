@@ -6,6 +6,7 @@ import {
 } from "@tanstack/virtual-core";
 import { createEffect, createSignal, onSettled } from "solid-js";
 
+import { offsetOf } from "./document-scroll";
 import { onScrollFrame } from "./scroll-frame";
 
 type Instance = Virtualizer<HTMLElement, Element>;
@@ -68,6 +69,8 @@ export function createVirtualizer(
       v.measure();
       // Attaches to a new scroller, such as the window once the page scrolls with it.
       v._willUpdate();
+      // Where the scroller has just been moved to, so its rows are drawn before the scroll's event.
+      v.scrollOffset = offsetOf(el);
       sync(v);
     },
   );
