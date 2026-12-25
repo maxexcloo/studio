@@ -12,7 +12,7 @@ func TestSetupIsDoneOnlyInAStudioAlreadyInUse(t *testing.T) {
 		done bool
 	}{
 		"new":      {filepath.Join(t.TempDir(), "studio.sqlite"), false},
-		"upgraded": {databaseBefore(t, "124", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"), true},
+		"upgraded": {databaseBefore(t, "125", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"), true},
 	} {
 		db, err := Open(ctx, c.file)
 		if err != nil {
