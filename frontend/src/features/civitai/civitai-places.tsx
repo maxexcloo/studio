@@ -104,7 +104,7 @@ export function useCivitaiPlace(props: {
     // One the rows below don't show: a model's or post's pictures, or a creator.
     ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
     {
-      section: "Show",
+      divider: true,
       label: "All",
       checked: all(),
       onSelect: () => showOnly({ tab: view.tab }),
