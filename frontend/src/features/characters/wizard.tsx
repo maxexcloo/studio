@@ -151,7 +151,19 @@ export default function Wizard(props: {
         title={m().id ? "Edit Character" : "New Character"}
         placement="right"
         footer={
-          <DialogFooter>
+          <DialogFooter
+            leading={
+              <Show when={last() && missing().length}>
+                <Button
+                  variant="secondary"
+                  onClick={() => missing().forEach(({ role }) => cards.make(role))}
+                >
+                  <Icon of={Sparkles} />
+                  {missing().length === 1 ? `Make ${missing()[0]!.label}` : "Make All"}
+                </Button>
+              </Show>
+            }
+          >
             <Button variant="tertiary" onClick={() => close(true)}>
               Cancel
             </Button>
@@ -226,23 +238,7 @@ export default function Wizard(props: {
             />
           </Show>
           <Show when={last()}>
-            <Show when={missing().length}>
-              <div class="flex justify-end">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => missing().forEach(({ role }) => cards.make(role))}
-                >
-                  <Icon of={Sparkles} />
-                  {missing().length === 1 ? `Make ${missing()[0]!.label}` : "Make All"}
-                </Button>
-              </div>
-            </Show>
-            <div
-              role="group"
-              aria-label="Pictures"
-              class="grid grid-cols-2 gap-3 min-[28rem]:grid-cols-3"
-            >
+            <div role="group" aria-label="Pictures" class="grid grid-cols-2 gap-3 md:grid-cols-3">
               <For each={ROLES} keyed={(r) => r.role}>
                 {(r) => (
                   <PictureTile
