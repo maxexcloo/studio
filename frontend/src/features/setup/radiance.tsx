@@ -86,7 +86,7 @@ export function RadianceStep(props: StepProps) {
               {running()?.key ? `From ${running()!.key}` : "None"}
             </span>
           </Row>
-          <Row label="New to Radiance?" hint="Run it on this computer or another one first.">
+          <Row label="New to Radiance" hint="Run it on this computer or another one first.">
             <TextLink
               class="text-sm text-muted"
               href="https://codeberg.org/StillDeadcode/radiance"

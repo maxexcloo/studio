@@ -23,7 +23,8 @@ export function PictureStep(props: StepProps) {
   });
   const ready = () => media.loaded("image").length > 0;
   const run = async () => {
-    if (await generate.run()) await props.close("/images");
+    // Its prompt goes as written, as there is nowhere here to review one Enhance rewrote.
+    if (await generate.run(true)) await props.close("/images");
   };
   return (
     <Step
