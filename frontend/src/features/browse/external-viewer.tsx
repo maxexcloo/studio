@@ -1,33 +1,33 @@
-import { Portal, type JSX } from "@solidjs/web";
-import { Info, Maximize, X, type IconNode } from "lucide";
+import type { JSX } from "@solidjs/web";
+import type { IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import { useBack } from "../../lib/back";
-import { viewerGestures } from "../../lib/gestures";
 import { play, releaseVideo } from "../../lib/play";
-import { isTyping, SHORTCUTS } from "../../lib/shortcuts";
-import { saveSound, sound } from "../../lib/sound";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton } from "../../ui/action-bar";
-import { Icon } from "../../ui/icon";
-import { LoadingSign, useLoading } from "../../ui/loading-sign";
+import { useVideoLoading } from "../../ui/loading-sign";
 import type { MenuItem } from "../../ui/menu";
-import { NoticeSlot } from "../../ui/notice-slot";
-import { Sheet } from "../../ui/sheet";
-import { SKIP, skip, VideoControls } from "../../ui/video-controls";
-import { PANEL } from "../viewer/chrome";
-import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
-import { MediaBox } from "../viewer/media-box";
-import { besideMedia, pauseAll, setZoom, viewerOptions, zoomShortcuts } from "../viewer/slides";
-import { STRIP_HEIGHT } from "../viewer/strip";
-import { swipeToPage, ZoomControls } from "../viewer/zoom";
+import { useOverlay } from "../../ui/overlay";
+import { SKIP, skip } from "../../ui/video-controls";
+import { bars, togglePanel, wide } from "../viewer/layout";
+import { PANEL, placeArrow, useViewerLayout, ViewerShell } from "../viewer/shell";
+import {
+  bindViewerGestures,
+  pauseAll,
+  syncSlideZoom,
+  syncZoom,
+  viewerOptions,
+  zoomShortcuts,
+} from "../viewer/slides";
+import { StripRow, StripThumb } from "../viewer/strip-row";
+import { swipeToPage } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
 import { hideItem, type Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
 import { setPlaying, setViewing, viewing } from "./open";
-import { ThumbsStrip } from "./thumbs-strip";
 
 /** One image, video or sound shown in the viewer without its Library item's actions, such as an outside source's. */
 export type ExternalItem = {
@@ -59,18 +59,6 @@ export type ExternalAction = {
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
 };
-
-/** Whether `el` lies over the viewer: what opens later follows it in the page, and what it opened over comes before. */
-const above = (viewer: HTMLElement | undefined, el: Node) =>
-  !!viewer && !!(viewer.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-
-/** A dialog, menu or list opened over the viewer, ignoring those playing their exit. */
-const layerAbove = (viewer: HTMLElement | undefined) =>
-  [
-    ...document.querySelectorAll(
-      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
-    ),
-  ].some((el) => !el.closest("[inert]") && above(viewer, el));
 
 /** A video's size, or a wide frame's while it isn't known. */
 const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
@@ -117,6 +105,7 @@ export function ExternalViewer(props: {
   const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
     ownedWrite: true,
   });
+  const buffering = useVideoLoading(video);
   /** The shown picture's key while it still loads, or sharpens to its original once zoomed. */
   const [sharpening, setSharpening] = createSignal<string | undefined>(undefined, {
     ownedWrite: true,
@@ -136,7 +125,7 @@ export function ExternalViewer(props: {
   const item = () => props.items[index()];
   const offer = () => props.offer?.(index());
   const actions = () => props.actions?.(index()) ?? [];
-  const itemAt = (i: number) => props.items[i];
+  const itemAt = (i: number) => untrack(() => props.items[i]);
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
 
@@ -168,9 +157,9 @@ export function ExternalViewer(props: {
         img.onload = () => {
           e.content.data.width = img.naturalWidth;
           e.content.data.height = img.naturalHeight;
-          const show = () => pswp === viewer && viewer.refreshSlideContent(e.content.index);
-          if (viewer.opener.isOpen) show();
-          else viewer.on("openingAnimationEnd", show);
+          const refresh = () => pswp === viewer && viewer.refreshSlideContent(e.content.index);
+          if (viewer.opener.isOpen) refresh();
+          else viewer.on("openingAnimationEnd", refresh);
         };
         img.onerror = () => e.content.onError();
         return;
@@ -197,40 +186,25 @@ export function ExternalViewer(props: {
           return;
         content.width = content.data.width = v.videoWidth;
         content.height = content.data.height = v.videoHeight;
-        setSizes((sizes) => ({
-          ...sizes,
-          [data.key]: { width: v.videoWidth, height: v.videoHeight },
-        }));
-        const slide = content.slide;
-        if (!slide) return;
-        slide.width = v.videoWidth;
-        slide.height = v.videoHeight;
-        slide.resize();
+        setSizes((s) => ({ ...s, [data.key]: { width: v.videoWidth, height: v.videoHeight } }));
+        if (!content.slide) return;
+        content.slide.width = v.videoWidth;
+        content.slide.height = v.videoHeight;
+        content.slide.resize();
       });
       e.content.element = document.createElement("div");
       e.content.element.dataset.media = "";
       e.content.element.append(v);
       e.content.onLoaded();
     });
-    // Zooming in swaps a display copy for its original, which stays in place until that loads.
-    // oxlint-disable-next-line solid/reactivity
-    viewer.on("zoomPanUpdate", ({ slide }) => {
-      if (slide === viewer.currSlide) setZoom(slide.currZoomLevel);
-      const img = slide.content.element;
-      const original = itemAt(slide.index)?.original;
-      if (!original || !(img instanceof HTMLImageElement)) return;
-      if (slide.currZoomLevel > slide.zoomLevels.initial && !img.src.endsWith(original)) {
-        img.src = original;
-        const key = itemAt(slide.index)?.key;
-        setSharpening(key);
-        const done = () => untrack(sharpening) === key && setSharpening(undefined);
-        img.addEventListener("load", done, { once: true });
-        img.addEventListener("error", done, { once: true });
-      }
-    });
+    syncZoom(
+      viewer,
+      (i) => itemAt(i)?.original,
+      (i) => setSharpening(i === undefined ? undefined : itemAt(i)?.key),
+    );
     // oxlint-disable-next-line solid/reactivity
     viewer.on("contentActivate", ({ content }) => {
-      setZoom(content.slide?.currZoomLevel ?? 0);
+      syncSlideZoom(content.slide);
       setSharpening(
         content.isImageContent() && content.state !== "loaded"
           ? itemAt(content.index)?.key
@@ -261,30 +235,7 @@ export function ExternalViewer(props: {
       pswp = undefined;
       closed();
     });
-    // As Studio's viewer: a phone's tap hides the bars and a swipe up shows Details; a desktop click
-    // well beside the media closes. A double tap undoes its first tap's toggle and zooms.
-    let uiBefore = true;
-    const beside = besideMedia(viewer);
-    viewerGestures(viewer, {
-      onTap: (onMedia) => {
-        if (desktop()) {
-          if (!onMedia && beside()) viewer.close();
-          return;
-        }
-        uiBefore = untrack(ui);
-        setUi(!uiBefore);
-      },
-      onDoubleTap: (x, y) => {
-        if (!desktop()) setUi(uiBefore);
-        if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
-      },
-      onSwipe: (up) => {
-        if (!up || !props.details) return;
-        setUi(true);
-        showDetails();
-      },
-      onVerticalDrag: () => false,
-    });
+    bindViewerGestures(viewer, ui, setUi, props.details ? showDetails : undefined);
     // Bars measured or changed while it opened.
     viewer.on("openingAnimationEnd", () => viewer.updateSize(true));
     viewer.init();
@@ -295,52 +246,24 @@ export function ExternalViewer(props: {
     viewer.element?.style.setProperty("z-index", untrack(layer));
     // Over a modal sheet, which makes all outside it inert: Kobalte leaves its top layer alone.
     if (untrack(() => props.layer)) viewer.element?.setAttribute("data-kb-top-layer", "");
+    placeArrow(viewer, untrack(panel));
     setStarted(true);
     viewer.element?.setAttribute("role", "dialog");
     // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
     viewer.element?.setAttribute("aria-label", "Viewer");
-    const keys = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-      // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
-      // such as a picker's search, doesn't: the top layer alone answers, so Escape closes only it.
-      if (isTyping(e.target) && above(viewer.element, e.target as Node)) return;
-      // A dialog, such as the composer, or a menu opened over the viewer answers its own keys.
-      if (!untrack(sheet) && layerAbove(viewer.element)) return;
-      const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
-      const v = untrack(video);
-      if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
-      else if (v && e.shiftKey && e.key === "ArrowRight") skip(v, SKIP);
-      else if (v && e.key === " " && !(e.target as Element).closest?.("button, a")) {
-        if (v.paused) play(v);
-        else v.pause();
-      } else if (e.key === SHORTCUTS.Viewer.like.keys && untrack(offer)?.collections[0]?.onSelect)
-        untrack(offer)!.collections[0]!.onSelect!();
-      else if (e.key === SHORTCUTS.Viewer.dislike.keys && untrack(offer)) hideItem(untrack(offer)!);
-      else if (e.key === "ArrowLeft") pswp?.prev();
-      else if (e.key === "ArrowRight") pswp?.next();
-      else if (e.key === "Escape" && untrack(sheet)) setSheet(false);
-      else if (e.key === "Escape" && !untrack(ui)) setUi(true);
-      else if (e.key === "Escape") pswp?.close();
-      else if (e.key === SHORTCUTS.Viewer.alone.keys) setUi(!untrack(ui));
-      else if (e.key === SHORTCUTS.Viewer.details.keys && props.details) showDetails();
-      else if (hit) hit.run();
-      else return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener("keydown", keys, true);
     return () => {
-      window.removeEventListener("keydown", keys, true);
       const open = pswp;
       pswp = undefined;
       open?.destroy();
       setViewing(beneath);
     };
   }
-  // Back closes the viewer before what it opened over.
-  useBack(
+
+  // Back and notification-driven closes unwind the viewer before what it opened over.
+  useOverlay(
     () => true,
     () => pswp?.close(),
+    { layer: true },
   );
   // A memo, as an effect runs again whenever what it reads does, which would open it anew.
   const any = createMemo(() => props.items.length > 0);
@@ -373,217 +296,110 @@ export function ExternalViewer(props: {
     setPlaying(() => v);
     return () => setPlaying(undefined);
   });
-  createEffect(ui, (on) => {
-    pswp?.element?.classList.toggle("pswp--ui-visible", on);
-  });
-  // The media keeps between the bars and clear of the panel, as does the Next arrow.
-  createEffect(
-    () => [panel(), desktop() && ui(), bars()] as const,
-    ([on]) => {
-      if (pswp?.opener.isOpen) pswp.updateSize(true);
-      const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
-      if (next) next.style.right = on ? `${PANEL}px` : "";
+  useViewerLayout(() => pswp, panel, ui);
+
+  const k = SHORTCUTS.Viewer;
+  useShortcuts(
+    "Viewer",
+    () => {
+      if (!started()) return [];
+      return [
+        ...(video()
+          ? [
+              { ...k.back, run: () => video() && skip(video()!, -SKIP) },
+              { ...k.forward, run: () => video() && skip(video()!, SKIP) },
+              {
+                ...k.play,
+                run: () => {
+                  const v = video();
+                  if (!v) return;
+                  if (v.paused) play(v);
+                  else v.pause();
+                },
+              },
+            ]
+          : []),
+        ...(offer()?.collections[0]?.onSelect
+          ? [{ ...k.like, run: () => offer()?.collections[0]?.onSelect?.() }]
+          : []),
+        ...(offer() ? [{ ...k.dislike, run: () => offer() && hideItem(offer()!) }] : []),
+        { ...k.previous, run: () => pswp?.prev() },
+        { ...k.next, run: () => pswp?.next() },
+        { ...k.alone, run: () => setUi(!untrack(ui)) },
+        ...(props.details ? [{ ...k.details, run: showDetails }] : []),
+        ...zoom,
+        { ...k.close, run: () => (!untrack(ui) ? setUi(true) : pswp?.close()) },
+      ];
     },
+    { above: () => pswp?.element },
   );
 
   const strip = () => !!props.strip && props.items.length > 1;
-  const Sign = (sign: { when: boolean }) => (
-    <Show when={sign.when}>
-      <div
-        data-theme="dark"
-        class="pointer-events-none fixed left-0"
-        style={{
-          top: `${bars().top}px`,
-          bottom: `${bars().bottom}px`,
-          right: `${panel() ? PANEL : 0}px`,
-          "z-index": layer(),
-        }}
-      >
-        <LoadingSign class="top-3 right-3" />
-      </div>
-    </Show>
-  );
-
   return (
     <Show when={started()}>
-      <Portal>
-        {/* A sound's stage stays in Full Screen too. */}
-        <Show when={item()?.stage}>
-          {(stage) => (
-            <div
-              data-theme="dark"
-              data-preset={document.documentElement.dataset.preset}
-              data-viewer
-              data-kb-top-layer={props.layer ? "" : undefined}
-              class="pointer-events-none fixed left-0 text-on-media"
-              style={{
-                top: `${bars().top}px`,
-                bottom: `${bars().bottom}px`,
-                right: `${panel() ? PANEL : 0}px`,
-                "z-index": layer(),
-              }}
-            >
-              {stage()(video())}
-            </div>
-          )}
-        </Show>
-        {/* Dark, as the viewer is in either scheme. */}
-        <div
-          data-theme="dark"
-          data-preset={document.documentElement.dataset.preset}
-          // Its bars belong to the viewer's layer, for what closes on a press outside itself.
-          data-viewer
-          data-kb-top-layer={props.layer ? "" : undefined}
-          class={[
-            "pointer-events-none fixed inset-0 text-on-media transition-opacity duration-(--duration-fast)",
-            { "opacity-0 [&_*]:pointer-events-none!": !ui() },
-          ]}
-          style={{ "z-index": layer() }}
-        >
-          {/* A video's controls sit on its picture, as in Studio's viewer. */}
-          <Show when={item()?.kind !== "audio" && video()} keyed>
-            {(v) => (
-              <MediaBox
-                {...(sizes()[item()?.key ?? ""] ?? videoSize(item()))}
-                right={panel() ? PANEL : 0}
-                foot={strip() ? STRIP_HEIGHT : undefined}
-              >
-                <VideoControls
-                  video={v}
-                  muted={sound.muted}
-                  onMute={(muted) => saveSound({ muted })}
-                  skipKeys={{ back: "Shift+ArrowLeft", forward: "Shift+ArrowRight" }}
-                  class="pointer-events-auto"
-                />
-              </MediaBox>
-            )}
-          </Show>
-          <header
-            data-chrome
-            ref={trackBar("top")}
-            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
-          >
-            <NoticeSlot class="min-w-0 flex-1 px-3">
-              {/* Two lines, each truncating, as the main viewer's heading. */}
-              <p class="min-w-0 flex-1 text-sm">
-                <span class="block truncate font-medium">{item()?.title}</span>
-                <Show when={item()?.subtitle}>
-                  <span class="block truncate text-xs opacity-60 tabular-nums">
-                    {item()!.subtitle}
-                  </span>
-                </Show>
-              </p>
-            </NoticeSlot>
-            <Show when={props.items.length > 1}>
-              <span
-                role="status"
-                aria-label="Current Result"
-                class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-              >
-                {index() + 1} / {props.items.length}
-              </span>
+      <ViewerShell
+        ui={ui()}
+        panel={panel()}
+        detailsSide={roomy()}
+        layer={layer()}
+        topLayer={!!props.layer}
+        heading={
+          <p class="min-w-0 flex-1 text-sm">
+            <span class="block truncate font-medium">{item()?.title}</span>
+            <Show when={item()?.subtitle}>
+              <span class="block truncate text-xs opacity-60 tabular-nums">{item()!.subtitle}</span>
             </Show>
-            {/* A phone's tap on the media is its Full Screen. */}
-            <Show when={desktop()}>
-              <ActionButton
-                label="Full Screen"
-                keys={SHORTCUTS.Viewer.alone.keys}
-                onClick={() => setUi(false)}
-              >
-                <Icon of={Maximize} />
-              </ActionButton>
-            </Show>
-            <Show when={props.details}>
-              <ActionButton
-                label="Details"
-                keys={SHORTCUTS.Viewer.details.keys}
-                on={roomy() ? panel() : undefined}
-                onClick={showDetails}
-              >
-                <Icon of={Info} />
-              </ActionButton>
-            </Show>
-            <Show when={desktop()}>
-              <ActionButton label="Close" onClick={() => pswp?.close()}>
-                <Icon of={X} />
-              </ActionButton>
-            </Show>
-          </header>
-          <div
-            data-chrome
-            ref={trackBar("bottom")}
-            class={[
-              "pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]",
-              // With no action to hold, the bar goes and the media takes its room.
-              { hidden: !actions().length && !offer() },
-            ]}
-            style={{ right: panel() ? `${PANEL}px` : 0 }}
-          >
-            <Show when={strip()}>
-              <div class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center p-2">
-                <ThumbsStrip items={props.items} at={index()} onPick={(i) => pswp?.goTo(i)} />
-              </div>
-            </Show>
-            {/* Its own short row, as these aren't Studio's items until imported. */}
-            <div class="@container/bar flex items-center px-1 py-1">
-              <div class="flex-1 basis-0" />
-              <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
-                <For each={actions()} keyed={(a) => a.label}>
-                  {(a) => (
-                    // A portrait tablet has no room for eight names.
-                    <BarAction action={a()} compact={!roomy()} />
-                  )}
-                </For>
-                <Show when={offer()}>{(o) => <OfferBar offer={o()} compact={!roomy()} />}</Show>
-              </div>
-              {/* Zoom at the right while there is room, as the main viewer's. */}
-              <div class="flex flex-1 basis-0 justify-end">
-                <Show when={desktop() && item()?.kind === "image"}>
-                  <div class="hidden @5xl/bar:block">
-                    <ZoomControls by={zoom} />
-                  </div>
-                </Show>
-              </div>
-            </div>
+          </p>
+        }
+        position={props.items.length > 1 ? `${index() + 1} / ${props.items.length}` : undefined}
+        onFullScreen={() => setUi(false)}
+        onDetails={props.details ? showDetails : undefined}
+        onClose={() => pswp?.close()}
+        video={item()?.kind !== "audio" ? video() : undefined}
+        videoSize={sizes()[item()?.key ?? ""] ?? videoSize(item())}
+        stage={item()?.stage ? () => item()!.stage!(video()) : undefined}
+        loading={video() ? buffering() : !!sharpening()}
+        strip={
+          strip()
+            ? () => (
+                <StripRow at={index()} class="pointer-events-auto max-w-3xl">
+                  <For each={props.items} keyed={(m) => m.key}>
+                    {(m, i) => (
+                      <StripThumb
+                        src={m().thumbnail}
+                        label={`Preview ${i() + 1}`}
+                        active={i() === index()}
+                        video={m().kind === "video"}
+                        width={m().width}
+                        height={m().height}
+                        onPick={() => pswp?.goTo(i())}
+                      />
+                    )}
+                  </For>
+                </StripRow>
+              )
+            : undefined
+        }
+        hideBar={!actions().length && !offer()}
+        bar={
+          <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
+            <For each={actions()} keyed={(a) => a.label}>
+              {(a) => (
+                // A portrait tablet has no room for eight names.
+                <BarAction action={a()} compact={!roomy()} />
+              )}
+            </For>
+            <Show when={offer()}>{(o) => <OfferBar offer={o()} compact={!roomy()} />}</Show>
           </div>
-          <Show when={panel()}>
-            <aside
-              aria-label="Details"
-              class="pointer-events-auto absolute right-0 bottom-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
-              // Below the header, which spans the whole screen, as the main viewer's.
-              style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
-            >
-              <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 select-text">
-                {props.details!(index())}
-              </div>
-              <div class="flex shrink-0 gap-2 border-t border-border px-4 py-3 *:min-w-0 *:flex-1 empty:hidden">
-                {props.detailActions?.(index())}
-              </div>
-            </aside>
-          </Show>
-        </div>
-        {/* Media still loading says so quietly in its place's corner, with the bars hidden too. */}
-        <Show when={video()} keyed fallback={<Sign when={!!sharpening()} />}>
-          {(v) => {
-            const clip = useLoading();
-            clip.video(v);
-            return <Sign when={clip.loading()} />;
-          }}
-        </Show>
-      </Portal>
-      {/* Beside the chrome's portal, as a portal within it gets no delegated clicks. */}
-      <Show when={!roomy() && props.details}>
-        {(details) => (
-          <Sheet
-            open={sheet()}
-            onOpenChange={setSheet}
-            title="Details"
-            footer={props.detailActions?.(index())}
-          >
-            <div class="select-text">{details()(index())}</div>
-          </Sheet>
-        )}
-      </Show>
+        }
+        zoom={zoom}
+        showZoom={item()?.kind === "image"}
+        zoomAt="5xl"
+        details={props.details ? () => props.details!(index()) : undefined}
+        detailActions={props.detailActions ? () => props.detailActions!(index()) : undefined}
+        sheetOpen={sheet()}
+        onSheetOpenChange={setSheet}
+      />
     </Show>
   );
 }

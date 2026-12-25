@@ -169,11 +169,22 @@ export const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
   !t.matches("[type=radio]") &&
   (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+const LAYERS =
+  '[role="dialog"]:not(.pswp, [data-screen]), [role="alertdialog"], [role="menu"], [role="listbox"]';
+const ANY_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+/** Whether `el` follows `frame` in the page: opened after it, so lying over it. */
+const isAbove = (frame: Element, el: Node) =>
+  !!(frame.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+
 // An open sheet, popover, dialog or menu answers its own keys, Escape first, even once the button
 // that held focus is gone; full screens and the viewer are surfaces that host shortcuts.
-const layerOpen = () =>
-  !!document.querySelector(
-    '[role="dialog"]:not(.pswp, [data-screen]), [role="alertdialog"], [role="menu"], [role="listbox"]',
+const layerOpen = () => !!document.querySelector(LAYERS);
+
+/** A dialog, menu or list opened over `frame`, ignoring those playing their exit. */
+const layerAbove = (frame: Element) =>
+  [...document.querySelectorAll(ANY_LAYER)].some(
+    (el) => !el.closest("[inert]") && isAbove(frame, el),
   );
 export const matches = (e: KeyboardEvent, keys: string) =>
   keys.split(" or ").some((k) => {
@@ -189,14 +200,18 @@ export const matches = (e: KeyboardEvent, keys: string) =>
 
 // Studio's own keys work beside a page's, such as Gallery's or Chat's, but not under a full screen.
 const fullScreen = () => !!document.querySelector(".pswp, [data-screen]");
-const answers = (e: KeyboardEvent, s: Shortcut) =>
-  !!s.run && matches(e, s.keys) && (!!s.inFields || !isTyping(e.target));
 
 /**
  * Keys for one surface while it is mounted. The latest surface answers, then Studio's; keys never fire
  * while composing, under an open dialog that isn't the surface's own or, unless `inFields`, while typing.
+ * Pass `above` for an overlay opened over another dialog: it listens in capture phase, ignores fields
+ * and dialogs beneath `frame`, and yields to anything opened above it.
  */
-export function useShortcuts(name: string, keys: Shortcut[] | (() => Shortcut[])) {
+export function useShortcuts(
+  name: string,
+  keys: Shortcut[] | (() => Shortcut[]),
+  options?: { above?: () => Element | undefined },
+) {
   // A function's list follows what it reads, such as Studio's page keys following its tabs.
   const scope = {
     name,
@@ -205,23 +220,36 @@ export function useShortcuts(name: string, keys: Shortcut[] | (() => Shortcut[])
     },
   };
   setScopes((s) => [...s, scope]);
+  const scoped = !!options?.above;
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing) return;
-    const hit = scope.list.find((s) => answers(e, s));
+    const frame = options?.above?.();
+    if (scoped && !frame) return;
+    // Space on a focused button or link activates it rather than triggering a surface shortcut.
+    const onControl =
+      e.key === " " &&
+      e.target instanceof Element &&
+      (!frame || isAbove(frame, e.target)) &&
+      !!e.target.closest("button, a");
+    const typing = isTyping(e.target) && (!frame || isAbove(frame, e.target as Node));
+    const check = (s: Shortcut) =>
+      !!s.run && matches(e, s.keys) && !onControl && (!!s.inFields || !typing);
+    const hit = scope.list.find(check);
     // The document is searched only for a key this surface answers, never for each key typed.
-    if (!hit || layerOpen()) return;
+    if (!hit || (frame ? layerAbove(frame) : layerOpen())) return;
     const front = scopes().at(-1)!;
     const owner =
-      front.list.some((s) => answers(e, s)) || fullScreen()
-        ? front
-        : scopes().findLast((x) => x.list.some((s) => answers(e, s)));
+      front.list.some(check) || fullScreen() ? front : scopes().findLast((x) => x.list.some(check));
     if (owner !== scope) return;
     e.preventDefault();
+    if (frame) e.stopPropagation();
     hit.run!(e);
   };
-  document.addEventListener("keydown", onKey);
+  if (scoped) window.addEventListener("keydown", onKey, true);
+  else document.addEventListener("keydown", onKey);
   onCleanup(() => {
-    document.removeEventListener("keydown", onKey);
+    if (scoped) window.removeEventListener("keydown", onKey, true);
+    else document.removeEventListener("keydown", onKey);
     setScopes((s) => s.filter((x) => x !== scope));
   });
 }

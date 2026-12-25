@@ -3,7 +3,6 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { viewerGestures } from "../../lib/gestures";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
@@ -19,7 +18,7 @@ import { useItemChoices } from "../gallery/item-jobs";
 import { followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
 import { openShortcuts } from "../shell/sheets";
-import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
+import { ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
@@ -35,9 +34,10 @@ import {
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition, viewerFilter } from "./position";
+import { PANEL, placeArrow, useViewerLayout } from "./shell";
 import {
+  bindViewerGestures,
   modal,
-  besideMedia,
   onSlide,
   slide,
   slideContent,
@@ -259,37 +259,14 @@ export default function Viewer() {
         });
       });
     });
-    // A phone's tap toggles Full Screen; a double tap undoes that and zooms at the point or out. On desktop a
-    // click on the media does nothing and one well beside it and clear of the bars closes (32 px slop).
-    let uiBefore = true;
-    const beside = besideMedia(viewer);
-    viewerGestures(viewer, {
-      onTap: (onMedia) => {
-        if (desktop()) {
-          if (!onMedia && beside()) viewer.close();
-          return;
-        }
-        uiBefore = ui();
-        setUi(!uiBefore);
-      },
-      onDoubleTap: (x, y) => {
-        if (!desktop()) setUi(uiBefore);
-        if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
-      },
-      onSwipe: (up) => {
-        if (!up) return;
-        setUi(true);
-        showDetails();
-      },
-      onVerticalDrag: () => false,
-    });
+    bindViewerGestures(viewer, ui, setUi, showDetails);
     viewer.on("openingAnimationStart", () => (setUi(true), setStarted(true)));
     // Bars, Details or Full Screen changed while it opened, when PhotoSwipe resizes nothing.
     viewer.on("openingAnimationEnd", () => viewer.updateSize(true));
     onShown(viewer, () => setOpened(true));
     viewer.init();
     modal(viewer);
-    placeArrow(wide());
+    placeArrow(viewer, wide());
     return () => {
       gone = true;
       const open = pswp;
@@ -321,19 +298,7 @@ export default function Viewer() {
     );
     return () => (stale = true);
   });
-  createEffect(ui, (on) => void pswp?.element?.classList.toggle("pswp--ui-visible", on));
-  // The Next arrow stays clear of the details panel.
-  const placeArrow = (on: boolean) => {
-    const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
-    if (next) next.style.right = on ? `${PANEL}px` : "";
-  };
-  createEffect(
-    () => [wide(), desktop() && ui(), bars()] as const,
-    ([on]) => {
-      if (pswp?.opener.isOpen) pswp.updateSize(true);
-      placeArrow(on);
-    },
-  );
+  useViewerLayout(() => pswp, wide, ui);
   // A deleted item's slide goes once the viewer has stepped off it.
   onDeleted(item, () => {
     if (!pswp) return;
@@ -451,32 +416,31 @@ export default function Viewer() {
   return (
     <Show when={list().length > 0 && item()}>
       {(it) => (
-        <>
-          <ViewerChrome
-            item={it()}
-            list={list()}
-            position={position()}
-            models={ready(models)}
-            actions={actions}
-            video={video()}
-            ui={ui() && !closing()}
-            opened={opened()}
-            wide={wide()}
-            strip={stripShown()}
-            onStrip={toggleStrip}
-            zoom={zoom}
-            onFullScreen={() => setUi(false)}
-            onPick={place}
-            onRun={(j) => follow(j)}
-            onStar={() => star(it())}
-            onDetails={showDetails}
-            onClose={() => pswp?.close()}
-            retry={
-              last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
-            }
-          />
-          <DetailsSheet item={it()} open={sheet()} onOpenChange={setSheet} />
-        </>
+        <ViewerChrome
+          item={it()}
+          list={list()}
+          position={position()}
+          models={ready(models)}
+          actions={actions}
+          video={video()}
+          ui={ui() && !closing()}
+          opened={opened()}
+          wide={wide()}
+          sheet={sheet()}
+          onSheet={setSheet}
+          strip={stripShown()}
+          onStrip={toggleStrip}
+          zoom={zoom}
+          onFullScreen={() => setUi(false)}
+          onPick={place}
+          onRun={(j) => follow(j)}
+          onStar={() => star(it())}
+          onDetails={showDetails}
+          onClose={() => pswp?.close()}
+          retry={
+            last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
+          }
+        />
       )}
     </Show>
   );
