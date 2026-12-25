@@ -211,7 +211,7 @@ function Expanded(props: PanelProps) {
             onChange={(negative) => updateDraft({ negative })}
             rows={1}
             placeholder="Leave out…"
-            class="max-h-24 min-h-9 bg-default/60! text-base! md:text-sm!"
+            class="max-h-24 min-h-9 bg-default/60! py-[max(0px,calc((--spacing(9)-1lh)/2))] text-base! md:text-sm!"
           />
           <FieldClear
             label="Negative Prompt"
@@ -251,7 +251,7 @@ function Expanded(props: PanelProps) {
             </Show>
             <ModelChip shrink={split()} />
             <NextFrame when={props.flush}>
-              <Show when={caps()?.loras}>
+              <Show when={caps()?.loras && me.data?.access.features?.loras !== false}>
                 <LorasChip />
               </Show>
               <ReferencesChip />

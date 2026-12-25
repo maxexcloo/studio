@@ -94,14 +94,14 @@ func (a API) connectionList() []connection {
 		return name
 	}
 	if a.Radiance != nil {
-		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url"},
+		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url", "radiance.api-key-env"},
 			Key: env("radiance.api-key-env"), Health: a.Radiance.Reach})
 		if len(list) > 0 && list[0].Key == "" {
 			list[0].Variable = config.Variable("radiance.api-key-env")
 		}
 	}
 	if a.Agent != nil {
-		add("", 1, plugin.Connection{Name: "Studio Agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
+		add("", 1, plugin.Connection{Name: "Studio Agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url", "agent.api-key-env"},
 			Key:    env("agent.api-key-env"),
 			Health: func(ctx context.Context) error { _, err := a.Agent.Folders(ctx); return err }})
 	}

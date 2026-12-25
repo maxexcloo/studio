@@ -700,6 +700,14 @@ export interface StudioRoutes {
     response: LibraryFleetFile;
     transport: "json";
   };
+  "GET /api/library/fleet/config": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: AgentFleetConfig;
+    transport: "json";
+  };
   "GET /api/library/fleet/suggest": {
     params: Record<string, never>;
     query: { "path"?: string; };
@@ -1126,7 +1134,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1198,7 +1206,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "cursor"?: string; "kind"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1628,6 +1636,14 @@ export interface StudioRoutes {
     response: AgentFile;
     transport: "json";
   };
+  "PATCH /api/me": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
+    response: StoreAccount;
+    transport: "json";
+  };
   "PATCH /api/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1746,6 +1762,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "action": string; "ids": Array<number> | null; };
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "POST /api/admin/radiance/test": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiRadianceTestRequestInput;
+    response: HttpapiRadianceTestResult;
     transport: "json";
   };
   "POST /api/admin/restart": {
@@ -1934,6 +1958,14 @@ export interface StudioRoutes {
   };
   "POST /api/library/radiance/models/{name}/{action}": {
     params: { "action": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/library/radiance/reload": {
+    params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
@@ -2652,6 +2684,14 @@ export interface StudioRoutes {
     response: AgentFile;
     transport: "json";
   };
+  "PUT /api/library/fleet/config": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryFleetConfigChangeInput;
+    response: AgentFleetConfig;
+    transport: "json";
+  };
   "PUT /api/library/fleet/models/{name}": {
     params: { "name": string; };
     query: Record<string, never>;
@@ -3148,6 +3188,8 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
+export type AgentFleetConfig = { "text": string; "version": string; };
+
 export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
@@ -3296,7 +3338,7 @@ export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | 
 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
-export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; };
+export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; "total": number; };
 
 export type DreamCloseProject = { "archived": boolean; "id": number; "name": string; };
 
@@ -3308,7 +3350,7 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 
@@ -3360,7 +3402,7 @@ export type DreamSplit = { "comparison": number; "existing": number; "new": numb
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; "writable"?: boolean; };
 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 
@@ -3386,6 +3428,10 @@ export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | nul
 
 export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
 
+export type HttpapiRadianceTestRequestInput = { "apiKeyEnv"?: string; "url": string; };
+
+export type HttpapiRadianceTestResult = { "error"?: string; "latencyMs"?: number; "missingEnv"?: string; "models"?: number; "ok": boolean; };
+
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
@@ -3405,6 +3451,8 @@ export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads"
 export type LibraryFilled = { "entry": LibraryEntry; "found": Array<string> | null; "suggested": Array<string> | null; };
 
 export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
+
+export type LibraryFleetConfigChangeInput = { "text": string; "version": string; };
 
 export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
 
@@ -3438,9 +3486,9 @@ export type LibraryReview = { "at": number; "by": string; "changed"?: boolean; }
 
 export type LibraryReviewInput = { "at": number; "by": string; "changed"?: boolean; };
 
-export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
+export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "modelId"?: number; "name"?: string; "previews"?: Array<string>; "tags"?: Array<string>; "triggerWords"?: Array<string>; "uncensored"?: boolean; "url": string; "version"?: string; "versionId"?: number; };
 
-export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
+export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "modelId"?: number; "name"?: string; "previews"?: Array<string> | null; "tags"?: Array<string> | null; "triggerWords"?: Array<string> | null; "uncensored"?: boolean; "url": string; "version"?: string; "versionId"?: number; };
 
 export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; "why": Array<string> | null; };
 
@@ -3460,9 +3508,9 @@ export type MediaAIMetadata = { "guidance"?: string; "model"?: string; "negative
 
 export type MediaAIMetadataInput = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResourceInput> | null; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
 
-export type MediaAIResource = { "name": string; "type": string; "weight"?: number; };
+export type MediaAIResource = { "hash"?: string; "name": string; "type": string; "weight"?: number; };
 
-export type MediaAIResourceInput = { "name": string; "type": string; "weight"?: number; };
+export type MediaAIResourceInput = { "hash"?: string; "name": string; "type": string; "weight"?: number; };
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 

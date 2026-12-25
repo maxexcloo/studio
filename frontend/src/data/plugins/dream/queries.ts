@@ -8,6 +8,10 @@ export type DreamKind = "image" | "video";
 /** What the deck shows: a kind or both (`""`), its filters (`""` for any) and its order. */
 export type DeckView = {
   kind: DreamKind | "";
+  aspect: string;
+  format: string;
+  length: string;
+  lora: string;
   source: string;
   model: string;
   project: string;
@@ -42,14 +46,25 @@ export const cardGone = new Set<number>();
 export const likeRateMinimum = 10;
 
 export const dreamQueries = {
-  cards: ({ kind, source, model, project, sort }: DeckView) =>
+  cards: ({ kind, aspect, format, length, lora, source, model, project, sort }: DeckView) =>
     queryOptions({
       // A mixed deck is shuffled as it is dealt, from Studio's newest.
       queryFn: () =>
         api.request("GET /api/plugins/dream/cards", {
-          query: { kind, source, model, project, sort },
+          query: { kind, aspect, format, length, lora, source, model, project, sort },
         }),
-      queryKey: [...dreamKeys.cards, kind, source, model, project, sort],
+      queryKey: [
+        ...dreamKeys.cards,
+        kind,
+        aspect,
+        format,
+        length,
+        lora,
+        source,
+        model,
+        project,
+        sort,
+      ],
     }),
   /**
    * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.

@@ -79,16 +79,6 @@ export default function Taste() {
         <Asks title="Often Asked For" asks={asks("want")} />
         <Show when={rates.isSuccess && rates.data}>{(r) => <Variety alike={r().alike} />}</Show>
         <Group title="Danger Zone">
-          <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label="Reset Learnt Taste"
-              onClick={() => setConfirm("reset")}
-            >
-              Reset
-            </Button>
-          </Row>
           <Row label="Clear Taste Profile" hint="Clears likes, dislikes, notes and all learnt.">
             <Button
               size="sm"
@@ -97,6 +87,16 @@ export default function Taste() {
               onClick={() => setConfirm("clear")}
             >
               Clear
+            </Button>
+          </Row>
+          <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Reset Learnt Taste"
+              onClick={() => setConfirm("reset")}
+            >
+              Reset
             </Button>
           </Row>
         </Group>

@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
+import type { HttpapiAppSetting } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { useSaveWorkDefaults } from "../../queries/admin";
 import { noop, reportError } from "../../queries/client";
@@ -8,12 +9,16 @@ import {
   useAppSettings,
   useDeployment,
   useMe,
+  useRenameMe,
   useSaveSetting,
   useStudioDefaults,
 } from "../../queries/settings";
 import { useApplySettings } from "../../queries/setup";
+import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
-import { Row } from "../../ui/row";
+import { Locked, Row } from "../../ui/row";
+import { Select } from "../../ui/select";
+import { TextField } from "../../ui/text-field";
 import { NothingYet } from "../gallery/nothing-yet";
 import { useSettingChoices } from "../settings/sections/config-choices";
 import { DefaultRows } from "../settings/sections/default-rows";
@@ -21,37 +26,257 @@ import { Placed } from "../settings/sections/plugins";
 import { Step, type StepProps } from "./step";
 
 const SIGN_IN: Record<string, [name: string, hint: string]> = {
-  "single-user": ["None", "Only this computer can open Studio. studio.yaml can add accounts."],
-  local: ["Studio Passwords", "Add other people in Administration › Users."],
-  oidc: ["Single Sign-On", "Other people join as they first sign in."],
+  "single-user": [
+    "Single-User",
+    "One person on this computer with no sign-in screen. Ideal for local desktop use.",
+  ],
+  local: [
+    "Studio Passwords",
+    "Username and password accounts managed inside Studio in Administration › Users.",
+  ],
+  oidc: [
+    "Single Sign-On",
+    "External OpenID Connect provider. People join automatically when they first sign in.",
+  ],
 };
 
-/** Who is setting Studio up, and how people get in. */
+const SIGN_IN_OPTIONS = [
+  { value: "single-user", label: "Single-User", description: "One person, no password" },
+  { value: "local", label: "Studio Passwords", description: "Usernames & passwords" },
+  { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider" },
+];
+
+/** Inline text editor inside a setup row: shows text + Edit, expands to input + Save/Cancel. */
+function EditableRow(props: {
+  label: string;
+  hint?: string;
+  value: string;
+  placeholder?: string;
+  locked?: boolean;
+  pending?: boolean;
+  error?: string;
+  onSave: (next: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = createSignal(false);
+  const [draft, setDraft] = createSignal("");
+  const [err, setErr] = createSignal("");
+  const open = () => {
+    setDraft(props.value);
+    setErr("");
+    setEditing(true);
+  };
+  const submit = async (e: SubmitEvent) => {
+    e.preventDefault();
+    setErr("");
+    try {
+      await props.onSave(draft().trim());
+      setEditing(false);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Could not save.");
+    }
+  };
+  return (
+    <Locked why={props.locked ? "Set in read-only studio.yaml" : undefined}>
+      <Row label={props.label} hint={props.hint} stack>
+        <Show
+          when={editing()}
+          fallback={
+            <>
+              <span class="max-w-64 truncate text-sm text-muted">{props.value || "None"}</span>
+              <Show when={!props.locked}>
+                <Button size="sm" variant="secondary" onClick={open}>
+                  Edit
+                </Button>
+              </Show>
+            </>
+          }
+        >
+          <form class="flex w-full max-w-sm items-start gap-2" onSubmit={(e) => void submit(e)}>
+            <div class="min-w-0 flex-1">
+              <TextField
+                label={props.label}
+                hideLabel
+                autofocus
+                placeholder={props.placeholder}
+                value={draft()}
+                onChange={setDraft}
+                error={err() || props.error}
+              />
+            </div>
+            <Button
+              type="submit"
+              pending={props.pending}
+              disabled={!draft().trim() && !props.placeholder}
+            >
+              Save
+            </Button>
+            <Button
+              type="button"
+              variant="tertiary"
+              disabled={props.pending}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </Button>
+          </form>
+        </Show>
+      </Row>
+    </Locked>
+  );
+}
+
+/** Who is setting Studio up, and how people reach and sign in to it. */
 export function AccountStep(props: StepProps) {
   const me = useMe();
   const deployment = useDeployment();
-  const signIn = () => SIGN_IN[deployment.data?.signIn ?? "single-user"]!;
+  const settings = useAppSettings();
+  const rename = useRenameMe();
+  const save = useSaveSetting();
+
+  const find = (key: string): HttpapiAppSetting | undefined =>
+    settings.data?.find((s) => s.key === key);
+  const canEdit = (key: string) => {
+    const s = find(key);
+    return !!s && !(s.source === "file" && !s.writable);
+  };
+  const stringVal = (key: string, fallback = "") => {
+    const v = find(key)?.value;
+    return typeof v === "string" && v ? v : fallback;
+  };
+  const mode = () => stringVal("auth.mode", deployment.data?.signIn ?? "single-user");
+  const signIn = () => SIGN_IN[mode()] ?? SIGN_IN["single-user"]!;
+  const publicUrl = () => stringVal("server.public-url", deployment.data?.publicUrl ?? "");
+  const restartPending = () =>
+    [
+      "server.public-url",
+      "auth.mode",
+      "auth.issuer",
+      "auth.client-id",
+      "auth.client-secret-env",
+      "auth.admin-group",
+    ].some((k) => find(k)?.restart);
+
+  const saveName = async (name: string) => {
+    if (!name || name === me.data?.name) return;
+    await rename.mutate(name);
+  };
+  const saveSetting = async (key: string, value: string) => {
+    await save.mutate({ key, value: value || null });
+  };
+
   return (
     <Step
       title="Your Account"
-      hint="You run this Studio. Every choice here can change later in Administration."
+      hint="You administer this Studio. Personalise your display name or adjust how people reach and sign in to Studio — every setting can change later in Administration."
+      direction={props.direction}
       action="Continue"
       onAction={props.next}
     >
-      <Group>
-        <Row label="Name">
-          <span class="truncate text-sm text-muted">{me.data?.name}</span>
-        </Row>
-        <Row label="Access" hint="Full access, including Studio's settings and accounts.">
+      <Group title="Administrator">
+        <EditableRow
+          label="Display Name"
+          hint="Shown across Studio and in shared work."
+          value={me.data?.name ?? ""}
+          pending={rename.isPending}
+          onSave={saveName}
+        />
+        <Row label="Access" hint="Full access to Studio's settings, models, plugins and accounts.">
           <span class="text-sm text-muted">Administrator</span>
         </Row>
-        <Row label="Sign-In" hint={signIn()[1]}>
-          <span class="text-sm text-muted">{signIn()[0]}</span>
-        </Row>
-        <Row label="Address">
-          <span class="truncate text-sm text-muted">{deployment.data?.publicUrl}</span>
-        </Row>
       </Group>
+
+      <Group title="Access & Sign-In">
+        <Locked
+          why={
+            !canEdit("auth.mode") && find("auth.mode") ? "Set in read-only studio.yaml" : undefined
+          }
+        >
+          <Row
+            label="Sign-In"
+            hint={
+              canEdit("auth.mode")
+                ? `${signIn()[1]}${find("auth.mode")?.restart ? " Applies once Studio restarts." : ""}`
+                : `${signIn()[1]} Configured in studio.yaml.`
+            }
+            stack
+          >
+            <Show
+              when={canEdit("auth.mode")}
+              fallback={<span class="text-sm text-muted">{signIn()[0]}</span>}
+            >
+              <Select
+                hideLabel
+                label="Sign-In"
+                value={mode()}
+                options={SIGN_IN_OPTIONS}
+                onChange={(v) => void saveSetting("auth.mode", v).catch(noop)}
+              />
+            </Show>
+          </Row>
+        </Locked>
+
+        <EditableRow
+          label="Public Address"
+          hint={
+            canEdit("server.public-url")
+              ? `Origin browsers and MCP clients use to reach Studio.${find("server.public-url")?.restart ? " Applies once Studio restarts." : ""}`
+              : "Origin browsers and MCP clients use. Configured in studio.yaml."
+          }
+          value={publicUrl()}
+          placeholder="https://studio.example.org"
+          locked={!canEdit("server.public-url")}
+          pending={save.isPending}
+          onSave={(v) => saveSetting("server.public-url", v)}
+        />
+      </Group>
+
+      <Show when={mode() === "oidc" && canEdit("auth.issuer")}>
+        <Group title="Single Sign-On">
+          <EditableRow
+            label="Issuer"
+            hint="Your OpenID Connect provider URL."
+            value={stringVal("auth.issuer")}
+            placeholder="https://login.example.org"
+            locked={!canEdit("auth.issuer")}
+            pending={save.isPending}
+            onSave={(v) => saveSetting("auth.issuer", v)}
+          />
+          <EditableRow
+            label="Client ID"
+            hint="Studio's OIDC client identifier."
+            value={stringVal("auth.client-id")}
+            placeholder="studio"
+            locked={!canEdit("auth.client-id")}
+            pending={save.isPending}
+            onSave={(v) => saveSetting("auth.client-id", v)}
+          />
+          <EditableRow
+            label="Client Secret Variable"
+            hint="Environment variable holding the OIDC client secret."
+            value={stringVal("auth.client-secret-env")}
+            placeholder="STUDIO_AUTH_CLIENT_SECRET"
+            locked={!canEdit("auth.client-secret-env")}
+            pending={save.isPending}
+            onSave={(v) => saveSetting("auth.client-secret-env", v)}
+          />
+          <EditableRow
+            label="Admin Group"
+            hint="OIDC group whose members become administrators on sign-in."
+            value={stringVal("auth.admin-group")}
+            placeholder="administrators"
+            locked={!canEdit("auth.admin-group")}
+            pending={save.isPending}
+            onSave={(v) => saveSetting("auth.admin-group", v)}
+          />
+        </Group>
+      </Show>
+
+      <Show when={restartPending()}>
+        <p class="text-xs text-muted">
+          Sign-in and address changes are saved and will take effect when Studio restarts at the end
+          of setup.
+        </p>
+      </Show>
     </Step>
   );
 }
@@ -88,7 +313,8 @@ export function ModelsStep(props: StepProps) {
   return (
     <Step
       title="Choose Models"
-      hint="These are what Radiance serves, with a model picked for each job."
+      hint="Pick what new creations start with and which optional helper models Studio uses behind the scenes."
+      direction={props.direction}
       back={props.back}
       action="Continue"
       pending={save.isPending}
@@ -97,7 +323,7 @@ export function ModelsStep(props: StepProps) {
       <Show when={models.isSuccess && models.data?.length} fallback={<NothingYet label="Models" />}>
         <Show when={work.data}>
           {(w) => (
-            <Group title="New Work">
+            <Group title="New Work" note="Composer & Chat defaults">
               <DefaultRows
                 modelsOnly
                 value={w()}
@@ -106,14 +332,20 @@ export function ModelsStep(props: StepProps) {
             </Group>
           )}
         </Show>
-        <Placed
-          section="assistant"
-          groupOf={() => "Assistant"}
-          held={{
-            values: held(),
-            set: (key, value) => setChanged((c) => ({ ...c, [key]: value })),
-          }}
-        />
+        <div class="space-y-2">
+          <p class="px-1 text-xs text-muted">
+            Optional helpers unlock prompt rewriting &amp; Chat (Writing), automatic titles, tags
+            &amp; Dream reviews (Vision), and Similar search &amp; Taste (Embedding).
+          </p>
+          <Placed
+            section="assistant"
+            groupOf={() => "Assistant"}
+            held={{
+              values: held(),
+              set: (key, value) => setChanged((c) => ({ ...c, [key]: value })),
+            }}
+          />
+        </div>
       </Show>
     </Step>
   );
@@ -124,6 +356,7 @@ export function PluginsStep(props: StepProps) {
   const settings = useAppSettings();
   const apply = useApplySettings();
   const waiting = () => !!settings.data?.some((s) => s.restart);
+  const hasAgentSettings = () => !!settings.data?.some((s) => s.key.startsWith("agent."));
   const next = async () => {
     if (!waiting()) return props.next();
     await apply.mutate();
@@ -134,7 +367,8 @@ export function PluginsStep(props: StepProps) {
   return (
     <Step
       title="Choose Plugins"
-      hint="Each adds a part to Studio. Changes apply as Studio restarts, which takes a few seconds."
+      hint="Core plugins like Chat, Compare, Dream and Taste work out of the box. Enable optional integrations such as Cloud (OpenAI-compatible or Grok gateways), Civitai, Reddit or MCP — changes apply when Studio restarts."
+      direction={props.direction}
       back={props.back}
       action={waiting() ? "Restart & Continue" : "Continue"}
       pending={apply.isPending}
@@ -142,6 +376,20 @@ export function PluginsStep(props: StepProps) {
       onSkip={waiting() ? props.next : undefined}
     >
       <Placed section="plugins" />
+      <Show when={hasAgentSettings()}>
+        <Group title="Studio Agent" note="Optional" collapsible defaultOpen={false}>
+          <p class="py-2 text-xs text-muted">
+            Studio Agent manages Radiance's model and LoRA files. Point it at local folders on this
+            computer (Model Directory &amp; LoRA Directory) or a remote Studio Agent URL in Docker
+            or Kubernetes.
+          </p>
+          <Placed
+            section="connections"
+            groupOf={(key) => (key.startsWith("agent.") ? "" : "__skip__")}
+            own={{ __skip__: () => null }}
+          />
+        </Group>
+      </Show>
     </Step>
   );
 }

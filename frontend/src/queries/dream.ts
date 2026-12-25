@@ -30,6 +30,8 @@ export const useCards = (view: () => DeckView) =>
 /** What the deck's ready cards differ by, for its Filters. */
 export const useDeckFacets = (view: () => DeckView) =>
   useQuery(() => ({ ...dreamQueries.cards(view()), select: (r) => r.facets }));
+/** The ready cards response as a whole, including matching total and loaded cards. */
+export const useDeckPage = (view: () => DeckView) => useQuery(() => dreamQueries.cards(view()));
 
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
@@ -67,6 +69,9 @@ const counted = (c: Change, asOf: number) => {
 export function useDreamCount() {
   const count = useQuery(() => dreamQueries.count());
   return {
+    get isSuccess() {
+      return count.isSuccess;
+    },
     get data() {
       const data = count.data;
       const pending = changes().filter((c) => !counted(c, data.asOf));

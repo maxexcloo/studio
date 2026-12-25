@@ -18,6 +18,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
 )
 
 // gatewayMetrics reads what Bifrost, as the chat gateway, has measured of every client's requests
@@ -43,7 +44,7 @@ func (g chatGateway) metrics() (*gatewayMetrics, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("chat.metrics-url: provide an HTTP or HTTPS URL")
 	}
-	m := &gatewayMetrics{url: g.MetricsURL, header: g.MetricsHeader, client: &http.Client{Timeout: 5 * time.Second}}
+	m := &gatewayMetrics{url: g.MetricsURL, header: g.MetricsHeader, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: remote.FollowSameHost}}
 	if g.MetricsTokenEnv != "" {
 		token, err := plugin.Env("chat.metrics-token-env", g.MetricsTokenEnv)
 		if err != nil {

@@ -26,6 +26,9 @@ import (
 type Input struct {
 	Record store.Media
 	Body   io.ReadCloser
+	// FallbackMeta fills in the prompt and generation settings when the file itself carries none
+	// (such as a Reddit post or OP comment that shared its prompt beside a JPEG).
+	FallbackMeta *AIMetadata
 }
 
 type Files struct {
@@ -171,6 +174,9 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 		item.record.MIME = "image/jpeg"
 	}
 	keepAIMetadata(&item.record, item.file)
+	if in.FallbackMeta != nil {
+		applyAIMetadata(&item.record, *in.FallbackMeta)
+	}
 	digest := hex.EncodeToString(hash.Sum(nil))
 	item.record.Path = filepath.Join(digest[:2], digest)
 	item.record.Bytes = size
@@ -334,8 +340,10 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 // saves it under.
 func FileName(record store.Media) string {
 	var params struct{ FileName string }
-	if json.Unmarshal(record.SourceMetadata, &params) == nil && params.FileName != "" {
-		return params.FileName
+	if json.Unmarshal(record.SourceMetadata, &params) == nil {
+		if name := strings.TrimSpace(params.FileName); name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`) {
+			return name
+		}
 	}
 	_, subtype, _ := strings.Cut(record.MIME, "/")
 	return fmt.Sprintf("studio-%d.%s", record.ID, strings.Replace(cmp.Or(subtype, "bin"), "jpeg", "jpg", 1))

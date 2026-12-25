@@ -1,7 +1,7 @@
 // The setup steps on a Studio of its own, as the shared one is already in use.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,13 +13,14 @@ import { shown } from "./helpers";
 
 let dir: string, studio: ChildProcess, origin: string;
 
-test.beforeEach(async () => {
+async function startStudio(readOnly = false) {
   dir = await mkdtemp(join(tmpdir(), "studio-setup-"));
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
-  // Nothing says where Radiance is, one setting is locked and a plugin turned on has no key.
+  const configPath = join(dir, "studio.yaml");
+  // Nothing says where Radiance is, Compare is set in studio.yaml and Civitai has no key.
   await writeFile(
-    join(dir, "studio.yaml"),
+    configPath,
     `
 server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
 data-dir: ${join(dir, "data")}
@@ -27,17 +28,23 @@ auth: { mode: local }
 plugins: { civitai: { enabled: true }, compare: { enabled: true } }
 `,
   );
-  studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {
+  if (readOnly) await chmod(configPath, 0o444);
+  studio = spawn(process.env.STUDIO_BINARY!, ["--config", configPath], {
     env: { PATH: process.env.STUDIO_PATH },
     stdio: ["ignore", "inherit", "inherit"],
   });
   await started(origin, studio);
-});
+}
 
 test.afterEach(async () => {
-  studio.kill("SIGTERM");
-  await (studio.exitCode ?? once(studio, "exit"));
-  await rm(dir, { force: true, recursive: true });
+  if (studio) {
+    studio.kill("SIGTERM");
+    await (studio.exitCode ?? once(studio, "exit"));
+  }
+  if (dir) {
+    await chmod(join(dir, "studio.yaml"), 0o600).catch(() => {});
+    await rm(dir, { force: true, recursive: true });
+  }
 });
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -48,6 +55,7 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   page,
 }) => {
   test.slow();
+  await startStudio(false);
   await page.goto(origin);
   await page.getByLabel("Username", { exact: true }).fill("ada");
   await page.getByLabel("Password", { exact: true }).fill("correct horse");
@@ -56,16 +64,23 @@ test("A new Studio's administrator is taken from an account to a first picture, 
 
   await step(page, "Your Account");
   await expect(page.getByText("ada", { exact: true })).toBeVisible();
+  // Display name is editable inline in the Account step.
+  await button(page, "Edit").first().click();
+  await page.getByLabel("Display Name", { exact: true }).fill("Ada Lovelace");
+  await button(page, "Save").click();
+  await expect(page.getByText("Ada Lovelace", { exact: true })).toBeVisible();
   await button(page, "Continue").click();
 
-  // An address nothing answers at says so and stays; the right one is saved and applied.
+  // An address nothing answers at fails Test Connection and Connect; the right one answers with its model count.
   await step(page, "Connect Radiance");
   await expect(page).toHaveURL(/\/setup\/radiance$/);
   const address = page.getByLabel("Radiance Address", { exact: true });
   await address.fill("http://127.0.0.1:1");
-  await button(page, "Connect").click();
+  await button(page, "Test Connection").click();
   await expect(page.getByText("Nothing answers at http://127.0.0.1:1.")).toBeVisible();
   await address.fill(process.env.RADIANCE_URL!);
+  await button(page, "Test Connection").click();
+  await expect(page.getByRole("status").filter({ hasText: "Connected ·" })).toBeVisible();
   await button(page, "Connect").click();
 
   // Radiance's models show, with one picked for what Studio does itself.
@@ -78,25 +93,18 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   await step(page, "Choose Models");
   await button(page, "Continue").click();
 
-  // A plugin says what it still needs, and a file's setting is locked.
+  // Plugins show nicer copyable env-var callouts, and writable studio.yaml unlocks file settings.
   await step(page, "Choose Plugins");
-  await expect(
-    page.getByText("Needs the environment variable STUDIO_MCP_SIGNING_KEY."),
-  ).toBeVisible();
-  await expect(page.getByText("Off until STUDIO_CIVITAI_API_KEY is set.")).toBeVisible();
+  await expect(page.getByText("STUDIO_MCP_SIGNING_KEY", { exact: true })).toBeVisible();
+  await expect(page.getByText("STUDIO_CIVITAI_API_KEY", { exact: true })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeChecked();
-  await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
-  await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
-  // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.
-  await page.getByText("Compare", { exact: true }).click({ force: true });
-  await expect(
-    page.getByRole("status").filter({ hasText: "Set in studio.yaml" }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeEnabled();
   await page.getByRole("switch", { name: "Push", exact: true }).press("Space");
   await button(page, "Restart & Continue").click();
 
   await step(page, "Make a First Picture");
   const me = await page.request.get(`${origin}/api/me`).then((r) => r.json());
+  expect(me.name).toBe("Ada Lovelace");
   expect(me.enabledPlugins).not.toContain("push");
   expect(me.enabledPlugins).not.toContain("civitai");
   if (isPhone(page)) {
@@ -125,7 +133,26 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   await expect(page).toHaveURL(/\/administration\/upkeep$/);
 });
 
+test("A read-only studio.yaml keeps file-backed settings locked @shared", async ({ page }) => {
+  await startStudio(true);
+  await page.goto(origin);
+  await page.request.post(`${origin}/api/sign-in/set-up`, {
+    data: { username: "ada", password: "correct horse" },
+    headers: { Origin: origin },
+  });
+  await page.goto(`${origin}/setup/plugins`);
+  await step(page, "Choose Plugins");
+  await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
+  await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
+  // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.
+  await page.getByText("Compare", { exact: true }).click({ force: true });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Set in read-only studio.yaml" }).first(),
+  ).toBeVisible();
+});
+
 test("Every setup step can be skipped @shared", async ({ page }) => {
+  await startStudio(false);
   await page.goto(origin);
   await page.request.post(`${origin}/api/sign-in/set-up`, {
     data: { username: "ada", password: "correct horse" },

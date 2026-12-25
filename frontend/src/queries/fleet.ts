@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { LibraryFleetChangeInput } from "../api/types.gen";
+import type { LibraryFleetChangeInput, LibraryFleetConfigChangeInput } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { queryClient } from "./client";
 import { gated } from "./gate";
@@ -45,6 +45,28 @@ export const useRemoveFleetModel = () =>
         params: { name: p.name },
         query: { version: p.version },
       }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
+  }));
+/** Radiance's raw fleet file (`radiance.yaml`); only fetched while the editor is open. */
+export const useFleetConfig = (open: () => boolean) => {
+  const me = useMe();
+  const deployment = useDeployment();
+  return useQuery(() =>
+    gated(libraryQueries.fleetConfig(), open() && isAdmin(me) && !!deployment.data?.agent, null),
+  );
+};
+/** Validates, writes and reloads `radiance.yaml`; a refusal leaves it as it was. */
+export const useSaveFleetConfig = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (body: LibraryFleetConfigChangeInput) =>
+      api.request("PUT /api/library/fleet/config", { body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
+  }));
+/** Asks Radiance to re-read `radiance.yaml`; refuses an invalid file without changing the running fleet. */
+export const useReloadRadiance = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/library/radiance/reload"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
   }));
 /** Renames a file or moves a LoRA into a folder, keeping its metadata with it. */

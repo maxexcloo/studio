@@ -12,6 +12,8 @@ import (
 
 type services struct{ plugin.Services }
 
+func (s services) enabled(id string) bool { return s.Enabled != nil && s.Enabled(id) }
+
 // Studio is every core tool, built on the services plugins receive.
 func Studio(s plugin.Services) map[string]plugin.Tool {
 	core := services{s}

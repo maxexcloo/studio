@@ -6,6 +6,7 @@ import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useUsage } from "../../../queries/admin";
 import { KINDS } from "../../../queries/models";
+import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup } from "../../../ui/filter-popup";
@@ -39,6 +40,7 @@ export default function Usage() {
   const [owner, setOwner] = createSignal("");
   const [kind, setKind] = createSignal("");
   const admin = useAdmin();
+  const deployment = useDeployment();
   const usage = useUsage(() => Number(days()), owner);
   const rows = createMemo(() => {
     const by = new Map<
@@ -100,30 +102,37 @@ export default function Usage() {
       .map(([origin, t]) => ({ origin, ...t }))
       .sort((a, b) => b.outputs - a.outputs || collate(originName(a.origin), originName(b.origin)));
   });
-  const facets = (): FilterFacet[] => [
-    {
-      title: "Account",
-      value: owner(),
-      options: sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
-        value: String(a.id),
-        label: a.name,
-      })),
-      onChange: setOwner,
-    },
-    {
-      title: "Kind",
-      value: kind(),
-      // The kinds this period made, A–Z.
-      options: sortedBy(
-        [...new Set((usage.data ?? []).map((u) => u.kind))].map((value) => ({
-          value,
-          label: KINDS[value] ?? value,
-        })),
-        (o) => o.label,
-      ),
-      onChange: setKind,
-    },
-  ];
+  const facets = (): FilterFacet[] => {
+    const accounts = sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
+      value: String(a.id),
+      label: a.name,
+    }));
+    return [
+      ...(!deployment.data?.singleUser && accounts.length > 1
+        ? [
+            {
+              title: "Account",
+              value: owner(),
+              options: accounts,
+              onChange: setOwner,
+            },
+          ]
+        : []),
+      {
+        title: "Kind",
+        value: kind(),
+        // The kinds this period made, A–Z.
+        options: sortedBy(
+          [...new Set((usage.data ?? []).map((u) => u.kind))].map((value) => ({
+            value,
+            label: KINDS[value] ?? value,
+          })),
+          (o) => o.label,
+        ),
+        onChange: setKind,
+      },
+    ];
+  };
   const reset = () => {
     setOwner("");
     setKind("");

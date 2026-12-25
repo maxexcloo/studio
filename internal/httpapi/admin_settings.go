@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ type Settings struct {
 }
 
 // appSetting is a setting with its value and source (file, app or default; empty while unset).
+// Writable says studio.yaml on disk can be updated in-app rather than locking file values.
 // Restart marks a value that differs from the one Studio runs with until it restarts.
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
 // reports, the model another setting names, or what Studio uses in its place.
@@ -47,14 +49,17 @@ type Settings struct {
 type appSetting struct {
 	config.Setting
 	config.Value
+	Writable  bool   `json:"writable,omitempty"`
 	Restart   bool   `json:"restart"`
 	Effective string `json:"effective,omitempty"`
 	Missing   string `json:"missing,omitempty"`
 	Waiting   string `json:"waiting,omitempty"`
 }
 
-// appSettings lists the app settings (GET) and sets or, given null, clears one the file leaves
-// out (PUT), after checking Studio would still start with it.
+// appSettings lists editable settings (GET) and sets or, given null, clears one (PUT), after
+// checking Studio would still start with it. When studio.yaml is writable, edits write directly
+// to studio.yaml; when no config file is used or a key is not in a read-only file, edits save
+// to SQLite.
 func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
 		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
@@ -66,7 +71,8 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	s := a.Settings
-	app := config.AppSettings(s.List)
+	fileWritable := s.File.Writable()
+	app := s.File.EditableSettings(s.List)
 	if r.Method == http.MethodPut {
 		key := r.PathValue("key")
 		i := indexSetting(app, key)
@@ -74,7 +80,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 			plugin.Problem(w, http.StatusNotFound, "Setting not found")
 			return
 		}
-		if s.File.Has(key) {
+		if s.File.Has(key) && !fileWritable {
 			plugin.Problem(w, http.StatusConflict, "Set in studio.yaml")
 			return
 		}
@@ -89,14 +95,32 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 			plugin.Problem(w, http.StatusBadRequest, "Invalid "+app[i].Kind+" for "+key)
 			return
 		}
-		candidate := maps.Clone(stored)
-		if value == nil {
-			delete(candidate, key)
-		} else {
-			candidate[key], _ = json.Marshal(value)
+		if strings.HasSuffix(key, "-env") && value != nil {
+			name, _ := value.(string)
+			if !config.ValidEnvName(name) {
+				plugin.Problem(w, http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable(key))
+				return
+			}
 		}
-		cfg, err := s.File.Resolve(s.List, candidate)
-		if err == nil {
+		candidateStored := maps.Clone(stored)
+		candidateFile := s.File
+		if fileWritable {
+			candidateFile = s.File.WithSetting(key, value)
+			if value == nil {
+				delete(candidateStored, key)
+			}
+		} else {
+			if value == nil {
+				delete(candidateStored, key)
+			} else {
+				if candidateStored == nil {
+					candidateStored = map[string]json.RawMessage{}
+				}
+				candidateStored[key], _ = json.Marshal(value)
+			}
+		}
+		cfg, err := candidateFile.ResolveEdit(s.List, candidateStored, key)
+		if err == nil && s.Check != nil {
 			err = s.Check(cfg, key)
 		}
 		if err != nil {
@@ -112,18 +136,30 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 				return
 			}
 		}
-		if value == nil {
-			err = a.DB.ClearSetting(ctx, session.Account.ID, key)
+		if fileWritable {
+			if err := s.File.WriteSetting(key, value); err != nil {
+				plugin.Internal(w, err)
+				return
+			}
+			if value == nil {
+				if err := a.DB.ClearSetting(ctx, session.Account.ID, key); !adminResult(w, err) {
+					return
+				}
+			}
 		} else {
-			err = a.DB.SaveSetting(ctx, session.Account.ID, key, value, nil)
-		}
-		if !adminResult(w, err) {
-			return
+			if value == nil {
+				err = a.DB.ClearSetting(ctx, session.Account.ID, key)
+			} else {
+				err = a.DB.SaveSetting(ctx, session.Account.ID, key, value, nil)
+			}
+			if !adminResult(w, err) {
+				return
+			}
 		}
 		if app[i].Live && s.Apply != nil {
 			s.Apply(cfg)
 		}
-		stored = candidate
+		stored = candidateStored
 	}
 	values := s.File.Values(s.List, stored)
 	// A studio-agent beside Radiance keeps folders of its own; one too old to report them leaves them unnamed.
@@ -153,11 +189,16 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	out := make([]appSetting, len(app))
 	for i, setting := range app {
 		v := values[setting.Key]
-		out[i] = appSetting{Setting: setting, Value: v, Restart: !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+		out[i] = appSetting{
+			Setting:  setting,
+			Value:    v,
+			Writable: fileWritable,
+			Restart:  !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value),
+		}
 		id, isSwitch := strings.CutSuffix(strings.TrimPrefix(setting.Key, "plugins."), ".enabled")
 		if isSwitch && v.Value == true {
 			out[i].Waiting = s.Waiting[id]
-		} else if isSwitch && v.Source != "file" {
+		} else if isSwitch && (v.Source != "file" || fileWritable) {
 			out[i].Missing = s.missing(stored, setting.Key)
 		}
 		if v.Source != "" {
@@ -193,9 +234,14 @@ func (s *Settings) missing(stored map[string]json.RawMessage, key string) string
 	if candidate == nil {
 		candidate = map[string]json.RawMessage{}
 	}
-	candidate[key] = json.RawMessage("true")
-	cfg, err := s.File.Resolve(s.List, candidate)
-	if err == nil {
+	candidateFile := s.File
+	if s.File.Writable() {
+		candidateFile = s.File.WithSetting(key, true)
+	} else {
+		candidate[key] = json.RawMessage("true")
+	}
+	cfg, err := candidateFile.ResolveEdit(s.List, candidate, key)
+	if err == nil && s.Check != nil {
 		err = s.Check(cfg, key)
 	}
 	env, ok := errors.AsType[*plugin.EnvError](err)
@@ -203,6 +249,68 @@ func (s *Settings) missing(stored map[string]json.RawMessage, key string) string
 		return ""
 	}
 	return "the environment variable " + env.Name
+}
+
+type radianceTestRequest struct {
+	URL       string `json:"url"`
+	APIKeyEnv string `json:"apiKeyEnv,omitempty"`
+}
+
+type radianceTestResult struct {
+	OK         bool   `json:"ok"`
+	Models     int    `json:"models,omitempty"`
+	LatencyMs  int64  `json:"latencyMs,omitempty"`
+	Error      string `json:"error,omitempty"`
+	MissingEnv string `json:"missingEnv,omitempty"`
+}
+
+// testRadiance checks whether a candidate Radiance URL (and optional API key environment variable)
+// answers before saving it, returning live model count and latency or a plain-English error.
+func (a API) testRadiance(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
+		return
+	}
+	var body radianceTestRequest
+	if !plugin.Decode(w, r, &body) {
+		return
+	}
+	target := strings.TrimSpace(body.URL)
+	if target == "" {
+		plugin.Problem(w, http.StatusBadRequest, "Provide a Radiance address to test")
+		return
+	}
+	var client *radiance.Client
+	envName := strings.TrimSpace(body.APIKeyEnv)
+	if envName != "" {
+		if !config.ValidEnvName(envName) {
+			plugin.Problem(w, http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable("radiance.api-key-env"))
+			return
+		}
+		key := os.Getenv(envName)
+		if key == "" {
+			plugin.JSON(w, http.StatusOK, radianceTestResult{
+				Error:      "The environment variable " + envName + " is not set.",
+				MissingEnv: envName,
+			})
+			return
+		}
+		client = radiance.New(target, key)
+	} else if a.Radiance != nil {
+		client = a.Radiance.At(target)
+	} else {
+		client = radiance.New(target, "")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	models, err := client.Probe(ctx)
+	latency := time.Since(start).Milliseconds()
+	if err != nil {
+		plugin.JSON(w, http.StatusOK, radianceTestResult{Error: err.Error(), LatencyMs: latency})
+		return
+	}
+	plugin.JSON(w, http.StatusOK, radianceTestResult{OK: true, Models: models, LatencyMs: latency})
 }
 
 // restart restarts Studio for an administrator, applying changed settings.

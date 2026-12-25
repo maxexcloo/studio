@@ -43,6 +43,8 @@ type extras struct {
 	width, height int
 	// captions are a gallery's, one per image, on the post's own page alone.
 	captions []string
+	// media holds images or videos parsed from the HTML page (e.g. crossposts whose RSS omits them).
+	media []postMedia
 }
 
 type pageDetails struct {
@@ -165,11 +167,52 @@ func readExtras(n *html.Node) extras {
 	if video := byClass(n, "post_media_video"); video != nil {
 		e.width, _ = strconv.Atoi(attr(video, "width"))
 		e.height, _ = strconv.Atoi(attr(video, "height"))
+		if src := byTag(video, "source"); src != nil {
+			if p := sitePath(attr(src, "src")); p != "" {
+				still := sitePath(attr(video, "poster"))
+				if still == "" {
+					still = p
+				}
+				m := shown("video", p, still)
+				m.Width, m.Height = e.width, e.height
+				e.media = append(e.media, m)
+			}
+		}
 	}
 	if gallery := byClass(n, "gallery"); gallery != nil {
 		for figure := gallery.FirstChild; figure != nil; figure = figure.NextSibling {
 			if figure.Type == html.ElementNode && figure.Data == "figure" {
-				e.captions = append(e.captions, nodeText(byTag(byTag(figure, "figcaption"), "p")))
+				caption := nodeText(byTag(byTag(figure, "figcaption"), "p"))
+				e.captions = append(e.captions, caption)
+				var imgPath string
+				if anchor := byTag(figure, "a"); anchor != nil {
+					imgPath = sitePath(attr(anchor, "href"))
+				}
+				if imgPath == "" {
+					if img := byTag(figure, "img"); img != nil {
+						imgPath = sitePath(attr(img, "src"))
+					}
+				}
+				if imgPath != "" {
+					m := shown("image", imgPath, imgPath)
+					m.Caption = caption
+					e.media = append(e.media, m)
+				}
+			}
+		}
+	}
+	if len(e.media) == 0 {
+		if imgWrap := byClass(n, "post_media_image"); imgWrap != nil {
+			imgPath := sitePath(attr(imgWrap, "href"))
+			if imgPath == "" {
+				if img := byTag(imgWrap, "img"); img != nil {
+					imgPath = sitePath(attr(img, "src"))
+				} else {
+					imgPath = sitePath(attr(imgWrap, "src"))
+				}
+			}
+			if imgPath != "" {
+				e.media = append(e.media, shown("image", imgPath, imgPath))
 			}
 		}
 	}
@@ -359,10 +402,13 @@ func (s *service) details(ctx context.Context, path string) func() pageDetails {
 // add fills in what a post's page says about it.
 func (p *post) add(e extras) {
 	p.Score, p.Comments, p.NSFW, p.Spoiler, p.Flair, p.Link = e.score, e.comments, e.nsfw, e.spoiler, e.flair, e.link
+	if len(p.Media) == 0 && len(e.media) > 0 {
+		p.Media = e.media
+	}
 	if len(p.Media) == 0 && e.preview != "" {
 		p.Preview = thumbURL(e.preview)
 	}
-	if len(p.Media) == 1 {
+	if len(p.Media) == 1 && e.width > 0 && e.height > 0 {
 		p.Media[0].Width, p.Media[0].Height = e.width, e.height
 	}
 	if len(e.captions) == len(p.Media) {

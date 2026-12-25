@@ -2,6 +2,7 @@ import { type InfiniteData, useMutation, useQuery } from "@tanstack/solid-query"
 
 import { api } from "../api/client";
 import type { CivitaiMediaPage, StudioResponse } from "../api/types.gen";
+import { type LibraryFileListing, libraryKeys, withDownload } from "../data/cache/library";
 import {
   civitaiKeys,
   civitaiQueries,
@@ -231,4 +232,9 @@ export const useCivitaiInstall = () =>
         params: { id: String(typeof version === "number" ? version : version.id) },
         query: typeof version === "number" ? {} : { replaces: version.replaces },
       }),
+    onSuccess: (download) => {
+      queryClient.setQueryData(libraryKeys.files, (listing: LibraryFileListing | undefined) =>
+        withDownload(listing, download),
+      );
+    },
   }));

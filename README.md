@@ -68,6 +68,16 @@ Secrets are passed through environment variables only (such as `STUDIO_RADIANCE_
 | [`config/studio.example.yaml`](config/studio.example.yaml) | Complete generated reference of every YAML key                                   |
 | [`SECURITY.md`](SECURITY.md)                               | Trust model, sessions, tokens and vulnerability reporting                        |
 
+## Companion Projects & Integrations
+
+Studio builds on and integrates directly with several open-source projects:
+
+- **[Radiance](https://codeberg.org/StillDeadcode/radiance):** local multi-GPU inference engine powering Studio's image, video, audio, text, vision and embedding models.
+- **[Redlib](https://github.com/redlib-org/redlib):** privacy-respecting Reddit frontend used by the optional Reddit plugin (with RSS enabled).
+- **[Bifrost](https://github.com/maximhq/bifrost):** OpenAI-compatible AI gateway used for cloud text and embedding models, with optional Prometheus metrics surfaced in Administration › Performance.
+- **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI):** OpenAI-compatible proxy supported by the Cloud plugin for cloud media generation and optional weekly quota checks.
+- **Model Benchmarking:** [BetterBench](https://github.com/GGZ14/BetterBench), [microBenchmark](https://github.com/Code000-211/microBenchmark) and [QualityBench](https://github.com/launch80/QualityBench) for evaluating Radiance's text models from Administration › Performance (run locally on `PATH` or as HTTP sidecars — container images live in [`maxexcloo/images`](https://github.com/maxexcloo/images)).
+
 ## Credits & Licence
 
 Studio is a hard fork of [HEISS UI](https://github.com/tristmeister/HEISS-UI), based on [J-AI Studio](https://github.com/jasperdevs/J-AI-Studio). Studio is licensed under [AGPL-3.0](LICENSE). The HEISS UI and J-AI Studio code keeps its MIT copyright and licence notice in [NOTICE](NOTICE). Studio's typeface is [Mona Sans](https://github.com/github/mona-sans) by GitHub, under the SIL Open Font License, also in [NOTICE](NOTICE). The Civitai and Reddit logos are trademarks of their owners, used only to identify those sites.

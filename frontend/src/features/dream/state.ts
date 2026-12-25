@@ -5,21 +5,53 @@ import { persisted } from "../../lib/persisted";
 import type { DeckView } from "../../queries/dream";
 import type { Member, Reason } from "./verdict";
 
-/** What the deck shows, remembered across visits: both kinds, any source, model and project, mixed. */
+/** What the deck shows, remembered across visits: both kinds, no filters, mixed. */
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   kind: "",
+  aspect: "",
+  format: "",
+  length: "",
+  lora: "",
   source: "",
   model: "",
   project: "",
   sort: "mixed",
 });
 
+/** How many filters narrow the deck beyond kind and sort. */
+export const activeFilters = (p: DeckView) =>
+  [p.aspect, p.format, p.length, p.lora, p.source, p.model, p.project].filter(Boolean).length;
+
+const mediaMatchesAspect = (w: number, h: number, aspect: string) => {
+  if (w <= 0 || h <= 0) return false;
+  if (aspect === "landscape") return w * 100 > h * 103;
+  if (aspect === "portrait") return h * 100 > w * 103;
+  if (aspect === "square") return w * 100 <= h * 103 && h * 100 <= w * 103;
+  return true;
+};
+
+const mediaMatchesLength = (kind: string, duration: number, length: string) => {
+  if (kind !== "video" || duration <= 0) return false;
+  if (length === "short") return duration <= 5;
+  if (length === "medium") return duration > 5 && duration <= 10;
+  if (length === "long") return duration > 10;
+  return true;
+};
+
 /** Whether a card is one the deck shows now. */
-export const fits = (card: DreamCard) =>
-  (!prefs.kind || card.kind === prefs.kind) &&
-  (!prefs.source || card.sourceGroup === prefs.source) &&
-  (!prefs.model || !!card.jobs?.some((j) => j.model === prefs.model)) &&
-  (!prefs.project || String(card.projectId) === prefs.project);
+export const fits = (card: DreamCard) => {
+  const media = (card.jobs ?? []).flatMap((j) => j.media ?? []);
+  return (
+    (!prefs.kind || card.kind === prefs.kind) &&
+    (!prefs.format || card.format === prefs.format) &&
+    (!prefs.source || card.sourceGroup === prefs.source) &&
+    (!prefs.model || !!card.jobs?.some((j) => j.model === prefs.model)) &&
+    (!prefs.project || String(card.projectId) === prefs.project) &&
+    (!prefs.lora || media.some((m) => m.settings?.loras?.some((l) => l.name === prefs.lora))) &&
+    (!prefs.aspect || media.some((m) => mediaMatchesAspect(m.width, m.height, prefs.aspect))) &&
+    (!prefs.length || media.some((m) => mediaMatchesLength(m.kind, m.duration, prefs.length)))
+  );
+};
 
 /**
  * A judged card, or one result of a card with several, with what the deck showed of it, so Undo

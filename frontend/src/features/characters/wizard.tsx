@@ -87,7 +87,8 @@ function Steps(props: {
     cards = useCards(),
     cancel = useCancel(),
     upload = useUploadReferences();
-  const writes = () => hasPlugin(me, "chat") && !!writer();
+  const writes = () =>
+    hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
   // Start is what the text model writes from, so without one it goes straight to Details.
   const steps = () => (writes() && !m().id ? STEPS : STEPS.slice(1));
   const step = () => (steps().some((s) => s.value === m().step) ? m().step : "details");

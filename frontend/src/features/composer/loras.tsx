@@ -150,7 +150,14 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
           chosen={chosen}
           onPick={toggle}
           action={
-            <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
+            <Show
+              when={
+                hasPlugin(me, "chat") &&
+                me.data?.access.features?.promptAssistant &&
+                model() &&
+                draft().prompt.trim()
+              }
+            >
               <Button
                 variant="ghost"
                 label="Suggest LoRAs"

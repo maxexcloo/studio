@@ -64,7 +64,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	enabled := func(id string) bool { return deps.Enabled != nil && deps.Enabled(id) }
 	observe := map[string]func(int64, any){
 		"media.created": wake, "media.deleted": wake, "media.updated": wake,
-		"media.verdict": wake, "taste.changed": wake,
+		"media.verdict": wake, "gallery.purged": wake, "taste.changed": wake,
 		"job.queued": func(int64, any) { s.signal() },
 	}
 	if enabled("dream") {

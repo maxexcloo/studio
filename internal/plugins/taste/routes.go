@@ -153,6 +153,16 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 			plugin.Problem(w, 400, "Choose an available text model")
 			return
 		}
+		if !a.Access.Features["uncensoredModels"] {
+			restricted, err := s.Store.RestrictedModels(ctx)
+			if !respond(w, err) {
+				return
+			}
+			if restricted[input.Model] {
+				plugin.Problem(w, 400, "Choose an available text model")
+				return
+			}
+		}
 		if s.Cloud.Models != nil {
 			listed, err := s.Cloud.Models(ctx)
 			if err != nil {

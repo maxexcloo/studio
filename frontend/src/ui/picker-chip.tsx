@@ -75,7 +75,7 @@ export function PickerChip(props: ChipProps) {
       trigger={(p) => (
         <Button
           {...p}
-          size={props.size ?? "sm"}
+          size={props.size ?? (props.select ? "md" : "sm")}
           variant={props.active ? "accent" : props.ghost ? "ghost" : "secondary"}
           disabled={props.disabled}
           data-chip={props.mark}
@@ -90,7 +90,7 @@ export function PickerChip(props: ChipProps) {
               : props.shrink && named()
                 ? "min-w-0 shrink"
                 : "shrink-0",
-            props.select && "h-auto min-h-9 py-2 text-base font-normal md:text-sm",
+            props.select && "text-base font-normal md:text-sm",
           ]}
         >
           {props.icon}

@@ -1,4 +1,4 @@
-import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw } from "lucide";
+import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import { SHORTCUTS } from "../../lib/shortcuts";
@@ -41,13 +41,17 @@ const Light = (props: { to: Fling; class: string }) => (
 
 /**
  * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on
- * phones, as in the viewer, then past a separator the verdicts as unfilled ActionButtons matching
- * the viewer bar: Like (green once marked), Dislike and Accept or Review's Skip. Undo is in the
- * toolbar. Holding or right-clicking Dislike offers Dream's reasons. Each create trigger carries `data-menu`, so keys can find it.
+ * phones, as in the viewer, then past a separator Undo and the verdicts as unfilled ActionButtons
+ * matching the viewer bar: Undo, Like (green once marked), Dislike and Accept or Review's Skip.
+ * Undo also stays in the top toolbar so it remains reachable once the last card leaves. Holding or
+ * right-clicking Dislike offers Dream's reasons. Each create trigger carries `data-menu`, so keys
+ * can find it.
  */
 export function DeckBar(props: {
   disabled: boolean;
   liked: boolean;
+  canUndo?: boolean;
+  onUndo?: () => void;
   dislike: (reason?: Reason) => void;
   like: () => void;
   accept: () => void;
@@ -121,6 +125,16 @@ export function DeckBar(props: {
           <BarDivider />
         </Show>
         <div class={["flex shrink-0 items-center gap-0.5", { "ml-2 max-md:ml-1": !props.menus }]}>
+          <Show when={props.onUndo}>
+            <ActionButton
+              label="Undo"
+              keys={SHORTCUTS.Deck.undo.keys}
+              disabled={!props.canUndo}
+              onClick={() => props.onUndo?.()}
+            >
+              <Icon of={Undo2} />
+            </ActionButton>
+          </Show>
           <ActionButton
             label="Like"
             keys={SHORTCUTS.Deck.like.keys}

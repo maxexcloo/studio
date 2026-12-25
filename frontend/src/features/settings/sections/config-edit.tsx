@@ -115,7 +115,7 @@ export function EditSetting(props: {
       footer={
         <DialogFooter
           leading={
-            <Show when={s().source === "app"}>
+            <Show when={s().source === "app" || (s().source === "file" && !!s().writable)}>
               <Button variant="secondary" disabled={save.isPending} onClick={() => run(null)}>
                 Use Default
               </Button>
@@ -125,7 +125,7 @@ export function EditSetting(props: {
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={save.isPending}>
+          <Button type="submit" form={form} pending={save.isPending}>
             Save
           </Button>
         </DialogFooter>
@@ -145,7 +145,21 @@ export function EditSetting(props: {
             <Show
               when={list()}
               fallback={
-                <TextField label={props.label} hideLabel value={text()} onChange={setText} />
+                <div class="space-y-2">
+                  <TextField
+                    label={props.label}
+                    hideLabel
+                    placeholder={s().key.endsWith("-env") ? "STUDIO_API_KEY" : undefined}
+                    value={text()}
+                    onChange={setText}
+                  />
+                  <Show when={s().key.endsWith("-env")}>
+                    <p class="text-xs text-muted">
+                      Enter the environment variable name holding the secret. Secret values are
+                      never written to disk.
+                    </p>
+                  </Show>
+                </div>
               }
             >
               <TextArea

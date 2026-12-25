@@ -192,8 +192,15 @@ func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.
 	if err != nil {
 		return nil, err
 	}
+	var restricted map[string]bool
+	if !a.Access.Features["uncensoredModels"] {
+		restricted, err = s.Store.RestrictedModels(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
-		return strings.HasSuffix(m.ID, "-uncensored") && !a.Access.Features["uncensoredModels"]
+		return !a.Access.Features["uncensoredModels"] && (strings.HasSuffix(m.ID, "-uncensored") || restricted[m.ID])
 	}), nil
 }
 

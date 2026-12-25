@@ -5,8 +5,10 @@ import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import type { Model } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
 import { originName } from "../gallery/origins";
+import { plainModelName } from "./facts";
 
 // Audio's size is its picture's, which says nothing about it.
 const meta = (m: StoreMedia, model: string) =>
@@ -23,11 +25,13 @@ const meta = (m: StoreMedia, model: string) =>
  * and size, which the time leads under a title or a sound's name.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
+  const me = useMe();
   const it = () => props.item;
   const model = () => {
     const id = it().model;
     const listed = props.models?.find((m) => m.id === id);
-    return { id, name: listed ? listed.name : named(id, it().modelName) };
+    const raw = listed ? listed.name : named(id, it().modelName);
+    return { id, name: raw && !isAdmin(me) ? plainModelName(raw) : raw };
   };
   const time = () => `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`;
   const before = () =>

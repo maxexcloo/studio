@@ -37,6 +37,12 @@ type fleetChange struct {
 	agent.FleetModel
 }
 
+// fleetConfigChange replaces the full radiance.yaml text at the file version the editor read.
+type fleetConfigChange struct {
+	Version string `json:"version"`
+	Text    string `json:"text"`
+}
+
 func administrator(w http.ResponseWriter, a store.Account) bool {
 	if a.Role != store.Administrator {
 		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
@@ -61,6 +67,69 @@ func (l library) modelAction(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	l.fleetChanged(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reloadRadiance asks Radiance to re-read its fleet file; an invalid file is refused without
+// changing the running fleet.
+func (l library) reloadRadiance(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !administrator(w, a) {
+		return
+	}
+	if err := l.Radiance.Reload(r.Context()); err != nil {
+		plugin.Upstream(w, err)
+		return
+	}
+	l.fleetChanged(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// fleetConfig reads the full text of Radiance's fleet file (radiance.yaml) and its version.
+func (l library) fleetConfig(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !l.Downloads(w, a) {
+		return
+	}
+	cfg, err := l.Agent.FleetConfig(r.Context())
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	plugin.JSON(w, http.StatusOK, cfg)
+}
+
+// saveFleetConfig validates a candidate radiance.yaml with studio-agent and Radiance before
+// writing it atomically and hot-reloading Radiance, restoring the previous file if reload fails.
+func (l library) saveFleetConfig(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var change fleetConfigChange
+	if !l.Downloads(w, a) || !plugin.DecodeLimit(w, r, &change, 1<<20) {
+		return
+	}
+	ctx := r.Context()
+	if err := l.Agent.CheckFleetConfig(ctx, change.Version, change.Text); err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	if err := l.Radiance.CheckFleet(ctx, change.Text); err != nil {
+		plugin.Upstream(w, err)
+		return
+	}
+	saved, err := l.Agent.SaveFleetConfig(ctx, change.Version, change.Text)
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	// The request may end before Radiance answers; the file must not stay changed if it refuses.
+	ctx = context.WithoutCancel(ctx)
+	if err := l.Radiance.Reload(ctx); err != nil {
+		if restore := l.Agent.RestoreFleet(ctx, saved.Version); restore != nil {
+			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
+			err = errors.Join(err, restore)
+		}
+		plugin.Upstream(w, err)
+		return
+	}
+	l.syncModels(ctx)
+	l.fleetChanged(ctx)
+	plugin.JSON(w, http.StatusOK, saved)
 }
 
 // fleet lists the entries of Radiance's fleet file, each with its state in Radiance's fleet.
@@ -163,7 +232,11 @@ func (l library) applyFleet(ctx context.Context, preview func(context.Context) (
 
 // fleetChanged tells administrators Radiance's models or fleet file changed.
 func (l library) fleetChanged(ctx context.Context) {
-	go l.tidy(context.WithoutCancel(ctx))
+	tidyCtx := l.Context
+	if tidyCtx == nil {
+		tidyCtx = context.WithoutCancel(ctx)
+	}
+	l.goTask(func() { l.tidy(tidyCtx) })
 	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "fleet.changed", struct{}{})
 	}
@@ -185,7 +258,15 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 	}) {
 		return
 	}
-	entry := agent.FleetModel{Name: id, Model: file, TP: 1}
+	target := agent.File{Directory: modelKind, Name: name, Path: file}
+	if listing, err := l.Agent.List(ctx); err == nil {
+		if i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == file }); i >= 0 {
+			target = listing.Files[i]
+		}
+	}
+	live, _ := l.Radiance.FleetLoad(ctx)
+	entry := suggestFleetEntry(target, f, live).Entry
+	entry.Name = id
 	_, _, err = l.applyFleet(ctx,
 		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },
 		func(ctx context.Context) (agent.Fleet, error) { return l.Agent.SetFleetModel(ctx, f.Version, entry) })

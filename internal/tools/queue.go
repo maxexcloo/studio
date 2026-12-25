@@ -12,7 +12,21 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+func (s services) queueActions() []string {
+	actions := []string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller"}
+	if s.enabled("cloud") {
+		actions = append(actions, "run_locally")
+	}
+	return append(actions, "retry_failed", "clear_failed", "move", "speed", "pause_all", "resume_all")
+}
+
 func (s services) queueTools() map[string]plugin.Tool {
+	actionsJSON, _ := json.Marshal(s.queueActions())
+	localDesc, localIDs := "", ""
+	if s.enabled("cloud") {
+		localDesc = ", run_locally a failed cloud video on a local model"
+		localIDs = ", run_locally"
+	}
 	return map[string]plugin.Tool{
 		"queue": {Title: "Show Activity", Call: s.queue, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
@@ -20,9 +34,9 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","speed","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
+"action":{"enum":`+string(actionsJSON)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
 "speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
-"ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller, run_locally and move: job IDs."},
+"ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed needs one."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
@@ -129,6 +143,9 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return s.Queue.RetryEach(ctx, a, args.IDs)
 	case "retry_smaller", "run_locally":
+		if args.Action == "run_locally" && !s.enabled("cloud") {
+			return nil, plugin.Choose(s.queueActions())
+		}
 		if len(args.IDs) != 1 {
 			return nil, invalid("give " + args.Action + " one job ID")
 		}
@@ -164,7 +181,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	}
-	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller", "run_locally", "retry_failed", "clear_failed", "move", "speed", "pause_all", "resume_all"})
+	return nil, plugin.Choose(s.queueActions())
 }
 
 // job reads one job, as its newest retry where it ran again, and once done its result links.

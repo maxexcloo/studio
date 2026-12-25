@@ -9,7 +9,7 @@ import {
   useShareServer,
   useTickServer,
 } from "../../../queries/account";
-import { isAdmin, useMe } from "../../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Preview, RecordRow } from "../../../ui/group";
@@ -25,6 +25,7 @@ export function Servers() {
   const tick = useTickServer();
   const share = useShareServer();
   const me = useMe();
+  const deployment = useDeployment();
   const [editing, setEditing] = createSignal<McpOutsideServer>();
   const [open, setOpen] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
@@ -33,25 +34,27 @@ export function Servers() {
   const listed = () => servers.data?.find((s) => s.id === listing());
   // Another account's shared server is theirs to change.
   const mine = (server: McpOutsideServer) => [
-    {
-      label: "Tick for New Chats",
-      icon: <Icon of={SquareCheck} />,
-      checked: server.default,
-      onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
-    },
-    ...(isAdmin(me)
+    ...(isAdmin(me) && !deployment.data?.singleUser
       ? [
           {
             label: "Offer to Everyone",
             icon: <Icon of={UsersRound} />,
             checked: server.shared,
+            toggle: true,
             onSelect: () =>
               void share.mutate({ id: server.id, on: !server.shared }).catch(() => {}),
           },
         ]
       : []),
+    {
+      label: "Tick for New Chats",
+      icon: <Icon of={SquareCheck} />,
+      checked: server.default,
+      toggle: true,
+      onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
+    },
+    { label: "Edit…", icon: <Icon of={Pencil} />, divider: true, onSelect: () => edit(server) },
     { label: "Tools…", icon: <Icon of={Wrench} />, onSelect: () => setListing(server.id) },
-    { label: "Edit…", icon: <Icon of={Pencil} />, onSelect: () => edit(server) },
     {
       label: "Remove",
       icon: <Icon of={Trash2} />,

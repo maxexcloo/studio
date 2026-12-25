@@ -189,6 +189,54 @@ func TestRenameRepointsFleet(t *testing.T) {
 	}
 }
 
+func TestFleetConfig(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	path := filepath.Join(f.models, "radiance.yaml")
+
+	cfg, err := f.client.FleetConfig(t.Context())
+	if err != nil || cfg.Text != fleetFixture || cfg.Version == "" {
+		t.Fatalf("config: %+v %v", cfg, err)
+	}
+	var refusal *Error
+	if _, err := f.client.SaveFleetConfig(t.Context(), "", fleetFixture); !errors.As(err, &refusal) || refusal.Status != 428 {
+		t.Fatalf("missing If-Match: want 428, got %v", err)
+	}
+	if _, err := f.client.SaveFleetConfig(t.Context(), "stale", fleetFixture); !errors.As(err, &refusal) || refusal.Status != 412 {
+		t.Fatalf("stale If-Match: want 412, got %v", err)
+	}
+	for name, bad := range map[string]string{
+		"invalid yaml": "models:\n  bad: [unterminated\n",
+		"sequence":     "- one\n- two\n",
+		"empty":        "",
+	} {
+		if _, err := f.client.SaveFleetConfig(t.Context(), cfg.Version, bad); !errors.As(err, &refusal) || refusal.Status != 400 {
+			t.Errorf("%s: want 400, got %v", name, err)
+		}
+	}
+
+	updated := fleetFixture + "  extra-model:\n    model: /models/extra.rad\n"
+	if err := f.client.CheckFleetConfig(t.Context(), cfg.Version, updated); err != nil {
+		t.Fatalf("checkOnly failed: %v", err)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != fleetFixture {
+		t.Fatalf("checkOnly modified disk:\n%s", raw)
+	}
+	saved, err := f.client.SaveFleetConfig(t.Context(), cfg.Version, updated)
+	if err != nil || saved.Text != updated || saved.Version == cfg.Version {
+		t.Fatalf("save: %+v %v", saved, err)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != updated {
+		t.Fatalf("saved file mismatch:\n%s", raw)
+	}
+	if err := f.client.RestoreFleet(t.Context(), saved.Version); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != fleetFixture {
+		t.Fatalf("restored file mismatch:\n%s", raw)
+	}
+	noTemps(t, f.models)
+}
+
 func TestStartInProcess(t *testing.T) {
 	client, err := Start(t.Context(), Config{Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, MaxBytes: MaxBytes})
 	if err != nil {
@@ -196,5 +244,9 @@ func TestStartInProcess(t *testing.T) {
 	}
 	if _, err := client.List(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	var refusal *Error
+	if _, err := client.FleetConfig(t.Context()); !errors.As(err, &refusal) || refusal.Status != 404 {
+		t.Fatalf("without Fleet: want 404, got %v", err)
 	}
 }

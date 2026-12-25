@@ -2,12 +2,15 @@
 const WORDS: Record<string, string> = {
   api: "API",
   by: "by",
-  gpu: "GPU",
   dir: "Directory",
+  env: "Variable",
+  gpu: "GPU",
+  hf: "Hugging Face",
   id: "ID",
   lora: "LoRA",
   loras: "LoRAs",
   mcp: "MCP",
+  oidc: "OIDC",
   per: "per",
   url: "URL",
 };

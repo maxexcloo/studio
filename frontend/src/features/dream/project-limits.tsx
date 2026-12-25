@@ -5,6 +5,7 @@ import { For, Show } from "solid-js";
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
@@ -95,8 +96,10 @@ export function ProjectLimits(props: {
   onChange: (c: DreamConstraints) => void;
   onFavourites: (loras: string[]) => void;
 }) {
+  const me = useMe();
   const models = useModels();
   const loras = useLibraryItems(() => "loras");
+  const allowLoras = () => me.data?.access.features?.loras !== false;
   const limitNames = useLimitNames();
   const familyName = useFamilyName();
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
@@ -185,28 +188,30 @@ export function ProjectLimits(props: {
           </NameChips>
         )}
       </For>
-      <NamePicker
-        label="Preferred LoRAs"
-        value={props.favourites}
-        name={limitNames.lora}
-        groups={loraGroups(props.favourites)}
-        onChange={props.onFavourites}
-      />
-      <SwitchRow
-        label="Use LoRAs"
-        hint="Turn off to use none."
-        checked={!c().noLoras}
-        onChange={(on) => set({ noLoras: !on, loras: [] })}
-      />
-      <Reveal when={!c().noLoras}>
+      <Show when={allowLoras()}>
         <NamePicker
-          label="Allowed LoRAs"
-          value={c().loras ?? []}
+          label="Preferred LoRAs"
+          value={props.favourites}
           name={limitNames.lora}
-          groups={loraGroups(c().loras ?? [])}
-          onChange={(v) => set({ loras: v })}
+          groups={loraGroups(props.favourites)}
+          onChange={props.onFavourites}
         />
-      </Reveal>
+        <SwitchRow
+          label="Use LoRAs"
+          hint="Turn off to use none."
+          checked={!c().noLoras}
+          onChange={(on) => set({ noLoras: !on, loras: [] })}
+        />
+        <Reveal when={!c().noLoras}>
+          <NamePicker
+            label="Allowed LoRAs"
+            value={c().loras ?? []}
+            name={limitNames.lora}
+            groups={loraGroups(c().loras ?? [])}
+            onChange={(v) => set({ loras: v })}
+          />
+        </Reveal>
+      </Show>
       <Labelled label="Transparency">
         <Segmented
           label="Transparency"
@@ -219,11 +224,11 @@ export function ProjectLimits(props: {
           ]}
         />
       </Labelled>
-      <div class="grid grid-cols-[1fr_5rem_5rem] items-end gap-2">
+      <div class="grid grid-cols-[1fr_5rem_5rem] items-center gap-2">
         <For each={RANGES}>
           {([key, label]) => (
             <>
-              <span class="pb-2.5 text-sm">{label}</span>
+              <span class="text-sm">{label}</span>
               <TextField
                 label={`${label} Minimum`}
                 hideLabel

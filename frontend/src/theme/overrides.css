@@ -394,6 +394,18 @@ body {
     transform: translateY(4px);
   }
 }
+@keyframes step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@keyframes step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
 @keyframes shimmer {
   to {
     transform: translateX(100%);

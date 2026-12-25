@@ -3,6 +3,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { useLoras } from "../../queries/library";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Choice, PickerChip } from "../../ui/picker-chip";
@@ -76,9 +77,11 @@ export function CompareChip() {
 }
 
 function CompareBody(props: { adding: boolean }) {
+  const me = useMe();
   const { list, current } = useCurrent();
+  const allowLoras = () => me.data?.access.features?.loras !== false;
   const c = () => draft().compare;
-  const loraAxis = () => c()?.axis === "lora";
+  const loraAxis = () => c()?.axis === "lora" && allowLoras();
   const all = useLoras(undefined, loraAxis),
     loras = useLoras(() => current()?.id, loraAxis);
   // Compare runs images only. Sizes are remembered by name, since their pixels follow the aspect.
@@ -150,7 +153,7 @@ function CompareBody(props: { adding: boolean }) {
       (k) =>
         k === axisName() ||
         (AXES[k] === "lora"
-          ? !!current()?.caps.loras
+          ? !!current()?.caps.loras && allowLoras()
           : AXES[k] !== "size" || (!current()?.cloud && sizes().length > 1)),
     );
   const vary = () => (

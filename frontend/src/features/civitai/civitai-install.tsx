@@ -12,6 +12,9 @@ import { Icon } from "../../ui/icon";
 const from = (version: number | undefined, d: AgentDownload) =>
   new RegExp(`/api/download/models/${version}(\\D|$)`).test(d.url);
 
+const pct = (d?: AgentDownload) =>
+  d?.total ? Math.min(100, Math.round(((d.received ?? 0) / d.total) * 100)) : 0;
+
 /** What a version's download says of it on a tile while it is under way, by its percentage. */
 export function useInstalling() {
   const files = useFiles();
@@ -19,7 +22,8 @@ export function useInstalling() {
     const d = ready(files)?.downloads?.find(
       (d) => from(version, d) && (d.state === "queued" || d.state === "downloading"),
     );
-    return d && `Installing ${Math.round((d.received / (d.total || 1)) * 100)}%`;
+    if (!d) return undefined;
+    return d.state === "queued" || !d.total ? "Installing…" : `Installing ${pct(d)}%`;
   };
 }
 
@@ -39,8 +43,11 @@ export function useInstall(version: () => number | undefined, replaces?: () => s
     );
   return {
     download,
-    running: () => (install.isPending && forThis()) || download()?.state === "downloading",
-    percent: () => Math.round(((download()?.received ?? 0) / (download()?.total || 1)) * 100),
+    running: () => {
+      const state = download()?.state;
+      return (install.isPending && forThis()) || state === "queued" || state === "downloading";
+    },
+    percent: () => pct(download()),
     start: () => {
       const old = replaces?.();
       void install.mutate(old ? { id: version()!, replaces: old } : version()!).catch(() => {});
@@ -48,30 +55,47 @@ export function useInstall(version: () => number | undefined, replaces?: () => s
   };
 }
 
-/** Installs every LoRA version given at one press, but for those already on their way. */
+/** Installs every LoRA version given at one press, showing progress while any are under way. */
 export function InstallMissing(props: { versions: number[] }) {
   const install = useCivitaiInstall();
   const files = useFiles();
+  const matching = () =>
+    props.versions.map((v) => ({
+      v,
+      d: ready(files)?.downloads?.find(
+        (d) => from(v, d) && ["queued", "downloading", "done"].includes(d.state),
+      ),
+    }));
   const idle = () =>
-    props.versions.filter(
-      (v) =>
-        !ready(files)?.downloads?.some(
-          (d) => from(v, d) && ["queued", "downloading", "done"].includes(d.state),
-        ),
-    );
+    matching()
+      .filter((x) => !x.d)
+      .map((x) => x.v);
+  const active = () =>
+    matching().filter((x) => x.d && (x.d.state === "queued" || x.d.state === "downloading"));
   return (
-    <Show when={idle().length}>
-      <Button
-        variant="secondary"
-        class="mt-2 w-full"
-        disabled={install.isPending}
-        onClick={() => {
-          for (const v of idle()) void install.mutate(v).catch(() => {});
-        }}
-      >
-        <Icon of={Download} />
-        Install Missing
-      </Button>
-    </Show>
+    <>
+      <Show when={idle().length}>
+        <Button
+          variant="secondary"
+          class="mt-2 w-full"
+          pending={install.isPending}
+          onClick={() => {
+            for (const v of idle()) void install.mutate(v).catch(() => {});
+          }}
+        >
+          <Icon of={Download} />
+          Install Missing
+        </Button>
+      </Show>
+      <Show when={!idle().length && active().length}>
+        <p class="mt-2 text-xs text-muted tabular-nums">
+          {active().length === 1
+            ? active()[0]!.d!.total
+              ? `Installing LoRA (${pct(active()[0]!.d)}%)…`
+              : "Installing LoRA…"
+            : `Installing ${active().length} LoRAs…`}
+        </p>
+      </Show>
+    </>
   );
 }

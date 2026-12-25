@@ -88,6 +88,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/me/username", a.authenticated(a.changeUsername))
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
+	mux.HandleFunc("PATCH /api/me", a.authenticated(a.updateMe))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
 	mux.HandleFunc("GET /api/models/times", a.authenticated(a.modelTimes))
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
@@ -202,6 +203,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/assistant", a.authenticated(a.assistantStatus))
 	mux.HandleFunc("GET /api/admin/connections", a.authenticated(a.connections))
 	mux.HandleFunc("GET /api/admin/connections/health", a.authenticated(a.connectionsHealth))
+	mux.HandleFunc("POST /api/admin/radiance/test", a.authenticated(a.testRadiance))
 	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("GET /api/gallery/collections", a.authenticated(a.collections))
 	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))
@@ -406,4 +408,24 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		Setup   bool   `json:"setup"`
 		Version string `json:"version"`
 	}{session.Account, a.pluginNames, password, setup, a.Version})
+}
+
+func (a API) updateMe(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !plugin.Decode(w, r, &body) {
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > store.MaxAccountName {
+		plugin.Problem(w, http.StatusBadRequest, "Provide a display name of up to 128 characters")
+		return
+	}
+	account, err := a.DB.RenameAccount(r.Context(), session.Account.ID, name)
+	if !lookup(w, err) {
+		return
+	}
+	a.notifyAccess(r, "account.changed", account.ID, "")
+	plugin.JSON(w, http.StatusOK, account)
 }

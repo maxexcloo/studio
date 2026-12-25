@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
@@ -311,5 +312,105 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	}
 	if got, want := line(moved), []int64{chat, video, image, later, second, dream}; !slices.Equal(got, want) {
 		t.Fatalf("Dream's work behind own work %v, want %v", got, want)
+	}
+}
+
+func TestJobHotPathIndexesAndGroupImagesBatch(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "studio.sqlite")
+	db, err := openTest(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		insert, err := tx.PrepareContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,group_id,count,started_at,created_at,updated_at)
+			VALUES (?,'image','m','{}',?,?,?,?,0,0)`)
+		if err != nil {
+			return err
+		}
+		defer insert.Close()
+		for i := range 400 {
+			if _, err := insert.ExecContext(ctx, a.ID, "done", 1000+i, 1, int64(i+1)); err != nil {
+				return err
+			}
+		}
+		for _, row := range []struct {
+			status string
+			group  int64
+			count  int
+		}{
+			{"queued", 10, 3},
+			{"queued", 10, 2},
+			{"running", 20, 4},
+			{"failed", 30, 1},
+		} {
+			if _, err := insert.ExecContext(ctx, a.ID, row.status, row.group, row.count, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db, err = openTest(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	explain := func(query string, args ...any) string {
+		t.Helper()
+		rows, err := db.read.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		steps, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+			var id, parent, unused int
+			var detail string
+			return detail, rows.Scan(&id, &parent, &unused, &detail)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(steps, "; ")
+	}
+
+	releasablePlan := explain(`SELECT id FROM jobs WHERE status='queued' AND NOT ` + heldJob + ` ORDER BY ` + laneOf("jobs") + `,
+		row_number() OVER (PARTITION BY account_id, ` + laneOf("jobs") + ` ORDER BY ` + jobLine + `),
+		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id AND served.started_at IS NOT NULL) NULLS FIRST, ` + jobLine)
+	if !strings.Contains(releasablePlan, "COVERING INDEX jobs_account_started") {
+		t.Errorf("ReleasableAll should use COVERING INDEX jobs_account_started: %s", releasablePlan)
+	}
+
+	for name, tc := range map[string]struct {
+		group    int64
+		statuses []string
+		index    string
+	}{
+		"open":   {statuses: []string{"queued", "running", "cancelling"}, index: "jobs_open"},
+		"failed": {statuses: []string{"failed"}, index: "jobs_status"},
+		"group":  {group: 10, index: "jobs_group"},
+	} {
+		filter, args, ok := listJobsFilter(a.ID, tc.group, 1<<62, 20, tc.statuses...)
+		if !ok {
+			t.Fatalf("%s filter unexpectedly rejected", name)
+		}
+		if plan := explain("SELECT id FROM jobs "+filter, args...); !strings.Contains(plan, tc.index) {
+			t.Errorf("ListJobs(%s) planned %q, want %q", name, plan, tc.index)
+		}
+	}
+
+	counts, err := db.GroupImagesBatch(ctx, a.ID, []int64{10, 20, 999})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(counts, map[int64]int{10: 5, 20: 4}) {
+		t.Fatalf("GroupImagesBatch = %v, want {10:5, 20:4}", counts)
 	}
 }

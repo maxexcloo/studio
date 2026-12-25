@@ -79,7 +79,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
-    if (!model || !hasPlugin(me, "chat")) {
+    if (!model || !writing()) {
       if (!("change" in ask)) return;
       return m.kind === "image"
         ? edit(m, ask.change)
@@ -112,7 +112,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
     const run = (prompt: string) =>
       m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
-    if (!model || !hasPlugin(me, "chat")) return "change" in ask && run(ask.change);
+    if (!model || !writing()) return "change" in ask && run(ask.change);
     if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,
@@ -232,7 +232,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),
-      moreLikeThis: hasPlugin(me, "chat") ? moreLikeThis : undefined,
+      moreLikeThis:
+        hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant
+          ? moreLikeThis
+          : undefined,
       keys: options.keys === "viewer",
     }),
     // An item's menus list this as a row of its own, beside Add to Collection.

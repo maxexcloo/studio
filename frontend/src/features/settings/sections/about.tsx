@@ -70,6 +70,10 @@ export default function About() {
             <Row label="Address">
               <span class="truncate text-sm text-muted">{d().publicUrl}</span>
             </Row>
+            <Row
+              label="Plugins"
+              hint={(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
+            />
             <Row label="Sign-In">
               <span class="text-sm text-muted">
                 {d().singleUser
@@ -79,10 +83,6 @@ export default function About() {
                     : "Studio Passwords"}
               </span>
             </Row>
-            <Row
-              label="Plugins"
-              hint={(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
-            />
             <Show when={isAdmin(me) && d().agent}>
               <Row label="Studio Agent" hint="Manages Radiance's files.">
                 <span class="text-sm text-muted">Connected</span>

@@ -4,8 +4,10 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
+import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
+import { plainModelName } from "../viewer/facts";
 import { titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { ReviewDetails } from "./details";
@@ -26,12 +28,13 @@ export function Review(props: {
   page: Page;
   onLow?: () => void;
 }) {
+  const me = useMe();
   const menus = useDeckMenus();
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
     title: m.title || titleOf(m.prompt),
-    caption: m.modelName,
+    caption: isAdmin(me) ? m.modelName : plainModelName(m.modelName),
     media: m,
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
@@ -98,6 +101,7 @@ export function Review(props: {
       cards={cards()}
       empty={props.empty}
       active={page() === props.page}
+      canUndo={done().length > 0}
       onJudge={(card, verdict) => {
         judge({ id: card.id, action: ACTIONS[verdict] });
       }}

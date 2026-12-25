@@ -84,11 +84,11 @@ function details(m: StoreMedia, modelName: (id: string) => string, admin: boolea
       "Ran On",
       admin && served ? [modelName(served), `(${served})`].filter(Boolean).join(" ") : undefined,
     ],
-    ["Fallback", m.fallback],
+    ["Fallback", admin ? m.fallback : undefined],
     ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],
     ...settingRows(m),
     ...outputRows(m),
-    ...timingRows(m),
+    ...(admin ? timingRows(m) : []),
     ["Made From", m.parentId ? String(m.parentId) : undefined],
   ];
   return rows

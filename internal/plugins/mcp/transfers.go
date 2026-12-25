@@ -22,7 +22,7 @@ import (
 func (s *service) transferLink(p principal, kind, object string, ttl time.Duration) string {
 	expires := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
 	values := url.Values{"object": {object}, "token": {p.tokenID}, "expires": {expires},
-		"sig": {s.signature(p.tokenID, object, kind, expires)}}
+		"sig": {s.signature(p.tokenID, p.tokenHash, object, kind, expires)}}
 	return strings.TrimRight(s.PublicURL, "/") + "/mcp/" + kind + "?" + values.Encode()
 }
 
@@ -37,23 +37,25 @@ func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind, o
 	return account, deadline, ok
 }
 
-// verifyLink checks a link's signature and that the token that signed it still exists.
+// verifyLink checks a link's signature against the token's current secret.
 func (s *service) verifyLink(w http.ResponseWriter, r *http.Request, kind, object, expires string) (int64, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	token, signature := r.URL.Query().Get("token"), r.URL.Query().Get("sig")
-	if object == "" || len(object) > 2048 || !hmac.Equal([]byte(signature), []byte(s.signature(token, object, kind, expires))) {
+	if object == "" || len(object) > 2048 || token == "" || signature == "" {
 		http.NotFound(w, r)
 		return 0, false
 	}
 	var account int64
+	var tokenHash string
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(r.Context(), "SELECT account_id FROM mcp_tokens WHERE id=?", token).Scan(&account)
+		return tx.QueryRowContext(r.Context(), "SELECT account_id, token_hash FROM mcp_tokens WHERE id=?", token).Scan(&account, &tokenHash)
 	})
-	if err == nil {
-		_, err = s.Store.EnabledAccount(r.Context(), account)
+	if err != nil || !hmac.Equal([]byte(signature), []byte(s.signature(token, tokenHash, object, kind, expires))) {
+		http.NotFound(w, r)
+		return 0, false
 	}
-	if err != nil {
+	if _, err := s.Store.EnabledAccount(r.Context(), account); err != nil {
 		http.NotFound(w, r)
 		return 0, false
 	}

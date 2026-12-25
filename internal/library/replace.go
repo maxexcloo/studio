@@ -21,15 +21,17 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	}
 	var landed struct {
 		Civitai struct {
-			Version int64 `json:"id"`
+			ID int64 `json:"id"`
 		} `json:"civitai"`
 		Studio struct {
 			Replaces string `json:"replaces"`
 		} `json:"studio"`
 	}
+	var src *Source
 	for _, f := range listing.Files {
 		if f.Directory == "loras" && f.Name == file {
 			_ = json.Unmarshal(f.Metadata, &landed)
+			src = sourceOf(f.Metadata)
 		}
 	}
 	from, to := landed.Studio.Replaces, strings.TrimSuffix(file, ".safetensors")
@@ -44,7 +46,7 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	if err != nil {
 		return err
 	}
-	if err := l.moveLora(ctx, from, to, landed.Civitai.Version); err != nil {
+	if err := l.moveLora(ctx, from, to, landed.Civitai.ID, src); err != nil {
 		return err
 	}
 	if queued {
@@ -60,8 +62,8 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 
 // moveLora moves a LoRA's record to the file that took its place, keeping the old name as an alias
 // so what was made with it and what names it follow. version is the new file's Civitai version,
-// 0 for the same file under another name. A file without a record has nothing to move.
-func (l library) moveLora(ctx context.Context, from, to string, version int64) error {
+// 0 for the same file under another name; src refreshes Civitai source metadata when updating.
+func (l library) moveLora(ctx context.Context, from, to string, version int64, src *Source) error {
 	var old, saved Entry
 	recorded := true
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -84,6 +86,24 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64) e
 		data["aliases"], _ = json.Marshal(slices.Compact(aliases))
 		if version != 0 {
 			data["versionId"], _ = json.Marshal(version)
+		}
+		if src != nil {
+			if src.ModelID > 0 {
+				data["modelId"], _ = json.Marshal(src.ModelID)
+			}
+			if src.URL != "" {
+				data["source"], _ = json.Marshal(src.URL)
+			}
+			if len(src.TriggerWords) > 0 {
+				var existing []string
+				_ = json.Unmarshal(data["triggers"], &existing)
+				var filled map[string]struct{ Value []string }
+				_ = json.Unmarshal(data["filled"], &filled)
+				// Refresh triggers unless a person customised them since Studio filled them.
+				if len(existing) == 0 || slices.Equal(existing, filled["triggers"].Value) {
+					data["triggers"], _ = json.Marshal(src.TriggerWords)
+				}
+			}
 		}
 		next := old
 		next.ID, next.Version = to, 0
@@ -110,6 +130,7 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64) e
 	if err == nil && recorded {
 		l.changed(ctx, "item.saved", saved)
 		l.changed(ctx, "item.deleted", old)
+		l.applyBase(ctx, saved)
 	}
 	return err
 }

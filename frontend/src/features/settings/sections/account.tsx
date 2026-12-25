@@ -7,6 +7,7 @@ import {
   changeUsername,
   hasPlugin,
   isAdmin,
+  useDeployment,
   useMe,
   usePreferences,
   useResetPreferences,
@@ -28,6 +29,7 @@ import { Sessions } from "./sessions";
 /** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
 export default function Account() {
   const me = useMe();
+  const deployment = useDeployment();
   const preferences = usePreferences();
   const save = useSavePreferences();
   const enhance = useEnhance();
@@ -37,6 +39,8 @@ export default function Account() {
   const [renaming, setRenaming] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const admin = () => isAdmin(me);
+  const stays = () =>
+    hasPlugin(me, "chat") ? "gallery, chats and library stay." : "gallery and library stay.";
   return (
     <>
       <Group title="Content">
@@ -130,53 +134,57 @@ export default function Account() {
           onChange={(on) => uncensored.mutate(on)}
         />
       </Group>
-      <Sessions />
-      <Group title="Sign-In">
-        <Row
-          label="Access"
-          hint={
-            admin()
-              ? "Full access, including Studio's settings and accounts."
-              : "Your group sets the models and features you can use."
-          }
-        >
-          <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
-        </Row>
-        <Show when={me.data?.password}>
-          <Row label="Password" hint="Changing it signs your other devices out.">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setOpened((n) => n + 1);
-                setChanging(true);
-              }}
-            >
-              Change
-            </Button>
+      <Show when={deployment.isSuccess && !deployment.data.singleUser}>
+        <Sessions />
+        <Group title="Sign-In">
+          <Row
+            label="Access"
+            hint={
+              admin()
+                ? "Full access, including Studio's settings and accounts."
+                : "Your group sets the models and features you can use."
+            }
+          >
+            <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
           </Row>
-        </Show>
-        <Row
-          label={me.data?.password ? "Username" : "Name"}
-          hint={
-            me.data?.password ? "The name you sign in with." : "The name your sign-in gives Studio."
-          }
-        >
-          <span class="text-sm text-muted">{me.data?.name}</span>
           <Show when={me.data?.password}>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setOpened((n) => n + 1);
-                setRenaming(true);
-              }}
-            >
-              Change
-            </Button>
+            <Row label="Password" hint="Changing it signs your other devices out.">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setOpened((n) => n + 1);
+                  setChanging(true);
+                }}
+              >
+                Change
+              </Button>
+            </Row>
           </Show>
-        </Row>
-      </Group>
+          <Row
+            label={me.data?.password ? "Username" : "Name"}
+            hint={
+              me.data?.password
+                ? "The name you sign in with."
+                : "The name your sign-in gives Studio."
+            }
+          >
+            <span class="text-sm text-muted">{me.data?.name}</span>
+            <Show when={me.data?.password}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setOpened((n) => n + 1);
+                  setRenaming(true);
+                }}
+              >
+                Change
+              </Button>
+            </Show>
+          </Row>
+        </Group>
+      </Show>
       <Group title="Gallery">
         <Row label="Export Gallery" hint="Downloads a ZIP of everything you haven't disliked.">
           <Button
@@ -193,7 +201,7 @@ export default function Account() {
       <Group title="Danger Zone">
         <Row
           label="Reset All Settings"
-          hint="Returns your settings to Studio's defaults; your gallery, chats and library stay."
+          hint={`Returns your settings to Studio's defaults; your ${stays()}`}
         >
           <Button
             size="sm"
@@ -202,7 +210,7 @@ export default function Account() {
               confirmAction({
                 title: "Reset All Settings",
                 action: "Reset",
-                body: "Your Appearance, Models and other settings return to Studio's defaults. Your gallery, chats and library stay.",
+                body: `Your Appearance, Models and other settings return to Studio's defaults. Your ${stays()}`,
                 danger: true,
                 run: () => reset.mutate(),
               })

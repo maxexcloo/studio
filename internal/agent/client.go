@@ -248,6 +248,23 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 	return f, c.do(ctx, http.MethodGet, "/v1/fleet", nil, &f)
 }
 
+// FleetConfig reads the full text of Radiance's fleet file; a 404 Error means the agent has none.
+func (c *Client) FleetConfig(ctx context.Context) (FleetConfig, error) {
+	var cfg FleetConfig
+	return cfg, c.do(ctx, http.MethodGet, "/v1/fleet/config", nil, &cfg)
+}
+
+// CheckFleetConfig verifies the version and YAML syntax of a fleet config change without writing it.
+func (c *Client) CheckFleetConfig(ctx context.Context, version, text string) error {
+	return c.call(ctx, http.MethodPut, "/v1/fleet/config", version, map[string]any{"text": text, "checkOnly": true}, nil)
+}
+
+// SaveFleetConfig replaces Radiance's fleet file at version, validating that text is a YAML mapping.
+func (c *Client) SaveFleetConfig(ctx context.Context, version, text string) (FleetConfig, error) {
+	var cfg FleetConfig
+	return cfg, c.call(ctx, http.MethodPut, "/v1/fleet/config", version, map[string]any{"text": text}, &cfg)
+}
+
 // SetFleetModel adds or replaces a fleet entry's editable keys at the file's version.
 func (c *Client) SetFleetModel(ctx context.Context, version string, m FleetModel) (Fleet, error) {
 	var f Fleet

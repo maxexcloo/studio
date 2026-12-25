@@ -36,6 +36,7 @@ import {
   dropJudged,
   fits,
   isOff,
+  lastJudged,
   letGo,
   memberReasonsOf,
   membersOf,
@@ -198,6 +199,7 @@ export function DreamDeck() {
         void marks.mutate({ id: m.id, marks: { viewed: true } });
       }}
       active={page() === "dream"}
+      canUndo={!!lastJudged()}
       onUndo={undoLast}
       revive={revive}
       onJudge={(card, action, { liked, reason }) => {

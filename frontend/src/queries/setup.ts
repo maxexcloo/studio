@@ -19,16 +19,35 @@ async function restart() {
 }
 export const useApplySettings = () => useMutation(() => ({ mutationFn: restart }));
 
-/** Saves where Radiance runs once it answers there, restarting Studio when the address needs it; a failure shows in the form. */
+/** Tests a candidate Radiance address and optional API key variable before saving. */
+export const useTestRadiance = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (body: { url: string; apiKeyEnv?: string }) =>
+      api.request("POST /api/admin/radiance/test", { body }),
+  }));
+
+/** Saves where Radiance runs (and optionally its API key variable), restarting Studio when needed; a failure shows in the form. */
 export const useConnectRadiance = () =>
   useMutation(() => ({
     meta: { inlineError: true },
-    mutationFn: async (value: string) => {
+    mutationFn: async (input: string | { url: string; apiKeyEnv?: string | null }) => {
+      const url = typeof input === "string" ? input : input.url;
+      const apiKeyEnv = typeof input === "string" ? undefined : input.apiKeyEnv;
+      let needsRestart = false;
+      if (apiKeyEnv !== undefined) {
+        const envList = await api.request("PUT /api/admin/settings/{key}", {
+          params: { key: "radiance.api-key-env" },
+          body: { value: apiKeyEnv },
+        });
+        if (envList?.find((s) => s.key === "radiance.api-key-env")?.restart) needsRestart = true;
+      }
       const list = await api.request("PUT /api/admin/settings/{key}", {
         params: { key: "radiance.url" },
-        body: { value },
+        body: { value: url },
       });
-      if (list?.find((s) => s.key === "radiance.url")?.restart) await restart();
+      if (list?.find((s) => s.key === "radiance.url")?.restart) needsRestart = true;
+      if (needsRestart) await restart();
       void queryClient.invalidateQueries();
       // A first read still waiting to try the old address again starts afresh.
       await queryClient.resetQueries({ queryKey: keys.models, exact: true });

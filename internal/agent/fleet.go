@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -74,6 +75,12 @@ type Fleet struct {
 	Models  []FleetModel `json:"models"`
 }
 
+// FleetConfig is the full text of Radiance's fleet file and the version a change must name in If-Match.
+type FleetConfig struct {
+	Version string `json:"version"`
+	Text    string `json:"text"`
+}
+
 // Preview is the fleet file a change would write.
 type Preview struct {
 	Text string `json:"text"`
@@ -112,6 +119,18 @@ func version(raw []byte) string {
 }
 
 func (f *fleet) read() ([]byte, error) { return f.root.ReadFile(f.name) }
+
+// parseMapping checks that raw is a valid YAML document whose top level is a mapping.
+func parseMapping(raw []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return errors.New("the fleet file isn't valid YAML")
+	}
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return errors.New("the fleet file isn't a YAML mapping")
+	}
+	return nil
+}
 
 // parse reads the file's document and its models mapping.
 func parse(raw []byte) (*yaml.Node, *yaml.Node, error) {
@@ -273,6 +292,68 @@ func (s *Server) getFleet(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, Fleet{Version: version(raw), Models: list})
+}
+
+func (s *Server) getFleetConfig(w http.ResponseWriter, _ *http.Request) {
+	f := s.fleetFile(w)
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, err := f.read()
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
+		return
+	}
+	reply(w, http.StatusOK, FleetConfig{Version: version(raw), Text: string(raw)})
+}
+
+func (s *Server) putFleetConfig(w http.ResponseWriter, r *http.Request) {
+	f := s.fleetFile(w)
+	if f == nil {
+		return
+	}
+	var body struct {
+		Text      string `json:"text"`
+		CheckOnly bool   `json:"checkOnly,omitempty"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, err := f.read()
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
+		return
+	}
+	match := strings.Trim(r.Header.Get("If-Match"), `"`)
+	switch {
+	case match == "":
+		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
+		return
+	case match != version(raw):
+		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
+		return
+	}
+	next := []byte(body.Text)
+	if err := parseMapping(next); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if body.CheckOnly {
+		reply(w, http.StatusOK, FleetConfig{Version: version(raw), Text: body.Text})
+		return
+	}
+	if err := f.write(raw, next); err != nil {
+		problem(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	reply(w, http.StatusOK, FleetConfig{Version: version(next), Text: body.Text})
 }
 
 // change applies edit to the fleet file at the version If-Match names and writes it; with

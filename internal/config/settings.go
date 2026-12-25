@@ -81,6 +81,11 @@ func Variable(key string) string {
 	return "STUDIO_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(name))
 }
 
+// Editable reports whether a setting's kind can be edited in the web app (text, number, switch or list).
+func (s Setting) Editable() bool {
+	return slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind)
+}
+
 // AppSettings are the settings administrators may also set in the app.
 func AppSettings(settings []Setting) []Setting {
 	return slices.DeleteFunc(slices.Clone(settings), func(s Setting) bool { return !s.App })

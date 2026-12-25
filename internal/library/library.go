@@ -113,9 +113,12 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/fill/loras/{id...}", Handler: l.fill},
 			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: l.markReviewed},
 			{Method: "GET", Path: "/fleet", Handler: l.fleet},
+			{Method: "GET", Path: "/fleet/config", Handler: l.fleetConfig},
+			{Method: "PUT", Path: "/fleet/config", Handler: l.saveFleetConfig},
 			{Method: "GET", Path: "/fleet/suggest", Handler: l.suggestFleet},
 			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
+			{Method: "POST", Path: "/radiance/reload", Handler: l.reloadRadiance},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/templates/{kind}", Handler: l.templates},
@@ -263,7 +266,11 @@ func (l library) holdSteps(ctx context.Context, account store.Account, model, ro
 
 func (l library) changed(ctx context.Context, event string, e Entry) {
 	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
-		go l.tidy(context.WithoutCancel(ctx))
+		tidyCtx := l.Context
+		if tidyCtx == nil {
+			tidyCtx = context.WithoutCancel(ctx)
+		}
+		l.goTask(func() { l.tidy(tidyCtx) })
 	}
 	payload := map[string]any{"id": e.ID, "kind": e.Kind, "version": e.Version}
 	if e.Owner != 0 {

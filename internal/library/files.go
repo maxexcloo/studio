@@ -364,7 +364,7 @@ func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	if directory == "loras" {
-		if err := l.moveLora(r.Context(), strings.TrimSuffix(name, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0); err != nil {
+		if err := l.moveLora(r.Context(), strings.TrimSuffix(name, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
 			slog.Error("move a renamed LoRA's record", "error", err)
 		}
 	}

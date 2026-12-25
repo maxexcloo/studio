@@ -1,13 +1,25 @@
 import { Show } from "solid-js";
 
 import { reportError } from "../../queries/client";
-import { isDecided, sendUndo, useDeckFacets, type DeckView } from "../../queries/dream";
-import { useProjects } from "../../queries/dream-projects";
-import { useCloudModels, useModelName, useModels } from "../../queries/models";
-import { FilterFacets, FilterPopup, type FilterFacet } from "../../ui/filter-popup";
-import { ShowMenu } from "../../ui/show-menu";
-import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import {
+  isDecided,
+  sendUndo,
+  useDeckFacets,
+  useDeckPage,
+  useDreamCount,
+  type DeckView,
+} from "../../queries/dream";
+import { useProjects } from "../../queries/dream-projects";
+import { useLoraTitles } from "../../queries/library";
+import { useCloudModels, useModelName, useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
+import { FilterFacets, FilterPopup, type FilterFacet } from "../../ui/filter-popup";
+import { Menu } from "../../ui/menu";
+import { SHOW_TRIGGER } from "../../ui/show-menu";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { LENGTHS } from "../gallery/filters";
+import {
+  activeFilters,
   bringBack,
   isOff,
   lastJudged,
@@ -15,6 +27,7 @@ import {
   popJudged,
   prefs,
   pushJudged,
+  revivedShown,
   reviveLater,
   savePrefs,
   setFront,
@@ -28,14 +41,64 @@ export const KINDS = [
   { value: "video", label: "Videos" },
 ] as const;
 
-/** All, Images or Videos, remembered. */
-export const KindMenu = () => (
-  <ShowMenu
-    value={prefs.kind}
-    options={[...KINDS]}
-    onChange={(kind) => savePrefs({ kind: kind as DeckView["kind"] })}
-  />
-);
+/** All, Images or Videos, remembered, with each kind's live count in the menu and trigger. */
+export function KindMenu() {
+  const count = useDreamCount();
+  const deck = useDeckPage(() => prefs);
+  const perKind = (): Record<DeckView["kind"], number> | undefined => {
+    if (!count.isSuccess) return undefined;
+    const image = count.data.image.ready;
+    const video = count.data.video.ready;
+    return { "": image + video, image, video };
+  };
+  const shownCount = (): number | undefined => {
+    if (activeFilters(prefs)) {
+      if (!deck.isSuccess) return undefined;
+      const cards = deck.data.cards ?? [];
+      const base = deck.data.total ?? cards.length;
+      const gone = cards.filter((c) => isOff(c.id)).length;
+      const back = revivedShown().filter((c) => !cards.some((x) => x.id === c.id)).length;
+      return Math.max(0, base - gone + back);
+    }
+    return perKind()?.[prefs.kind];
+  };
+  const label = () => KINDS.find((k) => k.value === prefs.kind)?.label ?? "All";
+  return (
+    <Menu
+      label="Show"
+      placement="bottom-start"
+      items={() => {
+        const totals = perKind();
+        return KINDS.map((k) => ({
+          label: k.label,
+          hint: totals ? String(totals[k.value]) : undefined,
+          checked: k.value === prefs.kind,
+          onSelect: () => savePrefs({ kind: k.value }),
+        }));
+      }}
+      trigger={(p) => (
+        <Button {...p} variant="ghost" menu class={[SHOW_TRIGGER, "shrink-0"]}>
+          <span class="truncate">{label()}</span>
+          <Show when={shownCount() !== undefined}>
+            <span class="shrink-0 font-normal text-muted tabular-nums">{shownCount()}</span>
+          </Show>
+        </Button>
+      )}
+    />
+  );
+}
+
+const ASPECTS: Record<string, string> = {
+  landscape: "Landscape",
+  portrait: "Portrait",
+  square: "Square",
+};
+
+const FORMATS: Record<string, string> = {
+  pair: "Comparison",
+  set: "Series",
+  single: "Single",
+};
 
 /** Where the deck's cards came from, as its Filters name them. */
 const SOURCES: Record<string, string> = {
@@ -45,13 +108,16 @@ const SOURCES: Record<string, string> = {
   projects: "Projects",
 };
 
-/** The deck's Filters: where cards came from, their model and project, among those its ready cards have. */
+const LENGTH_ORDER = ["short", "medium", "long"] as const;
+
+/** The deck's Filters, A–Z by section, among the traits its ready cards actually have. */
 export function DeckFilters() {
   const facets = useDeckFacets(() => prefs);
   const models = useModels();
   const cloud = useCloudModels();
   const projects = useProjects();
   const modelName = useModelName();
+  const loraTitle = useLoraTitles();
   const named = (ids: string[]) =>
     ids
       .map((id) => ({ value: id, label: modelName(id) }))
@@ -63,12 +129,60 @@ export function DeckFilters() {
     // A filter in use stays, so it can be put back, even once no card has it.
     const keep = (ids: string[], current: string) =>
       current && !ids.includes(current) ? [...ids, current] : ids;
+    const aspects = keep(f?.aspects ?? [], prefs.aspect);
+    if (aspects.length > 1 || prefs.aspect)
+      list.push({
+        title: "Aspect Ratio",
+        value: prefs.aspect,
+        options: aspects
+          .map((a) => ({ value: a, label: ASPECTS[a] ?? a }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+        onChange: (aspect) => savePrefs({ aspect }),
+      });
+    const formats = keep(f?.formats ?? [], prefs.format);
+    if (formats.length > 1 || prefs.format)
+      list.push({
+        title: "Format",
+        value: prefs.format,
+        options: formats
+          .map((x) => ({ value: x, label: FORMATS[x] ?? x }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+        onChange: (format) => savePrefs({ format }),
+      });
+    const lengths = keep(f?.lengths ?? [], prefs.length);
+    if (lengths.length > 1 || prefs.length)
+      list.push({
+        title: "Length",
+        scale: true,
+        value: prefs.length,
+        options: LENGTH_ORDER.filter((l) => lengths.includes(l)).map((l) => ({
+          value: l,
+          label: LENGTHS[l].label,
+        })),
+        onChange: (length) => savePrefs({ length }),
+      });
+    const loras = keep(f?.loras ?? [], prefs.lora);
+    if (loras.length > 0 || prefs.lora) {
+      const options = loras
+        .map((l) => ({ value: l, label: loraTitle(l) ?? "" }))
+        .filter((o) => o.label)
+        .sort((a, b) => a.label.localeCompare(b.label));
+      if (options.length > 0)
+        list.push({
+          title: "LoRA",
+          value: prefs.lora,
+          options,
+          onChange: (lora) => savePrefs({ lora }),
+        });
+    }
     const sources = keep(f?.sources ?? [], prefs.source);
     if (sources.length > 1 || prefs.source)
       list.push({
         title: "Made From",
         value: prefs.source,
-        options: sources.map((s) => ({ value: s, label: SOURCES[s] ?? s })),
+        options: sources
+          .map((s) => ({ value: s, label: SOURCES[s] ?? s }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (source) => savePrefs({ source }),
       });
     // Names wait for the model lists, so no ID shows meanwhile.
@@ -95,12 +209,22 @@ export function DeckFilters() {
       });
     return list;
   };
-  const active = () => [prefs.source, prefs.model, prefs.project].filter(Boolean).length;
+  const active = () => activeFilters(prefs);
   return (
     <Show when={facetList().length}>
       <FilterPopup
         active={active()}
-        onReset={() => savePrefs({ source: "", model: "", project: "" })}
+        onReset={() =>
+          savePrefs({
+            aspect: "",
+            format: "",
+            length: "",
+            lora: "",
+            source: "",
+            model: "",
+            project: "",
+          })
+        }
       >
         <FilterFacets facets={facetList()} />
       </FilterPopup>

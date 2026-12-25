@@ -27,6 +27,14 @@ test("Dream's bar shows all kinds, narrows by kind and source, sorts, and pauses
   });
   const all = [card(1, "image", "explore", "ideas"), card(2, "video", "comparison", "comparisons")];
   const asked: URLSearchParams[] = [];
+  await page.route("**/api/plugins/dream/count", (route) =>
+    route.fulfill({
+      json: {
+        image: { comparisons: 0, failed: 0, pending: 0, ready: 1 },
+        video: { comparisons: 1, failed: 0, pending: 0, ready: 0 },
+      },
+    }),
+  );
   await page.route("**/api/plugins/dream/cards?*", (route) => {
     const q = new URL(route.request().url()).searchParams;
     asked.push(q);
@@ -36,7 +44,19 @@ test("Dream's bar shows all kinds, narrows by kind and source, sorts, and pauses
         (!q.get("source") || c.sourceGroup === q.get("source")),
     );
     return route.fulfill({
-      json: { cards, facets: { sources: ["comparisons", "ideas"], models: [], projects: [] } },
+      json: {
+        cards,
+        total: cards.length,
+        facets: {
+          aspects: ["landscape", "portrait"],
+          formats: ["pair", "single"],
+          lengths: [],
+          loras: [],
+          sources: ["comparisons", "ideas"],
+          models: [],
+          projects: [],
+        },
+      },
     });
   });
   await page.route(/\/api\/plugins\/dream\/(pause|resume)$/, (route) =>
@@ -45,22 +65,35 @@ test("Dream's bar shows all kinds, narrows by kind and source, sorts, and pauses
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
-  // All is the default and holds both kinds; the bar has no Pause or Resume of its own.
-  await expect(page.getByRole("button", { name: "All", exact: true })).toBeVisible();
+  // All is the default with its ready count; Sort sits directly left of More, and the bar has no Pause or Resume of its own.
+  const allBtn = page.getByRole("button", { name: /^All\b/ });
+  await expect(allBtn).toContainText("2");
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
+  const sortBox = (await page.getByRole("button", { name: "Sort" }).boundingBox())!;
+  const moreBox = (await page.getByRole("button", { name: "More" }).boundingBox())!;
+  expect(sortBox.x + sortBox.width).toBeLessThanOrEqual(moreBox.x + 2);
+  expect(moreBox.x - (sortBox.x + sortBox.width)).toBeLessThan(24);
 
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Videos" }).click();
+  await allBtn.click();
+  await expect(page.getByRole("menuitemradio", { name: /^All\b/ })).toContainText("2");
+  await expect(page.getByRole("menuitemradio", { name: /^Images\b/ })).toContainText("1");
+  await expect(page.getByRole("menuitemradio", { name: /^Videos\b/ })).toContainText("1");
+  await page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
   await expect(face).toContainText("Bar card 2");
 
-  await page.getByRole("button", { name: "Videos", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "All" }).click();
+  const videosBtn = page.getByRole("button", { name: /^Videos\b/ });
+  await expect(videosBtn).toContainText("1");
+  await videosBtn.click();
+  await page.getByRole("menuitemradio", { name: /^All\b/ }).click();
   await page.getByRole("button", { name: "Filters" }).click();
+  await expect(page.getByRole("radiogroup", { name: "Aspect Ratio" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Format" })).toBeVisible();
   await page.getByRole("radio", { name: "New Ideas" }).click();
   await expect.poll(() => asked.at(-1)?.get("source")).toBe("ideas");
   await page.keyboard.press("Escape");
   await expect(face).toContainText("Bar card 1");
   await expect(page.getByText("Bar card 2")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^All\b/ })).toContainText("1");
 
   await page.getByRole("button", { name: "Sort" }).click();
   await page.getByRole("menuitemradio", { name: "Oldest First" }).click();

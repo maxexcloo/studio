@@ -158,23 +158,22 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 }
 
 func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
+	admin := session.Account.Role == store.Administrator
 	// The setup steps start from the address Radiance answers at, until the file or the app sets it.
 	found := ""
-	setup, err := a.needsSetup(r, session.Account)
-	if !lookup(w, err) {
-		return
-	}
-	if setup && !a.Settings.File.Has("radiance.url") {
-		stored, err := a.DB.Settings(r.Context())
+	if admin {
+		setup, err := a.needsSetup(r, session.Account)
 		if !lookup(w, err) {
 			return
 		}
-		if _, set := stored["radiance.url"]; !set {
-			found = a.findRadiance(r.Context())
+		if setup && !a.Settings.File.Has("radiance.url") {
+			stored, err := a.DB.Settings(r.Context())
+			if !lookup(w, err) {
+				return
+			}
+			if _, set := stored["radiance.url"]; !set {
+				found = a.findRadiance(r.Context())
+			}
 		}
 	}
 	plugin.JSON(w, 200, struct {
@@ -186,7 +185,7 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		Agent       bool   `json:"agent"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), a.Agent != nil, found})
+		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), admin && a.Agent != nil, found})
 }
 
 type radianceProbe struct {

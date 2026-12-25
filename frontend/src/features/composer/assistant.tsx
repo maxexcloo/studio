@@ -21,14 +21,13 @@ import { useGenerate } from "./submit";
 export function AssistantChip() {
   const me = useMe();
   return (
-    <Show when={hasPlugin(me, "chat")}>
+    <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
       <Tools />
     </Show>
   );
 }
 
 function Tools() {
-  const me = useMe();
   const enhance = useEnhance();
   const gen = useGenerate();
   const review = useReviewFirst();
@@ -116,41 +115,39 @@ function Tools() {
               Review Prompt First
             </Choice>
             <hr class="my-1 border-separator" />
-            <Show when={me.data?.access.features?.promptAssistant}>
-              <PickerHeading>Enhance</PickerHeading>
-              <For each={enhance.levels()} keyed={(l) => l.id}>
-                {(l) => (
-                  <>
-                    <Show when={l().section}>
-                      {(section) => <PickerHeading>{section()}</PickerHeading>}
-                    </Show>
-                    <Choice
-                      on={enhance.level() === l().id}
-                      description={l().hint}
-                      onClick={() => updateDraft({ enhance: l().id })}
-                    >
-                      {l().name}
-                    </Choice>
-                  </>
-                )}
-              </For>
-              <PickerHeading>Add-Ons</PickerHeading>
-              <For
-                each={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
-                keyed={(a) => a.id}
-              >
-                {(a) => (
+            <PickerHeading>Enhance</PickerHeading>
+            <For each={enhance.levels()} keyed={(l) => l.id}>
+              {(l) => (
+                <>
+                  <Show when={l().section}>
+                    {(section) => <PickerHeading>{section()}</PickerHeading>}
+                  </Show>
                   <Choice
-                    toggle
-                    on={enhance.addOnsOn().includes(a().id)}
-                    description={a().hint}
-                    onClick={() => enhance.toggle(a().id)}
+                    on={enhance.level() === l().id}
+                    description={l().hint}
+                    onClick={() => updateDraft({ enhance: l().id })}
                   >
-                    {a().name}
+                    {l().name}
                   </Choice>
-                )}
-              </For>
-            </Show>
+                </>
+              )}
+            </For>
+            <PickerHeading>Add-Ons</PickerHeading>
+            <For
+              each={enhance.addOns().filter((a) => a.id !== NEGATIVE || current()?.caps.negative)}
+              keyed={(a) => a.id}
+            >
+              {(a) => (
+                <Choice
+                  toggle
+                  on={enhance.addOnsOn().includes(a().id)}
+                  description={a().hint}
+                  onClick={() => enhance.toggle(a().id)}
+                >
+                  {a().name}
+                </Choice>
+              )}
+            </For>
             <Show
               when={draft().prompt.trim()}
               fallback={

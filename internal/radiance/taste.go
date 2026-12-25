@@ -32,7 +32,11 @@ func (c *Client) embed(ctx context.Context, model string, input any, count int) 
 		if c.Gateway == nil {
 			return nil, errNoGateway
 		}
-		vectors, err := c.Gateway.embed(ctx, GatewayModel(model), input, count)
+		target := GatewayModel(model)
+		if c.Gateway.ResolveModel != nil {
+			target = c.Gateway.ResolveModel(model)
+		}
+		vectors, err := c.Gateway.embed(ctx, target, input, count)
 		return vectors, withhold(err)
 	}
 	payload, err := json.Marshal(struct {

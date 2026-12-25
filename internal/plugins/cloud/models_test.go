@@ -1,15 +1,21 @@
 package cloud
 
 import (
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
@@ -124,5 +130,161 @@ func TestEmbeddingModelsReadTextAndImages(t *testing.T) {
 	models, err := shared.Models(t.Context())
 	if err != nil || len(models) != 2 {
 		t.Fatalf("an embedding model was offered for chat: %+v %v", models, err)
+	}
+}
+
+func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[
+			{"id":"grok-imagine-image-2.0"},
+			{"id":"gpt-image-1"},
+			{"id":"custom-painter","architecture":{"output_modalities":["image"]}},
+			{"id":"sora-2"},
+			{"id":"gpt-4o","architecture":{"output_modalities":["text"]}}
+		]}`)
+	}))
+	defer gateway.Close()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(t.Context(), "CREATE TABLE IF NOT EXISTS library_items(owner_id INTEGER, kind TEXT, id TEXT, reviewed_at INTEGER)"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), "INSERT INTO restricted_models(model) VALUES (?)", "gpt-image-1")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUDIO_TEST_CLOUD_KEY", "key")
+	part, err := (Plugin{}).Configure(plugin.Services{Store: db}, map[string]any{
+		"url":         gateway.URL,
+		"api-key-env": "STUDIO_TEST_CLOUD_KEY",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GenerationModels returns both Grok and dynamic OpenAI-compatible image/video models, excluding chat models.
+	ids, err := part.Cloud.GenerationModels(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(ids); got != "[grok-imagine-image-2.0 gpt-image-1 custom-painter sora-2]" {
+		t.Fatalf("GenerationModels = %s", got)
+	}
+	// Dynamic families and capabilities are populated.
+	caps, ok := part.Cloud.Generation("gpt-image-1")
+	if !ok || caps.Kind != "image" || !caps.Edit {
+		t.Fatalf("gpt-image-1 caps = %+v %v", caps, ok)
+	}
+	if fam := cloudFamily("gpt-image-1"); fam != "gpt-image" {
+		t.Fatalf("cloudFamily(gpt-image-1) = %q", fam)
+	}
+	if fam := cloudFamily("grok-imagine-image-2.0"); fam != "grok-imagine" {
+		t.Fatalf("cloudFamily(grok) = %q", fam)
+	}
+	// Restricted models are hidden from GET /models and refused by Authorize when uncensoredModels is false.
+	censored := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": false}}}
+	uncensored := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
+	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
+	for _, r := range part.Routes {
+		if r.Path == "/models" {
+			modelsHandler = r.Handler
+		}
+	}
+	w := httptest.NewRecorder()
+	modelsHandler(w, httptest.NewRequest("GET", "/models", nil), censored)
+	var reply struct{ Data []generationModel }
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range reply.Data {
+		if m.ID == "gpt-image-1" {
+			t.Fatal("restricted cloud model leaked to censored account")
+		}
+	}
+	if len(reply.Data) != 3 {
+		t.Fatalf("censored account got %d models, want 3: %+v", len(reply.Data), reply.Data)
+	}
+	if err := part.Jobs["image"].(provider).Authorize(t.Context(), censored, "gpt-image-1"); !errors.Is(err, store.ErrModelAccess) {
+		t.Fatalf("censored Authorize(gpt-image-1) = %v, want ErrModelAccess", err)
+	}
+	if err := part.Jobs["image"].(provider).Authorize(t.Context(), uncensored, "gpt-image-1"); err != nil {
+		t.Fatalf("uncensored Authorize(gpt-image-1) = %v", err)
+	}
+	if err := part.Jobs["video"].(provider).Authorize(t.Context(), censored, "sora-2"); err != nil {
+		t.Fatalf("Authorize(sora-2) = %v", err)
+	}
+}
+
+func TestGenericChatGatewayWithoutCloudPrefix(t *testing.T) {
+	var seenModel string
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[
+				{"id":"gpt-4o","context_length":128000,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+				{"id":"dall-e-3"},
+				{"id":"clip-embed","architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]}}
+			]}`)
+		case "/v1/chat/completions":
+			var req struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			seenModel = req.Model
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"hello"}}]}`)
+		}
+	}))
+	defer gateway.Close()
+	t.Setenv("STUDIO_TEST_GENERIC_KEY", "key")
+	shared, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_GENERIC_KEY"}.cloud(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := shared.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 1 || models[0].ID != "cloud/gpt-4o" {
+		t.Fatalf("generic chat models = %+v, want [cloud/gpt-4o]", models)
+	}
+	embedders, err := shared.Embedders(t.Context())
+	if err != nil || len(embedders) != 1 || embedders[0].ID != "cloud/clip-embed" {
+		t.Fatalf("generic embedders = %+v, %v", embedders, err)
+	}
+	if got := shared.Gateway.ResolveModel("cloud/clip-embed"); got != "clip-embed" {
+		t.Fatalf("ResolveModel(cloud/clip-embed) = %q, want clip-embed", got)
+	}
+	// Calling Chat strips Studio's cloud/ prefix when the upstream gateway listed gpt-4o directly.
+	reply, err := shared.Chat(t.Context(), "cloud/gpt-4o", nil)
+	if err != nil || reply != "hello" || seenModel != "gpt-4o" {
+		t.Fatalf("Chat reply=%q seenModel=%q err=%v", reply, seenModel, err)
+	}
+}
+
+func TestGatewayMetricsRefusesCrossHostRedirect(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Metrics-Key") != "" {
+			t.Error("metrics token leaked across redirect to another host")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/metrics", http.StatusFound)
+	}))
+	defer origin.Close()
+	t.Setenv("STUDIO_TEST_METRICS_TOKEN", "secret-metrics-token")
+	m, err := chatGateway{
+		MetricsURL:      origin.URL + "/metrics",
+		MetricsTokenEnv: "STUDIO_TEST_METRICS_TOKEN",
+		MetricsHeader:   "X-Metrics-Key",
+	}.metrics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.fetch(t.Context()); err == nil {
+		t.Fatal("expected cross-host redirect to be refused")
 	}
 }

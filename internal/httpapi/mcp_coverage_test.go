@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // reach is the Chat and MCP tool that does what each route that changes something does, or, after
@@ -31,6 +33,7 @@ var reach = map[string]string{
 	"POST /api/auth/logout":     "no: signing out is the session's own",
 	"PUT /api/me/password":      "no: a password is changed in person",
 	"PUT /api/me/username":      "no: a sign-in name is changed in person",
+	"PATCH /api/me":             "no: a display name is changed in person",
 	"DELETE /api/sessions":      "no: signing other devices out is a security step taken in person",
 	"DELETE /api/sessions/{id}": "no: signing a device out is a security step taken in person",
 	"PUT /api/me/features":      "no: a model must never turn uncensored models back on for a person; they switch it in Settings",
@@ -108,6 +111,7 @@ var reach = map[string]string{
 	"POST /api/admin/services/{service}/stop":   "maintenance",
 	"POST /api/admin/gallery/descriptions":      "maintenance",
 	"PUT /api/admin/settings/{key}":             "set_settings",
+	"POST /api/admin/radiance/test":             "no: tests a candidate Radiance address before saving it",
 	"POST /api/admin/restart":                   "maintenance",
 	"POST /api/admin/setup":                     "no: closes the setup steps, the screen's own state; set_settings and maintenance make every change in them",
 	"POST /api/admin/benchmarks":                "no: a benchmark results file is uploaded from disk",
@@ -200,8 +204,10 @@ var reach = map[string]string{
 	"PUT /api/library/files/{directory}/{name...}":      "no: streams a model file from the browser",
 	"POST /api/library/checksums":                       "library_files",
 	"DELETE /api/library/downloads/{id}":                "library_files",
+	"PUT /api/library/fleet/config":                     "library_files",
 	"PUT /api/library/fleet/models/{name}":              "library_files",
 	"DELETE /api/library/fleet/models/{name}":           "library_files",
+	"POST /api/library/radiance/reload":                 "fleet",
 	"POST /api/library/radiance/models/{name}/{action}": "fleet",
 	"POST /api/library/loras/activation":                "fleet",
 	"DELETE /api/library/loras/activation":              "fleet",
@@ -289,6 +295,7 @@ func TestEveryChangeHasATool(t *testing.T) {
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
 		func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
+			s.Admin.Benchmarks = func(http.ResponseWriter, *http.Request, store.Account) {}
 		})
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",

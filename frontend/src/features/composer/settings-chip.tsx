@@ -351,7 +351,7 @@ export function SettingsChip() {
                   onChange={(seed) => updateDraft({ seed: seed.replace(/\D/g, "") })}
                   inputmode="numeric"
                   placeholder="Random"
-                  class="text-base tabular-nums md:text-sm"
+                  class="tabular-nums"
                 />
                 <Button
                   variant="secondary"

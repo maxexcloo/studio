@@ -18,12 +18,20 @@ import (
 
 // The tools run Dream's own routes, so a chat and the app share every check.
 func (s *service) tools() map[string]plugin.Tool {
+	reasonTeach := ""
+	localTasteField := ""
+	projectSwitches := "and favoured switch"
+	if s.Enabled("taste") {
+		reasonTeach = "taste and skip teach taste; "
+		localTasteField = `"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},` + "\n"
+		projectSwitches = "favoured and taste switches"
+	}
 	card := `"card":{"type":"integer","description":"The card to judge, undo or annotate."}`
 	// judge is judge_dream's arguments; an administrator's copy adds account.
 	judge := `
 "action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings","suggest","allocation","reset_limit","withdraw_failed","keep_discard"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, write notes, pause or resume Dream, decide an Inbox suggestion, clear the Inbox or ask for suggestions now, change the user's Dream settings or daily allocation, start today's count of a kind afresh, take failed cards out of the deck, or keep a discarded result after all."},
 ` + card + `,
-"reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
+"reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. ` + reasonTeach + `similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
 "settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward; keep_discard: the discarded result."},
@@ -54,8 +62,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{"enum":["steps","cfg","seconds","count"]},
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
-"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},
-"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
+` + localTasteField + `"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
 	sites, siteLabels, outsideSites := []string{"gallery"}, []string{}, []string{}
@@ -79,11 +86,19 @@ func (s *service) tools() map[string]plugin.Tool {
 		sourceAbout = "add_source: what was added. Import a " + strings.Join(outsideSites, " or ") + " picture, video or post first and give its media; install a LoRA or model first and give its ID."
 	}
 	siteEnum, _ := json.Marshal(sites)
+	sources := []string{"ideas", "likes"}
+	sourceDesc := "cards: only those from new ideas, from liked results or projects."
+	if s.Enabled("compare") {
+		sources = append(sources, "comparisons")
+		sourceDesc = "cards: only those from new ideas, from liked results, comparisons or projects."
+	}
+	sources = append(sources, "projects")
+	sourcesEnum, _ := json.Marshal(sources)
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
 "action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results (with the reason where Dream set one aside itself)."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
-"source":{"enum":["ideas","likes","comparisons","projects"],"description":"cards: only those from new ideas, from liked results, comparisons or projects."},
+"source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
 "sort":{"enum":["mixed","newest","oldest"],"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
@@ -118,7 +133,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "name":{"type":"string","description":"lora or model: its ID here; leave out for one not installed."},
 "picture":{"type":"string","description":"lora or model: an HTTPS link to its picture on its site."}},"required":["kind","site"]},
 "sourceId":{"type":"integer","description":"remove_source: the source, from sources."}`, `"action"`),
-			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
+			Description: "Create or edit a Dream project: its brief, limits, Animate template, " + projectSwitches + "; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project; its results stay in the gallery, and edit_project undo brings it back. Only when the user asks."},
 	}

@@ -31,7 +31,7 @@ var Features = []Feature{
 	{"cloudModels", "Cloud Models", "Image, video and text models that run in the cloud.", "cloud models", "cloud"},
 	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream", "dream"},
 	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs", ""},
-	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant", ""},
+	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant", "chat"},
 	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Administration › Models.", "uncensored models", ""},
 }
 
@@ -171,6 +171,20 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=? WHERE id=?", string(data), id); err != nil {
+			return err
+		}
+		var err error
+		a, err = fetchAccount(ctx, tx, id)
+		return err
+	})
+	return a, err
+}
+
+// RenameAccount updates an account's display name without changing its sign-in identity.
+func (s *Store) RenameAccount(ctx context.Context, id int64, name string) (Account, error) {
+	var a Account
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET name=? WHERE id=? AND deleted=0", name, id); err != nil {
 			return err
 		}
 		var err error

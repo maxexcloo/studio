@@ -490,17 +490,23 @@ function ModelVersion(props: { page: Page }) {
         <Show when={!p().installed() && p().canInstall() && p().older()}>
           {(old) => <p class="text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
         </Show>
-        <Show when={p().install.download()}>
+        <Show when={p().install.download()?.state !== "cancelled" && p().install.download()}>
           {(d) => (
             <div class="space-y-1">
-              <Show when={d().state === "downloading"}>
+              <Show when={d().state === "downloading" && d().total}>
                 <Progress value={p().install.percent()} label={`Downloading ${p().m()!.name}`} />
               </Show>
               <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
                 {d().error ??
                   (d().state === "done"
                     ? "Downloaded. Adding to Library…"
-                    : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
+                    : d().state === "queued"
+                      ? "Waiting to download…"
+                      : d().reconnecting
+                        ? "Reconnecting…"
+                        : d().total
+                          ? `${bytes(d().received)} of ${bytes(d().total!)}`
+                          : bytes(d().received))}
               </p>
             </div>
           )}

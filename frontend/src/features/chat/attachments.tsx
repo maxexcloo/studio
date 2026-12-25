@@ -1,5 +1,5 @@
 import { FileText, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
@@ -47,10 +47,28 @@ export function useAttachments(
   readsDocuments: () => boolean,
 ) {
   const upload = useUpload();
-  const [attachments, setAttachments] = createSignal<Attachment[]>(() => [
+  const [attachments, setRawAttachments] = createSignal<Attachment[]>(() => [
     ...start().images.map((id) => ({ key: keySeq++, name: "Image", id, url: thumbUrl({ id }) })),
     ...(start().files ?? []).map((f) => ({ key: keySeq++, ...f })),
   ]);
+  const blobs = new Set<string>();
+  const revoke = (url?: string) => {
+    if (url && blobs.delete(url)) URL.revokeObjectURL(url);
+  };
+  const setAttachments = (next: Attachment[] | ((prev: Attachment[]) => Attachment[])) => {
+    setRawAttachments((prev) => {
+      const list = typeof next === "function" ? next(prev) : next;
+      if (blobs.size) {
+        const live = new Set(list.map((x) => x.url));
+        for (const url of blobs) if (!live.has(url)) revoke(url);
+      }
+      return list;
+    });
+  };
+  onCleanup(() => {
+    for (const url of blobs) URL.revokeObjectURL(url);
+    blobs.clear();
+  });
   const attach = (files: FileList | File[]) => {
     for (const file of files) {
       const a: Attachment = { key: keySeq++, name: file.name };
@@ -60,12 +78,18 @@ export function useAttachments(
         continue;
       }
       if (image) {
-        a.url = URL.createObjectURL(file);
+        const blobUrl = URL.createObjectURL(file);
+        blobs.add(blobUrl);
+        a.url = blobUrl;
         // A failed upload drops the attachment; the shared toast reports a failed request.
-        const settle = (id?: number) =>
+        const settle = (id?: number) => {
           setAttachments((l) =>
-            l.flatMap((x) => (x.key !== a.key ? [x] : id ? [{ ...x, id }] : [])),
+            l.flatMap((x) =>
+              x.key !== a.key ? [x] : id ? [{ ...x, id, url: thumbUrl({ id }) }] : [],
+            ),
           );
+          revoke(blobUrl);
+        };
         upload.mutate([file]).then(
           (r) => {
             if (!r?.[0]?.media)

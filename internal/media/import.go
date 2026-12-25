@@ -88,7 +88,7 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 		}
 	}
 	name := strings.TrimSpace(strings.ToValidUTF8(path.Base(strings.ReplaceAll(filename, "\\", "/")), ""))
-	if name == "." || name == "/" {
+	if name == "." || name == ".." || name == "/" {
 		name = ""
 	}
 	if format == "image/heic" && name != "" {

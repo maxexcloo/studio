@@ -40,6 +40,7 @@ export const libraryKeys = {
   // Under files, so whatever refreshes the files listing refreshes this too.
   downloads: ["plugin", "library", "files", "downloads"],
   fleet: ["plugin", "library", "fleet"],
+  fleetConfig: ["plugin", "library", "fleet", "config"],
   hub: (q: string, kind: string) => ["plugin", "library", "hub", q, kind],
   hubFiles: (repo: string, kind: string) => ["plugin", "library", "hub-files", repo, kind],
   items: (kind: string) => ["plugin", "library", "items", kind],
@@ -75,6 +76,13 @@ export const libraryQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/library/fleet"),
       queryKey: libraryKeys.fleet,
+    }),
+  /** Radiance's raw fleet file (radiance.yaml) and its version; administrators with studio-agent only. */
+  fleetConfig: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/library/fleet/config"),
+      queryKey: libraryKeys.fleetConfig,
+      staleTime: 0,
     }),
   /** Hugging Face repositories holding files Radiance loads, most downloaded first; LoRAs by their tag. */
   hub: (q: string, kind: string) =>

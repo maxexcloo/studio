@@ -11,7 +11,7 @@ export function Progress(props: { value: number; label: string; class?: string }
     >
       <div class="relative h-1 overflow-hidden rounded-xs bg-default">
         <div
-          class="absolute start-0 top-0 h-full w-full origin-left rounded-xs bg-brand"
+          class="absolute start-0 top-0 h-full w-full origin-left rounded-xs bg-brand transition-transform duration-(--duration-settle) ease-(--ease-out)"
           style={{ transform: `scaleX(${props.value / 100})` }}
         />
       </div>

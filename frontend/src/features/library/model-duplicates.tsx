@@ -27,7 +27,7 @@ function DuplicateGroup(props: {
           options={props.list.map((e) => ({ value: e.id, label: `${e.id} · v${e.version}` }))}
           onChange={setKept}
         />
-        <Button size="sm" variant="secondary" onClick={() => props.onMerge(kept())}>
+        <Button variant="secondary" onClick={() => props.onMerge(kept())}>
           Merge
         </Button>
       </div>

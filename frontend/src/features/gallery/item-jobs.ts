@@ -173,7 +173,8 @@ export function useItemJobs(options: Options) {
     upscalers = useUpscalers();
   const me = useMe(),
     writer = useAssistantModel();
-  const writing = () => hasPlugin(me, "chat") && !!writer();
+  const writing = () =>
+    hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
   /** One item's animate request, which fails with the reason Studio gives for that item. */
   const animateOne = (path: "/animate" | "/animate/prompts", body: ChatAnimateInputInput) =>
     api.request(`POST /api/plugins/chat${path}`, { body }).then((r) => {

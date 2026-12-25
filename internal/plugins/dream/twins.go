@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -56,7 +57,49 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
+	var maxOwn, minOwn int64
+	for _, card := range unmeasured {
+		own := media[card]
+		if embedded[own] == nil {
+			continue
+		}
+		if maxOwn == 0 || own > maxOwn {
+			maxOwn = own
+		}
+		if minOwn == 0 || own < minOwn {
+			minOwn = own
+		}
+	}
+	if maxOwn == 0 {
+		return nil
+	}
 	cutoff := time.Now().Add(-similarPause).UnixMilli()
+	var history []int64
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT x.id"+newIdeas+" AND x.id<?2 AND c.created_at>=?3 ORDER BY x.id DESC",
+			account, maxOwn, cutoff)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		belowMin := 0
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			history = append(history, id)
+			if id < minOwn {
+				belowMin++
+				if belowMin >= twinHistory {
+					break
+				}
+			}
+		}
+		return rows.Err()
+	}); err != nil {
+		return err
+	}
 	earlierByCard := make(map[int64][]int64, len(unmeasured))
 	seenEarlier := map[int64]bool{}
 	var allEarlier []int64
@@ -65,18 +108,13 @@ func (s *service) holdTwins(ctx context.Context, account int64) error {
 		if embedded[own] == nil {
 			continue
 		}
-		var earlier []int64
-		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(ctx, "SELECT x.id"+newIdeas+" AND x.id<?2 AND c.created_at>=?3 ORDER BY x.id DESC LIMIT ?4",
-				account, own, cutoff, twinHistory)
-			if err != nil {
-				return err
+		i, _ := slices.BinarySearchFunc(history, own, func(id, target int64) int {
+			if id >= target {
+				return -1
 			}
-			earlier, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
-			return err
-		}); err != nil {
-			return err
-		}
+			return 1
+		})
+		earlier := history[i:min(i+twinHistory, len(history))]
 		earlierByCard[card] = earlier
 		for _, id := range earlier {
 			if !seenEarlier[id] {

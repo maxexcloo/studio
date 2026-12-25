@@ -182,7 +182,7 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
 	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
 		row_number() OVER (PARTITION BY account_id, `+laneOf("jobs")+` ORDER BY `+jobLine+`),
-		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, `+jobLine)
+		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id AND served.started_at IS NOT NULL) NULLS FIRST, `+jobLine)
 }
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
@@ -278,6 +278,34 @@ func (s *Store) GroupImages(ctx context.Context, account, group int64) (all, wai
 		coalesce(sum(CASE WHEN status='queued' THEN max(coalesce(count,1),1) END),0) FROM jobs
 		WHERE account_id=? AND coalesce(group_id,id)=? AND kind='image'`, account, group).Scan(&all, &waiting)
 	return all, waiting, err
+}
+
+// GroupImagesBatch counts the images each listed group's jobs ask for, finished or not.
+func (s *Store) GroupImagesBatch(ctx context.Context, account int64, groups []int64) (map[int64]int, error) {
+	counts := make(map[int64]int, len(groups))
+	if len(groups) == 0 {
+		return counts, nil
+	}
+	wanted, err := json.Marshal(groups)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(group_id,id), coalesce(sum(max(coalesce(count,1),1)),0) FROM jobs
+		WHERE account_id=? AND coalesce(group_id,id) IN (SELECT value FROM json_each(?)) AND kind='image'
+		GROUP BY coalesce(group_id,id)`, account, string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var group int64
+		var all int
+		if err := rows.Scan(&group, &all); err != nil {
+			return nil, err
+		}
+		counts[group] = all
+	}
+	return counts, rows.Err()
 }
 
 // SetGroupSpeed sets the Speed of one group's jobs that wait unsent, returning them.

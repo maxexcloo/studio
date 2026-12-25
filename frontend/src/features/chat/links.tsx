@@ -1,13 +1,21 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { toolLinks } from "./tools";
 
 /** A call's records as buttons that open them. */
 export function Links(props: { name: string; result?: string }) {
   const navigate = useNavigate();
-  const links = createMemo(() => toolLinks(props.name, props.result));
+  const me = useMe();
+  const links = createMemo(() =>
+    toolLinks(props.name, props.result).filter(
+      (l) =>
+        (!l.href.startsWith("/compare/") || hasPlugin(me, "compare")) &&
+        (!l.href.startsWith("/dream-settings/") || hasPlugin(me, "dream")),
+    ),
+  );
   return (
     <Show when={links().length}>
       <div class="flex flex-wrap gap-1.5">

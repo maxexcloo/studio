@@ -76,7 +76,18 @@ export default function Dream() {
       void allocate.mutate({ ...state.data.allocation, ...limits() }).then(clear, clear);
     }, 400);
   };
+  const resetLimit = (key: "imageLimit" | "videoLimit") =>
+    limit(key) !== state.data.limits[key]
+      ? () => {
+          clearTimeout(limitTimer);
+          setLimits({});
+          void allocate.mutate({ ...state.data.allocation, [key]: null });
+        }
+      : undefined;
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
+  const me = useMe();
+  const admin = () => isAdmin(me);
+  const mixKeys = (): Numeric[] => (hasPlugin(me, "compare") ? MIX : ["mixExisting", "mixNew"]);
   const reset = <K extends keyof DreamPersonal>(key: K) =>
     value(key) !== state.data.defaults[key]
       ? () =>
@@ -87,19 +98,24 @@ export default function Dream() {
               : { [key]: state.data.defaults[key] },
           )
       : undefined;
-  const me = useMe();
-  const admin = () => isAdmin(me);
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
-    // The mix's shares always total 100: moving one shares what is left between the other two as
+    // The mix's shares always total 100: moving one shares what is left between the others as
     // they stood, or evenly when both are at 0.
-    if (MIX.includes(key)) {
-      const [a, b] = MIX.filter((k) => k !== key);
-      const left = 100 - v;
-      const both = value(a) + value(b);
-      const first = Math.round(both ? (left * value(a)) / both : left / 2);
-      setLocal((l) => ({ ...l, [key]: v, [a]: first, [b]: left - first }));
+    const activeMix = mixKeys();
+    if (activeMix.includes(key)) {
+      const others = activeMix.filter((k) => k !== key);
+      if (others.length === 1) {
+        const [other] = others;
+        setLocal((l) => ({ ...l, mixComparisons: 0, [key]: v, [other]: 100 - v }));
+      } else {
+        const [a, b] = others;
+        const left = 100 - v;
+        const both = value(a) + value(b);
+        const first = Math.round(both ? (left * value(a)) / both : left / 2);
+        setLocal((l) => ({ ...l, [key]: v, [a]: first, [b]: left - first }));
+      }
     } else {
       setLocal((l) => ({ ...l, [key]: v }));
     }
@@ -175,6 +191,14 @@ export default function Dream() {
             onChange={(on) => pause.mutate(!on)}
           />
         </Show>
+        <Show when={canMakeLongClips()}>
+          <Choice
+            name="longClips"
+            label="Long Videos"
+            options={longClips}
+            hint="How often Dream makes a longer clip."
+          />
+        </Show>
         <SwitchRow
           label="Make: Images"
           checked={value("images")}
@@ -187,14 +211,6 @@ export default function Dream() {
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
         />
-        <Show when={canMakeLongClips()}>
-          <Choice
-            name="longClips"
-            label="Long Videos"
-            options={longClips}
-            hint="How often Dream makes a longer clip."
-          />
-        </Show>
         <Show when={admin() && state.data.limits.unseenLimit > 0}>
           <SwitchRow
             label="Never Pause"
@@ -232,6 +248,7 @@ export default function Dream() {
               max={state.data.limits[key]}
               format={(v) => `${v} a day`}
               onChange={(v) => setLimit(key, v)}
+              onDefault={resetLimit(key)}
             />
           )}
         </For>
@@ -269,7 +286,9 @@ export default function Dream() {
         />
       </Group>
       <Group title="Mix">
-        <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+        <Show when={hasPlugin(me, "compare")}>
+          <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+        </Show>
         <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
         <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
         <Choice

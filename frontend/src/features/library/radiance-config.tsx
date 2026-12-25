@@ -1,0 +1,107 @@
+import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
+
+import { useFleetConfig, useSaveFleetConfig } from "../../queries/fleet";
+import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
+import { Empty, LoadingState } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
+import { DialogFooter, Modal } from "../../ui/modal";
+import { TextArea } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
+
+/** View, edit, validate and hot-reload Radiance's `radiance.yaml` file. */
+export function RadianceConfigDialog(props: { open: boolean; onClose: () => void }) {
+  const config = useFleetConfig(() => props.open);
+  const save = useSaveFleetConfig();
+  const [loaded, setLoaded] = createSignal(false);
+  const [version, setVersion] = createSignal("");
+  const [text, setText] = createSignal("");
+  const [error, setError] = createSignal("");
+
+  createEffect(
+    () => config.data,
+    (data) => {
+      if (!data || loaded()) return;
+      setVersion(data.version);
+      setText(data.text);
+      setLoaded(true);
+    },
+  );
+
+  const form = createUniqueId();
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    setError("");
+    void save.mutate({ version: version(), text: text() }).then(
+      () => {
+        toast.success("Radiance reloaded.");
+        props.onClose();
+      },
+      (err: Error) => setError(err.message),
+    );
+  };
+
+  return (
+    <Modal
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
+      title="radiance.yaml"
+      size="xl"
+      footer={
+        <DialogFooter
+          leading={
+            <CopyButton variant="secondary" size="md" text={text()} disabled={!loaded() || !text()}>
+              Copy
+            </CopyButton>
+          }
+        >
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={form}
+            pending={save.isPending}
+            disabled={!loaded() || !text().trim() || save.isPending}
+          >
+            Validate &amp; Reload
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <Show when={config.isPending && !loaded()}>
+        <LoadingState label="Loading Config" compact />
+      </Show>
+      <Show when={config.isError && !loaded()}>
+        <Empty
+          compact
+          action={
+            <Button variant="secondary" onClick={() => void config.refetch()}>
+              Try Again
+            </Button>
+          }
+        >
+          {config.error?.message || "Could not load radiance.yaml."}
+        </Empty>
+      </Show>
+      <Show when={loaded()}>
+        <form id={form} class="space-y-3" onSubmit={submit}>
+          <TextArea
+            hideLabel
+            label="Radiance Config"
+            value={text()}
+            onChange={(value) => {
+              setText(value);
+              if (error()) setError("");
+            }}
+            rows={16}
+            class="overflow-x-auto font-mono text-xs! whitespace-pre"
+          />
+          <Show when={error()}>
+            <ErrorMessage boxed>{error()}</ErrorMessage>
+          </Show>
+        </form>
+      </Show>
+    </Modal>
+  );
+}
