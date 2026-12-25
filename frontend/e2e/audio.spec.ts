@@ -81,5 +81,5 @@ test("An audio clip's Recreate runs it again and opens it in the composer over t
   await action(page, "Recreate").click();
   await pick(page, "Recreate in Composer");
   const composer = page.getByRole("dialog", { name: "Composer", exact: true });
-  await expect(composer.getByText(lyrics, { exact: true }).first()).toBeVisible();
+  await expect(composer.getByRole("textbox").first()).toHaveValue(lyrics);
 });
