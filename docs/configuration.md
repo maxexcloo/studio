@@ -60,10 +60,12 @@ An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
 | `plugins.cloud.url`                                        | The gateway's address                                                                               | Yes      |
 | `STUDIO_CLOUD_API_KEY`                                     | Its API key                                                                                         | Yes      |
 | `plugins.cloud.media-hosts`                                | Other hosts its results may download from                                                           | Optional |
-| `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text models                                                             | Optional |
+| `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text and embedding models                                               | Optional |
 | `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |
 | `STUDIO_CLOUD_CHAT_METRICS_TOKEN`                          | The metrics' token                                                                                  | Optional |
 | `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Connections                                            | Optional |
+
+`models.embedding` may name a model of the second gateway, which then receives the thumbnail, prompt and caption of every item. Studio offers its `cloud/` models that list `text` and `image` among `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never give one a fallback to a different model, or point its name at another: vectors from two models can't be compared, and Studio starts over only when the name changes.
 
 ### Civitai
 

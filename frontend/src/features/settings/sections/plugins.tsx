@@ -244,6 +244,14 @@ function Setting(props: {
     if (typed !== undefined) set(Math.min(s().max ?? Infinity, Math.max(s().min ?? 0, typed)));
     typed = undefined;
   };
+  // What a hosted embedding model is sent, said before one is chosen and while one is.
+  const me = useMe();
+  const leaves = () =>
+    s().key !== "models.embedding" || !hasPlugin(me, "cloud") || !props.models?.some((m) => m.cloud)
+      ? ""
+      : props.models.find((m) => m.id === s().value)?.cloud
+        ? " Thumbnails, prompts and captions leave this server for the cloud provider."
+        : " With a cloud model, thumbnails, prompts and captions leave this server.";
   // A setting whose label says it all has no description, and no hint unless something else needs saying.
   const said = () =>
     s().description || (s().restart && !locked()) || props.unavailable || props.waits || page();
@@ -251,6 +259,7 @@ function Setting(props: {
     said() && (
       <>
         {s().description}
+        {leaves()}
         {s().restart && !locked() ? " Applies once Studio restarts." : ""}
         {props.unavailable ? " Cloud models are unavailable." : ""}
         {props.waits ? ` ${props.waits}` : ""}
