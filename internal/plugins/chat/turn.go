@@ -909,7 +909,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
-			if name == findTool {
+			if namedTwice(call.Function.Arguments) {
+				result = map[string]string{"error": "This call names one argument twice; write it once"}
+			} else if name == findTool {
 				result = findTools(outside, call.Function.Arguments, found)
 			} else if name == planTool {
 				result = planned(call.Function.Arguments)

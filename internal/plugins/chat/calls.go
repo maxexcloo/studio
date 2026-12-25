@@ -89,7 +89,7 @@ func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Accoun
 		args = form.Arguments
 	}
 	changed, err := changedArguments(json.RawMessage(call.Function.Arguments), args)
-	if err != nil {
+	if err != nil || namedTwice(string(args)) {
 		respond(w, errInput)
 		return
 	}

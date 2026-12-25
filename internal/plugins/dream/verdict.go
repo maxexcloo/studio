@@ -451,7 +451,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, query := range []string{
 			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
 			"DELETE FROM dream_steers WHERE card_id=?",
-			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you' WHERE id=?",
+			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',kept=1 WHERE id=?",
 		} {
 			if _, err := tx.ExecContext(ctx, query, id); err != nil {
 				return err
@@ -470,8 +470,6 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, child := range removed {
 			s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
 		}
-		// A near-twin brought back to the deck stays there.
-		s.unique.mark(a.ID, id)
 		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
 		s.signal(a.ID)
 		w.WriteHeader(204)

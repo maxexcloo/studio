@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -36,6 +37,22 @@ func allowance(name, args string) string {
 // asks reports whether a call of one of Studio's own tools waits for the person.
 func asks(tool plugin.Tool, args string) bool {
 	return tool.Asks != nil && tool.Asks(json.RawMessage(args))
+}
+
+// namedTwice reports whether a call names one argument twice in different capitals, which Go reads as the
+// same: whichever comes last wins, so what is checked, shown and run could differ.
+func namedTwice(args string) bool {
+	var named map[string]json.RawMessage
+	if json.Unmarshal([]byte(args), &named) != nil {
+		return false
+	}
+	names := slices.Collect(maps.Keys(named))
+	for i, name := range names {
+		if slices.ContainsFunc(names[i+1:], func(other string) bool { return strings.EqualFold(name, other) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // mayRun reports whether the person allowed this call for the chat's next one, using the

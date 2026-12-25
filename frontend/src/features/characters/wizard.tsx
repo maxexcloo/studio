@@ -18,7 +18,17 @@ import { WrittenArea } from "../../ui/written-area";
 import { referenceFailed } from "../composer/draft";
 import { ReferencePreview } from "../composer/reference-preview";
 import { useCards } from "./cards";
-import { begin, change, making, place, ROLES, type Making, type Role, type Step } from "./making";
+import {
+  begin,
+  change,
+  forget,
+  making,
+  place,
+  ROLES,
+  type Making,
+  type Role,
+  type Step,
+} from "./making";
 import type { From } from "./open";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
@@ -305,14 +315,7 @@ function Steps(props: {
         }}
         onClose={() => setChoosing(undefined)}
       />
-      <ReferencePreview
-        id={preview()}
-        onClose={() => setPreview(null)}
-        onDeleted={(id) => {
-          if (m().source === id) put("source", 0);
-          for (const { role } of ROLES) if (m().pictures[role] === id) place(role, 0);
-        }}
-      />
+      <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
     </>
   );
 }

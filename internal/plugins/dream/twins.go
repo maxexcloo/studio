@@ -23,13 +23,13 @@ const newIdeas = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.
 
 // holdTwins passes a new idea as Too Similar when its picture is nearly the same as one of Dream's
 // latest: more alike than screenThreshold, the likeness past which the account's own comparisons,
-// one prompt made two ways, hardly ever showed a preference. That follows the embedding model in
+// one prompt made two ways, hardly ever showed a preference. One the person brought back stays. That follows the embedding model in
 // use, which a fixed likeness wouldn't. A picture waiting for its vector shows until it has one.
 func (s *service) holdTwins(ctx context.Context, account int64) error {
 	type idea struct{ card, media int64 }
 	var ready []idea
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT c.id,x.id"+newIdeas+" AND c.status='ready' ORDER BY x.id", account)
+		rows, err := tx.QueryContext(ctx, "SELECT c.id,x.id"+newIdeas+" AND c.status='ready' AND NOT c.kept ORDER BY x.id", account)
 		if err != nil {
 			return err
 		}

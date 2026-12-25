@@ -316,7 +316,10 @@ export function openPath(path: string) {
       ...view.sorts,
       [tab]: {
         sort: p.get("sort") ?? USUAL[tab as Kind].sort,
-        period: p.get("period") ?? "AllTime",
+        // One creator's or model's time is its own, not its kind's.
+        period: ["username", "modelId", "modelVersionId"].some((key) => p.has(key))
+          ? view.sorts[tab as Kind].period
+          : (p.get("period") ?? "AllTime"),
       },
     },
     ...(media

@@ -19,7 +19,7 @@ const PIXELS = 1024 * 1024;
 const SOURCES = 2;
 
 /** The pictures of them a card is made from: the one they started from, their face, then their body. */
-export const sourcesOf = (m: Making, role: Role) => {
+const sourcesOf = (m: Making, role: Role) => {
   const known = [m.source, m.pictures.face, m.pictures.body].filter((id) => !!id) as number[];
   const others = known.filter((id) => id === m.source || id !== m.pictures[role]);
   return [...new Set(others.length ? others : known)].slice(0, SOURCES);

@@ -114,6 +114,8 @@ func TestDreamHoldsBackNearTwins(t *testing.T) {
 	s.Context = ctx
 	w = httptest.NewRecorder()
 	s.undo(w, r, a)
+	// Studio restarting forgets what it has measured.
+	s.unique = screenedCards{}
 	hold()
 	if got := status(twin); w.Code != 204 || got != ready {
 		t.Errorf("a near-twin brought back should stay: %d %s %s", w.Code, w.Body, got)

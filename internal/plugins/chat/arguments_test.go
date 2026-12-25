@@ -22,3 +22,15 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 		}
 	}
 }
+
+func TestACallNamingAnArgumentTwiceIsRefused(t *testing.T) {
+	for args, want := range map[string]bool{
+		`{"action":"status","id":1}`:             false,
+		`{"action":"restart","Action":"status"}`: true,
+		`not JSON`:                               false,
+	} {
+		if got := namedTwice(args); got != want {
+			t.Errorf("namedTwice(%s) = %v", args, got)
+		}
+	}
+}
