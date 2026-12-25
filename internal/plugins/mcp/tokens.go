@@ -58,8 +58,9 @@ func (s *service) seal(id, secret string) ([]byte, error) {
 }
 
 type principal struct {
-	account store.Account
-	tokenID string
+	account   store.Account
+	tokenID   string
+	tokenHash string
 	// client is the name the MCP client gave at initialise, such as LibreChat.
 	client string
 	// initialize marks the request that opens a session and receives the instructions.
@@ -236,8 +237,9 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			plugin.Problem(w, 401, "Studio MCP bearer token required")
 			return
 		}
+		p.tokenHash = digest(header[1])
 		err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", digest(header[1])).Scan(&p.tokenID, &id, &p.client)
+			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", p.tokenHash).Scan(&p.tokenID, &id, &p.client)
 		})
 		if err == nil {
 			p.account, err = s.Store.EnabledAccount(r.Context(), id)

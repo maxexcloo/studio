@@ -15,16 +15,16 @@ import (
 	"time"
 )
 
-func (s *service) signature(token, id, kind, expires string) string {
+func (s *service) signature(token, tokenHash, id, kind, expires string) string {
 	h := hmac.New(sha256.New, s.key)
-	h.Write([]byte(strings.Join([]string{token, id, kind, expires}, "\n")))
+	h.Write([]byte(strings.Join([]string{token, tokenHash, id, kind, expires}, "\n")))
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
-// signed links a result for as long as its token lasts: deleting the token or the media
-// revokes it.
+// signed links a result for as long as its token secret lasts: rotating or deleting the token, or
+// deleting the media, revokes it.
 func (s *service) signed(p principal, id, kind string) string {
-	query := url.Values{"token": {p.tokenID}, "sig": {s.signature(p.tokenID, id, kind, "")}}
+	query := url.Values{"token": {p.tokenID}, "sig": {s.signature(p.tokenID, p.tokenHash, id, kind, "")}}
 	return strings.TrimRight(s.PublicURL, "/") + "/mcp/media/" + id + "/" + kind + "?" + query.Encode()
 }
 

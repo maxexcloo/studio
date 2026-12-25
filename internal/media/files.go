@@ -334,8 +334,10 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 // saves it under.
 func FileName(record store.Media) string {
 	var params struct{ FileName string }
-	if json.Unmarshal(record.SourceMetadata, &params) == nil && params.FileName != "" {
-		return params.FileName
+	if json.Unmarshal(record.SourceMetadata, &params) == nil {
+		if name := strings.TrimSpace(params.FileName); name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`) {
+			return name
+		}
 	}
 	_, subtype, _ := strings.Cut(record.MIME, "/")
 	return fmt.Sprintf("studio-%d.%s", record.ID, strings.Replace(cmp.Or(subtype, "bin"), "jpeg", "jpg", 1))

@@ -56,3 +56,53 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCloudModelsHonourRestrictedModels(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newChatStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO restricted_models(model) VALUES ('cloud/custom-raw')")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listed := []radiance.Model{{ID: "cloud/safe"}, {ID: "cloud/suffix-uncensored"}, {ID: "cloud/custom-raw"}}
+	for i := range listed {
+		listed[i].Capabilities.Chat = true
+	}
+	s := &service{Services: plugin.Services{
+		Store: db,
+		Cloud: &plugin.Cloud{Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }},
+	}}
+
+	ordinary := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	got, err := s.cloudModels(ctx, ordinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "cloud/safe" {
+		t.Fatalf("ordinary account cloudModels = %+v, want only cloud/safe", got)
+	}
+	if err := s.mayUse(ctx, ordinary, "cloud/custom-raw"); !errors.Is(err, errModel) {
+		t.Fatalf("restricted cloud model without access returned %v, want errModel", err)
+	}
+	if err := s.mayUse(ctx, ordinary, "cloud/suffix-uncensored"); !errors.Is(err, errModel) {
+		t.Fatalf("uncensored-suffixed cloud model without access returned %v, want errModel", err)
+	}
+	if err := s.mayUse(ctx, ordinary, "cloud/safe"); err != nil {
+		t.Fatalf("unrestricted cloud model returned %v", err)
+	}
+
+	unrestricted := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
+	got, err = s.cloudModels(ctx, unrestricted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("unrestricted account cloudModels = %+v, want 3 models", got)
+	}
+	if err := s.mayUse(ctx, unrestricted, "cloud/custom-raw"); err != nil {
+		t.Fatalf("restricted cloud model with access returned %v", err)
+	}
+}
