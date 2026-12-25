@@ -1,7 +1,8 @@
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
+import { follow } from "../lib/link";
 import { fluid } from "../theme/motion";
 import { Button } from "./button";
 import { Chip } from "./chips";
@@ -74,6 +75,8 @@ export function RecordRow(props: {
   flags?: (string | false | undefined)[];
   meta?: JSX.Element;
   onOpen?: () => void;
+  /** The address it opens, which makes the row a link (`follow`). */
+  href?: string;
   trailing?: JSX.Element;
   /** A state mark at the end of the row's button, such as a selection tick. */
   mark?: JSX.Element;
@@ -92,11 +95,14 @@ export function RecordRow(props: {
 }) {
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
-      <button
-        type="button"
+      <Dynamic
+        component={props.href ? "a" : "button"}
+        type={props.href ? undefined : "button"}
+        href={props.href}
+        draggable={props.href ? "false" : undefined}
         class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:status-focused disabled:cursor-default"
-        onClick={() => props.onOpen?.()}
-        disabled={!props.onOpen}
+        onClick={(e: MouseEvent) => follow(e, props.onOpen!, !props.href)}
+        disabled={props.href ? undefined : !props.onOpen}
         aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
       >
         {props.lead}
@@ -133,7 +139,7 @@ export function RecordRow(props: {
           </span>
         </span>
         {props.mark}
-      </button>
+      </Dynamic>
       {props.trailing}
       <Show when={props.menu}>
         {(items) => (

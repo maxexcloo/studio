@@ -45,7 +45,7 @@ const Router = createRouter({
     { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },
     { path: ["/create", "/create/:id"], component: none },
     {
-      path: ["/images", "/videos", "/audio", "/chat/:id?", "/iterate", "/dream/*rest"],
+      path: ["/images", "/videos", "/audio", "/chat/:id?", "/iterate/:id?", "/dream/*rest"],
       component: none,
     },
     // Reddit and Civitai open over a page (`features/shell/app.tsx`), which takes this address's place.

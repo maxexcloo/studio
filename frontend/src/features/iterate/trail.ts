@@ -48,8 +48,21 @@ export const trailSteps = (ref: string) => ({
   review: "any",
   limit: "12",
 });
-// The trail open in this tab, which a reload opens again as Chat's address does its chat.
-const kept = sessionStorage.getItem("iterate");
+/** A trail's address: its reference without the prefix. */
+export const trailPath = (ref: string) => `/iterate/${ref.slice("trail:".length)}`;
+/**
+ * The address of a fresh trail, from a picture when given, so the next change builds on that
+ * picture's prompt; a step's picture branches its trail this way, leaving the trail it came from as
+ * it was.
+ */
+export const newTrailPath = (from?: number) => trailPath(fresh(from));
+/** The trail an address names. */
+export const trailAt = (path: string) => {
+  const id = /^\/iterate\/([\da-f-]{36}(:\d+)?)$/.exec(path)?.[1];
+  return id && `trail:${id}`;
+};
+// The trail open in this tab, which its page opens again after a reload elsewhere.
+const kept = trailAt(location.pathname) ?? sessionStorage.getItem("iterate");
 /** The trail the page shows and adds to: an empty one until one is picked. */
 const [trail, setTrail] = createSignal(kept ?? fresh());
 export { trail };
@@ -126,19 +139,15 @@ export const iterating = () => page() === "iterate";
 
 /** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */
 const [browsing, setBrowsing] = createSignal(!kept);
-export { setBrowsing };
 export const listing = () => browsing() && !wide();
-/** Whether Back goes to the list from a trail picked there, or leaves the list a session opened on. */
-const [listed, setListed] = createSignal(!kept);
-export { listed };
-/** Shows the list over the open trail, which Back then returns to. */
-export const showList = () => {
-  setListed(false);
-  setBrowsing(true);
-};
+/** Where Iterate's page is, which its tab and a swipe return to: the open trail, or the list. */
+export const iteratePath = () => (listing() ? "/iterate" : trailPath(trail()));
 
-/** Shows an earlier trail, whose next step builds on its newest. */
-export function openTrail(ref: string) {
+/** Shows what Iterate's address names: a trail, whose next step builds on its newest, or the list. */
+export function showIterate(path: string) {
+  const ref = trailAt(path);
+  setBrowsing(!ref);
+  if (!ref) return;
   if (ref !== trail()) {
     // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
     setPending((list) =>
@@ -154,17 +163,8 @@ export function openTrail(ref: string) {
     cancelEdit();
     cancelVary();
   }
-  if (page() !== "iterate") setListed(false);
-  else if (listing()) setListed(true);
   show(ref);
-  setBrowsing(false);
 }
-
-/**
- * Starts a fresh trail, from a picture when given, so the next change builds on that picture's
- * prompt; a step's picture branches its trail this way, leaving the trail it came from as it was.
- */
-export const newTrail = (from?: number) => openTrail(fresh(from));
 
 /** Forgets a step sent from this page, by its key in the trail. */
 export const dropStep = (key: string) =>

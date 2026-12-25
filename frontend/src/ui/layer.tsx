@@ -26,6 +26,8 @@ type LayerProps = {
   scroller?: () => HTMLElement | undefined;
   /** Names what it shows, such as a section; scrolling with the window, each keeps its own place. */
   place?: () => string;
+  /** Set while a page such as Browse lies over it, which then takes the presses, keys and focus. */
+  covered?: boolean;
   children: JSX.Element;
 };
 
@@ -96,7 +98,12 @@ export function Layer(props: LayerProps) {
   );
   onSettled(() => scrollsOnStatusTap(scroller));
   return (
-    <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && close()}>
+    <Dialog
+      open
+      modal={!props.covered}
+      preventScroll={desktop()}
+      onOpenChange={(open) => !open && close()}
+    >
       <Dialog.Portal>
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
@@ -109,7 +116,9 @@ export function Layer(props: LayerProps) {
           <Dialog.Content
             aria-label={props.label}
             {...backdropped}
-            onInteractOutside={topOnly(() => frame)}
+            onInteractOutside={(e: CustomEvent<{ originalEvent: Event }>) =>
+              props.covered ? e.preventDefault() : topOnly(() => frame)(e)
+            }
             onCloseAutoFocus={closeFocus}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"

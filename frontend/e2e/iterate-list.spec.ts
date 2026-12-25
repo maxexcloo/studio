@@ -69,6 +69,47 @@ test("A new session opens on the list, and the trail opened then stays open", as
   await other.close();
 });
 
+test("Each trail has an address, which a reload and a link open and Back steps through", async ({
+  page,
+  context,
+}) => {
+  const names = [unique("Cedar Box"), unique("Copper Bell")];
+  const steps = names.map((name) => page.getByRole("region", { name, exact: true }));
+  for (const name of names) {
+    await freshTrail(page);
+    await send(page, name);
+    await expect(pictures(page, name)).toHaveCount(1, { timeout: 15_000 });
+  }
+  const second = page.url();
+  expect(second).toMatch(/\/iterate\/[\da-f-]{36}$/);
+  await page.reload();
+  await expect(steps[1]!).toBeVisible();
+  if (isPhone(page)) await backToTrails(page);
+  await openFromList(page, names[0]!);
+  await expect(steps[0]!).toBeVisible();
+  const first = page.url();
+  expect(first).not.toBe(second);
+  await page.goBack();
+  if (isPhone(page)) {
+    // The phone's list lies between them.
+    await expect(page).toHaveURL(/\/iterate$/);
+    await expect(trailList(page)).toBeVisible();
+    await page.goForward();
+  } else {
+    await expect(steps[1]!).toBeVisible();
+    await expect(page).toHaveURL(second);
+    await page.goForward();
+  }
+  await expect(steps[0]!).toBeVisible();
+  // The link's own trail opens, whichever this tab had open.
+  const other = await context.newPage();
+  await open(other, new URL(second).pathname);
+  await expect(other.getByRole("region", { name: names[1]!, exact: true })).toBeVisible();
+  // An address naming no trail is Iterate's own.
+  await open(other, "/iterate/nonsense");
+  await expect(other).toHaveURL(isPhone(page) ? /\/iterate$/ : /\/iterate\/[\da-f-]{36}$/);
+});
+
 test("Iterate's list keeps its toolbar while its trails load @shared", async ({ page }) => {
   await page.route(/\/api\/sets\?/, () => {});
   await open(page, "/iterate");

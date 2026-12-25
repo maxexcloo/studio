@@ -1,3 +1,5 @@
+import { useNavigate } from "@solidjs/router";
+
 import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
 import { keys, queries } from "../../data/core";
@@ -7,7 +9,7 @@ import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
 import type { Step, Trail } from "./steps";
-import { dropStep, leaveTrail } from "./trail";
+import { dropStep, leaveTrail, listing, newTrailPath, trail } from "./trail";
 
 /** The most items one bulk request takes. */
 const BULK = 100;
@@ -25,6 +27,7 @@ async function resultsOf(id: number) {
 
 /** Delete for a step, a whole trail or chosen trails, each confirmed: it stops their jobs, then deletes their results. */
 export function useDiscard(steps: () => Step[] = () => []) {
+  const navigate = useNavigate();
   const cancel = useCancel(),
     del = useDelete(),
     bulk = useBulk();
@@ -68,6 +71,8 @@ export function useDiscard(steps: () => Step[] = () => []) {
     dropStep(step.key);
   };
   const removeTrails = async (refs: string[]) => {
+    // An open trail's address gives way to a fresh one's.
+    if (refs.includes(trail()) && !listing()) navigate(newTrailPath(), { replace: true });
     for (const ref of refs) leaveTrail(ref);
     const jobs = await queryClient.fetchQuery(queries.queueJobs());
     // The listing below finds the results of jobs that were saving them.

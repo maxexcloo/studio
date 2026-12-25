@@ -235,13 +235,12 @@ export function narrow(kind: Kind, t: Transient) {
 /** Opens what a gallery link asks for, given whether a `plugin` is on; true when it did. */
 export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
   const to = linkTarget(search, (view) => hasView(view, kind, plugin));
-  if (!to) return false;
+  if (!to) return;
   // The link's navigation has landed, and its entry is the narrowing's.
   if (Object.keys(to.narrowing).length) ride(kind, 0);
   setTransient(kind, to.narrowing);
   choose(kind, { view: to.view });
   if (to.view === "all") clearFilters(kind);
-  return true;
 }
 
 // Time first, then Liked First and Shuffle together; the time pair keeps its direction order.

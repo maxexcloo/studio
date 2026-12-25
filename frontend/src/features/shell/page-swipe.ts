@@ -4,7 +4,7 @@ import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
-import { listing as listingTrail, trail } from "../iterate/trail";
+import { iteratePath, listing as listingTrail, trail } from "../iterate/trail";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */
@@ -70,6 +70,7 @@ export function pageSwipe(
   const path = (p: Page) => {
     const left = leaving();
     if (left?.page === p) return left.path;
+    if (p === "iterate") return iteratePath();
     return p === "chat" && !desktop() && !chatAtList() && shownChat()
       ? `/chat/${shownChat()}`
       : `/${p}`;

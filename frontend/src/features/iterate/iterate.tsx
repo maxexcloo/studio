@@ -1,9 +1,9 @@
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useBack } from "../../lib/back";
+import { leave } from "../../lib/back";
 import {
   documentScroller,
   ownsWindow,
@@ -30,19 +30,17 @@ import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
 import {
   editPrompt,
-  listed,
   listing,
-  newTrail,
-  openTrail,
+  newTrailPath,
   pending,
-  setBrowsing,
-  showList,
   setLatest,
   trail,
+  trailAt,
+  trailPath,
   varyPrompt,
   writer,
 } from "./trail";
-import { NewTrail, TrailList, useTrailMenu } from "./trail-list";
+import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
@@ -88,6 +86,7 @@ export default function Iterate() {
   const shown = () => trails().find((t) => t.ref === trail());
   const trailMenu = useTrailMenu();
   const discard = useDiscard(steps);
+  const openTrail = useOpenTrail();
   const openViewer = useOpenViewer();
   const actions = useItemActions({ trail });
   const room = useDockRoom();
@@ -118,14 +117,18 @@ export default function Iterate() {
       return owner ? scrollWithWindow("page", owner) : undefined;
     },
   );
-  // Back leaves the list for the trail it opened over, and a trail picked from the list for the list.
-  useBack(
-    () => listing() && !listed() && page() === "iterate",
-    () => setBrowsing(false),
-  );
-  useBack(
-    () => listed() && !listing() && !wide() && page() === "iterate",
-    () => setBrowsing(true),
+  // An address naming no trail takes that of the one shown; where there is no room beside it, it is the list.
+  const location = useLocation(),
+    navigate = useNavigate();
+  createEffect(
+    () => {
+      const at = location.pathname;
+      if (!/^\/iterate(\/|$)/.test(at) || trailAt(at)) return;
+      return wide() ? trailPath(trail()) : at === "/iterate" ? undefined : "/iterate";
+    },
+    (to) => {
+      if (to) navigate(to, { replace: true, scroll: false });
+    },
   );
   const view = () => (desktop() ? scroller : documentScroller());
   const live = () =>
@@ -254,7 +257,6 @@ export default function Iterate() {
     },
   );
   // Desktops type in the dock held open here; phones get the composer's drawer, with room for a whole prompt.
-  const navigate = useNavigate();
   const compose = () => {
     if (!desktop()) return navigate("/create");
     requestAnimationFrame(() => {
@@ -274,8 +276,9 @@ export default function Iterate() {
     compose();
   };
   const branch = (m: StoreMedia) => {
-    newTrail(m.id);
-    compose();
+    openTrail(newTrailPath(m.id));
+    // Once the trail has its place in history, for a phone's composer to close back to.
+    setTimeout(compose);
   };
   /** A tile's menu: its own prompt's actions, then those it has everywhere. */
   // Its own ways to make from a picture sit after the create menus, as every item menu has them.
@@ -312,7 +315,7 @@ export default function Iterate() {
     });
   const source = (ref?: string) => {
     const t = ref && trails().find((t) => t.ref === ref);
-    return t ? { name: t.name, open: () => openTrail(t.ref) } : undefined;
+    return t ? { name: t.name, href: trailPath(t.ref) } : undefined;
   };
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
@@ -336,7 +339,13 @@ export default function Iterate() {
         <DetailHeader
           title={shown()?.name ?? "New Iterate"}
           back={
-            <Button variant="ghost" class="-ml-3 shrink-0 lg:hidden" onClick={() => showList()}>
+            <Button
+              variant="ghost"
+              class="-ml-3 shrink-0 lg:hidden"
+              onClick={() =>
+                leave(() => navigate("/iterate", { replace: true, scroll: false }), "fromIterates")
+              }
+            >
               <Icon of={ArrowLeft} />
               Iterate
             </Button>

@@ -1,9 +1,10 @@
 import { useNavigate } from "@solidjs/router";
-import { Images, Pencil, Pin, PinOff, Plus, SquareCheck, Trash2 } from "lucide";
+import { Images, Link, Pencil, Pin, PinOff, Plus, SquareCheck, Trash2 } from "lucide";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { useDismiss } from "../../lib/back";
+import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
@@ -16,7 +17,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { type MenuItem, newTab } from "../../ui/menu";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
@@ -32,7 +33,7 @@ import {
   toggleSelected,
 } from "./selection";
 import type { Trail } from "./steps";
-import { newTrail, openTrail, pending, trail } from "./trail";
+import { newTrailPath, pending, trail, trailPath } from "./trail";
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;
@@ -70,9 +71,19 @@ const ORDERS: Record<string, (a: Trail, b: Trail) => number> = {
 const NO_FILTERS = { videos: false, pinned: false, model: "" };
 const [shown, setShown] = persisted("iterate-list", { sort: "", ...NO_FILTERS });
 
+/** Opens a trail's address; one opened from the list goes back to it. */
+export function useOpenTrail() {
+  const navigate = useNavigate();
+  return (path: string) =>
+    navigate(path, {
+      scroll: false,
+      state: location.pathname === "/iterate" ? { fromIterates: true } : undefined,
+    });
+}
+
 /**
  * A trail's menu, shared by its row (which adds Select at the top and Pin) and the open trail's
- * header, ordered as Chat's: Select, the gallery, organising, then Delete. All but Select and Delete
+ * header, ordered as Chat's: Select, organising, its link, the gallery, then Delete. All but Select and Delete
  * wait for the trail's first result; Delete waits for a step being written, which can't be stopped
  * before it has a job.
  */
@@ -94,6 +105,7 @@ export function useTrailMenu() {
           },
         ]
       : []),
+    ...(row ? newTab(trailPath(t.ref)) : []),
     ...(row
       ? [
           {
@@ -119,8 +131,14 @@ export function useTrailMenu() {
         }),
     },
     {
-      label: "Show in Gallery",
+      label: "Copy Iterate Link",
       divider: true,
+      icon: <Icon of={Link} />,
+      disabled: !t.first,
+      onSelect: () => void copy(`${location.origin}${trailPath(t.ref)}`),
+    },
+    {
+      label: "Show in Gallery",
       icon: <Icon of={Images} />,
       disabled: !t.first,
       onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
@@ -141,8 +159,14 @@ const writing = (ref: string) => pending().some((p) => p.trail === ref && !p.job
 
 /** New Iterate, beside the list's search and, on phones, in the open trail's header. */
 export function NewTrail(props: { class?: string }) {
+  const open = useOpenTrail();
   return (
-    <Button variant="ghost" label="New Iterate" class={props.class} onClick={() => newTrail()}>
+    <Button
+      variant="ghost"
+      label="New Iterate"
+      class={props.class}
+      onClick={() => open(newTrailPath())}
+    >
       <Icon of={Plus} />
     </Button>
   );
@@ -156,6 +180,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   useDismiss(selecting, exitSelecting);
   onCleanup(exitSelecting);
   const menu = useTrailMenu();
+  const open = useOpenTrail();
   const discard = useDiscard();
   const [q, setQ] = createSignal("");
   const [limit, setLimit] = createSignal(SCREENFUL);
@@ -323,8 +348,9 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                             </Show>
                           }
                           meta={`${t().making ? "Generating…" : count(t().steps, "Step")} · ${ago(t().latest)}`}
+                          href={selecting() ? undefined : trailPath(t().ref)}
                           onOpen={() =>
-                            selecting() ? toggleSelected(t().ref) : openTrail(t().ref)
+                            selecting() ? toggleSelected(t().ref) : open(trailPath(t().ref))
                           }
                           menu={selecting() ? undefined : menu(t(), true)}
                         />
