@@ -50,7 +50,7 @@ type PluginType struct {
 	On       bool
 	// Description says what the plugin does, as its enabled setting's.
 	Description string
-	// Needs names the plugins that must also be on.
+	// Needs names the plugins that must also be on; with one off, this one's default is off too.
 	Needs []string
 }
 

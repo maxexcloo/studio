@@ -96,6 +96,23 @@ plugins:
 	}
 }
 
+func TestAPluginOnByDefaultFollowsTheOnesItNeeds(t *testing.T) {
+	settings := config.Settings(map[string]config.PluginType{"base": {On: true}, "leaning": {On: true, Needs: []string{"base"}}})
+	for _, c := range []struct {
+		yaml string
+		on   bool
+	}{
+		{"", true},
+		{"plugins: { base: { enabled: false } }\n", false},
+		// Turned on, it stays on for Studio to refuse.
+		{"plugins: { base: { enabled: false }, leaning: { enabled: true } }\n", true},
+	} {
+		if got := file(t, c.yaml).Values(settings, nil)["plugins.leaning.enabled"].Value; got != c.on {
+			t.Errorf("%q: on %v, want %v", c.yaml, got, c.on)
+		}
+	}
+}
+
 func TestNoFileRunsSingleUserOnThisComputer(t *testing.T) {
 	f, err := config.Read("")
 	if err != nil {

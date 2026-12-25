@@ -3066,6 +3066,10 @@ export const MAX_GROUP_NAME = 80;
 
 export const MAX_CHAT_INSTRUCTIONS = 16384;
 
+export const DEFAULT_ENHANCE = "improve:enhance";
+
+export const DEFAULT_ADD_ONS = "guides,negative,improve:fix";
+
 export const MAX_USERNAME = 64;
 
 export const MAX_ENTRY_ID = 256;

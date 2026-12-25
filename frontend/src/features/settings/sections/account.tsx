@@ -22,7 +22,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { GUIDES, OFF, useEnhance } from "../../composer/enhance";
+import { useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
 /** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
@@ -45,7 +45,11 @@ export default function Account() {
             label="Enhance Prompts"
             hint="Rewrites each prompt to suit its model before it runs."
             stack
-            onDefault={enhance.fallback() !== OFF ? () => save.mutate({ enhance: OFF }) : undefined}
+            onDefault={
+              enhance.fallback() !== enhance.standard()
+                ? () => save.mutate({ enhance: enhance.standard() })
+                : undefined
+            }
           >
             <Select
               hideLabel
@@ -64,8 +68,8 @@ export default function Account() {
             label="Enhance Add-Ons"
             stack
             onDefault={
-              enhance.addOnsFallback().join() !== GUIDES
-                ? () => save.mutate({ enhanceAddOns: [GUIDES] })
+              enhance.addOnsFallback().join() !== enhance.addOnsStandard().join()
+                ? () => save.mutate({ enhanceAddOns: enhance.addOnsStandard() })
                 : undefined
             }
           >

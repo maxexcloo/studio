@@ -77,7 +77,7 @@ export async function ownAppearance(page: Page, appearance: object = {}) {
   await page.route("**/api/preferences", (route) => {
     if (route.request().method() === "PATCH")
       appearance = { ...appearance, ...route.request().postDataJSON().appearance };
-    return route.fulfill({ json: { appearance } });
+    return route.fulfill({ json: { appearance, enhance: "off" } });
   });
 }
 
@@ -201,6 +201,8 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
 
 /** Seeds one account's Library, gallery, result set, chat and Dream project, in a fixed order. */
 export async function seed(api: APIRequestContext): Promise<Seeded> {
+  // Prompts run as typed, so results and titles stay what the specs asked for.
+  await json(api.patch("/api/preferences", { data: { enhance: "off" } }));
   for (const [path, data] of [
     ["models/fixture-image", { name: "Fixture Image", data: { kind: "image" } }],
     [
