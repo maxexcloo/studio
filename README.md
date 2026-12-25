@@ -54,6 +54,8 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video (the contain
   kubectl -n studio apply -f config/kubernetes.yaml
   ```
 
+Services that need a key take it from an environment variable alone, such as `STUDIO_CIVITAI_API_KEY`, and Administration › Plugins names the one each plugin needs. [`docs/configuration.md`](docs/configuration.md#environment-variables) lists them.
+
 [`docs/setup.md`](docs/setup.md) covers what each needs first, studio-agent, other apps and development; [`docs/troubleshooting.md`](docs/troubleshooting.md) explains Studio's messages.
 
 ## Configuration

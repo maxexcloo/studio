@@ -29,11 +29,12 @@ A new Studio opens its setup steps for its first administrator. Each step can be
 
 Administration › Upkeep › Set Up Studio opens them again. A Studio already in use when it gained these steps doesn't show them by itself. A value set in `studio.yaml` shows locked.
 
-Some things stay outside the app, as they decide how Studio starts or are secret. Set these in `studio.yaml` and the environment first, or later and then restart Studio:
+Some things stay outside the app, as they decide how Studio starts or are secret. Set these first, or later and then restart Studio:
 
 - Radiance itself, with at least one image model, and ffmpeg.
-- Sign-in, the server's address and HTTPS, for anyone but this computer.
-- The variables that hold keys: Radiance's if it wants one, Civitai's, the cloud gateway's and the MCP plugin's. The Reddit plugin needs a Redlib instance, whose address the app takes.
+- Sign-in, the server's address and HTTPS, in `studio.yaml`, for anyone but this computer.
+- Keys, each in its environment variable, with no line in `studio.yaml`: `STUDIO_RADIANCE_API_KEY` if Radiance wants one, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, and `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, which `openssl rand -hex 32` makes. [`configuration.md`](configuration.md#environment-variables) lists them all.
+- A Redlib instance for the Reddit plugin, whose address the app takes.
 
 ## Accounts
 
@@ -46,12 +47,12 @@ Some things stay outside the app, as they decide how Studio starts or are secret
 studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
 
 - **Compose:** the `agent` service, which `agent.url` names.
-- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`, as the end of `config/kubernetes.yaml` shows.
+- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` with the key both share in `STUDIO_AGENT_API_KEY`, as the end of `config/kubernetes.yaml` shows.
 - **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
 
 ## Use From Other Apps
 
-Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+Set `STUDIO_MCP_SIGNING_KEY` to what `openssl rand -hex 32` makes, restart Studio and turn on the MCP plugin in Administration › Plugins, then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
 
 LibreChat, in `librechat.yaml`:
 

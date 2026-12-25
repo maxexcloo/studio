@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
 import { useAutomaticTextModel, useTextModel } from "../../../queries/chat";
+import { ready } from "../../../queries/client";
 import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -70,8 +71,8 @@ export function DefaultRows(props: ModelProps) {
         name="imageModel"
         label="Model: Images"
         hint="New images start on this model."
-        models={media.list("image")}
-        automatic={firstReady(media.list("image"))?.id}
+        models={media.known("image")}
+        automatic={firstReady(media.known("image"))?.id}
       />
       <Show when={hasPlugin(me, "chat")}>
         <TextModelRow {...props} />
@@ -81,8 +82,8 @@ export function DefaultRows(props: ModelProps) {
         name="videoModel"
         label="Model: Videos"
         hint="New videos and Animate start on this model."
-        models={media.list("video")}
-        automatic={firstReady(media.list("video"))?.id}
+        models={media.known("video")}
+        automatic={firstReady(media.known("video"))?.id}
       />
       <Show when={!props.modelsOnly}>
         <Row
@@ -160,7 +161,7 @@ function TextModelRow(props: ModelProps) {
       label="Model: Text"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
-      automatic={props.account ? text.data : automatic.data}
+      automatic={ready(props.account ? text : automatic)}
     />
   );
 }

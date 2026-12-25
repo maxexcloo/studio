@@ -36,7 +36,7 @@ The setup steps try Radiance's address before saving it. Give the address as Stu
 
 ### Radiance Asks for a Key / Radiance Refused Studio's Key
 
-Put the key in an environment variable, name that variable in `studio.yaml` as `radiance.api-key-env` and restart Studio.
+Put the key in the environment variable `STUDIO_RADIANCE_API_KEY`, or the one `radiance.api-key-env` names in `studio.yaml`, and restart Studio.
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 

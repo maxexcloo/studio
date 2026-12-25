@@ -91,6 +91,8 @@ export const chatQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/chat/models"),
       queryKey: chatKeys.models,
+      // Radiance out of reach (a 424) gets the two more tries a server error does.
+      retry: (failures) => failures < 2,
     }),
   /**
    * An item's next steps for a mode. Their event can fill them before the answer that they are being
