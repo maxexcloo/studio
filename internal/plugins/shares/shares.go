@@ -39,7 +39,7 @@ func (Plugin) Description() string {
 func (Plugin) On() bool { return true }
 
 type settings struct {
-	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARES_SIGNING_KEY"`
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"Environment variable holding a 32-byte key to sign share links." example:"STUDIO_SHARES_SIGNING_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

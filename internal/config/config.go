@@ -40,27 +40,27 @@ type Config struct {
 }
 
 type Server struct {
-	Host      string `yaml:"host" doc:"The address Studio listens on; 0.0.0.0 listens on every interface. Single-user mode answers only this computer." default:"127.0.0.1"`
-	Port      int    `yaml:"port" doc:"The TCP port Studio listens on." default:"8787"`
-	PublicURL string `yaml:"public-url" doc:"The origin browsers and MCP clients use, HTTPS for single sign-on. Unset, http://localhost:<port>." example:"https://studio.example.org"`
+	Host      string `yaml:"host" doc:"Interface Studio listens on; 0.0.0.0 listens on all interfaces." default:"127.0.0.1"`
+	Port      int    `yaml:"port" min:"1" max:"65535" doc:"TCP port Studio listens on." default:"8787"`
+	PublicURL string `yaml:"public-url" doc:"Public address for browsers, sign-in and links." example:"https://studio.example.org"`
 }
 
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Auth struct {
-	Mode            string `yaml:"mode" options:"values:single-user,local,oidc" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
-	AdminGroup      string `yaml:"admin-group" doc:"The trusted single sign-on group whose members become administrator on sign-in while there is none." example:"administrators"`
-	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
-	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
-	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
-	ClientSecretEnv string `yaml:"client-secret-env" doc:"The environment variable holding the client secret, for oidc." example:"STUDIO_AUTH_CLIENT_SECRET"`
-	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Lets an administrator with a password, made with studio create-admin, sign in at /sign-in?password=1 while single sign-on is out, for oidc." default:"false"`
+	Mode            string `yaml:"mode" options:"values:single-user,local,oidc" doc:"How people sign in: this computer, passwords or single sign-on." default:"single-user"`
+	AdminGroup      string `yaml:"admin-group" doc:"Single sign-on group granted administrator access first." example:"administrators"`
+	AdminSubject    string `yaml:"admin-subject" doc:"Single sign-on subject granted administrator access first." example:"subject-id"`
+	Issuer          string `yaml:"issuer" doc:"Single sign-on identity provider address." example:"https://login.example.org"`
+	ClientID        string `yaml:"client-id" doc:"Single sign-on client ID for Studio." example:"studio"`
+	ClientSecretEnv string `yaml:"client-secret-env" doc:"Environment variable holding the single sign-on secret." example:"STUDIO_AUTH_CLIENT_SECRET"`
+	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Allow administrator password sign-in while single sign-on is on." default:"false"`
 	ClientSecret    string `yaml:"-"`
 }
 
 type Radiance struct {
-	URL       string `yaml:"url" hint:"-" doc:"Radiance's address. A new Studio asks for it as it is set up." default:"http://localhost:8000" app:"true"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key, if it wants one." example:"STUDIO_RADIANCE_API_KEY"`
+	URL       string `yaml:"url" hint:"-" doc:"Radiance's address." default:"http://localhost:8000" app:"true"`
+	APIKeyEnv string `yaml:"api-key-env" doc:"Environment variable holding Radiance's API key." example:"STUDIO_RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
 	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards." default:"automatic" app:"true" live:"true"`
@@ -79,13 +79,13 @@ type Assistant struct {
 }
 
 type Agent struct {
-	URL                           string `yaml:"url" hint:"-" doc:"The address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
-	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and Studio Agent share, with url." example:"STUDIO_AGENT_API_KEY"`
-	ModelDir                      string `yaml:"model-dir" doc:"Radiance's models, when Studio runs Studio Agent." example:"/models" app:"true"`
-	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's LoRAs, when Studio runs Studio Agent." example:"/models/loras" app:"true"`
-	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, when Studio runs Studio Agent." example:"/models/radiance.yaml" app:"true"`
-	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"STUDIO_AGENT_HF_TOKEN"`
-	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"STUDIO_AGENT_CIVITAI_TOKEN"`
+	URL                           string `yaml:"url" hint:"-" doc:"Address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
+	APIKeyEnv                     string `yaml:"api-key-env" doc:"Environment variable holding the shared Studio Agent key." example:"STUDIO_AGENT_API_KEY"`
+	ModelDir                      string `yaml:"model-dir" doc:"Radiance models folder for the built-in Studio Agent." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"Radiance LoRAs folder for the built-in Studio Agent." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance fleet file for the built-in Studio Agent." example:"/models/radiance.yaml" app:"true"`
+	HFTokenEnv                    string `yaml:"hf-token-env" doc:"Environment variable holding a Hugging Face download token." example:"STUDIO_AGENT_HF_TOKEN"`
+	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"Environment variable holding a Civitai download token." example:"STUDIO_AGENT_CIVITAI_TOKEN"`
 	APIKey, HFToken, CivitaiToken string `yaml:"-"`
 }
 
@@ -125,9 +125,9 @@ type Background struct {
 }
 
 type Benchmarks struct {
-	BetterBench    string `yaml:"betterbench" doc:"BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"betterbench"`
-	MicroBenchmark string `yaml:"microbenchmark" doc:"The microbenchmark command of maxexcloo/images, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"microbenchmark"`
-	QualityBench   string `yaml:"qualitybench" doc:"QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"qualitybench"`
+	BetterBench    string `yaml:"betterbench" doc:"BetterBench command or sidecar URL." default:"betterbench"`
+	MicroBenchmark string `yaml:"microbenchmark" doc:"microBenchmark command or sidecar URL." default:"microbenchmark"`
+	QualityBench   string `yaml:"qualitybench" doc:"QualityBench command or sidecar URL." default:"qualitybench"`
 }
 
 type Library struct {

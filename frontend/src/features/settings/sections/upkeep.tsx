@@ -78,7 +78,7 @@ export default function Upkeep() {
       </Show>
       <Placed
         section="upkeep"
-        lead={{
+        trail={{
           Server: () => (
             <>
               <Row label="Restart Studio" hint="Applies changed settings.">

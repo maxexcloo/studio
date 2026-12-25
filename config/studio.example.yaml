@@ -12,13 +12,11 @@
 
 # # Where Studio listens and the address people reach it at.
 # server:
-#   # The address Studio listens on; 0.0.0.0 listens on every interface. Single-user mode answers
-#   # only this computer.
+#   # Interface Studio listens on; 0.0.0.0 listens on all interfaces.
 #   host: 127.0.0.1
-#   # The TCP port Studio listens on.
+#   # TCP port Studio listens on.
 #   port: 8787
-#   # The origin browsers and MCP clients use, HTTPS for single sign-on. Unset,
-#   # http://localhost:<port>.
+#   # Public address for browsers, sign-in and links.
 #   public-url: https://studio.example.org
 
 # # The folder holding Studio's database and media, relative to where Studio starts (/ in the image,
@@ -27,29 +25,26 @@
 
 # # How people sign in.
 # auth:
-#   # single-user, for one person on this computer with no sign-in; local, for accounts with a
-#   # username and password, the first set up in the browser; or oidc, for single sign-on.
+#   # How people sign in: this computer, passwords or single sign-on.
 #   mode: single-user
-#   # The trusted single sign-on group whose members become administrator on sign-in while there is
-#   # none.
+#   # Single sign-on group granted administrator access first.
 #   admin-group: administrators
-#   # The trusted single sign-on subject who becomes administrator on sign-in while there is none.
+#   # Single sign-on subject granted administrator access first.
 #   admin-subject: subject-id
-#   # The single sign-on issuer, for oidc.
+#   # Single sign-on identity provider address.
 #   issuer: https://login.example.org
-#   # Studio's single sign-on client ID, for oidc.
+#   # Single sign-on client ID for Studio.
 #   client-id: studio
-#   # The environment variable holding the client secret, for oidc.
+#   # Environment variable holding the single sign-on secret.
 #   client-secret-env: STUDIO_AUTH_CLIENT_SECRET
-#   # Lets an administrator with a password, made with studio create-admin, sign in at
-#   # /sign-in?password=1 while single sign-on is out, for oidc.
+#   # Allow administrator password sign-in while single sign-on is on.
 #   password-sign-in: false
 
 # # The Radiance server that runs local models.
 # radiance:
-#   # Radiance's address. A new Studio asks for it as it is set up. (app)
+#   # Radiance's address. (app)
 #   url: http://localhost:8000
-#   # The environment variable holding Radiance's API key, if it wants one.
+#   # Environment variable holding Radiance's API key.
 #   api-key-env: STUDIO_RADIANCE_API_KEY
 #   # How models share Radiance's cards. (app)
 #   gpu-use: automatic
@@ -66,19 +61,19 @@
 # # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
 # # this.
 # agent:
-#   # The address of Studio Agent running beside Radiance. (app)
+#   # Address of Studio Agent running beside Radiance. (app)
 #   url: http://localhost:8790
-#   # The environment variable holding the key Studio and Studio Agent share, with url.
+#   # Environment variable holding the shared Studio Agent key.
 #   api-key-env: STUDIO_AGENT_API_KEY
-#   # Radiance's models, when Studio runs Studio Agent. (app)
+#   # Radiance models folder for the built-in Studio Agent. (app)
 #   model-dir: /models
-#   # Radiance's LoRAs, when Studio runs Studio Agent. (app)
+#   # Radiance LoRAs folder for the built-in Studio Agent. (app)
 #   lora-dir: /models/loras
-#   # Radiance's fleet file, when Studio runs Studio Agent. (app)
+#   # Radiance fleet file for the built-in Studio Agent. (app)
 #   radiance-config: /models/radiance.yaml
-#   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
+#   # Environment variable holding a Hugging Face download token.
 #   hf-token-env: STUDIO_AGENT_HF_TOKEN
-#   # The environment variable holding a Civitai API token for downloads, with model-dir; optional.
+#   # Environment variable holding a Civitai download token.
 #   civitai-token-env: STUDIO_AGENT_CIVITAI_TOKEN
 
 # # The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud
@@ -139,14 +134,11 @@
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
 # # sidecar, and its image holds none.
 # benchmarks:
-#   # BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
-#   # that runs it.
+#   # BetterBench command or sidecar URL.
 #   betterbench: betterbench
-#   # The microbenchmark command of maxexcloo/images, on the PATH or in full, or the http:// or
-#   # https:// URL of a sidecar that runs it.
+#   # microBenchmark command or sidecar URL.
 #   microbenchmark: microbenchmark
-#   # QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
-#   # that runs it.
+#   # QualityBench command or sidecar URL.
 #   qualitybench: qualitybench
 
 # # Library, Studio's records of models, LoRAs, templates and guides.
@@ -172,12 +164,11 @@
 #   cloud:
 #     # Makes images and videos with cloud models. (app)
 #     enabled: false
-#     # OpenAI-compatible media gateway for cloud image and video models (for example xAI, OpenAI or
-#     # CLIProxyAPI). (app)
+#     # OpenAI-compatible gateway for cloud images and videos. (app)
 #     url: https://cloud-gateway.example.org
 #     # Environment variable holding the media gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Extra hostnames Studio may download generated cloud media from. (app)
+#     # Extra hostnames Studio may download cloud media from. (app)
 #     media-hosts: [media.example.org]
 #     # Optional provider credit balance endpoints (DeepSeek or Refuseless).
 #     text-credits:
@@ -195,27 +186,23 @@
 #       - label: Cloud Gateway
 #         # The page.
 #         url: https://cloud-gateway.example.org/management.html
-#     # Optional Grok weekly quota check via CLIProxyAPI; falls back locally past 80% usage.
+#     # Optional Grok weekly quota check via CLIProxyAPI.
 #     grok-usage:
-#       # CLIProxyAPI management API address for Grok weekly quota checks.
+#       # CLIProxyAPI address for Grok weekly quota checks.
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the CLIProxyAPI management key.
 #       management-key-env: STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY
-#     # Optional OpenAI-compatible text and embedding gateway (for example OpenAI, OpenRouter,
-#     # LiteLLM or Bifrost).
+#     # Optional OpenAI-compatible gateway for cloud text and embeddings.
 #     chat:
-#       # OpenAI-compatible text and embedding gateway URL (for example OpenAI, OpenRouter, LiteLLM
-#       # or Bifrost).
+#       # OpenAI-compatible gateway for cloud text and embeddings.
 #       url: https://text-gateway.example.org
-#       # Environment variable holding the text and embedding gateway API key.
+#       # Environment variable holding the text gateway API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
-#       # The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and
-#       # costs to Administration › Performance; optional.
+#       # Bifrost Prometheus metrics URL for Performance stats.
 #       metrics-url: https://text-gateway.example.org/metrics
-#       # The environment variable holding the metrics' token, sent as a bearer token unless
-#       # metrics-header is set; optional.
+#       # Environment variable holding the metrics bearer token.
 #       metrics-token-env: STUDIO_CLOUD_CHAT_METRICS_TOKEN
-#       # The header to send the token in, unprefixed, in place of Authorization; optional.
+#       # Custom header name for the metrics token.
 #       metrics-header: X-Metrics-Key
 #   compare:
 #     # Compares one prompt across several models. (app)
@@ -244,8 +231,7 @@
 #   mcp:
 #     # Connects MCP clients and outside MCP servers. (app)
 #     enabled: false
-#     # The environment variable holding at least 32 random bytes that sign MCP's links and encrypt
-#     # its stored tokens.
+#     # Environment variable holding a 32-byte key for MCP tokens and links.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   push:
 #     # Notifies browsers and phones when work finishes. (app)
@@ -262,8 +248,7 @@
 #   shares:
 #     # Gives gallery items and chats public links. (app)
 #     enabled: true
-#     # The environment variable holding at least 32 random bytes that sign share links, so owners
-#     # can copy an existing link again; without it each link shows only when it is made.
+#     # Environment variable holding a 32-byte key to sign share links.
 #     signing-key-env: STUDIO_SHARES_SIGNING_KEY
 #   taste:
 #     # Learns what each person likes from their ratings. (app)

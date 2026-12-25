@@ -14,7 +14,7 @@ import (
 )
 
 type grokUsageSource struct {
-	URL    string `yaml:"url" doc:"CLIProxyAPI management API address for Grok weekly quota checks." example:"https://cloud-gateway.example.org"`
+	URL    string `yaml:"url" doc:"CLIProxyAPI address for Grok weekly quota checks." example:"https://cloud-gateway.example.org"`
 	KeyEnv string `yaml:"management-key-env" doc:"Environment variable holding the CLIProxyAPI management key." example:"STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY"`
 }
 

@@ -4,6 +4,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
+import { desktop } from "../../lib/viewport";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { useJobs } from "../../queries/job-batch";
 import { useLoraStrength } from "../../queries/library";
@@ -381,6 +382,16 @@ function Generation(props: {
     navigate("/create");
   };
   const menu = (i: CallInputs): MenuItem[] => [
+    ...(!desktop()
+      ? [
+          {
+            label: "Run Again",
+            icon: <Icon of={Shuffle} />,
+            disabled: props.busy || run.isPending,
+            onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
+          },
+        ]
+      : []),
     {
       label: "Edit & Run…",
       icon: <Icon of={Pencil} />,
@@ -414,11 +425,11 @@ function Generation(props: {
         <span class="shrink-0 font-medium">{label()}</span>
         <span class="min-w-0 flex-1 truncate text-muted">{detail()}</span>
         <Show when={made().length}>
-          <Button variant="ghost" size="sm" class="-my-1 shrink-0" onClick={open}>
+          <Button variant="ghost" size="sm" tone="muted" class="-my-1 shrink-0" onClick={open}>
             Open
           </Button>
         </Show>
-        <Show when={props.rerun && inputs()}>
+        <Show when={desktop() && props.rerun && inputs()}>
           <Act
             label="Run Again"
             icon={<Icon of={Shuffle} />}
