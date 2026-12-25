@@ -11,9 +11,9 @@ import { PILL } from "../../ui/tile-corners";
 import { addReference, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
 
-/** A character's pictures in the order a model's slots take them: face, full body, scene. */
+/** A character's pictures in the order a model's slots take them, as Studio's `Character.Pictures` does. */
 export const picturesOf = (c: StoreCharacter) =>
-  [c.face, c.body, c.scene].filter((id): id is number => !!id);
+  [c.face, c.body, c.angle, c.scene, c.expressions].filter((id): id is number => !!id);
 
 /** The prompt starting with the character's appearance, once, as Studio's `Character.Prompt` does. */
 export function withCharacter(c: StoreCharacter, prompt: string) {
@@ -35,6 +35,13 @@ export function composeWith(c: StoreCharacter) {
   for (const id of picturesOf(c)) addReference(id);
   updateDraft({ prompt: withCharacter(c, draft().prompt) });
 }
+
+/** Adds a character's pictures and appearance to the draft as it stands, its pictures as `field`. */
+export const addCharacter = (c: StoreCharacter, field: "references" | "pictures") =>
+  updateDraft({
+    [field]: [...new Set([...draft()[field], ...picturesOf(c)])],
+    prompt: withCharacter(c, draft().prompt),
+  });
 
 /** The account's characters as tiles: a tap adds one, or takes it back once added. */
 export function CharacterGrid(props: {
@@ -58,7 +65,7 @@ export function CharacterGrid(props: {
         keyed={(c) => c.id}
         fallback={
           <Empty compact class="col-span-full py-8">
-            No Matches
+            {props.characters.length ? "No Matches" : "No Characters"}
           </Empty>
         }
       >

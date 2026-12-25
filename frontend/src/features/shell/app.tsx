@@ -16,6 +16,7 @@ import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
+import { CharacterWizard } from "../characters/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { choices, kindAt, narrowFromLink } from "../gallery/state";
 import { showIterate } from "../iterate/shown";
@@ -242,6 +243,7 @@ function Shell(props: { children: JSX.Element }) {
         </Show>
       </Toaster>
       <ReportDialog />
+      <CharacterWizard />
       <Loading fallback={null}>
         <Dialogs />
         <ShortcutsSheet />

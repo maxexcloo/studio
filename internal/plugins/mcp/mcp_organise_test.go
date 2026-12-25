@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -112,10 +113,15 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	}
 
 	var saved store.Character
-	call("characters", fmt.Sprintf(`{"action":"save","name":"Ada","appearance":"tall, red hair","face":%d}`, made.ID), &saved)
+	call("characters", fmt.Sprintf(`{"action":"save","name":"Ada","appearance":"tall, red hair","face":%d,"angle":%d}`, made.ID, made.ID), &saved)
 	call("characters", `{"action":"save","name":"ada","appearance":"tall, grey hair"}`, &saved)
-	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID {
+	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID || saved.Angle != made.ID {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
+	}
+	var cards prompts.CharacterCards
+	call("characters", `{"action":"cards"}`, &cards)
+	if len(cards.Cards) == 0 || cards.Aspect == "" {
+		t.Fatalf("cards: %+v", cards)
 	}
 	call("characters", `{"action":"save","name":"Ada","new_name":"Ida"}`, &saved)
 	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 1 || saved.Name != "Ida" || saved.Face != made.ID {

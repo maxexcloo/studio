@@ -16,9 +16,9 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
-import { composeWith } from "../composer/reference-characters";
+import { composeWith, picturesOf } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
-import { CharacterForm } from "./character-form";
+import { openCharacter } from "./open";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
@@ -33,7 +33,6 @@ const [sorting, setSorting] = persisted("characters-sort", {
 /** The account's saved characters, which References adds with their appearance. */
 export function Characters() {
   const characters = useCharacters();
-  const [editing, setEditing] = createSignal<StoreCharacter | "new">();
   // A character a chat saved opens here on them.
   const [search] = useSearchParams<{ q?: string }>();
   const [q, setQ] = kept("characters:q", untrack(() => search.q) ?? "");
@@ -62,7 +61,7 @@ export function Characters() {
           />
         }
         primary={
-          <Button variant="secondary" onClick={() => setEditing("new")}>
+          <Button variant="secondary" onClick={() => openCharacter()}>
             <Icon of={Plus} />
             New Character
           </Button>
@@ -74,11 +73,12 @@ export function Characters() {
       >
         <div class="grid gap-3 md:grid-cols-2">
           <For each={shown()} keyed={(c) => c.id}>
-            {(c) => <CharacterCard character={c()} onEdit={() => setEditing(c())} />}
+            {(c) => (
+              <CharacterCard character={c()} onEdit={() => openCharacter({ character: c() })} />
+            )}
           </For>
         </div>
       </Show>
-      <CharacterForm character={editing()} onClose={() => setEditing(undefined)} />
     </div>
   );
 }
@@ -88,7 +88,6 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
   const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const c = () => props.character;
-  const pictures = () => [c().face, c().body, c().scene].filter((id): id is number => !!id);
   return (
     <article class="flex gap-3 rounded-lg bg-(--card-surface) p-4">
       <button
@@ -97,7 +96,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
         onClick={() => props.onEdit()}
         class="grid size-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-md bg-default text-muted"
       >
-        <Show when={pictures()[0]} fallback={<Icon of={UserRound} class="size-6" />}>
+        <Show when={picturesOf(c())[0]} fallback={<Icon of={UserRound} class="size-6" />}>
           {(id) => <img src={thumbUrl({ id: id() })} alt="" class="size-full object-cover" />}
         </Show>
       </button>
