@@ -341,6 +341,9 @@ type Tool struct {
 	// Destructive marks a tool that deletes work or an account, or resets what Studio learnt. Chat never offers
 	// one; MCP clients ask the user first.
 	Destructive bool
+	// Asks says a call, by its arguments, is risky enough that Chat holds it until the person allows it:
+	// a restart, or a change to who may do what. Nil never asks.
+	Asks func(json.RawMessage) bool
 	// Admin limits a tool to Studio administrators.
 	Admin bool
 	// ReturnsImages marks a tool whose result is Images for the model to look at, so chat offers it

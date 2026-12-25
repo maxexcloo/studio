@@ -26,7 +26,7 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Call: s.maintenance, InputSchema: plugin.Schema(`
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service"), Call: s.maintenance, InputSchema: plugin.Schema(`
 "action":{"enum":["status","usage","performance","connections","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; connections checks Radiance, cloud and the other connections; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
 "model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a text model for betterbench or qualitybench, an image or video model for media; benchmarks: only this model's results."},
@@ -49,6 +49,16 @@ func (s services) adminTools() map[string]plugin.Tool {
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
 "app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
 			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
+	}
+}
+
+// asksFor holds a tool's calls whose action is one of these until the person allows them.
+func asksFor(actions ...string) func(json.RawMessage) bool {
+	return func(raw json.RawMessage) bool {
+		var args struct {
+			Action string `json:"action"`
+		}
+		return json.Unmarshal(raw, &args) == nil && slices.Contains(actions, args.Action)
 	}
 }
 
