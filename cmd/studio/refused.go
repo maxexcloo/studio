@@ -15,7 +15,7 @@ import (
 )
 
 // unclear are the youth terms that need not mean a young person; an item with any other term is clear.
-var unclear = map[string]bool{"youthful": true, "younglooking": true, "flatchest": true, "gamine": true, "schooluniform": true, "son": true, "stepson": true, "daughter": true, "stepdaughter": true, "baby": true, "babies": true, "babyface": true, "babyfaced": true, "babyish": true, "minor": true, "menor": true, "youth": true, "cub": true, "jk": true, "jc": true}
+var unclear = map[string]bool{"youthful": true, "younglooking": true, "flatchest": true, "gamine": true, "schooluniform": true, "son": true, "stepson": true, "daughter": true, "stepdaughter": true, "baby": true, "babies": true, "babyface": true, "babyfaced": true, "babyish": true, "minor": true, "menor": true, "youth": true, "younger": true, "youngest": true, "just18": true, "cub": true, "jk": true, "jc": true}
 
 // plainly reports whether refused_terms' terms name a young person plainly.
 func plainly(terms string) bool {

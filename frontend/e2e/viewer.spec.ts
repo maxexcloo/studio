@@ -64,10 +64,8 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   await page.keyboard.press("r");
   await expect.poll(runs).toBe(2);
   await page.keyboard.press("p");
-  await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toHaveValue(
-    prompt,
-  );
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
 test("The composer opened from the viewer holds the focus, and Escape returns to the viewer @shared", async ({
@@ -340,18 +338,75 @@ test("Full Screen hides the bars and takes the browser full screen, and any way 
   await expect(action(page, "Recreate")).toBeVisible();
 });
 
-test("Edit's Paint Mask… opens the composer's mask editor on the item, and Cancel returns to the viewer @shared", async ({
+test("Edit's Paint Mask… opens over the viewer; Cancel returns to the item and Use goes on to the composer", async ({
   page,
   request,
 }) => {
   await viewNew(page, request);
   const viewer = page.url();
-  await viewerAction(page, "Edit");
-  await pick(page, "Paint Mask…");
-  await expect(page).toHaveURL(/\/create$/);
   const editor = page.getByRole("dialog", { name: "Mask", exact: true });
-  await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
-  await expect(editor.getByRole("button", { name: "Use", exact: true })).toBeVisible();
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  const paint = async () => {
+    await viewerAction(page, "Edit");
+    await pick(page, "Paint Mask…");
+    await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
+    await expect(page.locator(".pswp")).toBeAttached();
+    expect(page.url()).toBe(viewer);
+  };
+  await paint();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page).toHaveURL(viewer);
+  await expect(editor).toBeHidden();
+  await expect(composer).toBeHidden();
+  await paint();
+  const canvas = editor.locator("canvas");
+  // Its own size, rather than a canvas's 300 × 150, once the picture has loaded.
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.height)).not.toBe(150);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 20, { steps: 3 });
+  await page.mouse.up();
+  await editor.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(composer.getByRole("button", { name: "Edit Mask", exact: true })).toBeVisible();
+  await expect(composer.getByRole("button", { name: /^References/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await expect(page.locator(".pswp")).toBeAttached();
+  expect(page.url()).toBe(viewer);
+});
+
+test("Edit in Composer opens over the viewer, and Escape, Back and Generate return to the item", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  await viewNew(page, request);
+  const viewer = page.url();
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  const edit = async () => {
+    await viewerAction(page, "Edit");
+    await pick(page, "Edit in Composer");
+    await expect(composer).toBeVisible();
+  };
+  const back = async () => {
+    await expect(composer).toBeHidden();
+    await expect(page.locator(".pswp")).toBeAttached();
+    expect(page.url()).toBe(viewer);
+  };
+  await edit();
+  await page.keyboard.press("Escape");
+  await back();
+  // An iPhone keeps no history of its own to step back through.
+  if (!(isPhone(page) && browserName === "webkit")) {
+    await edit();
+    await page.goBack();
+    await back();
+  }
+  await edit();
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("at night");
+  if (isPhone(page)) await composer.getByRole("button", { name: "Done", exact: true }).click();
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
+  await composer.getByRole("button", { name: "Edit Image", exact: true }).click();
+  expect((await sent).postDataJSON().request.prompt).toBe("at night");
+  await back();
 });

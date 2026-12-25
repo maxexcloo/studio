@@ -1,7 +1,6 @@
 // Recreate With AI: for an image Studio has no prompt for, the assistant describes it and writes a
 // prompt for the image model. Studio writes it in the background; its `chat.recreation` event
 // brings it, so this watches the answer rather than polling.
-import { useNavigate } from "@solidjs/router";
 import { QueryObserver } from "@tanstack/solid-query";
 
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
@@ -11,8 +10,8 @@ import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { setBrowsing } from "../browse/open";
 import { composer, stageRecreation } from "./draft";
+import { useOpenComposer } from "./over";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
 
@@ -42,7 +41,7 @@ async function recreation(id: number, model: string) {
  * failure offers `instead` beside why.
  */
 export function useRecreateWithAI() {
-  const navigate = useNavigate();
+  const openComposer = useOpenComposer();
   const me = useMe();
   const work = useWorkDefaults();
   const models = useMediaModels();
@@ -69,9 +68,7 @@ export function useRecreateWithAI() {
           if (cancelled) return;
           stageRecreation(m.id, written, image);
           toast.dismiss(toastId);
-          // Browse opened over the composer's own page stays through a navigation to it.
-          setBrowsing(undefined);
-          navigate("/create");
+          openComposer();
         },
         (e: Error) => !cancelled && toast.error(e.message, { id: toastId, action: instead }),
       );

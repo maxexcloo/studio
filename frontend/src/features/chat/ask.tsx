@@ -11,7 +11,7 @@ import { toolLine, toolTitle } from "./tools";
 /** Chat's own tools, which show as part of the thread rather than as calls. */
 export const thread = new Set(["ask", "plan"]);
 
-/** Whether an outside call's result says it waits for the person to allow it. */
+/** Whether a call's result says it waits for the person to allow it. */
 export const isHeld = (result: string | undefined) => !!result?.startsWith('{"held":');
 
 /** One of Chat's own tool calls: a question or the turn's newest plan, `plan` naming its call. */
@@ -116,12 +116,13 @@ function Plan(props: { arguments?: string }) {
 }
 
 /**
- * An outside call that changes something, waiting for the person: what it would run, then Allow,
- * Always Allow for that tool, or Don't Allow, which joins the thread as their answer.
+ * A call waiting for the person, an outside one that changes something or a risky one of Studio's
+ * own: what it would run, then Allow, Always Allow for an outside tool, or Don't Allow, which joins the thread as their answer.
  */
 function Held(props: { call: RadianceChatCall; conversation: string; answerable: boolean }) {
   const allow = useAllowCall();
   const [sending, setSending] = createSignal(false);
+  const outside = () => props.call.function.name.includes("__");
   const busy = () => sending() || allow.isPending;
   const run = (always: boolean) =>
     void allow.mutate({ id: props.conversation, callId: props.call.id, always }).catch(() => {});
@@ -136,9 +137,11 @@ function Held(props: { call: RadianceChatCall; conversation: string; answerable:
           <Button size="sm" disabled={busy()} onClick={() => run(false)}>
             Allow
           </Button>
-          <Button size="sm" variant="secondary" disabled={busy()} onClick={() => run(true)}>
-            Always Allow
-          </Button>
+          <Show when={outside()}>
+            <Button size="sm" variant="secondary" disabled={busy()} onClick={() => run(true)}>
+              Always Allow
+            </Button>
+          </Show>
           <Button
             size="sm"
             variant="tertiary"

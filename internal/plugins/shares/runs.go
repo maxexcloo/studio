@@ -90,9 +90,13 @@ var runPage = template.Must(template.New("run").Parse(`<!doctype html>
 {{else}}<a href="{{.File}}"><img src="{{.Thumb}}" alt="" loading="lazy" style="max-width:100%"></a>
 {{end}}{{end}}</main></body></html>`))
 
-// showRun writes a run's page, which reloads itself until the run finishes.
+// showRun writes a run's page, which reloads itself until the run finishes, or a chat's.
 func (s *service) showRun(w http.ResponseWriter, r *http.Request, token string) {
 	items, running, err := s.run(r.Context(), token, 0)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.showChat(w, r, token)
+		return
+	}
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
@@ -113,9 +117,9 @@ func (s *service) showRun(w http.ResponseWriter, r *http.Request, token string) 
 	}{running, list})
 }
 
-// runFile serves one result of a run's page, or its thumbnail.
+// runFile serves one item of a run's page or a chat's, or its thumbnail.
 func (s *service) runFile(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	unlisted(w)
 	part := r.PathValue("part")
 	id, err := strconv.ParseInt(r.PathValue("media"), 10, 64)
 	if err != nil || id <= 0 || part != "file" && part != "thumb" {
@@ -124,11 +128,9 @@ func (s *service) runFile(w http.ResponseWriter, r *http.Request) {
 	}
 	items, _, err := s.run(r.Context(), r.PathValue("token"), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, http.StatusNotFound, notFound)
-		return
+		items, err = s.chatItem(r.Context(), r.PathValue("token"), id)
 	}
-	if err != nil {
-		plugin.Internal(w, err)
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	s.serve(w, r, items[0], part == "thumb")

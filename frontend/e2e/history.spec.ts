@@ -444,8 +444,10 @@ test.describe("In iOS Safari", () => {
     await viewerReady(page);
     await viewerAction(page, "Recreate");
     await pick(page, "Recreate in Composer");
-    await expect(page).toHaveURL(/\/create$/);
+    const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+    await expect(composer).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(composer).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
     await viewerReady(page);
     await closeViewer(page);

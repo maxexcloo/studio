@@ -102,17 +102,22 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	job := store.Job{ID: 20, Kind: "image", ResultIDs: []int64{90}}
 	publish("job.done", job)
 	flush()
+	if len(sent) != 0 {
+		t.Fatalf("a new account should hear about nothing until it chooses: %+v", sent)
+	}
+	prefs := Preferences{ChatReply: true, JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
+	if err = rec.setPreferences(ctx, owner.ID, prefs); err != nil {
+		t.Fatal(err)
+	}
+	publish("job.done", job)
+	flush()
 	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].Badge != 1 {
-		t.Fatalf("a new account should hear about finished generations: %+v", sent)
+		t.Fatalf("an account should hear about the finished generations it asked for: %+v", sent)
 	}
 	publish("job.done", store.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
 	empty()
 	sent = nil
 	if err = rec.clearUnread(ctx, owner.ID); err != nil {
-		t.Fatal(err)
-	}
-	prefs := Preferences{ChatReply: true, JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
-	if err = rec.setPreferences(ctx, owner.ID, prefs); err != nil {
 		t.Fatal(err)
 	}
 	_, _, _, _, unsubscribe := hub.Subscribe(owner.ID, "fixture-live", "")

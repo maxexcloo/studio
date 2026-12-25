@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -61,21 +62,27 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 	job.Enhance, job.EnhanceAddOns = "", nil
 	typed := job.Origin == "" || job.Origin == store.OriginComposer
 	allowed := a.Access.Features["promptAssistant"]
-	if (!chosen || !chosenAddOns) && typed && allowed {
-		preferences, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
-			return err
-		}
-		if !chosen {
-			style = preferences.Enhance
-		}
-		if !chosenAddOns {
-			addOns = preferences.AddOns()
-		}
-	}
 	// Audio's text is spoken or sung as written.
 	if strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
 		return nil
+	}
+	var preferences store.Preferences
+	follows := typed && allowed
+	if (!chosen || !chosenAddOns) && follows {
+		var err error
+		if preferences, err = s.Store.Preferences(ctx, a.ID); err != nil {
+			return err
+		}
+		if !chosen {
+			style = cmp.Or(preferences.Enhance, store.DefaultEnhance)
+		}
+		// Nobody asked for the default level, so a Studio with no text model runs without it.
+		if !chosen && preferences.Enhance == "" {
+			_, err := s.writer(ctx, a, "")
+			if _, none := errors.AsType[plugin.ToolError](err); none {
+				style = enhanceOff
+			}
+		}
 	}
 	if style == enhanceOff {
 		style = ""
@@ -93,6 +100,9 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 			}
 			style = ""
 		}
+	}
+	if !chosenAddOns && follows {
+		addOns = preferences.AddOns(style)
 	}
 	kept := []string{}
 	for _, id := range addOns {

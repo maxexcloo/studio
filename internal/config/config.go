@@ -31,9 +31,9 @@ type Config struct {
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
-	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds neither."`
+	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
-	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once enabled."`
+	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the rest once enabled."`
 }
 
 type Server struct {
@@ -122,8 +122,9 @@ type Background struct {
 }
 
 type Benchmarks struct {
-	BetterBench  string `yaml:"betterbench" doc:"BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"betterbench"`
-	QualityBench string `yaml:"qualitybench" doc:"QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"qualitybench"`
+	BetterBench    string `yaml:"betterbench" doc:"BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"betterbench"`
+	MicroBenchmark string `yaml:"microbenchmark" doc:"The microbenchmark command of maxexcloo/images, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"microbenchmark"`
+	QualityBench   string `yaml:"qualitybench" doc:"QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar that runs it." default:"qualitybench"`
 }
 
 type Library struct {
@@ -179,6 +180,14 @@ func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[
 			}
 		} else if s.Default != nil {
 			values[s.Key] = Value{s.Default, "default"}
+		}
+	}
+	// A plugin on by default stays off without the plugins it needs; one turned on is refused instead.
+	for _, s := range settings {
+		if values[s.Key].Source == "default" && slices.ContainsFunc(s.Requires, func(id string) bool {
+			return values["plugins."+id+".enabled"].Value != true
+		}) {
+			values[s.Key] = Value{false, "default"}
 		}
 	}
 	return values

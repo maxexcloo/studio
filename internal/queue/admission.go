@@ -348,7 +348,8 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 
 // checkAdult refuses a job whose words together sexualise anyone not clearly an adult: every text
 // in its request but the negative prompt (the prompt, lyrics, segments and regions alike), its
-// LoRA trigger words, and what its sources and everything they came from say of themselves.
+// LoRA trigger words, what its sources and everything they came from say of themselves, and the
+// words it was asked for with, which its prompt may leave out.
 // Nothing turns it off, and its refusal never runs again.
 func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
 	var texts []string
@@ -357,7 +358,7 @@ func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, pa
 			texts = appendTexts(texts, raw)
 		}
 	}
-	texts = append(texts, job.ResultTitle)
+	texts = append(append(texts, job.ResultTitle), Asked(ctx)...)
 	for _, words := range job.LoRATriggers {
 		texts = append(texts, words...)
 	}
@@ -443,6 +444,20 @@ type jobOrigin struct {
 // gathers their results into run, such as a chat turn, when it is set.
 func WithOrigin(ctx context.Context, from store.Origin, run string) context.Context {
 	return context.WithValue(ctx, originKey{}, jobOrigin{from, run})
+}
+
+type askedKey struct{}
+
+// WithAsked gives the jobs queued under ctx the words they were asked for with, such as what a
+// person wrote in a chat, for the adults-only check.
+func WithAsked(ctx context.Context, words []string) context.Context {
+	return context.WithValue(ctx, askedKey{}, words)
+}
+
+// Asked is the words WithAsked gave ctx.
+func Asked(ctx context.Context) []string {
+	words, _ := ctx.Value(askedKey{}).([]string)
+	return words
 }
 
 // From is who WithOrigin said asked under ctx, its Kind empty for Studio's own screens.

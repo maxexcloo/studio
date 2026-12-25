@@ -23,6 +23,8 @@ var schema embed.FS
 
 type Plugin struct{}
 
+func (Plugin) On() bool { return true }
+
 func (Plugin) Description() string {
 	return "Learns what each person likes from their ratings."
 }
@@ -33,6 +35,7 @@ type embedder interface {
 
 type service struct {
 	plugin.Services
+	// embedder is nil without an embedding model, which leaves Taste to words, choices and ratings.
 	embedder
 	model string
 	wake  chan struct{}
@@ -48,11 +51,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(values) != 0 {
 		return plugin.Contribution{}, errors.New("Taste has no plugin settings")
 	}
-	if deps.Models.Embedding == "" {
-		return plugin.Contribution{}, errors.New("Taste needs models.embedding")
+	s := &service{Services: deps, model: deps.Models.Embedding, wake: make(chan struct{}, 1), learnt: map[int64]learnt{}}
+	if s.model != "" {
+		s.embedder = deps.Radiance
 	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: deps.Models.Embedding, wake: make(chan struct{}, 1),
-		learnt: map[int64]learnt{}}
 	migrations, _ := fs.Sub(schema, "migrations")
 	wake := func(account int64, _ any) {
 		s.stale(account)

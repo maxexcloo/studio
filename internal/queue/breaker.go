@@ -92,6 +92,11 @@ func (q *Queue) failed(job store.Job, cause error) {
 	if trip {
 		until = time.Now().Add(b.For)
 		q.paused[job.Model] = until
+		// Its waiting jobs can't load it now, so other models wait for neither them nor its turn.
+		maps.DeleteFunc(q.deferred, func(_ int64, d deferral) bool { return d.model == job.Model })
+		if q.turn.model == job.Model {
+			q.turn = turn{}
+		}
 		name = q.modelName(job.Model)
 	}
 	q.mu.Unlock()

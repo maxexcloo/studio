@@ -605,3 +605,20 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		}
 	}
 }
+
+// A result reported by an account that never used Dream starts no batch of suggestions.
+func TestNoSuggestionsForAnAccountWithoutDream(t *testing.T) {
+	t.Parallel()
+	db, a := dreamStore(t)
+	proposals := newScheduler()
+	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
+	if err := s.proposalStep(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var ran bool
+	if err := db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT EXISTS(SELECT 1 FROM dream_inbox_runs)").Scan(&ran)
+	}); err != nil || ran {
+		t.Fatalf("ran %v, %v", ran, err)
+	}
+}

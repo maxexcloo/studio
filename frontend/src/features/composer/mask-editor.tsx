@@ -13,9 +13,10 @@ import {
 } from "lucide";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-import { fileUrl } from "../../api/media";
+import { fileUrl, thumbUrl } from "../../api/media";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
+import { cachedMedia } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
@@ -23,7 +24,6 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
-import { draft } from "./draft";
 import { subjectMask } from "./subject";
 
 /** The mask's tint on screen, which reads on light and dark pictures alike; Studio sends it white. */
@@ -52,8 +52,16 @@ export type MaskEditor = { busy: () => boolean; take: () => string };
  * pan, pinch, wheel or Zoom Out and Zoom In to zoom, Reset View (0), Invert, Undo and Redo (Mod+Z,
  * Mod+Shift+Z or Mod+Y) and Clear (Delete).
  */
-export function Editor(props: { id: number; ref: (editor: MaskEditor) => void }) {
+export function Editor(props: {
+  id: number;
+  /** The mask it starts from. */
+  mask: string;
+  ref: (editor: MaskEditor) => void;
+}) {
   const src = () => fileUrl({ id: props.id });
+  // Its known size and thumbnail hold the picture's place while the file loads.
+  const [loaded, setLoaded] = createSignal(false);
+  const known = () => (loaded() ? undefined : cachedMedia(props.id));
   const [tool, setTool] = createSignal<"paint" | "erase" | "hand">("paint");
   // Space held pans with any tool.
   const [held, setHeld] = createSignal(false);
@@ -151,13 +159,13 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       const k = Math.min(1, LONGEST / Math.max(natural.w, natural.h));
       canvas.width = Math.round(natural.w * k);
       canvas.height = Math.round(natural.h * k);
-      if (draft().mask) {
+      if (props.mask) {
         const m = new Image();
         m.onload = () => {
           ctx.drawImage(m, 0, 0, canvas.width, canvas.height);
           ctx.putImageData(colour(shot(), TINT), 0, 0);
         };
-        m.src = draft().mask;
+        m.src = props.mask;
       }
     };
     img.src = src();
@@ -190,7 +198,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     // The middle button pans rather than starting the browser's own scrolling.
     if (e.button === 1) e.preventDefault();
-    if (panning() || e.button || pointers.size > 1 || selecting()) return;
+    if (panning() || e.button || pointers.size > 1 || selecting() || !natural.w) return;
     save();
     ctx.globalCompositeOperation = tool() === "paint" ? "source-over" : "destination-out";
     ctx.strokeStyle = ctx.fillStyle = `rgb(${TINT.join(",")})`;
@@ -198,10 +206,12 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     // The canvas holds still through a stroke, so it is measured once.
     const r = canvas.getBoundingClientRect();
     ctx.lineWidth = (brush() * canvas.width) / r.width;
+    // A line to where it starts paints nothing, so a press alone leaves a dot.
+    ctx.beginPath();
+    ctx.arc(...at(e, r), ctx.lineWidth / 2, 0, 2 * Math.PI);
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(...at(e, r));
-    ctx.lineTo(...at(e, r));
-    ctx.stroke();
     // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends;
     // one just begun was the pinch's first finger, and leaves no dab.
     const began = e.timeStamp;
@@ -286,6 +296,10 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         ref={frame}
         hidden={missing()}
         class="relative mx-auto w-fit overflow-hidden rounded-md"
+        style={{
+          width:
+            known() && `min(100%, ${known()!.width}px, 55vh * ${known()!.width / known()!.height})`,
+        }}
         onWheel={(e) => {
           // A sideways swipe pans, as in the viewer; upright turns zoom.
           if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
@@ -305,7 +319,14 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           <img
             src={src()}
             alt="Picture to edit"
-            class="block max-h-[55vh] max-w-full"
+            class={["block max-h-[55vh] max-w-full", { "w-full": !!known() }]}
+            style={
+              known() && {
+                "aspect-ratio": `${known()!.width} / ${known()!.height}`,
+                background: `url(${thumbUrl(known()!)}) center / 100% 100%`,
+              }
+            }
+            onLoad={() => setLoaded(true)}
             onError={() => setMissing(true)}
           />
           {/* The painted mask shows as a translucent tint over the picture. */}

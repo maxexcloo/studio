@@ -12,6 +12,7 @@ import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { useItemChoices } from "../gallery/item-jobs";
@@ -137,7 +138,8 @@ export default function Viewer() {
     actions.star(m);
     burst(x, y, m.verdict !== "star");
   };
-  const openInComposer = (m: StoreMedia) => (recreate(m), navigate("/create"));
+  const compose = useOpenComposer();
+  const openInComposer = (m: StoreMedia) => (recreate(m), compose());
   const itemChoices = useItemChoices(),
     versions = useUpscaleVersions();
   // E: an image runs the Edit menu's Edit in Composer; a video has no one edit, so its Edit menu

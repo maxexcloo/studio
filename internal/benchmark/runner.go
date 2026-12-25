@@ -35,6 +35,8 @@ type Runner struct {
 	// radiance pins the model under test, describes it and runs media tests; nil does none.
 	radiance *radiance.Client
 	commands map[store.Suite]string
+	// Vision is the model that scores what MediaBench makes; empty scores none.
+	Vision string
 
 	wg sync.WaitGroup
 	mu sync.Mutex
@@ -50,8 +52,8 @@ const history = 50
 
 // Status is what the runner offers and the runs asked for, newest first.
 type Status struct {
-	// Installed lists the suites whose command Studio finds or whose sidecar answers, and the media
-	// test where Studio reaches Radiance.
+	// Installed lists the suites whose command Studio finds or whose sidecar answers, and its own
+	// media tests where Studio reaches Radiance.
 	Installed []store.Suite `json:"installed"`
 	Runs      []Entry       `json:"runs"`
 }
@@ -95,10 +97,10 @@ func sidecar(command string) bool {
 	return strings.HasPrefix(command, "http://") || strings.HasPrefix(command, "https://")
 }
 
-// find returns a suite's command, or its sidecar's URL if it answers within a second; the media
-// test has none and needs only Radiance.
+// find returns a suite's command, or its sidecar's URL if it answers within a second; Studio's
+// own media tests have none and need only Radiance.
 func (r *Runner) find(suite store.Suite) (string, error) {
-	if suite == store.SuiteMedia {
+	if suite.Media() {
 		if r.radiance == nil {
 			return "", ErrNotInstalled
 		}
@@ -120,7 +122,7 @@ func (r *Runner) Status() Status {
 	if r == nil {
 		return status
 	}
-	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMedia, store.SuiteQualityBench}
+	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMediaBench, store.SuiteMicroBenchmark, store.SuiteQualityBench, store.SuiteMedia}
 	found := make([]bool, len(suites))
 	var wg sync.WaitGroup
 	for i, suite := range suites {
@@ -187,6 +189,8 @@ func (r *Runner) work() {
 			err = ErrNotInstalled
 		case run.Suite == store.SuiteMedia:
 			measured, err = r.media(ctx, run.Model)
+		case run.Suite == store.SuiteMediaBench:
+			err = r.mediaBench(ctx, run)
 		default:
 			err = r.run(ctx, command, run)
 		}
@@ -239,10 +243,17 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	defer unpin()
 	args := []string{"run", "--endpoint", r.endpoint, "--model", run.Model}
 	env := map[string]string{}
-	if run.Suite == store.SuiteBetterBench {
+	switch run.Suite {
+	case store.SuiteBetterBench:
 		args = append(args, "--no-html", "--no-update-check")
 		env["BETTERBENCH_API_KEY"] = r.key
-	} else {
+	case store.SuiteMicroBenchmark:
+		args = append(args, "--concurrency", strconv.Itoa(concurrency(fleet)))
+		if !model.Capabilities.ImageInput {
+			args = append(args, "--text-only")
+		}
+		env["OPENCAST_BENCH_KEY"] = r.key
+	default:
 		args = append(args, "--yes")
 		env["QUALITYBENCH_API_KEY"] = r.key
 		env["QUALITYBENCH_NO_UPDATE_CHECK"] = "1"
@@ -330,12 +341,16 @@ func (r *Runner) hold(ctx context.Context, id string) (radiance.Model, radiance.
 	}
 }
 
+// concurrency is how many requests a benchmark sends a model at once: as many as it runs, at most
+// 8, and one while Radiance doesn't say.
+func concurrency(fleet radiance.FleetModel) int { return min(max(fleet.MaxNumSeqs, 1), 8) }
+
 // qualityFlags fits a sidecar's QualityBench run to the model. A sidecar has no Docker to sandbox
 // the model's code in, being a container itself.
 func qualityFlags(model radiance.Model, fleet radiance.FleetModel) []string {
 	flags := []string{"--sandbox", "native"}
 	if fleet.MaxNumSeqs > 0 {
-		flags = append(flags, "--concurrency", strconv.Itoa(min(fleet.MaxNumSeqs, 8)))
+		flags = append(flags, "--concurrency", strconv.Itoa(concurrency(fleet)))
 	}
 	if model.Capabilities.Reasoning {
 		return append(flags, "--thinking", "on", "--thinking-max-tokens", "8192")
