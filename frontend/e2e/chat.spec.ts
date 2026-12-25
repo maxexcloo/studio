@@ -215,7 +215,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   // A result's actions show with its message's, on hover or once it's tapped.
   await withActions(page, "Generated 1 Image");
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
-  for (const name of ["More Like This", "Run Again", "Edit", "Animate", "Upscale"])
+  for (const name of ["Animate", "Edit", "Recreate", "Upscale"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
   // The row stays shown while one of its menus is open, with the pointer on the menu.
   await actions.getByRole("button", { name: "Edit", exact: true }).click();

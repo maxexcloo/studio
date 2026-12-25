@@ -1,5 +1,5 @@
 import { expect, isPhone, open, test } from "./fixtures";
-import { openFilters } from "./helpers";
+import { openFilters, pickFilter } from "./helpers";
 import {
   browser,
   civitaiPictures,
@@ -80,7 +80,8 @@ test("Civitai's picker has one Models view; My Models' old address opens it narr
   // The stand-in's Studio has none installed, and its filter says so.
   await expect(browser(page).getByText("No Matches", { exact: true })).toBeVisible();
   const panel = await openFilters(page);
-  await panel.locator("label", { hasText: "Installed" }).click();
+  await expect(panel.getByRole("radio", { name: "Installed", exact: true })).toBeChecked();
+  await pickFilter(panel, "Status", "Any");
   await page.keyboard.press("Escape");
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });

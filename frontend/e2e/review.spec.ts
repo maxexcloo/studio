@@ -50,6 +50,19 @@ test("Review deals unrated results to like, dislike, skip and undo @shared", asy
   expect(items.find((m) => m.verdict === "neutral")?.review).toBe("pending");
 });
 
+test("Review's info button opens the shown result's Details @shared", async ({ page, request }) => {
+  const prompt = unique("A described delta");
+  await generate(request, { prompt });
+  await open(page, "/images");
+  await chooseView(page, "Review");
+  await (await searchGallery(page, prompt)).press("Enter");
+  await expect(viewButton(page)).toHaveText(/\D1 Left$/);
+  await page.getByRole("button", { name: "Details" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Details" });
+  await expect(sheet.getByText(prompt)).toBeVisible();
+  await expect(sheet.getByRole("heading").filter({ hasText: "File" })).toBeVisible();
+});
+
 test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ page, request }) => {
   await generate(request, { prompt: unique("A reviewed reef") });
   await open(page, "/images");

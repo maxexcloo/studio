@@ -134,13 +134,11 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await tile(page, second!).click();
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
-  // Phones keep Delete as the last row of ⋯, away from Dislike.
-  if (isPhone(page)) {
-    await expect(bar.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
-    await bar.getByRole("button", { name: "More", exact: true }).click();
-    await expect(page.getByRole("menuitem").last()).toHaveText("Delete");
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  } else await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  // Delete is the last row of ⋯, away from Dislike.
+  await expect(bar.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem").last()).toHaveText("Delete");
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Delete 2 Items", exact: true });
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(tile(page, first!)).toBeHidden();
@@ -284,7 +282,8 @@ test("Select All downloads every matching item as one ZIP, loaded or not @shared
   await bar.getByRole("button", { name: "All", exact: true }).click();
   await expect(bar).toContainText("3 Selected");
   const download = page.waitForEvent("download");
-  await bar.getByRole("button", { name: "Download", exact: true }).click();
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Download");
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Export\.zip$/);
 });
 
@@ -317,12 +316,15 @@ test("Runs folds each request's results into one tile that deals them out in pla
   await expect(pile).toHaveAttribute("aria-expanded", "true");
   for (const id of others) await expect(tile(page, id)).toBeVisible();
   await expect(viewButton(page)).toHaveAccessibleName(/^Runs/);
-  // Pressing it again, its Close and Escape each fold it.
+  // Its own item opens from there as the others do, and its Close and Escape each fold it.
   await pile.click();
-  for (const id of others) await expect(tile(page, id)).toHaveCount(0);
-  await pile.click();
+  await expect(page).toHaveURL(new RegExp(`/images/${newest}$`));
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText(/^\d \/ 3$/);
+  await closeViewer(page);
+  await expect(pile).toHaveAttribute("aria-expanded", "true");
   await pile.getByRole("button", { name: "Close", exact: true }).click();
   await expect(pile).toHaveAttribute("aria-expanded", "false");
+  for (const id of others) await expect(tile(page, id)).toHaveCount(0);
   await pile.click();
   await page.keyboard.press("Escape");
   await expect(tile(page, others[0]!)).toHaveCount(0);
