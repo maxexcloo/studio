@@ -1,5 +1,11 @@
+import { createEffect } from "solid-js";
+
 import { useBack, useDismiss } from "../lib/back";
 import { tapOut } from "./backdrop";
+
+const dialogs = new Set<() => void>();
+/** Closes every open dialog and sheet, for a page that opens over whatever shows. */
+export const closeDialogs = () => dialogs.forEach((close) => close());
 
 /**
  * What every overlay shares. While `back` holds, Back closes it (`lib/back.ts`); route-backed ones
@@ -12,8 +18,14 @@ export function useOverlay(
   close: () => void,
   options: { layer?: boolean; reopen?: () => void } = {},
 ) {
-  if (options.layer) useBack(back, close, undefined, options.reopen);
-  else useDismiss(back, close, options.reopen);
+  if (options.layer) {
+    useBack(back, close, undefined, options.reopen);
+    createEffect(back, (on) => {
+      if (!on) return;
+      dialogs.add(close);
+      return () => dialogs.delete(close);
+    });
+  } else useDismiss(back, close, options.reopen);
   return tapOut(close);
 }
 

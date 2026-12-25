@@ -305,7 +305,7 @@ const SITES: Record<string, string> = { civitai: "Civitai", gallery: "Gallery", 
 
 /** What was added to the project from Civitai, Reddit or the gallery; Remove keeps what it brought. */
 function Sources(props: { project: number }) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const sources = useProjectSources(() => props.project);
   const remove = useRemoveSource();
   return (
@@ -332,7 +332,11 @@ function Sources(props: { project: number }) {
               }
               onOpen={
                 s.media?.length
-                  ? () => navigate(`/${s.kind === "video" ? "videos" : "images"}/${s.media![0]}`)
+                  ? () =>
+                      openViewer(
+                        { id: s.media![0]!, kind: s.kind === "video" ? "video" : "image" },
+                        s.media!,
+                      )
                   : s.link
                     ? () => void window.open(s.link, "_blank", "noopener,noreferrer")
                     : undefined

@@ -10,10 +10,10 @@ import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { away } from "../../queries/events";
 import { lastCreated } from "../../queries/media";
-import { browsing } from "../browse/open";
+import { browsing, SOURCES } from "../browse/open";
 import { highlight, revealTile } from "../gallery/reveal";
 import { GALLERIES, kindAt, type Kind } from "../gallery/state";
-import { page } from "./pages";
+import { layerTitle, page, TABS } from "./pages";
 
 const NOUNS: Record<Kind, string> = {
   image: "New Image",
@@ -119,17 +119,25 @@ export function useReadyNotice() {
 }
 
 /**
- * While Studio is hidden its tab title counts what finished, "(2) Studio", as the service worker's
- * notifications tell it (`pwa/sw.ts`); showing Studio again clears it.
+ * The tab's title names what shows, "Videos · Studio". While Studio is hidden it counts what
+ * finished first, "(2) Videos · Studio", as the service worker's notifications tell it
+ * (`pwa/sw.ts`); showing Studio again clears the count.
  */
-export function useAwayTitle() {
-  const name = document.title;
+export function useTitle() {
+  const [waiting, setWaiting] = createSignal(0);
+  createEffect(
+    () => {
+      const source = browsing();
+      const name = source ? SOURCES[source] : (layerTitle() ?? TABS[page()].label);
+      return `${waiting() ? `(${waiting()}) ` : ""}${name} · Studio`;
+    },
+    (title) => void (document.title = title),
+  );
   const told = (e: MessageEvent<{ waiting?: number }>) => {
-    if (e.data?.waiting === undefined) return;
-    document.title = e.data.waiting && document.hidden ? `(${e.data.waiting}) ${name}` : name;
+    if (e.data?.waiting !== undefined) setWaiting(document.hidden ? e.data.waiting : 0);
   };
   const shown = () => {
-    if (!document.hidden) document.title = name;
+    if (!document.hidden) setWaiting(0);
   };
   navigator.serviceWorker?.addEventListener("message", told);
   document.addEventListener("visibilitychange", shown);

@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { For, Loading, Show, untrack } from "solid-js";
+import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
@@ -12,7 +12,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
-import { beneath } from "../shell/pages";
+import { beneath, setLayerTitle } from "../shell/pages";
 import { useMoved } from "./moved";
 import type { Section } from "./sections";
 
@@ -59,6 +59,13 @@ export function Sections(props: {
     visible().find((s) => s.id === params.section) ??
     visible().find((s) => s.id === last.section) ??
     visible()[0];
+  createEffect(
+    () => [...new Set([current()?.title, props.name])].filter(Boolean).join(" · "),
+    (title) => {
+      setLayerTitle(title);
+      return () => setLayerTitle(undefined);
+    },
+  );
   // A section mounts a frame after the layer, in a task of its own.
   const framed = useFirstFrame();
   const { seen, visit } = useVisited(() => current()?.id);

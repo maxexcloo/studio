@@ -37,6 +37,9 @@ export const beneath = () => {
   return name === page() ? pagePlace() : `/${page()}`;
 };
 
+/** What a layer over the page shows, such as "Models · Administration", for the tab's title. */
+export const [layerTitle, setLayerTitle] = createSignal<string>();
+
 /** The top bar's tab indicator, which follows the pages as they slide. */
 export const indicator: { el?: HTMLElement } = {};
 
