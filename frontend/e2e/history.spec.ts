@@ -137,15 +137,17 @@ test("A reload over a menu's and Browse's entries leaves no press that does noth
   await settings(page).getByRole("button", { name: "More", exact: true }).first().click();
   await pick(page, "Browse Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-  const detail = page.getByRole("dialog", { name: "Viewer", exact: true });
+  // By their labels, as Administration beneath hides them from the roles.
+  const detail = page.locator("[role=dialog][aria-label=Viewer]");
+  const browse = page.locator("[role=dialog][aria-label=Browse]");
   await expect(detail).toBeVisible();
   await page.reload();
   await expect(detail).toBeVisible();
   await page.goBack();
   await expect(detail).toBeHidden();
-  await expect(browser(page)).toBeVisible();
+  await expect(browse).toBeVisible();
   await page.goBack();
-  await expect(browser(page)).toBeHidden();
+  await expect(browse).toBeHidden();
   await expect(page).toHaveURL(/\/administration\/loras$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
@@ -233,12 +235,19 @@ test("Show Run goes back to the viewer in one step, and the gallery beneath is w
   await expect(chip).toBeHidden();
 });
 
-test("Details' model opens the gallery filtered to it, and Back returns to the viewer @shared", async ({
+test("Details' model filters the gallery, Back returns to the viewer, and a tag then searches it whole @shared", async ({
   page,
   request,
 }) => {
   const prompt = unique("A model by the weir");
   const [id] = (await generate(request, { prompt })).results;
+  // Captions tag an item only once a model writes them, so its reads carry one here.
+  await page.route(/\/api\/media\?/, async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { items: { id: number; tags?: string[] }[] };
+    for (const m of json.items) if (m.id === id) m.tags = ["weir"];
+    await route.fulfill({ response, json });
+  });
   await open(page, "/images");
   await tile(page, id!).click();
   await viewerReady(page);
@@ -246,10 +255,19 @@ test("Details' model opens the gallery filtered to it, and Back returns to the v
   const name = (await model.textContent())!.trim();
   await model.click();
   await expect(viewer(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  const chip = page.getByRole("button", { name: `Remove ${name}`, exact: true });
+  await expect(chip).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
   await viewerReady(page);
+  // A tag searches the whole gallery, whatever it was filtered to.
+  await page.getByRole("button", { name: "weir", exact: true }).click();
+  await expect(viewer(page)).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Search Images", exact: true })).toHaveValue(
+    "weir",
+  );
+  await expect(chip).toBeHidden();
+  await expect(tile(page, id!)).toBeVisible();
 });
 
 test("Activity opens again when Back returns from the Settings it linked to @shared", async ({
