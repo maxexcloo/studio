@@ -167,6 +167,9 @@ test("LoRAs groups by type and family and filters by family, named as its model'
   ).toBeVisible();
   await page.getByRole("button", { name: "Remove Harbour Family", exact: true }).click();
   await expect(reef).toBeVisible();
+  await library(page).getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Images", exact: true }).click();
+  await expect(reef).toHaveCount(0);
 });
 
 test("Templates lists a new template, filters it by where it is used and finds it by its instruction @shared", async ({

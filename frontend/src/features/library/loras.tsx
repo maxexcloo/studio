@@ -9,7 +9,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide";
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
@@ -30,6 +30,7 @@ import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
@@ -47,7 +48,7 @@ import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
 import { reviewFacet, reviewMark, reviewMatches } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
-import { TypeGroups } from "./type-groups";
+import { TypeGroups, typeOrder, typeTitle } from "./type-groups";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
@@ -65,15 +66,26 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
 export function Loras() {
   const [q, setQ] = kept("loras:q", "");
   const [filter, setFilter] = kept("loras:filter", { family: "", role: "", uncensored: "" });
+  const [type, setType] = kept("loras:type", "");
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
   // A chooser's "Not Reviewed" opens here on them.
-  const [search] = useSearchParams<{ reviewed?: string }>();
+  const [search] = useSearchParams<{ lora?: string; reviewed?: string }>();
   const [reviewed, setReviewed] = kept("loras:reviewed", untrack(() => search.reviewed) ?? "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
   const loras = useLibraryItems(() => "loras");
+  // An item's Details open a LoRA's record here, once: closed, it stays closed as the list refreshes.
+  let linked = untrack(() => search.lora);
+  createEffect(
+    () => loras.data?.find((l) => l.id === linked),
+    (entry) => {
+      if (!entry || !linked) return;
+      linked = undefined;
+      openEditor({ entry });
+    },
+  );
   const ratings = useLoraRatings();
   const me = useMe();
   const [adding, setAdding] = createSignal(false);
@@ -83,6 +95,10 @@ export function Loras() {
   const installs = useInstalls();
   const menu = useRecordMenu();
   const kindOf = useLoraKind();
+  const typeOf = (l: LibraryEntry) => KINDS[kindOf(l) ?? "other"]!;
+  const types = createMemo(() => [...new Set((loras.data ?? []).map(typeOf))].sort(typeOrder));
+  // A type no LoRA is of any longer shows them all.
+  const shownType = () => (types().includes(type()) ? type() : "");
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
   const ratingItems = useLoraRatingItems();
@@ -123,6 +139,7 @@ export function Loras() {
             ].join(" "),
             q(),
           ) &&
+          (!shownType() || typeOf(l) === shownType()) &&
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
           (!family() || dataOf(l).family === family()) &&
           (!role() || dataOf(l).role === role()) &&
@@ -285,6 +302,18 @@ export function Loras() {
         q={q()}
         onQ={setQ}
         noun="LoRAs"
+        start={
+          <Show when={types().length > 1}>
+            <ShowMenu
+              value={shownType()}
+              options={[
+                { value: "", label: "All" },
+                ...types().map((value) => ({ value, label: typeTitle(value) })),
+              ]}
+              onChange={setType}
+            />
+          </Show>
+        }
         count={shown().length ? count(shown().length, "LoRA") : undefined}
         select={
           <Show when={isAdmin(me)}>
@@ -366,17 +395,20 @@ export function Loras() {
         when={shown().length}
         fallback={
           <Empty>
-            {q().trim() || rating() || status() || family() || role() || uncensored() || reviewed()
+            {q().trim() ||
+            shownType() ||
+            rating() ||
+            status() ||
+            family() ||
+            role() ||
+            uncensored() ||
+            reviewed()
               ? "No Matches"
               : "No LoRAs"}
           </Empty>
         }
       >
-        <TypeGroups
-          rows={shown()}
-          typeOf={(l) => (kindOf(l) ? KINDS[kindOf(l)!]! : "Other")}
-          familyOf={familyOf}
-        >
+        <TypeGroups rows={shown()} typeOf={typeOf} familyOf={familyOf}>
           {(l) => (
             <RecordRow
               name={l().name}

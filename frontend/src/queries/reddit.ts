@@ -91,13 +91,13 @@ export const useRedditSave = () =>
     })),
     (v) =>
       editBookmarks((items) => [
-        { kind: v.kind, id: v.id, list: v.list ?? "Saved", post: v.post, savedAt: Date.now() },
+        { kind: v.kind, id: v.id, list: v.list ?? "Liked", post: v.post, savedAt: Date.now() },
         ...items.filter(
-          (b) => b.kind !== v.kind || b.id !== v.id || b.list !== (v.list ?? "Saved"),
+          (b) => b.kind !== v.kind || b.id !== v.id || b.list !== (v.list ?? "Liked"),
         ),
       ]),
   );
-/** Removes a saved post, subreddit or user from one collection, or from all without a name. */
+/** Unlikes a post or unfollows a subreddit or user; given a collection, a post leaves only that and stays liked. */
 export const useRedditUnsave = () =>
   optimistic(
     useMutation(() => ({
@@ -110,9 +110,15 @@ export const useRedditUnsave = () =>
       onSettled: refreshBookmarks,
     })),
     (v) =>
-      editBookmarks((items) =>
-        items.filter((b) => b.kind !== v.kind || b.id !== v.id || (!!v.list && b.list !== v.list)),
-      ),
+      editBookmarks((items) => {
+        const gone = (b: RedditBookmark) =>
+          b.kind === v.kind && b.id === v.id && (!v.list || b.list === v.list);
+        const kept = items.filter((b) => !gone(b));
+        const left = v.list && items.find(gone);
+        return left && !kept.some((b) => b.kind === v.kind && b.id === v.id && b.list === "Liked")
+          ? [{ ...left, list: "Liked" }, ...kept]
+          : kept;
+      }),
   );
 export const useRenameCollection = () =>
   useMutation(() => ({

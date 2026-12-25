@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { shown, tab } from "./helpers";
+import { openResults, shown, tab } from "./helpers";
 import { log } from "./helpers-chat";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
@@ -144,13 +144,12 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   request,
 }) => {
   test.skip(!isPhone(page), "Pages scroll with the window on phones");
-  // Enough of its own results for the gallery to outgrow the screen, whatever else is there.
+  // Enough of its own results for the gallery to outgrow the screen, searched so no others come.
   const prompt = unique("A tall stack");
   for (let i = 0; i < 6; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
   const html = page.locator("html");
-  await open(page, "/images");
+  await openResults(page, prompt, 24);
   await expect(html).toHaveAttribute("data-scroll", "page");
-  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   const offset = await scrollDown(page);
   expect(
     await page.evaluate(
@@ -159,7 +158,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   ).toBe(true);
   // Stuck, the bar overlaps the window's top edge by a pixel, so no sliver of the page shows above it.
   expect((await page.getByRole("banner").boundingBox())!.y).toBe(-1);
-  // Its place is a tile's, not an offset: the gallery holds its tiles still as other results arrive above.
+  // Results arriving meanwhile are `gallery-held-place.spec.ts`'s.
   const held = page.locator(`a[data-id]${shown}`).first();
   const id = await held.getAttribute("data-id");
   const top = () =>

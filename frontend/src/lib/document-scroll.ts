@@ -53,6 +53,23 @@ addEventListener(
 /** Where the view `key` was left, if it has scrolled with the window. */
 export const placeOf = (key: string) => places.get(key);
 
+/** A scroller's offset; the window's, while it goes back to its owner's place, is that place. */
+export const offsetOf = (el: HTMLElement) =>
+  restoring && el === documentScroller()
+    ? (places.get(owners.at(-1)?.key ?? "") ?? 0)
+    : el.scrollTop;
+
+/**
+ * Moves a scroller by `by`; the window, while it goes back to its owner's place, by moving that. The
+ * place is kept at once, as the view can give up the window before the scroll's event.
+ */
+export function moveBy(el: HTMLElement, by: number) {
+  const top = offsetOf(el) + by,
+    owner = owners.at(-1);
+  if (!restoring || el !== documentScroller()) el.scrollTop = top;
+  if (owner && el === documentScroller()) places.set(owner.key, top);
+}
+
 /** Sets where the view `key` opens, as when a swipe has already shown it there. */
 export const keepPlace = (key: string, top: number) => void places.set(key, top);
 

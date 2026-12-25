@@ -1,9 +1,9 @@
-import { chatRuns, expect, open, test, unique } from "./fixtures";
+import { chatRuns, expect, generate, open, test, unique } from "./fixtures";
 import { searchFor, shown } from "./helpers";
 import { log, openChat } from "./helpers-chat";
 import { freshTrail, pictures, send } from "./helpers-iterate";
 
-test("An item's menu lists the same rows in one order in the gallery, Chat and Iterate", async ({
+test("An item's menu lists the same rows in one order in the gallery, Chat, Iterate and a comparison", async ({
   page,
   request,
 }) => {
@@ -57,7 +57,24 @@ test("An item's menu lists the same rows in one order in the gallery, Chat and I
   await page.locator(`[data-id]${shown}`).first().click({ button: "right" });
   const gallery = await labels();
   expect(gallery[0]).toBe("Select");
+  await page.keyboard.press("Escape");
+
+  const { id: comparison } = await (
+    await request.post("/api/plugins/compare/comparisons", {
+      data: { title, mediaIds: (await generate(request, { prompt: title, count: 2 })).results },
+    })
+  ).json();
+  await open(page, `/compare/${comparison}`);
+  await page
+    .getByRole("dialog", { name: "Comparison", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .last()
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
+  const side = await labels();
 
   expect(shared(iterate)).toEqual(shared(gallery));
   expect(shared(chat)).toEqual(shared(gallery));
+  // Its bar has the ratings.
+  expect(shared(side)).toEqual(shared(gallery).filter((r) => r !== "Like" && r !== "Dislike"));
 });

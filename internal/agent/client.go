@@ -97,7 +97,7 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("studio-agent returned HTTP %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("Studio Agent returned HTTP %d: %s", e.Status, e.Message)
 }
 
 type Client struct {

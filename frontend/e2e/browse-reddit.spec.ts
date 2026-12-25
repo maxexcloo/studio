@@ -12,6 +12,7 @@ import {
   placeAction,
   expectTab,
   searchBox,
+  selectionBar,
   showTab,
   sortButton,
 } from "./helpers-browse";
@@ -128,7 +129,7 @@ test("Typing suggests subreddits to jump to @shared", async ({ page }) => {
   await expect(browser(page).getByRole("button", { name: /^Places: r\/herons/ })).toBeVisible();
 });
 
-test("A saved post joins a collection, and leaves it with the rest selected @shared", async ({
+test("A liked post joins a collection, and leaves it with the rest selected @shared", async ({
   page,
 }) => {
   const collection = unique("Waders");
@@ -150,12 +151,11 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   await expect(chosen).toHaveAccessibleName(`Places: ${collection}`);
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A slow egret").click();
-  await browser(page)
-    .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  // The collection goes with its last post, and the post stays in Saved.
-  await expect(chosen).toHaveAccessibleName("Places: Saved");
+  await selectionBar(page).getByRole("button", { name: "Like", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: collection, exact: true }).click();
+  await page.keyboard.press("Escape");
+  // The collection goes with its last post, and the post stays in Liked.
+  await expect(chosen).toHaveAccessibleName("Places: Liked");
   await expect(tile).toBeVisible();
 });
 
@@ -361,7 +361,7 @@ test("A failed import says why", async ({ page }) => {
 });
 
 test("Selected posts import together", async ({ page }) => {
-  await openSource(page, "Reddit");
+  await openOwn(page);
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A heron at dawn").click();
   await post(page, "A slow egret").click();

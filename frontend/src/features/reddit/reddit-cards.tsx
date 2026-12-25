@@ -175,8 +175,8 @@ export type CardProps = {
 };
 
 /**
- * A post as a tile, in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right and Save
- * bottom right, where Like sits. `square` crops it to a grid's square; a masonry keeps the picture's
+ * A post as a tile, in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right, and Like
+ * and Dislike bottom right. `square` crops it to a grid's square; a masonry keeps the picture's
  * own shape. Its link covers the tile, and the corners keep their own press.
  */
 export function PostTile(props: CardProps & { square: boolean }) {
@@ -252,7 +252,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
               <BrowseThumbs
                 saved={saved()}
                 actions={tiles().actions}
-                onLike={() => props.reddit.toggleSaved(props.post)}
+                onLike={() => props.reddit.toggleLike([props.post])}
                 onDislike={() => hideItem(props.reddit.offer(props.post))}
               />
             </Show>
@@ -426,7 +426,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             label={saved() ? "Undo Like" : "Like"}
             aria-pressed={saved() ? "true" : "false"}
             data-mark
-            onClick={() => props.reddit.toggleSaved(props.post)}
+            onClick={() => props.reddit.toggleLike([props.post])}
           >
             <Icon of={LIKE} class={{ "fill-star text-star": saved() }} />
           </Button>

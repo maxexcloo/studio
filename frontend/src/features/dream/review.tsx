@@ -1,9 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
+import { setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
 import { titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
@@ -69,6 +70,19 @@ export function Review(props: {
       if (n < 6) props.onLow?.();
     },
   );
+  const undo = () => {
+    const last = done().at(-1);
+    if (last) judge({ ...last, undo: true });
+  };
+  const at = untrack(() => props.page);
+  const offerUndo = (run?: () => void) => setReviewUndo((all) => ({ ...all, [at]: run }));
+  createEffect(
+    () => done().length > 0,
+    (can) => {
+      offerUndo(can ? undo : undefined);
+      return () => offerUndo();
+    },
+  );
   return (
     <Deck
       review
@@ -84,15 +98,10 @@ export function Review(props: {
       cards={cards()}
       empty={props.empty}
       active={page() === props.page}
-      canUndo={done().length > 0}
       onJudge={(card, verdict) => {
         judge({ id: card.id, action: ACTIONS[verdict] });
       }}
-      onUndo={() => {
-        const last = done().at(-1);
-        if (!last) return;
-        judge({ ...last, undo: true });
-      }}
+      onUndo={undo}
     />
   );
 }

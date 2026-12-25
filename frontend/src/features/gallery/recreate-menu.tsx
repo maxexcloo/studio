@@ -1,4 +1,4 @@
-import { Blend, Hash, Layers, PenLine, Repeat2, ScanText, Shuffle, WandSparkles } from "lucide";
+import { Blend, Hash, Layers, PenLine, Repeat2, Shuffle, WandSparkles } from "lucide";
 import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
@@ -11,7 +11,7 @@ import { choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
-import { ideaSections } from "./idea-sections";
+import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
@@ -105,20 +105,7 @@ export function useRecreateMenu(ctx: {
           (t) => ctx.change(m, { template: t.id }),
         )
       : [];
-    const settings: MenuItem[] = [
-      ...recreating(m),
-      ...(ctx.writing()
-        ? [
-            {
-              label: "Review Prompt First",
-              icon: icon(ScanText),
-              checked: review.first(),
-              toggle: true,
-              onSelect: review.toggle,
-            },
-          ]
-        : []),
-    ];
+    const settings: MenuItem[] = [...recreating(m), ...(ctx.writing() ? [reviewRow(review)] : [])];
     const custom: MenuItem = {
       label: "Custom…",
       description: "Runs it again with your change.",

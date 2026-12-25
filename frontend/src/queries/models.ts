@@ -117,6 +117,13 @@ export const offered = <T extends { id: string; unreviewed?: boolean }>(
   ...keep: (string | undefined)[]
 ) => list.filter((m) => !m.unreviewed || keep.includes(m.id));
 
+/** The image and video models a prompt rule or project may name, with any of `keep` it already does. */
+export const pictureModels = (list: Model[], keep: string[] = []) =>
+  offered(
+    list.filter((m) => makes(m, "image") || makes(m, "video")),
+    ...keep,
+  );
+
 /** A Radiance model as model pickers list it. */
 export const localModel = (m: Model): MediaModel => ({
   id: m.id,

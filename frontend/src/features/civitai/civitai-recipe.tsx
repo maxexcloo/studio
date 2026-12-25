@@ -10,7 +10,7 @@ import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
 import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
-import { LoraSection, type LoraFact } from "../viewer/lora-section";
+import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { InstallMissing } from "./civitai-install";
@@ -133,7 +133,7 @@ function Made(props: RecipeProps) {
       />
       <Show when={saved.of(ref())}>
         <DetailSection title="Collections">
-          <ListPicker refs={[ref()]} />
+          <ListPicker item={ref()} />
         </DetailSection>
       </Show>
       <FactSection
@@ -160,9 +160,9 @@ const creatorPage = (username: string) =>
 /**
  * How an image or video was made, as the gallery's Details say it: its prompt, then its settings,
  * then its models and LoRAs, each opening in Browse, and Install Missing for those this Studio could
- * install. A model's Details show its sample's the same way.
+ * install.
  */
-export function Generation(props: Omit<RecipeProps, "onLeave">) {
+function Generation(props: Omit<RecipeProps, "onLeave">) {
   const made = () => props.item.generation;
   const named = useCivitaiResources(() => refsOf(props.item));
   const used = createMemo(() =>
@@ -172,6 +172,7 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
     }),
   );
   const installs = useInstalls();
+  const loraFacts = useLoraFacts();
   /** The LoRA versions it used that this Studio could install and hasn't. */
   const missing = () =>
     installs()
@@ -190,6 +191,7 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
       const m = r.model;
       const type = m?.type ?? r.type;
       const have = m && (props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId));
+      const library = have ? loraFacts(m.libraryId ?? "") : {};
       return {
         // Civitai's API leaves out the models only its own generator runs.
         name:
@@ -200,6 +202,9 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
               : (isModel(type) && props.item.baseModel) || "Not Listed by Civitai")),
         strength: r.weight || undefined,
         about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, have ? "Installed" : ""],
+        // As the Library describes one it has, else as its page does.
+        description: library.description || m?.description,
+        record: library.record,
         triggers: m?.triggers,
         how: m && {
           href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,

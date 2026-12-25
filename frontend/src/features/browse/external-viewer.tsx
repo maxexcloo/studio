@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, Maximize, X } from "lucide";
+import { Info, Maximize, X, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
@@ -31,15 +31,15 @@ import { STRIP_HEIGHT } from "../viewer/strip";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
-import { firstPart, type Offer } from "./offer";
+import type { Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
-import { setViewing, viewing } from "./open";
+import { setPlaying, setViewing, viewing } from "./open";
 import { ThumbsStrip } from "./thumbs-strip";
 
-/** One image or video of an outside source, shown in the viewer without being in the Library. */
+/** One image, video or sound shown in the viewer without its Library item's actions, such as an outside source's. */
 export type ExternalItem = {
   key: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   url: string;
   /** A picture's full-size file, which takes the place of `url` once zoomed in. */
   original?: string;
@@ -51,11 +51,14 @@ export type ExternalItem = {
   height?: number;
   title: string;
   subtitle?: string;
+  /** What a sound shows between the bars, given the element that plays it. */
+  stage?: (player: HTMLVideoElement | undefined) => JSX.Element;
 };
 
 export type ExternalAction = {
   label: string;
-  icon: JSX.Element;
+  /** The icon itself, drawn anew wherever the action shows, as one drawn twice leaves the first blank. */
+  icon: IconNode;
   run: () => unknown;
   /** Its choices, which a press opens in place of `run`, as the main viewer's create menus. */
   items?: () => MenuItem[];
@@ -64,8 +67,11 @@ export type ExternalAction = {
   on?: boolean;
 };
 
+/** Whether a key goes to a field; a toggle's radio keeps none, so after a press the arrows still page. */
 const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  t instanceof HTMLElement &&
+  !t.matches("[type=radio]") &&
+  (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Whether `el` lies over the viewer: what opens later follows it in the page, and what it opened over comes before. */
 const above = (viewer: HTMLElement | undefined, el: Node) =>
@@ -82,7 +88,7 @@ const layerAbove = (viewer: HTMLElement | undefined) =>
 /** A video's size, or a wide frame's while it isn't known. */
 const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
 const slide = (m: ExternalItem): SlideData =>
-  m.kind === "video"
+  m.kind !== "image"
     ? { type: "video", src: m.url, msrc: m.thumbnail, ...videoSize(m), alt: m.title }
     : {
         src: m.url,
@@ -107,7 +113,7 @@ export function ExternalViewer(props: {
   /** What a browsed item offers in their place: its first part by name, then Like, Dislike and ⋯. */
   offer?: (index: number) => Offer;
   details?: (index: number) => JSX.Element;
-  /** What Details does with the item, pinned under them while they scroll. */
+  /** What Details chooses about the item, pinned under them while they scroll. */
   detailActions?: (index: number) => JSX.Element;
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
@@ -142,10 +148,7 @@ export function ExternalViewer(props: {
   let shownKey: string | undefined;
   const item = () => props.items[index()];
   const offer = () => props.offer?.(index());
-  const actions = () => {
-    const o = offer();
-    return o ? firstPart(o) : (props.actions?.(index()) ?? []);
-  };
+  const actions = () => props.actions?.(index()) ?? [];
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -196,6 +199,8 @@ export function ExternalViewer(props: {
         preload: "metadata",
       });
       v.className = "pointer-events-none size-full object-contain";
+      // A sound plays from its own stage.
+      v.hidden = data.kind === "audio";
       // A source may name no size, or another than the clip's own; the clip's sizes its slide and
       // the box its controls sit on, so they keep to its picture.
       v.addEventListener("loadedmetadata", () => {
@@ -371,6 +376,10 @@ export function ExternalViewer(props: {
       for (const i of [0, 1]) pswp.refreshSlideContent(i);
     },
   );
+  createEffect(video, (v) => {
+    setPlaying(() => v);
+    return () => setPlaying(undefined);
+  });
   createEffect(ui, (on) => {
     pswp?.element?.classList.toggle("pswp--ui-visible", on);
   });
@@ -405,6 +414,26 @@ export function ExternalViewer(props: {
   return (
     <Show when={started()}>
       <Portal>
+        {/* A sound's stage stays in Full Screen too. */}
+        <Show when={item()?.stage}>
+          {(stage) => (
+            <div
+              data-theme="dark"
+              data-preset={document.documentElement.dataset.preset}
+              data-viewer
+              data-kb-top-layer={props.layer ? "" : undefined}
+              class="pointer-events-none fixed left-0 text-on-media"
+              style={{
+                top: `${bars().top}px`,
+                bottom: `${bars().bottom}px`,
+                right: `${panel() ? PANEL : 0}px`,
+                "z-index": layer(),
+              }}
+            >
+              {stage()(video())}
+            </div>
+          )}
+        </Show>
         {/* Dark, as the viewer is in either scheme. */}
         <div
           data-theme="dark"
@@ -419,7 +448,7 @@ export function ExternalViewer(props: {
           style={{ "z-index": layer() }}
         >
           {/* A video's controls sit on its picture, as in Studio's viewer. */}
-          <Show when={video()} keyed>
+          <Show when={item()?.kind !== "audio" && video()} keyed>
             {(v) => (
               <MediaBox
                 {...(sizes()[item()?.key ?? ""] ?? videoSize(item()))}
@@ -512,9 +541,7 @@ export function ExternalViewer(props: {
                     <BarAction action={a()} compact={!roomy()} />
                   )}
                 </For>
-                <Show when={offer()}>
-                  {(o) => <OfferBar offer={o()} led={!!actions().length} compact={!roomy()} />}
-                </Show>
+                <Show when={offer()}>{(o) => <OfferBar offer={o()} compact={!roomy()} />}</Show>
               </div>
               {/* Zoom at the right while there is room, as the main viewer's. */}
               <div class="flex flex-1 basis-0 justify-end">

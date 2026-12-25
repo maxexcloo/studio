@@ -27,6 +27,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { ABOUT } from "../gallery/about";
 import { narrow, openNarrowed } from "../gallery/state";
 import { comparisonDraft } from "./draft";
@@ -35,7 +36,8 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /** A comparison's own actions: Compare Again, Recreate in Composer, Add Variant, Rename, Archive or Restore. */
 export function useComparisonMenu() {
-  const navigate = useNavigate();
+  const navigate = useNavigate(),
+    openComposer = useOpenComposer();
   const again = useCompareAgain(),
     rename = useRenameComparison(),
     archive = useArchiveComparison(),
@@ -112,7 +114,7 @@ export function useComparisonMenu() {
         onSelect: () =>
           void comparisonTemplate(c.id).then((t) => {
             comparisonDraft(t);
-            navigate("/create");
+            openComposer();
           }, noop),
       },
       ...(c.parentId
@@ -132,7 +134,7 @@ export function useComparisonMenu() {
         disabled: !first,
         onSelect: () => {
           recreate(first!);
-          navigate("/create");
+          openComposer();
         },
       },
       {

@@ -6,6 +6,8 @@ export type Source = keyof typeof SOURCES;
 export const [browsing, setBrowsing] = createSignal<Source>();
 /** Whether the viewer is open over the browser, which then steps aside for it. */
 export const [viewing, setViewing] = createSignal(false);
+/** The clip the viewer over the browser shows, whose frame Edit saves. */
+export const [playing, setPlaying] = createSignal<HTMLVideoElement>();
 /** The Civitai model type to open filtered to, taken by Civitai when it opens. */
 export const [civitaiKind, setCivitaiKind] = createSignal<string>();
 export function openCivitai(kind?: string) {

@@ -22,6 +22,7 @@ import {
   PERIODS,
   ranked,
   RATINGS,
+  spans,
   timed,
   scoped,
   setSort,
@@ -226,16 +227,15 @@ export const viewItems = (): MenuItem[] => [
 
 /**
  * Sort, named on its button: each ranked sort once for each time (`Most Reactions – This Week`), then
- * Newest and Oldest, as Reddit's. One creator's or model's listing shows from all time, so its sorts
- * keep their pairs, with no times.
+ * Newest and Oldest, as Reddit's. A post's sorts, and those followed, cover all of it, so they keep
+ * their pairs, with no times.
  */
 export function ListingSort() {
-  const timed = () => !scoped();
   const groups = () => {
     const pairs = SORTS[kind()];
     const all = pairs.flat();
     return (
-      timed() ? [...all.filter(ranked).map((s) => [s]), all.filter((s) => !ranked(s))] : pairs
+      spans() ? [...all.filter(ranked).map((s) => [s]), all.filter((s) => !ranked(s))] : pairs
     ).map((group) => group.map((s) => ({ value: s, label: s })));
   };
   return (
@@ -244,7 +244,7 @@ export function ListingSort() {
       value={sort()}
       onChange={(s) => setSort(s)}
       time={
-        timed()
+        spans()
           ? {
               options: Object.entries(PERIODS).map(([value, label]) => ({ value, label })),
               value: period(),

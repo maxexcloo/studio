@@ -10,6 +10,7 @@ import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
+import { redLast } from "./menu-items";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -183,7 +184,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
   const [held, setHeld] = createSignal<string>();
   const rows = createMemo<MenuItem[]>((was) => {
     const open = held();
-    if (!open || !was) return props.items;
+    if (!open || !was) return redLast(props.items);
     const now = props.items.find((m) => key(m) === open);
     return was.map((m) => (now && key(m) === open ? now : m));
   });

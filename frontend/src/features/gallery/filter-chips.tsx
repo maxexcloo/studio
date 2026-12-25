@@ -27,7 +27,8 @@ import {
   type Kind,
 } from "./state";
 
-const threadName = (ref: string) => (ref.startsWith("trail:") ? "Iterate" : "Chat");
+const threadName = (t: { origin: string[]; ref: string }) =>
+  t.ref.startsWith("trail:") ? "Iterate" : t.origin.includes("dream") ? "Project" : "Chat";
 
 /**
  * The thread the list is narrowed to. A chat's chip opens its runs, to narrow to one turn's
@@ -43,7 +44,7 @@ function ThreadChip(props: { kind: Kind }) {
   const run = () => ready(runs)?.find((r) => r.id === t().set?.id);
   const label = () => {
     if (t().set) return `Run: ${t().set!.title || runTitle(run())}`;
-    const name = threadName(thread().ref);
+    const name = threadName(thread());
     return thread().title ? `${name}: ${thread().title}` : `From ${name}`;
   };
   const menu = (): MenuItem[] | undefined =>

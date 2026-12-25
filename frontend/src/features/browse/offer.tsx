@@ -3,6 +3,7 @@ import {
   Eye,
   EyeOff,
   ListPlus,
+  Plus,
   Rss,
   SquareCheck,
   User,
@@ -39,13 +40,10 @@ export type Offer = {
   imports?: ExternalAction[];
   /** Listings it opens, such as a model's More Images: a part of their own after the first. */
   more?: ExternalAction[];
-  /** Whether it is saved, which Like shows. */
-  saved: boolean;
-  toggleSave: () => void;
-  /** Its collections' rows: Save, each collection and New Collection…. */
+  /** Whether it is liked, which Like shows. */
+  liked: boolean;
+  /** Like's first rows (`collectionRows`): Liked, each collection and New Collection…. */
   collections: MenuItem[];
-  /** An image's model, saved with its own row. */
-  model?: { saved: boolean; toggle: () => void };
   /** Who and where to follow. */
   follows: { name: string; following: boolean; toggle: () => void }[];
   /** A subreddit's Add to Feed rows. */
@@ -73,32 +71,47 @@ const importsOf = (o: Offer): ExternalAction[] => {
 export const firstPart = (o: Offer) => byLabel([...o.first, ...importsOf(o)]);
 
 /** An action as a menu's row: a press runs it, or its choices open. */
-const actionRow = (a: ExternalAction): MenuItem => {
+export const actionRow = (a: ExternalAction): MenuItem => {
   const items = a.items;
   return items
     ? {
         label: a.label,
-        icon: a.icon,
+        icon: <Icon of={a.icon} />,
         disabled: a.busy,
         get items() {
           return items();
         },
       }
-    : { label: a.label, icon: a.icon, disabled: a.busy, onSelect: () => void a.run() };
+    : {
+        label: a.label,
+        icon: <Icon of={a.icon} />,
+        disabled: a.busy,
+        onSelect: () => void a.run(),
+      };
 };
 
 const hideIcon = { item: EyeOff, creator: User, model: Box, place: Rss };
 
-/** Like's rows: saving it to Saved or a collection, then its model, then following who made it and where. */
-export const likeRows = (o: Offer): MenuItem[] => [
-  ...o.collections,
-  ...group(
-    o.model
-      ? [{ label: "Save Model", checked: o.model.saved, toggle: true, onSelect: o.model.toggle }]
-      : [],
-  ),
-  ...group(followRows(o)),
+/**
+ * Liked, then each collection, a box after those holding everything asked about, and a new one: Like's
+ * rows for one item and for a selection alike.
+ */
+export const collectionRows = (o: {
+  liked: { on: boolean; toggle: () => void };
+  collections: { name: string; on: boolean; toggle: () => void }[];
+  create: () => void;
+}): MenuItem[] => [
+  ...[{ name: "Liked", ...o.liked }, ...o.collections].map((c) => ({
+    label: c.name,
+    checked: c.on,
+    toggle: true,
+    onSelect: c.toggle,
+  })),
+  { label: "New Collection…", icon: <Icon of={Plus} />, divider: true, onSelect: o.create },
 ];
+
+/** Like's rows: Liked and its collections, then following who made it and where. */
+export const likeRows = (o: Offer): MenuItem[] => [...o.collections, ...group(followRows(o))];
 
 /** Following who made it and where. */
 const followRows = (o: Offer): MenuItem[] =>
@@ -156,8 +169,19 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...group(byLabel(o.goTo)),
 ];
 
+/** What the notice says as things leave Liked or a collection. */
+export const removedFrom = (list: string, n: number) =>
+  n === 1 ? `Removed from ${list}` : `Removed ${n} from ${list}`;
+
 /** Hides the item itself at once, as a tile's Dislike does. */
-export const hideItem = (o: Offer) => {
-  const item = o.hides.find((h) => h.role === "item");
-  if (item) (item.hidden ? unhide : hide)(o.source, item);
-};
+export const hideItem = (o: Offer) =>
+  toggleHidden(
+    o.source,
+    o.hides.filter((h) => h.role === "item"),
+  );
+
+/** Hides items together, or shows them again once every one is hidden. */
+export const toggleHidden = (source: Source, items: Hideable[]) =>
+  items.every((h) => h.hidden)
+    ? unhide(source, ...items)
+    : hide(source, ...items.filter((h) => !h.hidden));

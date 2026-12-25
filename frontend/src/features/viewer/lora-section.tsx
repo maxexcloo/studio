@@ -4,6 +4,7 @@ import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
 import { useLibraryItems, wordsOf } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { DetailSection } from "../../ui/detail-section";
 import { DetailLink } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
@@ -18,25 +19,30 @@ export type LoraFact = {
   about?: (string | undefined)[];
   description?: string;
   triggers?: string[];
+  /** Its Library record's address, for administrators. */
+  record?: string;
   /** Where its name leads; `stored` marks an ID nothing names any more. */
   how?: "stored" | FactLink;
 };
 
-/** What the Library says of a LoRA by its ID: its family, role, version, description and words. */
+/** What the Library says of a LoRA by its ID, which its file is named: its name, family, role, version, description and words. */
 export function useLoraFacts() {
   const loras = useLibraryItems(() => "loras");
   const familyName = useFamilyName();
-  return (id: string): Pick<LoraFact, "about" | "description" | "triggers"> => {
+  const me = useMe();
+  return (id: string): Partial<Omit<LoraFact, "strength" | "how">> => {
     const record = ready(loras)?.find((l) => l.id === id);
     if (!record) return {};
     const data = dataOf(record);
     return {
+      name: record.name || id,
       about: [
         data.family ? familyName(data.family) : data.base,
         data.role && data.role[0]!.toUpperCase() + data.role.slice(1),
         record.source?.version,
       ],
       description: record.description,
+      record: isAdmin(me) ? `/administration/loras?lora=${encodeURIComponent(id)}` : undefined,
       triggers: wordsOf(data),
     };
   };
@@ -95,6 +101,9 @@ export function LoraSection(props: { title?: string; items: LoraFact[] }) {
                     <span class="text-foreground">Trigger Words: </span>
                     {l().triggers!.join(", ")}
                   </p>
+                </Show>
+                <Show when={l().record}>
+                  {(record) => <DetailLink href={record()}>Library Record</DetailLink>}
                 </Show>
               </li>
             )}

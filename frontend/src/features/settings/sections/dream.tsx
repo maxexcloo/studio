@@ -11,7 +11,7 @@ import {
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { Row } from "../../../ui/row";
+import { Locked, Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Slider } from "../../../ui/slider";
 import { SwitchRow } from "../../../ui/switch";
@@ -279,10 +279,10 @@ export default function Dream() {
 }
 
 const LockedRow = (props: { label: string; value: string }) => (
-  <Row label={props.label}>
-    <span class="text-sm text-muted tabular-nums" title="Set by your administrator">
-      {props.value}
-    </span>
-    <Icon of={Lock} class="size-3.5 text-muted" />
-  </Row>
+  <Locked why="Set by your administrator">
+    <Row label={props.label}>
+      <span class="text-sm text-muted tabular-nums">{props.value}</span>
+      <Icon of={Lock} class="size-3.5 text-muted" />
+    </Row>
+  </Locked>
 );

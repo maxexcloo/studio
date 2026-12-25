@@ -90,7 +90,7 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 			Lists []int64
 		}
 	}
-	call("civitai_save", fmt.Sprintf(`{"action":"bookmark","kind":"model","ids":[42],"note":"Try at 0.6","add":%d}`, list.ID), &saved)
+	call("civitai_save", fmt.Sprintf(`{"action":"like","kind":"model","ids":[42],"note":"Try at 0.6","add":%d}`, list.ID), &saved)
 	if len(saved.Items) != 1 || saved.Items[0].ID != 42 || saved.Items[0].Note != "Try at 0.6" || len(saved.Items[0].Lists) != 1 || saved.Items[0].Lists[0] != list.ID {
 		t.Fatalf("bookmarks: %+v", saved)
 	}
@@ -100,14 +100,14 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 		t.Fatalf("follows: %+v", follows)
 	}
 
-	call("reddit_save", `{"action":"bookmark","kind":"post","id":"1ybrmel","list":"Skies"}`, nil)
+	call("reddit_save", `{"action":"like","id":"1ybrmel","list":"Skies"}`, nil)
 	var bookmarks struct {
 		Items []struct {
 			List, Kind, ID string
 			Post           struct{ Media []struct{ Kind string } }
 		}
 	}
-	call("reddit", `{"action":"bookmarks"}`, &bookmarks)
+	call("reddit", `{"action":"liked"}`, &bookmarks)
 	if len(bookmarks.Items) != 1 || bookmarks.Items[0].List != "Skies" || len(bookmarks.Items[0].Post.Media) != 2 {
 		t.Fatalf("reddit bookmarks: %+v", bookmarks)
 	}

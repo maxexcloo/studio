@@ -19,7 +19,7 @@ export function PostsViewer(props: {
   onShow?: (id: string) => void;
   onClose: () => void;
 }) {
-  // The listing may lose posts while they show, as one leaves Saved; the viewer only gains them.
+  // The listing may lose posts while they show, as one leaves Liked; the viewer only gains them.
   const [posts, setPosts] = createSignal(untrack(() => props.posts));
   createEffect(
     () => props.posts,

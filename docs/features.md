@@ -51,7 +51,7 @@ An item offers the same actions wherever it appears: the gallery, the viewer, Ch
 - **Upscale:** choose a model and size, then compare the result with the original under one divider.
 - **Report:** say what went wrong, such as hands or text, and Studio can run it again with a fix. Inspect Image has a vision model look for the fault.
 
-**Iterate** is for working on one picture over many steps. Type a change and Studio rewrites the last prompt and makes the next step. Vary tries several takes on one change at once, and Continue From Here branches from any earlier picture, leaving the original trail as it was. Every trail is kept, and can be searched, renamed and pinned.
+**Iterate** is for working on one picture over many steps. Type a change and Studio rewrites the last prompt and makes the next step. Vary tries several takes on one change at once, and Continue From Here branches from any earlier picture, leaving the original trail as it was. Every trail is kept at an address of its own, and can be searched, renamed and pinned.
 
 The viewer's Details show an item's whole family, from the original through each version, and what changed at each step.
 
@@ -79,7 +79,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 ## Let Studio Work While You're Away
 
-**Dream** makes images and videos while Radiance is idle and deals them as a deck of cards. Accept keeps a result without comment, Like keeps it and teaches Dream your taste, and Pass sets it aside in Discards, with a reason if you give one. Steer Dream Toward This points the next ideas at a card, and each card says why Dream made it.
+**Dream** makes images and videos while Radiance is idle and deals them as a deck of cards. Accept keeps a result without comment, Like keeps it and teaches Dream your taste, and Dislike sets it aside in Discards, with a reason if you give one. Steer Dream Toward This points the next ideas at a card, and each card says why Dream made it.
 
 - **What It Makes:** new ideas, comparisons, short series following one character, and new takes on things you liked: changed, animated, extended or remade on a better model.
 - **Projects:** a brief for Dream to work towards, with styles, things to avoid, preferred LoRAs and limits. Add pictures, posts, LoRAs or models as sources, and Dream can try them by itself.
@@ -97,11 +97,11 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 Both open inside Studio from the menu on its name, and going back returns to where you were.
 
-- **Civitai:** models, images and videos with search, filters, comments and the settings each item was made with. Install a LoRA into the Library, or go from a model to what others made with it. With your own Civitai key, your collections there and in Studio stay the same.
-- **Reddit:** subreddits, users, search, posts and comments, read through Redlib without a Reddit account. Group subreddits into feeds, and save posts to collections.
+- **Civitai:** models, images and videos with search, filters, comments and the settings each item was made with. Install a LoRA into the Library, import one or all of a model's example images and videos, or go from a model to what others made with it. With your own Civitai key, your collections there and in Studio stay the same.
+- **Reddit:** subreddits, users, search, posts and comments, read through Redlib without a Reddit account. Group subreddits into feeds, and gather posts in collections.
 - **Bring It In:** import one item, a selection or a whole post. Studio keeps the prompt and settings an image carries from Automatic1111 or ComfyUI, so it can be recreated.
 - **Add to Project:** sends a picture, post, LoRA or model straight to a Dream project.
-- **Like & Dislike:** Like saves an item and Dislike hides it. Creators and subreddits can be hidden too. An item with a prompt also teaches Taste, and Dream can suggest projects from what you save.
+- **Like & Dislike:** Like keeps an item in Liked, or in collections of your own, and Dislike hides it. Creators and subreddits can be hidden too. An item with a prompt also teaches Taste, and Dream can suggest projects from what you like.
 
 ## Organise & Share
 
@@ -137,8 +137,9 @@ Studio works for one person with no sign-in, for a group with passwords, or with
 | Any gallery picture            | The composer, Iterate, Chat (Chat About This), a comparison, a collection, a Dream project      |
 | An Iterate step                | A new branch, a video, and everything any picture offers                                        |
 | A comparison                   | The composer to change its setup, Iterate from any side, or the same comparison again           |
-| A chat                         | Its results in the gallery, a Dream project to follow, a tool call opened in the composer       |
+| A chat                         | Its results in the gallery, the Dream project it follows, a tool call opened in the composer    |
 | A Dream card                   | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction              |
+| A Dream project                | Its chats, its results in the gallery and its cards in Dream                                    |
 | A Civitai or Reddit find       | The gallery, the composer, the Library (LoRAs) or a Dream project                               |
 | A LoRA or model in the Library | The composer, a comparison of the LoRA's strengths, what it made in the gallery                 |
 | An item's Details              | The chat, comparison, trail, project, post or page it came from, and every version made from it |

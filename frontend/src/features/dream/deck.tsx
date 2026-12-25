@@ -66,7 +66,6 @@ export function Deck(props: {
   empty: JSX.Element;
   /** Whether the deck's page is showing, which its keys and clips wait for. */
   active: boolean;
-  canUndo: boolean;
   onUndo: () => void;
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
@@ -321,7 +320,7 @@ export function Deck(props: {
         data-page-swipe
         class={[
           "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
-          { hidden: bare() || (!card() && !(props.review && props.canUndo)) },
+          { hidden: bare() || !card() },
         ]}
       >
         {/* Swiping up on the bar pulls Details up. */}
@@ -333,7 +332,6 @@ export function Deck(props: {
         </Show>
         <DeckBar
           review={props.review}
-          undo={props.review ? { can: props.canUndo, run: props.onUndo } : undefined}
           disabled={!card() || !!props.hold}
           mediaId={media()?.id}
           menus={media() ? props.menus?.(media()!) : undefined}

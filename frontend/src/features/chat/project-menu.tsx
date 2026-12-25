@@ -1,4 +1,5 @@
-import { FolderKanban } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { ArrowUpRight, FolderKanban } from "lucide";
 
 import { useAttachChat, useProjectChats, useProjects } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -8,7 +9,7 @@ import { choice } from "../../ui/menu-items";
 
 /**
  * Each chat's Project row: the project whose brief its replies keep to, chosen from the account's
- * projects. Nothing while Dream is off or there is no project.
+ * projects, then a row that opens it. Nothing while Dream is off or there is no project.
  */
 export function useProjectMenu(): (chat: string) => MenuItem[] {
   const me = useMe();
@@ -16,6 +17,7 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
   const projects = useProjects(on);
   const chats = useProjectChats(on);
   const attach = useAttachChat();
+  const navigate = useNavigate();
   return (chat) => {
     // Read only once loaded, so a row's menu never suspends the chat list.
     const list = on() && projects.isSuccess ? projects.data : [];
@@ -29,7 +31,12 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
       current ?? 0,
       (project) => attach.mutate({ chat, project: project || undefined }),
     );
-    // No row without a project to choose.
-    return [row].slice(0, list.length);
+    const open = {
+      label: "Open Project",
+      icon: <Icon of={ArrowUpRight} />,
+      onSelect: () => navigate(`/dream-settings/projects?project=${current}`),
+    };
+    // No row without a project to choose, nor one to open without one chosen.
+    return [row, open].slice(0, !list.length ? 0 : current ? 2 : 1);
   };
 }

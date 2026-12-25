@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,13 +31,19 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
+	oauth, _, err := s.signOn(r.Context())
+	if err != nil {
+		slog.Warn("Single sign-on isn't answering", "error", err)
+		signInResult(w, r, "unavailable")
+		return
+	}
 	state, nonce, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
 	s.cookie(w, loginCookie, strings.Join([]string{state, nonce, verifier}, "."), 600)
-	http.Redirect(w, r, s.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
+	http.Redirect(w, r, oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
 }
 
 func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
-	if s.verifier == nil {
+	if s.mode != "oidc" {
 		http.NotFound(w, r)
 		return
 	}
@@ -54,13 +61,19 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), s.client)
-	token, err := s.oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(parts[2]))
+	oauth, verifier, err := s.signOn(ctx)
+	if err != nil {
+		slog.Warn("Single sign-on isn't answering", "error", err)
+		signInResult(w, r, "unavailable")
+		return
+	}
+	token, err := oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(parts[2]))
 	if err != nil {
 		signInResult(w, r, "failed")
 		return
 	}
 	raw, _ := token.Extra("id_token").(string)
-	id, err := s.verifier.Verify(ctx, raw)
+	id, err := verifier.Verify(ctx, raw)
 	if err != nil || id.Nonce != parts[1] || id.Subject == "" {
 		signInResult(w, r, "failed")
 		return

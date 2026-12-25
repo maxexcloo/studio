@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -46,7 +47,18 @@ func (Plugin) Settings() any { return &settings{} }
 type service struct {
 	plugin.Services
 	// key signs share links so they can be listed again; without it each link is shown once.
-	key []byte
+	key      []byte
+	mu       sync.Mutex
+	stopping bool
+	wg       sync.WaitGroup
+}
+
+func (s *service) shutdown(ctx context.Context) {
+	<-ctx.Done()
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.wg.Wait()
 }
 
 const notFound = "Item not found"
@@ -90,6 +102,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		Shares:     &plugin.Shares{Run: s.runLink},
 		Events:     []string{"chat.changed", "created", "revoked"},
 		Observe:    map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted},
+		Tasks:      []func(context.Context){s.shutdown},
 		Tools:      map[string]plugin.Tool{"share": tool},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/chats", Handler: s.chats},

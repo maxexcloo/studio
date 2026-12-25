@@ -126,6 +126,8 @@ export type View = {
   version?: Named;
   /** The post whose images and videos show together. */
   post?: Named;
+  /** The time one creator's or model's listing covers. */
+  within: string;
   list?: number;
 };
 
@@ -141,6 +143,7 @@ const FILTERS = {
   model: undefined,
   version: undefined,
   post: undefined,
+  within: "AllTime",
 };
 /** The browser's tab, sorts, filters and display, kept per account; searches and links only until a reload. */
 export const [view, setView] = persisted<View>(
@@ -161,7 +164,19 @@ export const [view, setView] = persisted<View>(
     ...FILTERS,
   },
   false,
-  ["q", "creator", "following", "saved", "tag", "mediaTag", "model", "version", "post", "list"],
+  [
+    "q",
+    "creator",
+    "following",
+    "saved",
+    "tag",
+    "mediaTag",
+    "model",
+    "version",
+    "post",
+    "within",
+    "list",
+  ],
 );
 // Saved was a tab once.
 if (!(view.tab in SORTS)) setView({ tab: "models" });
@@ -184,10 +199,21 @@ export const scoped = () =>
 export const kind = (): Kind => view.tab;
 /** The listing's sort; those followed list newest first. */
 export const sort = () => (view.following ? NEWEST : view.sorts[kind()].sort);
-/** The listing's period: a creator's or model's, and Newest and Oldest, show from all time. */
-export const period = () => (scoped() || !ranked(sort()) ? "AllTime" : view.sorts[kind()].period);
-export const setSort = (sort: string, period = view.sorts[kind()].period) =>
-  setView({ sorts: { ...view.sorts, [kind()]: { sort, period } } });
+/** Whether the listing's ranked sorts look over a time: not those followed or a post, which show whole. */
+export const spans = () => !view.following && !(isMedia() && view.post);
+/** The listing's period: Newest and Oldest show from all time, as a creator's or model's do until one is chosen. */
+export const period = () =>
+  !spans() || !ranked(sort()) ? "AllTime" : scoped() ? view.within : view.sorts[kind()].period;
+export const setSort = (sort: string, period?: string) => {
+  const usual = view.sorts[kind()].period;
+  setView({
+    ...(scoped() && period && { within: period }),
+    sorts: {
+      ...view.sorts,
+      [kind()]: { sort, period: scoped() ? usual : (period ?? usual) },
+    },
+  });
+};
 /** The addresses gone through, newest last: Back returns to each before it leaves Civitai. */
 export const [trail, setTrail] = createSignal<string[]>([]);
 /** Notes where the browser is as it moves elsewhere: to another tab, listing or item. */
@@ -212,6 +238,7 @@ const only = (patch: Partial<View>) =>
     model: undefined,
     version: undefined,
     post: undefined,
+    within: "AllTime",
     ...patch,
   });
 
@@ -284,6 +311,7 @@ export function openPath(path: string) {
     bases: p.getAll("baseModels"),
     ratings: p.getAll("rating"),
     creator: p.get("username") ?? "",
+    within: p.get("period") ?? "AllTime",
     sorts: {
       ...view.sorts,
       [tab]: {
@@ -328,7 +356,7 @@ export function place(open: Open = {}) {
     if (isMedia() && view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (!view.saved) {
     p.set("sort", sort());
-    if (ranked(sort()) && !scoped()) p.set("period", period());
+    if (ranked(sort()) && spans()) p.set("period", period());
   }
   const { model, media } = open;
   const here = view.tab;
@@ -352,6 +380,8 @@ export function openPlace(place: string) {
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
   };
   const listed = tab;
+  // One creator's or model's time is its own, not its kind's.
+  const whole = ["creator", "model", "modelVersion"].some((key) => p.has(key));
   const asked = listed && SORTS[listed].flat().find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
@@ -367,13 +397,15 @@ export function openPlace(place: string) {
     model: named("model"),
     version: named("modelVersion"),
     post: named("post"),
+    ...(PERIODS[p.get("period") ?? ""] && whole && { within: p.get("period")! }),
     // A sort it gives becomes that kind of listing's; one it leaves out stays.
     ...(asked && {
       sorts: {
         ...view.sorts,
         [listed]: {
           sort: asked,
-          period: PERIODS[p.get("period") ?? ""] ? p.get("period")! : view.sorts[listed].period,
+          period:
+            !whole && PERIODS[p.get("period") ?? ""] ? p.get("period")! : view.sorts[listed].period,
         },
       },
     }),

@@ -320,7 +320,7 @@ export function Files() {
         <div
           role="region"
           aria-label="Disk"
-          class="sticky bottom-0 z-(--layer-raised) mt-auto space-y-2 bg-background pt-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] md:bg-overlay"
+          class="sticky bottom-0 z-(--layer-raised) mt-auto -mb-(--safe-bottom) space-y-2 bg-background pt-3 md:-bottom-(--safe-bottom) pb-[max(--spacing(3),env(safe-area-inset-bottom))] md:bg-overlay"
         >
           <For each={files.data?.disks}>
             {(d) => (

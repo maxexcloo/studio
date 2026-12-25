@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"html"
 	"io/fs"
 	"log/slog"
@@ -131,14 +132,23 @@ func (s *service) revokeChat(w http.ResponseWriter, r *http.Request, a store.Acc
 // chatDeleted removes a deleted chat's link.
 func (s *service) chatDeleted(account int64, payload any) {
 	deleted, _ := payload.(map[string]string)
-	go func() {
+	if deleted["id"] == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.stopping || s.Context.Err() != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.wg.Go(func() {
 		if err := s.Store.Write(s.Context, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(s.Context, `DELETE FROM shares_chats WHERE account_id=? AND chat_id=?`, account, deleted["id"])
 			return err
-		}); err != nil {
+		}); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("Shares could not remove a deleted chat's link", "error", err)
 		}
-	}()
+	})
+	s.mu.Unlock()
 }
 
 func (s *service) chatTool(ctx context.Context, a store.Account, action, chat string) (any, error) {

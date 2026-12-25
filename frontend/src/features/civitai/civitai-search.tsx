@@ -3,7 +3,7 @@ import { createEffect, createSignal, untrack } from "solid-js";
 import { desktop } from "../../lib/viewport";
 import { SearchField as Field } from "../../ui/text-field";
 import { civitaiLink, type CivitaiLink } from "./civitai-link";
-import { isMedia, setView, TABS, view } from "./civitai-options";
+import { setView, TABS, view } from "./civitai-options";
 
 /** The search: names on Models, what the pages read say on Images and Videos, and what was saved; a pasted Civitai link opens what it names. */
 export function SearchField(props: {
@@ -26,13 +26,6 @@ export function SearchField(props: {
     }
     if (value.trim() !== now()) setView({ q: value.trim() });
   };
-  // The model whose images or videos these are, as More Images leaves it.
-  const within = () => {
-    const of = isMedia() ? (view.version ?? view.model) : undefined;
-    return (
-      of && { label: of.name, onRemove: () => setView({ model: undefined, version: undefined }) }
-    );
-  };
   // A tab or a saved search brings its own words.
   createEffect(now, (q) => {
     if (untrack(text).trim() !== q) setText(q);
@@ -52,7 +45,6 @@ export function SearchField(props: {
         label="Search Civitai"
         autofocus={props.autofocus}
         placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
-        token={within()}
         value={text()}
         onChange={(value) => {
           setText(value);
