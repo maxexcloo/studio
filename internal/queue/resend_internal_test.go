@@ -9,6 +9,7 @@ import (
 )
 
 func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
+	t.Parallel()
 	refusal := &radiance.HTTPError{Status: 500, Code: "unsupported", Message: "model 'h3' could not be loaded"}
 	for _, c := range []struct {
 		err      error
@@ -37,6 +38,7 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 }
 
 func TestALoadThatFoundNoMemoryCountsAgainstItsModel(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]bool{
 		&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}: true,
 		HeldError{Why: WaitingForMemory}:                              true,

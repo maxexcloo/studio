@@ -13,6 +13,7 @@ import (
 )
 
 func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
+	t.Parallel()
 	chat := radiance.Model{ID: "cloud/text"}
 	chat.Capabilities.Chat = true
 	uncensored := radiance.Model{ID: "cloud/text-uncensored"}
@@ -37,6 +38,7 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 }
 
 func TestIdeasInstructionNamesTheDraftsKindAndReferences(t *testing.T) {
+	t.Parallel()
 	video := ideasInstruction("video", 2, []string{"Harbour at Dawn"})
 	for _, want := range []string{"makes a video", "2 reference image(s)", "Harbour at Dawn"} {
 		if !strings.Contains(video, want) {

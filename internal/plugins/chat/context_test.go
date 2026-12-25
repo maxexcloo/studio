@@ -11,6 +11,7 @@ import (
 )
 
 func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
+	t.Parallel()
 	message := func(id int64, role string) Message {
 		return Message{ID: id, Role: role}
 	}
@@ -53,6 +54,7 @@ func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 
 // Turns trimmed from a long chat reach the model as a summary, written once rather than every turn.
 func TestChatSummarisesTrimmedTurns(t *testing.T) {
+	t.Parallel()
 	var summaries atomic.Int32
 	systems := make(chan string, 8)
 	turns := make(chan map[string]string, 16)

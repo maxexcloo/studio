@@ -20,6 +20,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // fakeCivitai is an account's collections behind Civitai's own API, for the key "good".
@@ -230,7 +231,7 @@ func newSyncFixture(t *testing.T) *syncFixture {
 	upstream := httptest.NewServer(civitai)
 	t.Cleanup(upstream.Close)
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,6 +340,7 @@ func (f *syncFixture) want(what string, got, want map[string]string) {
 }
 
 func TestSyncMergesAdditionsAndFollowsRemovals(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	f.save(1, "Favourites", "model", 1)
 	f.save(1, "Favourites", "media", 7)
@@ -400,6 +402,7 @@ func TestSyncMergesAdditionsAndFollowsRemovals(t *testing.T) {
 }
 
 func TestSyncKeepsWhatCivitaiRefuses(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	f.civitai.gone[9] = true
 	f.save(1, "Portraits", "media", 5, 9)
@@ -423,6 +426,7 @@ func TestSyncKeepsWhatCivitaiRefuses(t *testing.T) {
 }
 
 func TestReconnectingDuringASyncKeepsTheLists(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	f.save(1, "Favourites", "model", 1)
 	f.civitai.add("favourites", "Model", 2)
@@ -458,6 +462,7 @@ func TestReconnectingDuringASyncKeepsTheLists(t *testing.T) {
 }
 
 func TestAConnectionsFirstSyncRemovesNothing(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	f.save(1, "Favourites", "model", 1)
 	f.save(2, "Scenery", "media", 7)

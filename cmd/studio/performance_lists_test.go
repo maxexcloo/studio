@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 const listMedia = 40_000
@@ -29,7 +30,7 @@ const listMedia = 40_000
 // captions, tags, LoRAs, verdicts, shares, legacy imports and the jobs that made them.
 func seedLists(t *testing.T, path string) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, path)
+	db, err := testsqlite.OpenAt(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func seedLists(t *testing.T, path string) {
 // seedListPlugins adds Library entries and comparisons once their plugins have migrated.
 func seedListPlugins(t *testing.T, path string) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, path)
+	db, err := testsqlite.OpenAt(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +170,7 @@ const pageCounts = "page counts"
 // TestStudioListLatency measures Studio's list routes over a 40k-item gallery through the real
 // server in single-user mode: STUDIO_PERF=1 go test ./cmd/studio -run TestStudioListLatency -v
 func TestStudioListLatency(t *testing.T) {
+	t.Parallel()
 	localPerformance(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "studio.sqlite")
@@ -361,7 +363,7 @@ func conditions(t *testing.T, path string, seeded time.Duration) {
 		}
 		f.Close()
 	}
-	db, err := store.Open(t.Context(), path)
+	db, err := testsqlite.OpenAt(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

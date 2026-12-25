@@ -19,6 +19,7 @@ import (
 // MediaBench times a model after a warm-up, reads its load and memory from Radiance and has the
 // vision model score what it made, or scores nothing without one.
 func TestMediaBenchMeasuresAndScores(t *testing.T) {
+	t.Parallel()
 	videoPoll = time.Millisecond
 	fake := radiancefake.New()
 	var made atomic.Int64

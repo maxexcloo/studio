@@ -72,6 +72,7 @@ func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]stri
 // Taste is for what the person wants generated: Chat is told other facts stay in the
 // conversation.
 func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
+	t.Parallel()
 	type asked struct {
 		system string
 		tools  []string
@@ -103,6 +104,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 // After a generation tool queues work, the assistant is told it is queued, not made, and that the
 // conversation's cards show it, so its reply says what is true.
 func TestChatSaysGenerationIsQueued(t *testing.T) {
+	t.Parallel()
 	type asked struct {
 		system string
 		last   radiance.ChatMessage
@@ -138,6 +140,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 // A chat whose saved model is no longer offered asks for another, and moves to the one the next
 // message names.
 func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
+	t.Parallel()
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{Role: "assistant", Content: "Hello."}, nil
@@ -174,6 +177,7 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 
 // Only a reply claiming media no tool made goes back to make it; a plain answer opening "Here are" stands.
 func TestClaimsResultsOnlyForMedia(t *testing.T) {
+	t.Parallel()
 	for reply, claims := range map[string]bool{
 		"Here are 20 all-new ones.":                                     true,
 		"Here’s your image of the harbour.":                             true,
@@ -190,6 +194,7 @@ func TestClaimsResultsOnlyForMedia(t *testing.T) {
 
 // A model without tool calls is told it can't generate, so it says so rather than that no tool is offered.
 func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
+	t.Parallel()
 	systems := make(chan string, 2)
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -218,6 +223,7 @@ func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
 
 // The assistant saves what the person sets for the whole chat, which later turns hear first.
 func TestChatKeepsStandingInstructions(t *testing.T) {
+	t.Parallel()
 	systems := make(chan string, 4)
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -249,6 +255,7 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 
 // A chat with an outside server on offers that server's tools beside Studio's and runs them.
 func TestChatOffersOutsideServerTools(t *testing.T) {
+	t.Parallel()
 	offered := make(chan []string, 4)
 	turns := make(chan map[string]string, 8)
 	calls := 0
@@ -297,6 +304,7 @@ func testAssistant() *radiance.Assistant {
 
 // A finished reply offers next messages, and the next turn clears them.
 func TestChatOffersNextMessages(t *testing.T) {
+	t.Parallel()
 	turns := make(chan map[string]string, 8)
 	changed := make(chan Conversation, 8)
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
@@ -333,6 +341,7 @@ func TestChatOffersNextMessages(t *testing.T) {
 
 // What the person asks Chat to remember is saved to the account and read by every later chat.
 func TestChatRemembersAcrossChats(t *testing.T) {
+	t.Parallel()
 	systems := make(chan string, 8)
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -365,6 +374,7 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 // An empty reply is asked for once more, and a second ends the turn with its reason rather than
 // as a finished blank reply.
 func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
+	t.Parallel()
 	var asked []string
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -384,6 +394,7 @@ func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 // A question with choices ends the reply until the person answers, and a malformed one goes back
 // to the model.
 func TestChatAskEndsTheReply(t *testing.T) {
+	t.Parallel()
 	var rounds int
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -414,6 +425,7 @@ func TestChatAskEndsTheReply(t *testing.T) {
 
 // A plan needs two to twelve short steps.
 func TestChatPlanSteps(t *testing.T) {
+	t.Parallel()
 	if got := planned(`{"steps":[{"step":"Write","done":true},{"step":"Queue","done":false}]}`); got["error"] != "" {
 		t.Fatal(got)
 	}
@@ -424,6 +436,7 @@ func TestChatPlanSteps(t *testing.T) {
 
 // An outside tool that changes things waits for the person, and runs once they allow it.
 func TestChatHoldsAnOutsideChange(t *testing.T) {
+	t.Parallel()
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
@@ -470,6 +483,7 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 
 // A risky change of Studio's own waits too, and allowing it allows only what the person saw.
 func TestChatHoldsARiskyChange(t *testing.T) {
+	t.Parallel()
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
@@ -512,6 +526,7 @@ func TestChatHoldsARiskyChange(t *testing.T) {
 
 // Past a handful of connected tools, a search offers the ones that match.
 func TestChatFindsConnectedTools(t *testing.T) {
+	t.Parallel()
 	tools := map[string]plugin.Tool{"home__light_on": {Description: "Turn a light on."}}
 	for i := range fewTools {
 		tools[fmt.Sprintf("home__sensor_%d", i)] = plugin.Tool{Description: "Read a sensor."}
@@ -526,6 +541,7 @@ func TestChatFindsConnectedTools(t *testing.T) {
 // A resumed turn remembers tool calls already saved after the last user message (so it won't nudge
 // to generate again), and nudges the model to continue after a cut-off assistant text reply.
 func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
+	t.Parallel()
 	var seen [][]radiance.ChatMessage
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {

@@ -55,10 +55,17 @@ func (s *Service) failed(name string, now time.Time) {
 	s.failures[name] = f
 }
 
+// PasswordCost and WrongPasswordDelay are bcrypt's work factor and the pause after a wrong
+// password. Tests lower them so password checks don't dominate test suites.
+var (
+	PasswordCost       = bcrypt.DefaultCost
+	WrongPasswordDelay = time.Second
+)
+
 // dummyHash is compared against when an account does not exist, so missing accounts take the same
 // bcrypt work as existing ones.
 var dummyHash = sync.OnceValue(func() []byte {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("studio-dummy-password"), bcrypt.DefaultCost)
+	hash, _ := bcrypt.GenerateFromPassword([]byte("studio-dummy-password"), PasswordCost)
 	return hash
 })
 
@@ -77,7 +84,7 @@ func Hash(password string) (string, error) {
 	if len([]rune(password)) < minPassword {
 		return "", ErrShortPassword
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), PasswordCost)
 	if errors.Is(err, bcrypt.ErrPasswordTooLong) {
 		return "", ErrLongPassword
 	}
@@ -165,7 +172,7 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 	}
 	checking.Unlock()
 	if errors.Is(err, ErrWrongPassword) {
-		sleep(r.Context(), time.Second)
+		sleep(r.Context(), WrongPasswordDelay)
 		return ErrWrongPassword
 	}
 	if err != nil {
@@ -195,7 +202,7 @@ func (s *Service) confirm(ctx context.Context, account int64, current string) er
 		return err
 	}
 	if wrong {
-		sleep(ctx, time.Second)
+		sleep(ctx, WrongPasswordDelay)
 		return ErrWrongPassword
 	}
 	return nil

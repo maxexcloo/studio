@@ -7,6 +7,7 @@ import (
 )
 
 func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	read := func(query string) commentPage {
 		t.Helper()

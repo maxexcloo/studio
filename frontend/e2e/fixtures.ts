@@ -83,10 +83,10 @@ export async function ownAppearance(page: Page, appearance: object = {}) {
 
 /** Waits for Studio to finish work it started; seeding is the only place that waits on it. */
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
-  for (let attempt = 0; attempt < 200; attempt++) {
+  for (let attempt = 0; attempt < 500; attempt++) {
     const value = await read();
     if (done(value)) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error("Studio did not finish the seeded work");
 }

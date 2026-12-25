@@ -13,12 +13,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // A server's tools reach Chat under its name with its token sent, their replies as plain text; the
 // token is never returned, and only an administrator reaches Studio's own network.
 func TestOutsideServerToolsReachChat(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := newStore(t)
 	admin := store.Account{Role: store.Administrator}
@@ -182,7 +184,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

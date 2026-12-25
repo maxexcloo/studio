@@ -12,6 +12,7 @@ import (
 // Searching chats matches a title or the text of a message or reply, ignoring case, but not tool
 // output, and reads a LIKE wildcard as itself.
 func TestListSearchesTitlesAndMessages(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := newChatStore(t)
 	var account int64
@@ -104,6 +105,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 // The thread gets a tool result's jobs as their IDs and statuses and, from a result without jobs,
 // the items it found as their IDs and kinds, without the note to the model.
 func TestShownKeepsWhatTheThreadReads(t *testing.T) {
+	t.Parallel()
 	got := shown(`{"jobs":[{"id":12345678,"kind":"image","model":"m","status":"queued","prompt":"a long prompt"}],"note":"Queued, not made yet.","gallery":"/images"}`)
 	if got != `{"gallery":"/images","jobs":[{"id":12345678,"status":"queued"}]}` {
 		t.Fatal(got)

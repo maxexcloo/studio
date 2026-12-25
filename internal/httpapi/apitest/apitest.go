@@ -29,6 +29,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Fixture is a running Studio and a client signed in to it.
@@ -223,36 +225,10 @@ func Progress(t *testing.T, reader *bufio.Reader, wanted string) {
 	})
 }
 
-var migratedTemplate = sync.OnceValue(func() string {
-	dir, err := os.MkdirTemp("", "studio-template")
-	if err != nil {
-		panic(err)
-	}
-	path := filepath.Join(dir, "studio.db")
-	db, err := store.Open(context.Background(), path)
-	if err != nil {
-		panic(err)
-	}
-	if err := library.Migrate(context.Background(), db); err != nil {
-		panic(err)
-	}
-	db.Close()
-	return path
-})
-
-// OpenDB opens a store at path, starting a new one from a copy of one already migrated, since migrating from
-// nothing costs more than the rest of most tests.
+// OpenDB opens a store at path, starting a new one from a copy of one already migrated with
+// Library, since migrating from nothing costs more than the rest of most tests.
 func OpenDB(ctx context.Context, path string) (*store.Store, error) {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		data, err := os.ReadFile(migratedTemplate())
-		if err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(path, data, 0o600); err != nil {
-			return nil, err
-		}
-	}
-	return store.Open(ctx, path)
+	return testsqlite.OpenKeyed(ctx, path, "library", library.Migrate)
 }
 
 // Main, called from a package's TestMain, gives every test the same stand-in ffmpeg and fixture
@@ -297,9 +273,10 @@ func Main(m *testing.M) {
 	} {
 		os.Setenv(name, value)
 	}
+	auth.PasswordCost = bcrypt.MinCost
+	auth.WrongPasswordDelay = 0
 	code := m.Run()
 	os.RemoveAll(root)
-	os.RemoveAll(filepath.Dir(migratedTemplate()))
 	os.Exit(code)
 }
 

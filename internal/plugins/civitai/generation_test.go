@@ -6,6 +6,7 @@ import (
 )
 
 func TestReadGenerationTakesWhatEachToolWrites(t *testing.T) {
+	t.Parallel()
 	onsite := readGeneration([]byte(`{"prompt":" a fox ","steps":8,"cfgScale":1.5,"seed":4848972692747391000,"sampler":"euler",
 		"civitaiResources":[{"type":"checkpoint","modelVersionId":30},{"type":"lora","weight":0.4,"modelVersionId":31}],
 		"resources":[{"name":"ignored","hash":"abc"}]}`), []int64{30, 31, 32})

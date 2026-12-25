@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func testSubscription(t *testing.T, id string) Subscription {
@@ -36,9 +37,10 @@ func testSubscription(t *testing.T, id string) Subscription {
 }
 
 func TestBackgroundDeliveryAndPreferences(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,6 +186,7 @@ type clientFunc func(*http.Request) (*http.Response, error)
 func (f clientFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pair, err := loadKeys(dir)
 	if err != nil {

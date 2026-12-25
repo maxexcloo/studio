@@ -7,6 +7,7 @@ import (
 
 // The expected hashes come from the reference JavaScript encoder.
 func TestEncodeThumbHash(t *testing.T) {
+	t.Parallel()
 	for alpha, want := range map[bool]string{false: "mSgKPIxEVqgQlovAWojPC6igKA==", true: "WiiKK4wtZldCqMCuDregJxBTeHeHiHc="} {
 		const w, h = 5, 3
 		var pixels []byte

@@ -8,6 +8,7 @@ import (
 // TestMigrationSplitsRecentPromptsByKind checks that migration 107 gives a prompt a row in every
 // kind that ran it, each with its pin and that kind's uses, and keeps one without runs.
 func TestMigrationSplitsRecentPromptsByKind(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	job := "INSERT INTO jobs(account_id,kind,model,prompt,negative_prompt,request,status,created_at,updated_at) VALUES (1,%s,'{}','done',%d,0)"
 	db, err := Open(ctx, databaseBefore(t, "107",

@@ -12,9 +12,10 @@ import (
 // A gallery that is mostly listed items, as a person's own is, is where the planner once chose
 // to read the whole table.
 func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "studio.sqlite")
-	s, err := Open(ctx, path)
+	s, err := openTest(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,9 +24,14 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {
+		insert, err := tx.PrepareContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin)
+			VALUES (?,'image',?,1024,1024,0,'image/png','a gum tree','model',?,'composer')`)
+		if err != nil {
+			return err
+		}
+		defer insert.Close()
 		for i := range 3000 {
-			if _, err := tx.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin)
-				VALUES (?,'image',?,1024,1024,0,'image/png','a gum tree','model',?,'composer')`, account.ID, fmt.Sprint("m/", i), i+1); err != nil {
+			if _, err := insert.ExecContext(ctx, account.ID, fmt.Sprint("m/", i), i+1); err != nil {
 				return err
 			}
 		}
@@ -36,7 +42,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Opening gathers the planner's statistics.
-	if s, err = Open(ctx, path); err != nil {
+	if s, err = openTest(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

@@ -9,6 +9,7 @@ import (
 
 // TestWriteCharacter checks that a few words come back as a name and one line of appearance.
 func TestWriteCharacter(t *testing.T) {
+	t.Parallel()
 	s, a, asked := replying(t, `{"name":"Tom"}`, `{"name":" Tom ","appearance":"a retired sailor\nwith a silver beard"}`)
 	a.Access.Features = map[string]bool{"cloudModels": true, "promptAssistant": true}
 	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {

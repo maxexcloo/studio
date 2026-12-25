@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // clipProvider returns a file as a video job's result.
@@ -30,13 +31,14 @@ func (*clipProvider) Cancel(context.Context, store.Job) error { return nil }
 // An extension is saved as one video with the clip it continues, less the frame they share; one
 // that can't be joined fails its job and saves nothing.
 func TestExtensionJoinsItsClip(t *testing.T) {
+	t.Parallel()
 	// The fixture clip is one second of 8 frames.
 	clip, err := os.ReadFile("../radiancefake/testdata/video.mp4")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

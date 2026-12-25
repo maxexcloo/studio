@@ -13,6 +13,7 @@ import (
 )
 
 func TestH3FramesLeadThePrompt(t *testing.T) {
+	t.Parallel()
 	var card radiance.Model
 	if err := json.Unmarshal([]byte(`{"id":"h3","metadata":{"family_name":"minimax_h3"},"capabilities":{"video_generation":true,
 		"video_min_frames":17,"video_max_frames":241,"video_frame_step":8,"video_fps_num":24,"video_fps_den":1}}`), &card); err != nil {
@@ -46,6 +47,7 @@ func TestH3FramesLeadThePrompt(t *testing.T) {
 // A video job admitted with a step count before its model's card said it runs a fixed schedule goes
 // again without one.
 func TestAFixedScheduleVideoGoesWithoutSteps(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]json.RawMessage

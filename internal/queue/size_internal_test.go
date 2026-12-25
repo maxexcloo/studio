@@ -9,6 +9,7 @@ import (
 )
 
 func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
+	t.Parallel()
 	f := newAffinityFixture(t)
 	ctx := t.Context()
 	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "portrait.png", Width: 768, Height: 1024, MIME: "image/png"}
@@ -45,6 +46,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 }
 
 func TestVideoAspectFollowsItsPicture(t *testing.T) {
+	t.Parallel()
 	if got := aspectOf(832, 1248); got != "2:3" {
 		t.Fatalf("a portrait picture should ask for a portrait clip: %s", got)
 	}

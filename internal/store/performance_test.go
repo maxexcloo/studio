@@ -8,8 +8,9 @@ import (
 )
 
 func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
+	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
-	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +44,9 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 }
 
 func TestTypicalTimesAreMediaMediansOfFinishedJobs(t *testing.T) {
+	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
-	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

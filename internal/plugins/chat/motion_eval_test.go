@@ -82,6 +82,7 @@ var evalCases = []motionCase{
 // them with checkMotion and checkIdeas. It runs only on demand, with STUDIO_EVAL=1, an
 // OpenAI-compatible STUDIO_EVAL_URL and STUDIO_EVAL_MODEL (and STUDIO_EVAL_KEY when it needs one).
 func TestMotionEval(t *testing.T) {
+	t.Parallel()
 	origin, model := os.Getenv("STUDIO_EVAL_URL"), os.Getenv("STUDIO_EVAL_MODEL")
 	if os.Getenv("STUDIO_EVAL") != "1" || origin == "" || model == "" {
 		t.Skip("set STUDIO_EVAL=1, STUDIO_EVAL_URL and STUDIO_EVAL_MODEL to run the motion eval")

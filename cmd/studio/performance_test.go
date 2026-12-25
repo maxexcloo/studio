@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 const (
@@ -41,7 +42,7 @@ func seedPerformance(t testing.TB) perfDatabase {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +197,7 @@ func localPerformance(t testing.TB) {
 }
 
 func TestStudioPerformanceBudgets(t *testing.T) {
+	t.Parallel()
 	localPerformance(t)
 	data := seedPerformance(t)
 	t.Run("media", func(t *testing.T) {

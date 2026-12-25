@@ -10,6 +10,7 @@ import (
 )
 
 func TestHidesKeepWhatEachAccountHid(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	f.s.Enabled = func(string) bool { return false }
 	f.s.PublishCore = f.s.Publish

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 const betterBenchFile = `{"betterbench_version":"0.9","env":{"timestamp":"2026-12-01T10:00:00+0000","model":"talker"},
@@ -27,7 +28,7 @@ const qualityBenchFile = `{"qualitybench_version":"1.2","model":"talker","genera
 
 func database(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +200,7 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 // A media test asks Radiance for an image or a video, measures it and keeps nothing; several run
 // in turn, each with its own row.
 func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
+	t.Parallel()
 	videoPoll = time.Millisecond
 	server := httptest.NewServer(radiancefake.New())
 	t.Cleanup(server.Close)

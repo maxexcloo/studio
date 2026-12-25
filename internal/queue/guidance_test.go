@@ -11,6 +11,7 @@ import (
 // A negative prompt is offered only where the model applies one: as its card says, else where
 // the Library's default guidance is above 1, and never when unknown.
 func TestNegativePromptOnlyWhereTheModelGuides(t *testing.T) {
+	t.Parallel()
 	model := func(card string) radiance.Model {
 		var m radiance.Model
 		if err := json.Unmarshal([]byte(`{"id":"m","capabilities":{"image_generation":true`+card+`}}`), &m); err != nil {
@@ -51,6 +52,7 @@ func TestNegativePromptOnlyWhereTheModelGuides(t *testing.T) {
 // Radiance refuses guidance past a model's off value without a negative prompt, so such a request
 // names an empty one, unless it names its own or the model, guided by default, has one.
 func TestGuidanceNamesANegativePrompt(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ card, sent, want string }{
 		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"guidance_scale":3}`, `""`},
 		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"true_cfg_scale":3}`, `""`},

@@ -9,6 +9,7 @@ import (
 )
 
 func TestResultRecordsTheServedMemberOnlyWhenItDiffers(t *testing.T) {
+	t.Parallel()
 	job := store.Job{Model: "pool"}
 	for served, want := range map[string]string{"pool-fast": "pool-fast", "pool": "", "": ""} {
 		record, err := result(job, map[string]json.RawMessage{}, "image", "image/png", "64x48", 0, nil, served)
@@ -22,6 +23,7 @@ func TestResultRecordsTheServedMemberOnlyWhenItDiffers(t *testing.T) {
 }
 
 func TestDreamAsksRadianceForLowerPriority(t *testing.T) {
+	t.Parallel()
 	for origin, want := range map[string]string{"dream": "-1", "": ""} {
 		request, err := parameters(store.Job{Model: "m", Origin: origin, Request: []byte(`{"prompt":"x"}`)})
 		if err != nil {
@@ -34,6 +36,7 @@ func TestDreamAsksRadianceForLowerPriority(t *testing.T) {
 }
 
 func TestBatchesSplitAtTheCardLimit(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		n, limit int
 		want     []int

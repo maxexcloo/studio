@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A model Radiance refuses to load while other models hold the memory is sent again, waiting for
@@ -39,7 +40,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			dir := t.TempDir()
-			db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+			db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

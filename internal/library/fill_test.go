@@ -3,6 +3,7 @@ package library
 import "testing"
 
 func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
+	t.Parallel()
 	bases := map[string]string{"SDXL 1.0": "sdxl", "Flux.1 D": "flux", "SD 1.5": "sd15"}
 	for header, want := range map[string]string{
 		"sdxl_base_v1-0":                   "SDXL 1.0",

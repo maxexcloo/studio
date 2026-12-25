@@ -12,15 +12,16 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // The old profile's writers received, per area, these lines; after the move to Likes, Dislikes and
 // never-marked Dislikes each area still on receives the same information, and an area off still
 // receives only what must never appear.
 func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 // migrated is a profile stored before a migration, as every migration leaves it.
 func migrated(t *testing.T, before, profile string) Preferences {
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +139,7 @@ func migrated(t *testing.T, before, profile string) Preferences {
 
 // Stored ratio shapes become their orientations, merged, a shape both liked and disliked staying liked.
 func TestShapesBecomeOrientations(t *testing.T) {
+	t.Parallel()
 	p := migrated(t, "016", `{"likes":{"text":"Calm","refs":[
 		{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},
 		"dislikes":{"text":"","refs":[{"kind":"shapes","id":"1.78"},{"kind":"shapes","id":"1.5","never":true},{"kind":"shapes","id":"0.56"},{"kind":"models","id":"beta"}]},
@@ -149,6 +151,7 @@ func TestShapesBecomeOrientations(t *testing.T) {
 }
 
 func TestResolutionTiersBecomeGalleryBands(t *testing.T) {
+	t.Parallel()
 	p := migrated(t, "017", `{"likes":{"text":"Calm","refs":[
 		{"kind":"resolutions","id":"0.5k"},{"kind":"words","id":"lantern"},{"kind":"resolutions","id":"1k"},{"kind":"resolutions","id":"2k"}]},
 		"dislikes":{"text":"","refs":[{"kind":"resolutions","id":"720p"},{"kind":"resolutions","id":"1.5k","never":true},{"kind":"resolutions","id":"1080p"},
@@ -164,6 +167,7 @@ func TestResolutionTiersBecomeGalleryBands(t *testing.T) {
 }
 
 func TestOrientationSquaresWithinATenth(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		width, height float64
 		want          string
@@ -177,6 +181,7 @@ func TestOrientationSquaresWithinATenth(t *testing.T) {
 
 // A resolution holds what the gallery's Size filter lists under it: sizes by their long edge.
 func TestResolutionIsTheGalleryBandOfTheLongEdge(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		width, height float64
 		want          string
@@ -203,6 +208,7 @@ func TestResolutionIsTheGalleryBandOfTheLongEdge(t *testing.T) {
 }
 
 func TestTraitsAreDetectedAndExclusive(t *testing.T) {
+	t.Parallel()
 	if got := (taste.Facts{}).ResultTraits("grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud", "censored"}) {
 		t.Errorf("a cloud result without LoRAs read as %v", got)
 	}
@@ -232,6 +238,7 @@ func TestTraitsAreDetectedAndExclusive(t *testing.T) {
 
 // Families, roles and a model's own traits match through what Radiance's cards and the Library say.
 func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
+	t.Parallel()
 	facts := taste.Facts{Families: map[string]string{"flux-dev": "flux", "qwen-image": "qwen"},
 		ModelTraits: map[string][]string{"flux-dev": {"uncensored", "slow"}, "qwen-image": {"censored", "fast"}},
 		Role:        func(name string) string { return string(library.RoleOf(name)) }}

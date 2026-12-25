@@ -18,6 +18,7 @@ import (
 )
 
 func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
+	t.Parallel()
 	thread, err := os.ReadFile("../reddit/testdata/post.rss")
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 }
 
 func TestRedditImportsTakeThePostAsRedlibShowsIt(t *testing.T) {
+	t.Parallel()
 	thread, err := os.ReadFile("../reddit/testdata/post.rss")
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 )
 
 func TestSetupIsDoneOnlyInAStudioAlreadyInUse(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for name, c := range map[string]struct {
 		file string

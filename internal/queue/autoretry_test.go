@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 type failing struct {
@@ -31,6 +32,7 @@ func (f *failing) Run(_ context.Context, _ store.Job, reporter *queue.Reporter) 
 func (*failing) Cancel(context.Context, store.Job) error { return nil }
 
 func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		err        error
 		runs       int32
@@ -43,9 +45,10 @@ func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 		"no memory":      {&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			dir := t.TempDir()
-			db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+			db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,10 +93,11 @@ func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 }
 
 func TestRestartKeepsAFailedJobsRetryWait(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

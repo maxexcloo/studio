@@ -16,6 +16,7 @@ import (
 
 // A reply a model's server turns down says so plainly, with the server's reason on the next line.
 func TestFailedReplyShowsTheReason(t *testing.T) {
+	t.Parallel()
 	refusal := &radiance.HTTPError{Status: 400, Message: "Unsupported parameter: 'reasoning_effort' is not supported with this model."}
 	if got := failed(refusal); got != "The model could not reply\n"+refusal.Message {
 		t.Fatalf("a refusal showed as %q", got)
@@ -35,6 +36,7 @@ func TestFailedReplyShowsTheReason(t *testing.T) {
 
 // Each common failure says what went wrong and what to do, without the server's internals.
 func TestFailedReplyIsActionable(t *testing.T) {
+	t.Parallel()
 	const (
 		slow        = "The model took too long to reply"
 		unreachable = "Could not reach the model — try again in a moment"

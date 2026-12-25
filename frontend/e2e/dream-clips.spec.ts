@@ -84,11 +84,13 @@ test("No clip loads or starts while a card moves", async ({ page, request }) => 
 
 test("The clips coming up load ahead and play from their copy", async ({ page, request }) => {
   const clip = { kind: "video", model: "fixture-video" };
-  const ids: number[] = [];
-  for (let i = 0; i < 4; i++)
-    ids.push(
-      (await generate(request, { prompt: unique("An early kite") }, "done", clip)).results[0]!,
-    );
+  const ids = (
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        generate(request, { prompt: unique("An early kite") }, "done", clip),
+      ),
+    )
+  ).map((r) => r.results[0]!);
   await routeCards(page, request, ids, "video", "An early clip");
   await page.route("**/api/plugins/dream/cards/*/verdict", (route) => route.fulfill({ json: {} }));
   // The top clip and the next load themselves; the one after is read ahead of its card.

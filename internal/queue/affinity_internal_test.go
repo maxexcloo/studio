@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // residentHeld runs each job until the test finishes it, on a Radiance where only "warm" is resident.
@@ -95,7 +96,7 @@ func newAffinityFixture(t *testing.T) affinityFixture { return newLoadingFixture
 func newLoadingFixture(t *testing.T, l *loads) affinityFixture {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

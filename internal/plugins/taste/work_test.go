@@ -13,6 +13,7 @@ import (
 )
 
 func TestNextTakesTheAccountDueFirstInOrder(t *testing.T) {
+	t.Parallel()
 	s, first := tasteStore(t)
 	second, err := s.Store.Account(t.Context(), "other", "Other")
 	if err != nil {
@@ -60,6 +61,7 @@ func BenchmarkNextWork(b *testing.B) {
 
 // Without an embedding model Taste asks for no vectors and leaves no work behind.
 func TestNoEmbeddingModelQueuesNoWork(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	if _, err := s.vectors(t.Context(), a.ID, []sample{{prompt: "a gum tree"}}); err != nil {
 		t.Fatal(err)
@@ -86,6 +88,7 @@ func (e *refusingEmbedder) Embed(_ context.Context, _ string, inputs []string) (
 }
 
 func TestATextACloudModelRefusesHoldsBackOnlyItself(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	e := &refusingEmbedder{}
 	s.model, s.embedder, s.Background = "cloud/embedder", e, radiance.NewBackground(nil, radiance.Window{}, 60000)
@@ -123,6 +126,7 @@ func TestATextACloudModelRefusesHoldsBackOnlyItself(t *testing.T) {
 
 // Work queued under one embedding model would file another's vectors under its keys.
 func TestSwitchingModelDropsTheOldModelsWork(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	s.embedder = &refusingEmbedder{}
 	for _, model := range []string{"local", "cloud/embedder"} {

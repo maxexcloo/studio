@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -12,19 +13,23 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+func builtInEntry(s Template) Entry {
+	data, _ := json.Marshal(struct {
+		Kind        string        `json:"kind"`
+		Instruction string        `json:"instruction"`
+		Video       string        `json:"video,omitempty"`
+		Modifier    bool          `json:"modifier,omitempty"`
+		Actions     []string      `json:"actions,omitempty"`
+		Group       TemplateGroup `json:"group,omitempty"`
+	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
+	return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}
+}
+
 // builtIn is a built-in template as its Library record, enabled.
 func builtIn(id string) (Entry, bool) {
 	for _, s := range systemTemplates {
 		if s.ID == id {
-			data, _ := json.Marshal(struct {
-				Kind        string        `json:"kind"`
-				Instruction string        `json:"instruction"`
-				Video       string        `json:"video,omitempty"`
-				Modifier    bool          `json:"modifier,omitempty"`
-				Actions     []string      `json:"actions,omitempty"`
-				Group       TemplateGroup `json:"group,omitempty"`
-			}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
-			return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}, true
+			return builtInEntry(s), true
 		}
 	}
 	return Entry{}, false
@@ -68,6 +73,11 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 			id  string
 			raw []byte
 		}
+		existing := make(map[string][]byte, len(systemTemplates))
+		currentByID := make(map[string]Template, len(systemTemplates))
+		for _, s := range systemTemplates {
+			currentByID[s.ID] = s
+		}
 		var retired []seeded
 		for rows.Next() {
 			var s seeded
@@ -75,7 +85,8 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 				rows.Close()
 				return err
 			}
-			if _, ok := builtIn(s.id); !ok {
+			existing[s.id] = s.raw
+			if _, ok := currentByID[s.id]; !ok {
 				retired = append(retired, s)
 			}
 		}
@@ -107,15 +118,14 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 		}
 
 		for _, style := range systemTemplates {
-			current, _ := builtIn(style.ID)
+			current := builtInEntry(style)
 			current.Review = true
 			wording, _ := json.Marshal(current)
-			var raw []byte
-			err := tx.QueryRowContext(ctx, "SELECT entry FROM library_style_seeds WHERE id=?", style.ID).Scan(&raw)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			if fresh := errors.Is(err, sql.ErrNoRows); !fresh {
+			raw, found := existing[style.ID]
+			if found {
+				if bytes.Equal(raw, wording) {
+					continue
+				}
 				var before Entry
 				if err := json.Unmarshal(raw, &before); err != nil {
 					return err

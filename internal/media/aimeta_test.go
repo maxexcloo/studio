@@ -26,6 +26,7 @@ func pngWith(chunks ...[2]string) []byte {
 }
 
 func TestAIMetadataFromAutomatic1111AndComfyUI(t *testing.T) {
+	t.Parallel()
 	a1111, ok := ReadAIMetadata(bytes.NewReader(pngWith([2]string{"tEXt", "parameters\x00a red fox, snow\nat dawn\nNegative prompt: blurry\nSteps: 20, Sampler: Euler, Seed: 42, Size: 512x512, Model: dreamshaper_8, Version: 1"})))
 	if !ok || !reflect.DeepEqual(a1111, AIMetadata{Tool: "Automatic1111", Prompt: "a red fox, snow\nat dawn", Negative: "blurry", Model: "dreamshaper_8", Seed: "42", Steps: "20", Sampler: "Euler"}) {
 		t.Fatalf("A1111 = %+v, %v", a1111, ok)
@@ -52,6 +53,7 @@ func TestAIMetadataFromAutomatic1111AndComfyUI(t *testing.T) {
 }
 
 func TestImportsKeepTheirAIMetadata(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "upload")
 	if err := os.WriteFile(path, pngWith([2]string{"tEXt", "parameters\x00a gum tree\nSteps: 9, Seed: 99, Model: sdxl"}), 0o600); err != nil {
 		t.Fatal(err)
@@ -72,6 +74,7 @@ func TestImportsKeepTheirAIMetadata(t *testing.T) {
 }
 
 func TestPromptsPeopleShareInText(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]AIMetadata{
 		"Made this today.\n\na red fox, snow\nNegative prompt: blurry\nSteps: 20, Sampler: Euler, Seed: 42, Model: sdxl\n\nThanks": {
 			Tool: "Automatic1111", Prompt: "a red fox, snow", Negative: "blurry", Model: "sdxl", Seed: "42", Steps: "20", Sampler: "Euler"},

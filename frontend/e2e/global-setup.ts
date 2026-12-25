@@ -108,6 +108,7 @@ plugins:
       PATH: `${dir}${delimiter}${process.env.PATH}`,
       RADIANCE_API_KEY: "fixture-key",
       PROVIDER_TOKEN: "fixture-token",
+      STUDIO_POLL_INTERVAL: "20ms",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

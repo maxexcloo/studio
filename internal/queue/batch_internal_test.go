@@ -8,6 +8,7 @@ import (
 )
 
 func TestPoolBatchesFitTheSmallestMember(t *testing.T) {
+	t.Parallel()
 	var catalogue struct{ Data []radiance.Model }
 	// The pool's card states its routed member's batch, larger than the other member takes.
 	if err := json.Unmarshal([]byte(`{"data":[
@@ -32,6 +33,7 @@ func TestPoolBatchesFitTheSmallestMember(t *testing.T) {
 // A 4-step variant's Lightning adapter stays when a request adds its own LoRA, without doubling one
 // the request already names.
 func TestRequestLoRAsKeepTheCardDefaults(t *testing.T) {
+	t.Parallel()
 	var card radiance.Model
 	if err := json.Unmarshal([]byte(`{"id":"fast","request_defaults":{"loras":[{"name":"lightning","weight":1}]}}`), &card); err != nil {
 		t.Fatal(err)

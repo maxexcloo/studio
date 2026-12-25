@@ -12,6 +12,7 @@ import (
 
 // A failed run says what went wrong and what to do, without the server's internals.
 func TestAFailedRunIsActionable(t *testing.T) {
+	t.Parallel()
 	const (
 		memory      = "Out of memory — other models may hold it; try again shortly"
 		restart     = "The model is restarting — try again"

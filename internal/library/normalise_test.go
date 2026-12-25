@@ -10,9 +10,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestMatchMapsOnlyWhatOneThingNames(t *testing.T) {
+	t.Parallel()
 	c := catalogue{known: map[string]map[string]bool{}, aliases: map[string]map[string]string{}, runs: map[string]string{}}
 	for _, id := range []string{"minimax-h3-image-2step-iq8r", "qwen-image", "qwen-image-iq8r", "qwen-image-bf16", "flux-bf16", "flux-iq8r", "ltx_2",
 		"harbour-turbo-v2.0-iq8r", "harbour-base-bf16dit"} {
@@ -74,11 +76,12 @@ func TestMatchMapsOnlyWhatOneThingNames(t *testing.T) {
 }
 
 func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	cards := `{"data":[{"id":"lighthouse-iq8r"},{"id":"harbour-bf16"},{"id":"harbour-iq8r"}]}`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(cards)) }))
 	defer upstream.Close()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

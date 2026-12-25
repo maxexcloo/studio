@@ -33,6 +33,7 @@ func pluginsBefore(t *testing.T, db *Store, plugin, dir, before string) {
 }
 
 func TestMigrationsConstrainPluginTables(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, databaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
 	if err != nil {
@@ -105,6 +106,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 }
 
 func TestDreamPolicyMovesToDreamSettings(t *testing.T) {
+	t.Parallel()
 	db, err := Open(t.Context(), databaseBefore(t, "069",
 		"CREATE TABLE dream_policy (id INTEGER PRIMARY KEY, image_limit INTEGER NOT NULL, video_limit INTEGER NOT NULL, unseen_limit INTEGER, hard_ceiling INTEGER, override TEXT, image_idle_minutes INTEGER, image_switch_minutes INTEGER, video_idle_minutes INTEGER, version INTEGER NOT NULL DEFAULT 1)",
 		"INSERT INTO dream_policy VALUES (1,0,3,NULL,0,'off',10,NULL,0,4)",

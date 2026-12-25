@@ -8,6 +8,7 @@ import (
 )
 
 func TestBatchDeltas(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		events := make(chan string, 10)
 		b := batchDeltas(func(text string) { events <- text })

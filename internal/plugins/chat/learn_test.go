@@ -16,6 +16,7 @@ import (
 // What the person keeps asking a generating chat to leave out becomes a rule its next reply is
 // given; a chat that never made anything teaches nothing.
 func TestChatLearnsRepeatedCorrections(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	systems := make(chan string, 16)
 	turns := make(chan map[string]string, 32)
@@ -76,6 +77,7 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 
 // With Taste on in Chats, a chat is given the person's notes on their taste; otherwise not.
 func TestChatTasteCarriesNotesWhereOn(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, a := testChat(t, nil, func(string, any) {})
 	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: s.Store, Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)

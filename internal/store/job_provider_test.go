@@ -9,6 +9,7 @@ import (
 )
 
 func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, databaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
 	if err != nil {

@@ -47,6 +47,7 @@ func generate(prompts ...string) radiance.ChatCall {
 // A new scene in a shared look passes, a light rewording of an earlier scene doesn't, and the
 // measure separates the two with room on either side.
 func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
+	t.Parallel()
 	// Whole prompts, and once a thread has a look, their scene words alone.
 	for _, c := range []struct {
 		ignore    map[string]bool
@@ -81,6 +82,7 @@ func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
 
 // A rewrite of many prompts has room for them all, where a fixed cap cut its JSON off.
 func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
+	t.Parallel()
 	const count = 20
 	positions, prompts, fresh := make([]int, count), make([]string, count), make([]string, count)
 	for i := range count {
@@ -107,6 +109,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 // A prompt ending like most of the thread's is caught, unless the person's request gives those
 // words; one ending its own way passes.
 func TestSkeletonFindsSharedEndings(t *testing.T) {
+	t.Parallel()
 	fresh := generate(
 		"A beekeeper lifts a frame heavy with honeycomb, bees crawling over her gloved hands in a meadow."+style,
 		"A night bus driver leans on the wheel at the last stop, the empty seats behind him under green strip lights.",

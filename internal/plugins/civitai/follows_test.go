@@ -7,6 +7,7 @@ import (
 )
 
 func TestFollowsKeepCreatorsPerAccount(t *testing.T) {
+	t.Parallel()
 	f := newSyncFixture(t)
 	change := func(method, name string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

@@ -122,6 +122,7 @@ func checkLoRAs(c writerCase, reply string) []string {
 }
 
 func TestWriterChecksScoreExamples(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/writer_examples.json")
 	if err != nil {
 		t.Fatal(err)

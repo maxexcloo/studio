@@ -21,11 +21,13 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A cloud embedding model gets JPEG thumbnails. One it refuses fails alone, while a gateway that
 // refuses the model itself counts against no item and says why.
 func TestCloudModelEmbedsTheGallery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var blocked atomic.Bool
 	blocked.Store(true)
@@ -64,7 +66,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 	}))
 	defer gateway.Close()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

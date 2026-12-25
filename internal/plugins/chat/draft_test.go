@@ -7,6 +7,7 @@ import (
 )
 
 func TestThreadsOpenedMidReplyGetTheDraftSoFar(t *testing.T) {
+	t.Parallel()
 	s := &service{Services: plugin.Services{Publish: func(int64, string, any) error { return nil }}, drafts: map[string]*draft{}}
 	c := Conversation{ID: "c1", Turn: "t1"}
 	s.stream(1, c, "thinking", "Greet ")

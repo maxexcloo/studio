@@ -426,6 +426,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		return nil, err
 	}
 	services.Tools = core(services)
+	var migrations []store.PluginMigrations
 	for _, id := range ids {
 		cfg := configs[id]
 		var declared []string
@@ -473,9 +474,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			*services.Compare = *part.Compare
 		}
 		if part.Migrations != nil {
-			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
-				return nil, err
-			}
+			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
 		}
 		for name, tool := range part.Tools {
 			if _, exists := services.Tools[name]; exists {
@@ -487,6 +486,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			hub.Observe(event, observe)
 		}
 		loaded[id] = part
+	}
+	if err := services.Store.MigratePlugins(ctx, migrations); err != nil {
+		return nil, err
 	}
 	for _, id := range slices.Sorted(maps.Keys(loaded)) {
 		if init := loaded[id].Init; init != nil {
@@ -533,6 +535,31 @@ func (s *Services) share(registered map[string]Plugin, configs map[string]config
 	s.Installs = &Installs{}
 	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
+}
+
+// Migrate applies the migrations of every enabled plugin (and every core part) in one transaction.
+func Migrate(ctx context.Context, db *store.Store, registered map[string]Plugin, configs map[string]config.Plugin, services Services) error {
+	ids, err := order(registered, configs)
+	if err != nil {
+		return err
+	}
+	services.Store = db
+	services.share(registered, configs)
+	if err := needs(registered, services.Enabled); err != nil {
+		return err
+	}
+	services.Publish = func(int64, string, any) error { return nil }
+	var migrations []store.PluginMigrations
+	for _, id := range ids {
+		part, err := configure(registered, id, configs[id], services)
+		if err != nil {
+			return err
+		}
+		if part.Migrations != nil {
+			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
+		}
+	}
+	return db.MigratePlugins(ctx, migrations)
 }
 
 // Check configures every enabled plugin as Load does, without migrating, starting or serving

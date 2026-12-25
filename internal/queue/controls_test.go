@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 type recorder struct {
@@ -34,9 +35,10 @@ func (r *recorder) Run(_ context.Context, job store.Job, reporter *queue.Reporte
 func (*recorder) Cancel(context.Context, store.Job) error { return nil }
 
 func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +83,10 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 }
 
 func TestGroupsHoldAndRetryFailed(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,9 +175,10 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 }
 
 func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,9 +297,10 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 
 // A queued job whose provider plugin is no longer enabled fails on restart, saying so.
 func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,9 +336,10 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 }
 
 func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

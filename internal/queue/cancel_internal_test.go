@@ -7,6 +7,7 @@ import (
 
 // A job whose run has recorded its failure but not yet returned is cleared like any failed job.
 func TestStoppingAJustFailedJobClearsIt(t *testing.T) {
+	t.Parallel()
 	f := newAffinityFixture(t)
 	job := f.admit("warm", "composer")
 	f.next()

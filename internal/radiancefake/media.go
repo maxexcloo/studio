@@ -137,7 +137,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string, samples fs.FS) 
 					return
 				}
 			}
-			timer := time.NewTimer(25 * time.Millisecond)
+			timer := time.NewTimer(5 * time.Millisecond)
 			select {
 			case <-timer.C:
 			case <-r.Context().Done():

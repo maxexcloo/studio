@@ -18,6 +18,7 @@ import (
 )
 
 func TestRateLimitPausesBrowsingForRetryAfterButNotForBackgroundChecks(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "120")
 		w.WriteHeader(429)
@@ -44,6 +45,7 @@ func TestRateLimitPausesBrowsingForRetryAfterButNotForBackgroundChecks(t *testin
 }
 
 func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/model-versions/10":
