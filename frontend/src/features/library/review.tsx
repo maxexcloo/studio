@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Show } from "solid-js";
+import { createEffect, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { shortDate } from "../../lib/format";
@@ -49,6 +49,16 @@ export const reviewFacet = (
   ],
   onChange,
 });
+
+/** Filters a list already showing as a chooser's Not Reviewed asks, each time its address changes. */
+export function useReviewedLink(asked: () => string | undefined, apply: (value: string) => void) {
+  let was = untrack(asked);
+  createEffect(asked, (now) => {
+    if (now === was) return;
+    was = now;
+    if (now) apply(now);
+  });
+}
 
 /** Mark Reviewed for a selection, while any of it waits. */
 export function MarkReviewed(props: {

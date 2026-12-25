@@ -127,7 +127,7 @@ Studio works for one person with no sign-in, for a group with passwords, or with
 - **Models in Memory:** load, park, pin and unload Radiance's models, and choose how they share its cards.
 - **Workers, Usage & Performance:** what is running for whom, what has been made and how fast each model is.
 - **Quality:** a vision model marks Dream's images, showing which settings work best on each model.
-- **Benchmarks:** a smoke test of the image and video models, and BetterBench and QualityBench for text models where they are installed.
+- **Benchmarks:** for image and video models, a smoke test and MediaBench, which measures their speed and memory and has a vision model score what they make. For text models, where they are installed, BetterBench measures speed, and microBenchmark and QualityBench score answers.
 - **Upkeep:** when background work such as captions may run, and what to do with results nobody rates.
 
 **Safety:** Studio refuses any sexualised request where anyone isn't clearly an adult. The check covers the prompt, the LoRAs' trigger words and everything the request was made from, needs no model to work, and can't be turned off by a setting, plugin or administrator.

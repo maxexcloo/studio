@@ -79,6 +79,26 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   await expect(wizard.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
     "a sailor",
   );
+
+  // A name already taken goes back to it, and creating one says so, leading to it.
+  const taken = unique("Taken");
+  await request.post("/api/characters", { data: { name: taken, appearance: "a cook" } });
+  await wizard.getByText("Details", { exact: true }).click();
+  const field = wizard.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill(taken);
+  await wizard.getByRole("textbox", { name: "Appearance", exact: true }).fill("a sailor");
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(wizard.getByText("Another character has this name.", { exact: true })).toBeVisible();
+  const name = unique("Ada");
+  await field.fill(name);
+  await expect(wizard.getByText("Another character has this name.", { exact: true })).toBeHidden();
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByText(`Created ${name}`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/characters\?q=/);
+  await expect(page.getByRole("button", { name: `Edit ${name}`, exact: true })).toBeVisible();
 });
 
 test("A character made from References joins the draft @shared", async ({ page }) => {

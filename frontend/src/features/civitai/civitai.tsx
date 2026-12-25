@@ -546,6 +546,8 @@ export default function Civitai() {
           mine={mine}
           handoff={handoff}
           onModel={openAt}
+          onShow={(at) => setModel((m) => m && { ...m, ...at })}
+          onLeave={() => setModel(undefined)}
           onClose={() => (model()?.stepped ? back() : setModel(undefined))}
         />
       </Show>
