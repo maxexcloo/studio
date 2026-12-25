@@ -109,7 +109,7 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 		result.Metrics.VRAMGiB = &gib
 	}
 	if r.Vision != "" {
-		if err := r.score(ctx, runs, outputs, criteria); err != nil {
+		if err := r.score(ctx, model.Capabilities.Video, runs, outputs, criteria); err != nil {
 			// The speeds stand without a score.
 			slog.Warn("benchmark score", "model", run.Model, "vision", r.Vision, "error", err)
 		} else {
@@ -150,14 +150,14 @@ func setup(size string, cards int) string {
 }
 
 // score has the vision model score each output into its run.
-func (r *Runner) score(ctx context.Context, runs []benchRun, outputs []output, criteria []criterion) error {
+func (r *Runner) score(ctx context.Context, video bool, runs []benchRun, outputs []output, criteria []criterion) error {
 	for i, made := range outputs {
-		images, err := stills(ctx, made)
+		images, err := stills(ctx, video, made)
 		if err != nil {
 			return err
 		}
 		shown := "The image was made from this prompt: "
-		if made.length > 0 {
+		if video {
 			shown = "These frames, in order, are from one video made from this prompt: "
 		}
 		instruction := shown + runs[i].Prompt + "\n\nScore it from 0 (unusable) to 10 (flawless) on each of:\n"
@@ -205,7 +205,7 @@ func averages(runs []benchRun, criteria []criterion) (*float64, map[string]float
 
 // stills are an output as a vision model reads it: an image, or three frames spread over a clip, at
 // most 1024 pixels on a side.
-func stills(ctx context.Context, made output) ([]string, error) {
+func stills(ctx context.Context, video bool, made output) ([]string, error) {
 	dir, err := os.MkdirTemp("", "studio-benchmark-")
 	if err != nil {
 		return nil, err
@@ -216,8 +216,11 @@ func stills(ctx context.Context, made output) ([]string, error) {
 		return nil, err
 	}
 	filter, frames := "scale=w='min(1024,iw)':h='min(1024,ih)':force_original_aspect_ratio=decrease", "1"
-	if made.length > 0 {
-		filter, frames = fmt.Sprintf("fps=%f,", 3/made.length)+filter, "3"
+	if video {
+		frames = "3"
+		if made.length > 0 {
+			filter = fmt.Sprintf("fps=%f,", 3/made.length) + filter
+		}
 	}
 	if out, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", source, "-map", "0:v:0", "-an",
 		"-vf", filter, "-frames:v", frames, "-c:v", "libwebp", "-f", "image2", filepath.Join(dir, "%d.webp")).CombinedOutput(); err != nil {
