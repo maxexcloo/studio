@@ -1,0 +1,69 @@
+import { createSignal, Loading, Show } from "solid-js";
+
+import type { StoreMedia } from "../../api/types.gen";
+import { createSearch } from "../../lib/search";
+import { useUploadReferences } from "../../queries/composer";
+import { LoadingState } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
+import { Modal } from "../../ui/modal";
+import { referenceFailed, referenceOf } from "../composer/draft";
+import {
+  fresh,
+  listOf,
+  type PickerFilter,
+  PickerBar,
+  PICTURE_TYPES,
+} from "../composer/reference-filters";
+import { Grid } from "../composer/reference-grid";
+
+/** Picks one picture from the gallery or uploads, as the composer's references do. */
+export function PictureChooser(props: {
+  /** The picture it chooses, by name; closed without one. */
+  role?: string;
+  onPick: (id: number) => void;
+  onClose: () => void;
+}) {
+  const [typed, q, setQ] = createSearch();
+  const [filters, setFilters] = createSignal<PickerFilter>(fresh);
+  const upload = useUploadReferences();
+  const pick = async (items: StoreMedia[], add: boolean) => {
+    if (add && items[0]) props.onPick(await referenceOf(items[0]));
+  };
+  const files = async (list: FileList) => {
+    const results = (await upload.mutate([...list])) ?? [];
+    const image = results.find((r) => r.media?.kind === "image")?.media;
+    if (image) props.onPick(image.id);
+  };
+  return (
+    <Modal
+      open={!!props.role}
+      onOpenChange={(open) => !open && props.onClose()}
+      title={`Choose ${props.role ?? ""}`}
+      size="xl"
+      top
+    >
+      <div class="flex flex-col gap-3 md:h-[min(36rem,70vh)]">
+        <PickerBar
+          noun="Pictures"
+          q={typed()}
+          onSearch={setQ}
+          filters={filters()}
+          onFilters={setFilters}
+          types={PICTURE_TYPES}
+          accept="image/*"
+          uploading={upload.isPending}
+          onFiles={(list) => void files(list).catch(referenceFailed)}
+        />
+        <Show when={upload.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
+        <Loading fallback={<LoadingState label="Loading Pictures" />}>
+          <Grid
+            label="Pictures"
+            filter={listOf(filters(), q())}
+            picked={[]}
+            onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
+          />
+        </Loading>
+      </div>
+    </Modal>
+  );
+}

@@ -14,17 +14,13 @@ test("A change finishes on its own trail after the page has left it", async ({ p
   const first = unique("Red Lighthouse");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1);
-  const back = async () => {
-    if (isPhone(page)) await backToTrails(page);
-    await row(page, first).getByRole("button").first().click();
-  };
   const leaves = async (name: string, leave: () => Promise<unknown>) => {
     const change = `fixture:reply {"prompt":"${name}"}`;
     const accepted = page.waitForResponse(TRAIL_STEP);
     await send(page, change);
     expect((await accepted).status()).toBe(202);
     await leave();
-    await back();
+    await row(page, first).getByRole("link").click();
     await expect(pictures(page, name)).toHaveCount(1, { timeout: 15_000 });
     const step = page.getByRole("region", { name, exact: true });
     await expect(step.getByText(change, { exact: true })).toBeVisible();
@@ -36,6 +32,7 @@ test("A change finishes on its own trail after the page has left it", async ({ p
     await expect(page.getByRole("region", { name: `${first} in fog`, exact: true })).toHaveCount(0);
     await send(page, other);
     await expect(page.getByRole("region", { name: other, exact: true })).toBeVisible();
+    if (isPhone(page)) await backToTrails(page);
   });
   await expect(page.getByRole("region", { name: other, exact: true })).toHaveCount(0);
   // Nothing of the page that asked is left once it loads again.

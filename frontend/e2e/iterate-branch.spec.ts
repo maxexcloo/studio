@@ -30,7 +30,7 @@ test("Continue From Here branches an earlier step into a trail of its own that o
   await expect(pictures(page, branched)).toHaveCount(1, { timeout: 15_000 });
   await page.reload();
   if (isPhone(page)) await backToTrails(page);
-  await row(page, branched).getByRole("button").first().click();
+  await row(page, branched).getByRole("link").click();
   await expect(steps).toHaveCount(2);
   await expect(steps.first()).toHaveAccessibleName(first);
   await expect(steps.last()).toHaveAccessibleName(branched);

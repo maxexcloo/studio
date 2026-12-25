@@ -25,7 +25,7 @@ import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
-import { listing as listingTrail, showList as showTrails } from "../iterate/shown";
+import { iteratePath } from "../iterate/shown";
 import { AccountMenu } from "./account-menu";
 import {
   indicator,
@@ -54,8 +54,12 @@ export function TopBar() {
       ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
       : TAB;
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
-  const pageTarget = (p: Page) =>
-    p === "chat" && !desktop() && !chatAtList() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
+  const pageTarget = (p: Page) => {
+    if (p === "iterate") return iteratePath();
+    return p === "chat" && !desktop() && !chatAtList() && shownChat()
+      ? `/chat/${shownChat()}`
+      : `/${p}`;
+  };
   const go = (p: Page) => {
     // On touch screens the page slides away as a swipe would take it.
     if (touchOnly && !reducedMotion.matches)
@@ -66,23 +70,16 @@ export function TopBar() {
   const onActiveTab = (p: Page) => {
     const onPage =
       location.pathname === `/${p}` ||
-      ((p === "chat" || p === "dream") && location.pathname.startsWith(`/${p}/`));
+      ((p === "chat" || p === "dream" || p === "iterate") &&
+        location.pathname.startsWith(`/${p}/`));
     if (!onPage) {
       navigate(`/${p}`, { scroll: false });
       return;
     }
-    if (p === "chat") {
-      if (!wide() && location.pathname !== "/chat") {
-        setHandover(undefined);
-        navigate("/chat", { scroll: false });
-        return;
-      }
-      scrollToTop(p);
-      return;
-    }
-    if (p === "iterate") {
-      if (!wide() && !listingTrail()) {
-        showTrails();
+    if (p === "chat" || p === "iterate") {
+      if (!wide() && location.pathname !== `/${p}`) {
+        if (p === "chat") setHandover(undefined);
+        navigate(`/${p}`, { scroll: false });
         return;
       }
       scrollToTop(p);

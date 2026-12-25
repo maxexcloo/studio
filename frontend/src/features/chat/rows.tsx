@@ -27,6 +27,7 @@ import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu, type MenuItem, newTab, MoreButton } from "../../ui/menu";
 import { Tick } from "../../ui/selection-bar";
+import { showResults } from "../gallery/show-results";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { useProjectMenu } from "./project-menu";
@@ -102,8 +103,7 @@ export function chatMenu(
       label: "Show in Gallery",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
-      onSelect: () =>
-        navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
+      onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
     },
     {
       label: "Delete",
