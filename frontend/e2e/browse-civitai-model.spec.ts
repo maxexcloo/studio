@@ -160,7 +160,7 @@ test("More Images of a model opened from an image lists the model's, and a reloa
   await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("2 / 3");
   await expect(page).toHaveURL(/sample=10/);
 
-  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await page.keyboard.press("Escape");
   await expect(civitaiViewer(page)).toHaveCount(0);
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await (await modelDetails(page)).getByRole("link", { name: /^Ink Wash/ }).click();
