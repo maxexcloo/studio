@@ -252,7 +252,7 @@
 #     # Never listed, suggested or imported, for anyone. (app)
 #     blocked-subreddits: [example]
 #   shares:
-#     # Gives gallery items public links. (app)
+#     # Gives gallery items and chats public links. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.

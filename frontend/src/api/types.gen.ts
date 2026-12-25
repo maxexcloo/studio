@@ -308,6 +308,14 @@ export interface StudioRoutes {
     response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
+  "DELETE /api/plugins/shares/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -1364,6 +1372,14 @@ export interface StudioRoutes {
     response: { "items": Array<RedditComment> | null; "next"?: string; };
     transport: "json";
   };
+  "GET /api/plugins/shares/chats": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesChatLink> | null;
+    transport: "json";
+  };
   "GET /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1474,6 +1490,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: StoreWorkDefaults;
+    transport: "json";
+  };
+  "GET /api/shares/{token}/chat": {
+    params: { "token": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: SharesSharedChat;
     transport: "json";
   };
   "GET /api/shares/{token}/{part}": {
@@ -2356,6 +2380,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "POST /api/plugins/shares/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: SharesChatLink;
+    transport: "json";
+  };
   "POST /api/plugins/shares/media/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2961,6 +2993,7 @@ export interface StudioEventMap {
   "session.revoked": { "id": string; };
   "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
+  "shares.chat.changed": { "chatId": string; };
   "shares.created": { "id": string; "mediaId": number; };
   "shares.revoked": { "id": string; "mediaId": number; };
   "taste.changed": { "action": string; };
@@ -3043,6 +3076,7 @@ export const STUDIO_EVENT_NAMES = [
   "session.revoked",
   "set.updated",
   "settings.work",
+  "shares.chat.changed",
   "shares.created",
   "shares.revoked",
   "taste.changed",
@@ -3476,7 +3510,15 @@ export type RedditPostMediaInput = { "caption"?: string; "file": string; "height
 
 export type RedditSubredditInfo = { "description": string; "icon"?: string; "karma"?: number; "members": number; "name": string; };
 
+export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
+
 export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
+
+export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
+
+export type SharesSharedItem = { "height": number; "id": number; "kind": string; "width": number; };
+
+export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "role": string; "text": string; };
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
