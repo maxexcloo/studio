@@ -6,7 +6,7 @@ Studio runs with defaults and no file. A `studio.yaml` passed with `--config` se
 - **Secrets** are never written in the file. A key ending `-env` names the environment variable that holds one.
 - **Checking:** `studio --config studio.yaml --check` validates a file and serves nothing. An error names the setting to fix, such as `plugins.reddit: redlib-url: …`.
 - **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Push and Shares run unless turned off; the rest start off.
-- **Health:** Administration › Plugins says when a running plugin's service (a cloud gateway, Redlib, Civitai) isn't answering, with the service's own error.
+- **Health:** Administration › Connections says whether Radiance, studio-agent and each running plugin's service (a cloud gateway, Redlib, Civitai) answer, with the service's own error.
 
 ## Services
 
@@ -16,12 +16,14 @@ Each table lists what Studio needs to reach a service. Required means required o
 
 Runs the local models. Studio always needs one.
 
-| Setting                | For                              | Required                          |
-| ---------------------- | -------------------------------- | --------------------------------- |
-| `radiance.url`         | Radiance's address               | Asked for on first run when unset |
-| `radiance.api-key-env` | The variable holding its API key | Only when Radiance asks for a key |
-| `models.embedding`     | Similar, and Taste               | For Taste                         |
-| `models.vision`        | Captions, tags and Dream reviews | Optional                          |
+| Setting                | For                                             | Required                          |
+| ---------------------- | ----------------------------------------------- | --------------------------------- |
+| `radiance.url`         | Radiance's address                              | Asked for on first run when unset |
+| `radiance.api-key-env` | The variable holding its API key                | Only when Radiance asks for a key |
+| `models.embedding`     | Similar, and Taste                              | For Taste                         |
+| `models.vision`        | Captions, tags and Dream reviews                | Optional                          |
+| `assistant.model`      | Writing next steps and reading images           | Optional                          |
+| `assistant.away-model` | Writing suggestions, titles and Dream's prompts | Optional                          |
 
 ### studio-agent
 
@@ -61,11 +63,11 @@ An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
 | `plugins.cloud.chat.url`, `.api-key-env`                   | A second gateway, for cloud text models                                                             | Optional |
 | `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |
 | `plugins.cloud.chat.metrics-token-env`                     | The variable holding the metrics' token                                                             | Optional |
-| `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Usage                                                  | Optional |
+| `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Connections                                            | Optional |
 
 ### Civitai
 
-Browses Civitai and imports from it. Plugin: `civitai`. Each person adds their own key in Settings › Civitai for their collections.
+Browses Civitai and imports from it. Plugin: `civitai`. Each person adds their own key in Settings › Connections for their collections.
 
 | Setting                         | For                                    | Required                  |
 | ------------------------------- | -------------------------------------- | ------------------------- |
@@ -89,7 +91,7 @@ Web Push, to browsers and phones. Plugin: `push`, on by default. It has no setti
 
 ### MCP
 
-Lets other apps use Studio. Plugin: `mcp`. [`setup.md`](setup.md) shows how clients connect.
+Lets other apps use Studio, and Chat use the outside MCP servers people add in Settings › Chat. Plugin: `mcp`. [`setup.md`](setup.md) shows how clients connect.
 
 | Setting                       | For                                                                                 | Required                       |
 | ----------------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
@@ -106,7 +108,7 @@ Public links to gallery items. Plugin: `shares`, on by default.
 
 ### Benchmarks
 
-BetterBench and QualityBench, run from Administration › Performance. Studio offers each one it finds.
+BetterBench and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test of the image and video models, which needs no setup.
 
 | Setting                                             | For                                             | Required |
 | --------------------------------------------------- | ----------------------------------------------- | -------- |
@@ -114,12 +116,12 @@ BetterBench and QualityBench, run from Administration › Performance. Studio of
 
 ## Plugins Without a Service
 
-| Plugin    | Starts | Needs              |
-| --------- | ------ | ------------------ |
-| `chat`    | On     | Nothing            |
-| `compare` | On     | Nothing            |
-| `taste`   | Off    | `models.embedding` |
-| `dream`   | Off    | Taste              |
+| Plugin    | Starts | Needs                                        |
+| --------- | ------ | -------------------------------------------- |
+| `chat`    | On     | A text model, in Radiance or a cloud gateway |
+| `compare` | On     | Nothing                                      |
+| `taste`   | Off    | `models.embedding`                           |
+| `dream`   | Off    | Taste                                        |
 
 ## Environment Variables
 
