@@ -149,8 +149,8 @@
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
 #   adapter-paths: {example-adapter: /models/loras/example.safetensors}
 
-# # The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once
-# # enabled.
+# # The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the
+# # rest once enabled.
 # plugins:
 #   chat:
 #     # Talks with models that make and edit media. (app)
@@ -214,7 +214,7 @@
 #     enabled: true
 #   dream:
 #     # Makes new work while Radiance is idle. (app)
-#     enabled: false
+#     enabled: true
 #     # Image and video models Dream may use. (app)
 #     models: [image-model, video-model]
 #     # Quota percent; then local only. (app)
@@ -259,4 +259,4 @@
 #     signing-key-env: STUDIO_SHARE_SIGNING_KEY
 #   taste:
 #     # Learns what each person likes from their ratings. (app)
-#     enabled: false
+#     enabled: true

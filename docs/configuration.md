@@ -5,7 +5,7 @@ Studio runs with defaults and no file. A `studio.yaml` passed with `--config` se
 - **In the app:** administrators change the settings marked `(app)` in the example, and turn plugins on, in Administration. A value in the file wins and shows locked.
 - **Secrets** are never written in the file. A key ending `-env` names the environment variable that holds one.
 - **Checking:** `studio --config studio.yaml --check` validates a file and serves nothing. An error names the setting to fix, such as `plugins.reddit: redlib-url: …`.
-- **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Push and Shares run unless turned off; the rest start off.
+- **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Dream, Push, Shares and Taste run unless turned off; the rest start off.
 - **Health:** Administration › Plugins says when a running plugin's service (a cloud gateway, Redlib, Civitai) isn't answering, with the service's own error.
 
 ## Services
@@ -20,7 +20,7 @@ Runs the local models. Studio always needs one.
 | ---------------------- | -------------------------------- | --------------------------------- |
 | `radiance.url`         | Radiance's address               | Asked for on first run when unset |
 | `radiance.api-key-env` | The variable holding its API key | Only when Radiance asks for a key |
-| `models.embedding`     | Similar, and Taste               | For Taste                         |
+| `models.embedding`     | Similar, and Taste               | Optional                          |
 | `models.vision`        | Captions, tags and Dream reviews | Optional                          |
 
 ### studio-agent
@@ -114,12 +114,12 @@ BetterBench and QualityBench, run from Administration › Performance. Studio of
 
 ## Plugins Without a Service
 
-| Plugin    | Starts | Needs              |
-| --------- | ------ | ------------------ |
-| `chat`    | On     | Nothing            |
-| `compare` | On     | Nothing            |
-| `taste`   | Off    | `models.embedding` |
-| `dream`   | Off    | Taste              |
+| Plugin    | Starts | Needs   |
+| --------- | ------ | ------- |
+| `chat`    | On     | Nothing |
+| `compare` | On     | Nothing |
+| `taste`   | On     | Nothing |
+| `dream`   | On     | Taste   |
 
 ## Environment Variables
 

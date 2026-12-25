@@ -76,6 +76,24 @@ func TestSamplesLoad(t *testing.T) {
 	}
 }
 
+// With no file, no Radiance and no models chosen, the plugins on by default configure.
+func TestDefaultPluginsConfigure(t *testing.T) {
+	file, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Plugins["dream"].Enabled || !cfg.Plugins["taste"].Enabled {
+		t.Error("Dream and Taste should be on by default")
+	}
+	if err := checkPlugins(cfg, plugin.Services{}); err != nil {
+		t.Error(err)
+	}
+}
+
 // Every plugin configures from the example's settings with no services, as --check and a settings
 // check run it: Configure reads settings and declares, and leaves work to Init.
 func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
