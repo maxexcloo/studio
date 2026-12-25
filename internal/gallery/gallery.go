@@ -99,6 +99,22 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
+	if embedding != "" {
+		hub.Observe("media.deleted", func(account int64, value any) {
+			if deleted, ok := value.(struct {
+				ID int64 `json:"id"`
+			}); ok {
+				s.vectors.remove(account, deleted.ID)
+			}
+		})
+		hub.Observe("gallery.purged", func(account int64, value any) {
+			if purged, ok := value.(struct {
+				IDs []int64 `json:"ids"`
+			}); ok {
+				s.vectors.remove(account, purged.IDs...)
+			}
+		})
+	}
 	if switches.Titles && assistant != nil {
 		hub.Observe("job.done", func(_ int64, value any) {
 			if job, ok := value.(store.Job); ok {

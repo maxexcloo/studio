@@ -52,11 +52,11 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
-	// they were last here (attended, in Unix milliseconds), and quietTimer, which q.mu guards, looks
-	// again once it has passed.
-	quiet      time.Duration
-	quietTimer *time.Timer
-	attended   atomic.Int64
+	// they were last here (attended, in Unix milliseconds), and quietCancel, which q.mu guards,
+	// cancels the timer waiting to look again once it has passed.
+	quiet       time.Duration
+	quietCancel context.CancelFunc
+	attended    atomic.Int64
 
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
@@ -315,7 +315,15 @@ func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
 	}
 }
 
-func (q *Queue) Wait() { q.wg.Wait() }
+func (q *Queue) Wait() {
+	q.mu.Lock()
+	if q.quietCancel != nil {
+		q.quietCancel()
+		q.quietCancel = nil
+	}
+	q.mu.Unlock()
+	q.wg.Wait()
+}
 
 // Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
 // start sends them again; a run cut without it, as by a crash, starts again only once.
@@ -627,16 +635,26 @@ func (q *Queue) quietHolds(job store.Job) bool {
 		}
 		return true
 	}
-	wait := time.Until(time.UnixMilli(changed).Add(quiet))
-	if wait <= 0 {
+	delay := time.Until(time.UnixMilli(changed).Add(quiet))
+	if delay <= 0 {
 		return false
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.quietTimer != nil {
-		q.quietTimer.Stop()
+	if q.ctx.Err() != nil {
+		return true
 	}
-	q.quietTimer = time.AfterFunc(wait, q.releaseNext)
+	if q.quietCancel != nil {
+		q.quietCancel()
+	}
+	tctx, cancel := context.WithCancel(q.ctx)
+	q.quietCancel = cancel
+	q.wg.Go(func() {
+		defer cancel()
+		if wait(tctx, delay) == nil {
+			q.releaseNext()
+		}
+	})
 	return true
 }
 

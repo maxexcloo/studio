@@ -158,10 +158,11 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 		r := &out[i].Recent
 		for _, row := range usage {
 			cloud := row.Provider == ProviderCloud
-			if row.Kind == "video" {
-				r.Videos += row.Outputs
-			} else {
+			switch row.Kind {
+			case "image":
 				r.Images += row.Outputs
+			case "video":
+				r.Videos += row.Outputs
 			}
 			if cloud {
 				r.CloudJobs += row.Completed

@@ -224,8 +224,8 @@ type DescriptionStatus struct {
 func (s *Store) DescriptionStatus(ctx context.Context, model, version string) (DescriptionStatus, error) {
 	var out DescriptionStatus
 	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(described <> ?3), 0), coalesce(sum(v.media_id IS NULL OR v.model <> ?1), 0),
-		(SELECT count(*) FROM gallery_retries WHERE due = ?2)
-		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE `+visibleMedia, model, int64(math.MaxInt64), version).
+		(SELECT count(*) FROM gallery_retries r JOIN media m ON m.id = r.media_id WHERE r.due = ?2 AND m.kind <> 'audio' AND m.hidden = 0 AND m.deleted_at IS NULL)
+		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE kind <> 'audio' AND `+visibleMedia, model, int64(math.MaxInt64), version).
 		Scan(&out.Captions, &out.Vectors, &out.Failed)
 	return out, err
 }

@@ -190,6 +190,8 @@ func (f *Files) JoinAudio(ctx context.Context, picture, sound io.Reader) (io.Rea
 }
 
 func joinAudio(ctx context.Context, dir string, picture, sound io.Reader) (io.ReadCloser, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 	paths := []string{filepath.Join(dir, "picture.mp4"), filepath.Join(dir, "sound.mp4")}
 	for i, from := range []io.Reader{picture, sound} {
 		file, err := os.Create(paths[i])
@@ -272,9 +274,11 @@ func joinExtension(ctx context.Context, dir, source string, extension io.Reader)
 	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source, "-i", added,
 		"-filter_threads", "2", "-filter_complex_threads", "2"}
 	const even = "pad=ceil(iw/2)*2:ceil(ih/2)*2[v]"
+	firstDuration := max(first.duration, 0)
+	secondDuration := max(second.duration-1/second.fps, 0)
 	if first.sound || second.sound {
 		const sound, silence = "aformat=sample_rates=48000:channel_layouts=stereo", "anullsrc=r=48000:cl=stereo,atrim=duration=%f"
-		tracks := []string{fmt.Sprintf(silence, first.duration), fmt.Sprintf(silence, second.duration-1/second.fps)}
+		tracks := []string{fmt.Sprintf(silence, firstDuration), fmt.Sprintf(silence, secondDuration)}
 		if first.sound {
 			tracks[0] = "[0:a:0]asetpts=PTS-STARTPTS," + sound
 		}
@@ -301,7 +305,7 @@ func joinExtension(ctx context.Context, dir, source string, extension io.Reader)
 		return nil, videoInfo{}, err
 	}
 	return joined{joinedFile, dir}, videoInfo{width: first.width + first.width%2, height: first.height + first.height%2,
-		duration: first.duration + second.duration - 1/second.fps}, nil
+		duration: firstDuration + secondDuration}, nil
 }
 
 // joined is a file whose staging directory goes when it closes.

@@ -63,13 +63,48 @@ func (c *vectorCache) get(ctx context.Context, db *store.Store, account int64) (
 	return ids, vectors, nil
 }
 
-// add appends a new vector to a loaded account; a snapshot keeps its own length, so it never sees it.
+// add appends or replaces a vector in a loaded account without mutating existing snapshots.
 func (c *vectorCache) add(account, id int64, vector []float32) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e, ok := c.accounts[account]; ok {
 		v := e.Value.(*accountVectors)
+		if i := slices.Index(v.ids, id); i >= 0 {
+			vectors := slices.Clone(v.vectors)
+			vectors[i] = vector
+			v.vectors = vectors
+			return
+		}
 		v.ids, v.vectors = append(v.ids, id), append(v.vectors, vector)
+	}
+}
+
+// remove drops deleted items from a loaded account without mutating existing snapshots.
+func (c *vectorCache) remove(account int64, ids ...int64) {
+	if len(ids) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.accounts[account]
+	if !ok {
+		return
+	}
+	drop := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		drop[id] = true
+	}
+	v := e.Value.(*accountVectors)
+	keptIDs := make([]int64, 0, len(v.ids))
+	keptVectors := make([][]float32, 0, len(v.vectors))
+	for i, id := range v.ids {
+		if !drop[id] {
+			keptIDs = append(keptIDs, id)
+			keptVectors = append(keptVectors, v.vectors[i])
+		}
+	}
+	if len(keptIDs) != len(v.ids) {
+		v.ids, v.vectors = keptIDs, keptVectors
 	}
 }
 

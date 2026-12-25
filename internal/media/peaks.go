@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,13 +38,41 @@ func (f *Files) Waveform(ctx context.Context, record store.Media) (Waveform, err
 	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &w) == nil {
 		return w, nil
 	}
+	f.displayMu.Lock()
+	if done, ok := f.making[path]; ok {
+		f.displayMu.Unlock()
+		select {
+		case <-done:
+			return f.Waveform(ctx, record)
+		case <-ctx.Done():
+			return Waveform{}, ctx.Err()
+		}
+	}
+	done := make(chan struct{})
+	f.making[path] = done
+	f.displayMu.Unlock()
+	defer func() {
+		f.displayMu.Lock()
+		delete(f.making, path)
+		f.displayMu.Unlock()
+		close(done)
+	}()
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &w) == nil {
+		return w, nil
+	}
 	w, err := peaks(ctx, f.original(record))
 	if err != nil {
 		return Waveform{}, err
 	}
 	// Losing the copy only means making it again.
 	if data, err := json.Marshal(w); err == nil {
-		_ = os.WriteFile(path, data, 0o600)
+		if dir, err := os.MkdirTemp(f.root, ".staging-"); err == nil {
+			defer os.RemoveAll(dir)
+			staged := filepath.Join(dir, "peaks.json")
+			if os.WriteFile(staged, data, 0o600) == nil {
+				_ = f.keepDisplay(ctx, record.Path, staged, path)
+			}
+		}
 	}
 	return w, nil
 }

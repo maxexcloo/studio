@@ -105,7 +105,10 @@ func (q *Queue) failed(job store.Job, cause error) {
 	}
 	slog.Warn("pause a model after repeated failures", "model", job.Model, "failures", b.After, "until", until)
 	q.announcePauses(q.ctx, name)
-	time.AfterFunc(b.For, func() {
+	q.wg.Go(func() {
+		if wait(q.ctx, b.For) != nil {
+			return
+		}
 		q.mu.Lock()
 		ended := q.paused[job.Model].Equal(until)
 		if ended {

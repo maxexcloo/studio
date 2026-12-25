@@ -200,3 +200,33 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 		t.Fatalf("Verdict on retired row: %v", err)
 	}
 }
+
+func TestReingestingRetiredMediaCreatesFreshRecord(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := Media{AccountID: owner.ID, Kind: "image", Path: "a.png", MIME: "image/png"}
+	created, err := db.IngestMedia(ctx, "src:1", &first)
+	if err != nil || !created {
+		t.Fatalf("first ingest: created=%v err=%v", created, err)
+	}
+	if _, err := db.RetireMedia(ctx, owner.ID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second := Media{AccountID: owner.ID, Kind: "image", Path: "b.png", MIME: "image/png"}
+	created, err = db.IngestMedia(ctx, "src:1", &second)
+	if err != nil || !created || second.ID == first.ID || second.Path != "b.png" {
+		t.Fatalf("re-ingest after retire: created=%v id=%d (first=%d) path=%q err=%v", created, second.ID, first.ID, second.Path, err)
+	}
+	ingested, err := db.IngestedMedia(ctx, owner.ID, []string{"src:1"})
+	if err != nil || ingested["src:1"] != second.ID {
+		t.Fatalf("IngestedMedia = %+v %v", ingested, err)
+	}
+}

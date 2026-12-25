@@ -10,7 +10,7 @@ import (
 func (s *Store) IngestMedia(ctx context.Context, key string, m *Media) (bool, error) {
 	var created bool
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		existing, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+` FROM media WHERE account_id=? AND id=
+		existing, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+` FROM media WHERE account_id=? AND deleted_at IS NULL AND id=
 			(SELECT media_id FROM media_ingests WHERE source_key=?)`, m.AccountID, key))
 		if err == nil {
 			*m = existing
@@ -22,7 +22,8 @@ func (s *Store) IngestMedia(ctx context.Context, key string, m *Media) (bool, er
 		if err := insertMedia(ctx, tx, m); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO media_ingests VALUES (?,?)", key, m.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media_ingests(source_key,media_id) VALUES (?,?)
+			ON CONFLICT(source_key) DO UPDATE SET media_id=excluded.media_id`, key, m.ID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path=?", m.Path)
