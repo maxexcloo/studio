@@ -2,7 +2,7 @@
 
 What Studio's messages mean and what to do about them. Activity shows a failed run's reason; Retry there runs it again once the cause is fixed. Administrators see every account's unfinished and failed work, and what Radiance is serving, in Administration › Workers.
 
-When reporting a problem, use Settings › About › Copy Diagnostics. It holds no prompts, images or names. Report security problems privately, as [`SECURITY.md`](../SECURITY.md) describes.
+When reporting a problem, an administrator can use Administration › About › Copy Diagnostics. It holds no prompts, images or names. Report security problems privately, as [`SECURITY.md`](../SECURITY.md) describes.
 
 ## Starting Studio
 
@@ -22,7 +22,7 @@ Single-user mode answers only the computer Studio runs on. For other devices, se
 
 ### That Username and Password Don't Match
 
-Check the username, which is not an email address unless it was created as one. An administrator can set a new password in Administration › Accounts.
+Check the username, which is not an email address unless it was created as one. An administrator can set a new password in Administration › Users.
 
 ### Single Sign-On Returns to the Sign-In Page
 
@@ -80,7 +80,7 @@ Studio needs `ffmpeg` for thumbnails and video, and a writable data folder with 
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
 
-The provider refused the request for credit, quota or account reasons. Administration › Usage shows each provider's remaining credit and links its dashboard.
+The provider refused the request for credit, quota or account reasons. Administration › Connections shows each provider's remaining credit or links its dashboard. Studio moves the run to a local model where one takes it.
 
 ### The Cloud Provider Is Temporarily Unavailable
 
@@ -90,7 +90,7 @@ The gateway or the provider behind it failed. Retry later, or pick a local model
 
 ### Model Downloads Are Unavailable
 
-Downloads need studio-agent, which manages Radiance's files. Settings › About shows administrators `Connected` once it is set up; [`setup.md`](setup.md) describes the three ways to run it.
+Downloads need studio-agent, which manages Radiance's files. Administration › About shows `Connected` beside Studio Agent once it is set up; [`setup.md`](setup.md) describes the three ways to run it.
 
 ### Upscaling Is Unavailable
 
@@ -100,4 +100,4 @@ No upscaler is installed or loaded in Radiance. An administrator downloads one i
 
 ### A New Version of Studio Is Ready
 
-Update reloads onto the new build. If a page stays on an old build, Settings › About › Reload Studio loads the newest one.
+Update reloads onto the new build. If a page stays on an old build, reload the browser, or an administrator can use Administration › About › Reload Studio to load the newest one.
