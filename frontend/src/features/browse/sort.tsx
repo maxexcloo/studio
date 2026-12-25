@@ -19,7 +19,7 @@ type Times<T extends string> = {
 
 /**
  * A browser's Sort, its button naming the sort chosen on desktop (a phone's row has room only for
- * its icon): groups split by dividers, the usual first. Given `time`, a ranked sort is offered once for each time, named by both (`Top This
+ * its icon): groups split by dividers, the usual first. Given `time`, a ranked sort is offered once for each time, named by both (`Top – This
  * Week`); a phone, short of room, opens a ranked sort's times from its row. One pick sets both.
  */
 export function BrowseSort<T extends string>(props: {
@@ -31,7 +31,7 @@ export function BrowseSort<T extends string>(props: {
   const ranked = (c: Choice<T>) => !!props.time?.ranks(c.value);
   const times = (c: Choice<T>, short: boolean): MenuItem[] =>
     props.time!.options.map((o) => ({
-      label: short ? o.label : `${c.label} ${o.label}`,
+      label: short ? o.label : `${c.label} – ${o.label}`,
       checked: c.value === props.value && o.value === props.time!.value,
       onSelect: () => props.time!.onChange(c.value, o.value),
     }));
@@ -50,7 +50,7 @@ export function BrowseSort<T extends string>(props: {
   const name = () => {
     const c = props.groups.flat().find((x) => x.value === props.value);
     const time = c && ranked(c) && props.time!.options.find((o) => o.value === props.time!.value);
-    return time ? `${c.label} ${time.label}` : (c?.label ?? "");
+    return time ? `${c.label} – ${time.label}` : (c?.label ?? "");
   };
   return (
     <Menu

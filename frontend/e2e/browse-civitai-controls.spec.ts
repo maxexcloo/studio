@@ -27,7 +27,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
     await sortButton(page).click();
     const rows = page.getByRole("menuitemradio");
     await expect(rows).toHaveCount(17);
-    await expect(rows.first()).toHaveText("Most Reactions Today");
+    await expect(rows.first()).toHaveText("Most Reactions – Today");
     await expect(rows.last()).toHaveText("Oldest");
     await page.keyboard.press("Escape");
   }
@@ -37,7 +37,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await pickSort(page, "Most Collected", "This Week");
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Collected This Week");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Collected – This Week");
   // Models keep their own.
   await showTab(page, "Models");
   await expect(page).toHaveURL(/\/models\?sort=Highest\+Rated&period=AllTime$/);

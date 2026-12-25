@@ -225,7 +225,7 @@ export const viewItems = (): MenuItem[] => [
 ];
 
 /**
- * Sort, named on its button: each ranked sort once for each time (`Most Reactions This Week`), then
+ * Sort, named on its button: each ranked sort once for each time (`Most Reactions – This Week`), then
  * Newest and Oldest, as Reddit's. One creator's or model's listing shows from all time, so its sorts
  * keep their pairs, with no times.
  */

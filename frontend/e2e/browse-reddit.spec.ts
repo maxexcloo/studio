@@ -268,9 +268,9 @@ test("One sort menu lists Reddit's sorts in its order, each ranked one with its 
     ...times.map((t) => `Controversial ${t}`),
   ]);
   // One pick sets both.
-  await page.getByRole("menuitemradio", { name: "Top This Month", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
-  await expect(sortButton(page)).toHaveText("Top This Month");
+  await expect(sortButton(page)).toHaveText("Top – This Month");
 });
 
 test("A pasted share link opens its post @shared", async ({ page }) => {

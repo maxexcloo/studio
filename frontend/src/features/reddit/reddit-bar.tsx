@@ -70,7 +70,7 @@ export type SavedSort =
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort, named on its button, in Reddit's order: each ranked sort once for each time (`Top This
+ * Sort, named on its button, in Reddit's order: each ranked sort once for each time (`Top – This
  * Week`), so one pick sets both.
  */
 export function SortControls(props: Sorting) {
