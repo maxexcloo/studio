@@ -34,13 +34,13 @@ const addresses = new Map<number, string>();
 const entries: number[] = [];
 /** How many entries above its page each open layer's lies, which its entry carries too. */
 const levels = new Map<number, number>();
-/** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
+/** How each layer that opens again does so, by a key, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
 /** Ids of the layers a push stepped off that stayed open, as a mode does: back on the entry that names them (`floats`), each takes an entry again. */
 const floating = new Set<number>();
-const load = Date.now().toString(36);
-let ids = 0,
+// Counted from the load's time, as an entry an earlier load left still carries its layer's id.
+let ids = Date.now(),
   // Pops of our own entries still to arrive, and the history steps waiting for them.
   popping = 0,
   leaving = 0,
@@ -70,6 +70,11 @@ const shown = () => {
 const sync = () => {
   if (address() !== shown()) history.replaceState(history.state, "", shown());
 };
+/** Whether history stands on the entry of a layer that has gone. */
+const lost = () => {
+  const { layer, stray } = history.state ?? {};
+  return !!stray || (layer !== undefined && !entries.includes(layer));
+};
 // A layer's entry outlives its layer across a reload: marked `stray`, its address swaps home on
 // close rather than stepping back onto itself, and the next layer to open takes it over.
 if (history.state?.layer !== undefined)
@@ -85,15 +90,16 @@ addEventListener(
     if (popping) {
       e.stopImmediatePropagation();
       if (--popping) return;
+      // Entries of layers closed before a reload can lie one beneath another.
+      if (lost()) return skipEntry();
       sync();
       resume();
       return;
     }
     // One left open on the entry history returns to, as a selection is, stays.
     for (const [close, depth] of loose) if (depth !== history.state?._depth) close();
-    const landed = history.state?.layer;
     const at = entries.at(-1);
-    const gone = history.state?.stray || (landed !== undefined && !entries.includes(landed));
+    const gone = lost();
     // The entry of a layer closed before a reload may lie beneath the top one, as a phone's menu
     // does beneath what it opened: Back onto it closes the top one on its way past.
     const beneath = gone && at !== undefined && (history.state?.level ?? 0) < (levels.get(at) ?? 0);
@@ -147,7 +153,7 @@ const settle = () => {
  */
 export function useReopen(on: () => boolean, reopen?: () => void) {
   if (!reopen) return;
-  const key = `${load}:${++ids}`;
+  const key = `${++ids}`;
   reopens.set(key, reopen);
   onCleanup(() => reopens.delete(key));
   createEffect(on, (shown) => {
