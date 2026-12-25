@@ -92,7 +92,7 @@ func (a API) connectionList() []connection {
 	}
 	if a.Radiance != nil {
 		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url"},
-			Key: env("radiance.api-key-env"), Health: a.Radiance.Health})
+			Key: env("radiance.api-key-env"), Health: a.Radiance.Reach})
 	}
 	if a.Agent != nil {
 		add("", 1, plugin.Connection{Name: "Studio Agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
