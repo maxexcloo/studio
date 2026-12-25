@@ -16,6 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -175,7 +176,7 @@ func problemOf(err error) string {
 }
 
 func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {
-	ctx = radiance.WithJob(ctx, "vary")
+	ctx = queue.WithAsked(radiance.WithJob(ctx, "vary"), []string{input.BasePrompt, input.Change})
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants}

@@ -221,17 +221,32 @@ type assistantDraft struct {
 	Variations []string `json:"variations,omitempty"`
 }
 
+// assist answers a writing action, refusing it where the words, what the pictures given say of
+// themselves and what it wrote together sexualise anyone not clearly an adult.
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+	said, err := s.Store.LineageText(ctx, a.ID, input.ReferenceIDs)
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	// What it writes may leave out the words that make this refused.
+	said = append(said, input.Prompt, input.Issue, input.Change, input.Context)
+	if safety.Refused(said...) {
+		return assistantDraft{}, safety.ErrRefused
+	}
+	draft, err := s.compose(ctx, a, input)
+	if err == nil && safety.Refused(append(said, draft.Text)...) {
+		return assistantDraft{}, safety.ErrRefused
+	}
+	return draft, err
+}
+
+func (s *service) compose(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return assistantDraft{}, store.FeatureError("promptAssistant")
 	}
 	if len(input.Context) > 2000 {
 		return assistantDraft{}, plugin.ErrToolArguments
-	}
-	// What it writes may leave out the words that make this refused.
-	if safety.Refused(input.Prompt, input.Issue, input.Change, input.Context) {
-		return assistantDraft{}, safety.ErrRefused
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
