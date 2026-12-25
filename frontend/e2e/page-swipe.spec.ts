@@ -213,6 +213,8 @@ test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) 
 });
 
 test("A gallery a swipe lands on keeps the tiles it slid in with", async ({ page }) => {
+  // Without events, as other specs' results arriving would push its tiles out of view.
+  await page.route(/\/api\/events/, () => {});
   await open(page, "/videos");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
   await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
