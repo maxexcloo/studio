@@ -66,7 +66,7 @@ import {
   type ModelSort,
 } from "./model-view";
 import { savedLine } from "./parts";
-import { reviewMark } from "./review";
+import { reviewMark, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeTitle } from "./type-groups";
 
@@ -86,6 +86,10 @@ export function Models() {
   const [filters, setFilters] = kept<Filters>(
     "models:filters",
     untrack(() => search.reviewed) === "no" ? { Reviewed: "Not Reviewed" } : {},
+  );
+  useReviewedLink(
+    () => search.reviewed,
+    (value) => value === "no" && setFilters({ Reviewed: "Not Reviewed" }),
   );
   const browse = useBrowseItems();
   const {
