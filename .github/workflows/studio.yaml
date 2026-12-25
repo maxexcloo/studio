@@ -81,15 +81,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # Each commit's run saves its own cache, so caches follow the code; pull requests only restore main's newest.
+      - uses: actions/cache@v6
+        with:
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
+      # Each commit's run saves a trimmed Go build cache; pull requests only restore main's newest.
       - uses: actions/cache/restore@v6
         with:
-          key: check-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-          restore-keys: check-
+          key: gobuild-check-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-check-
       - name: Set Up Shared Tools & Tasks
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -97,14 +104,14 @@ jobs:
           tools: arbitre node npm:renovate oxfmt shellcheck
       - run: mise run setup
       - run: mise run check
+      - name: Prune Stale Go Build Cache
+        if: github.event_name == 'push'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
       - uses: actions/cache/save@v6
         if: github.event_name == 'push'
         with:
-          key: check-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
+          key: gobuild-check-${{ github.sha }}
+          path: ~/.cache/go-build
 
   # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in four.
   race:
@@ -122,11 +129,14 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: race-${{ matrix.packages }}-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          restore-keys: race-${{ matrix.packages }}-
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache/restore@v6
+        with:
+          key: gobuild-race-${{ matrix.packages }}-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-race-${{ matrix.packages }}-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -139,6 +149,12 @@ jobs:
           esac | xargs go test -vet=off -race
         env:
           PACKAGES: ${{ matrix.packages }}
+      - name: Prune Stale Go Build Cache
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
+      - uses: actions/cache/save@v6
+        with:
+          key: gobuild-race-${{ matrix.packages }}-${{ github.sha }}
+          path: ~/.cache/go-build
 
   # Builds and smoke-tests both images without pushing; Candidate pushes them from this run's build cache.
   image:
@@ -156,12 +172,19 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: image-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-          restore-keys: image-
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
+      - uses: actions/cache/restore@v6
+        with:
+          key: gobuild-image-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-image-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -241,8 +264,16 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Prune Stale Go Build Cache
+        if: github.event_name == 'push'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
+        with:
+          key: gobuild-image-${{ github.sha }}
+          path: ~/.cache/go-build
 
-  # Functional browser specs against Studio and the fake Radiance; on main the two slowest projects run in halves.
+  # Functional browser specs against Studio and the fake Radiance; full runs shard across projects.
   browser:
     name: Browser (${{ matrix.project }}${{ matrix.shard && format(' {0}', matrix.shard) }})
     needs: changes
@@ -253,21 +284,28 @@ jobs:
       fail-fast: false
       matrix:
         include: >-
-          ${{ fromJSON(github.event_name == 'push'
-          && '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone"},{"project":"phone-webkit","shard":"1/2"},{"project":"phone-webkit","shard":"2/2"}]'
-          || '[{"project":"desktop"},{"project":"phone"},{"project":"phone-webkit"}]') }}
+          ${{ fromJSON((github.event_name == 'push' || needs.changes.outputs.specs == '')
+          && '[{"project":"desktop","shard":"1/4"},{"project":"desktop","shard":"2/4"},{"project":"desktop","shard":"3/4"},{"project":"desktop","shard":"4/4"},{"project":"phone","shard":"1/2"},{"project":"phone","shard":"2/2"},{"project":"phone-webkit","shard":"1/4"},{"project":"phone-webkit","shard":"2/4"},{"project":"phone-webkit","shard":"3/4"},{"project":"phone-webkit","shard":"4/4"}]'
+          || '[{"project":"desktop"},{"project":"phone"},{"project":"phone-webkit","shard":"1/2"},{"project":"phone-webkit","shard":"2/2"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
       - uses: actions/cache/restore@v6
         with:
-          key: browser-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-          restore-keys: browser-
+          key: gobuild-browser-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-browser-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -278,24 +316,24 @@ jobs:
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}
           SPECS: ${{ needs.changes.outputs.specs }}
-          WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
+          WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || 3 }}
         run: |
           read -ra specs <<< "$SPECS"
           # The specs go first, as --project takes every word after it.
           frontend/e2e/container.sh "${specs[@]}" --project "$PROJECT" ${SHARD:+--shard "$SHARD"} ${WORKERS:+--workers "$WORKERS"}
       - name: Check Server Contract
-        if: matrix.project == 'desktop' && matrix.shard != '2/2'
+        if: matrix.project == 'desktop' && (matrix.shard == '' || matrix.shard == '1/4')
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
         run: npm run test:server --prefix frontend
+      - name: Prune Stale Go Build Cache
+        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/4'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
       - uses: actions/cache/save@v6
-        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/2'
+        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/4'
         with:
-          key: browser-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
+          key: gobuild-browser-${{ github.sha }}
+          path: ~/.cache/go-build
       # A spec that fails then passes on its retry leaves the job green, and its trace is the evidence.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -305,31 +343,63 @@ jobs:
           path: frontend/test-results/
 
   # Screenshots of every screen for review by eye, on main only; must pass for Release, without blocking pull requests.
-  tour:
-    name: Tour
+  tour-part:
+    name: Tour (${{ matrix.layout }})
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, phone, tablet]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
       - uses: actions/cache/restore@v6
         with:
-          key: browser-${{ github.sha }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-          restore-keys: browser-
+          key: gobuild-browser-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-browser-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
       - run: mise run setup
-      - run: mise run tour
+      - env:
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          frontend/e2e/container.sh --config playwright.tour.config.ts --project "tour-$LAYOUT" --workers 3
+          rm -f .studio-ci/tour/seed.json
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
+        with:
+          name: tour-${{ matrix.layout }}
+          path: .studio-ci/tour/
+
+  tour:
+    name: Tour
+    needs: tour-part
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: .studio-ci/tour
+          pattern: tour-*
+      - uses: actions/upload-artifact@v7
         with:
           name: tour
           path: .studio-ci/tour/
