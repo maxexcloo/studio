@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show, type Accessor } from "solid-js";
+import { createMemo, For, type Accessor } from "solid-js";
 
 import { useRevealed } from "../../lib/reveal";
 import { collate } from "../../lib/sort";
-import { Group, GroupHeader } from "../../ui/group";
+import { Group } from "../../ui/group";
 import { familyOrder } from "../../ui/menu-items";
 
 export const NO_FAMILY = "Other";
@@ -18,7 +18,7 @@ export const typeTitle = (type: string) =>
 
 type Family<T> = { family: string; id: string; rows: T[]; type: string };
 
-/** Models or LoRAs in a box per type, under a quiet row per family, their order kept within it. */
+/** Models or LoRAs in one collapsible box per type and family, their order kept within it. */
 export function TypeGroups<T extends { id: string }>(props: {
   rows: T[];
   typeOf: (row: T) => string;
@@ -38,26 +38,19 @@ export function TypeGroups<T extends { id: string }>(props: {
       (a, b) => typeOrder(a.type, b.type) || familyOrder(a.family, b.family),
     );
   });
-  const of = (type: string) => families().filter((f) => f.type === type);
+  const countOf = (type: string) => families().filter((f) => f.type === type).length;
+  const heading = (f: Family<T>) =>
+    f.family !== NO_FAMILY || countOf(f.type) > 1
+      ? `${typeTitle(f.type)} · ${f.family}`
+      : typeTitle(f.type);
   const revealed = useRevealed(families, (f) => f.rows, 12);
-  const types = createMemo(() => [...new Set(revealed.groups().map((f) => f.type))]);
   return (
     <div class="space-y-5">
-      <For each={types()}>
-        {(type) => (
-          <Group title={typeTitle(type)} note={of(type).reduce((n, f) => n + f.rows.length, 0)}>
-            <For each={revealed.groups().filter((f) => f.type === type)} keyed={(f) => f.id}>
-              {(f) => (
-                <>
-                  {/* A type whose models name no family needs no heading to say so. */}
-                  <Show when={f().family !== NO_FAMILY || of(type).length > 1}>
-                    <GroupHeader sub title={f().family} note={f().rows.length} />
-                  </Show>
-                  <For each={revealed.rows(f())} keyed={(row) => row.id}>
-                    {props.children}
-                  </For>
-                </>
-              )}
+      <For each={revealed.groups()} keyed={(f) => f.id}>
+        {(f) => (
+          <Group collapsible title={heading(f())} note={f().rows.length}>
+            <For each={revealed.rows(f())} keyed={(row) => row.id}>
+              {props.children}
             </For>
           </Group>
         )}

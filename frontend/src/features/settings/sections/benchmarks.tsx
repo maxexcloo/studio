@@ -104,8 +104,13 @@ export function BenchmarkResults(props: {
     );
   return (
     <>
-      <Group title={SUITES[props.suite]} empty={!of().length && "No Results"}>
-        <StatTable sorted={table().sorted} rows={table().rows} />
+      <Group
+        collapsible
+        title={SUITES[props.suite]}
+        note={of().length || undefined}
+        empty={!of().length && "No Results"}
+      >
+        <StatTable nameLabel="Model" sorted={table().sorted} rows={table().rows} />
       </Group>
       <Confirm
         open={!!deleting()}

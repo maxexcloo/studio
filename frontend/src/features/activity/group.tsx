@@ -1,5 +1,5 @@
-import { Pause, Play, RotateCw, Square, X } from "lucide";
-import { For, Show } from "solid-js";
+import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
+import { createSignal, For, Show } from "solid-js";
 
 import {
   useGroupCancelWaiting,
@@ -10,9 +10,9 @@ import {
 } from "../../queries/jobs";
 import { useModelName } from "../../queries/models";
 import { confirmAction } from "../../ui/dialogs";
-import { GroupHeader } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
@@ -69,12 +69,28 @@ export function RunGroup(props: {
       <span class="shrink-0 whitespace-pre"> · {state()}</span>
     </>
   );
+  const [open, setOpen] = createSignal(true);
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
-    <div data-order={props.drag?.at()} class="divide-y divide-separator">
-      <GroupHeader
-        sub
-        title={
+    <div data-order={props.drag?.at()}>
+      <div class="flex min-h-11 items-center gap-2 py-2">
+        <button
+          type="button"
+          aria-expanded={open() ? "true" : "false"}
+          aria-label={open() ? "Collapse Run" : "Expand Run"}
+          title={open() ? "Collapse Run" : "Expand Run"}
+          onClick={() => setOpen((o) => !o)}
+          class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
+        >
+          <Icon
+            of={ChevronDown}
+            class={[
+              "size-4 transition-transform duration-(--duration-fast) ease-(--ease-out)",
+              !open() && "-rotate-90",
+            ]}
+          />
+        </button>
+        <div class="min-w-0 grow truncate text-xs font-medium text-muted">
           <Show when={thread()} fallback={<span class="flex">{title()}</span>}>
             {(t) => (
               <a
@@ -88,73 +104,75 @@ export function RunGroup(props: {
               </a>
             )}
           </Show>
-        }
-        action={
-          <div class="flex items-center">
-            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-            <Show when={!props.entry.dream}>
-              <Menu
-                label="More"
-                trigger={(p) => <MoreButton {...p} size="sm" />}
-                items={[
-                  {
-                    label: held() ? "Resume Run" : "Pause Run",
-                    description: pauseRun(held()),
-                    icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
-                    onSelect: () => pause.mutate({ group: id(), paused: !held() }),
-                  },
-                  ...speed(props.entry.jobs),
-                  {
-                    label: "Clear Failed",
-                    icon: <Icon of={X} />,
-                    divider: true,
-                    disabled: !has("failed"),
-                    onSelect: () => clear.mutate(id()),
-                  },
-                  {
-                    label: "Retry Failed",
-                    icon: <Icon of={RotateCw} />,
-                    disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
-                    onSelect: () => retry.mutate(id()),
-                  },
-                  {
-                    label: "Stop Waiting",
-                    description: "Stops what hasn't started.",
-                    icon: <Icon of={Square} class="fill-current" />,
-                    danger: true,
-                    divider: true,
-                    disabled: !has("queued"),
-                    onSelect: () =>
-                      confirmAction({
-                        title: "Stop Waiting",
-                        action: "Stop Waiting",
-                        body: "This run's waiting generations won't start. What's running carries on.",
-                        danger: true,
-                        run: () => cancelWaiting.mutate(id()),
-                      }),
-                  },
-                  {
-                    label: "Stop Run",
-                    icon: <Icon of={Square} class="fill-current" />,
-                    danger: true,
-                    onSelect: () =>
-                      confirmAction({
-                        title: "Stop Run",
-                        action: "Stop Run",
-                        body: "This run's waiting and running generations stop. Results already saving are kept.",
-                        danger: true,
-                        run: () => stop.mutate(id()),
-                      }),
-                  },
-                ]}
-              />
-            </Show>
-          </div>
-        }
-      />
-      <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
-        {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
-      </For>
+        </div>
+        <div class="flex shrink-0 items-center">
+          <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+          <Show when={!props.entry.dream}>
+            <Menu
+              label="More"
+              trigger={(p) => <MoreButton {...p} size="sm" />}
+              items={[
+                {
+                  label: held() ? "Resume Run" : "Pause Run",
+                  description: pauseRun(held()),
+                  icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
+                  onSelect: () => pause.mutate({ group: id(), paused: !held() }),
+                },
+                ...speed(props.entry.jobs),
+                {
+                  label: "Clear Failed",
+                  icon: <Icon of={X} />,
+                  divider: true,
+                  disabled: !has("failed"),
+                  onSelect: () => clear.mutate(id()),
+                },
+                {
+                  label: "Retry Failed",
+                  icon: <Icon of={RotateCw} />,
+                  disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
+                  onSelect: () => retry.mutate(id()),
+                },
+                {
+                  label: "Stop Waiting",
+                  description: "Stops what hasn't started.",
+                  icon: <Icon of={Square} class="fill-current" />,
+                  danger: true,
+                  divider: true,
+                  disabled: !has("queued"),
+                  onSelect: () =>
+                    confirmAction({
+                      title: "Stop Waiting",
+                      action: "Stop Waiting",
+                      body: "This run's waiting generations won't start. What's running carries on.",
+                      danger: true,
+                      run: () => cancelWaiting.mutate(id()),
+                    }),
+                },
+                {
+                  label: "Stop Run",
+                  icon: <Icon of={Square} class="fill-current" />,
+                  danger: true,
+                  onSelect: () =>
+                    confirmAction({
+                      title: "Stop Run",
+                      action: "Stop Run",
+                      body: "This run's waiting and running generations stop. Results already saving are kept.",
+                      danger: true,
+                      run: () => stop.mutate(id()),
+                    }),
+                },
+              ]}
+            />
+          </Show>
+        </div>
+      </div>
+      <Reveal when={open()}>
+        <div class="divide-y divide-separator border-t border-separator">
+          <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
+            {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
+          </For>
+        </div>
+      </Reveal>
     </div>
   );
 }

@@ -191,7 +191,7 @@ function Settings(props: {
       <For each={shown.groups()} keyed={(g) => g.group}>
         {(g) => (
           <Show when={!props.own?.[g().group]} fallback={untrack(() => props.own![g().group]!())}>
-            <Group title={g().group}>
+            <Group title={g().group || undefined}>
               {untrack(() => props.lead?.[g().group]?.())}
               <For each={shown.rows(g())} keyed={(s) => s.key}>
                 {(s) => (

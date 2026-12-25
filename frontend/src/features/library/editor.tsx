@@ -13,6 +13,7 @@ import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/li
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
+import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
@@ -284,17 +285,18 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           </Show>
           <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
           <Show when={isAdmin(me)}>
-            <section class="space-y-1">
-              <h3 class="text-xs text-muted">Advanced JSON</h3>
-              <Json
-                value={entry.data}
-                onChange={(v) =>
-                  setEntry((e) => {
-                    e.data = v;
-                  })
-                }
-              />
-            </section>
+            <Group collapsible defaultOpen={false} title="Advanced JSON">
+              <div class="py-3">
+                <Json
+                  value={entry.data}
+                  onChange={(v) =>
+                    setEntry((e) => {
+                      e.data = v;
+                    })
+                  }
+                />
+              </div>
+            </Group>
           </Show>
         </fieldset>
       </form>
