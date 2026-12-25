@@ -13,6 +13,8 @@ export interface TourSeed {
   comparison: number;
   /** The picture the viewer opens on. */
   image: number;
+  /** The highest seeded media ID; screens that don't generate filter out later temporary items. */
+  lastMedia: number;
   video: number;
 }
 

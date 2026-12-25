@@ -203,7 +203,7 @@ const SCREENS: Screen[] = [
     "dream",
     async (c) => {
       // The helper numbers its cards, which reads as Dream's variations of one idea.
-      const prompt = "A blue boathouse at the end of a long jetty, variation";
+      const prompt = "Blue boathouse on a jetty, study";
       await routeCards(c.page, c.request, c.tour.card, "image", prompt, 3);
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
@@ -562,16 +562,57 @@ for (const scheme of ["light", "dark"] as const)
       test(name, async ({ hasTouch, page, request, seeded }, info) => {
         const layout = isPhone(page) ? "phone" : hasTouch ? "tablet" : "desktop";
         test.skip(only !== undefined && only !== layout);
-        await show({ page, request, seeded, tour: tourSeed() });
-        await settled(page);
-        await page.screenshot({
-          animations: "disabled",
-          caret: "hide",
-          // Settings and Administration run past a phone's screen, which scrolls the page.
-          fullPage: /^(settings|dream-settings|administration)-/.test(name),
-          path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
-        });
-        // A listing a screen's own route is still answering can outlast the test.
-        await page.unrouteAll({ behavior: "ignoreErrors" });
+        const tour = tourSeed();
+        const mutates = name === "iterate" || name === "character-pictures";
+        // Hide the seeded failed job outside Activity/Workers so public screenshots don't show a red error badge.
+        if (!name.startsWith("activity") && name !== "administration-workers") {
+          await page.route(/\/api\/jobs(\?|$)/, async (route) => {
+            if (route.request().method() !== "GET") return route.continue();
+            const url = new URL(route.request().url());
+            if (url.searchParams.get("status") === "failed")
+              return route.fulfill({ json: { items: [], nextCursor: "" } });
+            await route.continue();
+          });
+        }
+        // Keep parallel mutating screens (`iterate`, `character-pictures`) from leaking into gallery/composer shots.
+        if (!mutates) {
+          await page.route(/\/api\/media(\?|$)/, async (route) => {
+            if (route.request().method() !== "GET") return route.continue();
+            const response = await route.fetch();
+            const json = (await response.json()) as {
+              items?: { id: number }[];
+              total?: number;
+            };
+            if (!Array.isArray(json.items)) return route.fulfill({ response });
+            const items = json.items.filter((item) => item.id <= tour.lastMedia);
+            const dropped = json.items.length - items.length;
+            const total =
+              typeof json.total === "number" ? Math.max(0, json.total - dropped) : json.total;
+            await route.fulfill({ response, json: { ...json, items, total } });
+          });
+        }
+        try {
+          await show({ page, request, seeded, tour });
+          await settled(page);
+          await page.screenshot({
+            animations: "disabled",
+            caret: "hide",
+            // Settings and Administration run past a phone's screen, which scrolls the page.
+            fullPage: /^(settings|dream-settings|administration)-/.test(name),
+            path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
+          });
+        } finally {
+          // A listing a screen's own route is still answering can outlast the test.
+          await page.unrouteAll({ behavior: "ignoreErrors" });
+          if (mutates) {
+            const listed = (await (await request.get("/api/media?limit=100")).json()) as {
+              items?: { id: number }[];
+            };
+            const extra = (listed.items ?? [])
+              .map((item) => item.id)
+              .filter((id) => id > tour.lastMedia);
+            for (const id of extra) await request.delete(`/api/media/${id}`).catch(() => {});
+          }
+        }
       });
   });

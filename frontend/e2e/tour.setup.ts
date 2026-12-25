@@ -48,14 +48,19 @@ setup("Seed the tour", async ({ request, seeded }) => {
     data: { title: "Tour Harbours", mediaIds: seeded.media.slice(0, 2) },
   });
   await request.put(`/api/media/${seeded.media[0]}/verdict`, { data: { verdict: "star" } });
+  const chat = await chatRuns(request, "Tour Lighthouses", [
+    "A headland beacon in silhouette against a violet dusk",
+  ]);
+  const latest = (await (await request.get("/api/media?limit=1")).json()) as {
+    items?: { id: number }[];
+  };
   const tour: TourSeed = {
     audio: audio!,
     card: made["A blue boathouse at the end of a long jetty"]!,
-    chat: await chatRuns(request, "Tour Lighthouses", [
-      "A headland beacon in silhouette against a violet dusk",
-    ]),
+    chat,
     comparison: ((await compared.json()) as { id: number }).id,
     image: made["A white lighthouse with a red lantern room at dusk"]!,
+    lastMedia: latest.items?.[0]?.id ?? Math.max(...Object.values(made), video!, audio!),
     video: video!,
   };
   // A screen that has gone leaves no screenshot behind.
