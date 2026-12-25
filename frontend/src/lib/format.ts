@@ -39,8 +39,10 @@ export function ago(t: number) {
   if (s < 31_536_000) return `${Math.floor(s / 86_400)}d`;
   return `${Math.floor(s / 31_536_000)}y`;
 }
-export const duration = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+export const duration = (s: number) => {
+  const total = Math.max(0, Math.round(s));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
 /** Seconds as a rounded estimate: "About 40 s", "About 12 min" or "About 3 h". */
 export function about(seconds: number) {
   const s = Math.ceil(Math.max(1, seconds) / 5) * 5;

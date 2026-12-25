@@ -1,5 +1,5 @@
 import { ImageOff } from "lucide";
-import { createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import { playWhileSeen } from "../lib/play";
 import { scrolling } from "../lib/scrolling";
@@ -23,6 +23,19 @@ export function Poster(props: {
   // Every reload asks afresh, so none is answered from the cache.
   const [tries, setTries] = createSignal(0);
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let prev = untrack(() => props.src);
+  createEffect(
+    () => props.src,
+    (next) => {
+      if (next === prev) return;
+      prev = next;
+      clearTimeout(retry);
+      retry = undefined;
+      setLoaded(false);
+      setFailed(false);
+      setTries(0);
+    },
+  );
   onCleanup(() => clearTimeout(retry));
   const src = () =>
     tries() ? `${props.src}${props.src!.includes("?") ? "&" : "?"}retry=${tries()}` : props.src;

@@ -25,12 +25,19 @@ const NAMES: Record<string, string> = {
   Escape: "Esc",
   Mod: mac ? "⌘" : "Ctrl",
 };
+const parseKey = (k: string) => {
+  if (k === "+") return { mods: [] as string[], key: "+" };
+  if (k.endsWith("++")) return { mods: k.slice(0, -2).split("+"), key: "+" };
+  const parts = k.split("+");
+  return { mods: parts.slice(0, -1), key: parts.at(-1)! };
+};
 /** A key combination as its caps read, such as Ctrl+Enter. */
-export const keyName = (key: string) =>
-  key
-    .split("+")
+export const keyName = (key: string) => {
+  const { mods, key: cap } = parseKey(key);
+  return [...mods, cap]
     .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
     .join("+");
+};
 const first = (keys: string) => keyName(keys.split(/(?<=\S) or /)[0]!);
 /** A control's name with the first of its shortcut's keys, for its tooltip; the name alone without a keyboard. */
 export const withKeys = (label: string, keys?: string) =>
@@ -168,14 +175,14 @@ const layerOpen = () =>
   !!document.querySelector(
     '[role="dialog"]:not(.pswp, [data-screen]), [role="alertdialog"], [role="menu"], [role="listbox"]',
   );
-const matches = (e: KeyboardEvent, keys: string) =>
+export const matches = (e: KeyboardEvent, keys: string) =>
   keys.split(" or ").some((k) => {
-    const parts = k.split("+"),
-      key = parts.at(-1)!;
+    const { mods, key } = parseKey(k);
     return (
-      (e.metaKey || e.ctrlKey) === parts.includes("Mod") &&
+      (e.metaKey || e.ctrlKey) === mods.includes("Mod") &&
+      e.altKey === mods.includes("Alt") &&
       // A symbol such as ? or + takes Shift to type on most layouts, so only letters and named keys check it.
-      (/^[^a-z]$/i.test(key) || e.shiftKey === parts.includes("Shift")) &&
+      (/^[^a-z]$/i.test(key) || e.shiftKey === mods.includes("Shift")) &&
       e.key.toLowerCase() === key.toLowerCase()
     );
   });

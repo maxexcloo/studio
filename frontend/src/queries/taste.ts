@@ -14,7 +14,10 @@ import { hasPlugin, useMe } from "./settings";
 
 const key = tasteKeys.profile;
 
-export const useTaste = () => useQuery(() => tasteQueries.profile());
+export const useTaste = () => {
+  const me = useMe();
+  return useQuery(() => gated(tasteQueries.profile(), hasPlugin(me, "taste"), null));
+};
 
 /** Saves likes, dislikes and areas as they change; the cache takes the edit at once. */
 export const useSaveTaste = () => {

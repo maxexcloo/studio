@@ -113,15 +113,30 @@ export function patchCached<T>(key: readonly unknown[], apply: (value: T) => T) 
     // Puts back only what this edit changed, so an event that arrived meanwhile survives.
     rollBack: () =>
       queryClient.setQueryData(key, (current: T | undefined) => {
-        if (current === applied || typeof current !== "object" || current === null) return previous;
+        if (
+          current === applied ||
+          typeof current !== "object" ||
+          current === null ||
+          typeof previous !== "object" ||
+          previous === null ||
+          typeof applied !== "object" ||
+          applied === null
+        )
+          return previous;
+        const prev = previous as Record<string, unknown>;
+        const next = applied as Record<string, unknown>;
         const merged = (Array.isArray(current) ? [...current] : { ...current }) as Record<
           string,
           unknown
         >;
-        for (const k of Object.keys(previous as object)) {
-          const was = (previous as Record<string, unknown>)[k];
-          const did = (applied as Record<string, unknown>)[k];
-          if (did !== was && merged[k] === did) merged[k] = was;
+        for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+          const had = Object.hasOwn(prev, k);
+          const was = prev[k];
+          const did = next[k];
+          if (did !== was && merged[k] === did) {
+            if (had) merged[k] = was;
+            else delete merged[k];
+          }
         }
         return merged as T;
       }),

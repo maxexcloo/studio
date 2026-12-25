@@ -2,8 +2,8 @@
 // the modules here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
 
-import type { StudioEvent, StudioEventMap } from "../api/types.gen";
-import { type Away, catalogue, loadRegistry, startSync } from "../data/core";
+import type { StudioEvent, StudioEventMap, StudioResponse } from "../api/types.gen";
+import { type Away, catalogue, keys, loadRegistry, startSync } from "../data/core";
 import { toast } from "../ui/toast";
 import { queryClient } from "./client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
@@ -19,20 +19,33 @@ const own = (event: StudioEvent) =>
   handlers.get(event.type)?.forEach((handle) => handle(event.payload as never));
 const sync = startSync(queryClient);
 sync.setRegistry({ handle: (_client, event) => own(event) });
-// Studio's enabled plugins decide which of the data layer's plugin handlers load.
-void queryClient
-  .fetchQuery(meQuery)
-  .then((me) => loadRegistry(catalogue, me.enabledPlugins ?? []))
-  .then(
-    (plugins) =>
+// Studio's enabled plugins decide which of the data layer's plugin handlers load; reload if they change after restart.
+let loadedPlugins: string | undefined;
+let loadSeq = 0;
+const syncPlugins = (enabled: readonly string[]) => {
+  const next = [...enabled].sort().join(",");
+  if (next === loadedPlugins) return;
+  loadedPlugins = next;
+  const seq = ++loadSeq;
+  void loadRegistry(catalogue, enabled).then(
+    (plugins) => {
+      if (seq !== loadSeq) return;
       sync.setRegistry({
         handle: (client, event) => {
           own(event);
           plugins.handle(client, event);
         },
-      }),
-    () => {},
+      });
+    },
+    () => {
+      if (seq === loadSeq) loadedPlugins = undefined;
+    },
   );
+};
+void queryClient.fetchQuery(meQuery).then(
+  (me) => syncPlugins(me.enabledPlugins ?? []),
+  () => {},
+);
 
 /** Whether the event stream is up; the queue shows Reconnecting… while it isn't. */
 export const [connection, setConnection] = createSignal<"live" | "reconnecting" | "offline">(
@@ -66,7 +79,13 @@ sync.onAway(setAway);
 // A session that ended elsewhere shows as a 401 on any request.
 // A failed refetch with data on screen shows nothing otherwise; one toast covers any number of them.
 queryClient.getQueryCache().subscribe((event) => {
-  if (event.type !== "updated" || event.action.type !== "error") return;
+  if (event.type !== "updated") return;
+  if (event.action.type === "success" && event.query.queryKey[0] === keys.me[0]) {
+    const me = event.query.state.data as StudioResponse<"GET /api/me"> | undefined;
+    if (me) syncPlugins(me.enabledPlugins ?? []);
+    return;
+  }
+  if (event.action.type !== "error") return;
   if (isSignedOut(event.action.error)) toSignIn();
   else if (event.query.state.data !== undefined)
     toast.error("Couldn't refresh.", { id: "refresh-failed" });

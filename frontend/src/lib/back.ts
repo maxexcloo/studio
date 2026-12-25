@@ -154,14 +154,26 @@ const settle = () => {
 export function useReopen(on: () => boolean, reopen?: () => void) {
   if (!reopen) return;
   const key = `${++ids}`;
+  let drop: ReturnType<typeof setTimeout> | undefined;
   reopens.set(key, reopen);
-  onCleanup(() => reopens.delete(key));
+  onCleanup(() => {
+    clearTimeout(drop);
+    showing.delete(key);
+    reopens.delete(key);
+  });
   createEffect(on, (shown) => {
     if (!shown) return;
+    clearTimeout(drop);
+    drop = undefined;
     showing.add(key);
     // A moment later: a link's press may close the layer before its navigation writes history, which
     // WebKit takes more than a task over.
-    return () => setTimeout(() => showing.delete(key), 100);
+    return () => {
+      drop = setTimeout(() => {
+        drop = undefined;
+        showing.delete(key);
+      }, 100);
+    };
   });
 }
 

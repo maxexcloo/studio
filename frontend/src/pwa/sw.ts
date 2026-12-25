@@ -50,7 +50,9 @@ async function updateBadge() {
   const count = (await sw.registration.getNotifications()).length;
   for (const client of await sw.clients.matchAll({ includeUncontrolled: true, type: "window" }))
     client.postMessage({ waiting: count });
-  await (count ? sw.navigator.setAppBadge(count) : sw.navigator.clearAppBadge()).catch(() => {});
+  await (count ? sw.navigator.setAppBadge?.(count) : sw.navigator.clearAppBadge?.())?.catch(
+    () => {},
+  );
 }
 
 sw.addEventListener("push", (event) => {

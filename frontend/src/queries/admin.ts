@@ -58,26 +58,32 @@ export function useAccountPreferences(
   const work = useQuery(() => ({
     queryKey: key("work"),
     queryFn: () => api.request("GET /api/admin/accounts/{id}/work", { params: params() }),
+    // Private account records leave the cache once the dialog closes.
+    gcTime: 0,
   }));
   const taste = useQuery(() => ({
     enabled: plugins.taste,
     queryKey: key("taste"),
     queryFn: () =>
       api.request("GET /api/plugins/taste/accounts/{id}/profile", { params: params() }),
+    gcTime: 0,
   }));
   const dream = useQuery(() => ({
     enabled: plugins.dream,
     queryKey: key("dream"),
     queryFn: () => api.request("GET /api/plugins/dream/accounts/{id}/state", { params: params() }),
+    gcTime: 0,
   }));
   const saveWork = useMutation(() => ({
     mutationFn: (body: StoreWorkOverridesInput) =>
       api.request("PATCH /api/admin/accounts/{id}/work", { params: params(), body }),
+    gcTime: 0,
     onSuccess: (saved) => queryClient.setQueryData(key("work"), saved),
   }));
   const saveTaste = useMutation(() => ({
     mutationFn: (body: TastePreferenceEditInput) =>
       api.request("PATCH /api/plugins/taste/accounts/{id}/profile", { params: params(), body }),
+    gcTime: 0,
     onSuccess: (saved) => queryClient.setQueryData(key("taste"), saved),
   }));
   const setDream = useMutation(() => ({
@@ -88,6 +94,7 @@ export function useAccountPreferences(
           : "POST /api/plugins/dream/accounts/{id}/pause",
         { params: params() },
       ),
+    gcTime: 0,
     onSuccess: (state) => queryClient.setQueryData(key("dream"), { paused: state.paused }),
   }));
   return { dream, saveTaste, saveWork, setDream, taste, work };
@@ -148,6 +155,8 @@ export const useAdminChange = () =>
           return api.request("PUT /api/admin/default-group", { body: { groupId: change.group } });
       }
     },
+    // Passwords leave the mutation cache once the dialog closes.
+    gcTime: 0,
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.admin }),
   }));
 export const useSaveWorkDefaults = () =>
