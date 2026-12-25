@@ -39,10 +39,16 @@ export default function Upkeep() {
                 <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
               </Row>
             </Show>
-            <Show when={u().vectors}>
+            <Show when={u().vectors || u().refusal}>
               <Row
                 label="Embeddings"
-                hint={u().vectorsOn ? "Results still waiting for an embedding." : "Off"}
+                hint={
+                  u().refusal
+                    ? `${u().refusal}.`
+                    : u().vectorsOn
+                      ? "Results still waiting for an embedding."
+                      : "Off"
+                }
               >
                 <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
               </Row>

@@ -76,7 +76,7 @@ export function CivitaiViewer(props: {
     const read = shown && quiet() ? withFile(item, ready(file)?.metadata) : item;
     return mediaOffer(
       read,
-      { handoff: props.handoff, saved, hides },
+      { handoff: props.handoff, saved, hides, onLeave: props.onClose },
       shown ? ready(post) : undefined,
     );
   };

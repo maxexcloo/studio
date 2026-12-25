@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, isPhone, test } from "./fixtures";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 
 const tiles = "[data-tile], [data-post]";
@@ -138,4 +138,45 @@ test("Back to a Reddit listing shows it as it was left, at once", async ({ page 
     expect(top).toBe(2500);
   }
   expect(await view(page)).toEqual(left);
+});
+
+test("More from a post's subreddit closes its viewer or sheet, and one Back returns to the post", async ({
+  page,
+  browserName,
+}) => {
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const p of json.items ?? []) if (p.id === "gone3") p.media = null;
+    await route.fulfill({ response: res, json });
+  });
+  await page.route("**/api/plugins/reddit/posts/gone3*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    if (json.post) json.post.media = null;
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Reddit");
+  await showTab(page, "All");
+  const sheet = page.getByRole("dialog", { name: "Post", exact: true });
+  for (const [title, opened] of [
+    ["A heron at dawn", civitaiViewer(page)],
+    ["A heron long gone", sheet],
+  ] as const) {
+    await browser(page)
+      .getByRole("link", { name: new RegExp(`^${title}`) })
+      .click();
+    const bar = title.endsWith("gone") ? sheet : page.locator("[data-chrome]");
+    await bar.getByRole("toolbar").getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^More from r\// }).click();
+    await expect(opened).toHaveCount(0);
+    await expect(page).toHaveURL(/\/browse\/reddit\/r\/[^/]+\/hot\?show=all$/);
+    // An iPhone keeps no history of its own to step back through.
+    if (isPhone(page) && browserName === "webkit") return;
+    await page.goBack();
+    await expect(opened).toBeAttached();
+    await page.goBack();
+    await expect(opened).toHaveCount(0);
+    await expect(page).toHaveURL(/\/browse\/reddit\/hot\?show=all$/);
+  }
 });

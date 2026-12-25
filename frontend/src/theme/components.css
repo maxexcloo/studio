@@ -72,10 +72,10 @@
     grid-area: track;
   }
   .slider__fill {
-    @apply pointer-events-none absolute h-full rounded-full bg-muted;
+    @apply pointer-events-none absolute h-full rounded-full bg-accent;
   }
   .slider__thumb {
-    @apply absolute top-1/2 z-2 flex size-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-foreground no-highlight motion-reduce:transition-none;
+    @apply absolute top-1/2 z-2 flex size-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-accent no-highlight motion-reduce:transition-none;
     transition:
       background-color var(--duration-base) var(--ease-smooth),
       transform var(--duration-base) var(--ease-out),
@@ -122,7 +122,7 @@
       color var(--duration-fast) var(--ease-smooth),
       opacity var(--duration-fast) var(--ease-smooth);
     &:is([data-selected], [data-checked]) {
-      @apply text-segment-foreground;
+      @apply text-foreground;
     }
     @media (hover: hover) {
       &:not([data-selected]):not([data-checked]):hover {
@@ -135,7 +135,7 @@
   }
   /* Behind the tabs, which ui/tab-indicator.tsx slides it between. */
   .tabs__indicator {
-    @apply absolute inset-y-(--nest-inset) left-0 -z-1 bg-segment shadow-surface;
+    @apply absolute inset-y-(--nest-inset) left-0 -z-1 bg-(--selected) shadow-surface;
     border-radius: var(--field-radius);
     transition:
       transform var(--duration-base) var(--ease-spring),
@@ -233,12 +233,12 @@
       @apply w-10;
     }
   }
-  /* A raw `button--primary` is the preset accent, as a selected chip is; a Button's primary adds
-     `button--brand`. */
+  /* A raw `button--primary` is tinted as a selected chip is, for a chip with something set; a
+     Button's primary adds `button--brand`. */
   .button--primary {
-    --button-bg: var(--accent);
-    --button-bg-hover: var(--accent-hover);
-    --button-fg: var(--accent-foreground);
+    --button-bg: var(--selected);
+    --button-bg-hover: color-mix(in oklab, var(--selected) 94%, var(--foreground) 6%);
+    --button-fg: var(--foreground);
   }
   .button--brand {
     --button-bg: var(--brand);
@@ -269,8 +269,11 @@
   .button--ghost {
     --button-bg-hover: var(--default);
     --button-fg: var(--default-foreground);
+    &[aria-pressed="true"]:not([data-mark]) {
+      --button-bg: var(--selected);
+      --button-bg-hover: var(--selected);
+    }
     &:focus-visible,
-    &[aria-pressed="true"]:not([data-mark]),
     &[aria-haspopup][aria-expanded="true"] {
       background-color: var(--button-bg-hover);
     }
@@ -316,7 +319,7 @@
   .hljs-name,
   .hljs-selector-class,
   .hljs-selector-id {
-    color: var(--accent);
+    color: var(--foreground);
   }
   .hljs-meta {
     color: var(--muted);

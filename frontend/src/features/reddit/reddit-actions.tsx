@@ -328,9 +328,10 @@ export function useReddit() {
     });
   /**
    * What a post offers for its image or video at `index`, for its viewer's bar, its tile and its menu
-   * alike: importing it and making from it, then liking, hiding and where it leads.
+   * alike: importing it and making from it, then liking, hiding and where it leads. `onLeave`
+   * closes what shows it as a place it names opens.
    */
-  const offer = (p: RedditPost, index = 0): Offer => {
+  const offer = (p: RedditPost, index = 0, onLeave?: () => void): Offer => {
     const media = p.media ?? [];
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
@@ -364,9 +365,14 @@ export function useReddit() {
             }),
           };
         });
+    const leave = (place: string) => {
+      open(place);
+      onLeave?.();
+    };
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
       source: "reddit",
+      href: `/browse/reddit${postPath(p)}`,
       first: uses("edit", "recreate", "animate"),
       imports: [
         ...(item
@@ -432,7 +438,7 @@ export function useReddit() {
               {
                 label: community ? `More from r/${p.subreddit}` : "Profile",
                 icon: icon(community ? Rss : User),
-                onSelect: () => open(`/r/${p.subreddit}`),
+                onSelect: () => leave(`/r/${p.subreddit}`),
               },
             ]
           : []),
@@ -441,7 +447,7 @@ export function useReddit() {
               {
                 label: `More from u/${author}`,
                 icon: icon(User),
-                onSelect: () => open(memberPath({ kind: "user", name: author })),
+                onSelect: () => leave(memberPath({ kind: "user", name: author })),
               },
             ]
           : []),

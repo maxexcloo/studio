@@ -38,7 +38,7 @@ import { useInstalls } from "../civitai/civitai-actions";
 import { showFacet } from "../gallery/state";
 import { useLoraKind } from "./compose";
 import { AddFile } from "./downloads";
-import { openEditor } from "./editor";
+import { editing, openEditor } from "./editor";
 import { ROLES } from "./fields";
 import { FillDetails, FillProgress } from "./fill-details";
 import { LoraBulk } from "./lora-bulk";
@@ -46,7 +46,7 @@ import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
-import { reviewFacet, reviewMark, reviewMatches } from "./review";
+import { reviewFacet, reviewMark, reviewMatches, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeOrder, typeTitle } from "./type-groups";
 
@@ -70,22 +70,28 @@ export function Loras() {
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
   // A chooser's "Not Reviewed" opens here on them.
-  const [search] = useSearchParams<{ lora?: string; reviewed?: string }>();
+  const [search, setSearch] = useSearchParams<{ lora?: string; reviewed?: string }>();
   const [reviewed, setReviewed] = kept("loras:reviewed", untrack(() => search.reviewed) ?? "");
+  useReviewedLink(() => search.reviewed, setReviewed);
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
   const loras = useLibraryItems(() => "loras");
   // An item's Details open a LoRA's record here, once: closed, it stays closed as the list refreshes.
-  let linked = untrack(() => search.lora);
+  let linked: string | undefined;
   createEffect(
-    () => loras.data?.find((l) => l.id === linked),
-    (entry) => {
-      if (!entry || !linked) return;
-      linked = undefined;
-      openEditor({ entry });
+    () => [search.lora, loras.data?.find((l) => l.id === search.lora)] as const,
+    ([id, entry]) => {
+      if (id && (!entry || id === linked)) return;
+      linked = id;
+      if (entry) openEditor({ entry });
     },
   );
+  // Closed, it leaves the address, so its link opens it again.
+  createEffect(editing, (open, was) => {
+    if (was && !open && untrack(() => search.lora))
+      setSearch({ lora: undefined }, { replace: true });
+  });
   const ratings = useLoraRatings();
   const me = useMe();
   const [adding, setAdding] = createSignal(false);

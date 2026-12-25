@@ -78,6 +78,7 @@ export function PostsViewer(props: {
         return props.reddit.offer(
           i === at() && metadata() ? { ...post, metadata: metadata() } : post,
           index,
+          props.onClose,
         );
       }}
       details={(i) => {

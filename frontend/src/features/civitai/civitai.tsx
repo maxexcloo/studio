@@ -126,6 +126,12 @@ export default function Civitai() {
     install = useCivitaiInstall(),
     installing = useInstalling();
   const versionOf = (m: Model) => civitaiVersion(m.modelVersions ?? [], mine.takers);
+  /** Whether a model runs here, as its tile says it. */
+  const works = (m: Model) =>
+    mine.works(
+      m.type,
+      (m.modelVersions ?? []).map((v) => v.baseModel),
+    );
   /** What this Studio has of a model, as its tile says it. */
   const have = (m: Model) =>
     installing(versionOf(m)?.id) ??
@@ -401,7 +407,9 @@ export default function Civitai() {
                       when={modelOf(e())}
                       fallback={<MediaTile {...tile(e)} item={mediaOf(e())!} />}
                     >
-                      {(m) => <ModelTile {...tile(e)} model={m()} have={have(m())} />}
+                      {(m) => (
+                        <ModelTile {...tile(e)} model={m()} have={have(m())} works={works(m())} />
+                      )}
                     </Show>
                   }
                 >
@@ -409,6 +417,7 @@ export default function Civitai() {
                     {...tile(e)}
                     of={e()}
                     have={modelOf(e()) && have(modelOf(e())!)}
+                    works={modelOf(e()) && works(modelOf(e())!)}
                     onInstall={installOf(e())}
                     busy={handoff.busy()}
                     menu={() =>
@@ -546,6 +555,8 @@ export default function Civitai() {
           mine={mine}
           handoff={handoff}
           onModel={openAt}
+          onShow={(at) => setModel((m) => m && { ...m, ...at })}
+          onLeave={() => setModel(undefined)}
           onClose={() => (model()?.stepped ? back() : setModel(undefined))}
         />
       </Show>

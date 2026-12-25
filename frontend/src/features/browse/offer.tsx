@@ -13,7 +13,7 @@ import {
 } from "lucide";
 
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { type MenuItem, newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import type { ExternalAction } from "./external-viewer";
 import { hide, unhide, type HideRef, type Source } from "./hides";
@@ -54,6 +54,8 @@ export type Offer = {
   project?: MenuItem[];
   /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];
+  /** Its own address in Studio, which a tile's menu opens in a new tab. */
+  href: string;
 };
 
 const byLabel = <T extends { label: string }>(list: T[]) =>
@@ -159,6 +161,7 @@ export const moreRows = (o: Offer): MenuItem[] => [
  */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
+  ...newTab(o.href),
   ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
   ...group((o.more ?? []).map(actionRow)),
   ...group([

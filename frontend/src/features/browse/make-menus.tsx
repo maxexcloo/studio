@@ -8,7 +8,7 @@ import { useItemJobs } from "../gallery/item-jobs";
 import { playing } from "./open";
 
 /** What Studio will hold of a browsed item once imported: its kind, prompt and size, and the model and LoRAs it runs on here. */
-export type Browsed = {
+type Browsed = {
   kind: "image" | "video";
   prompt: string;
   width?: number;

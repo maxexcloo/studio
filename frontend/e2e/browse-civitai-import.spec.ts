@@ -1,5 +1,12 @@
-import { expect, test, upload } from "./fixtures";
-import { browser, civitaiPictures, importSelected, openSource, showTab } from "./helpers-browse";
+import { expect, isPhone, test, upload } from "./fixtures";
+import {
+  browser,
+  civitaiPictures,
+  civitaiViewer,
+  importSelected,
+  openSource,
+  showTab,
+} from "./helpers-browse";
 
 test("Selected Civitai images import together", async ({ page, request }) => {
   await civitaiPictures(page);
@@ -58,6 +65,7 @@ test("A Civitai post of several imports as one run from Import All, which then s
 
 test("A Civitai image's Whole Post lists its post's images together, kept in the address", async ({
   page,
+  browserName,
 }) => {
   await civitaiPictures(page);
   // Civitai's images, each in post 5, which holds both.
@@ -78,11 +86,17 @@ test("A Civitai image's Whole Post lists its post's images together, kept in the
   await bar.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Whole Post", exact: true }).click();
   await expect(page).toHaveURL(/post=5/);
-  await page.keyboard.press("Escape");
+  await expect(civitaiViewer(page)).toHaveCount(0);
   await expect(
     browser(page).getByRole("button", { name: "Places: painter's Post", exact: true }),
   ).toBeVisible();
   await expect(
     browser(page).getByRole("link", { name: "Image by painter", exact: true }),
   ).toHaveCount(2);
+  // An iPhone keeps no history of its own to step back through.
+  if (isPhone(page) && browserName === "webkit") return;
+  // One Back returns to the image it was opened from.
+  await page.goBack();
+  await expect(civitaiViewer(page)).toBeAttached();
+  await expect(page).not.toHaveURL(/post=5/);
 });

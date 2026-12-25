@@ -36,6 +36,8 @@ export function TileButton(props: {
     <button
       type="button"
       tabindex="-1"
+      // A mark that is on takes its colour for a dark ground, as its scrim is in either scheme.
+      data-theme={props.on ? "dark" : undefined}
       title={props.label}
       aria-label={props.label}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
@@ -91,7 +93,7 @@ export const TileHead = (props: {
       {props.badges}
     </span>
     <Show when={props.more}>
-      <span class={["flex", reveal(props.actions)]}>{props.more}</span>
+      <span class={["flex gap-1", reveal(props.actions)]}>{props.more}</span>
     </Show>
   </div>
 );

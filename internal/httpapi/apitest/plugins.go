@@ -86,6 +86,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	}
 	if cloud := enabled["cloud"].Cloud; cloud != nil {
 		services.Assistant.CloudChat, services.Assistant.CloudModels = cloud.Chat, cloud.Models
+		client.Gateway = cloud.Gateway
 	}
 	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
 	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)

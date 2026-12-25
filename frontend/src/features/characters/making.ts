@@ -51,6 +51,19 @@ export const place = (role: Role, id: number) =>
         jobs: { ...m.jobs, [role]: undefined },
       },
   );
+/** Empties the places of a picture deleted for good, leaving no Undo to it. */
+export const forget = (id: number) =>
+  setMaking((m) => {
+    if (!m) return m;
+    const without = (of: Making["pictures"]) =>
+      Object.fromEntries(Object.entries(of).map(([role, was]) => [role, was === id ? 0 : was]));
+    return {
+      ...m,
+      source: m.source === id ? 0 : m.source,
+      pictures: without(m.pictures),
+      before: without(m.before),
+    };
+  });
 /** Notes the job making a picture for the character of `run`, or that it is over. */
 export const track = (run: string, role: Role, job?: number) =>
   setMaking((m) => (m?.run === run ? { ...m, jobs: { ...m.jobs, [role]: job } } : m));

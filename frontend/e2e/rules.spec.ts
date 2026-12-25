@@ -11,7 +11,6 @@ const everyday = [
   "/chat",
   "/administration/loras",
   "/administration/models",
-  "/dream-settings/ideas",
   "/dream-settings/projects",
   "/dream-settings/taste",
   "/administration/templates",

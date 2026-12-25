@@ -5,7 +5,7 @@ import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { suits } from "./civitai-base";
-import { scoped, view } from "./civitai-options";
+import { installable, scoped, view } from "./civitai-options";
 
 /** What this Studio can use from Civitai: the base models its own models and LoRAs take, and what it has. */
 export function useMine() {
@@ -19,6 +19,13 @@ export function useMine() {
   );
   /** Studio's models that run a LoRA made for `base`. */
   const takers = (base: string) => taken().filter((t) => suits(base, t.base));
+  /** Whether one of Studio's models runs a LoRA for one of `bases`, as its tile and versions say; nothing for what isn't a LoRA. */
+  const works = (type: string, bases: string[]) =>
+    installable(type) && taken().length
+      ? bases.some((b) => takers(b).length)
+        ? "Works Here"
+        : "Won't Run Here"
+      : undefined;
   const all = () => ready(enums) ?? [];
   const bases = createMemo(() => {
     const have = new Set((ready(loras) ?? []).map((l) => l.source?.baseModel));
@@ -43,6 +50,7 @@ export function useMine() {
     all,
     bases,
     takers,
+    works,
     /** The base models the listing asks for: those chosen, else every one. */
     asked: () => (scoped() ? [] : view.bases),
     lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),

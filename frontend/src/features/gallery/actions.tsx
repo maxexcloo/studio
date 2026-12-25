@@ -29,6 +29,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { openCharacter } from "../characters/open";
 import { openReport } from "../viewer/report";
@@ -218,7 +219,18 @@ export function useItemActions(options: Options = {}) {
               group: "discover" as const,
               label: "New Character",
               icon: icon(UserRoundPlus),
-              onSelect: () => openCharacter({ source: m.id }),
+              onSelect: () =>
+                openCharacter({
+                  source: m.id,
+                  onSaved: ({ name }) =>
+                    void toast.success(`Created ${name}`, {
+                      action: {
+                        label: "Open",
+                        onClick: () =>
+                          navigate(`/settings/characters?q=${encodeURIComponent(name)}`),
+                      },
+                    }),
+                }),
             },
           ]
         : []),

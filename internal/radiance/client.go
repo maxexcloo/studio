@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +24,8 @@ import (
 
 type Client struct {
 	url, key string
+	// withheld is whether Studio has a key this client doesn't send, its host not the configured one.
+	withheld bool
 	// upstream labels errors from this client ("Radiance" when empty, "Cloud gateway" for Bifrost).
 	upstream string
 	http     *http.Client
@@ -42,6 +45,9 @@ type Client struct {
 	// as a pool's member that fits beside people's work, and done, called once the request ends;
 	// nil sends it at once to model.
 	Turn func(ctx context.Context, model string) (asked string, done func(), err error)
+	// Gateway is the Cloud plugin's text gateway, which serves the cloud models Embed and EmbedImages
+	// are asked for; nil without one.
+	Gateway *Client
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration
@@ -92,9 +98,15 @@ func (c *Client) Health(ctx context.Context) error {
 
 func (c *Client) label() string { return cmp.Or(c.upstream, "Radiance") }
 
-// At is a client for another Radiance address with the same key.
+// At is a client for another Radiance address, which gets the key only on the host it is kept for.
 func (c *Client) At(origin string) *Client {
-	other := New(origin, c.key)
+	other := New(origin, "")
+	here, _ := url.Parse(c.url)
+	there, err := url.Parse(other.url)
+	if err == nil && here != nil && here.Scheme == there.Scheme && here.Host == there.Host {
+		other.key = c.key
+	}
+	other.withheld = c.key != "" && other.key == ""
 	other.upstream = c.upstream
 	return other
 }
@@ -108,6 +120,8 @@ type HTTPError struct {
 	Code string
 	// RetryAfter is how long a refusal asked Studio to wait, from its Retry-After seconds.
 	RetryAfter time.Duration
+	// Withheld marks a gateway that can't serve the request's model at all, whatever it asks.
+	Withheld bool
 }
 
 func (e *HTTPError) Error() string {

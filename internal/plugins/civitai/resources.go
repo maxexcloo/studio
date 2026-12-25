@@ -147,7 +147,7 @@ func (s *service) named(ctx context.Context, list []resource) []resource {
 	var refs []string
 	paths := map[string]string{}
 	for _, r := range list[:min(len(list), maxResources)] {
-		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 {
+		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 && paths[ref] == "" {
 			refs = append(refs, ref)
 			paths[ref] = "/model-versions/" + ref
 		}

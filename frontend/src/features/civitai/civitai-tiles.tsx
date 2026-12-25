@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Download, Play, ThumbsUp, WandSparkles } from "lucide";
+import { Check, CircleCheck, CircleSlash, Download, Play, ThumbsUp, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -10,7 +10,7 @@ import { Button } from "../../ui/button";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
+import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
 import { InlineGallery } from "../browse/inline-gallery";
@@ -138,6 +138,8 @@ export function ModelTile(
     model: CivitaiModel;
     /** What this Studio has of it: Installed, In Library or how far its install is. */
     have?: string;
+    /** Whether it runs on a model Studio has. */
+    works?: string;
   },
 ) {
   const version = () => props.model.modelVersions?.[0];
@@ -159,6 +161,13 @@ export function ModelTile(
             <Icon of={ThumbsUp} />
             {compact(props.model.stats?.thumbsUpCount ?? 0)}
           </span>
+          <Show when={!props.have && props.works}>
+            {(works) => (
+              <span class={ICON_PILL} role="img" aria-label={works()} title={works()}>
+                <Icon of={works() === "Works Here" ? CircleCheck : CircleSlash} />
+              </span>
+            )}
+          </Show>
           <Show when={cover()?.hasPositivePrompt}>
             <PromptMark />
           </Show>
@@ -283,6 +292,7 @@ export function FeedCard(
   props: TileProps & {
     of: { model: CivitaiModel } | { item: CivitaiItem };
     have?: string;
+    works?: string;
     /** Installs a LoRA this Studio can, at one press. */
     onInstall?: () => void;
     busy: boolean;
@@ -361,6 +371,9 @@ export function FeedCard(
               <Icon of={Check} class="size-3.5" />
             </Show>
           </span>
+        </Show>
+        <Show when={!props.have && props.works}>
+          <span class="shrink-0 text-xs text-muted">{props.works}</span>
         </Show>
         <Show when={props.selecting}>
           <Tick on={props.selected} inline />

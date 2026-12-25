@@ -83,7 +83,6 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 - **What It Makes:** new ideas, comparisons, short series following one character, and new takes on things you liked: changed, animated, extended or remade on a better model.
 - **Projects:** a brief for Dream to work towards, with styles, things to avoid, preferred LoRAs and limits. Add pictures, posts, LoRAs or models as sources, and Dream can try them by itself.
-- **Ideas:** the lists of actions, places, styles, moods and so on that new images draw from, each yours to add to, trim or empty.
 - **Near-Twins:** a new idea whose picture is nearly the same as a recent one goes straight to Discards, where you can still accept it, once your comparisons show Dream how alike is too alike. It needs an embedding model.
 - **Suggestions:** Dream proposes new projects and changes to existing ones, each with its evidence, for you to accept, edit or decline.
 - **Kept Results:** Dream can upscale what you keep and extend kept videos to a chosen length.
@@ -127,7 +126,7 @@ Studio works for one person with no sign-in, for a group with passwords, or with
 - **Models in Memory:** load, park, pin and unload Radiance's models, and choose how they share its cards.
 - **Workers, Usage & Performance:** what is running for whom, what has been made and how fast each model is.
 - **Quality:** a vision model marks Dream's images, showing which settings work best on each model.
-- **Benchmarks:** a smoke test of the image and video models, and BetterBench and QualityBench for text models where they are installed.
+- **Benchmarks:** for image and video models, a smoke test and MediaBench, which measures their speed and memory and has a vision model score what they make. For text models, where they are installed, BetterBench measures speed, and microBenchmark and QualityBench score answers.
 - **Upkeep:** when background work such as captions may run, and what to do with results nobody rates.
 
 ## How the Parts Work Together

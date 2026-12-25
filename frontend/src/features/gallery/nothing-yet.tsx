@@ -16,14 +16,19 @@ export function NothingYet(props: { label: string }) {
     enabled: isAdmin(me) && unanswered(models),
     select: (list) => list?.find((s) => s.key === "radiance.url")?.value,
   }));
+  // What serves the models, and where, is an administrator's to know.
   const gap = () =>
-    unanswered(models)
-      ? address.isSuccess && address.data
-        ? `Radiance isn't answering at ${String(address.data)}.`
-        : "Radiance isn't answering."
-      : models.isSuccess && !models.data?.length
-        ? "Radiance has no models."
-        : undefined;
+    !isAdmin(me)
+      ? unanswered(models) || (models.isSuccess && !models.data?.length)
+        ? "Nothing can be made right now."
+        : undefined
+      : unanswered(models)
+        ? address.isSuccess && address.data
+          ? `Radiance isn't answering at ${String(address.data)}.`
+          : "Radiance isn't answering."
+        : models.isSuccess && !models.data?.length
+          ? "Radiance has no models."
+          : undefined;
   return (
     <Empty
       action={

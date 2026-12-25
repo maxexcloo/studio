@@ -4,6 +4,7 @@ import { queryOptions } from "../../cache/options.ts";
 /** Every cloud query sits under one root. */
 const cloudKeys = {
   credits: ["plugin", "cloud", "credits"],
+  embedders: ["plugin", "cloud", "embedders"],
   models: ["plugin", "cloud", "models"],
 } as const;
 
@@ -13,6 +14,12 @@ export const cloudQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/cloud/text-credits"),
       queryKey: cloudKeys.credits,
+    }),
+  /** The models that embed both text and images (administrators). */
+  embedders: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/cloud/embedding-models"),
+      queryKey: cloudKeys.embedders,
     }),
   models: () =>
     queryOptions({

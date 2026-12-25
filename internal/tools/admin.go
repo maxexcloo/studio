@@ -45,7 +45,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration's settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset, the environment variable an off plugin still needs (missing) and whether it waits on a restart."},
-		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
+		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Asks: asksForSettings, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
 "app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
 			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
@@ -60,6 +60,23 @@ func asksFor(actions ...string) func(json.RawMessage) bool {
 		}
 		return json.Unmarshal(raw, &args) == nil && slices.Contains(actions, args.Action)
 	}
+}
+
+// asksForSettings holds a change to where Studio sends things or to which plugins run until the
+// person allows it.
+func asksForSettings(raw json.RawMessage) bool {
+	var args struct {
+		App map[string]json.RawMessage `json:"app"`
+	}
+	if json.Unmarshal(raw, &args) != nil {
+		return true
+	}
+	for key := range args.App {
+		if strings.HasSuffix(key, "url") || strings.HasPrefix(key, "plugins.") && strings.HasSuffix(key, ".enabled") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

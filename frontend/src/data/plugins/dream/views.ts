@@ -25,12 +25,6 @@ export const dreamViews = {
       queryFn: () => api.request("GET /api/plugins/dream/chats"),
       queryKey: dreamKeys.chats,
     }),
-  /** The lists Dream draws new image ideas from. */
-  ideas: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/plugins/dream/idea-lists"),
-      queryKey: dreamKeys.ideas,
-    }),
   inbox: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),

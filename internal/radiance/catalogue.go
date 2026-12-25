@@ -264,14 +264,14 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		pool, member := poolOf[model.ID]
 		model.Member, model.Card = member, card
 		switch capabilities, stored := present(fields["capabilities"]), known[model.ID]; {
-		case capabilities != nil && !bytes.Equal(capabilities, stored):
-			seen[model.ID] = capabilities
-		// Radiance forgets a model's capabilities when it restarts until the model opens again, so
-		// its card takes those Radiance last listed.
-		case capabilities == nil && stored != nil:
+		// Radiance forgets a model's capabilities when it restarts until the model opens again,
+		// listing none or only its kind ({"chat":true}), so its card takes those it last listed.
+		case stored != nil && (capabilities == nil || model.State != "resident" && fewer(capabilities, stored)):
 			if !model.Recall(stored) {
 				continue
 			}
+		case capabilities != nil && !bytes.Equal(capabilities, stored):
+			seen[model.ID] = capabilities
 		}
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
 			models = append(models, model)
@@ -286,7 +286,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	return models, nil
 }
 
-// Recall gives a card that states no capabilities those Radiance last listed for it, on the model
+// Recall gives a card that states no capabilities, or only its kind, those Radiance last listed for it, on the model
 // and in its card alike: Radiance forgets a model's when it restarts until the model opens again.
 // It reports whether the card now holds them.
 func (m *Model) Recall(stored json.RawMessage) bool {
@@ -354,6 +354,12 @@ func Kin(models []Model, id string) []string {
 		}
 	}
 	return []string{id}
+}
+
+// fewer reports whether one capabilities object lists fewer fields than another.
+func fewer(one, other json.RawMessage) bool {
+	var a, b map[string]json.RawMessage
+	return json.Unmarshal(one, &a) == nil && json.Unmarshal(other, &b) == nil && len(a) < len(b)
 }
 
 // present compacts a card's capabilities object, or returns nil when the card states none.

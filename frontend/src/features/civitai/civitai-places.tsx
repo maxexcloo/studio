@@ -104,6 +104,8 @@ export function useCivitaiPlace(props: {
       : row;
   };
   const items = (): MenuItem[] => [
+    // One no other row names: a model's or post's pictures, or a creator not followed.
+    ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
     {
       section: "Show",
       label: "All",
@@ -116,8 +118,6 @@ export function useCivitaiPlace(props: {
       checked: view.saved && !list(),
       onSelect: () => showOnly({ tab: view.tab, saved: true }),
     },
-    // One no other row names: a model's or post's pictures, or a creator not followed.
-    ...(visiting() ? [{ label: visiting()!, divider: true, checked: true }] : []),
     ...titled(
       "Collections",
       byLabel(props.saved.lists()).map((l) => ({

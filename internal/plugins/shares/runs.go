@@ -87,6 +87,7 @@ var runPage = template.Must(template.New("run").Parse(`<!doctype html>
 <body><main><h1>Results</h1>
 {{if .Running}}<p>Still Generating</p>{{end}}
 {{range .Items}}{{if eq .Kind "video"}}<video controls playsinline preload="metadata" poster="{{.Thumb}}" src="{{.File}}" style="max-width:100%"></video>
+{{else if eq .Kind "audio"}}<audio controls preload="metadata" src="{{.File}}"></audio>
 {{else}}<a href="{{.File}}"><img src="{{.Thumb}}" alt="" loading="lazy" style="max-width:100%"></a>
 {{end}}{{end}}</main></body></html>`))
 
