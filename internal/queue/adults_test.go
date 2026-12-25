@@ -71,6 +71,11 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	if err := check(ctx, "a teen, wearing lingerie", nil); !refused(err) {
 		t.Fatalf("prompt: %v", err)
 	}
+	for _, prompt := range []string{"data: a teen, wearing lingerie", "data:image/png;base64,a/teen/wearing/lingerie"} {
+		if err := check(ctx, prompt, nil); !refused(err) {
+			t.Fatalf("%s: %v", prompt, err)
+		}
+	}
 	if err := check(ctx, "wearing lingerie", source); !refused(err) {
 		t.Fatalf("lineage: %v", err)
 	}

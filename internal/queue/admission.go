@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -355,7 +356,7 @@ func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, pa
 	var texts []string
 	for key, raw := range params {
 		if !unread[key] {
-			texts = appendTexts(texts, raw)
+			texts = appendTexts(texts, key, raw)
 		}
 	}
 	texts = append(append(texts, job.ResultTitle), Asked(ctx)...)
@@ -385,32 +386,35 @@ func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, pa
 // sizes and settings.
 var unread = map[string]bool{"negative_prompt": true, "mask": true, "mask_crop": true, "images": true, "image": true, "filename": true, "size": true, "background": true, "boundary": true}
 
-// appendTexts adds every string inside a request value, leaving out pictures sent inline.
-func appendTexts(texts []string, raw json.RawMessage) []string {
+// inline is media sent inside a request, whose base64 is no words.
+var inline = regexp.MustCompile(`^data:(?:audio|image|video)/[\w.+-]+;base64,[A-Za-z0-9+/]+=*$`)
+
+// appendTexts adds every string inside a request value, leaving out media sent inline.
+func appendTexts(texts []string, key string, raw json.RawMessage) []string {
 	var value any
 	if json.Unmarshal(raw, &value) != nil {
 		return texts
 	}
-	var walk func(any)
-	walk = func(v any) {
+	var walk func(string, any)
+	walk = func(key string, v any) {
 		switch v := v.(type) {
 		case string:
-			if !strings.HasPrefix(v, "data:") {
+			if key == "prompt" || key == "lyrics" || !inline.MatchString(v) {
 				texts = append(texts, v)
 			}
 		case []any:
 			for _, item := range v {
-				walk(item)
+				walk(key, item)
 			}
 		case map[string]any:
 			for key, item := range v {
 				if !unread[key] {
-					walk(item)
+					walk(key, item)
 				}
 			}
 		}
 	}
-	walk(value)
+	walk(key, value)
 	return texts
 }
 
