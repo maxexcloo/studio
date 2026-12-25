@@ -26,7 +26,7 @@ func TestSetupOpensForTheFirstAdministratorUntilFinished(t *testing.T) {
 	registered := map[string]plugin.Plugin{"civitai": civitai.Plugin{}}
 	list := config.Settings(plugin.SettingTypes(registered))
 	file, _ := config.Read("")
-	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(c config.Config) error {
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(c config.Config, _ string) error {
 		_, err := plugin.Check(registered, c.Plugins, plugin.Services{})
 		return err
 	}}

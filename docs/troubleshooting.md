@@ -10,6 +10,10 @@ When reporting a problem, an administrator can use Administration › About › 
 
 Studio stops at the first setting in `studio.yaml` it cannot use and names it. `studio --config studio.yaml --check` checks a file without serving, and [`config/studio.example.yaml`](../config/studio.example.yaml) lists every key.
 
+### Off Until … Is Set
+
+A plugin is turned on, but the environment variable holding its key is unset or empty, so Studio started without it. Set the variable and restart Studio, and the plugin is back with its data as it was.
+
 ### Studio Cannot Write to Its Data Folder
 
 The data folder (`data-dir`, `/data` in the image) is missing, read-only or owned by another user. Mount a writable folder there.
