@@ -44,7 +44,7 @@ func TestExampleMatchesSettings(t *testing.T) {
 // The samples in config load as Studio reads them: compose's studio.yaml and the one in
 // kubernetes.yaml's ConfigMap.
 func TestSamplesLoad(t *testing.T) {
-	for _, name := range []string{"RADIANCE_API_KEY", "STUDIO_AGENT_KEY", "STUDIO_CLOUD_API_KEY", "STUDIO_OIDC_CLIENT_SECRET"} {
+	for _, name := range []string{"STUDIO_RADIANCE_API_KEY", "STUDIO_AGENT_API_KEY", "STUDIO_CLOUD_API_KEY", "STUDIO_AUTH_CLIENT_SECRET"} {
 		t.Setenv(name, "sample")
 	}
 	manifest, err := os.ReadFile("../../config/kubernetes.yaml")

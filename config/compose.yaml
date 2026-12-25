@@ -20,7 +20,7 @@ services:
       - "${RENDER_GID:?set RENDER_GID in .env}"
       - "${VIDEO_GID:?set VIDEO_GID in .env}"
     environment:
-      RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
+      RADIANCE_API_KEY: ${STUDIO_RADIANCE_API_KEY:?set STUDIO_RADIANCE_API_KEY in .env}
       ROCR_VISIBLE_DEVICES: "${RADIANCE_GPU:-0}"
     security_opt:
       - seccomp=${RADIANCE_SECCOMP:-unconfined}
@@ -48,8 +48,8 @@ services:
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
-      STUDIO_AGENT_KEY: ${STUDIO_AGENT_KEY:?set STUDIO_AGENT_KEY in .env}
-    command: --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_KEY
+      STUDIO_AGENT_API_KEY: ${STUDIO_AGENT_API_KEY:?set STUDIO_AGENT_API_KEY in .env}
+    command: --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_API_KEY
     ports:
       - "127.0.0.1:8790:8790"
     volumes:

@@ -153,14 +153,17 @@ function mediaModels(
 }
 
 /**
- * Every model that makes an output, Radiance's then the cloud's: `list` waits for both to load,
- * `loaded` lists what has loaded so far, for menus that build without waiting.
+ * Every model that makes an output, Radiance's then the cloud's: `list` waits for both to load
+ * and fails as they do, `known` leaves out Radiance's while it isn't answering, and `loaded` lists
+ * what has loaded so far, for menus that build without waiting.
  */
 export function useMediaModels() {
   const local = useModels(),
     cloud = useCloudModels();
   return {
     list: (kind: "image" | "video" | "audio") =>
+      mediaModels(local.data ?? [], cloud.data ?? [], kind),
+    known: (kind: "image" | "video" | "audio") =>
       mediaModels(answered(local), cloud.data ?? [], kind),
     loaded: (kind: "image" | "video" | "audio") =>
       mediaModels(

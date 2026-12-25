@@ -80,7 +80,9 @@ test("A new Studio's administrator is taken from an account to a first picture, 
 
   // A plugin says what it still needs, and a file's setting is locked.
   await step(page, "Choose Plugins");
-  await expect(page.getByText("Needs plugins.civitai.api-key-env in studio.yaml.")).toBeVisible();
+  await expect(
+    page.getByText("Needs the environment variable STUDIO_CIVITAI_API_KEY."),
+  ).toBeVisible();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
   await page.getByRole("switch", { name: "Push", exact: true }).press("Space");

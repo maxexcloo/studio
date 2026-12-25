@@ -12,7 +12,7 @@ import (
 
 type fixturePlugin struct {
 	Model string `yaml:"model" doc:"A model." example:"model" app:"true"`
-	Key   string `yaml:"api-key-env" doc:"A key." example:"KEY"`
+	Key   string `yaml:"api-key-env" doc:"A key." example:"STUDIO_FIXTURE_API_KEY"`
 }
 
 func file(t *testing.T, yaml string) config.File {
@@ -198,5 +198,45 @@ func TestReadPreservesYAMLSyntaxLine(t *testing.T) {
 	}
 	if _, err := config.Read(path); err == nil || !strings.Contains(err.Error(), "line") {
 		t.Fatalf("broken YAML error = %v, want line detail", err)
+	}
+}
+
+// A key's own variable is enough by itself; one the file names wins and must be set.
+func TestKeysComeFromTheirOwnVariables(t *testing.T) {
+	settings := config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}})
+	resolve := func(yaml string) (config.Config, error) {
+		path := filepath.Join(t.TempDir(), "studio.yaml")
+		if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := config.Read(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Resolve(settings, nil)
+	}
+	c, err := resolve("")
+	if err != nil || c.Radiance.APIKey != "" || c.Plugins["fixture"].Settings["api-key-env"] != nil {
+		t.Errorf("without variables: %v, %+v", err, c.Plugins["fixture"])
+	}
+	for _, name := range []string{"STUDIO_RADIANCE_API_KEY", "STUDIO_FIXTURE_API_KEY", "STUDIO_AGENT_API_KEY", "STUDIO_AGENT_HF_TOKEN"} {
+		t.Setenv(name, name+"-value")
+	}
+	c, err = resolve("")
+	if err != nil || c.Radiance.APIKey != "STUDIO_RADIANCE_API_KEY-value" || c.Plugins["fixture"].Settings["api-key-env"] != "STUDIO_FIXTURE_API_KEY" {
+		t.Errorf("with variables: %v, %+v", err, c.Plugins["fixture"])
+	}
+	if c.Agent != nil {
+		t.Error("a variable alone turned on studio-agent")
+	}
+	if c, err = resolve("agent: { url: http://agent }"); err != nil || c.Agent.APIKey != "STUDIO_AGENT_API_KEY-value" {
+		t.Errorf("agent: %v", err)
+	}
+	if _, err = resolve("radiance: { api-key-env: STUDIO_TEST_UNSET }"); err == nil || !strings.Contains(err.Error(), "STUDIO_TEST_UNSET is not set") {
+		t.Errorf("a named variable that is unset: %v", err)
+	}
+	t.Setenv("STUDIO_AGENT_API_KEY", "")
+	if _, err = resolve("agent: { url: http://agent }"); err == nil || !strings.Contains(err.Error(), "STUDIO_AGENT_API_KEY is not set") {
+		t.Errorf("agent without its key: %v", err)
 	}
 }

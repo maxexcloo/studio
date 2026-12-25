@@ -77,9 +77,8 @@ export function RadianceStep(props: StepProps) {
           <Row
             label="Key"
             hint={
-              running()?.key
-                ? undefined
-                : "If Radiance asks for one, name its variable in studio.yaml."
+              running()?.variable &&
+              `If Radiance asks for one, set ${running()!.variable} and restart Studio.`
             }
           >
             <span class="text-sm text-muted">
