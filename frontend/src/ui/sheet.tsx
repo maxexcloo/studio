@@ -30,7 +30,8 @@ type SheetProps = {
   routed?: boolean;
   /** Opens again when history returns to the page a link inside it left. */
   reopens?: boolean;
-  class?: string;
+  /** As wide as the composer on desktop. */
+  wide?: boolean;
 };
 
 /**
@@ -145,10 +146,10 @@ function Panel(
           desktop() ? panel.querySelector<HTMLElement>("textarea, input") : null,
         )}
         class={[
-          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
+          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:rounded-3xl",
           { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
           { "pointer-events-none": props.exiting },
-          props.class,
+          props.wide ? "md:max-w-(--composer-width)" : "md:max-w-xl",
         ]}
       >
         <div

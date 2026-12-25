@@ -326,7 +326,7 @@ test("Full Screen hides the bars and takes the browser full screen, and any way 
   await expect(action(page, "Recreate")).toBeVisible();
 });
 
-test("Edit's Paint Mask… opens over the viewer; Cancel returns to the item and Use goes on to the composer @shared", async ({
+test("Edit's Paint Mask… opens over the viewer; Cancel returns to the item and Use goes on to the composer", async ({
   page,
   request,
 }) => {
@@ -349,7 +349,11 @@ test("Edit's Paint Mask… opens over the viewer; Cancel returns to the item and
   const canvas = editor.locator("canvas");
   // Its own size, rather than a canvas's 300 × 150, once the picture has loaded.
   await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.height)).not.toBe(150);
-  await canvas.click();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 20, { steps: 3 });
+  await page.mouse.up();
   await editor.getByRole("button", { name: "Use", exact: true }).click();
   await expect(composer.getByRole("button", { name: "Edit Mask", exact: true })).toBeVisible();
   await expect(composer.getByRole("button", { name: /^References/ })).toBeVisible();
@@ -359,7 +363,7 @@ test("Edit's Paint Mask… opens over the viewer; Cancel returns to the item and
   expect(page.url()).toBe(viewer);
 });
 
-test("Edit in Composer opens over the viewer, and Escape, Back and Generate return to the item @shared", async ({
+test("Edit in Composer opens over the viewer, and Escape, Back and Generate return to the item", async ({
   page,
   request,
   browserName,

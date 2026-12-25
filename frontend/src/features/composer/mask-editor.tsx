@@ -60,7 +60,8 @@ export function Editor(props: {
 }) {
   const src = () => fileUrl({ id: props.id });
   // Its known size and thumbnail hold the picture's place while the file loads.
-  const known = () => cachedMedia(props.id);
+  const [loaded, setLoaded] = createSignal(false);
+  const known = () => (loaded() ? undefined : cachedMedia(props.id));
   const [tool, setTool] = createSignal<"paint" | "erase" | "hand">("paint");
   // Space held pans with any tool.
   const [held, setHeld] = createSignal(false);
@@ -319,11 +320,11 @@ export function Editor(props: {
             class={["block max-h-[55vh] max-w-full", { "w-full": !!known() }]}
             style={
               known() && {
-                "aspect-ratio": `auto ${known()!.width} / ${known()!.height}`,
+                "aspect-ratio": `${known()!.width} / ${known()!.height}`,
                 background: `url(${thumbUrl(known()!)}) center / 100% 100%`,
               }
             }
-            onLoad={(e) => (e.currentTarget.style.background = "")}
+            onLoad={() => setLoaded(true)}
             onError={() => setMissing(true)}
           />
           {/* The painted mask shows as a translucent tint over the picture. */}

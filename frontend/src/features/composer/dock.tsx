@@ -75,13 +75,61 @@ const above = (el: Element | null) =>
   !!el?.closest(
     ".popover, [role=dialog], [role=menu], [role=listbox], [role=status], [data-viewer]",
   );
+/** The composer in its two places: docked under the pages, and over a viewer. */
+export function Dock() {
+  return (
+    <>
+      <Docked />
+      <OverViewer />
+    </>
+  );
+}
+
+/** The composer, and the mask editor before it, over a viewer, which stays as it is beneath. */
+function OverViewer() {
+  // A send or a notification that moves on takes them along.
+  createEffect(useOverViewer(), (over) => {
+    if (over) return;
+    setComposing(false);
+    setMasking();
+  });
+  // Kept through its editor's exit, which would otherwise ask for a picture.
+  const masked = createMemo<number | undefined>((was) => masking()?.id ?? was);
+  return (
+    <>
+      <ComposerDrawer
+        over
+        open={composing()}
+        panel={Panel}
+        onClose={() => setComposing(false)}
+        onSwitchKind={switchKind}
+      />
+      <Loading fallback={null}>
+        <Show when={masked()}>
+          <MaskDialog
+            open={!!masking()}
+            id={masked()}
+            mask=""
+            onCancel={() => setMasking()}
+            onUse={(mask) => {
+              const { use } = masking()!;
+              setMasking();
+              use(mask);
+            }}
+          />
+        </Show>
+      </Loading>
+    </>
+  );
+}
+
 /**
  * The composer docked at the bottom of Images and Videos, and held open under Iterate's steps,
  * where phones type in place too; a list of trails in their place goes without it. The same prompt
  * field stays in place as it expands, so nothing typed during the change is lost. `/create` expands
  * it, and `/create/<id>` expands it prefilled from an item (Recreate in Composer), closing back to it.
  */
-export function Dock() {
+function Docked() {
   const location = useLocation();
   const navigate = useNavigate();
   const upload = useUploadReferences();
@@ -120,15 +168,6 @@ export function Dock() {
       if (shown) setTimeout(rereadModels);
     },
   );
-  // A send or a notification that moves on takes what is open over the viewer along.
-  const over = useOverViewer();
-  createEffect(over, (on) => {
-    if (on) return;
-    setComposing(false);
-    setMasking();
-  });
-  // Kept through its editor's exit, which would otherwise ask for a picture.
-  const masked = createMemo<number | undefined>((was) => masking()?.id ?? was);
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
@@ -261,114 +300,149 @@ export function Dock() {
   const built = createMemo<boolean>((was) => (!!was && desktop()) || wanted());
 
   return (
-    <>
-      <Show when={built()}>
-        <div
-          hidden={!wanted()}
+    <Show when={built()}>
+      <div
+        hidden={!wanted()}
+        class={[
+          "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
+          // Clear of Iterate's list of trails (iterate.tsx).
+          { "lg:left-80": iterating() },
+        ]}
+      >
+        <form
+          aria-label="Composer"
+          data-popup-anchor
+          onPointerEnter={preloadPanel}
+          onPointerDown={preloadPanel}
+          onSubmit={(e) => e.preventDefault()}
+          // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
+          ref={[
+            (el) => {
+              form = el;
+              el.addEventListener(
+                "keydown",
+                () => (popupOpen = !!el.querySelector("[aria-expanded='true']")),
+                { capture: true },
+              );
+            },
+            fluid,
+          ]}
+          onKeyDown={onKeyDown}
+          // Phones open on a tap: the drawer hands focus back to this prompt as it closes.
+          onFocusIn={(e) => {
+            if (desktop() && !open() && !held() && !refocusing && e.target === prompt)
+              navigate("/create");
+          }}
+          // The collapsed prompt may already have focus, so a click reopens it too; phone Iterate types in place.
+          onClick={(e) => {
+            if (!open() && !held() && !(!desktop() && iterating()) && e.target === prompt)
+              navigate("/create");
+          }}
+          onFocusOut={(e) => {
+            const to = e.relatedTarget as Element | null;
+            if (expanded() && !held() && to && !e.currentTarget.contains(to) && !above(to)) close();
+          }}
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            if (files.length) {
+              e.preventDefault();
+              void addFiles(files);
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          }}
+          onDrop={onDrop}
           class={[
-            "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
-            // Clear of Iterate's list of trails (iterate.tsx).
-            { "lg:left-80": iterating() },
+            "pointer-events-auto relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
+            iterating()
+              ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
+              : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
+            !iterating() &&
+              (expanded()
+                ? "[--nest-radius:var(--radius-xl)]"
+                : // A pill at one line's height, near enough the open radius to ease between them.
+                  "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]"),
           ]}
         >
-          <form
-            aria-label="Composer"
-            data-popup-anchor
-            onPointerEnter={preloadPanel}
-            onPointerDown={preloadPanel}
-            onSubmit={(e) => e.preventDefault()}
-            // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
-            ref={[
-              (el) => {
-                form = el;
-                el.addEventListener(
-                  "keydown",
-                  () => (popupOpen = !!el.querySelector("[aria-expanded='true']")),
-                  { capture: true },
-                );
-              },
-              fluid,
-            ]}
-            onKeyDown={onKeyDown}
-            // Phones open on a tap: the drawer hands focus back to this prompt as it closes.
-            onFocusIn={(e) => {
-              if (desktop() && !open() && !held() && !refocusing && e.target === prompt)
-                navigate("/create");
-            }}
-            // The collapsed prompt may already have focus, so a click reopens it too; phone Iterate types in place.
-            onClick={(e) => {
-              if (!open() && !held() && !(!desktop() && iterating()) && e.target === prompt)
-                navigate("/create");
-            }}
-            onFocusOut={(e) => {
-              const to = e.relatedTarget as Element | null;
-              if (expanded() && !held() && to && !e.currentTarget.contains(to) && !above(to))
-                close();
-            }}
-            onPaste={(e) => {
-              const files = [...(e.clipboardData?.files ?? [])];
-              if (files.length) {
-                e.preventDefault();
-                void addFiles(files);
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-            }}
-            onDrop={onDrop}
-            class={[
-              "pointer-events-auto relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
-              iterating()
-                ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
-                : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
-              !iterating() &&
-                (expanded()
-                  ? "[--nest-radius:var(--radius-xl)]"
-                  : // A pill at one line's height, near enough the open radius to ease between them.
-                    "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]"),
-            ]}
+          <Show when={dragging()}>
+            <DropHint class="inset-0 rounded-[inherit]">Drop to Add Reference</DropHint>
+          </Show>
+          <EditStatus class="px-3 pt-1.5" />
+          <Show when={expanded()}>
+            <AssistStatus class="px-3 pt-1.5" />
+          </Show>
+          <div
+            class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
           >
-            <Show when={dragging()}>
-              <DropHint class="inset-0 rounded-[inherit]">Drop to Add Reference</DropHint>
-            </Show>
-            <EditStatus class="px-3 pt-1.5" />
+            <TextArea
+              hideLabel
+              label={text().label}
+              ref={(el) => (prompt = el)}
+              value={draft().prompt}
+              onChange={changePrompt}
+              readOnly={!desktop() && !expanded() && !iterating()}
+              inputmode={!desktop() && !expanded() && !iterating() ? "none" : undefined}
+              rows={1}
+              placeholder={text().placeholder}
+              bare
+              class={`text-base! ${
+                expanded()
+                  ? "max-h-[min(30vh,12rem)] min-h-14"
+                  : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.
+                    !desktop() && iterating()
+                    ? "max-h-48 min-h-11"
+                    : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"
+              } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
+            />
             <Show when={expanded()}>
-              <AssistStatus class="px-3 pt-1.5" />
+              <div class="flex shrink-0">
+                <RecentChip />
+                <PromptTools />
+              </div>
             </Show>
-            <div
-              class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
-            >
-              <TextArea
-                hideLabel
-                label={text().label}
-                ref={(el) => (prompt = el)}
-                value={draft().prompt}
-                onChange={changePrompt}
-                readOnly={!desktop() && !expanded() && !iterating()}
-                inputmode={!desktop() && !expanded() && !iterating() ? "none" : undefined}
-                rows={1}
-                placeholder={text().placeholder}
-                bare
-                class={`text-base! ${
-                  expanded()
-                    ? "max-h-[min(30vh,12rem)] min-h-14"
-                    : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.
-                      !desktop() && iterating()
-                      ? "max-h-48 min-h-11"
-                      : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"
-                } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
-              />
-              <Show when={expanded()}>
-                <div class="flex shrink-0">
-                  <RecentChip />
-                  <PromptTools />
-                </div>
-              </Show>
-              <Show when={!expanded() && !(!desktop() && iterating())}>
+            <Show when={!expanded() && !(!desktop() && iterating())}>
+              <Loading
+                fallback={
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
+                    <Spinner />
+                  </span>
+                }
+              >
+                {/* The open composer says what failed; the bar has room for Try Again alone. */}
+                <Guard bare what="the models" class="mr-1">
+                  <FirstReference open={() => navigate("/create")} />
+                  <Send expand={() => navigate("/create")} />
+                </Guard>
+              </Loading>
+            </Show>
+          </div>
+          <Show when={!expanded() && !desktop() && iterating()}>
+            <div class="flex items-center gap-1.5 p-1">
+              <Guard bare what="the models" class="ml-auto">
+                {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
+                <Loading fallback={null}>
+                  <Show when={hasPlugin(me, "chat")}>
+                    <WriterChip />
+                  </Show>
+                  <CurrentModel value={readCurrent()}>
+                    <ModelChip shrink />
+                  </CurrentModel>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Composer Options"
+                    onClick={() => navigate("/create")}
+                    class="shrink-0"
+                  >
+                    <Icon of={SlidersHorizontal} />
+                  </Button>
+                </Loading>
+                <span class="ml-auto" />
                 <Loading
                   fallback={
                     <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
@@ -376,105 +450,45 @@ export function Dock() {
                     </span>
                   }
                 >
-                  {/* The open composer says what failed; the bar has room for Try Again alone. */}
-                  <Guard bare what="the models" class="mr-1">
-                    <FirstReference open={() => navigate("/create")} />
-                    <Send expand={() => navigate("/create")} />
-                  </Guard>
+                  <Send expand={() => navigate("/create")} />
                 </Loading>
-              </Show>
+              </Guard>
             </div>
-            <Show when={!expanded() && !desktop() && iterating()}>
-              <div class="flex items-center gap-1.5 p-1">
-                <Guard bare what="the models" class="ml-auto">
-                  {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
-                  <Loading fallback={null}>
-                    <Show when={hasPlugin(me, "chat")}>
-                      <WriterChip />
-                    </Show>
-                    <CurrentModel value={readCurrent()}>
-                      <ModelChip shrink />
-                    </CurrentModel>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      label="Composer Options"
-                      onClick={() => navigate("/create")}
-                      class="shrink-0"
-                    >
-                      <Icon of={SlidersHorizontal} />
-                    </Button>
-                  </Loading>
-                  <span class="ml-auto" />
-                  <Loading
-                    fallback={
-                      <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
-                        <Spinner />
-                      </span>
-                    }
-                  >
-                    <Send expand={() => navigate("/create")} />
-                  </Loading>
-                </Guard>
-              </div>
-            </Show>
-            <Show when={kept()}>
-              <div class={expanded() ? "contents" : "hidden"}>
-                <Loading
-                  fallback={
-                    <Show when={expanded()}>
-                      {/* As tall as the desktop panel's single row of chips and actions, so it gives way without a jump. */}
-                      <ModelsLoading class={desktop() ? "h-10 py-0" : undefined} />
-                    </Show>
-                  }
-                >
-                  <ModelsGuard class={desktop() ? "h-10 py-0" : undefined}>
-                    <Panel
-                      shown={expanded()}
-                      flush={held() && !desktop()}
-                      onSwitchKind={onSwitchKind}
-                      onSent={() => {
-                        if (!desktop() && !held()) close();
-                      }}
-                    />
-                  </ModelsGuard>
-                </Loading>
-              </div>
-            </Show>
-          </form>
-        </div>
-        <Show when={!desktop()}>
-          <ComposerDrawer
-            open={showing()}
-            panel={Panel}
-            onClose={() => close(false)}
-            onSwitchKind={onSwitchKind}
-          />
-        </Show>
+          </Show>
+          <Show when={kept()}>
+            <div class={expanded() ? "contents" : "hidden"}>
+              <Loading
+                fallback={
+                  <Show when={expanded()}>
+                    {/* As tall as the desktop panel's single row of chips and actions, so it gives way without a jump. */}
+                    <ModelsLoading class={desktop() ? "h-10 py-0" : undefined} />
+                  </Show>
+                }
+              >
+                <ModelsGuard class={desktop() ? "h-10 py-0" : undefined}>
+                  <Panel
+                    shown={expanded()}
+                    flush={held() && !desktop()}
+                    onSwitchKind={onSwitchKind}
+                    onSent={() => {
+                      if (!desktop() && !held()) close();
+                    }}
+                  />
+                </ModelsGuard>
+              </Loading>
+            </div>
+          </Show>
+        </form>
+      </div>
+      <Show when={!desktop()}>
+        <ComposerDrawer
+          open={showing()}
+          panel={Panel}
+          onClose={() => close(false)}
+          onSwitchKind={onSwitchKind}
+        />
       </Show>
-      <ComposerDrawer
-        over
-        open={composing()}
-        panel={Panel}
-        onClose={() => setComposing(false)}
-        onSwitchKind={switchKind}
-      />
-      <Loading fallback={null}>
-        <Show when={masked()}>
-          <MaskDialog
-            open={!!masking()}
-            id={masked()}
-            mask=""
-            onCancel={() => setMasking()}
-            onUse={(mask) => {
-              const { use } = masking()!;
-              setMasking();
-              use(mask);
-            }}
-          />
-        </Show>
-      </Loading>
-    </>
+    </Show>
   );
 }
 

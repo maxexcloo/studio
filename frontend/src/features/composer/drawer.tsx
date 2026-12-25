@@ -68,7 +68,7 @@ export function ComposerDrawer(props: {
       untitled={!desktop()}
       tall={typing()}
       routed={!props.over}
-      class="md:max-w-(--composer-width)"
+      wide
     >
       <form
         aria-label="Composer"
