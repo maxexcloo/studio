@@ -78,7 +78,15 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
   await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(1);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image( |$)/ });
-  await expect(library(page).getByRole("heading", { level: 3 })).toContainText(["Images", /sdxl/i]);
+  await expect(library(page).getByRole("heading", { level: 3 })).toContainText([/Images · SDXL/i]);
+  // A collapsible group folds and unfolds its rows from its header.
+  const toggle = library(page).getByRole("button", { name: /Images · SDXL/i });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(row).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await row.click();
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
@@ -156,8 +164,8 @@ test("LoRAs groups by type and family and filters by family, named as its model'
   await expect(
     library(page)
       .getByRole("heading", { level: 3 })
-      .filter({ hasText: /^(Images|Harbour Family|Other|reef)$/ }),
-  ).toHaveText(["Images", "Harbour Family", "Other", "reef"]);
+      .filter({ hasText: /^(Images · Harbour Family|Other · reef)$/ }),
+  ).toHaveText(["Images · Harbour Family", "Other · reef"]);
   const panel = await openFilters(page);
   await pickFilter(panel, "Family", "Harbour Family");
   await page.keyboard.press("Escape");

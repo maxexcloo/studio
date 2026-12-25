@@ -177,8 +177,9 @@ export default function Usage() {
           )
         }
       >
-        <Group title="By Model">
+        <Group collapsible title="By Model" note={rows().length || undefined}>
           <StatTable
+            nameLabel="Model"
             rows={rows().map((r) => ({
               key: `${r.kind}\n${r.model}`,
               name: r.name,
@@ -194,8 +195,9 @@ export default function Usage() {
           />
         </Group>
         <Show when={origins().length}>
-          <Group title="By Origin">
+          <Group collapsible title="By Origin" note={origins().length}>
             <StatTable
+              nameLabel="Origin"
               rows={origins().map((o) => ({
                 key: o.origin,
                 name: originName(o.origin),

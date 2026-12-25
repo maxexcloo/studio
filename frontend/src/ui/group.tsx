@@ -1,5 +1,6 @@
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { ChevronDown } from "lucide";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../api/media";
 import { follow } from "../lib/link";
@@ -7,21 +8,46 @@ import { fluid } from "../theme/motion";
 import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";
+import { Icon } from "./icon";
 import { Menu, type MenuItem, MoreButton } from "./menu";
+import { Reveal } from "./reveal";
 
-/** A box's header row, or a quiet sub-row within it: its name, then any note and its one action at the right. */
+/** A box's header row: its name, then any note and its one action at the right. */
 export const GroupHeader = (props: {
   title?: JSX.Element;
   note?: JSX.Element;
   action?: JSX.Element;
-  /** A sub-row inside the box, as an account's in Workers or a run's in Activity, quieter than the box's own. */
-  sub?: boolean;
+  /** Collapsible header toggle: renders the title and note as a disclosure button with a chevron. */
+  open?: boolean;
+  onToggle?: () => void;
 }) => (
   <div class="flex min-h-11 items-center gap-3 py-2">
-    <h3 class={["min-w-0 grow truncate font-medium", props.sub ? "text-xs text-muted" : "text-sm"]}>
-      {props.title}
-    </h3>
-    <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+    <Show
+      when={props.onToggle}
+      fallback={
+        <>
+          <h3 class="min-w-0 grow truncate text-sm font-medium">{props.title}</h3>
+          <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+        </>
+      }
+    >
+      <button
+        type="button"
+        aria-expanded={props.open ? "true" : "false"}
+        onClick={() => props.onToggle?.()}
+        class="flex min-w-0 grow cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:status-focused"
+      >
+        <Icon
+          of={ChevronDown}
+          class={[
+            "size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) ease-(--ease-out)",
+            !props.open && "-rotate-90",
+          ]}
+        />
+        <h3 class="min-w-0 grow truncate text-sm font-medium">{props.title}</h3>
+        <span class="shrink-0 text-xs text-muted tabular-nums empty:hidden">{props.note}</span>
+      </button>
+    </Show>
     <div class="flex shrink-0 items-center gap-2 empty:hidden">{props.action}</div>
   </div>
 );
@@ -31,26 +57,53 @@ export const GroupHeader = (props: {
  * and its one action (a `⋯` menu or a button acting on all its rows) at the right. Given `empty`,
  * that line stands centred under the header, or in the box's place unboxed.
  */
-export const Group = (props: {
+export function Group(props: {
   title?: JSX.Element;
   /** What describes the list, such as a count, at the header's right. */
   note?: JSX.Element;
   /** The header's one action: the `⋯` menu of what it names, or a button acting on all its rows. */
   action?: JSX.Element;
+  /** Lets the header fold and unfold the box's body. */
+  collapsible?: boolean;
+  /** Initial state when `collapsible` (defaults to open). */
+  defaultOpen?: boolean;
   empty?: JSX.Element;
   children?: JSX.Element;
-}) => (
-  <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-    <section ref={fluid} class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-      <Show when={props.title}>
-        <GroupHeader {...props} />
-      </Show>
-      <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-        {props.children}
-      </Show>
-    </section>
-  </Show>
-);
+}) {
+  const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
+  const folds = () => !!props.collapsible && !!props.title && !props.empty;
+  return (
+    <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+      <section
+        ref={fluid}
+        class={["rounded-lg bg-(--card-surface) px-4", !folds() && "divide-y divide-separator"]}
+      >
+        <Show when={props.title}>
+          <GroupHeader
+            title={props.title}
+            note={props.note}
+            action={props.action}
+            open={folds() ? open() : undefined}
+            onToggle={folds() ? () => setOpen((o) => !o) : undefined}
+          />
+        </Show>
+        <Show
+          when={folds()}
+          fallback={
+            <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+              {props.children}
+            </Show>
+          }
+        >
+          {/* Bled out and padded back so a full-bleed StatTable inside isn't clipped by `.expand`. */}
+          <Reveal when={open()} class="-mx-4 px-4">
+            <div class="divide-y divide-separator border-t border-separator">{props.children}</div>
+          </Reveal>
+        </Show>
+      </section>
+    </Show>
+  );
+}
 
 /** A popup's titled stretch, as a filter's chips, its title over any quiet headings within it; elsewhere a `Group`. */
 export const Section = (props: { title: string; children: JSX.Element }) => (

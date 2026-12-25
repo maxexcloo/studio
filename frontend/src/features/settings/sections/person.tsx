@@ -32,7 +32,7 @@ export function PersonSettings(props: {
         <div class="space-y-4 md:col-span-2">
           <Show when={dream.data}>
             {(state) => (
-              <Group title="Dream">
+              <Group>
                 <SwitchRow
                   label="Dream"
                   hint="Makes new cards from this person's projects and taste."

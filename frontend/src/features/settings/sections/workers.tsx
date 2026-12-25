@@ -18,7 +18,7 @@ import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
-import { Group, GroupHeader, Preview, RecordRow } from "../../../ui/group";
+import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
@@ -272,9 +272,11 @@ function Unfinished(props: { status: Status }) {
       Stop All
     </Button>
   );
+  const flat = () => people().flatMap(([account, jobs]) => jobs.map((j) => ({ account, job: j })));
   return (
     <Show when={status() === "waiting" || shown().length}>
       <Group
+        collapsible
         title={status() === "failed" ? "Failed & Stopped" : "Running & Waiting"}
         note={shown().length || undefined}
         action={
@@ -287,42 +289,36 @@ function Unfinished(props: { status: Status }) {
         }
         empty={!shown().length && "Nothing Running or Waiting"}
       >
-        <For each={people()} keyed={([account]) => account}>
-          {(entry) => (
-            <div class="divide-y divide-separator">
-              <GroupHeader sub title={entry()[0]} note={count(entry()[1].length, "job")} />
-              <Preview items={entry()[1]}>
-                {(j) => (
-                  <RecordRow
-                    name={j.title ?? ""}
-                    oneLine
-                    wrapMeta={!!j.detail}
-                    meta={[
-                      modelName(j.model),
-                      j.status === "running"
-                        ? "Running"
-                        : j.status === "queued"
-                          ? "Waiting"
-                          : j.status === "cancelled"
-                            ? "Stopped"
-                            : j.error,
-                      ago(j.createdAt),
-                      j.detail,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    trailing={
-                      <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
-                        {button("Retry", "retry", [j.id])}
-                        {button("Clear", "clear", [j.id])}
-                      </Show>
-                    }
-                  />
-                )}
-              </Preview>
-            </div>
+        <Preview items={flat()}>
+          {({ account, job: j }) => (
+            <RecordRow
+              name={j.title ?? ""}
+              oneLine
+              wrapMeta={!!j.detail}
+              meta={[
+                people().length > 1 && account,
+                modelName(j.model),
+                j.status === "running"
+                  ? "Running"
+                  : j.status === "queued"
+                    ? "Waiting"
+                    : j.status === "cancelled"
+                      ? "Stopped"
+                      : j.error,
+                ago(j.createdAt),
+                j.detail,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              trailing={
+                <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
+                  {button("Retry", "retry", [j.id])}
+                  {button("Clear", "clear", [j.id])}
+                </Show>
+              }
+            />
           )}
-        </For>
+        </Preview>
       </Group>
     </Show>
   );

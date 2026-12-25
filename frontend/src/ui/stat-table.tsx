@@ -53,9 +53,12 @@ export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
  */
 export function StatTable(props: {
   rows: StatRow[];
-  /** The column the rows arrive sorted by, `Name` for A–Z. */
+  /** The column the rows arrive sorted by, `Name` (or `nameLabel`) for A–Z. */
   sorted?: string;
+  /** Heading for the first column (defaults to `Name`). */
+  nameLabel?: string;
 }) {
+  const firstColumn = () => props.nameLabel ?? "Name";
   // In the order the records list them, whichever record first has a value.
   const columns = createMemo(() => {
     const valued = new Set(
@@ -70,11 +73,14 @@ export function StatTable(props: {
     props.rows.flatMap((r) => r.stats).find(([l, , , u]) => l === label && u)?.[3];
   const sortable = (label: string) => props.rows.some((r) => order(r, label) !== undefined);
   const [chosen, setChosen] = createSignal<string>();
-  const sort = () => chosen() ?? props.sorted;
+  const sort = () => {
+    const s = chosen() ?? props.sorted;
+    return s === "Name" ? firstColumn() : s;
+  };
   const rows = createMemo(() => {
     const by = chosen();
     if (!by) return props.rows;
-    if (by === "Name") return [...props.rows].sort((a, b) => collate(a.name, b.name));
+    if (by === firstColumn()) return [...props.rows].sort((a, b) => collate(a.name, b.name));
     return [...props.rows].sort(
       (a, b) => (order(b, by) ?? -Infinity) - (order(a, by) ?? -Infinity),
     );
@@ -109,9 +115,9 @@ export function StatTable(props: {
           <tr class="align-top text-xs text-muted">
             <th
               class={[sticky, "py-2 pl-4 font-normal"]}
-              aria-sort={sort() === "Name" ? "ascending" : undefined}
+              aria-sort={sort() === firstColumn() ? "ascending" : undefined}
             >
-              {heading("Name", false)}
+              {heading(firstColumn(), false)}
             </th>
             <For each={columns()}>
               {(label) => (

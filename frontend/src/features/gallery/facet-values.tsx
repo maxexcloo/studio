@@ -140,7 +140,7 @@ export function FacetValues(props: {
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (
           <>
-            <Show when={g().family}>
+            <Show when={g().family && groups().length > 1}>
               <p class="text-xs text-muted">{g().family}</p>
             </Show>
             <Values

@@ -271,7 +271,7 @@ export function Templates() {
       >
         {(g, i) => (
           <div class={i() ? "pt-5" : undefined}>
-            <Group title={g().title}>
+            <Group collapsible title={g().title} note={g().rows.length}>
               <For each={revealed.rows(g())} keyed={(e) => e.id}>
                 {(e) => (
                   <RecordRow

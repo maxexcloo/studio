@@ -6,7 +6,7 @@ import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
-import { Group, GroupHeader, RecordRow } from "../../ui/group";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ABOUT } from "../gallery/about";
 import { blank, openEditor } from "./editor";
@@ -56,17 +56,17 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       .sort(typeOrder);
   return (
     <Show when={!props.filtered && rows().length}>
-      <div class="pt-5">
-        <Group title="Cloud" note={rows().length}>
-          <For each={types()}>
-            {(type) => (
-              <>
-                <GroupHeader
-                  sub
-                  title={typeTitle(type)}
-                  note={rows().filter((m) => m.kinds.includes(type)).length}
-                />
-                <For each={rows().filter((m) => m.kinds.includes(type))} keyed={(m) => m.id}>
+      <div class="space-y-5 pt-5">
+        <For each={types()}>
+          {(type) => {
+            const list = () => rows().filter((m) => m.kinds.includes(type));
+            return (
+              <Group
+                collapsible
+                title={types().length > 1 ? `Cloud · ${typeTitle(type)}` : "Cloud"}
+                note={list().length}
+              >
+                <For each={list()} keyed={(m) => m.id}>
                   {(m) => (
                     <RecordRow
                       name={m().name}
@@ -98,10 +98,10 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                     />
                   )}
                 </For>
-              </>
-            )}
-          </For>
-        </Group>
+              </Group>
+            );
+          }}
+        </For>
       </div>
     </Show>
   );

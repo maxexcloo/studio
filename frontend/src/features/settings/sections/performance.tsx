@@ -216,18 +216,22 @@ export default function Performance() {
         <RunsUnderWay />
         <Show when={shows("averages")}>
           <Group
+            collapsible
             title="Averages"
+            note={averaged().rows.length || undefined}
             empty={
               !averaged().rows.length &&
               (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
             }
           >
-            <StatTable sorted={averaged().sorted} rows={averaged().rows} />
+            <StatTable nameLabel="Model" sorted={averaged().sorted} rows={averaged().rows} />
           </Group>
         </Show>
         <Show when={performance.data?.gateway && shows("gateway")}>
           <Group
+            collapsible
             title="Cloud Gateway"
+            note={gateway().rows.length || undefined}
             empty={
               !gateway().rows.length &&
               (narrowed() && performance.data?.gateway?.models?.length
@@ -237,12 +241,12 @@ export default function Performance() {
                   : "Metrics Unavailable")
             }
           >
-            <StatTable sorted={gateway().sorted} rows={gateway().rows} />
+            <StatTable nameLabel="Model" sorted={gateway().sorted} rows={gateway().rows} />
           </Group>
         </Show>
         <Show when={fleet().rows.length && shows("fleet")}>
-          <Group title="Radiance Now">
-            <StatTable sorted={fleet().sorted} rows={fleet().rows} />
+          <Group collapsible title="Radiance Now" note={fleet().rows.length}>
+            <StatTable nameLabel="Model" sorted={fleet().sorted} rows={fleet().rows} />
           </Group>
         </Show>
         <For each={suites().filter(shows)}>

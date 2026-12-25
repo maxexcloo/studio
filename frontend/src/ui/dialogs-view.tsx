@@ -120,7 +120,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
               <hr class="my-1 border-separator" />
             </Show>
             <PickerGroup
-              label={group().label}
+              label={groups().length > 1 ? group().label : undefined}
               action={
                 <Show when={group().label && groups().length > 1 && group().rows.length > 1}>
                   <Button

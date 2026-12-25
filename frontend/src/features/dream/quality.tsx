@@ -52,14 +52,15 @@ export function Quality() {
         </Empty>
       }
     >
-      <Group title="Marks">
+      <Group>
         <StatTable
-          sorted="Name"
+          nameLabel="Model"
+          sorted="Model"
           rows={models().map((m) => ({ key: m.model, name: m.modelName, stats: marks(m) }))}
         />
       </Group>
       <Show when={found().length}>
-        <Group title="What Works">
+        <Group collapsible title="What Works" note={found().length}>
           <For each={found()} keyed={(m) => m.model}>
             {(m) => (
               <RecordRow
@@ -72,7 +73,7 @@ export function Quality() {
         </Group>
       </Show>
       <Show when={misplaced().length}>
-        <Group title="Placement Faults">
+        <Group collapsible title="Placement Faults" note={misplaced().length}>
           <For each={misplaced()} keyed={(m) => m.model}>
             {(m) => <RecordRow name={m().modelName} meta={m().faults!.join(" · ")} wrapMeta />}
           </For>
