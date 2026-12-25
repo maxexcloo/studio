@@ -42,6 +42,9 @@ type Client struct {
 	// as a pool's member that fits beside people's work, and done, called once the request ends;
 	// nil sends it at once to model.
 	Turn func(ctx context.Context, model string) (asked string, done func(), err error)
+	// Gateway is the Cloud plugin's text gateway, which serves the cloud models Embed and EmbedImages
+	// are asked for; nil without one.
+	Gateway *Client
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration
@@ -108,6 +111,8 @@ type HTTPError struct {
 	Code string
 	// RetryAfter is how long a refusal asked Studio to wait, from its Retry-After seconds.
 	RetryAfter time.Duration
+	// Withheld marks a gateway that can't serve the request's model at all, whatever it asks.
+	Withheld bool
 }
 
 func (e *HTTPError) Error() string {

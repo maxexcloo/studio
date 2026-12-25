@@ -3,6 +3,7 @@ import { createMemo } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { chatQueries } from "../../../data/plugins/chat/queries";
+import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { byName } from "../../../lib/sort";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
@@ -10,6 +11,7 @@ import {
   answered,
   localModel,
   type MediaModel,
+  useCloud,
   useCloudModels,
   useModels,
 } from "../../../queries/models";
@@ -94,6 +96,7 @@ const zones = () =>
 export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
+  const embedders = useCloud(cloudQueries.embedders, { data: null });
   const chat = useChatModelLists();
   // One map for every row, rebuilt only when a setting or a model list changes.
   return createMemo(() => {
@@ -120,7 +123,11 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
                 : [],
             )
             .toSorted(byName)
-        : chat.cloud(kind !== "chat");
+        : kind === "embedding"
+          ? (ready(embedders)?.data ?? [])
+              .map((m) => cloudModel(m.id, m.name, { kind }))
+              .toSorted(byName)
+          : chat.cloud(kind !== "chat");
     const choices = new Map<string, Choice[]>();
     const offers = new Map<string, MediaModel[]>();
     const unavailable = new Set<string>();
@@ -135,6 +142,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           source.kinds.some((k) => ["image", "video"].includes(k))
         )
           unavailable.add(s.key);
+        if (source.kinds.includes("embedding") && embedders.isError) unavailable.add(s.key);
         const offered = source.kinds.flatMap((kind) => [
           ...(source.local ? local(kind) : []),
           ...(source.cloud ? remote(kind) : []),

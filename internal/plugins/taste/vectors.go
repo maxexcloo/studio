@@ -18,7 +18,7 @@ import (
 
 var (
 	errProvider = errors.New("Taste provider unavailable")
-	errBusy     = errors.New("Radiance is busy")
+	errBusy     = errors.New("the embedding model's server is busy")
 )
 
 type embedding struct {
@@ -30,8 +30,11 @@ type embedding struct {
 // the gallery describer wrote, so a new caption refreshes its vector.
 func (s *service) entry(item sample) embedding {
 	text := strings.TrimSpace(item.text() + "\n" + item.caption)
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"2", s.model, text}, "\x00"))))
-	return embedding{key: key, text: text}
+	return embedding{key: s.key(text), text: text}
+}
+
+func (s *service) key(text string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"2", s.model, text}, "\x00"))))
 }
 
 func (s *service) vectors(ctx context.Context, account int64, samples []sample) ([][]float64, error) {
@@ -85,6 +88,8 @@ func (s *service) vectors(ctx context.Context, account int64, samples []sample) 
 	return out, nil
 }
 
+// fill embeds a batch in one request, and one at a time when a cloud model refuses the batch, so one
+// refused text holds back only itself.
 func (s *service) fill(ctx context.Context, account int64, batch []embedding) error {
 	inputs := make([]string, 0, len(batch))
 	for _, entry := range batch {
@@ -103,6 +108,18 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 	})
 	if radiance.Busy(err) || ctx.Err() != nil {
 		return errBusy
+	}
+	if err != nil && radiance.CloudModel(s.model) && len(batch) > 1 {
+		for i := range batch {
+			err := s.fill(ctx, account, batch[i:i+1])
+			if errors.Is(err, errProvider) {
+				err = s.later(ctx, account, batch[i:i+1])
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if err != nil || len(vectors) != len(batch) || len(vectors[0]) == 0 {
 		return errProvider

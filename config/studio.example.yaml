@@ -81,7 +81,8 @@
 #   # The environment variable holding a Civitai API token for downloads, with model-dir; optional.
 #   civitai-token-env: STUDIO_AGENT_CIVITAI_TOKEN
 
-# # The Radiance models Studio's own AI work uses; each is optional.
+# # The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud
+# # plugin's, which sends thumbnails, prompts and captions off this server.
 # models:
 #   # Captions, describes imports and reviews Dream. (app)
 #   vision: vision-chat
@@ -199,7 +200,7 @@
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the management API key.
 #       management-key-env: STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY
-#     # Optional OpenAI-compatible gateway for cloud text models.
+#     # Optional OpenAI-compatible gateway for cloud text and embedding models.
 #     chat:
 #       # The gateway's address.
 #       url: https://text-gateway.example.org

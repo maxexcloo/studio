@@ -274,7 +274,12 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 
 // embedNext embeds the newest items without a vector, reporting whether there were any.
 func (s *Service) embedNext(ctx context.Context) (bool, error) {
-	items, err := s.db.Unembedded(ctx, 8)
+	limit := 8
+	if radiance.CloudModel(s.embedding) {
+		// Gemini Embedding 2 takes at most six images a request.
+		limit = 6
+	}
+	items, err := s.db.Unembedded(ctx, limit)
 	if err != nil || len(items) == 0 {
 		return false, err
 	}
@@ -440,13 +445,16 @@ func (raw outlineReply) description() (store.Description, bool) {
 	return d, d.Caption != ""
 }
 
-// embed embeds items in one request, and one at a time when Radiance rejects the batch, so one
+// embed embeds items in one request, and one at a time when the model's server rejects the batch, so one
 // bad image holds back only itself.
 func (s *Service) embed(ctx context.Context, items []store.Media) error {
 	var images []string
 	var kept []store.Media
 	for _, item := range items {
-		image, err := s.files.ThumbnailURL(item, 1<<20)
+		image, err := s.thumbnail(ctx, item)
+		if ctx.Err() != nil {
+			return nil
+		}
 		if err != nil {
 			if err := s.db.RetryLater(ctx, item.ID, "embed"); err != nil {
 				return err
@@ -495,6 +503,14 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		s.hub.Publish(account, "media.embedded", map[string][]int64{"ids": ids})
 	}
 	return nil
+}
+
+// thumbnail is an item's thumbnail as the embedding model reads it.
+func (s *Service) thumbnail(ctx context.Context, item store.Media) (string, error) {
+	if radiance.CloudModel(s.embedding) {
+		return s.files.ThumbnailJPEG(ctx, item)
+	}
+	return s.files.ThumbnailURL(item, 1<<20)
 }
 
 func unit(vector []float64) []float32 {

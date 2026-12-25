@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-// Busy reports whether err means Radiance is busy (429, 503) or did not answer, so the request
-// should wait for Radiance rather than count against what it was for.
+// Busy reports whether err means Radiance or the cloud gateway is busy (429, 503), did not answer or
+// can't serve the model at all, so the request should wait rather than count against what it was for.
 func Busy(err error) bool {
 	if response, ok := errors.AsType[*HTTPError](err); ok {
-		return response.Status == 429 || response.Status == 503
+		return response.Status == 429 || response.Status == 503 || response.Withheld
 	}
 	var transport *url.Error
 	return errors.As(err, &transport) || errors.Is(err, errSilent) || errors.Is(err, context.DeadlineExceeded)
@@ -99,9 +99,11 @@ func (w Window) next(now time.Time) time.Time {
 // Radiance is busy. A model that failed to load holds nothing, whatever waits for it. Only an
 // embedding or vision model may load, and only while that evicts nothing, except that inside a set
 // window vision work may have Radiance park idle models for it. It waits while the fleet can't be
-// read.
+// read. Work for a cloud model goes through cloud instead, which has its own turn, rate cap and
+// backoff and no fleet to wait for.
 type Background struct {
 	load   func(context.Context) (Fleet, error)
+	cloud  *Background
 	window Window
 	// idle opens the window to vision work once Studio has been quiet this long; zero never does.
 	idle    time.Duration
@@ -119,22 +121,32 @@ type Background struct {
 	blind bool
 	// held is why each model's background work of each kind last waited, until it goes again.
 	held map[heldKey]string
+	// refusal is why the last request failed for anything but a busy server; "" once one succeeds.
+	refusal string
 }
 
 func NewBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
-	b := &Background{
-		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
-		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[heldKey]string{},
-	}
+	b := newBackground(load, window, perMinute)
+	b.cloud = newBackground(nil, Window{}, perMinute)
 	b.Touch()
 	return b
 }
 
-// Do runs call, one Radiance request of background work for model, once it may go. It returns
+func newBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
+	return &Background{
+		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
+		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
+		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[heldKey]string{},
+	}
+}
+
+// Do runs call, one request of background work for model, once it may go. It returns
 // call's error, or ctx's while waiting. It holds the turn while it reads the fleet, so the fleet
 // never shows its own requests, but not while it waits.
 func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
+	if b.cloud != nil && CloudModel(model) {
+		return b.cloud.Do(ctx, work, model, call)
+	}
 	for {
 		select {
 		case b.turn <- struct{}{}:
@@ -142,7 +154,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 			return ctx.Err()
 		}
 		wait, why := b.wait(work)
-		if wait == 0 {
+		if wait == 0 && b.load != nil {
 			wait, why = b.check(ctx, work, model)
 		}
 		if wait == 0 {
@@ -165,6 +177,14 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	err := call(WithBackground(ctx))
 	b.finish(err)
 	return err
+}
+
+// CloudRefusal is why the cloud gateway refused its last background request, in words for an
+// administrator; "" once it answers one.
+func (b *Background) CloudRefusal() string {
+	b.cloud.mu.Lock()
+	defer b.cloud.mu.Unlock()
+	return b.cloud.refusal
 }
 
 // NextOpen is when the window next opens, or zero while it is open or unset.
@@ -303,6 +323,13 @@ func (b *Background) finish(err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.last = b.now()
+	server := "Radiance"
+	if b.load == nil {
+		server = "The cloud gateway"
+		if !errors.Is(err, context.Canceled) {
+			b.refusal = refusalReason(err)
+		}
+	}
 	switch {
 	case errors.Is(err, context.Canceled):
 	case Busy(err):
@@ -310,11 +337,11 @@ func (b *Background) finish(err error) {
 		delay := b.backoff.Fail(err)
 		b.until = b.last.Add(delay)
 		if starting {
-			slog.Warn("Radiance is busy; background AI work backs off", "error", err, "retry", delay)
+			slog.Warn(server+" can't take background AI work now; it backs off", "error", err, "retry", delay)
 		}
 	default:
 		if b.backoff.Reset() {
-			slog.Info("Radiance has room again; background AI work resumes")
+			slog.Info(server + " has room again; background AI work resumes")
 		}
 	}
 }

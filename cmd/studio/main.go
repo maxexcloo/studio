@@ -248,6 +248,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	if gateway != nil {
 		services.Assistant.CloudChat, services.Assistant.CloudModels = gateway.Chat, gateway.Models
+		client.Gateway = gateway.Gateway
 	}
 	if settings != nil {
 		settings.Waiting = waiting
@@ -398,10 +399,13 @@ func withLibrary(cfg config.Config) map[string]plugin.Plugin {
 	return registered
 }
 
-// assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
+// assistantCloud checks a cloud assistant or embedding model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
 	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.AwayModel)) && gateway == nil {
 		return errors.New("assistant.model and assistant.away-model: a cloud model needs plugins.cloud.chat")
+	}
+	if radiance.CloudModel(cfg.Models.Embedding) && (gateway == nil || gateway.Gateway == nil) {
+		return errors.New("models.embedding: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

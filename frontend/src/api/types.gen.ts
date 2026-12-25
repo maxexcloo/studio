@@ -1084,6 +1084,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/cloud/embedding-models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<CloudEmbeddingModel> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/cloud/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3272,6 +3280,8 @@ export type CloudCreditAmount = { "available": number; "currency": string; };
 
 export type CloudDashboard = { "label": string; "url": string; };
 
+export type CloudEmbeddingModel = { "id": string; "name": string; };
+
 export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
 
 export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
@@ -3378,7 +3388,7 @@ export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 
 export type DreamSplit = { "comparison": number; "existing": number; "new": number; };
 
-export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "vectors": number; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
 
 export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; };
 

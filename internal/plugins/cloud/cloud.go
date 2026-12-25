@@ -36,6 +36,8 @@ type cloud struct {
 	hosts    []string
 	grok     *grokUsage
 	listed   *gatewayModels
+	// embedders lists the chat gateway's embedding models; nil without one.
+	embedders func(context.Context) ([]radiance.Model, error)
 }
 
 func (c *cloud) downloadClient() *remote.Client {
@@ -57,7 +59,7 @@ type settings struct {
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
-	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text models."`
+	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text and embedding models."`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -121,12 +123,14 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	connections := []plugin.Connection{{Name: "Cloud", URL: cfg.URL, Uses: "Images & Videos",
 		Settings: []string{"plugins.cloud.url"}, Key: cfg.KeyEnv, Health: c.listed.health}}
 	if text != nil {
-		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text Models", Key: cfg.Chat.KeyEnv, Health: text})
+		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text & Embedding Models", Key: cfg.Chat.KeyEnv, Health: text})
 	}
+	c.embedders = shared.Embedders
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},
+			{Method: "GET", Path: "/embedding-models", Handler: c.embeddingModels},
 			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
 		},
 	}, nil
@@ -191,6 +195,32 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: radiance.CloudFamily,
 					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 			}
+		}
+	}
+	plugin.JSON(w, 200, map[string]any{"data": items})
+}
+
+// embeddingModel is a cloud model that embeds both text and images.
+type embeddingModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// embeddingModels lists the models an administrator may choose for models.embedding.
+func (c *cloud) embeddingModels(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		plugin.Problem(w, 403, "Administrator access required")
+		return
+	}
+	items := []embeddingModel{}
+	if c.embedders != nil {
+		listed, err := c.embedders(r.Context())
+		if err != nil {
+			plugin.Problem(w, 502, "Could not load cloud models")
+			return
+		}
+		for _, m := range listed {
+			items = append(items, embeddingModel{m.ID, radiance.CloudModelName(m.ID)})
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})

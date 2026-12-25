@@ -8,20 +8,33 @@ import (
 	"time"
 )
 
+// Embed embeds each text with a Radiance model, or a cloud one through Gateway.
 func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]float64, error) {
 	return c.embed(ctx, model, input, len(input))
 }
 
-// EmbedImages embeds each image URL (a data URL works) as one content-part input.
+// EmbedImages embeds each image, a data URL, as one content-part input. A cloud model takes the
+// gateway's own shape (Bifrost's), which has no image_url part.
 func (c *Client) EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error) {
 	input := make([][]map[string]any, len(images))
 	for i, image := range images {
-		input[i] = []map[string]any{{"type": "image_url", "image_url": map[string]string{"url": image}}}
+		if CloudModel(model) {
+			input[i] = []map[string]any{{"type": "image", "image": map[string]string{"data": image}}}
+		} else {
+			input[i] = []map[string]any{{"type": "image_url", "image_url": map[string]string{"url": image}}}
+		}
 	}
 	return c.embed(ctx, model, input, len(images))
 }
 
 func (c *Client) embed(ctx context.Context, model string, input any, count int) ([][]float64, error) {
+	if CloudModel(model) && c.upstream == "" {
+		if c.Gateway == nil {
+			return nil, errNoGateway
+		}
+		vectors, err := c.Gateway.embed(ctx, GatewayModel(model), input, count)
+		return vectors, withhold(err)
+	}
 	payload, err := json.Marshal(struct {
 		Model string `json:"model"`
 		Input any    `json:"input"`
@@ -47,11 +60,11 @@ func (c *Client) embed(ctx context.Context, model string, input any, count int) 
 	}
 	vectors := make([][]float64, count)
 	if len(result.Data) != count {
-		return nil, errors.New("Radiance returned the wrong number of embeddings")
+		return nil, errors.New(c.label() + " returned the wrong number of embeddings")
 	}
 	for _, item := range result.Data {
 		if item.Index < 0 || item.Index >= len(vectors) || len(item.Embedding) == 0 || vectors[item.Index] != nil {
-			return nil, errors.New("Radiance returned invalid embeddings")
+			return nil, errors.New(c.label() + " returned invalid embeddings")
 		}
 		vectors[item.Index] = item.Embedding
 	}

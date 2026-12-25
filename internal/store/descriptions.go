@@ -121,10 +121,16 @@ func (s *Store) NextRetry(ctx context.Context) (time.Time, error) {
 	return time.UnixMilli(due.Int64), nil
 }
 
-// KeepVectors forgets vectors from any other model: they can't be compared with its own.
+// KeepVectors forgets vectors from any other model: they can't be compared with its own. While model
+// has none, it also forgets the items another model failed on.
 func (s *Store) KeepVectors(ctx context.Context, model string) error {
-	_, err := s.write.ExecContext(ctx, "DELETE FROM media_vectors WHERE model <> ?", model)
-	return err
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM media_vectors WHERE model <> ?", model); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM gallery_retries WHERE task = 'embed' AND NOT EXISTS (SELECT 1 FROM media_vectors)")
+		return err
+	})
 }
 
 // Vectors reads an account's vectors, with the items they belong to.
