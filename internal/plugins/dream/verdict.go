@@ -470,6 +470,8 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, child := range removed {
 			s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
 		}
+		// A near-twin brought back to the deck stays there.
+		s.unique.mark(a.ID, id)
 		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
 		s.signal(a.ID)
 		w.WriteHeader(204)

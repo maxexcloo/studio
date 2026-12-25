@@ -176,6 +176,8 @@ var reach = map[string]string{
 	"PUT /api/plugins/dream/inbox/{id}/decision":               "judge_dream",
 	"DELETE /api/plugins/dream/inbox/{id}/decision":            "judge_dream",
 	"PUT /api/plugins/dream/settings":                          "judge_dream",
+	"PUT /api/plugins/dream/idea-lists/{list}":                 "judge_dream",
+	"DELETE /api/plugins/dream/idea-lists/{list}":              "judge_dream",
 	"POST /api/plugins/dream/pause":                            "judge_dream",
 	"POST /api/plugins/dream/resume":                           "judge_dream",
 	"POST /api/plugins/dream/failed/withdraw":                  "judge_dream",

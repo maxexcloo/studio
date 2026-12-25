@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -185,9 +186,9 @@ func TestADaysIdeasVary(t *testing.T) {
 	}
 	// Every medium comes up, and no part of the look repeats from the last idea that had one.
 	media := spread(briefs, by["medium"])
-	for _, o := range ideaMedia {
-		if media[o.value] == 0 {
-			t.Errorf("no idea was %q", o.value)
+	for _, o := range prompts.Media.Values {
+		if media[o] == 0 {
+			t.Errorf("no idea was %q", o)
 		}
 	}
 	for _, name := range []string{"medium", "framing", "lighting", "palette", "twist"} {

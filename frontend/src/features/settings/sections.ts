@@ -9,6 +9,7 @@ import {
   ChartLine,
   Contact,
   Cpu,
+  Dices,
   FolderKanban,
   Gauge,
   HardDrive,
@@ -329,6 +330,14 @@ export const DREAM: Section[] = [
       () => import("../dream/discards"),
       (m) => m.Discards,
     ),
+  },
+  {
+    id: "ideas",
+    title: "Ideas",
+    group: "",
+    icon: Dices,
+    plugins: ["dream"],
+    view: lazy(() => import("../dream/ideas")),
   },
   {
     id: "projects",

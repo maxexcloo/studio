@@ -95,6 +95,29 @@ test("a search keeps a renamed conversation in place and drops a deleted one", (
   expect(search?.pages[0]?.items.map(({ title }) => title)).toEqual(["Fox Renamed"]);
 });
 
+test("a conversation pinned while a search loads shows pinned in what it brings", async () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  let answer = (_: Response) => {};
+  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (answer = resolve)));
+  const search = client.fetchInfiniteQuery(chatQueries.conversations({ q: "fox" }));
+  await vi.waitFor(() => expect(client.isFetching()).toBe(1));
+  registry.handle(client, {
+    payload: { ...conversation, pinned: true },
+    type: "chat.conversation.changed",
+  } as Parameters<typeof registry.handle>[1]);
+  answer(Response.json({ items: [conversation], nextAfter: "" }));
+  await search;
+  await vi.waitFor(() =>
+    expect(
+      client.getQueryData<{ pages: { items: { pinned?: boolean }[] }[] }>(
+        chatKeys.search({ q: "fox" }),
+      )?.pages[0]?.items[0]?.pinned,
+    ).toBe(true),
+  );
+  vi.unstubAllGlobals();
+});
+
 test("next steps written in the background fill the item's menu for their mode", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);
