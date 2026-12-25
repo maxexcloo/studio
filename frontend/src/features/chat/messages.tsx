@@ -387,6 +387,7 @@ export function Messages(props: {
               regenerate.mutate({
                 id: props.id,
                 model: model(),
+                continue: true,
               })
             }
           />

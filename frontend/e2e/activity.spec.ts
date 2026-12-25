@@ -215,8 +215,8 @@ test.describe(() => {
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
-    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed)$/ });
-    await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
+    const sections = queue.getByRole("heading", { name: /^(Running & Waiting|Failed)$/ });
+    await expect(sections).toHaveText(["Running & Waiting", "Failed"]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
     await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 1/]);
     // The video waits behind the image; moved up, it goes first.
@@ -275,7 +275,7 @@ test.describe(() => {
         : route.fallback(),
     );
     const queue = await openActivity(page);
-    await expect(queue.getByText("Paused by an admin.")).toBeVisible();
+    await expect(queue.getByText("Paused by an administrator.")).toBeVisible();
   });
 });
 

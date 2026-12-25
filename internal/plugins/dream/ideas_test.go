@@ -290,15 +290,22 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	}
 	// A model whose card continues a clip makes some of Dream's own clips long, and they stay long.
 	long := map[string]any{}
-	longClip(long, card)
+	longClip(long, card, "sometimes")
 	if long["seconds"] != nil {
 		t.Fatalf("a model that makes no long clip should draw none: %v", long)
 	}
 	card.Length.MaxLongFrames = 600
+	off := map[string]any{}
+	for range 200 {
+		longClip(off, card, "off")
+	}
+	if off["seconds"] != nil {
+		t.Fatalf("longClips off should never draw a long clip: %v", off)
+	}
 	drawn := 0
 	for range 2000 {
 		params := map[string]any{}
-		longClip(params, card)
+		longClip(params, card, "sometimes")
 		if params["seconds"] != nil {
 			if drawn++; params["seconds"] != "20" {
 				t.Fatalf("a long clip should take a length its card makes: %v", params)
@@ -621,7 +628,7 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
 	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
 	s := &service{Store: db, Taste: tasted(db, nil)}
-	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, nil); err != nil {
+	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, "sometimes", nil); err != nil {
 		t.Fatal(err)
 	}
 	jobs, err := s.makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})

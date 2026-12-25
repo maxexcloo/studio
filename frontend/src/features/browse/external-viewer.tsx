@@ -6,7 +6,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { play } from "../../lib/play";
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { isTyping, SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton } from "../../ui/action-bar";
@@ -31,7 +31,7 @@ import { STRIP_HEIGHT } from "../viewer/strip";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
-import type { Offer } from "./offer";
+import { hideItem, type Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
 import { setPlaying, setViewing, viewing } from "./open";
 import { ThumbsStrip } from "./thumbs-strip";
@@ -66,12 +66,6 @@ export type ExternalAction = {
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
 };
-
-/** Whether a key goes to a field; a toggle's radio keeps none, so after a press the arrows still page. */
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  !t.matches("[type=radio]") &&
-  (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Whether `el` lies over the viewer: what opens later follows it in the page, and what it opened over comes before. */
 const above = (viewer: HTMLElement | undefined, el: Node) =>
@@ -316,13 +310,19 @@ export function ExternalViewer(props: {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
       // such as a picker's search, doesn't: the top layer alone answers, so Escape closes only it.
-      if (typing(e.target) && above(viewer.element, e.target as Node)) return;
+      if (isTyping(e.target) && above(viewer.element, e.target as Node)) return;
       // A dialog, such as the composer, or a menu opened over the viewer answers its own keys.
       if (!untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       const v = untrack(video);
       if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
       else if (v && e.shiftKey && e.key === "ArrowRight") skip(v, SKIP);
+      else if (v && e.key === " " && !(e.target as Element).closest?.("button, a")) {
+        if (v.paused) play(v);
+        else v.pause();
+      } else if (e.key === SHORTCUTS.Viewer.like.keys && untrack(offer)?.collections[0]?.onSelect)
+        untrack(offer)!.collections[0]!.onSelect!();
+      else if (e.key === SHORTCUTS.Viewer.dislike.keys && untrack(offer)) hideItem(untrack(offer)!);
       else if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
       else if (e.key === "Escape" && untrack(sheet)) setSheet(false);
@@ -472,7 +472,7 @@ export function ExternalViewer(props: {
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               {/* Two lines, each truncating, as the main viewer's heading. */}
-              <p class="min-w-0 flex-1 px-3 text-sm">
+              <p class="min-w-0 flex-1 text-sm">
                 <span class="block truncate font-medium">{item()?.title}</span>
                 <Show when={item()?.subtitle}>
                   <span class="block truncate text-xs opacity-60 tabular-nums">
@@ -510,10 +510,11 @@ export function ExternalViewer(props: {
                 <Icon of={Info} />
               </ActionButton>
             </Show>
-            {/* On a phone too, beside the swipe down: Browse opens over Studio, so its way out shows. */}
-            <ActionButton label="Close" onClick={() => pswp?.close()}>
-              <Icon of={X} />
-            </ActionButton>
+            <Show when={desktop()}>
+              <ActionButton label="Close" onClick={() => pswp?.close()}>
+                <Icon of={X} />
+              </ActionButton>
+            </Show>
           </header>
           <div
             data-chrome

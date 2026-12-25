@@ -17,7 +17,7 @@ import { optimistic, queryClient, shared } from "./client";
 import { onEvent } from "./events";
 import { gated } from "./gate";
 import { useModels } from "./models";
-import { hasPlugin, useMe } from "./settings";
+import { hasPlugin, patchCached, useMe } from "./settings";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
@@ -213,10 +213,10 @@ export const useStop = () =>
   }));
 export const useRegenerate = () =>
   useMutation(() => ({
-    mutationFn: (v: { id: string; model?: string; messageId?: number }) =>
+    mutationFn: (v: { id: string; model?: string; messageId?: number; continue?: boolean }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id: v.id },
-        body: { model: v.model, messageId: v.messageId },
+        body: { model: v.model, messageId: v.messageId, continue: v.continue },
       }),
   }));
 /**
@@ -293,10 +293,23 @@ export type ChatChange = StudioRequest<"PUT /api/plugins/chat/conversations/{id}
 /** Changes what `change` names on a conversation; the rest stays. */
 export const updateChat = (id: string, change: ChatChange) =>
   api.request("PUT /api/plugins/chat/conversations/{id}", { params: { id }, body: change });
-export const useUpdateChat = () =>
-  useMutation(() => ({
+export const useUpdateChat = () => {
+  const save = useMutation(() => ({
     mutationFn: (v: { id: string; change: ChatChange }) => updateChat(v.id, v.change),
   }));
+  return {
+    mutate: optimistic(
+      save,
+      ({ id, change }) =>
+        patchCached<Thread>(chatKeys.conversation(id), (thread) => {
+          const next = { ...thread.conversation } as Record<string, unknown>;
+          for (const [k, v] of Object.entries(change))
+            if (v !== undefined) next[k] = v ?? undefined;
+          return { ...thread, conversation: next as ChatConversation };
+        }).rollBack,
+    ),
+  };
+};
 /** Stores a PDF or text file for a message to carry, as its own file rather than pasted text. */
 export const uploadChatFile = (file: File) =>
   api.request("POST /api/plugins/chat/files", { query: { name: file.name }, body: file });

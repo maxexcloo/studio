@@ -1,15 +1,19 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/maxexcloo/studio/internal/tools"
+	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 const writerProperty = `"model":{"type":"string","description":"A Radiance text model to write with; omit for the default text model."}`
@@ -150,6 +154,9 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return refused(nil, err)
 	}
+	if err := s.wantedAnimate(ctx, a, args.GenerationModel, args.IDs); err != nil {
+		return refused(nil, err)
+	}
 	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, switched: switched, Theme: args.Theme,
 		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count}, true))
 }
@@ -192,6 +199,9 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
+	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, args.Mode != "recreate"); err != nil {
+		return refused(nil, err)
+	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
 		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count}))
 }
@@ -214,5 +224,71 @@ func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
+	if err := s.wantedItem(ctx, a, args.ID, args.GenerationModel, false); err != nil {
+		return refused(nil, err)
+	}
 	return refused(s.More(ctx, a, args))
+}
+
+func (s *service) modelCard(ctx context.Context, a store.Account, model string) queue.Capabilities {
+	if model == "" || s.Radiance == nil {
+		return queue.Capabilities{}
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return queue.Capabilities{}
+	}
+	card, err := s.generation(ctx, models, model)
+	if err != nil {
+		return queue.Capabilities{}
+	}
+	return card
+}
+
+func (s *service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64) error {
+	card := s.modelCard(ctx, a, model)
+	if len(ids) == 0 {
+		return tools.WantedSettings(ctx, s.Services, a, model, store.Settings{}, card)
+	}
+	for _, id := range ids {
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil {
+			return err
+		}
+		var settings store.Settings
+		if item.Width > 0 && item.Height > 0 && card.Kind != "" {
+			settings.Size = card.Fit(float64(item.Width)/float64(item.Height), card.Area())
+		}
+		if err := tools.WantedSettings(ctx, s.Services, a, model, settings, card); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool) error {
+	item, err := s.Store.Media(ctx, a.ID, id)
+	if err != nil {
+		return err
+	}
+	effModel := model
+	if effModel == "" && imageEdit && item.Kind == "image" {
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		if prefs.EditModel != nil {
+			effModel = *prefs.EditModel
+		}
+	}
+	effModel = cmp.Or(effModel, item.Model)
+	var settings store.Settings
+	if effModel == item.Model {
+		settings = item.Settings
+		settings.LoRAs = slices.Clone(item.Settings.LoRAs)
+		if settings.Size == "" && item.Width > 0 && item.Height > 0 {
+			settings.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
+		}
+	}
+	return tools.WantedSettings(ctx, s.Services, a, effModel, settings, s.modelCard(ctx, a, effModel))
 }

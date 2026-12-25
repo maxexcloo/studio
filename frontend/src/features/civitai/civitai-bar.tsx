@@ -1,7 +1,6 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { collate } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Chips } from "../../ui/chips";
@@ -154,9 +153,6 @@ export function Filters(props: { mine: Mine }) {
     (isMedia() ? +view.prompted + +!!view.mediaTag : +!!view.types.length + +!!view.tag);
   return (
     <FilterPopup active={active()} onReset={clearFilters}>
-      <Show when={!desktop()}>
-        <ActiveChips />
-      </Show>
       <Show when={!scoped()}>
         <Section title="Base Model">
           <Bases mine={props.mine} />

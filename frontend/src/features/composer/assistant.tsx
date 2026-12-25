@@ -88,7 +88,7 @@ function Tools() {
             const before = draft().negative;
             updateDraft({ negative: out.text.trim() });
             if (before.trim())
-              undoable("Negative prompt replaced", () => updateDraft({ negative: before }));
+              undoable("Negative prompt replaced.", () => updateDraft({ negative: before }));
           })
         }
       >
@@ -172,7 +172,7 @@ function Tools() {
                   askText({
                     title: "Custom Change",
                     label: "Change",
-                    action: "Change Prompt",
+                    action: "Change",
                     placeholder: "Make it a winter scene at dusk",
                     long: true,
                     enter: true,

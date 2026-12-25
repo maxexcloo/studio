@@ -127,7 +127,7 @@ export function Notices(props: { close: () => void }) {
           }
         >
           <Icon of={Pause} class="fill-current" />
-          Paused by an admin.
+          Paused by an administrator.
         </Notice>
       </Show>
     </>

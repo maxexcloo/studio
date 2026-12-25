@@ -429,9 +429,6 @@ func (v snapshot) kinds(s *service) []string {
 	}
 	return ordered(out, func(kind string) float64 {
 		q := v.allowance[kind]
-		if q.Unlimited {
-			return 0
-		}
 		if q.Limit == 0 {
 			return 1
 		}
@@ -754,7 +751,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if pending.Source == "love" && pending.Kind == "image" {
 		s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases())
 	} else if pending.Source == "love" {
-		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, lean.steering.Phrases()); err != nil {
+		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering.Phrases()); err != nil {
 			return err
 		}
 	}

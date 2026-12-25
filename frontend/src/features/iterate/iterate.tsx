@@ -330,7 +330,7 @@ export default function Iterate() {
         class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <DetailHeader
-          title={shown()?.name ?? "New Iterate"}
+          title={shown()?.name ?? "New Session"}
           back={
             <Button
               variant="ghost"

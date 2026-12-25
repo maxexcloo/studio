@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 
 import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
@@ -14,12 +14,14 @@ import { chatPrefs } from "./current";
 export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   const models = useChatModels(),
     family = useChatFamily();
+  // Snapshot Recent on open so picking a model never jumps or grows the list while it closes.
+  const opened = untrack(() => [props.model, ...chatPrefs.recent]);
   const groups = (q: string) => {
     // A model no administrator has reviewed lists only while it is the one chosen.
     const all = offered(models.data ?? [], props.model);
     const find = q.trim().toLowerCase();
     const byId = new Map(all.map((m) => [m.id, m]));
-    const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
+    const recent = new Set(find ? [] : opened);
     // Recent repeats its models under their families, so each family stays whole.
     const recentList = [...recent].flatMap((id) => byId.get(id) ?? []).filter((m) => !m.member);
     const families = new Map<string, ChatModel[]>();
@@ -67,6 +69,9 @@ export function ChatModelChip(props: {
 }) {
   const models = useChatModels();
   const current = () => models.data?.find((m) => m.id === props.model);
+  // Hold the Thinking footer steady while a pick closes the popup so it never resizes mid-exit.
+  const [frozen, setFrozen] = createSignal<boolean>();
+  const reasoning = () => frozen() ?? !!current()?.reasoning;
   return (
     <PickerChip
       label="Model"
@@ -76,9 +81,9 @@ export function ChatModelChip(props: {
       tall
       disabled={props.disabled}
       text={current()?.name ?? "Model"}
-      footer={
-        <Show when={current()?.reasoning}>
-          <div class="flex items-center justify-between gap-3">
+      footer={() =>
+        reasoning() ? (
+          <div class="flex w-full items-center justify-between gap-3">
             <span class="text-sm">Thinking</span>
             <Segmented
               label="Thinking"
@@ -87,18 +92,22 @@ export function ChatModelChip(props: {
               options={THINKING}
             />
           </div>
-        </Show>
+        ) : undefined
       }
     >
-      {(close) => (
-        <ChatModelList
-          model={props.model}
-          onPick={(id) => {
-            props.onPick(id);
-            close();
-          }}
-        />
-      )}
+      {(close) => {
+        setFrozen(undefined);
+        return (
+          <ChatModelList
+            model={props.model}
+            onPick={(id) => {
+              setFrozen(!!current()?.reasoning);
+              close();
+              props.onPick(id);
+            }}
+          />
+        );
+      }}
     </PickerChip>
   );
 }

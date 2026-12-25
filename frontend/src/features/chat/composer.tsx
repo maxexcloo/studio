@@ -273,7 +273,7 @@ export function Composer(props: {
               <Button
                 size="sm"
                 variant="secondary"
-                class="shrink-0 rounded-full!"
+                class="shrink-0"
                 onClick={() => {
                   setText(line());
                   flush();
@@ -367,7 +367,6 @@ export function Composer(props: {
                 <Button
                   variant="secondary"
                   label="Stop"
-                  class="rounded-full!"
                   onClick={() => props.conversation && stop.mutate(props.conversation.id)}
                 >
                   <Icon of={Square} class="fill-current" />
@@ -376,7 +375,6 @@ export function Composer(props: {
               <Button
                 type="submit"
                 label="Send"
-                class="rounded-full!"
                 disabled={(!text().trim() && !readable().length) || !model() || uploading()}
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
               >

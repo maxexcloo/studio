@@ -459,8 +459,8 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 		t.Fatalf("the project stats should count the reviewed miss: %+v", stats)
 	}
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, results[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
-	if mediaVerdict(t, f, results[0].Jobs[0].Media[0].ID) != "neutral" {
-		t.Fatal("a project that keeps its taste local should not set media verdicts")
+	if mediaVerdict(t, f, results[0].Jobs[0].Media[0].ID) != "star" {
+		t.Fatal("liking a card in a local-taste project should still like it in the gallery")
 	}
 	apitest.Request(t, f, "PUT", project, fmt.Sprintf(`{"name":"Reef","enabled":true,"version":%d,"brief":{"description":"a moonlit reef"}}`, created.Version), nil, 200).Body.Close()
 	changes := apitest.ReadJSON[struct {
@@ -549,8 +549,8 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	}
 	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["suggestions"]}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
-	if mediaVerdict(t, f, cards[0].Jobs[0].Media[0].ID) != "neutral" {
-		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
+	if mediaVerdict(t, f, cards[0].Jobs[0].Media[0].ID) != "star" {
+		t.Fatal("with Dream's taste off, a Like should still like the item in the gallery")
 	}
 }
 

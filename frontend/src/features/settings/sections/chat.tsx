@@ -19,7 +19,7 @@ export default function Chat() {
   return (
     <>
       <Show when={preferences.data?.chatPresets?.length}>
-        <Group title="Chat Presets" hint="Saved from a chat's settings beside its model.">
+        <Group title="Chat Presets">
           <Preview items={sortedBy(preferences.data?.chatPresets, (p) => p.name)}>
             {(preset) => (
               <RecordRow

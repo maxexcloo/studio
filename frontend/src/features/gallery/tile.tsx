@@ -277,7 +277,7 @@ export function Tile(props: {
                     </span>
                   )}
                 </Show>
-                <Show when={stacked(props.item)}>
+                <Show when={stacked(props.item) && !props.open}>
                   <StackCount item={props.item} />
                 </Show>
                 <Show when={desktop() && mark()}>

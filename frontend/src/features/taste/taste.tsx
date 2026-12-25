@@ -47,7 +47,6 @@ export default function Taste() {
         <Show when={hasPlugin(me, "dream")}>
           <EntryList
             title="Cast"
-            hint="People Dream casts, so faces and builds vary."
             noun="Person"
             empty="No People"
             entries={prefs().cast ?? []}
@@ -55,15 +54,10 @@ export default function Taste() {
           />
         </Show>
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
-        <Asks
-          title="Learnt Avoidances"
-          hint="Left out everywhere until removed."
-          asks={asks("avoid").filter((a) => !a.suggested)}
-        />
+        <Asks title="Learnt Avoidances" asks={asks("avoid").filter((a) => !a.suggested)} />
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
           title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
-          hint={learntFrom() ? undefined : "Make, like and dislike a few results, then Refresh."}
           action={
             <Button
               size="sm"

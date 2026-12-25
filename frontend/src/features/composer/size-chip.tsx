@@ -141,7 +141,7 @@ export function SizeChip() {
 }
 
 const CUSTOM = "Custom",
-  AUTO = "Auto";
+  AUTO = "Automatic";
 
 function SizePicker(props: {
   sizes: ReturnType<typeof useSizes>;

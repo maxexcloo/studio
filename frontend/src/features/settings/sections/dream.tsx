@@ -8,6 +8,7 @@ import {
   useSaveAllocation,
   useSaveDreamSettings,
 } from "../../../queries/dream";
+import { useModels } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
@@ -24,9 +25,14 @@ const MIX: Numeric[] = ["mixComparisons", "mixExisting", "mixNew"];
 
 const lengths: [string, string][] = [
   ["0", "Off"],
-  ["-1", "Auto"],
+  ["-1", "Automatic"],
   ["20", "20 s"],
   ["30", "30 s"],
+];
+const longClips: [string, string][] = [
+  ["off", "Off"],
+  ["sometimes", "Sometimes"],
+  ["often", "Often"],
 ];
 const explorations: [string, string][] = [
   ["familiar", "Familiar"],
@@ -35,7 +41,7 @@ const explorations: [string, string][] = [
 ];
 const upscales: [string, string][] = [
   ["off", "Off"],
-  ["auto", "Auto"],
+  ["auto", "Automatic"],
   ["2x", "2×"],
   ["4x", "4×"],
 ];
@@ -43,6 +49,12 @@ const upscales: [string, string][] = [
 /** Dream: what Dream makes and how much. Values an administrator set show locked. */
 export default function Dream() {
   const state = useDreamState();
+  const models = useModels();
+  const canMakeLongClips = () =>
+    value("videos") &&
+    !!models.data?.some(
+      (m) => m.capabilities.kind === "video" && (m.capabilities.length?.maxLongFrames ?? 0) > 0,
+    );
   const save = useSaveDreamSettings();
   const pause = usePause();
   const [local, setLocal] = createSignal<Partial<DreamPersonal>>({});
@@ -125,7 +137,7 @@ export default function Dream() {
     </Show>
   );
   const Choice = (p: {
-    name: "exploration" | "targetLength" | "upscaleKept";
+    name: "exploration" | "longClips" | "targetLength" | "upscaleKept";
     label: string;
     options: [string, string][];
     hint: string;
@@ -175,6 +187,14 @@ export default function Dream() {
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
         />
+        <Show when={canMakeLongClips()}>
+          <Choice
+            name="longClips"
+            label="Long Videos"
+            options={longClips}
+            hint="How often Dream makes a longer clip."
+          />
+        </Show>
         <Show when={admin() && state.data.limits.unseenLimit > 0}>
           <SwitchRow
             label="Never Pause"
@@ -201,35 +221,20 @@ export default function Dream() {
           />
         </Show>
       </Group>
-      <Group
-        title="Daily Limits"
-        hint={
-          admin() && value("noDailyLimit") ? undefined : "Up to the administrator's daily limits."
-        }
-      >
-        <Show when={admin()}>
-          <SwitchRow
-            label="No Daily Limit"
-            hint="Keeps making cards past the daily limits."
-            checked={value("noDailyLimit")}
-            onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
-          />
-        </Show>
-        <Show when={!(admin() && value("noDailyLimit"))}>
-          <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
-            {([key, label]) => (
-              <Slider
-                class="py-2.5"
-                label={label}
-                value={limit(key)}
-                min={0}
-                max={state.data.limits[key]}
-                format={(v) => `${v} a day`}
-                onChange={(v) => setLimit(key, v)}
-              />
-            )}
-          </For>
-        </Show>
+      <Group title="Daily Limits">
+        <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
+          {([key, label]) => (
+            <Slider
+              class="py-2.5"
+              label={label}
+              value={limit(key)}
+              min={0}
+              max={state.data.limits[key]}
+              format={(v) => `${v} a day`}
+              onChange={(v) => setLimit(key, v)}
+            />
+          )}
+        </For>
       </Group>
       <Group title="Kept Results">
         <Choice

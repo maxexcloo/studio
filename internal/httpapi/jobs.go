@@ -207,6 +207,7 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, group, before, limit+1, statuses...)
 	if lookup(w, err) {
+		a.Queue.Annotate(r.Context(), jobs)
 		page(w, jobs, limit, func(job store.Job) int64 { return job.ID })
 	}
 }
@@ -222,7 +223,9 @@ func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		job, err = a.DB.AnyJob(r.Context(), session.Account.ID, n)
 	}
 	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, job)
+		annotated := []store.Job{job}
+		a.Queue.Annotate(r.Context(), annotated)
+		plugin.JSON(w, http.StatusOK, annotated[0])
 	}
 }
 

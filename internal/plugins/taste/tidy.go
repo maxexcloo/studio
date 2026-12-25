@@ -181,6 +181,10 @@ func (r result) has(ref taste.Ref) bool {
 	return false
 }
 
+// verdictTeaches excludes media whose latest verdict was recorded with Taste off (such as a Dream
+// like while Dream taste is off or in a local-taste project).
+const verdictTeaches = "coalesce((SELECT teaches FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1), 1) != 0"
+
 func readResults(ctx context.Context, tx *sql.Tx, account int64, where string, limit int) ([]result, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT m.prompt,m.title,m.tags,m.model,(SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),
 		m.verdict='star',m.created_at FROM media m WHERE m.account_id=? AND m.deleted_at IS NULL AND `+where+` ORDER BY m.id DESC LIMIT ?`, account, limit)

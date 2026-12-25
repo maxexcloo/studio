@@ -119,7 +119,7 @@ function Body(props: { item: StoreMedia }) {
   const modelRow = (): Fact => {
     const name = named(props.item.model, props.item.modelName);
     if (!name) return ["Model", props.item.model, "stored"];
-    const cloudy = cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : "";
+    const cloudy = admin() && cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : "";
     return [
       "Model",
       (admin() ? name : plainModelName(name)) + cloudy,
@@ -142,7 +142,7 @@ function Body(props: { item: StoreMedia }) {
       "Ran On",
       admin() && p().served && p().served !== props.item.model ? modelName(p().served!) : undefined,
     ],
-    ["Fallback", props.item.fallback],
+    ["Fallback", admin() ? props.item.fallback : undefined],
     ...settingRows(
       props.item,
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
@@ -215,7 +215,7 @@ function Body(props: { item: StoreMedia }) {
         <FactSection title="Generation" rows={generation()} />
       </Show>
       <LoraSection items={loras()} />
-      <Show when={embedded()}>
+      <Show when={admin() ? embedded() : undefined}>
         {(e) => (
           <>
             <FactSection
@@ -246,7 +246,9 @@ function Body(props: { item: StoreMedia }) {
       </Show>
       <Lineage item={props.item} />
       <FactSection title="File" rows={output()} />
-      <FactSection title="Timing" rows={timingRows(full())} keep />
+      <Show when={admin()}>
+        <FactSection title="Timing" rows={timingRows(full())} keep />
+      </Show>
     </div>
   );
 }

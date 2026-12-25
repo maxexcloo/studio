@@ -217,9 +217,6 @@ export default function Performance() {
         <Show when={shows("averages")}>
           <Group
             title="Averages"
-            hint={`Times include any wait at Radiance${
-              hasPlugin(me, "cloud") ? " or the cloud" : ""
-            }. Slow is the time 95% of runs finish within.`}
             empty={
               !averaged().rows.length &&
               (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
@@ -231,7 +228,6 @@ export default function Performance() {
         <Show when={performance.data?.gateway && shows("gateway")}>
           <Group
             title="Cloud Gateway"
-            hint="Every client's requests since the gateway started."
             empty={
               !gateway().rows.length &&
               (narrowed() && performance.data?.gateway?.models?.length
@@ -245,7 +241,7 @@ export default function Performance() {
           </Group>
         </Show>
         <Show when={fleet().rows.length && shows("fleet")}>
-          <Group title="Radiance Now" hint="Each model's last load, park and restore.">
+          <Group title="Radiance Now">
             <StatTable sorted={fleet().sorted} rows={fleet().rows} />
           </Group>
         </Show>

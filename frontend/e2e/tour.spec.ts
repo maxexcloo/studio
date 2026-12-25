@@ -238,7 +238,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await noCards(c.page);
       await open(c.page, "/dream");
-      await expect(c.page.getByText("Dream Is Paused")).toBeVisible();
+      await expect(c.page.getByText("No More Results")).toBeVisible();
     },
   ],
   [

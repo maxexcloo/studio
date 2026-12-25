@@ -21,21 +21,22 @@ export function useNow() {
 /** The job `openActivity` brings into view, listed however far down it is. */
 export const [wantedJob, setWantedJob] = createSignal<number>();
 
-/** Activity's sections, in order: what runs, what waits and what failed. */
-export const SECTIONS = ["Running", "Waiting", "Failed"] as const;
+/** Activity's sections, in order: active work (running and waiting together by run) and failed. */
+export const SECTIONS = ["Running & Waiting", "Failed"] as const;
 export type Section = (typeof SECTIONS)[number];
 export const sectionOf = (job: StoreJob): Section =>
-  job.status === "queued" ? "Waiting" : job.status === "failed" ? "Failed" : "Running";
+  job.status === "failed" ? "Failed" : "Running & Waiting";
 const isDream = (job: StoreJob) => job.origin === "dream";
 // A job just sent has no place from the server yet, which puts it after the rest.
 const place = (job: StoreJob) => job.line || Infinity;
+const rank = (job: StoreJob) => (job.status === "failed" ? 2 : job.status === "queued" ? 1 : 0);
 /** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
 export const stale = (j: StoreJob) =>
   j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
 /** Running first, oldest first; then waiting in the server's line; then failed, newest first. */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
-  SECTIONS.indexOf(sectionOf(a)) - SECTIONS.indexOf(sectionOf(b)) ||
+  rank(a) - rank(b) ||
   (a.status === "failed"
     ? b.updatedAt - a.updatedAt
     : a.status === "queued"
@@ -120,9 +121,36 @@ export const linePositions = (jobs: StoreJob[]) =>
   );
 
 /** Every waiting row moves, anywhere that keeps a person's own work ahead of Dream's, as the server does. */
-export const movable = (e: Entry) => e.section === "Waiting";
+export const movable = (e: Entry) =>
+  e.section === "Running & Waiting" && e.jobs.every((j) => j.status === "queued");
 export const ownFirst = (order: Entry[]) =>
   order.every((e, i) => !i || !order[i - 1].dream || e.dream);
+
+/**
+ * Where a dropped run lands in the waiting line: right before the first waiting job of the next
+ * shown row that has one, or else right after the last waiting job of the row above.
+ */
+export function placedRun(shown: Entry[], waiting: Map<number, number>, id: string) {
+  const entry = shown.find((e) => e.id === id)!,
+    moving = entry.jobs.map((j) => j.id),
+    rest = [...waiting.keys()].filter((job) => !moving.includes(job)),
+    at = shown.indexOf(entry);
+  const below = shown.slice(at + 1).find((e) => e.jobs.some((j) => waiting.has(j.id)));
+  if (below)
+    return {
+      ids: moving,
+      position: Math.min(
+        ...below.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id)),
+      ),
+    };
+  const above = shown.slice(0, at).findLast((e) => e.jobs.some((j) => waiting.has(j.id)));
+  return {
+    ids: moving,
+    position: above
+      ? Math.max(...above.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id))) + 1
+      : 0,
+  };
+}
 
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,

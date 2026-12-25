@@ -1,5 +1,5 @@
 import { useBeforeLeave } from "@solidjs/router";
-import { lazy, Loading, Match, Show, Switch } from "solid-js";
+import { createEffect, lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { useReopen } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
@@ -26,6 +26,13 @@ export function Browser() {
     const s = browsing();
     return s && hasPlugin(me, s) ? s : undefined;
   };
+  createEffect(
+    () => !!source(),
+    (open) => {
+      document.documentElement.toggleAttribute("data-browse", open);
+      return () => document.documentElement.removeAttribute("data-browse");
+    },
+  );
   // Studio's own actions that open another page, such as the composer, leave Browse for it; the
   // pages beneath only replace their address, which keeps it.
   useBeforeLeave((e) => !e.options?.replace && browsing() && setBrowsing(undefined));

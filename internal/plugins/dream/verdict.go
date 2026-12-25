@@ -23,6 +23,7 @@ type feedback struct {
 	WinnerID int64             `json:"winnerId,omitempty"`
 	Ratings  map[int64]float64 `json:"ratings,omitempty"`
 	Members  map[int64]string  `json:"members,omitempty"`
+	Reasons  map[int64]string  `json:"reasons,omitempty"`
 	Reason   string            `json:"reason,omitempty"`
 }
 
@@ -47,6 +48,16 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	n := float64(len(ids))
 	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "dislike" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
+	}
+	if len(v.Reasons) != 0 {
+		if v.Action != "members" {
+			return nil, errVerdict
+		}
+		for _, r := range v.Reasons {
+			if !slices.Contains(passReasons, r) {
+				return nil, errVerdict
+			}
+		}
 	}
 	// A whole-card Dislike or Neither without a reason is a plain Dislike. A member passed within
 	// Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
@@ -202,21 +213,24 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	for _, media := range ids {
 		ch := choices[media]
 		verdict := ""
+		if ch.verdict == "like" {
+			verdict = "star"
+		}
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
 				// The star counts 1 in Taste as well.
-				verdict, weights[media] = "star", ch.weight
+				weights[media] = ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
-				if vote.Reason == "taste" {
+				if vote.Reason == "taste" || vote.Reasons[media] == "taste" {
 					passed = append(passed, media)
 				}
 			case ch.weight != 0:
 				weights[media] = ch.weight
 			}
 		}
-		if err := setMember(ctx, tx, account, id, media, ch.verdict, verdict); err != nil {
+		if err := setMember(ctx, tx, account, id, media, ch.verdict, verdict, c.teaches); err != nil {
 			return out, err
 		}
 		if ch.verdict != "pass" {
@@ -256,7 +270,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 
 // setMember stores a member's choice and, for a like or disliking pass, its media verdict (star or hide), keeping
 // the verdict it replaced for Undo. Kept and liked results join the gallery.
-func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string) error {
+func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string, teaches bool) error {
 	var previous *string
 	if verdict != "" {
 		var current string
@@ -265,7 +279,7 @@ func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choi
 		}
 		if current != verdict {
 			previous = &current
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", media, current, time.Now().UnixMilli()); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,?,?,?)", media, current, time.Now().UnixMilli(), teaches); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, media); err != nil {
