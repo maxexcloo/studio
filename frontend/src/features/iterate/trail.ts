@@ -6,13 +6,14 @@ import type { ChatTrailStepWritten, StoreJob, StudioRequest } from "../../api/ty
 import { cachedJob, finished } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { undoable } from "../../lib/undo";
-import { desktop, wide } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { askTrailStep } from "../../queries/composer";
 import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
 import { settleProposal } from "../composer/proposal";
 import { page } from "../shell/pages";
+import { fresh, listing, setBrowsing, setListed, show, trail } from "./shown";
 
 type Body = StudioRequest<"POST /api/jobs">;
 
@@ -35,12 +36,8 @@ export type Pending = {
   varied?: boolean;
 };
 
-// A trail started from a picture names it after its UUID, so the picture heads it wherever it opens.
-const fresh = (from?: number) => `trail:${crypto.randomUUID()}${from ? `:${from}` : ""}`;
 /** The picture a trail started from, which heads it as its first step. */
 export const seedOf = (ref: string) => Number(ref.split(":")[2]) || undefined;
-/** Every trail's steps: sets of pictures, newest first. */
-export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
 export const trailSteps = (ref: string) => ({
   "origin-ref": ref,
@@ -48,15 +45,6 @@ export const trailSteps = (ref: string) => ({
   review: "any",
   limit: "12",
 });
-// The trail open in this tab, which a reload opens again as Chat's address does its chat.
-const kept = sessionStorage.getItem("iterate");
-/** The trail the page shows and adds to: an empty one until one is picked. */
-const [trail, setTrail] = createSignal(kept ?? fresh());
-export { trail };
-const show = (ref: string) => {
-  setTrail(ref);
-  sessionStorage.setItem("iterate", ref);
-};
 export const [pending, setPending] = createSignal<Pending[]>([]);
 /** Whether the open trail's newest change is still being written, so there is no prompt to change yet. */
 export const writingStep = () => pending().some((p) => p.writing && p.trail === trail());
@@ -123,19 +111,6 @@ export const cancelVary = () => {
 
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
-
-/** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */
-const [browsing, setBrowsing] = createSignal(!kept);
-export { setBrowsing };
-export const listing = () => browsing() && !wide();
-/** Whether Back goes to the list from a trail picked there, or leaves the list a session opened on. */
-const [listed, setListed] = createSignal(!kept);
-export { listed };
-/** Shows the list over the open trail, which Back then returns to. */
-export const showList = () => {
-  setListed(false);
-  setBrowsing(true);
-};
 
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {

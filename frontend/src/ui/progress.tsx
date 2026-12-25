@@ -1,17 +1,21 @@
-import { Progress as KProgress } from "@kobalte/core/progress";
-
-/** A thin brand-coloured progress bar on Kobalte; the fill scales by transform so updates never lay out. */
+/** A thin brand-coloured progress bar; the fill scales by transform so updates never lay out. */
 export function Progress(props: { value: number; label: string; class?: string }) {
   return (
-    <KProgress value={props.value} class={["w-full pt-1", props.class]}>
-      <KProgress.Label class="sr-only">{props.label}</KProgress.Label>
-      <KProgress.Track class="relative h-1 overflow-hidden rounded-xs bg-default">
-        <KProgress.Fill
+    <div
+      role="progressbar"
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={props.value}
+      class={["w-full pt-1", props.class]}
+    >
+      <div class="relative h-1 overflow-hidden rounded-xs bg-default">
+        <div
           class="absolute start-0 top-0 h-full w-full origin-left rounded-xs bg-brand"
           style={{ transform: `scaleX(${props.value / 100})` }}
         />
-      </KProgress.Track>
-    </KProgress>
+      </div>
+    </div>
   );
 }
 
@@ -25,12 +29,14 @@ export function Progress(props: { value: number; label: string; class?: string }
 export function ProgressRing(props: { value: number; label: string }) {
   const unknown = () => props.value <= 0;
   return (
-    <KProgress
-      value={props.value}
-      indeterminate={unknown()}
+    <div
+      role="progressbar"
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={unknown() ? undefined : props.value}
       class="pointer-events-none absolute inset-0 m-auto size-8.5"
     >
-      <KProgress.Label class="sr-only">{props.label}</KProgress.Label>
       <svg
         viewBox="0 0 40 40"
         fill="none"
@@ -48,7 +54,7 @@ export function ProgressRing(props: { value: number; label: string }) {
           style={{ "stroke-dasharray": `${unknown() ? 25 : props.value} 100` }}
         />
       </svg>
-    </KProgress>
+    </div>
   );
 }
 
