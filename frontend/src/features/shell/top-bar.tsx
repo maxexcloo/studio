@@ -25,7 +25,7 @@ import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
-import { listing as listingTrail, showList as showTrails } from "../iterate/trail";
+import { listing as listingTrail, showList as showTrails } from "../iterate/shown";
 import { AccountMenu } from "./account-menu";
 import {
   indicator,

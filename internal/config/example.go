@@ -15,7 +15,8 @@ const exampleHeader = `# Studio's configuration, generated from the settings it 
 # every key is optional and shows its default or an example. Settings marked (app) can also be set
 # in Administration, where a value here wins and shows locked; Studio keeps it, so
 # taking it out of this file leaves it as it was. Secrets are named by environment variable, never
-# written here.
+# written here: each setting ending -env shows the variable Studio reads by itself, and naming
+# another makes that one required.
 #
 #   studio --config studio.yaml --check
 #

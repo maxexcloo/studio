@@ -15,7 +15,7 @@ const left = (u: GalleryStatus) =>
   Math.max(u.captionsOn ? u.captions : 0, u.vectorsOn ? u.vectors : 0) + u.failed;
 const n = (v: number) => v.toLocaleString("en-AU");
 
-/** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, metadata left naming what is gone, and Restart Studio. */
+/** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, metadata left naming what is gone, and the setup steps and Restart Studio. */
 export default function Upkeep() {
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
@@ -70,6 +70,14 @@ export default function Upkeep() {
       <Placed section="upkeep" />
       <Metadata />
       <Group title="Server">
+        <Row
+          label="Set Up Studio"
+          hint="Opens the setup steps again: Radiance, models and plugins."
+        >
+          <Button as="a" size="sm" variant="secondary" href="/setup">
+            Open
+          </Button>
+        </Row>
         <Row label="Restart Studio" hint="Applies changed settings.">
           <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
             Restart

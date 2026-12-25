@@ -5,34 +5,18 @@ import { createSearch } from "../../lib/search";
 import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
-import { useFacets, useTags } from "../../queries/media";
+import { useTags } from "../../queries/media";
 import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { ShowMore } from "../../ui/group";
 import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
+import { TITLES } from "./facets";
 import { listFilter } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, viewIsOrigin, type Facet, type Kind } from "./state";
+import { choices, choose, type Facet, type Kind } from "./state";
 
-/** The facets' titles, in the filters' A–Z order. */
-export const TITLES: Record<Facet, string> = {
-  aspect: "Aspect Ratio",
-  lora: "LoRA",
-  model: "Model",
-  origin: "Origin",
-  size: "Size",
-  tag: "Tag",
-};
-const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"> = {
-  model: "models",
-  lora: "loras",
-  aspect: "aspects",
-  size: "sizes",
-  origin: "origins",
-  tag: "tags",
-};
 // A facet with more values than this is long: searchable, most used first, its first screenful shown
 // (the chosen, then the most used) until Show All or a search mounts the rest.
 const LONG = 12;
@@ -184,31 +168,4 @@ export function FacetValues(props: {
       </Show>
     </div>
   );
-}
-
-/**
- * Each facet's values, and the facets that would narrow the list: more than one value, or one chosen.
- * A reader that isn't `wanted` takes what is cached and keeps the counts from being reread for it.
- */
-export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
-  const facets = useFacets(() => listFilter(kind()), wanted);
-  // Only counts that have landed are read, so the filters that need none show without them.
-  const data = () => (facets.isSuccess ? facets.data : undefined);
-  const values = (f: Facet) => data()?.[KEYS[f]] ?? [];
-  return {
-    shown: () =>
-      (Object.keys(TITLES) as Facet[]).filter(
-        (f) =>
-          !(f === "origin" && viewIsOrigin(choices(kind()))) &&
-          (values(f).length > 1 || choices(kind())[f].length),
-      ),
-    /** Throws counts that failed to load, for a Guard to show. */
-    Failure: () => {
-      if (facets.isError) throw facets.error;
-      return null;
-    },
-    values,
-    /** Whether the gallery holds more tags than the counts list. */
-    moreTags: () => !!data()?.moreTags,
-  };
 }

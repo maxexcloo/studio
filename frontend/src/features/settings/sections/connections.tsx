@@ -33,7 +33,11 @@ export default function Connections() {
           label={c().uses}
           hint={[
             status(c()),
-            c().key ? `Key from ${c().key}` : "No key",
+            c().key
+              ? `Key from ${c().key}`
+              : c().variable
+                ? `No key; ${c().variable} gives one`
+                : "No key",
             !c().settings?.length && c().url,
           ]
             .filter(Boolean)

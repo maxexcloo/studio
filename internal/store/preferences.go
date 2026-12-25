@@ -39,11 +39,11 @@ type Preferences struct {
 	// means on.
 	EnterToGenerate *bool `json:"enterToGenerate,omitempty" tool:"Enter sends the composer's prompt."`
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
-	// unless a run chooses its own; unset or off sends them as written.
-	Enhance string `json:"enhance,omitempty" tool:"Improve Prompt style ID for prompts typed in Studio; off sends them as written."`
+	// unless a run chooses its own; unset is DefaultEnhance and off sends them as written.
+	Enhance string `json:"enhance,omitempty" tool:"Improve Prompt style ID for prompts typed in Studio; unset, improve:enhance; off sends them as written."`
 	// EnhanceAddOns are the Enhance add-ons ticked for those prompts (see AddOnGuides); unset
-	// means Follow Guides alone.
-	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty" tool:"Enhance add-ons for prompts typed in Studio: guides (follow the model's guide), negative (write a negative prompt) or Improve Prompt add-on style IDs."`
+	// means DefaultAddOns, or Follow Guides alone with Enhance off.
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty" tool:"Enhance add-ons for prompts typed in Studio: guides (follow the model's guide), negative (write a negative prompt) or Improve Prompt add-on style IDs; unset, guides, negative and improve:fix, or guides alone while enhance is off."`
 	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
@@ -213,10 +213,21 @@ const (
 	AddOnNegative = "negative"
 )
 
-// AddOns are the account's Enhance add-ons.
-func (p Preferences) AddOns() []string {
+// DefaultEnhance and DefaultAddOns, comma-separated, are the Enhance level and add-ons of an
+// account that never chose.
+const (
+	DefaultEnhance = "improve:enhance"
+	DefaultAddOns  = AddOnGuides + "," + AddOnNegative + ",improve:fix"
+)
+
+// AddOns are the account's Enhance add-ons beside a level, "" for off, which sends the prompt as
+// written unless they chose add-ons.
+func (p Preferences) AddOns(level string) []string {
 	if p.EnhanceAddOns == nil {
-		return []string{AddOnGuides}
+		if level == "" {
+			return []string{AddOnGuides}
+		}
+		return strings.Split(DefaultAddOns, ",")
 	}
 	return append([]string{}, *p.EnhanceAddOns...)
 }

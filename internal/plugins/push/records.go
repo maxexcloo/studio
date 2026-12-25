@@ -30,8 +30,8 @@ type Preferences struct {
 	DreamPaused bool `json:"dreamPaused"`
 }
 
-// defaultPreferences are an account's that never chose: it hears about its own generations.
-var defaultPreferences = Preferences{ChatReply: true, JobDone: true, JobFailed: true}
+// defaultPreferences are an account's that never chose: it hears about nothing until it does.
+var defaultPreferences = Preferences{}
 
 var ErrEndpointConflict = errors.New("This push destination is already registered")
 
@@ -115,8 +115,7 @@ func (r records) preferences(ctx context.Context, account int64) (Preferences, e
 // addUnread counts one more unseen finished-job notification and returns the total.
 func (r records) addUnread(ctx context.Context, account int64) (unread int, err error) {
 	err = r.db.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO push_preferences(account_id,job_done,job_failed,dream_quota,dream_paused,unread)
-			VALUES (?,1,1,0,0,1) ON CONFLICT(account_id) DO UPDATE SET unread=unread+1 RETURNING unread`, account).Scan(&unread)
+		return tx.QueryRowContext(ctx, `UPDATE push_preferences SET unread=unread+1 WHERE account_id=? RETURNING unread`, account).Scan(&unread)
 	})
 	return unread, err
 }

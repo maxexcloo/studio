@@ -264,6 +264,12 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 	}
 }
 
+func TestChatModelsSayRadianceIsDown(t *testing.T) {
+	t.Parallel()
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 424).Body.Close()
+}
+
 func TestChatOnCloudModels(t *testing.T) {
 	t.Parallel()
 	var asked, sawImage, effort atomic.Value

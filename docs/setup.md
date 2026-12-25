@@ -12,10 +12,29 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 | [`config/compose.yaml`](../config/compose.yaml) with [`studio.yaml`](../config/studio.yaml) | Usernames and passwords | Off          | Its own container                       |
 | [`config/kubernetes.yaml`](../config/kubernetes.yaml)                                       | Single sign-on          | On           | Optional                                |
 
-- **Binary:** Studio looks for Radiance at <http://localhost:8000> and asks for another address on first run. It keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
+- **Binary:** Studio keeps its data in `data`, in the folder it starts from. On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
 - **Docker or Podman:** the container uses the host's network, since single-user mode answers only this computer. Podman takes the same commands (`podman run`, `podman compose`).
 - **Compose:** copy [`config/.env.example`](../config/.env.example) to `config/.env` and fill it in first. The first visit sets up Studio's administrator.
 - **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create.
+
+## First Visit
+
+A new Studio opens its setup steps for its first administrator. Each step can be skipped, applies what it changes and has its usual place in Administration:
+
+1. **Your Account:** who you are and how people sign in. With local accounts, the first visit makes the administrator just before.
+2. **Connect Radiance:** its address, found by itself at <http://localhost:8000> or `http://radiance:8000`, and tried before it is saved. A failure says why: nothing answers, the name isn't found, a key is wanted or refused, or something else is there.
+3. **Choose Models:** the image, video and text models new work starts with, and those Studio captions, searches and writes with. Studio picks one for each job Radiance has a model for.
+4. **Choose Plugins:** a switch for each, with what an off one still needs. Studio restarts to apply them.
+5. **Make a First Picture:** a prompt to try, which Images shows as it is made.
+
+Administration › Upkeep › Set Up Studio opens them again. A Studio already in use when it gained these steps doesn't show them by itself. A value set in `studio.yaml` shows locked.
+
+Some things stay outside the app, as they decide how Studio starts or are secret. Set these first, or later and then restart Studio:
+
+- Radiance itself, with at least one image model, and ffmpeg.
+- Sign-in, the server's address and HTTPS, in `studio.yaml`, for anyone but this computer.
+- Keys, each in its environment variable, with no line in `studio.yaml`: `STUDIO_RADIANCE_API_KEY` if Radiance wants one, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, and `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, which `openssl rand -hex 32` makes. [`configuration.md`](configuration.md#environment-variables) lists them all.
+- A Redlib instance for the Reddit plugin, whose address the app takes.
 
 ## Accounts
 
@@ -28,12 +47,12 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
 
 - **Compose:** the `agent` service, which `agent.url` names.
-- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`, as the end of `config/kubernetes.yaml` shows.
+- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` with the key both share in `STUDIO_AGENT_API_KEY`, as the end of `config/kubernetes.yaml` shows.
 - **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
 
 ## Use From Other Apps
 
-Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+Set `STUDIO_MCP_SIGNING_KEY` to what `openssl rand -hex 32` makes, restart Studio and turn on the MCP plugin in Administration › Plugins, then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
 
 LibreChat, in `librechat.yaml`:
 
@@ -66,6 +85,6 @@ go run ./cmd/fake-radiance
 STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend
 ```
 
-Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, on first run. The last serves the web app with hot reload.
+Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, in the setup steps. The last serves the web app with hot reload.
 
 `go vet ./... && go test -vet=off ./...` runs the Go checks, `npm run check && npm test` in `frontend` the web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).

@@ -26,22 +26,10 @@ import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { ABOUT } from "./about";
 import { useDiscard } from "./discard";
+import { listed, listing, setBrowsing, showList, trail } from "./shown";
 import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
-import {
-  editPrompt,
-  listed,
-  listing,
-  newTrail,
-  openTrail,
-  pending,
-  setBrowsing,
-  showList,
-  setLatest,
-  trail,
-  varyPrompt,
-  writer,
-} from "./trail";
+import { editPrompt, newTrail, openTrail, pending, setLatest, varyPrompt, writer } from "./trail";
 import { NewTrail, TrailList, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */

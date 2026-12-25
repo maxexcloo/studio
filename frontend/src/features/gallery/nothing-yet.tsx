@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { settingsQueries } from "../../data/core";
 import { unanswered, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 
 /** An empty gallery with nothing narrowing it: Radiance's gap when that is why, otherwise the page's one line. */
@@ -23,5 +24,17 @@ export function NothingYet(props: { label: string }) {
       : models.isSuccess && !models.data?.length
         ? "Radiance has no models."
         : undefined;
-  return <Empty>{gap() ?? `No ${props.label}`}</Empty>;
+  return (
+    <Empty
+      action={
+        isAdmin(me) && unanswered(models) ? (
+          <Button as="a" variant="secondary" href="/setup/radiance">
+            Connect Radiance
+          </Button>
+        ) : undefined
+      }
+    >
+      {gap() ?? `No ${props.label}`}
+    </Empty>
+  );
 }

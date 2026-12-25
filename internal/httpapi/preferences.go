@@ -162,30 +162,31 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	// A new Studio asks for Radiance's address until the file or the app sets it.
-	connect, found := false, ""
-	if a.Settings != nil && !a.Settings.File.Has("radiance.url") {
+	// The setup steps start from the address Radiance answers at, until the file or the app sets it.
+	found := ""
+	setup, err := a.needsSetup(r, session.Account)
+	if !lookup(w, err) {
+		return
+	}
+	if setup && !a.Settings.File.Has("radiance.url") {
 		stored, err := a.DB.Settings(r.Context())
 		if !lookup(w, err) {
 			return
 		}
-		_, set := stored["radiance.url"]
-		connect = !set
-		if connect {
+		if _, set := stored["radiance.url"]; !set {
 			found = a.findRadiance(r.Context())
 		}
 	}
 	plugin.JSON(w, 200, struct {
-		URL             string   `json:"publicUrl"`
-		Plugins         []string `json:"plugins"`
-		SingleUser      bool     `json:"singleUser"`
-		ConnectRadiance bool     `json:"connectRadiance"`
+		URL        string   `json:"publicUrl"`
+		Plugins    []string `json:"plugins"`
+		SingleUser bool     `json:"singleUser"`
 		// SignIn is single-user, local or oidc.
 		SignIn      string `json:"signIn"`
 		Agent       bool   `json:"agent"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent != nil, found})
+		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), a.Agent != nil, found})
 }
 
 type radianceProbe struct {

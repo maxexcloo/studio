@@ -464,6 +464,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.screen(ctx, id); err != nil {
 		return err
 	}
+	if err := s.holdTwins(ctx, id); err != nil {
+		return err
+	}
 	if err := s.tryLanded(ctx, id); err != nil {
 		return err
 	}
@@ -796,7 +799,10 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 	if comparison {
 		lane = comparisonUnseen
 	}
-	err := s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	// What was drawn for the idea may be the person's own words, which its writer may have left out.
+	var in inputs
+	_ = json.Unmarshal(pending.Inputs, &in)
+	err := s.Queue.AdmitBatch(queue.WithAsked(ctx, in.look.texts()), a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		stateNow, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err

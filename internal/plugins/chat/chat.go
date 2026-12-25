@@ -117,7 +117,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Chats:   &plugin.Chats{Conversations: conversations},
+		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said},
 		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
 		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
 		Tasks:   tasks,
@@ -254,7 +254,8 @@ func respond(w http.ResponseWriter, err error) bool {
 
 func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	models, err := s.Radiance.Catalogue(r.Context(), s.Store, a)
-	if !respond(w, err) {
+	if err != nil {
+		plugin.Upstream(w, err)
 		return
 	}
 	names, err := library.ModelNames(r.Context(), s.Store)

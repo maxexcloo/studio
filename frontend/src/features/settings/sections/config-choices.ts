@@ -4,8 +4,15 @@ import { createMemo } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { chatQueries } from "../../../data/plugins/chat/queries";
 import { byName } from "../../../lib/sort";
+import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
-import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
+import {
+  answered,
+  localModel,
+  type MediaModel,
+  useCloudModels,
+  useModels,
+} from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 import { keyTitle } from "../form";
@@ -37,12 +44,12 @@ export function useChatModelLists() {
   }));
   return {
     local: (vision = false): MediaModel[] =>
-      (models.data ?? [])
+      answered(models)
         .filter((m) => m.capabilities.kind === "chat" && (!vision || m.capabilities.vision))
         .map(localModel)
         .toSorted(byName),
     cloud: (vision = false): MediaModel[] =>
-      (cards.data ?? [])
+      (ready(cards) ?? [])
         .flatMap((m) =>
           m.cloud && (!vision || m.capabilities?.image)
             ? [
@@ -57,7 +64,7 @@ export function useChatModelLists() {
             : [],
         )
         .toSorted(byName),
-    name: (id: string) => cards.data?.find((m) => m.id === id)?.name,
+    name: (id: string) => ready(cards)?.find((m) => m.id === id)?.name,
   };
 }
 
@@ -93,7 +100,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
     const local = (kind: string): MediaModel[] =>
       kind === "chat" || kind === "vision"
         ? chat.local(kind === "vision")
-        : (models.data ?? [])
+        : answered(models)
             .filter((m) => m.capabilities.kind === kind)
             .map(localModel)
             .toSorted(byName);
@@ -135,7 +142,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
         // A model chosen outside the offered kind still lists, by name, as pickers show it.
         for (const v of current)
           if (!offered.some((m) => m.id === v)) {
-            const known = models.data?.find((m) => m.id === v);
+            const known = answered(models).find((m) => m.id === v);
             offered.push({
               id: v,
               name: known?.name ?? chat.name(v) ?? v,

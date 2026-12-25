@@ -463,8 +463,50 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 	}
 	say(t, s, a, turns, "Allow")
 	s.wg.Wait()
-	if ran != 1 || s.mayRun(t.Context(), a.ID, "c", "home__on") {
+	if ran != 1 || s.mayRun(t.Context(), a.ID, "c", "home__on", "{}") {
 		t.Fatalf("an allowed call ran %d times, or stayed allowed", ran)
+	}
+}
+
+// A risky change of Studio's own waits too, and allowing it allows only what the person saw.
+func TestChatHoldsARiskyChange(t *testing.T) {
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: last.Content, Type: "function", Function: radiance.ChatFunction{Name: "maintenance", Arguments: `{ "action":"restart" }`}}}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	ran := 0
+	s.Tools = map[string]plugin.Tool{"maintenance": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+		Asks: func(raw json.RawMessage) bool { return strings.Contains(string(raw), "restart") },
+		Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			ran++
+			return map[string]bool{"restarting": true}, nil
+		}}}
+	say(t, s, a, turns, "Restart")
+	s.wg.Wait()
+	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
+		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
+	}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE chat_conversations SET allowed=? WHERE id='c'`, allowance("maintenance", `{"action":"restart"}`))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s.mayRun(t.Context(), a.ID, "c", "maintenance", `{"action":"restart","service":"image"}`) {
+		t.Fatal("an allowed call let another run")
+	}
+	say(t, s, a, turns, "Allow")
+	s.wg.Wait()
+	if ran != 1 {
+		t.Fatalf("an allowed call ran %d times", ran)
 	}
 }
 

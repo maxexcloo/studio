@@ -1,0 +1,108 @@
+import { useQuery } from "@tanstack/solid-query";
+import { Globe, Link2Off, RefreshCw, Share } from "lucide";
+
+import { api } from "../../api/client";
+import type { ChatConversation } from "../../api/types.gen";
+import { shareKeys } from "../../data/plugins/shares/queries";
+import { copy } from "../../lib/clipboard";
+import { queryClient, ready, reportError, shared } from "../../queries/client";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { confirmAction } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
+
+/** The account's public chat links, read once for every chat's menu; none while Shares is off. */
+export const useChatLinks = shared(() => {
+  const me = useMe();
+  return useQuery(
+    () => ({
+      queryKey: shareKeys.chats,
+      queryFn: () => api.request("GET /api/plugins/shares/chats"),
+      enabled: hasPlugin(me, "shares"),
+    }),
+    () => queryClient,
+  );
+});
+
+/** The addresses made since Studio opened, which it can't show again without its signing key. */
+const made = new Map<string, string>();
+const linkKey = (l: { chatId: string; createdAt: number }) => `${l.chatId}:${l.createdAt}`;
+
+const save = async (chat: string) => {
+  const link = await api.request("POST /api/plugins/shares/chats/{chat}", { params: { chat } });
+  if (link.url) made.set(linkKey(link), link.url);
+  void queryClient.invalidateQueries({ queryKey: shareKeys.chats });
+  return link.url ?? "";
+};
+/** Makes a chat's link and copies it, handed over as a promise, as Safari takes a copy only within the tap. */
+function share(chat: string) {
+  const url = save(chat);
+  const text = url.then((u) => new Blob([u], { type: "text/plain" }));
+  void Promise.resolve()
+    .then(() => navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]))
+    .then(
+      () => toast.success("Public link copied."),
+      () =>
+        url.then(() => toast.error("The link is made. Copy it from the chat's menu."), reportError),
+    );
+}
+
+/**
+ * A chat's public link in its menu: Share… until it has one, then Copy Public Link, Update Link and
+ * Revoke Link. Its page stays as the chat was, so what is said later is public only by choice.
+ */
+export function shareRows(c: ChatConversation): MenuItem[] {
+  if (!hasPlugin(useMe(), "shares")) return [];
+  const links = ready(useChatLinks());
+  const link = links?.find((l) => l.chatId === c.id);
+  const replying = c.status === "running";
+  if (!link)
+    return [
+      {
+        label: "Share…",
+        description: "Makes a page anyone can read.",
+        icon: <Icon of={Share} />,
+        disabled: replying || !links,
+        onSelect: () =>
+          confirmAction({
+            title: "Share Chat",
+            action: "Share",
+            body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages, pictures and videos join only when you choose Update Link, and Revoke Link takes the page down.",
+            run: () => share(c.id),
+          }),
+      },
+    ];
+  const url = link.url ?? made.get(linkKey(link));
+  return [
+    ...(url
+      ? [
+          {
+            label: "Copy Public Link",
+            icon: <Icon of={Globe} />,
+            onSelect: () => void copy(url),
+          },
+        ]
+      : []),
+    {
+      label: "Update Link",
+      description: "Adds what came since.",
+      icon: <Icon of={RefreshCw} />,
+      disabled: replying,
+      onSelect: () =>
+        void save(c.id).then(() => toast.success("Public link updated."), reportError),
+    },
+    {
+      label: "Revoke Link",
+      icon: <Icon of={Link2Off} />,
+      danger: true,
+      onSelect: () =>
+        void api
+          .request("DELETE /api/plugins/shares/chats/{chat}", { params: { chat: c.id } })
+          .then(() => {
+            void queryClient.invalidateQueries({ queryKey: shareKeys.chats });
+            toast.success("Public link revoked.");
+          }, reportError),
+    },
+  ];
+}

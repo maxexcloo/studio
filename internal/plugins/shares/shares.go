@@ -1,4 +1,4 @@
-// Package shares gives a gallery item, or a run's results, public links to a page that shows them.
+// Package shares gives a gallery item, a chat or a run's results public links to a page that shows them.
 package shares
 
 import (
@@ -32,13 +32,13 @@ import (
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Gives gallery items public links."
+	return "Gives gallery items and chats public links."
 }
 
 func (Plugin) On() bool { return true }
 
 type settings struct {
-	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARE_SIGNING_KEY"`
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARES_SIGNING_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -71,24 +71,37 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		s.key = []byte(key)
 	}
 	files, _ := fs.Sub(schema, "migrations")
-	return plugin.Contribution{
-		Migrations: files,
-		Shares:     &plugin.Shares{Run: s.runLink},
-		Events:     []string{"created", "revoked"},
-		Tools: map[string]plugin.Tool{
-			"share": {Title: "Share", Mutates: true, Destructive: true, MCPOnly: true, Call: s.shareTool, InputSchema: plugin.Schema(`
+	tool := plugin.Tool{Title: "Share", Mutates: true, Destructive: true, MCPOnly: true, Call: s.shareTool, InputSchema: plugin.Schema(`
 "action":{"enum":["list","create","revoke"],"description":"list an item's public links, create one or revoke one."},
 "id":{"type":"integer","description":"The gallery item."},
 "share":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action","id"`),
-				Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."},
-		},
+		Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."}
+	if s.Enabled("chat") {
+		tool.InputSchema = plugin.Schema(`
+"action":{"enum":["list","create","revoke"],"description":"list an item's public links, or every shared chat; create one; or revoke one."},
+"id":{"type":"integer","description":"The gallery item."},
+"chat":{"type":"string","description":"In place of id, a chat: the end of its address in Studio. Leave both out to list the shared chats."},
+"share":{"type":"string","description":"revoke an item's link: its ID, from list. A chat has one link, so it needs none."}`, `"action"`)
+		tool.Description = "Make a public link anyone can open to an item or a chat, list links or revoke one. A chat's page shows its title, " +
+			"its messages so far and their pictures and videos; create again adds what was said and made since to the same link. Only when the user asks."
+	}
+	return plugin.Contribution{
+		Migrations: files,
+		Shares:     &plugin.Shares{Run: s.runLink},
+		Events:     []string{"chat.changed", "created", "revoked"},
+		Observe:    map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted},
+		Tools:      map[string]plugin.Tool{"share": tool},
 		Routes: []plugin.Route{
+			{Method: "GET", Path: "/chats", Handler: s.chats},
+			{Method: "POST", Path: "/chats/{chat}", Handler: s.shareChat},
+			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.revokeChat},
 			{Method: "GET", Path: "/media/{id}", Handler: s.shares},
 			{Method: "POST", Path: "/media/{id}", Handler: s.shares},
 			{Method: "DELETE", Path: "/media/{id}/{share}", Handler: s.shares},
 		},
 		Mounts: []plugin.Mount{
 			{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
+			{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)},
 			{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
 			{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
 		},
@@ -100,6 +113,8 @@ type share struct {
 	CreatedAt int64  `json:"createdAt"`
 	// salt, with the share key, rebuilds the link's token; older and unsigned links have none.
 	salt string
+	// hash is the stored hash of the token the link opens with.
+	hash string
 }
 
 type listed struct {
@@ -121,16 +136,14 @@ func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media WHERE id=? AND account_id=?)`, item, a.ID).Scan(&owned); err != nil || !owned {
 				return cmp.Or(err, sql.ErrNoRows)
 			}
-			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
+			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt,token_hash FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
 			if err != nil {
 				return err
 			}
 			links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
 				var link listed
-				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt)
-				if err == nil && s.key != nil && link.salt != "" {
-					link.URL = s.url(s.token(link.share))
-				}
+				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt, &link.hash)
+				link.URL = s.signed(link.share)
 				return link, err
 			})
 			return err
@@ -175,10 +188,14 @@ func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMe
 	var args struct {
 		Action string `json:"action"`
 		ID     int64  `json:"id"`
+		Chat   string `json:"chat"`
 		Share  string `json:"share"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	if args.Chat != "" || args.ID == 0 && s.Enabled("chat") {
+		return s.chatTool(ctx, a, args.Action, args.Chat)
 	}
 	values := map[string]string{"id": strconv.FormatInt(args.ID, 10), "share": args.Share}
 	switch args.Action {
@@ -197,6 +214,18 @@ func (s *service) token(link share) string {
 	mac := hmac.New(sha256.New, s.key)
 	mac.Write([]byte(link.ID + "\x00" + link.salt))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// signed is a signed link's address, empty for one Studio can't sign again, as after its key changes.
+func (s *service) signed(link share) string {
+	if s.key == nil || link.salt == "" {
+		return ""
+	}
+	token := s.token(link)
+	if store.TokenHash(token) != link.hash {
+		return ""
+	}
+	return s.url(token)
 }
 
 func (s *service) url(token string) string {
@@ -220,8 +249,14 @@ func (s *service) shared(r *http.Request, token string) (store.Media, error) {
 // title is what a shared item is called, which an untitled one lacks.
 func title(item store.Media) string { return cmp.Or(item.Title, "Shared Media") }
 
-func (s *service) public(w http.ResponseWriter, r *http.Request) {
+// unlisted keeps a shared page and its files out of search engines, and its link out of what they open.
+func unlisted(w http.ResponseWriter) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+}
+
+func (s *service) public(w http.ResponseWriter, r *http.Request) {
+	unlisted(w)
 	token := r.PathValue("token")
 	item, err := s.shared(r, token)
 	if !plugin.Respond(w, err, notFound) {
@@ -235,10 +270,18 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serve writes a shared item's file, or its thumbnail.
+// serve writes a shared item's file, without the metadata it holds, or its thumbnail.
 func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media, thumb bool) {
-	file, err := s.Media.Open(item, thumb)
-	if errors.Is(err, os.ErrNotExist) {
+	var file io.ReadSeekCloser
+	var err error
+	name, mime := filepath.Base(item.Path)+".webp", "image/webp"
+	if thumb {
+		file, err = s.Media.Open(item, true)
+	} else {
+		name = filepath.Base(item.Path) + ".clean"
+		file, mime, err = s.Media.Clean(r.Context(), item)
+	}
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, media.ErrNoClean) {
 		plugin.Problem(w, http.StatusNotFound, "Media file not found")
 		return
 	}
@@ -247,17 +290,9 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
-	name, mime := filepath.Base(item.Path), item.MIME
-	var content io.ReadSeeker = file
-	if thumb {
-		name, mime = name+".webp", "image/webp"
-	} else if stripped, ok := media.StripMetadata(file); ok {
-		// A shared picture goes out without the prompt, settings and camera details its file holds.
-		content, name = stripped, name+".clean"
-	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("ETag", `"`+name+`"`)
-	http.ServeContent(w, r, name, time.Time{}, content)
+	http.ServeContent(w, r, name, time.Time{}, file)
 }
 
 var page = template.Must(template.New("share").Parse(`<!doctype html>
@@ -277,7 +312,7 @@ var page = template.Must(template.New("share").Parse(`<!doctype html>
 </main></body></html>`))
 
 func (s *service) page(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	unlisted(w)
 	token := r.PathValue("token")
 	item, err := s.shared(r, token)
 	if errors.Is(err, sql.ErrNoRows) {

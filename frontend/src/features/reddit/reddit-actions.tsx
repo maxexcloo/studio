@@ -31,6 +31,7 @@ import { menuOf, type Hideable, type Offer, type Select } from "../browse/offer"
 import { setBrowsing } from "../browse/open";
 import { USES, useImported, type Use } from "../browse/use";
 import { usePrompt as promptDraft } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
 import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
@@ -84,6 +85,7 @@ function byPost(items: RedditBookmark[]) {
 /** What Reddit's tiles, cards, viewer, lists and menus do, in one place. */
 export function useReddit() {
   const navigate = useNavigate();
+  const openComposer = useOpenComposer();
   const used = useImported();
   const make = useMakeMenus();
   const site = useRedditSite();
@@ -215,8 +217,7 @@ export function useReddit() {
     );
   const usePrompt = (m: MediaAIMetadata) => {
     promptDraft("image", m.prompt ?? "", m.negative ?? "", m.seed ?? "");
-    setBrowsing(undefined);
-    navigate("/create");
+    openComposer();
   };
 
   /** The menu's rows that put a subreddit in a feed. */

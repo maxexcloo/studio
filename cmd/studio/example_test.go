@@ -44,7 +44,7 @@ func TestExampleMatchesSettings(t *testing.T) {
 // The samples in config load as Studio reads them: compose's studio.yaml and the one in
 // kubernetes.yaml's ConfigMap.
 func TestSamplesLoad(t *testing.T) {
-	for _, name := range []string{"RADIANCE_API_KEY", "STUDIO_AGENT_KEY", "STUDIO_CLOUD_API_KEY", "STUDIO_OIDC_CLIENT_SECRET"} {
+	for _, name := range []string{"STUDIO_RADIANCE_API_KEY", "STUDIO_AGENT_API_KEY", "STUDIO_CLOUD_API_KEY", "STUDIO_AUTH_CLIENT_SECRET"} {
 		t.Setenv(name, "sample")
 	}
 	manifest, err := os.ReadFile("../../config/kubernetes.yaml")
@@ -73,6 +73,24 @@ func TestSamplesLoad(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s doesn't load: %v", path, err)
 		}
+	}
+}
+
+// With no file, no Radiance and no models chosen, the plugins on by default configure.
+func TestDefaultPluginsConfigure(t *testing.T) {
+	file, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Plugins["dream"].Enabled || !cfg.Plugins["taste"].Enabled {
+		t.Error("Dream and Taste should be on by default")
+	}
+	if err := checkPlugins(cfg, plugin.Services{}); err != nil {
+		t.Error(err)
 	}
 }
 

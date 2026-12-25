@@ -5,7 +5,6 @@ import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useItemMenus } from "../gallery/action-menus";
 import { useItemJobs } from "../gallery/item-jobs";
-import { setBrowsing } from "./open";
 
 /** What Studio will hold of a browsed item once imported: its kind, prompt and size, and the model and LoRAs it runs on here. */
 export type Browsed = {
@@ -69,9 +68,7 @@ function chosen(rows: MenuItem[], real: () => Promise<MenuItem[]>, path: string[
  * the copy already imported); the imported item runs on the model and LoRAs `item` names.
  */
 export function useMakeMenus() {
-  // Taking the item to the composer leaves the browser.
-  const options = { onCompose: () => setBrowsing(undefined) };
-  const { menus } = useItemMenus(options, useItemJobs(options));
+  const { menus } = useItemMenus({}, useItemJobs({}));
   return (use: "animate" | "edit" | "recreate", item: Browsed, take: () => Promise<StoreMedia>) => {
     const real = () =>
       take().then((m) => {

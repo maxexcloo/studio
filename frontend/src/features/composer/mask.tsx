@@ -3,11 +3,10 @@ import { createEffect, createSignal, Show, useContext } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { DialogFooter, Modal } from "../../ui/modal";
 import { CompactChips } from "../../ui/picker-chip";
 import { draft, updateDraft } from "./draft";
 import { maskAsked, setMaskAsked } from "./mask-ask";
-import { Editor, type MaskEditor } from "./mask-editor";
+import MaskDialog from "./mask-dialog";
 import { useCurrent } from "./submit";
 
 /**
@@ -17,11 +16,9 @@ import { useCurrent } from "./submit";
 export function MaskChip() {
   const { current } = useCurrent();
   const [open, setOpen] = createSignal(false);
-  const [editor, setEditor] = createSignal<MaskEditor>();
   const compact = useContext(CompactChips);
   const offered = () => !!current()?.caps.inpaint;
   const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
-  const editing = () => !!draft().references[0];
   // Opened by Paint Mask…, closing without a mask undoes what opening it did.
   let cancel: (() => void) | undefined;
   createEffect(
@@ -56,43 +53,13 @@ export function MaskChip() {
         <Icon of={SquareDashed} />
         <Show when={!compact()}>{name()}</Show>
       </Button>
-      <Modal
+      <MaskDialog
         open={open()}
-        onOpenChange={(o) => (o ? setOpen(true) : shut())}
-        title="Mask"
-        class="w-[min(44rem,calc(100vw-1rem))]"
-        footer={
-          editing() && (
-            <DialogFooter
-              leading={
-                <Show when={draft().mask}>
-                  <Button variant="secondary" onClick={() => done("")}>
-                    Remove
-                  </Button>
-                </Show>
-              }
-            >
-              <Button variant="tertiary" onClick={shut}>
-                Cancel
-              </Button>
-              <Button disabled={editor()?.busy()} onClick={() => done(editor()!.take())}>
-                Use
-              </Button>
-            </DialogFooter>
-          )
-        }
-      >
-        <Show
-          when={draft().references[0]}
-          fallback={
-            <p class="text-sm text-muted">
-              Add the picture to edit as the first reference, then paint its mask.
-            </p>
-          }
-        >
-          {(id) => <Editor id={id()} ref={setEditor} />}
-        </Show>
-      </Modal>
+        id={draft().references[0]}
+        mask={draft().mask}
+        onCancel={shut}
+        onUse={done}
+      />
     </Show>
   );
 }
