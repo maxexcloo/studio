@@ -6,6 +6,7 @@ import {
   closeViewer,
   pick,
   searchFor,
+  selectionBar,
   tab,
   tile,
   viewButton,
@@ -107,6 +108,89 @@ test("A phone's Back closes an open menu and stays on the page", async ({ page }
   await expect(page).toHaveURL(/\/videos$/);
 });
 
+test("A phone's selection keeps its Back on its own page, never on another it was left for", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Phones keep an entry for each mode");
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Select", exact: true }).first().click();
+  await expect(selectionBar(page)).toBeVisible();
+  await tab(page, "Videos").click();
+  await expect(page).toHaveURL(/\/videos$/);
+  await tab(page, "Audio").click();
+  await expect(page).toHaveURL(/\/audio$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/videos$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(selectionBar(page)).toBeVisible();
+  await page.goBack();
+  await expect(selectionBar(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A reload over a menu's and Browse's entries leaves no press that does nothing", async ({
+  page,
+}) => {
+  await open(page, "/images");
+  await open(page, "/administration/loras");
+  await settings(page).getByRole("button", { name: "More", exact: true }).first().click();
+  await pick(page, "Browse Civitai");
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  // By their labels, as Administration beneath hides them from the roles.
+  const detail = page.locator("[role=dialog][aria-label=Viewer]");
+  const browse = page.locator("[role=dialog][aria-label=Browse]");
+  await expect(detail).toBeVisible();
+  await page.reload();
+  await expect(detail).toBeVisible();
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await expect(browse).toBeVisible();
+  await page.goBack();
+  await expect(browse).toBeHidden();
+  await expect(page).toHaveURL(/\/administration\/loras$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A notification's page opens clear of the sheet that was open, which Back brings back", async ({
+  page,
+  seeded,
+}) => {
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const activity = page.getByRole("dialog", { name: /^Activity/ });
+  await expect(activity).toBeVisible();
+  // As the service worker posts a tapped notification's address.
+  await page.evaluate(
+    (open) =>
+      navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { open } })),
+    new URL(`/chat/${seeded.conversation}`, page.url()).href,
+  );
+  await expect(page).toHaveURL(/\/chat\//);
+  await expect(activity).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(activity).toBeVisible();
+});
+
+test("The tab's title names what shows, and what a layer over it does @shared", async ({
+  page,
+}) => {
+  await open(page, "/images");
+  await expect(page).toHaveTitle("Images · Studio");
+  await tab(page, "Videos").click();
+  await expect(page).toHaveTitle("Videos · Studio");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await settings(page).getByRole("link", { name: "Appearance", exact: true }).click();
+  await expect(page).toHaveTitle("Appearance · Settings · Studio");
+  await page.goBack();
+  await expect(page).toHaveTitle("Videos · Studio");
+  await openSource(page, "Civitai");
+  await expect(page).toHaveTitle("Civitai · Studio");
+});
+
 test("Forward onto a narrowing since removed steps straight back", async ({ page, request }) => {
   test.skip(isPhone(page), "Desktop's history");
   const [id] = (await generate(request, { prompt: unique("A narrowed shoal") })).results;
@@ -151,12 +235,20 @@ test("Show Run goes back to the viewer in one step, and the gallery beneath is w
   await expect(chip).toBeHidden();
 });
 
-test("Details' model opens the gallery filtered to it, and Back returns to the viewer @shared", async ({
+test("Details' model filters the gallery, Back returns to the viewer, and a tag then searches it whole @shared", async ({
   page,
   request,
 }) => {
   const prompt = unique("A model by the weir");
   const [id] = (await generate(request, { prompt })).results;
+  // Captions tag an item only once a model writes them, so each read of it carries one here.
+  await page.route(/\/api\/media[?/]/, async (route) => {
+    const response = await route.fetch();
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    const json = await response.json();
+    for (const m of json.items ?? [json]) if (m.id === id) m.tags = ["weir"];
+    await route.fulfill({ response, json });
+  });
   await open(page, "/images");
   await tile(page, id!).click();
   await viewerReady(page);
@@ -164,10 +256,19 @@ test("Details' model opens the gallery filtered to it, and Back returns to the v
   const name = (await model.textContent())!.trim();
   await model.click();
   await expect(viewer(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  const chip = page.getByRole("button", { name: `Remove ${name}`, exact: true });
+  await expect(chip).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
   await viewerReady(page);
+  // A tag searches the whole gallery, whatever it was filtered to.
+  await page.getByRole("button", { name: "weir", exact: true }).click();
+  await expect(viewer(page)).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Search Images", exact: true })).toHaveValue(
+    "weir",
+  );
+  await expect(chip).toBeHidden();
+  await expect(tile(page, id!)).toBeVisible();
 });
 
 test("Activity opens again when Back returns from the Settings it linked to @shared", async ({

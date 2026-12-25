@@ -17,7 +17,14 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
-import { choose, GALLERIES, setTransient, showFacet, type Kind } from "../gallery/state";
+import {
+  choose,
+  clearFilters,
+  GALLERIES,
+  setTransient,
+  showFacet,
+  type Kind,
+} from "../gallery/state";
 import { FactSection, PromptSection, TitleSection, type Fact, type FactLink } from "./detail-parts";
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
@@ -67,7 +74,8 @@ function Body(props: { item: StoreMedia }) {
   const kind = () => props.item.kind as Kind;
   const searchTag = (tag: string) => {
     setTransient(kind(), {});
-    choose(kind(), { view: "all", q: tag });
+    choose(kind(), { view: "all" });
+    clearFilters(kind(), tag);
     navigate(GALLERIES[kind()]);
   };
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).

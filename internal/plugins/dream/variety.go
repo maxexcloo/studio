@@ -7,32 +7,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/prompts"
-)
-
-// A new image idea draws its look from these, in each the option furthest below its share of
-// Dream's latest ideas and never the last idea's, so ideas don't settle into one look. An option's
-// share follows how well ideas with it keep.
-var (
-	ideaMedia    = shared(prompts.Media, "a photograph")
-	ideaFramings = shared(prompts.Compositions)
-	ideaLighting = shared(prompts.Lighting)
-	ideaPalettes = shared(prompts.Palettes)
-	ideaSettings = shared(prompts.Settings)
-	ideaMoods    = shared(prompts.Moods)
-	ideaSubjects = shared(prompts.Subjects)
-	ideaActions  = shared(prompts.Actions)
-	// A gaze that meets the camera starts with twice the share, as it is liked most.
-	ideaExpressions = shared(prompts.Expressions)
-	ideaGazes       = shared(prompts.Gazes, "looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action")
-	ideaTwists      = []option[string]{
-		{"an impossible change of scale", 1},
-		{"an object made of an unexpected material", 1},
-		{"two different worlds meeting in one place", 1},
-		{"an everyday moment from an unusual viewpoint", 1},
-		{"nature behaving impossibly", 1},
-		{"an animal or creature doing a human job", 1},
-		{"a familiar place in another era", 1},
-	}
+	"github.com/maxexcloo/studio/internal/safety"
 )
 
 // shared are an axis's values as options of equal share, but twice the share for each of heavier.
@@ -48,8 +23,8 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 }
 
 // look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
-// setting, mood, subject, twist and person; each but the composition, expression and gaze is ""
-// where the idea keeps a basis's or brief's look or draws none.
+// setting, mood, subject, twist and person; each is "" where the idea keeps a basis's or brief's look
+// or draws none.
 type look struct {
 	Medium  string `json:"medium,omitempty"`
 	Framing string `json:"framing,omitempty"`
@@ -67,6 +42,10 @@ type look struct {
 	Person string `json:"person,omitempty"`
 }
 
+func (l look) texts() []string {
+	return []string{l.Medium, l.Framing, l.Action, l.Expression, l.Gaze, l.Lighting, l.Palette, l.Setting, l.Mood, l.Subject, l.Twist, l.Person}
+}
+
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
 // how many judged ideas an option's like rate reads. paletteShare of new concepts get a palette and
 // twistShare a twist.
@@ -77,62 +56,51 @@ const (
 	twistShare     = 1. / 3
 )
 
-// drawLook draws a new idea's look for an account: a composition, expression and gaze always, an action unless a
-// project's brief sets its own (brief), and the rest only where open, as a taste idea keeps its
-// basis's look; a subject only where subject is true, for a new concept as far as its exploration
-// level strays.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, rng *rand.Rand) (look, error) {
+// drawLook draws a new idea's look from the account's lists, in each the option furthest below its
+// share of Dream's latest ideas and never the last idea's, so ideas don't settle into one look: a
+// composition, expression and gaze always, an action unless a project's brief sets its own (brief),
+// and the rest only where open, as a taste idea keeps its basis's look; a subject only where subject
+// is true, for a new concept as far as its exploration level strays. Beside are the texts the idea
+// builds on, which no drawn choice may make a request Studio refuses.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, beside []string, rng *rand.Rand) (look, error) {
 	var l look
-	var err error
-	if l.Framing, err = drawOption(ctx, tx, account, "framing", ideaFramings, rng); err != nil {
-		return l, err
+	lists, err := ideaOptions(ctx, tx, account)
+	draw := func(id string, into *string) {
+		if err == nil {
+			*into, err = drawOption(ctx, tx, account, id, lists[id], beside, rng)
+			beside = append(slices.Clip(beside), *into)
+		}
 	}
+	draw("framing", &l.Framing)
 	if !brief {
-		if l.Action, err = drawOption(ctx, tx, account, "action", ideaActions, rng); err != nil {
-			return l, err
-		}
+		draw("action", &l.Action)
 	}
-	if l.Expression, err = drawOption(ctx, tx, account, "expression", ideaExpressions, rng); err != nil {
-		return l, err
-	}
-	if l.Gaze, err = drawOption(ctx, tx, account, "gaze", ideaGazes, rng); err != nil {
-		return l, err
-	}
+	draw("expression", &l.Expression)
+	draw("gaze", &l.Gaze)
 	if !open {
-		return l, nil
-	}
-	if l.Medium, err = drawOption(ctx, tx, account, "medium", ideaMedia, rng); err != nil {
 		return l, err
 	}
-	if l.Lighting, err = drawOption(ctx, tx, account, "lighting", ideaLighting, rng); err != nil {
-		return l, err
-	}
-	if l.Setting, err = drawOption(ctx, tx, account, "setting", ideaSettings, rng); err != nil {
-		return l, err
-	}
-	if l.Mood, err = drawOption(ctx, tx, account, "mood", ideaMoods, rng); err != nil {
-		return l, err
-	}
+	draw("medium", &l.Medium)
+	draw("lighting", &l.Lighting)
+	draw("setting", &l.Setting)
+	draw("mood", &l.Mood)
 	if subject {
-		if l.Subject, err = drawOption(ctx, tx, account, "subject", ideaSubjects, rng); err != nil {
-			return l, err
-		}
+		draw("subject", &l.Subject)
 	}
 	if rng.Float64() < paletteShare {
-		if l.Palette, err = drawOption(ctx, tx, account, "palette", ideaPalettes, rng); err != nil {
-			return l, err
-		}
+		draw("palette", &l.Palette)
 	}
 	if rng.Float64() < twistShare {
-		l.Twist, err = drawOption(ctx, tx, account, "twist", ideaTwists, rng)
+		draw("twist", &l.Twist)
 	}
 	return l, err
 }
 
 // drawOption is the option of one part of the look (key) furthest below its share of the latest
 // ideas with that part, other than the last one's, its share scaled by its like rate over the
-// latest liked or passed ideas; an accepted idea counts for neither.
-func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], rng *rand.Rand) (string, error) {
+// latest liked or passed ideas; an accepted idea counts for neither. It is "" where there is none to
+// draw, or none Studio wouldn't refuse beside the given texts.
+func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], beside []string, rng *rand.Rand) (string, error) {
 	recent, err := column(ctx, tx, `SELECT inputs->>?2 FROM dream_cards WHERE account_id=?1 AND kind='image' AND status!='withdrawn'
 		AND inputs->>?2 IS NOT NULL ORDER BY id DESC LIMIT ?3`, account, key, varietyHistory)
 	if err != nil {
@@ -159,7 +127,7 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	if len(recent) > 0 {
+	if len(recent) > 0 && len(options) > 1 {
 		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == recent[0] })
 	}
 	// Drop options liked poorly once enough judged ideas back them, unless all do.
@@ -169,8 +137,15 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	}); len(good) > 0 {
 		options = good
 	}
-	return balanced(options, recent, func(v string) float64 {
-		r := rates[v].rate()
-		return r * r
-	}, rng), nil
+	for len(options) > 0 {
+		drawn := balanced(options, recent, func(v string) float64 {
+			r := rates[v].rate()
+			return r * r
+		}, rng)
+		if !safety.Refused(append(slices.Clip(beside), drawn)...) {
+			return drawn, nil
+		}
+		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == drawn })
+	}
+	return "", nil
 }

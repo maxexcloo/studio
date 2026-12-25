@@ -13,13 +13,14 @@ import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
+import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { awayNotice, skipAway, useAwayNotice, useAwayTitle, useReadyNotice } from "./away";
+import { awayNotice, skipAway, useAwayNotice, useReadyNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { pluginList } from "./plugins";
@@ -180,6 +181,7 @@ function Shell(props: { children: JSX.Element }) {
   const opened = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
+    closeDialogs();
     setBrowsing(undefined);
     const [, gallery, id] = url.pathname.split("/");
     if (kindAt(`/${gallery}`) && Number(id)) highlightOnReveal(Number(id));
@@ -187,7 +189,7 @@ function Shell(props: { children: JSX.Element }) {
     navigate(url.pathname + url.search + url.hash);
   };
   useAwayNotice();
-  useAwayTitle();
+  useTitle();
   useReadyNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
