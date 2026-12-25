@@ -156,6 +156,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
+	if _, err := remote.New(cfg.URL, "", 20*time.Second); err != nil {
+		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
+	}
 	key, err := plugin.Env("api-key-env", cfg.KeyEnv)
 	if err != nil {
 		return plugin.Contribution{}, err

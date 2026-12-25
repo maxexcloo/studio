@@ -28,7 +28,6 @@ func TestStudioStartsWithoutPluginsMissingTheirKeys(t *testing.T) {
 server: { host: 127.0.0.1, port: %d, public-url: "%s" }
 data-dir: %s
 radiance: { url: "http://127.0.0.1:1" }
-assistant: { model: cloud/text-model }
 plugins:
   civitai: { enabled: true, api-key-env: CIVITAI_API_TOKEN }
   cloud: { url: "https://cloud.example.org" }
@@ -39,7 +38,10 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.KeepSettings(t.Context(), map[string]json.RawMessage{"plugins.cloud.enabled": json.RawMessage("true")})
+	err = db.KeepSettings(t.Context(), map[string]json.RawMessage{
+		"assistant.model":       json.RawMessage(`"cloud/text-model"`),
+		"plugins.cloud.enabled": json.RawMessage("true"),
+	})
 	db.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +118,13 @@ plugins:
 	if got := request("PUT", "/api/admin/settings/plugins.cloud.enabled", `{"value":true}`, 400, nil); !strings.Contains(got, "STUDIO_CLOUD_API_KEY is not set") {
 		t.Errorf("turning Cloud on says %s", got)
 	}
+	// Editing a waiting plugin's URL still validates it, and switching the plugin off succeeds once nothing needs it.
+	request("PUT", "/api/admin/settings/plugins.civitai.url", `{"value":"not-a-url"}`, 400, nil)
+	request("PUT", "/api/admin/settings/plugins.civitai.url", `{"value":"https://civitai.example.org/api/v1"}`, 200, nil)
+	request("PUT", "/api/admin/settings/assistant.model", `{"value":null}`, 200, nil)
+	request("PUT", "/api/admin/settings/plugins.cloud.enabled", `{"value":false}`, 200, nil)
 
-	// The saved choice stands, so the keys bring both back.
+	// The saved choice stands, so the keys bring the still-enabled plugin back.
 	t.Setenv("CIVITAI_API_TOKEN", "fixture")
 	t.Setenv("STUDIO_CLOUD_API_KEY", "fixture")
 	if err := checkStored(t.Context(), settings, dir); err != nil {
