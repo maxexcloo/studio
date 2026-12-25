@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
 import { useAutomaticTextModel, useTextModel } from "../../../queries/chat";
+import { ready } from "../../../queries/client";
 import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -160,7 +161,7 @@ function TextModelRow(props: ModelProps) {
       label="Model: Text"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
-      automatic={props.account ? text.data : automatic.data}
+      automatic={ready(props.account ? text : automatic)}
     />
   );
 }
