@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -35,7 +36,10 @@ func TestRunCallAgain(t *testing.T) {
 	})
 	calls := make(chan string, 4)
 	s.Tools = map[string]plugin.Tool{
-		"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(_ context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+		"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+			if asked := queue.Asked(ctx); len(asked) != 1 || asked[0] != "Make a picture of a heron" {
+				t.Errorf("the call wasn't given what was asked: %q", asked)
+			}
 			calls <- string(raw)
 			if strings.Contains(string(raw), "unknown") {
 				return nil, plugin.ToolError{Message: "Choose a model from models"}
