@@ -1,5 +1,5 @@
 import { ListOrdered } from "lucide";
-import { Errored, lazy, Loading, Show } from "solid-js";
+import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
@@ -58,11 +58,16 @@ function Glyph() {
       ? { value: Math.round((received / total) * 100), label: "Downloading" }
       : undefined;
   };
+  const [broken, setBroken] = createSignal("");
+  const preview = () => {
+    const src = previews()[0];
+    return running() && src && src !== broken() ? src : undefined;
+  };
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
       <Show
-        when={running() && previews()[0]}
+        when={preview()}
         fallback={
           <Icon
             of={ListOrdered}
@@ -70,7 +75,14 @@ function Glyph() {
           />
         }
       >
-        {(src) => <img src={src()} alt="" class="size-6 rounded-full object-cover" />}
+        {(src) => (
+          <img
+            src={src()}
+            alt=""
+            onError={(e) => setBroken(e.currentTarget.getAttribute("src") ?? "")}
+            class="size-6 rounded-full object-cover"
+          />
+        )}
       </Show>
       <Show when={downloads().length}>
         <DownloadNotices downloads={downloads()} />

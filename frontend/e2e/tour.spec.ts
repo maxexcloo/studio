@@ -91,6 +91,15 @@ const emptied = (page: Page, url: string | RegExp, key = "items") =>
   });
 const noCards = (page: Page) =>
   page.route("**/api/plugins/dream/cards?*", (route) => route.fulfill({ json: { cards: [] } }));
+const dreamCount = (page: Page, image: number, video: number) =>
+  page.route("**/api/plugins/dream/count", (route) =>
+    route.fulfill({
+      json: {
+        image: { comparisons: 0, failed: 0, pending: 0, ready: image },
+        video: { comparisons: 0, failed: 0, pending: 0, ready: video },
+      },
+    }),
+  );
 const account = async (page: Page) => {
   await gallery(page);
   await button(page, "Account").click();
@@ -204,14 +213,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       // The helper numbers its cards, which reads as Dream's variations of one idea.
       const prompt = "Blue boathouse on a jetty, study";
-      await c.page.route("**/api/plugins/dream/count", (route) =>
-        route.fulfill({
-          json: {
-            image: { comparisons: 0, failed: 0, pending: 0, ready: 3 },
-            video: { comparisons: 0, failed: 0, pending: 0, ready: 0 },
-          },
-        }),
-      );
+      await dreamCount(c.page, 3, 0);
       await routeCards(c.page, c.request, c.tour.card, "image", prompt, 3);
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
@@ -219,6 +221,7 @@ const SCREENS: Screen[] = [
   [
     "dream-video",
     async (c) => {
+      await dreamCount(c.page, 0, 1);
       await routeCards(
         c.page,
         c.request,
@@ -407,16 +410,25 @@ const SCREENS: Screen[] = [
   ],
 
   // Settings
-  ...[
-    "account",
-    "appearance",
-    "connections",
-    "dream",
-    "models",
-    "notifications",
-    "prompt-rules",
-    "stats",
-  ].map((id): Screen => [`settings-${id}`, settings(id)]),
+  [
+    "settings-account",
+    async (c) => {
+      const now = Math.floor(Date.now() / 1000);
+      await c.page.route("**/api/settings/deployment", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+      });
+      await c.page.route("**/api/sessions", (route) =>
+        route.fulfill({
+          json: [{ id: "here", createdAt: now * 1000, usedAt: now, userAgent: "", current: true }],
+        }),
+      );
+      await settings("account")(c);
+    },
+  ],
+  ...["appearance", "connections", "dream", "models", "notifications", "prompt-rules", "stats"].map(
+    (id): Screen => [`settings-${id}`, settings(id)],
+  ),
   ...["projects", "suggestions", "taste"].map((id): Screen => [
     `dream-settings-${id}`,
     dreamSettings(id),

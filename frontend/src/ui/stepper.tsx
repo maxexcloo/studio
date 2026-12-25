@@ -5,7 +5,7 @@ import { Icon } from "./icon";
 
 /** The field: a value between − and + buttons, `h-9` at every density, with 44 px touch targets on touch screens. */
 const GROUP =
-  "grid h-9 w-36 grid-cols-[44px_1fr_44px] items-center rounded-field bg-field text-sm text-field-foreground outline-none transition-[background-color,box-shadow] duration-(--duration-fast) ease-(--ease-smooth) motion-reduce:transition-none hover:not-focus-within:bg-field-hover focus-within:status-focused-field focus-within:bg-(--field-focus) md:pointer-fine:w-32 md:pointer-fine:grid-cols-[36px_1fr_36px]";
+  "grid h-9 w-40 grid-cols-[44px_1fr_44px] items-center rounded-field bg-field text-sm text-field-foreground outline-none transition-[background-color,box-shadow] duration-(--duration-fast) ease-(--ease-smooth) motion-reduce:transition-none hover:not-focus-within:bg-field-hover focus-within:status-focused-field focus-within:bg-(--field-focus) md:pointer-fine:w-36 md:pointer-fine:grid-cols-[36px_1fr_36px]";
 const STEP =
   "flex h-full w-full touch-target items-center justify-center border-(length:--border-width-field) border-field-placeholder/15 bg-transparent text-field-foreground outline-none transition-[background-color,border-color] duration-(--duration-fast) ease-(--ease-smooth) cursor-(--cursor-interactive) active:bg-field-foreground/10 disabled:status-disabled motion-reduce:transition-none";
 

@@ -304,7 +304,11 @@ function Unfinished(props: { status: Status }) {
                     ? "Waiting"
                     : j.status === "cancelled"
                       ? "Stopped"
-                      : j.error,
+                      : j.detail &&
+                          j.error &&
+                          j.detail.toLowerCase().includes(j.error.toLowerCase())
+                        ? undefined
+                        : j.error,
                 ago(j.createdAt),
                 j.detail,
               ]

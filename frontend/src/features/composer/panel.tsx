@@ -131,18 +131,18 @@ function Expanded(props: PanelProps) {
         { "px-3!": !desktop() },
       ]}
     >
-      <Show
-        when={sent()}
-        fallback={
-          <>
-            {label(draft(), gen.current(), true, count())}
-            <Icon of={ArrowUp} />
-          </>
-        }
-      >
-        Sent
-        <Icon of={Check} class="pop" />
-      </Show>
+      <span class="grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+        <span class={["inline-flex items-center gap-2", { invisible: sent() }]}>
+          {label(draft(), gen.current(), true, count())}
+          <Icon of={ArrowUp} />
+        </span>
+        <Show when={sent()}>
+          <span class="inline-flex items-center gap-2">
+            Sent
+            <Icon of={Check} class="pop" />
+          </span>
+        </Show>
+      </span>
     </Button>
   );
 
@@ -151,10 +151,12 @@ function Expanded(props: PanelProps) {
   const actions = (estimate: () => string) => (
     <>
       <Show when={!desktop()}>{output()}</Show>
-      <span class="flex h-[1lh] w-0 min-w-0 grow flex-wrap justify-end overflow-hidden text-xs text-muted">
-        <span class="h-full" />
-        <span class="whitespace-nowrap">{estimate()}</span>
-      </span>
+      <Show when={!iterating()}>
+        <span class="flex h-[1lh] w-0 min-w-0 grow flex-wrap justify-end overflow-hidden text-xs text-muted">
+          <span class="h-full" />
+          <span class="whitespace-nowrap">{estimate()}</span>
+        </span>
+      </Show>
       <ClearUndoButton
         clear={() => {
           leaveModes();
@@ -236,16 +238,16 @@ function Expanded(props: PanelProps) {
           role="group"
           aria-label="Generation Inputs"
           class={[
-            "flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
-            split()
-              ? "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
-              : { "flex-1": iterating() },
+            "flex min-w-0 flex-wrap items-center pointer-coarse:gap-y-3",
+            iterating() ? "flex-1 gap-1" : "gap-1.5",
+            split() &&
+              "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap",
           ]}
         >
           <CompactChips value={desktop}>
             <Show when={iterating() && hasPlugin(me, "chat")}>
-              {/* Counts as narrow where the row wraps, then takes the room left, so its name cuts short before the actions drop a row. */}
-              <div class="flex max-w-max min-w-24 flex-1">
+              {/* Keeps short names like Fixture Chat whole before shrinking on very long model names. */}
+              <div class="flex max-w-max min-w-32 shrink">
                 <WriterChip />
               </div>
             </Show>

@@ -125,14 +125,22 @@ export function Templates() {
     const used = MENUS.filter((m) => usedIn(e).includes(m.value))
       .map((m) => m.label)
       .join(" & ");
-    return [
+    const lead = [
       isAdmin(me) && reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
-      savedLine(e),
     ]
       .filter(Boolean)
       .join(" · ");
+    const saved = savedLine(e);
+    if (!lead) return saved;
+    if (!saved) return lead;
+    return (
+      <>
+        <span class="block">{lead}</span>
+        <span class="block">{saved}</span>
+      </>
+    );
   };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {

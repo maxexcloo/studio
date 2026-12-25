@@ -21,12 +21,12 @@ import (
 // Gateways that list cloud/ aliases (such as Bifrost) use those aliases; standard OpenAI-compatible
 // gateways without cloud/ aliases have their chat and embedding models exposed under cloud/<id>.
 type chatGateway struct {
-	URL    string `yaml:"url" doc:"OpenAI-compatible text and embedding gateway URL (for example OpenAI, OpenRouter, LiteLLM or Bifrost)." example:"https://text-gateway.example.org"`
-	KeyEnv string `yaml:"api-key-env" doc:"Environment variable holding the text and embedding gateway API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
+	URL    string `yaml:"url" doc:"OpenAI-compatible gateway for cloud text and embeddings." example:"https://text-gateway.example.org"`
+	KeyEnv string `yaml:"api-key-env" doc:"Environment variable holding the text gateway API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
 	// Metrics are Bifrost's, for Administration › Performance.
-	MetricsURL      string `yaml:"metrics-url" doc:"The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and costs to Administration › Performance; optional." example:"https://text-gateway.example.org/metrics"`
-	MetricsTokenEnv string `yaml:"metrics-token-env" doc:"The environment variable holding the metrics' token, sent as a bearer token unless metrics-header is set; optional." example:"STUDIO_CLOUD_CHAT_METRICS_TOKEN"`
-	MetricsHeader   string `yaml:"metrics-header" doc:"The header to send the token in, unprefixed, in place of Authorization; optional." example:"X-Metrics-Key"`
+	MetricsURL      string `yaml:"metrics-url" doc:"Bifrost Prometheus metrics URL for Performance stats." example:"https://text-gateway.example.org/metrics"`
+	MetricsTokenEnv string `yaml:"metrics-token-env" doc:"Environment variable holding the metrics bearer token." example:"STUDIO_CLOUD_CHAT_METRICS_TOKEN"`
+	MetricsHeader   string `yaml:"metrics-header" doc:"Custom header name for the metrics token." example:"X-Metrics-Key"`
 }
 
 // upstreamModel resolves Studio's cloud/<id> model name back to the model ID the gateway listed:

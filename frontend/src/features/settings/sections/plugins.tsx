@@ -31,6 +31,9 @@ const LABELS: Record<string, string> = {
   "assistant.away-model": "While You're Away",
   "auth.password-sign-in": "Password Sign-In",
   "background.timezone": "Time Zone",
+  "benchmarks.betterbench": "BetterBench",
+  "benchmarks.microbenchmark": "microBenchmark",
+  "benchmarks.qualitybench": "QualityBench",
   "plugins.cloud.api-key-env": "Media Gateway Key Variable",
   "plugins.cloud.chat.api-key-env": "Text & Embedding Key Variable",
   "plugins.cloud.chat.metrics-header": "Gateway Metrics Header",
@@ -91,10 +94,12 @@ const HOMES: Record<string, string> = {
   dream: "dream",
   gallery: "upkeep",
   generation: "generation",
+  mcp: "connections",
   models: "assistant",
   radiance: "generation",
   reddit: "connections",
   server: "upkeep",
+  shares: "connections",
 };
 /** Whether a setting holds something: a number of 0 is none. */
 const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
@@ -132,6 +137,8 @@ export function Placed(props: {
   own?: Record<string, () => JSX.Element>;
   /** Rows atop a group by its title, which shows even without settings. */
   lead?: Record<string, () => JSX.Element>;
+  /** Rows after a group's settings by its title, which shows even without settings. */
+  trail?: Record<string, () => JSX.Element>;
 }) {
   const place = usePlace();
   return (
@@ -140,6 +147,7 @@ export function Placed(props: {
       groupOf={props.groupOf}
       own={props.own}
       lead={props.lead}
+      trail={props.trail}
       held={props.held}
       match={(s) => place(s) === props.section}
     />
@@ -153,6 +161,7 @@ function Settings(props: {
   groupOf?: (key: string) => string;
   own?: Record<string, () => JSX.Element>;
   lead?: Record<string, () => JSX.Element>;
+  trail?: Record<string, () => JSX.Element>;
   held?: Held;
 }) {
   const settings = useAppSettings();
@@ -168,6 +177,7 @@ function Settings(props: {
         ...shown.map(groupOf),
         ...Object.keys(props.own ?? {}),
         ...Object.keys(props.lead ?? {}),
+        ...Object.keys(props.trail ?? {}),
       ]),
     ]
       .sort((a, b) => rank(a) - rank(b) || collate(a, b))
@@ -237,6 +247,7 @@ function Settings(props: {
               <Show when={props.section === "assistant"}>
                 <AssistantNow />
               </Show>
+              {untrack(() => props.trail?.[g().group]?.())}
             </Group>
           </Show>
         )}
@@ -375,7 +386,7 @@ function Setting(props: {
           <Row
             label={label()}
             hint={hint()}
-            stack={s().kind !== "number"}
+            stack={s().kind !== "number" || s().key === "server.port"}
             onDefault={diverged() ? putBack : undefined}
           >
             <Show
@@ -458,6 +469,7 @@ function Setting(props: {
                   value={Number(value() ?? 0)}
                   min={s().min ?? 0}
                   max={s().max ?? Number.MAX_SAFE_INTEGER}
+                  format={s().key === "server.port" ? { useGrouping: false } : undefined}
                   disabled={locked()}
                   onChange={(v) => (typing ? (typed = v) : set(v))}
                 />
