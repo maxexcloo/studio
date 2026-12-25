@@ -56,7 +56,12 @@ export function TextField(props: TextFieldProps) {
       <KTextField.Label class={["label", { "sr-only": props.hideLabel }]}>
         {props.label}
       </KTextField.Label>
-      <div class="relative flex items-center">
+      <div
+        class="relative flex touch-target items-center"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) input?.focus();
+        }}
+      >
         <Show when={props.icon}>
           <span class="pointer-events-none absolute left-3 flex text-muted">{props.icon}</span>
         </Show>
@@ -92,7 +97,7 @@ export function TextField(props: TextFieldProps) {
             // Kept from taking focus, so the field's blur doesn't close what it searches.
             onPointerDown={(e) => e.preventDefault()}
             onClick={clear}
-            class="absolute right-0 grid h-full w-9 place-items-center rounded-field text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:w-11"
+            class="absolute right-0 grid h-full w-9 place-items-center rounded-field text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:w-11 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:inset-y-[min(0px,calc((100%-var(--spacing-11))/2))] pointer-coarse:after:content-['']"
           >
             <Icon of={X} />
           </button>

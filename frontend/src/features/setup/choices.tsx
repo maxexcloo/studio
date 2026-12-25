@@ -105,7 +105,6 @@ function EditableRow(props: {
             </div>
             <Button
               type="submit"
-              size="sm"
               pending={props.pending}
               disabled={!draft().trim() && !props.placeholder}
             >
@@ -113,7 +112,6 @@ function EditableRow(props: {
             </Button>
             <Button
               type="button"
-              size="sm"
               variant="tertiary"
               disabled={props.pending}
               onClick={() => setEditing(false)}

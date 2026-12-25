@@ -103,10 +103,10 @@
     }
   }
 
-  /* Tab lists and segmented controls, as tall as a control (36px, 40px on touch): segments 4px
-     inside a filled pill, the selected one on a raised indicator. */
+  /* Tab lists and segmented controls, as tall as a control (h-9 on desktop, 40px on touch): segments
+     one spacing step inside a filled pill, the selected one on a raised indicator. */
   .tabs__list-container {
-    --nest-inset: 0.25rem;
+    --nest-inset: var(--spacing);
     --nest-radius: var(--radius-lg);
     @apply nest relative bg-fill;
   }
@@ -169,12 +169,9 @@
       transition: background-color 9999s;
     }
   }
+  /* Single-line fields match buttons and selects (`h-9`) at every density and on touch; `TextField`'s wrapper extends the tap target to 44px. */
   input.field {
-    @apply pointer-coarse:min-h-11;
-  }
-  /* Search sits in toolbars beside 36px buttons, so it stays a little shorter than other fields. */
-  input.field[inputmode="search"] {
-    @apply py-1.5 pointer-coarse:min-h-10;
+    @apply h-9 py-0;
   }
   /* A text area grows with its text from its `rows` lines; a min-height class overrides that. Its
      text, an unbroken word included, wraps within it rather than widening it. */
