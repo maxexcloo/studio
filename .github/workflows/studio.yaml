@@ -444,6 +444,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
+      - name: Set Build Timestamp
+        id: meta
+        run: echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Push Image
         id: studio
         uses: docker/build-push-action@v7
@@ -452,9 +455,15 @@ jobs:
           cache-from: type=gha,scope=studio
           context: .
           labels: |
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.description=Make and refine images, videos and audio with Radiance
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/main/docs/setup.md
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.title=Studio
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.image.outputs.version }}
           outputs: type=image,name=${{ env.IMAGE_NAME }},push=true,push-by-digest=true
           platforms: linux/amd64
           provenance: mode=max
@@ -467,9 +476,15 @@ jobs:
           cache-from: type=gha,scope=agent
           context: .
           labels: |
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.description=Companion agent for managing Radiance models, LoRAs and fleet configuration from Studio
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/main/docs/setup.md#studio-agent
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.title=Studio Agent
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.image.outputs.version }}
             studio.agent.inputs=${{ needs.image.outputs.agent }}
           outputs: type=image,name=${{ env.AGENT_IMAGE }},push=true,push-by-digest=true
           platforms: linux/amd64

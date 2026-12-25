@@ -49,6 +49,14 @@ jobs:
             fi
             sleep 10
           done
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set Up Go
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          tools: go
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
@@ -82,15 +90,18 @@ jobs:
           # The agent gets a version only when its inputs changed since the deployed one, so
           # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.
           title="Deploy Studio $VERSION"
+          agent_updated=false
           current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
           if [[ -z "$current" || "$INPUTS" != "$(docker buildx imagetools inspect "$AGENT_IMAGE:$current" --format '{{json .Image}}' |
             jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty')" ]]; then
             docker buildx imagetools create --tag "$AGENT_IMAGE:$VERSION" --tag "$AGENT_IMAGE:latest" "$AGENT_IMAGE@$AGENT_DIGEST"
+            agent_updated=true
             if [[ -n "$current" ]]; then
               git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
               title+=" and its agent"
             fi
           fi
+          echo "agent_updated=$agent_updated" >> "$GITHUB_OUTPUT"
           gh auth setup-git
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
@@ -109,10 +120,25 @@ jobs:
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
       # Published while kubelab's Check runs.
       - name: Publish Binaries
+        env:
+          AGENT_UPDATED: ${{ steps.kubelab.outputs.agent_updated }}
         run: |
           if ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            agent_state=unchanged
+            if [[ "$AGENT_UPDATED" == "true" ]]; then
+              agent_state=updated
+            fi
+            go run ./cmd/releasenotes \
+              -version "$VERSION" \
+              -sha "$SHA" \
+              -repo "$GITHUB_REPOSITORY" \
+              -image "$IMAGE_NAME" \
+              -agent-image "$AGENT_IMAGE" \
+              -agent-state "$agent_state" \
+              -assets-dir "$RUNNER_TEMP/candidate/release" \
+              -out "$RUNNER_TEMP/release-notes.md"
             gh release create "$VERSION" "$RUNNER_TEMP"/candidate/release/* --latest --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-              --title "Studio $VERSION" --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
+              --title "Studio $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
       # Merges as soon as kubelab's Check passes rather than waiting for auto-merge.
       - name: Deploy Through Kubelab
