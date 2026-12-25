@@ -62,7 +62,7 @@ export function Button(props: ButtonProps) {
       </Show>
       <Show when={!(props.pending && props.label)}>{props.children}</Show>
       <Show when={props.menu}>
-        <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+        <Icon of={ChevronDown} class="shrink-0 opacity-60 pointer-coarse:size-4!" />
       </Show>
     </KButton>
   );
