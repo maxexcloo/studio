@@ -4,6 +4,7 @@ import { For, Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { toast } from "./toast";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
 // A row stacks below the width that holds its label, a select and the gap on one line: wider with
@@ -74,6 +75,20 @@ export const UseDefault = (props: { onDefault?: () => void }) => (
       Use Default
     </Button>
   </Show>
+);
+
+/** A setting that can't change here: `why` shows under the pointer, and as a notification on a press. */
+export const Locked = (props: { why?: string; children: JSX.Element }) => (
+  <div
+    title={props.why}
+    // A disabled control swallows its presses, which the row takes instead.
+    class={{ "[&_:disabled]:pointer-events-none": !!props.why }}
+    onClick={(e) =>
+      props.why && !(e.target as Element).closest("a, button:enabled") && toast(props.why)
+    }
+  >
+    {props.children}
+  </div>
 );
 
 /** Dense detail rows from label and value pairs, leaving out those without a value. */

@@ -83,6 +83,10 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   await expect(page.getByText("Needs plugins.civitai.api-key-env in studio.yaml.")).toBeVisible();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
+  await page.getByText("Compare", { exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Set in studio.yaml" }).first(),
+  ).toBeVisible();
   await page.getByRole("switch", { name: "Push", exact: true }).press("Space");
   await button(page, "Restart & Continue").click();
 
