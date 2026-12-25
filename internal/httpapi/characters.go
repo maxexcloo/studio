@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -34,11 +35,13 @@ func (a API) characters(w http.ResponseWriter, r *http.Request, session auth.Ses
 		}
 	default:
 		var form struct {
-			Name       string `json:"name"`
-			Appearance string `json:"appearance"`
-			Face       int64  `json:"face,omitempty"`
-			Body       int64  `json:"body,omitempty"`
-			Scene      int64  `json:"scene,omitempty"`
+			Name        string `json:"name"`
+			Appearance  string `json:"appearance"`
+			Face        int64  `json:"face,omitempty"`
+			Body        int64  `json:"body,omitempty"`
+			Scene       int64  `json:"scene,omitempty"`
+			Angle       int64  `json:"angle,omitempty"`
+			Expressions int64  `json:"expressions,omitempty"`
 		}
 		if !plugin.Decode(w, r, &form) {
 			return
@@ -48,7 +51,8 @@ func (a API) characters(w http.ResponseWriter, r *http.Request, session auth.Ses
 			plugin.Problem(w, http.StatusBadRequest, "Provide a name and an appearance within 2,000 characters")
 			return
 		}
-		saved, err := a.DB.SaveCharacter(ctx, owner, store.Character{ID: id, Name: form.Name, Appearance: form.Appearance, Face: form.Face, Body: form.Body, Scene: form.Scene})
+		saved, err := a.DB.SaveCharacter(ctx, owner, store.Character{ID: id, Name: form.Name, Appearance: form.Appearance, Face: form.Face, Body: form.Body, Scene: form.Scene,
+			Angle: form.Angle, Expressions: form.Expressions})
 		switch {
 		case errors.Is(err, store.ErrCharacterName):
 			err = plugin.ConflictError(err.Error())
@@ -60,4 +64,9 @@ func (a API) characters(w http.ResponseWriter, r *http.Request, session auth.Ses
 			plugin.JSON(w, http.StatusOK, saved)
 		}
 	}
+}
+
+// characterCards lists the reference pictures a character is given, with the prompts that make them.
+func (a API) characterCards(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
+	plugin.JSON(w, http.StatusOK, prompts.Cards)
 }

@@ -1,7 +1,7 @@
 // The References picker and the chosen references under the prompt.
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique, upload } from "./fixtures";
 import { closeFilters, pick, pickFilter, viewerAction, viewerReady } from "./helpers";
 
 /** Picks the composer's model by name. */
@@ -17,19 +17,21 @@ async function useModel(page: Page, current: RegExp, name: string) {
   await expect(picker).toBeHidden();
 }
 
-/** Opens References on Fixture Inpaint, which takes two pictures, over a gallery of at least three. */
+/**
+ * Opens References on Fixture Inpaint, which takes two pictures, searched to three of the spec's
+ * own, so another spec's arriving can't move the tiles under a tap.
+ */
 async function inpaintPictures(page: Page, request: APIRequestContext) {
-  for (const colour of [
-    [200, 40, 40],
-    [40, 200, 40],
-    [40, 40, 200],
-  ])
-    await upload(request, `${unique("Reference")}.png`, colour);
+  const name = unique("Reference");
+  await generate(request, { prompt: name, count: 3 });
   await open(page, "/create");
   await useModel(page, /Fixture Image/, "Fixture Inpaint");
   await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search References", exact: true }).fill(name);
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
-  return { pictures, tiles: pictures.locator("button[data-index]") };
+  const tiles = pictures.locator("button[data-index]");
+  await expect(tiles).toHaveCount(3);
+  return { pictures, tiles };
 }
 
 const centre = async (l: Locator) => {
