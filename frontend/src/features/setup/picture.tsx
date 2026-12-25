@@ -14,6 +14,7 @@ import { Step, type StepProps } from "./step";
 const SAMPLE = "A lighthouse on a rocky headland at dusk, warm light in its windows, calm sea";
 
 const TITLE = "Make a First Picture";
+const HINT = "Describe it, and Images shows it as it is made.";
 
 /** Without an image model, as while Radiance isn't answering, there is nothing to make yet. */
 export function PictureStep(props: StepProps) {
@@ -24,6 +25,7 @@ export function PictureStep(props: StepProps) {
       fallback={
         <Step
           title={TITLE}
+          hint={HINT}
           back={props.back}
           action="Done"
           onAction={() => void props.close("/images")}
@@ -52,7 +54,7 @@ function FirstPicture(props: StepProps) {
   return (
     <Step
       title={TITLE}
-      hint="Describe it, and Images shows it as it is made."
+      hint={HINT}
       back={props.back}
       action="Generate"
       pending={generate.pending()}
