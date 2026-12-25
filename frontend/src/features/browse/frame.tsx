@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { LayoutGrid, ListFilter, RefreshCw, SquareCheck } from "lucide";
+import { LayoutGrid, RefreshCw, SquareCheck } from "lucide";
 import { createEffect, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -12,7 +12,6 @@ import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { ItemButtons, Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
-import { ShowMenu } from "../../ui/show-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import { Bar, PILL, TAB } from "../shell/top-bar";
@@ -43,12 +42,6 @@ const Floating = (props: { children: JSX.Element }) => (
 export function Frame(props: {
   /** Back through the browser's own trail, leading the row. */
   back?: JSX.Element;
-  /** What it lists, a menu after Back, or atop View on a phone short of room. */
-  show?: {
-    value: string;
-    options: { value: string; label: string }[];
-    onChange: (value: string) => void;
-  };
   /** Its own pages, in the top bar as Studio's. */
   pages?: Parameters<typeof BarTabs>[0];
   /** Where it is looking. */
@@ -98,23 +91,7 @@ export function Frame(props: {
   const zoom = pinch((bigger) => {
     if (props.columns) props.onColumns?.(props.columns + (bigger ? -1 : 1));
   });
-  // A phone, short of room, keeps Show atop View.
-  const view = (): MenuItem[] => [
-    ...(!desktop() && props.show
-      ? [
-          {
-            label: "Show",
-            icon: <Icon of={ListFilter} />,
-            items: props.show.options.map((o) => ({
-              label: o.label,
-              checked: o.value === props.show!.value,
-              onSelect: () => props.show!.onChange(o.value),
-            })),
-          },
-        ]
-      : []),
-    ...(props.display?.() ?? []),
-  ];
+  const view = () => props.display?.() ?? [];
   const actions = () => props.place?.() ?? [];
   return (
     <>
@@ -137,7 +114,6 @@ export function Frame(props: {
               start={
                 <>
                   {props.back}
-                  <Show when={desktop() && props.show}>{(show) => <ShowMenu {...show()} />}</Show>
                   {props.start}
                   {/* The place's own actions sit beside it: one as its icon, more in More. */}
                   <Show

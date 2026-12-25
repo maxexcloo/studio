@@ -139,9 +139,7 @@ export function useEditMenu(ctx: {
     );
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
-    description: takesReferences()
-      ? "Adds it as a reference."
-      : "The composer's model takes no references.",
+    description: takesReferences() ? "Adds it as a reference." : "The model takes no references.",
     icon: icon(ImagePlus),
     disabled: !takesReferences(),
     onSelect: () => ctx.referenceInComposer(m),

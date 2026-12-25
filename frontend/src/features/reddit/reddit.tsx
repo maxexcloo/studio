@@ -255,7 +255,8 @@ export default function Reddit() {
   return (
     <Frame
       back={<BackButton steps={trail().length} onBack={back} />}
-      show={{
+      pages={{
+        label: "Reddit",
         value: spot().show,
         options: SHOWS,
         onChange: (show) => go({ ...spot(), show: show as PostKind }),

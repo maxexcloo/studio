@@ -110,7 +110,7 @@ test("Back steps through Civitai's tabs and items before it leaves Browse", asyn
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   const details = page.getByRole("complementary", { name: "Details", exact: true });
   await details.getByRole("link", { name: /^Ink Wash/ }).click();
-  await expect(details.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(details.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
   await page.goBack();
   await expect(page).toHaveURL(/\/browse\/civitai\/images\/9\?/);

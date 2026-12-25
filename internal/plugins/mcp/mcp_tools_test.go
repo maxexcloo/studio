@@ -325,7 +325,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
 	}
 	// A prompt lacking what their taste always includes is refused, naming it, until it has it.
-	// An administrator works on another account's taste and Dream, as Administration › Accounts does.
+	// An administrator works on another account's taste and Dream, as Administration › Users does.
 	other, err := f.DB.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)

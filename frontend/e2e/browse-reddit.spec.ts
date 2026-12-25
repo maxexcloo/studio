@@ -58,7 +58,7 @@ test("Reddit lists the posts of its front page", async ({ page }) => {
   await expect(post(page, "A flock over the bay")).toBeVisible();
 });
 
-test("Reddit's Show menu lists every post with media, or only words and links, pictures or videos, each with its address @shared", async ({
+test("Reddit's pages list every post with media, every post, or only words and links, pictures or videos, each with its address @shared", async ({
   page,
 }) => {
   // One post of the stand-in's without media, and one a video.
@@ -86,6 +86,10 @@ test("Reddit's Show menu lists every post with media, or only words and links, p
   await expect(post(page, "A slow egret")).toHaveCount(0);
   await page.reload();
   await expectTab(page, "Images");
+  await showTab(page, "All");
+  await expect(page).toHaveURL(/show=all$/);
+  await expect(post(page, "A heron long gone")).toBeVisible();
+  await expect(post(page, "A slow egret")).toBeVisible();
   await showTab(page, "Media");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
 });
