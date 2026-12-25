@@ -109,7 +109,7 @@ type Gallery struct {
 type Background struct {
 	Window       string `yaml:"window" doc:"When background work runs; 00:00-00:00, always." default:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
-	IdleMinutes  int    `yaml:"idle-minutes" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" min:"0" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
 	Captions       bool `yaml:"captions" doc:"Titles and tags media with the vision model." default:"true" app:"true"`

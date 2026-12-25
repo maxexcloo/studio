@@ -117,13 +117,21 @@ func TestStills(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		images, err := stills(t.Context(), made)
+		images, err := stills(t.Context(), model.Capabilities.Video, made)
 		if err != nil {
 			t.Fatal(err)
 		}
 		counts = append(counts, len(images))
+		if model.Capabilities.Video {
+			made.length = 0
+			withoutLength, err := stills(t.Context(), true, made)
+			if err != nil {
+				t.Fatal(err)
+			}
+			counts = append(counts, len(withoutLength))
+		}
 	}
-	if !slices.Equal(counts, []int{1, 3}) {
+	if !slices.Equal(counts, []int{1, 3, 3}) {
 		t.Fatalf("stills %v", counts)
 	}
 }

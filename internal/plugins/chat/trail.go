@@ -122,10 +122,26 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 	if err != nil {
 		return err
 	}
+	asked := []string{input.BasePrompt, input.Change, input.Title}
 	if clip >= 0 {
+		lineage, err := s.Store.LineageText(ctx, a.ID, []int64{job.References[clip].ID})
+		if err != nil {
+			return err
+		}
+		asked = append(asked, lineage...)
 		job.References = slices.Delete(job.References, clip, clip+1)
 	}
-	return s.Queue.Check(ctx, a, job)
+	return s.Queue.Check(queue.WithAsked(ctx, asked), a, job)
+}
+
+func trailReferenceIDs(refs []store.Reference) []int64 {
+	var ids []int64
+	for _, ref := range refs {
+		if ref.ID > 0 {
+			ids = append(ids, ref.ID)
+		}
+	}
+	return ids
 }
 
 // trailJob is the step's job with the written settings in place of its own.
@@ -176,10 +192,10 @@ func problemOf(err error) string {
 }
 
 func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {
-	ctx = queue.WithAsked(radiance.WithJob(ctx, "vary"), []string{input.BasePrompt, input.Change})
+	ctx = queue.WithAsked(radiance.WithJob(ctx, "vary"), []string{input.BasePrompt, input.Change, input.Title})
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
-		Change: input.Change, Variants: input.Variants}
+		Change: input.Change, Variants: input.Variants, ReferenceIDs: trailReferenceIDs(input.Job.Request.References)}
 	if !input.Vary {
 		ask.Action, ask.Mode = "ask-change", actionRecreate
 	}
