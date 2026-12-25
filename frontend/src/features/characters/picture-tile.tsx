@@ -91,7 +91,10 @@ export function PictureTile(props: {
               props.id || props.running ? "bg-media" : "border border-dashed border-border",
             ]}
           >
-            <Show when={props.id} fallback={<Icon of={ImagePlus} class="size-6" />}>
+            <Show
+              when={props.id}
+              fallback={!props.running && <Icon of={ImagePlus} class="size-6" />}
+            >
               {(id) => (
                 <img
                   src={thumbUrl({ id: id() })}

@@ -51,7 +51,7 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Character", exact: true });
   await edit.getByText("Pictures", { exact: true }).click();
-  await edit.getByRole("button", { name: "Make Expressions", exact: true }).click();
+  await edit.getByRole("button", { name: "Make", exact: true }).click();
   await expect(
     edit.getByRole("group", { name: "Pictures", exact: true }).locator("img"),
   ).toHaveCount(4);

@@ -183,10 +183,11 @@ function Steps(props: {
               <Show when={last() && missing().length}>
                 <Button
                   variant="secondary"
+                  title={missing().length === 1 ? `Make ${missing()[0]!.label}` : undefined}
                   onClick={() => missing().forEach(({ role }) => cards.make(role))}
                 >
                   <Icon of={Sparkles} />
-                  {missing().length === 1 ? `Make ${missing()[0]!.label}` : "Make All"}
+                  {missing().length === 1 ? "Make" : "Make All"}
                 </Button>
               </Show>
             }
