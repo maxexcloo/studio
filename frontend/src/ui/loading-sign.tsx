@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 
 /**
  * A small sign in a corner that a picture is still sharpening or a clip still loading: an arc that
@@ -35,21 +35,36 @@ export const LoadingSign = (props: { value?: number; class?: string }) => (
   </span>
 );
 
+const LOADING_EVENTS = ["loadstart", "waiting", "seeking"] as const;
+const READY_EVENTS = ["canplay", "playing", "seeked", "error"] as const;
+
 /**
  * Whether media is still loading, for `LoadingSign`: a picture until it loads or fails (`image`'s
  * handlers), a video while it loads or stalls mid-play (`video`, given the element).
  */
 export function useLoading() {
   const [loading, setLoading] = createSignal(true, { ownedWrite: true });
+  const start = () => setLoading(true);
   const done = () => setLoading(false);
   return {
     loading,
     image: { onLoad: done, onError: done },
     video: (v: HTMLVideoElement) => {
-      for (const name of ["loadstart", "waiting", "seeking"])
-        v.addEventListener(name, () => setLoading(true));
-      for (const name of ["canplay", "playing", "seeked", "error"]) v.addEventListener(name, done);
+      for (const name of LOADING_EVENTS) v.addEventListener(name, start);
+      for (const name of READY_EVENTS) v.addEventListener(name, done);
       if (v.readyState >= v.HAVE_FUTURE_DATA) done();
+      else start();
+      return () => {
+        for (const name of LOADING_EVENTS) v.removeEventListener(name, start);
+        for (const name of READY_EVENTS) v.removeEventListener(name, done);
+      };
     },
   };
+}
+
+/** Tracks whether the current `<video>` element is loading or stalled, cleaning up as it changes. */
+export function useVideoLoading(video: () => HTMLVideoElement | undefined) {
+  const state = useLoading();
+  createEffect(video, (v) => (v ? state.video(v) : void state.image.onLoad()));
+  return state.loading;
 }

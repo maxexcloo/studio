@@ -1,18 +1,16 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
-import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid, Play } from "lucide";
-import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
+import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { queries } from "../../data/core";
 import { duration } from "../../lib/format";
-import { follow } from "../../lib/link";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -20,6 +18,7 @@ import { Menu } from "../../ui/menu";
 import type { Kind } from "../gallery/state";
 import { stripShown } from "./layout";
 import { useOpenViewer } from "./link";
+import { StripRow, StripThumb, THUMB } from "./strip-row";
 
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {
@@ -92,10 +91,6 @@ function depths(versions: StoreMedia[]) {
   return (v: StoreMedia) => (branched ? depth(v) : 0);
 }
 
-const THUMB = "3.25rem";
-/** The strip's height with the space the viewer leaves around it, which the media's own controls keep clear of. */
-export const STRIP_HEIGHT = `calc(${THUMB} + var(--spacing) * 5)`;
-
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
  * its versions (the choice is remembered at its right end, in the same tray), in one row that scrolls
@@ -110,17 +105,6 @@ export function Strip(props: {
 }) {
   const openViewer = useOpenViewer();
   const compared = useCompared();
-  let el!: HTMLDivElement,
-    frame = 0;
-  onCleanup(() => cancelAnimationFrame(frame));
-  // Only an end with more past it fades; read once a frame while the strip scrolls.
-  const edges = (d: HTMLElement) => {
-    d.style.setProperty("--fade-start", d.scrollLeft > 1 ? "" : "0px");
-    d.style.setProperty(
-      "--fade-end",
-      d.scrollLeft + d.clientWidth < d.scrollWidth - 1 ? "" : "0px",
-    );
-  };
   const versions = useVersions(() => props.item.id);
   const run = useRun(
     () => props.item,
@@ -160,20 +144,11 @@ export function Strip(props: {
     source() && source() !== "compare" ? lists()[source()!] : props.list,
   );
   const depth = createMemo(() => depths(all()));
-  createEffect(
-    () => items().findIndex((m) => m.id === props.item.id),
-    (i) => {
-      const runsShown = source() === "versions" ? runs().length : 0;
-      const thumb = el.children[i + runsShown] as HTMLElement | undefined;
-      thumb?.scrollIntoView({
-        inline: "center",
-        block: "nearest",
-        behavior: reducedMotion.matches ? "instant" : "smooth",
-      });
-      // Focus left on the thumbnail paged from would ring it beside the current one.
-      if (el.contains(document.activeElement)) thumb?.focus({ preventScroll: true });
-    },
-  );
+  const activeAt = createMemo(() => {
+    const i = items().findIndex((m) => m.id === props.item.id);
+    if (i < 0) return -1;
+    return i + (source() === "versions" ? runs().length : 0);
+  });
   return (
     <div
       class={[
@@ -182,25 +157,7 @@ export function Strip(props: {
       ]}
       style={{ "--thumb": THUMB }}
     >
-      <div
-        ref={(d) => {
-          el = d;
-          const observer = new ResizeObserver(() => edges(d));
-          observer.observe(d);
-          onCleanup(() => observer.disconnect());
-        }}
-        onScroll={() => {
-          frame ||= requestAnimationFrame(() => {
-            frame = 0;
-            edges(el);
-          });
-        }}
-        data-strip
-        class={[
-          "fade-x flex min-w-48 flex-1 gap-1 no-scrollbar overflow-x-auto overscroll-x-contain px-1 py-0.5",
-          { hidden: source() === "compare" },
-        ]}
-      >
+      <StripRow at={activeAt()} hidden={source() === "compare"} class="min-w-48 flex-1">
         <Show when={source() === "versions"}>
           <For each={runs()}>
             {(j) => (
@@ -220,23 +177,20 @@ export function Strip(props: {
         </Show>
         <For each={items()}>
           {(m, i) => (
-            <a
+            <StripThumb
               href={openViewer.href(m)}
-              onClick={(e) => follow(e, () => props.onPick(m))}
-              draggable="false"
-              aria-label={
+              onPick={() => props.onPick(m)}
+              src={thumbUrl(m)}
+              label={
                 source() === "versions" ? `Show Version ${items().length - i()}` : mediaLabel(m)
               }
-              aria-current={m.id === props.item.id ? "true" : undefined}
-              class={[
-                "relative h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
-                // The gallery's selection ring, inside the thumbnail's edge.
-                m.id === props.item.id &&
-                  "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-focus after:ring-inset",
-              ]}
+              active={m.id === props.item.id}
+              video={m.kind === "video"}
+              duration={m.width / m.height >= 1.2 ? duration(m.duration) : undefined}
+              width={m.width}
+              height={m.height}
+              background={placeholderOf(m)}
               style={{
-                background: placeholderOf(m),
-                "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height || 1))}`,
                 "margin-top":
                   source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
                 height:
@@ -244,25 +198,10 @@ export function Strip(props: {
                     ? `calc(var(--thumb) - ${Math.min(depth()(m), 3) * 4}px)`
                     : undefined,
               }}
-            >
-              <img
-                src={thumbUrl(m)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class={["size-full object-cover", { "opacity-60": m.id !== props.item.id }]}
-              />
-              {/* A video's mark, with its length where the thumbnail is wide enough for it. */}
-              <Show when={m.kind === "video"}>
-                <span class="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 rounded-xl bg-scrim px-1.5 py-0.5 text-xs leading-4 font-medium text-on-media tabular-nums">
-                  <Icon of={Play} class="size-3 fill-current" />
-                  <Show when={m.width / m.height >= 1.2}>{duration(m.duration)}</Show>
-                </span>
-              </Show>
-            </a>
+            />
           )}
         </For>
-      </div>
+      </StripRow>
       <Show when={available().length > 1}>
         <Menu
           label="Show"

@@ -1,10 +1,11 @@
 import "photoswipe/style.css";
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, shown, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { viewerGestures } from "../../lib/gestures";
 import { releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
@@ -14,6 +15,35 @@ import { toast } from "../../ui/toast";
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
 const [levels, setLevels] = createSignal({ fit: 0, fill: 0 }, { ownedWrite: true });
+/** Syncs the zoom level and Fit/Fill bounds from the active slide. */
+export function syncSlideZoom(slide?: {
+  currZoomLevel: number;
+  zoomLevels: { fit: number; fill: number };
+}) {
+  setZoom(slide?.currZoomLevel ?? 0);
+  if (slide) setLevels({ fit: slide.zoomLevels.fit, fill: slide.zoomLevels.fill });
+}
+/** Updates zoom signals and swaps a display copy for its full-size original once zoomed in. */
+export function syncZoom(
+  viewer: PhotoSwipe,
+  originalOf: (index: number) => string | undefined,
+  onSharpen: (index: number | undefined) => void,
+) {
+  viewer.on("zoomPanUpdate", ({ slide }) => {
+    if (slide.isActive) syncSlideZoom(slide);
+    const img = slide.content.element;
+    const original = originalOf(slide.index);
+    if (!original || !(img instanceof HTMLImageElement)) return;
+    if (slide.currZoomLevel > slide.zoomLevels.initial && !img.src.endsWith(original)) {
+      img.src = original;
+      const i = slide.index;
+      onSharpen(i);
+      const done = () => viewer.currIndex === i && onSharpen(undefined);
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    }
+  });
+}
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * b;
 /** The slide is zoomed in past its fit. */
 export const zoomed = () => zoom() > levels().fit && !near(zoom(), levels().fit);
@@ -131,30 +161,15 @@ export function slideContent(
     e.content.element.append(v);
     e.content.onLoaded();
   });
-  viewer.on("zoomPanUpdate", ({ slide }) => {
-    if (!slide.isActive) return;
-    setZoom(slide.currZoomLevel);
-    setLevels({ fit: slide.zoomLevels.fit, fill: slide.zoomLevels.fill });
-    // Zooming in swaps the display copy for the original, which stays in place until it loads.
-    const img = slide.content.element;
-    if (slide.currZoomLevel > slide.zoomLevels.initial && img instanceof HTMLImageElement) {
-      const original = fileUrl(shown(items()[slide.index]));
-      if (!img.src.endsWith(original)) {
-        img.src = original;
-        const id = items()[slide.index].id;
-        setSharpening(id);
-        const done = () => sharpening() === id && setSharpening(undefined);
-        img.addEventListener("load", done, { once: true });
-        img.addEventListener("error", done, { once: true });
-      }
-    }
-  });
+  syncZoom(
+    viewer,
+    (i) => fileUrl(shown(items()[i])),
+    (i) => setSharpening(i === undefined ? undefined : items()[i].id),
+  );
   // Pictures that failed, by their slide's content, with what loads each again.
   const reloads = new WeakMap<object, () => void>();
   viewer.on("contentActivate", ({ content }) => {
-    setZoom(content.slide?.currZoomLevel ?? 0);
-    if (content.slide)
-      setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
+    syncSlideZoom(content.slide);
     const v = content.element?.querySelector("video") ?? undefined;
     const id = items()[content.index].id;
     setSharpening(content.isImageContent() && !sharp(content) ? id : undefined);
@@ -280,6 +295,41 @@ export function besideMedia(viewer: PhotoSwipe) {
       (!r || !within(r, x, y, 32)) && !bands.some((b) => within(b.getBoundingClientRect(), x, y))
     );
   };
+}
+
+/**
+ * Wires PhotoSwipe's tap, double-tap and swipe gestures for both Studio's and Browse's viewers:
+ * desktop clicks well beside the media close; phones tap to toggle Full Screen, double-tap to zoom
+ * (undoing the first tap's toggle), and swipe up to open Details.
+ */
+export function bindViewerGestures(
+  viewer: PhotoSwipe,
+  ui: () => boolean,
+  setUi: (on: boolean) => void,
+  onDetails?: () => void,
+) {
+  let uiBefore = true;
+  const beside = besideMedia(viewer);
+  viewerGestures(viewer, {
+    onTap: (onMedia) => {
+      if (desktop()) {
+        if (!onMedia && beside()) viewer.close();
+        return;
+      }
+      uiBefore = untrack(ui);
+      setUi(!uiBefore);
+    },
+    onDoubleTap: (x, y) => {
+      if (!desktop()) setUi(uiBefore);
+      if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
+    },
+    onSwipe: (up) => {
+      if (!up || !onDetails) return;
+      setUi(true);
+      onDetails();
+    },
+    onVerticalDrag: () => false,
+  });
 }
 
 /**

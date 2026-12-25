@@ -7,7 +7,6 @@ import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import type { Model } from "../../queries/models";
 import { NameOrId } from "../../ui/stored-id";
 import { originName } from "../gallery/origins";
-import { useRunPosition } from "./strip";
 
 // Audio's size is its picture's, which says nothing about it.
 const meta = (m: StoreMedia, model: string) =>
@@ -53,23 +52,5 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
         </Show>
       </span>
     </p>
-  );
-}
-
-/** The item's place in its run or the list, beside the title, which a notification doesn't replace. */
-export function Position(props: { item: StoreMedia; position: string }) {
-  const runPosition = useRunPosition(() => props.item);
-  const place = () => runPosition() ?? props.position;
-  return (
-    // A lone item has no place to tell.
-    <Show when={place() !== "1 / 1"}>
-      <span
-        role="status"
-        aria-label="Current Result"
-        class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-      >
-        {place()}
-      </span>
-    </Show>
   );
 }
