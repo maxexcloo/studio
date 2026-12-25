@@ -509,6 +509,10 @@ test("Account's Sessions shows the three latest, this device first, until Show M
       id === "b" ? "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/605" : "",
     current,
   });
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
   await page.route("**/api/sessions", (route) =>
     route.fulfill({
       json: [

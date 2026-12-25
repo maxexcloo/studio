@@ -18,11 +18,36 @@ func BaseSuits(base, taken string) bool {
 	}
 	target := strings.Join(want, "")
 	for i := 1; i <= len(have); i++ {
+		if i < len(have) && isVersionToken(have[i]) {
+			continue
+		}
 		if strings.Join(have[:i], "") == target {
 			return true
 		}
 	}
 	return false
+}
+
+// isVersionToken reports whether s is a numeric version token such as "1", "2" or "2.1",
+// so a bare family name like "Flux" does not falsely match versioned bases like "Flux.1 D" or "Flux.2 D".
+func isVersionToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	dot := false
+	for i, r := range s {
+		if r == '.' {
+			if dot || i == 0 || i == len(s)-1 {
+				return false
+			}
+			dot = true
+			continue
+		}
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // baseTokens splits a base model name into canonical lowercase tokens, keeping decimal version

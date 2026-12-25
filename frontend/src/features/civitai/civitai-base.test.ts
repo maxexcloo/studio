@@ -36,6 +36,8 @@ test("a base model suits a model that takes its name or a variant of it", () => 
   expect(suits("Pony", "SDXL")).toBe(false);
   expect(suits("NoobAI", "SDXL")).toBe(false);
   expect(suits("Flux.1 S", "Flux.1 D")).toBe(false);
+  expect(suits("Flux.1 D", "Flux")).toBe(false);
+  expect(suits("Flux.2 D", "Flux")).toBe(false);
   expect(suits("Flux.2 D", "Flux.1 D")).toBe(false);
   expect(suits("Wan Video 2.2 T2V", "Wan 2.1")).toBe(false);
   expect(suits("LTXV 2", "LTX-Video")).toBe(false);

@@ -42,11 +42,16 @@ function tokens(name: string): string[] {
  * for Z-Image, Wan Video 2.1 T2V for Wan 2.1, LTXV 2 for LTX-2, Qwen for Qwen-Image, MiniMax H3
  * for FastH3), but not Qwen 2.1 for Qwen 2 or Illustrious for SDXL.
  */
+const VERSION_TOKEN = /^\d+(?:\.\d+)?$/;
+
 export function suits(base: string, taken: string) {
   const wantParts = tokens(taken),
     have = tokens(base);
   if (!wantParts.length || !have.length) return false;
   const want = wantParts.join("");
-  for (let i = 1; i <= have.length; i++) if (have.slice(0, i).join("") === want) return true;
+  for (let i = 1; i <= have.length; i++) {
+    if (i < have.length && VERSION_TOKEN.test(have[i]!)) continue;
+    if (have.slice(0, i).join("") === want) return true;
+  }
   return false;
 }

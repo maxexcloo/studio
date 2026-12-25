@@ -54,6 +54,8 @@ func TestBaseSuitsMatchesModernFamiliesWithoutConflatingVersions(t *testing.T) {
 		{"Pony", "SDXL"},
 		{"NoobAI", "SDXL"},
 		{"Flux.1 S", "Flux.1 D"},
+		{"Flux.1 D", "Flux"},
+		{"Flux.2 D", "Flux"},
 		{"Flux.2 D", "Flux.1 D"},
 		{"Wan Video 2.2 T2V", "Wan 2.1"},
 		{"LTXV 2", "LTX-Video"},
