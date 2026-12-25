@@ -37,7 +37,7 @@ const levels = new Map<number, number>();
 /** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
-/** Ids of the layers a push stepped off that stayed open, as a mode does: back on their page, each takes an entry again. */
+/** Ids of the layers a push stepped off that stayed open, as a mode does: back on the entry that names them (`floats`), each takes an entry again. */
 const floating = new Set<number>();
 const load = Date.now().toString(36);
 let ids = 0,
@@ -105,15 +105,15 @@ addEventListener(
     if (at === undefined) {
       here = address();
       const keys: string[] = history.state?.reopen ?? [];
+      const floats: number[] = history.state?.floats ?? [];
       // Once the router has read this pop.
       setTimeout(() => {
-        for (const id of floating) {
-          if (!open.has(id)) continue;
+        for (const id of floats) {
+          if (!floating.delete(id) || !open.has(id)) continue;
           entries.push(id);
           levels.set(id, (history.state?.level ?? 0) + 1);
           history.pushState({ ...history.state, layer: id, level: levels.get(id) }, "");
         }
-        floating.clear();
         keys.forEach((key) => reopens.get(key)?.());
       });
       return;
@@ -253,11 +253,12 @@ export function skipEntry() {
  * layers' entries, leaving on the page's entry the layers to open again there.
  */
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
-  let reopen: string[] | undefined;
+  let reopen: string[] | undefined, floats: number[] | undefined;
   afterPops(function run() {
     const replace = !!to.replace || ios;
     if (!replace && entries.length) {
-      for (const id of entries) floating.add(id);
+      floats = [...entries];
+      for (const id of floats) floating.add(id);
       reopen = [...showing];
       popping++;
       history.go(-entries.length);
@@ -268,9 +269,21 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
     const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
     if (!replace) {
       reopen ??= [...showing];
-      history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
+      history.replaceState(
+        { ...history.state, floats, reopen: reopen.length ? reopen : undefined },
+        "",
+      );
     }
-    const { bag, layer: at, level, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
+    const {
+      bag,
+      floats: floated,
+      layer: at,
+      level,
+      pushed,
+      reopen: kept,
+      stray,
+      trail = [],
+    } = history.state ?? {};
     write({
       ...to,
       replace,
@@ -285,7 +298,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
         ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),
-        ...(replace && { reopen: kept, stray, level }),
+        ...(replace && { floats: floated, reopen: kept, stray, level }),
         ...(layer && { layer: at }),
       },
     });
