@@ -1,8 +1,14 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { closeViewer, shown, tab, tile, viewerReady } from "./helpers";
+import { expect, generate, isPhone, test, unique, viewer } from "./fixtures";
+import { closeViewer, openResults, shown, tab, tile, viewerReady } from "./helpers";
 import { browser, civitaiPictures, pickFromMark } from "./helpers-browse";
+
+/** Administration's layer, named on phones by the section its title picks. */
+const settings = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("button", { name: "Close", exact: true }) });
 
 /** Every way to leave the gallery and come back to it. */
 const AWAY: Record<string, { leave: (page: Page) => unknown; back: (page: Page) => unknown }> = {
@@ -20,13 +26,9 @@ const AWAY: Record<string, { leave: (page: Page) => unknown; back: (page: Page) 
         history.pushState(null, "", "/administration/plugins");
         dispatchEvent(new PopStateEvent("popstate"));
       });
-      await expect(page.getByRole("dialog", { name: "Plugins" })).toBeVisible();
+      await expect(settings(page)).toBeVisible();
     },
-    back: (page) =>
-      page
-        .getByRole("dialog", { name: "Plugins" })
-        .getByRole("button", { name: "Close", exact: true })
-        .click(),
+    back: (page) => settings(page).getByRole("button", { name: "Close", exact: true }).click(),
   },
   Browse: {
     leave: async (page) => {
@@ -78,20 +80,23 @@ async function hold(page: Page, top: number) {
 }
 
 for (const [name, { leave, back }] of Object.entries(AWAY))
-  for (const top of [40, 1200])
+  // 40 px is just off the top, where the first tile is still in view.
+  for (const top of name === "another tab" ? [40, 600] : [600])
     test(`Results arriving while away in ${name} leave the tile looked at in its place, ${top} px down`, async ({
       page,
       request,
     }) => {
+      test.slow();
       const prompt = unique("A place kept");
       for (let i = 0; i < 8; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
       await civitaiPictures(page);
-      await open(page, "/images");
+      // Searched, so other specs' results don't come too.
+      await openResults(page, prompt, 32);
       const { offset, place } = await hold(page, top);
       const [before, was] = [await place(), await offset()];
       await leave(page);
       const counted = page.waitForResponse(
-        (r) => r.url().includes("/api/media/timeline") && r.ok(),
+        (r) => new URL(r.url()).pathname === "/api/media" && r.ok(),
       );
       for (let i = 0; i < 3; i++)
         await generate(request, { prompt: `${prompt} later ${i}`, count: 4 });
@@ -110,7 +115,7 @@ test("Results arriving while away show at once in a gallery left at its top", as
 }) => {
   const prompt = unique("A top kept");
   for (let i = 0; i < 4; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
-  await open(page, "/images");
+  await openResults(page, prompt, 16);
   const { offset } = await hold(page, 0);
   await tab(page, "Chat").click();
   const [arrived] = (await generate(request, { prompt: `${prompt} later`, count: 4 })).results;

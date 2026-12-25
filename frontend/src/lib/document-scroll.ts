@@ -59,11 +59,15 @@ export const offsetOf = (el: HTMLElement) =>
     ? (places.get(owners.at(-1)?.key ?? "") ?? 0)
     : el.scrollTop;
 
-/** Moves a scroller by `by`; the window, while it goes back to its owner's place, by moving that. */
+/**
+ * Moves a scroller by `by`; the window, while it goes back to its owner's place, by moving that. The
+ * place is kept at once, as the view can give up the window before the scroll's event.
+ */
 export function moveBy(el: HTMLElement, by: number) {
-  const top = owners.at(-1);
-  if (restoring && top && el === documentScroller()) places.set(top.key, offsetOf(el) + by);
-  else el.scrollTop += by;
+  const top = offsetOf(el) + by,
+    owner = owners.at(-1);
+  if (!restoring || el !== documentScroller()) el.scrollTop = top;
+  if (owner && el === documentScroller()) places.set(owner.key, top);
 }
 
 /** Sets where the view `key` opens, as when a swipe has already shown it there. */

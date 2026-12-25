@@ -24,7 +24,14 @@ export function createHeldPlace(
   const remember = (scrolled: number, layout = built()) => {
     recorded = scrolled;
     const top = Math.max(0, scrolled - margin()),
-      at = Math.floor(top / BAND);
+      at = Math.floor(top / BAND),
+      held = anchor && layout.tops.get(anchor.key);
+    // The tile it holds stays the one while in view: a newer result above it moves on its own as
+    // more arrive, and taking that one up would carry the view along with it.
+    if (scrolled > 0 && held !== undefined && held >= top && held < top + innerHeight) {
+      anchor = { key: anchor!.key, top: held };
+      return;
+    }
     let first: { key: number; top: number } | undefined;
     for (const row of layout.rows.slice(Math.max(0, at - 1), at + 2))
       for (const t of row.tiles) {
