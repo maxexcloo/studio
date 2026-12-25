@@ -62,9 +62,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      - name: Tag Image
-        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$IMAGE_NAME@$DIGEST"
-      - name: Open Kubelab Pull Request
+      - name: Tag Images & Open Kubelab Pull Request
         id: kubelab
         env:
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
@@ -74,11 +72,12 @@ jobs:
           cd "$RUNNER_TEMP/kubelab"
           # Chart values give the tag on the line after the repository.
           deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
-          # A second release of the same commit, or a rerun of an older one, deploys nothing.
-          if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
+          # A second release of the same commit, or a rerun of an older one, tags and deploys nothing.
+          if [[ -n "$deployed" && "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
             echo "::notice::kubelab already deploys $deployed."
             exit 0
           fi
+          docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$IMAGE_NAME@$DIGEST"
           git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
           # The agent gets a version only when its inputs changed since the deployed one, so
           # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.

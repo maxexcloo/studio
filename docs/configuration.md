@@ -29,14 +29,16 @@ Runs the local models. Studio always needs one.
 
 Manages Radiance's model and LoRA files and its fleet file from Administration. Without it Studio offers no downloads. Set `url`, or `model-dir`, never both.
 
-| Setting                                               | For                                            | Required         |
-| ----------------------------------------------------- | ---------------------------------------------- | ---------------- |
-| `agent.url`                                           | A studio-agent running beside Radiance         | With its key     |
-| `STUDIO_AGENT_API_KEY`                                | The key the two share                          | With `url`       |
-| `agent.model-dir`                                     | Radiance's models, for Studio to run it itself | With `lora-dir`  |
-| `agent.lora-dir`                                      | Radiance's LoRAs                               | With `model-dir` |
-| `agent.radiance-config`                               | Radiance's fleet file, to edit it              | Optional         |
-| `STUDIO_AGENT_HF_TOKEN`, `STUDIO_AGENT_CIVITAI_TOKEN` | Download tokens                                | Optional         |
+| Setting                                               | For                                                         | Required         |
+| ----------------------------------------------------- | ----------------------------------------------------------- | ---------------- |
+| `agent.url`                                           | A studio-agent running beside Radiance                      | With its key     |
+| `STUDIO_AGENT_API_KEY`                                | The key the two share                                       | With `url`       |
+| `agent.model-dir`                                     | Radiance's models, for Studio to run it itself              | With `lora-dir`  |
+| `agent.lora-dir`                                      | Radiance's LoRAs                                            | With `model-dir` |
+| `agent.radiance-config`                               | Radiance's fleet file, to edit it                           | Optional         |
+| `STUDIO_AGENT_HF_TOKEN`, `STUDIO_AGENT_CIVITAI_TOKEN` | Download tokens, when Studio runs it with `agent.model-dir` | Optional         |
+
+A standalone studio-agent (named by `agent.url`) takes its own flags instead: `--hf-token-env`, `--civitai-token-env` and `--max-bytes`.
 
 ### Single Sign-On
 
@@ -63,6 +65,7 @@ An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
 | `plugins.cloud.chat.url`, `STUDIO_CLOUD_CHAT_API_KEY`      | A second gateway, for cloud text and embedding models                                               | Optional |
 | `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |
 | `STUDIO_CLOUD_CHAT_METRICS_TOKEN`                          | The metrics' token                                                                                  | Optional |
+| `plugins.cloud.chat.metrics-header`                        | Header to send the metrics' token in, unprefixed, in place of `Authorization`                       | Optional |
 | `plugins.cloud.grok-usage`, `.text-credits`, `.dashboards` | Credit checks and links for Administration › Connections                                            | Optional |
 
 `models.embedding` may name a model of the second gateway, which then receives the thumbnail, prompt and caption of every item. Studio offers its `cloud/` models that list `text` and `image` among `architecture.input_modalities` and only `embeddings` in `output_modalities`. Never give one a fallback to a different model, or point its name at another: vectors from two models can't be compared, and Studio starts over only when the name changes.
@@ -110,7 +113,7 @@ Public links to gallery items and chats. Plugin: `shares`, on by default.
 
 ### Benchmarks
 
-BetterBench, microBenchmark and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test of the image and video models, which needs no setup. microBenchmark has no single command of its own, so Studio runs the one in [`maxexcloo/images`](https://github.com/maxexcloo/images).
+BetterBench, microBenchmark and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test and MediaBench for image and video models, which need no setup. microBenchmark has no single command of its own, so Studio runs the one in [`maxexcloo/images`](https://github.com/maxexcloo/images).
 
 | Setting                                                                          | For                                             | Required |
 | -------------------------------------------------------------------------------- | ----------------------------------------------- | -------- |
@@ -129,20 +132,20 @@ BetterBench, microBenchmark and QualityBench, run from Administration › Perfor
 
 A key reaches Studio through an environment variable alone. Each `-env` setting has a variable of its own, `STUDIO_` and the setting's name without `plugins.` and `-env`; set it, restart Studio and the file needs no line. To use another variable, name it in the file, which then wins. While a key a turned-on plugin needs is unset, Studio starts with that plugin off and Administration › Plugins names the variable; any other named variable that is unset stops Studio from starting. Studio never logs a key or shows one in the app, only its variable's name.
 
-| Variable                                 | Named Otherwise By                            | Holds                                          |
-| ---------------------------------------- | --------------------------------------------- | ---------------------------------------------- |
-| `STUDIO_RADIANCE_API_KEY`                | `radiance.api-key-env`                        | Radiance's API key, if it asks for one         |
-| `STUDIO_AGENT_API_KEY`                   | `agent.api-key-env`                           | The key Studio and studio-agent share          |
-| `STUDIO_AGENT_HF_TOKEN`                  | `agent.hf-token-env`                          | A Hugging Face token for downloads             |
-| `STUDIO_AGENT_CIVITAI_TOKEN`             | `agent.civitai-token-env`                     | A Civitai token for downloads                  |
-| `STUDIO_AUTH_CLIENT_SECRET`              | `auth.client-secret-env`                      | The single sign-on client secret               |
-| `STUDIO_CIVITAI_API_KEY`                 | `plugins.civitai.api-key-env`                 | A Civitai API key                              |
-| `STUDIO_CLOUD_API_KEY`                   | `plugins.cloud.api-key-env`                   | The cloud gateway's API key                    |
-| `STUDIO_CLOUD_CHAT_API_KEY`              | `plugins.cloud.chat.api-key-env`              | The cloud text gateway's API key               |
-| `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | `plugins.cloud.chat.metrics-token-env`        | The text gateway's metrics token               |
-| `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | `plugins.cloud.grok-usage.management-key-env` | The gateway's management key                   |
-| `STUDIO_MCP_SIGNING_KEY`                 | `plugins.mcp.signing-key-env`                 | At least 32 bytes, from `openssl rand -hex 32` |
-| `STUDIO_SHARES_SIGNING_KEY`              | `plugins.shares.signing-key-env`              | At least 32 bytes, from `openssl rand -hex 32` |
+| Variable                                 | Named Otherwise By                            | Holds                                                       |
+| ---------------------------------------- | --------------------------------------------- | ----------------------------------------------------------- |
+| `STUDIO_RADIANCE_API_KEY`                | `radiance.api-key-env`                        | Radiance's API key, if it asks for one                      |
+| `STUDIO_AGENT_API_KEY`                   | `agent.api-key-env`                           | The key Studio and studio-agent share                       |
+| `STUDIO_AGENT_HF_TOKEN`                  | `agent.hf-token-env`                          | A Hugging Face token for downloads (with `agent.model-dir`) |
+| `STUDIO_AGENT_CIVITAI_TOKEN`             | `agent.civitai-token-env`                     | A Civitai token for downloads (with `agent.model-dir`)      |
+| `STUDIO_AUTH_CLIENT_SECRET`              | `auth.client-secret-env`                      | The single sign-on client secret                            |
+| `STUDIO_CIVITAI_API_KEY`                 | `plugins.civitai.api-key-env`                 | A Civitai API key                                           |
+| `STUDIO_CLOUD_API_KEY`                   | `plugins.cloud.api-key-env`                   | The cloud gateway's API key                                 |
+| `STUDIO_CLOUD_CHAT_API_KEY`              | `plugins.cloud.chat.api-key-env`              | The cloud text gateway's API key                            |
+| `STUDIO_CLOUD_CHAT_METRICS_TOKEN`        | `plugins.cloud.chat.metrics-token-env`        | The text gateway's metrics token                            |
+| `STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY` | `plugins.cloud.grok-usage.management-key-env` | The gateway's management key                                |
+| `STUDIO_MCP_SIGNING_KEY`                 | `plugins.mcp.signing-key-env`                 | At least 32 bytes, from `openssl rand -hex 32`              |
+| `STUDIO_SHARES_SIGNING_KEY`              | `plugins.shares.signing-key-env`              | At least 32 bytes, from `openssl rand -hex 32`              |
 
 Each `plugins.cloud.text-credits` entry names its own variable. `STUDIO_ADMIN_PASSWORD` gives `studio create-admin` its password.
 

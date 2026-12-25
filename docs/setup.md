@@ -47,7 +47,9 @@ studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Rad
 
 - **Compose:** the `agent` service, which `agent.url` names.
 - **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` with the key both share in `STUDIO_AGENT_API_KEY`, as the end of `config/kubernetes.yaml` shows.
-- **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
+- **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself (reading `STUDIO_AGENT_HF_TOKEN` and `STUDIO_AGENT_CIVITAI_TOKEN` if set).
+
+When running standalone, pass `--hf-token-env` and `--civitai-token-env` to name its download token environment variables, and `--max-bytes` to change the download size limit.
 
 ## Use From Other Apps
 
