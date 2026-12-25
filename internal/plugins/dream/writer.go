@@ -134,7 +134,14 @@ func (b builder) history(w *writing) error {
 	if w.kind == "image" {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, b.rng); err != nil {
+		beside := []string{w.basis}
+		for _, l := range w.liked {
+			beside = append(beside, l.Prompt)
+		}
+		if w.project != nil {
+			beside = append(beside, w.project.Brief.Description, w.project.Brief.Styles)
+		}
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, beside, b.rng); err != nil {
 			return err
 		}
 		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
@@ -147,7 +154,7 @@ func (b builder) history(w *writing) error {
 				for i, sketch := range w.cast {
 					cast[i] = option[string]{sketch, 1}
 				}
-				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, b.rng); err != nil {
+				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, append(beside, w.look.Action, w.look.Expression, w.look.Gaze), b.rng); err != nil {
 					return err
 				}
 			}
@@ -369,8 +376,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if l.Action != "" {
 		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
 	}
-	if l.Expression != "" {
-		idea = append(idea, "Where the idea shows a person, give them "+l.Expression+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
+	if l.Expression != "" || l.Gaze != "" {
+		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
 	}
 	if l.Lighting != "" {
 		idea = append(idea, "Light it with "+l.Lighting+", unless the medium rules that out.")

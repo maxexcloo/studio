@@ -1,5 +1,5 @@
 import { api } from "../../../api/client.ts";
-import type { DreamCard, StudioResponse } from "../../../api/types.gen.ts";
+import type { DreamCard, DreamIdeaList, StudioResponse } from "../../../api/types.gen.ts";
 import { queryOptions } from "../../cache/options.ts";
 
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
@@ -15,6 +15,11 @@ export type DeckView = {
 };
 export type { DreamCard };
 
+export type IdeaLists = StudioResponse<"GET /api/plugins/dream/idea-lists">;
+/** The lists with one replaced. */
+export const withList = (list: DreamIdeaList) => (all?: IdeaLists) =>
+  all && { lists: (all.lists ?? []).map((l) => (l.id === list.id ? list : l)) };
+
 // Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
 export const dreamKeys = {
   all: ["plugin", "dream"],
@@ -22,6 +27,7 @@ export const dreamKeys = {
   chats: ["plugin", "dream", "chats"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   count: ["plugin", "dream", "count"],
+  ideas: ["plugin", "dream", "ideas"],
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],
   past: ["plugin", "dream", "past"],

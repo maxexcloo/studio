@@ -317,6 +317,7 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
             kind: "image",
             mediaId: results[0],
             prompt,
+            reason: "similar",
           },
         ],
       },
@@ -343,6 +344,8 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   // The gallery's own tile: Accept takes Dislike's place on it, and a phone's is accepted once selected.
   const tile = sheet.locator(`a[data-id="${results[0]}"]`);
   await expect(tile).toBeVisible();
+  // One Dream held back itself says why.
+  await expect(tile.getByText("Too Similar", { exact: true })).toBeVisible();
   // Among discards a disliked picture shows at full strength; the gallery alone dims one.
   await expect(tile.locator("img")).toHaveCSS("opacity", "1");
   if (isPhone(page)) {

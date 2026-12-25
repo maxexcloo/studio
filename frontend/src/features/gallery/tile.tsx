@@ -101,6 +101,8 @@ export function Tile(props: {
   upscale?: StoreJob;
   /** An edit is making a new version of it, so its ratings wait. */
   held: boolean;
+  /** Why Dream set it aside by itself, above the caption. */
+  reason?: string;
   /** On a phone, what sets it apart from its run (`badgeOf`). */
   badge?: string;
   /** On desktop, what sets it apart from its run (Differences), under its picture inside its border, and that line's height. */
@@ -120,6 +122,8 @@ export function Tile(props: {
   const [fallback, setFallback] = createSignal(false);
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(retry));
+  const badge = () =>
+    props.reason ?? (!desktop() && props.show.differences !== "never" ? props.badge : undefined);
   const image = () => props.item.kind === "image";
   const audio = () => props.item.kind === "audio";
   // A tile wider than the thumbnail covers shows the display copy.
@@ -311,11 +315,9 @@ export function Tile(props: {
           title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
           detail={props.detail}
           lead={
-            !desktop() &&
-            props.show.differences !== "never" &&
-            props.badge && (
-              <span class={`${PILL} max-w-full self-start`}>
-                <span class="truncate">{props.badge}</span>
+            badge() && (
+              <span class={[PILL, "self-start", props.reason ? "w-max" : "max-w-full"]}>
+                <span class="truncate">{badge()}</span>
               </span>
             )
           }
