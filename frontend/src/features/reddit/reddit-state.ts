@@ -62,7 +62,7 @@ export const shown = () => tileShown(prefs.show);
 export const flush = () => !desktop() && prefs.display === "grid";
 
 /** Where Reddit is, kept while the app is open so leaving for Studio and coming back changes nothing. */
-/** `list` is the collection of saved posts shown. */
+/** `list` is the collection of liked posts shown. */
 type Spot = { place: string; q: string; everywhere: boolean; show: PostKind; list: string };
 export const [spot, setSpot] = createSignal<Spot>({
   place: prefs.home,
@@ -85,7 +85,7 @@ const listingOf = (s: Spot): Listing => ({
 export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
 
-/** An address with the tab it shows, which Media leaves out, and the collection of saved posts. */
+/** An address with the tab it shows, which Media leaves out, and the collection of liked posts. */
 const showing = (at: string, show: PostKind) => {
   const p = new URLSearchParams();
   if (show !== "media") p.set("show", show);
@@ -170,7 +170,7 @@ export function openText(text: string, redlib?: string, everywhere = false) {
   const link = redditLink(text, redlib);
   if (!link) {
     const q = text.trim();
-    // All of Reddit is searched from the front page, not from the saved posts.
+    // All of Reddit is searched from the front page, not from the liked posts.
     if (q) go({ q, everywhere, ...(everywhere && spot().place === SAVED && { place: "" }) });
     return;
   }

@@ -55,4 +55,12 @@ test("The disk's space stays at the foot of Files as its list scrolls", async ({
   await expect(disk).toBeInViewport({ ratio: 0.9 });
   await page.getByText("harbour-29.rad", { exact: true }).scrollIntoViewIfNeeded();
   await expect(disk).toBeInViewport({ ratio: 0.9 });
+  // Nothing shows between it and the pane's edge.
+  const edge = () =>
+    disk.evaluate((el) => {
+      const pane = el.closest<HTMLElement>(".pane")!;
+      const foot = Math.min(pane.getBoundingClientRect().bottom, innerHeight);
+      return Math.round(foot - el.getBoundingClientRect().bottom);
+    });
+  await expect.poll(edge).toBe(0);
 });

@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
-import { useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
@@ -116,12 +116,7 @@ export function ProjectLimits(props: {
   const c = () => props.value;
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   // The limit covers a project's clips too, so video models are offered beside image ones.
-  const offered = () =>
-    (models.data ?? []).filter(
-      (m) =>
-        KINDS.includes(m.capabilities.kind as Kind) &&
-        (!m.unreviewed || !!c().models?.includes(m.id)),
-    );
+  const offered = () => pictureModels(models.data ?? [], c().models);
   /** Models A–Z under their families, as every model picker lists them. */
   const modelGroups = (q: string) =>
     familyGroups(

@@ -16,7 +16,7 @@ export function Instructions() {
   const { current } = useCurrent();
   const music = () => current()?.caps.audioKind === "music";
   return (
-    <div class="flex items-start gap-1">
+    <div class="flex animate-view-enter items-start gap-1">
       <TextArea
         hideLabel
         label={music() ? "Style" : "Instructions"}

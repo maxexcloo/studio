@@ -5,7 +5,7 @@ export type Member = { kind: "subreddit" | "user"; name: string };
 
 /** Places Reddit makes itself; the front page is the empty path. */
 export const HOME = { "": "Home", "/r/popular": "Popular", "/r/all": "All" } as const;
-/** The account's saved posts, a place only Studio has. */
+/** The account's liked posts, a place only Studio has. */
 export const SAVED = "/saved";
 const builtIn = (place: string): place is keyof typeof HOME => place in HOME;
 
@@ -25,7 +25,7 @@ export function memberOf(place: string): Member | undefined {
 }
 
 export const placeLabel = (place: string, feeds: RedditFeed[] = []) => {
-  if (place === SAVED) return "Saved";
+  if (place === SAVED) return "Liked";
   if (builtIn(place)) return HOME[place];
   const feed = feeds.find((f) => feedPlace(f) === place);
   if (feed) return feed.name;

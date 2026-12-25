@@ -14,6 +14,7 @@ import { fillDetails } from "./fill-details";
 import { dataOf } from "./parts";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
+import { NO_FAMILY } from "./type-groups";
 
 /** What a LoRA selection can do at once, A–Z, then Delete. */
 export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
@@ -54,7 +55,7 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
             checked: props.loras.every((l) => dataOf(l).family === f.value),
             onSelect: () => family(f.value),
           })),
-          { label: "No Family", divider: true, onSelect: () => family(undefined) },
+          { label: NO_FAMILY, divider: true, onSelect: () => family(undefined) },
         ]}
         trigger={(p) => (
           <Button {...p} variant="ghost" size="sm" class="shrink-0">

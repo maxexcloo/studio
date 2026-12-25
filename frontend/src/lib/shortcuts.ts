@@ -132,7 +132,7 @@ export const SHORTCUTS = {
     accept: { keys: "a", label: "Accept" },
     skip: { keys: "s", label: "Skip" },
     like: { keys: RATING_KEYS.like, label: "Like" },
-    dislike: { keys: RATING_KEYS.dislike, label: "Pass" },
+    dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
     undo: { keys: RATING_KEYS.undo, label: "Undo" },
     upscale: { keys: RATING_KEYS.upscale, label: "Upscale" },
     alone: { keys: "c", label: "Full Screen" },

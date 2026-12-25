@@ -154,7 +154,8 @@ export type Options = {
   onJob?: (job: StoreJob) => void;
   /** The Iterate trail an animated clip joins. */
   trail?: () => string;
-  frameAt?: () => number;
+  /** The frame a clip shows in the viewer; none elsewhere. */
+  frameAt?: () => number | undefined;
   /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
   keys?: "gallery" | "viewer";
   /** Called as an action takes the item to the composer. */

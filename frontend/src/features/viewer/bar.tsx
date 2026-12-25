@@ -3,7 +3,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
@@ -128,11 +128,12 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
     );
   };
-  // The create menus, then the rest, a step apart; buttons within each sit at the bar's gap.
+  // The create menus, a hairline, then the rest.
   return (
-    <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
+    <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5">
       <Show when={creates().length}>
         <div class="flex flex-wrap items-center justify-center gap-0.5">{creating()}</div>
+        <BarDivider />
       </Show>
       <div class="flex flex-wrap items-center justify-center gap-0.5">
         <For each={main()}>{(id) => action(id)}</For>

@@ -129,10 +129,13 @@ export function customSize(w: number, h: number, caps: QueueCapabilities) {
 /** Long-video milestones shown above a model's single-window max when it supports rolling windows. */
 const LONG_LENGTHS = [15, 20, 30, 45, 60, 90, 120];
 
-/** The video lengths a model's card allows, in whole seconds, and its default. */
+/**
+ * The video lengths a model's card allows, in whole seconds, its default, and the longest it makes in
+ * one go: any longer is made in parts, each continuing the last.
+ */
 export function lengths(caps: QueueCapabilities) {
   const l = caps.length;
-  if (!l) return { choices: [], fallback: 0 };
+  if (!l) return { choices: [], fallback: 0, whole: 0 };
   const choices: number[] = [];
   for (let s = Math.ceil((l.minFrames - 1) / l.fps); s * l.fps + 1 <= l.maxFrames; s++)
     choices.push(s);
@@ -144,6 +147,7 @@ export function lengths(caps: QueueCapabilities) {
   }
   return {
     choices,
+    whole: singleMax,
     fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps),
   };
 }

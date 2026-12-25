@@ -137,16 +137,18 @@ test("A reload over a menu's and Browse's entries leaves no press that does noth
   await settings(page).getByRole("button", { name: "More", exact: true }).first().click();
   await pick(page, "Browse Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-  // By their labels, as Administration beneath hides them from the roles.
-  const detail = page.locator("[role=dialog][aria-label=Viewer]");
-  const browse = page.locator("[role=dialog][aria-label=Browse]");
+  const detail = page.getByRole("dialog", { name: "Viewer", exact: true });
+  const browse = browser(page);
   await expect(detail).toBeVisible();
   await page.reload();
   await expect(detail).toBeVisible();
   await page.goBack();
   await expect(detail).toBeHidden();
   await expect(browse).toBeVisible();
-  await page.goBack();
+  await expect(settings(page)).toHaveCount(0);
+  // The keys are Browse's, though Administration loaded again with it.
+  if (isPhone(page)) await page.goBack();
+  else await page.keyboard.press("Escape");
   await expect(browse).toBeHidden();
   await expect(page).toHaveURL(/\/administration\/loras$/);
   await page.goBack();
@@ -241,6 +243,8 @@ test("Details' model filters the gallery, Back returns to the viewer, and a tag 
 }) => {
   const prompt = unique("A model by the weir");
   const [id] = (await generate(request, { prompt })).results;
+  // An event would bring the item back as Studio holds it.
+  await page.route(/\/api\/events/, () => {});
   // Captions tag an item only once a model writes them, so each read of it carries one here.
   await page.route(/\/api\/media[?/]/, async (route) => {
     const response = await route.fetch();

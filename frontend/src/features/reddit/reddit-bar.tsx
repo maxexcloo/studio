@@ -42,8 +42,8 @@ import {
 
 const SAVED_SORTS: { value: SavedSort; label: string }[][] = [
   [
-    { value: "saved", label: "Newest Saved" },
-    { value: "savedReverse", label: "Oldest Saved" },
+    { value: "saved", label: "Newest Liked" },
+    { value: "savedReverse", label: "Oldest Liked" },
   ],
   [
     { value: "new", label: "Newest Posted" },
@@ -120,7 +120,7 @@ export function SortControls(props: Sorting) {
 /**
  * The place's own actions, by the place dropdown: following a subreddit or user and putting it in a
  * feed, editing and renaming a feed or collection, where Reddit opens, leaving for Reddit, then
- * deleting. Reddit's own places, Saved and a search have none.
+ * deleting. Reddit's own places, Liked and a search have none.
  */
 export function usePlaceActions(reddit: Reddit) {
   const removeList = useDeleteCollection(),
@@ -144,7 +144,7 @@ export function usePlaceActions(reddit: Reddit) {
     confirmAction({
       title: "Delete Collection",
       action: "Delete",
-      body: `Posts saved only in “${list}” are removed from Saved.`,
+      body: `“${list}” is deleted; what is in it stays liked.`,
       danger: true,
       run: () => {
         void removeList.mutate(list);

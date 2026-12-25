@@ -15,6 +15,8 @@ export function NewPill(props: {
   count?: number;
   label?: string;
   direction?: "up" | "down";
+  /** Over a deck, whose card has a header of its own to stay clear of, below the chips on a phone. */
+  deck?: boolean;
   onClick: () => void;
 }) {
   const down = () => props.direction === "down";
@@ -26,7 +28,7 @@ export function NewPill(props: {
         onClick={() => props.onClick()}
         class={[
           "over-pane left-1/2 z-(--layer-raised) max-w-[calc(100%-2rem)] -translate-x-1/2 border border-border shadow-overlay [--button-bg-hover:var(--surface-hover)] [--button-bg:var(--surface)] animate-rise",
-          down() ? "bottom-4" : "top-16",
+          down() ? "bottom-4" : props.deck ? "top-38 md:top-28" : "top-16",
         ]}
       >
         <Icon of={down() ? ArrowDown : ArrowUp} />

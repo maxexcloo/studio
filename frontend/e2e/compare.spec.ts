@@ -106,7 +106,7 @@ test("Pick Winner likes one side in place of an earlier pick and offers Iterate 
   await expect.poll(verdicts).toEqual({ winner: other, liked: [other] });
   // The notification's action: in desktop's corner, in the comparison's header on a phone.
   await page.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/iterate\/[\da-f-]{36}:\d+$/);
 });
 
 test("Number keys pick the winner, and again or Clear Winner clears it @shared", async ({
@@ -228,7 +228,13 @@ test("Compare in Composer stages the comparison along the axis its variants vary
   await open(page, `/compare/${id}`);
   await more(page).click();
   await pick(page, "Compare in Composer");
-  await expect(page).toHaveURL(/\/create$/);
+  // The composer opens over the comparison, and closing it leaves that as it was.
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+  await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await expect(more(page)).toBeVisible();
 });
 
 test("Compare Again runs every variant afresh as a new comparison", async ({ page, request }) => {

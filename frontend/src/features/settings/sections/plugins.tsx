@@ -14,7 +14,7 @@ import { Group } from "../../../ui/group";
 import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
 import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
-import { Row, RowValue } from "../../../ui/row";
+import { Locked, Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
@@ -291,8 +291,7 @@ function Setting(props: {
     return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
   };
   return (
-    // A value in studio.yaml can't change here, which its row says under the pointer.
-    <div title={locked() ? "Set in studio.yaml" : undefined}>
+    <Locked why={locked() ? "Set in studio.yaml" : undefined}>
       <Show
         when={s().kind === "switch"}
         fallback={
@@ -411,7 +410,7 @@ function Setting(props: {
           />
         )}
       </Show>
-    </div>
+    </Locked>
   );
 }
 

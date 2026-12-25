@@ -1,4 +1,4 @@
-import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw, Undo2 } from "lucide";
+import { Check, Clapperboard, Flag, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import { SHORTCUTS } from "../../lib/shortcuts";
@@ -42,21 +42,18 @@ const Light = (props: { to: Fling; class: string }) => (
 /** The verdicts are circles, larger than the quiet tools and set apart from them. */
 const CIRCLE = "relative border";
 const LIKED = "border-star/30 bg-star/15 text-star hover:bg-star/20!";
-const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
+const DISLIKED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
 const DONE = "border-warning/30 bg-warning-soft text-warning-soft-foreground hover:bg-warning/20!";
 /** Rounds the verdicts' buttons whole, through the radius their controls read. */
 const ROUND = { "--field-radius": "9999px" };
 
 /**
  * A deck's bar, one row at every width: the create menus named on desktop and quiet icons on
- * phones, as in the viewer, then past a separator Review's plain Undo (Dream's is in its toolbar) and the verdicts as circles in a
- * traffic light's colours: Like in green, its thumb filled once given, Pass in red (which dislikes;
- * Review calls it Dislike), and Accept or Review's Skip, a tick in amber. Undo stays in place, disabled, with nothing to undo. Holding or
- * right-clicking Pass offers its reasons. Each create
- * trigger carries `data-menu`, so keys can find it.
+ * phones, as in the viewer, then past a separator the verdicts as circles in a traffic light's colours: Like in green, its thumb
+ * filled once given, Dislike in red, and Accept or Review's Skip, a tick in amber. Undo is in the
+ * toolbar. Holding or right-clicking Dislike offers Dream's reasons. Each create trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
-  undo?: { can: boolean; run: () => void };
   disabled: boolean;
   liked: boolean;
   dislike: (reason?: Reason) => void;
@@ -79,7 +76,7 @@ export function DeckBar(props: {
   );
   return (
     // Phones spread one row across the width; the tools narrow first, the circles keep 44 px. With no
-    // result to make from, the bar is only as wide as Undo and the verdicts.
+    // result to make from, the bar is only as wide as the verdicts.
     <div
       class={[
         "max-md:[&>*]:flex-nowrap max-md:[&>*>div]:flex max-md:[&>*>div]:min-w-0",
@@ -132,19 +129,6 @@ export function DeckBar(props: {
           class={["flex shrink-0 items-center gap-1.5", { "ml-2 max-md:ml-1": !props.menus }]}
           style={ROUND}
         >
-          <Show when={props.undo}>
-            {(u) => (
-              <ActionButton
-                label="Undo"
-                keys={SHORTCUTS.Deck.undo.keys}
-                disabled={!u().can}
-                class="text-muted"
-                onClick={() => u().run()}
-              >
-                <Icon of={Undo2} />
-              </ActionButton>
-            )}
-          </Show>
           <ActionButton
             label="Like"
             keys={SHORTCUTS.Deck.like.keys}
@@ -174,10 +158,10 @@ export function DeckBar(props: {
             ]}
           >
             <ActionButton
-              label={props.review ? "Dislike" : "Pass"}
+              label="Dislike"
               keys={SHORTCUTS.Deck.dislike.keys}
               disabled={props.disabled}
-              class={[CIRCLE, PASSED]}
+              class={[CIRCLE, DISLIKED]}
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />

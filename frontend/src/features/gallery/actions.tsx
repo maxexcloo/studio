@@ -258,7 +258,7 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
-      // Revoke Links undoes Copy Link, so it stays beside it.
+      // Revoke Links undoes Copy Link, so it stays in its section.
       ...(revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
@@ -302,7 +302,7 @@ export function useItemActions(options: Options = {}) {
    * An item's menu on any screen: every action, with the screen's own rows in their groups' places,
    * so the gallery, Chat, Iterate and the rest list them in one order.
    */
-  const context = (m: StoreMedia, screen: ScreenRows = {}): MenuItem[] => {
+  const context = (m: StoreMedia, screen: ScreenRows = {}): ItemAction[] => {
     const rows = (group: ItemAction["group"], items: MenuItem[] = []) =>
       items.map((item, i) => ({ ...item, id: `${group}-${i}`, group }));
     const extra = [

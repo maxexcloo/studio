@@ -55,28 +55,12 @@ export function useScrollMemory(
 ) {
   const places = new Map<string, number>();
   let top = 0;
-  createEffect(scroller, (el, was) => {
+  createEffect(scroller, (el) => {
     if (!el) return;
-    let f1 = 0,
-      f2 = 0;
-    // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own
-    // restore; its own pane, hidden then, isn't scrolled, as that would lay out the page now showing.
-    const saved = top;
-    if (was && saved && el === documentScroller())
-      f1 = requestAnimationFrame(() => {
-        f2 = requestAnimationFrame(() => {
-          if (scroller() === el) el.scrollTo({ top: saved });
-        });
-      });
-    const stop = onScrollFrame(el, (t) => {
+    return onScrollFrame(el, (t) => {
       if (el === documentScroller() && programmaticScroll()) return;
       top = t;
     });
-    return () => {
-      cancelAnimationFrame(f1);
-      cancelAnimationFrame(f2);
-      stop();
-    };
   });
   createEffect(key, (next, prev) => {
     // The first list opens at its top already; scrolling there late would undo a scroll made meanwhile.

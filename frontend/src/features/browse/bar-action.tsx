@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { NamedAction } from "../../ui/action-bar";
+import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import type { ExternalAction } from "./external-viewer";
 
@@ -13,7 +14,7 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
       fallback={
         <NamedAction
           label={a().label}
-          icon={a().icon}
+          icon={<Icon of={a().icon} />}
           iconed
           compact={props.compact}
           aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
@@ -32,7 +33,7 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
             <NamedAction
               {...p}
               label={a().label}
-              icon={a().icon}
+              icon={<Icon of={a().icon} />}
               iconed
               compact={props.compact}
               menu

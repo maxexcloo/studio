@@ -1,21 +1,19 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { openTrail } from "../iterate/trail";
+import { trailPath } from "../iterate/shown";
 
 /**
  * Where an item or job came from, as a page to open: its chat, comparison, Dream project or Iterate
- * trail here, or its post or page on the web. A trail has no address of its own, so `open` shows it
- * before Studio follows `href`.
+ * trail here, or its post or page on the web.
  */
 export function useOriginThread() {
   const me = useMe();
   return (
     m: Pick<StoreMedia, "origin" | "originRef">,
-  ): { label: string; href: string; open?: () => void } | undefined => {
+  ): { label: string; href: string } | undefined => {
     const ref = m.originRef ?? "";
     const web = /^https?:\/\//.test(ref) ? ref : undefined;
-    if (ref.startsWith("trail:"))
-      return { label: "Open Iterate", href: "/iterate", open: () => openTrail(ref) };
+    if (ref.startsWith("trail:")) return { label: "Open Iterate", href: trailPath(ref) };
     if (m.origin === "chat" && ref && hasPlugin(me, "chat"))
       return { label: "Open Chat", href: `/chat/${ref}` };
     if (m.origin === "compare" && ref && hasPlugin(me, "compare"))

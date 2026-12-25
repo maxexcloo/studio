@@ -8,31 +8,32 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, PlaceMenu, titled } from "../browse/place-menu";
-import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
+import { LIKED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
 import { go, open, prefs, spot } from "./reddit-state";
 import { feedPlace, HOME, memberLabel, memberOf, memberPath, placeLabel, SAVED } from "./redlib";
 
 /**
  * Where Reddit is, opening every place it can go in sections, as the gallery's View: Reddit's own,
- * the subreddits followed, the saved posts and their collections, the account's feeds, subreddits
+ * the subreddits followed, the liked posts and their collections, the account's feeds, subreddits
  * and users A–Z, then those opened lately. Each lists the kind of post shown; the search goes
  * anywhere else. Each place is a link, so it opens in a new tab too.
  */
 export function PlacesMenu(props: {
   reddit: Reddit;
   about?: RedditSubredditInfo;
-  /** How many saved posts show, as the gallery counts a view. */
+  /** How many liked posts show, as the gallery counts a view. */
   count?: number;
 }) {
   const [sharing, setSharing] = createSignal(false);
   const hides = useHides("reddit");
   const here = () => spot().place.toLowerCase();
   const onSaved = () => spot().place === SAVED;
-  const collections = () => props.reddit.collections().filter((c) => c !== SAVED_LIST);
+  const collections = () => props.reddit.collections().filter((c) => c !== LIKED_LIST);
   const title = () => {
-    // A collection goes with its last post, and the title returns to every saved post.
-    if (onSaved()) return props.reddit.collections().includes(spot().list) ? spot().list : "Saved";
+    // A collection goes with its last post, and the title returns to every liked post.
+    if (onSaved())
+      return props.reddit.collections().includes(spot().list) ? spot().list : LIKED_LIST;
     const named = placeLabel(spot().place, props.reddit.places());
     return spot().q && (spot().everywhere || !spot().place) ? "All of Reddit" : named;
   };
@@ -43,7 +44,7 @@ export function PlacesMenu(props: {
       label,
       hint: hint ? String(hint) : undefined,
       checked: here() === place.toLowerCase() && !(place === SAVED && spot().list),
-      // The front page and saved posts open from Reddit itself.
+      // The front page and liked posts open from Reddit itself.
       href: m || sub ? `/browse/reddit${place}` : undefined,
       onSelect: () => open(place),
     };
@@ -59,7 +60,7 @@ export function PlacesMenu(props: {
       .places()
       .filter((f) => f.id === "following")
       .map((f) => row(feedPlace(f), f.name, f.subreddits?.length)),
-    row(SAVED, "Saved", props.reddit.saved().size),
+    row(SAVED, LIKED_LIST, props.reddit.saved().size),
     ...titled(
       "Collections",
       collections().map((c) => ({

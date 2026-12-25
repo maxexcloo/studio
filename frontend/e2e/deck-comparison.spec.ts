@@ -69,7 +69,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   await expect(top).toContainText(side(1));
   await page.keyboard.press("ArrowLeft");
   await expect(top).toContainText(side(0));
-  await button("Pass").click();
+  await button("Dislike").click();
   await expect(top).toContainText(side(1));
   await button("Undo").click();
   await expect(top).toContainText(side(0));
@@ -77,7 +77,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   await button("Accept").click();
   await expect(top).toContainText(side(2));
   expect(sent).toEqual([]);
-  await button("Pass").click();
+  await button("Dislike").click();
   await expect(page.getByText("A compared card")).toHaveCount(0);
   await button("Undo").click();
   await expect(top).toContainText(side(2));

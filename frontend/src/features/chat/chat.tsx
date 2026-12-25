@@ -1,10 +1,12 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 
+import { StudioError } from "../../api/client";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { handover } from "../../lib/handover";
 import { desktop, wide } from "../../lib/viewport";
 import { useDeleteChats } from "../../queries/chat";
+import { refetchFailed } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -78,24 +80,43 @@ function Open() {
   );
   return (
     <Errored
-      fallback={(_e, reset) => (
-        <Empty
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCurrent(undefined);
-                navigate("/chat", { replace: true, scroll: false });
-                reset();
-              }}
-            >
-              Try Again
-            </Button>
-          }
-        >
-          This chat couldn't load.
-        </Empty>
-      )}
+      fallback={(error, reset) => {
+        // Another chat, or a new one, shows in its place.
+        createEffect(id, (_chat, was) => {
+          if (was) reset();
+        });
+        const failed = error();
+        return failed instanceof StudioError && failed.status === 404 ? (
+          <Empty
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => navigate("/chat/new", { replace: true, scroll: false })}
+              >
+                New Chat
+              </Button>
+            }
+          >
+            Chat Not Found
+          </Empty>
+        ) : (
+          <Empty
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  refetchFailed();
+                  reset();
+                }}
+              >
+                Try Again
+              </Button>
+            }
+          >
+            This chat couldn't load.
+          </Empty>
+        );
+      }}
     >
       <Thread id={id()} />
     </Errored>

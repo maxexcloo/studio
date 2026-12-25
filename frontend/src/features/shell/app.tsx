@@ -18,12 +18,13 @@ import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { CharacterWizard } from "../characters/open";
 import { highlightOnReveal } from "../gallery/reveal";
-import { kindAt, narrowFromLink } from "../gallery/state";
+import { choices, kindAt, narrowFromLink } from "../gallery/state";
+import { showIterate } from "../iterate/shown";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useReadyNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
-import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
+import { isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { pluginList } from "./plugins";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
@@ -113,6 +114,7 @@ function Shell(props: { children: JSX.Element }) {
       if (isPage(name)) {
         setPage(name);
         setPagePlace(path);
+        if (name === "iterate") showIterate(path);
       } else if (name === "compare") setPage("images");
     },
   );
@@ -129,22 +131,27 @@ function Shell(props: { children: JSX.Element }) {
       if (!location.pathname.startsWith("/setup")) navigate("/setup", { replace: true });
     },
   );
-  let linked = false;
+  let linked = false,
+    opened = false;
   createEffect(
-    () => me.isSuccess,
-    (ready) => {
-      if (!ready || linked) return;
-      linked = true;
+    () => [me.isSuccess, layerTitle()] as const,
+    ([ready, beneath]) => {
+      if (!ready || opened) return;
       // Older links name the browser in the page's query: "?reddit=r/pics".
       const source =
         (linkedSource as "reddit" | "civitai" | undefined) ??
         (["reddit", "civitai"] as const).find((s) => search.has(s));
-      if (!source) return;
+      if (!source) return void (opened = true);
       // The browser's own entry carries its address, so the page beneath drops it.
-      navigate(linkedSource ? (linkedOver ?? "/images") : location.pathname, {
-        replace: true,
-        scroll: false,
-      });
+      if (!linked)
+        navigate(linkedSource ? (linkedOver ?? "/images") : location.pathname, {
+          replace: true,
+          scroll: false,
+        });
+      linked = true;
+      // Over Settings or Administration it waits for them, as the last to open takes the keys.
+      if (/^\/(administration|dream-settings|settings)/.test(linkedOver ?? "") && !beneath) return;
+      opened = true;
       if (!hasPlugin(me, source)) return;
       const place = linkedSource ? linkedPlace : search.get(source);
       if (place) openLink(source, place);
@@ -168,18 +175,19 @@ function Shell(props: { children: JSX.Element }) {
       if (ready && off) navigate("/images", { replace: true });
     },
   );
-  // A link opens a view or narrows the gallery; the address then drops the query so a reload shows it whole.
+  // A link opens a view or narrows the gallery; the address then drops the query, whatever it names, so a reload shows it whole.
   createEffect(
     () => [location.pathname, location.search, me.isSuccess] as const,
     ([path, search, ready]) => {
       const kind = kindAt(path);
-      if (ready && kind && narrowFromLink(kind, search, (id) => hasPlugin(me, id)))
-        navigate(path, { replace: true, scroll: false });
+      if (!ready || !kind || !search) return;
+      narrowFromLink(kind, search, (id) => hasPlugin(me, id));
+      navigate(path, { replace: true, scroll: false });
     },
   );
   // A tapped notification's address, from the service worker (`pwa/sw.ts`); an item it opens is
   // picked out in its gallery as the viewer closes.
-  const opened = (e: MessageEvent<{ open?: string }>) => {
+  const tapped = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
     closeDialogs();
@@ -189,11 +197,16 @@ function Shell(props: { children: JSX.Element }) {
     skipAway();
     navigate(url.pathname + url.search + url.hash);
   };
+  // Dream and a gallery in Review show a deck.
+  const onDeck = () => {
+    const kind = kindAt(`/${page()}`);
+    return page() === "dream" || (!!kind && choices(kind).view === "review");
+  };
   useAwayNotice();
   useTitle();
   useReadyNotice();
-  navigator.serviceWorker?.addEventListener("message", opened);
-  onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
+  navigator.serviceWorker?.addEventListener("message", tapped);
+  onCleanup(() => navigator.serviceWorker?.removeEventListener("message", tapped));
   useShortcuts("Studio", () => [
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
     ...pages().map((p, i) => ({
@@ -216,7 +229,7 @@ function Shell(props: { children: JSX.Element }) {
         <div class="relative flex min-h-0 flex-1 flex-col">
           <PageStack />
           <Show when={awayNotice()}>
-            {(n) => <NewPill label={n().message} onClick={n().show} />}
+            {(n) => <NewPill label={n().message} deck={onDeck()} onClick={n().show} />}
           </Show>
           <Loading fallback={null}>
             <Dock />

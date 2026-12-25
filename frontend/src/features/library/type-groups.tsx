@@ -6,7 +6,7 @@ import { collate } from "../../lib/sort";
 import { Group, GroupHeader } from "../../ui/group";
 import { familyOrder } from "../../ui/menu-items";
 
-export const NO_FAMILY = "No Family";
+export const NO_FAMILY = "Other";
 const FIRST = ["Image", "Video", "Audio", "Text"];
 const rank = (type: string) =>
   type === "Other" ? 5 : FIRST.includes(type) ? FIRST.indexOf(type) : 4;
@@ -35,10 +35,7 @@ export function TypeGroups<T extends { id: string }>(props: {
       all.get(id)!.rows.push(row);
     }
     return [...all.values()].sort(
-      (a, b) =>
-        typeOrder(a.type, b.type) ||
-        Number(a.family === NO_FAMILY) - Number(b.family === NO_FAMILY) ||
-        familyOrder(a.family, b.family),
+      (a, b) => typeOrder(a.type, b.type) || familyOrder(a.family, b.family),
     );
   });
   const of = (type: string) => families().filter((f) => f.type === type);

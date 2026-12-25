@@ -28,7 +28,7 @@ export const backToTrails = (page: Page) =>
  */
 export async function openFromList(page: Page, name: string) {
   await page.getByRole("textbox", { name: "Search Iterate", exact: true }).fill(name);
-  await row(page, name).getByRole("button").first().click();
+  await row(page, name).getByRole("link").click();
 }
 
 /** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Iterate only in its list. */

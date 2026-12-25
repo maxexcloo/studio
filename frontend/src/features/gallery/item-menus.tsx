@@ -25,7 +25,7 @@ import {
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
 import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
-import { newTrail } from "../iterate/trail";
+import { newTrailPath } from "../iterate/shown";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";
@@ -106,13 +106,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
   // An edit the assistant writes runs on the Edit menu's model, keeping the image, or a clip's on a
   // video model that takes it; with Review Prompt on, its proposal opens for review first.
-  const editChange = (m: StoreMedia, ask: ChangeAsk) => {
+  const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
     const run = (prompt: string) =>
       m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
     if (!model || !hasPlugin(me, "chat")) return "change" in ask && run(ask.change);
-    if (review.first())
+    if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,
         write: () => proposeChange(m, ask, model, contextOf(m), { generationModel }),
@@ -208,12 +208,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
-      iterate: options.trail
-        ? undefined
-        : (m) => {
-            newTrail(m.id);
-            navigate("/iterate");
-          },
+      iterate: options.trail ? undefined : (m) => navigate(newTrailPath(m.id)),
       // In the viewer a video gives the frame showing.
       referenceInComposer: (m) =>
         compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),

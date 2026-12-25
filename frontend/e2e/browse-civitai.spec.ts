@@ -49,7 +49,7 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(browser(page)).toBeVisible();
 });
 
-test("A model's Details say where it came from before its version, and pin its version and Save under what scrolls", async ({
+test("A model's Details say where it came from before its version, and pin its version under what scrolls", async ({
   page,
 }) => {
   const model = await openModel(page);
@@ -59,11 +59,11 @@ test("A model's Details say where it came from before its version, and pin its v
   expect(await top("Origin")).toBeLessThan(await top("Version"));
   await expect(model.getByRole("heading", { name: /^(File|Stats)$/ })).toHaveCount(0);
   // Pinned at the foot, wherever the info is scrolled to.
-  const save = (await model.getByRole("button", { name: /^Saved?$/ }).boundingBox())!;
-  const panel = (await model.boundingBox())!;
-  expect(save.y + save.height).toBeGreaterThan(panel.y + panel.height - 48);
   const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
-  expect(save.y - (version.y + version.height)).toBeLessThan(24);
+  const panel = (await model.boundingBox())!;
+  expect(version.y + version.height).toBeGreaterThan(panel.y + panel.height - 48);
+  // What it can do is in the viewer's bar alone.
+  await expect(model.getByRole("button", { name: /^(Install|Save|Like)/ })).toHaveCount(0);
 });
 
 test("A long list of tags folds to two rows behind Show All", async ({ page }) => {
@@ -137,35 +137,40 @@ test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
   await asked;
 });
 
-test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page }) => {
-  const model = await openModel(page);
-  // Specs share the account's bookmarks, and none removes one.
-  const add = model.getByRole("button", { name: "Save", exact: true });
-  if (await add.isVisible()) await add.click();
-  await expect(model.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
-  // A phone's Details close first, then the viewer.
+test("Liking a Civitai model lists it under Liked @shared", async ({ page }) => {
+  await openModel(page);
+  // A phone's Details close first.
   if (isPhone(page)) await page.keyboard.press("Escape");
+  await page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "Like", exact: true })
+    .click();
+  // Specs share the account's likes, and none removes one.
+  const liked = page.getByRole("menuitemcheckbox", { name: "Liked", exact: true });
+  if ((await liked.getAttribute("aria-checked")) !== "true") await liked.click();
+  await expect(liked).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(liked).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
-  await showPlace(page, "Saved");
+  await showPlace(page, "Liked");
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
-test("Civitai saves an image to a new collection, which Saved narrows to", async ({ page }) => {
+test("Civitai puts an image in a new collection, which Liked narrows to", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
-  // Like holds Saved, the collections and a new one.
+  // Like holds Liked, the collections and a new one.
   await page.getByRole("menuitem", { name: "Like", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save to Collection", exact: true });
+  const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
   const name = unique("Herons");
-  await dialog.getByRole("textbox", { name: "New Collection", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Add Collection", exact: true }).click();
-  await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await showPlace(page, name);
   await expect(tile).toHaveCount(1);
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeHidden();
@@ -221,7 +226,7 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   // Its name opens the model in Browse.
   const lora = generation.getByRole("link", { name: /^Ink Wash/ });
   await expect(generation.getByRole("listitem").filter({ hasText: "Ink Wash" })).toContainText(
-    /Ink Wash.*0\.8.*LoRA · v2/,
+    /Ink Wash.*0\.8.*LoRA · v2.*Soft ink washes\./,
   );
   await lora.click();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);

@@ -85,6 +85,11 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   ).toBeVisible();
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
+  // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.
+  await page.getByText("Compare", { exact: true }).click({ force: true });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Set in studio.yaml" }).first(),
+  ).toBeVisible();
   await page.getByRole("switch", { name: "Push", exact: true }).press("Space");
   await button(page, "Restart & Continue").click();
 

@@ -13,7 +13,7 @@ const TONES = {
   danger: "text-danger-soft-foreground",
 };
 
-/** The × that ends a removable chip, a filter or a search's token; `class` sizes it to its chip. */
+/** The × that ends a removable chip, such as a filter; `class` sizes it to its chip. */
 export const RemoveButton = (props: { label: string; onRemove: () => void; class: string }) => (
   <button
     type="button"

@@ -138,7 +138,7 @@ test("Holding Dislike offers its reasons and does not hide the card @shared", as
   await showCard(page, request, "image");
   const sent = verdicts(page);
   // An open menu hides the page from role queries, so the button is found by its label.
-  const dislike = page.locator('button[aria-label="Pass"]');
+  const dislike = page.locator('button[aria-label="Dislike"]');
   const touch = { button: 0, isPrimary: true, pointerId: 1, pointerType: "touch" };
   await dislike.dispatchEvent("pointerdown", touch);
   await expect(page.getByRole("menu")).toBeVisible();
@@ -170,7 +170,7 @@ test("The bar keeps its seven actions in order on one row", async ({ page, reque
     .poll(() =>
       buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)),
     )
-    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Like", "Pass", "Accept"]);
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Like", "Dislike", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),

@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import type { TasteRef } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { pictureModels, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
@@ -73,7 +73,7 @@ export function AddRefs(props: Props) {
         );
       case "models":
         return familyGroups(
-          (models.data ?? []).map((m) => ({
+          pictureModels(models.data ?? [], value()).map((m) => ({
             id: m.id,
             name: m.name,
             family: m.familyName || "Other",

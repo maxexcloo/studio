@@ -22,8 +22,8 @@ const likes = (e: SavedEntry) =>
 type SavedSorting = typeof view.savedSort;
 const SORTS: { value: SavedSorting; label: string }[][] = [
   [
-    { value: "newest", label: "Newest Saved" },
-    { value: "oldest", label: "Oldest Saved" },
+    { value: "newest", label: "Newest Liked" },
+    { value: "oldest", label: "Oldest Liked" },
   ],
   [
     { value: "popular", label: "Most Liked" },
@@ -152,18 +152,18 @@ export function SavedTab(props: {
     <>
       <Show
         when={!props.entries.failed()}
-        fallback={<Pending what="Saved" query={props.entries.failed()!} />}
+        fallback={<Pending what="Liked" query={props.entries.failed()!} />}
       >
-        <Show when={!props.entries.pending()} fallback={<LoadingState label="Loading Saved" />}>
+        <Show when={!props.entries.pending()} fallback={<LoadingState label="Loading Liked" />}>
           <Show
             when={props.entries.entries().length}
-            fallback={<Empty>{props.entries.empty() ? "No Saved Items" : "No Matches"}</Empty>}
+            fallback={<Empty>{props.entries.empty() ? "No Liked Items" : "No Matches"}</Empty>}
           >
             {props.children()}
           </Show>
           <Show when={props.entries.missing() > 0}>
             <p class="py-4 text-center text-xs text-muted">
-              {props.entries.missing()} saved{" "}
+              {props.entries.missing()} liked{" "}
               {props.entries.missing() === 1 ? "item is" : "items are"} no longer available on
               Civitai.
             </p>
