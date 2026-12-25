@@ -153,6 +153,7 @@ test("A liked post joins a collection, and leaves it with the rest selected @sha
   await post(page, "A slow egret").click();
   await selectionBar(page).getByRole("button", { name: "Like", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: collection, exact: true }).click();
+  await page.keyboard.press("Escape");
   // The collection goes with its last post, and the post stays in Liked.
   await expect(chosen).toHaveAccessibleName("Places: Liked");
   await expect(tile).toBeVisible();
@@ -360,7 +361,7 @@ test("A failed import says why", async ({ page }) => {
 });
 
 test("Selected posts import together", async ({ page }) => {
-  await openSource(page, "Reddit");
+  await openOwn(page);
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A heron at dawn").click();
   await post(page, "A slow egret").click();

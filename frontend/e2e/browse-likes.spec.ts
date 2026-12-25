@@ -35,11 +35,10 @@ test("A post of several keeps Import's icon while its choices are open", async (
   await tile(page, `flock2${own}`)
     .getByRole("link", { name: /^A flock over the bay/ })
     .click();
-  const button = viewerBar(page).getByRole("button", { name: "Import", exact: true });
-  await button.click();
+  await viewerBar(page).getByRole("button", { name: "Import", exact: true }).click();
   const rows = page.getByRole("menu").getByRole("menuitem");
   await expect(rows).toHaveText(["Import", "Import All"]);
-  await expect(button.locator("svg path").first()).toBeAttached();
+  await expect(page.locator("[data-chrome] [aria-expanded=true] svg path").first()).toBeAttached();
   await expect(rows.first().locator("svg path").first()).toBeAttached();
 });
 
@@ -48,9 +47,17 @@ for (const source of ["Civitai", "Reddit"] as const)
     let chosen;
     if (source === "Civitai") {
       await civitaiPictures(page);
+      // An id of its own, as other specs read the image hidden here.
+      const id = Date.now();
+      await page.route("**/api/plugins/civitai/media?**", async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        for (const m of json.items ?? []) if (m.id === 11) m.id = id;
+        await route.fulfill({ response, json });
+      });
       await openSource(page, "Civitai");
       await showTab(page, "Images");
-      chosen = browser(page).locator("[data-tile='media:11']");
+      chosen = browser(page).locator(`[data-tile='media:${id}']`);
     } else {
       chosen = tile(page, `slow4${await openOwn(page)}`);
     }
@@ -84,11 +91,8 @@ for (const source of ["Civitai", "Reddit"] as const)
     await bar.getByRole("button", { name: "Dislike", exact: true }).click();
     await expect(chosen).toHaveCount(0);
     await expect(bar).toHaveCount(0);
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: "Hid " })
-      .getByRole("button", { name: "Undo", exact: true })
-      .click();
+    await expect(page.getByText(/^Hid /)).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(chosen).toBeVisible();
   });
 
