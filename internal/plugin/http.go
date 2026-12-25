@@ -125,7 +125,7 @@ func DownloadFailed(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Warn("studio-agent request", "error", err)
-	Problem(w, http.StatusBadGateway, "studio-agent could not complete the request")
+	Problem(w, http.StatusBadGateway, "Studio Agent could not complete the request")
 }
 
 // PathID reads a positive integer path value, answering 400 when it is not one.
