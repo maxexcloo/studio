@@ -104,7 +104,27 @@ const arriving = (el: Element) =>
         a.effect.target?.contains(el),
     );
 
+/** How far down `box` a part inside it ends, before any transform. */
+const depth = (part: HTMLElement, box: HTMLElement) => {
+  let y = part.offsetHeight;
+  for (let at: HTMLElement | null = part; at && at !== box; at = at.offsetParent as HTMLElement)
+    y += at.offsetTop;
+  return y;
+};
+
+/** Slides `el` to where it now is from `at`, a transform. */
+const slideFrom = (el: HTMLElement, at: string) =>
+  void animate(
+    el,
+    { transform: [at, "translate(0px, 0px)"] },
+    { duration: BASE, easing: OUT },
+  ).finished.then(
+    () => (el.style.transform = ""),
+    () => {},
+  );
+
 function resize(el: HTMLElement, sides: ("height" | "width")[]) {
+  let depths = new Map<HTMLElement, number>();
   let last: Record<string, number> | undefined,
     running = false,
     screen = "";
@@ -114,6 +134,12 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     const from = last;
     const { blockSize: height, inlineSize: width } = entry!.borderBoxSize[0]!;
     const to = (last = { height, width });
+    const before = depths;
+    depths = new Map(
+      [...el.querySelectorAll<HTMLElement>("[data-rides]")]
+        .filter((part) => part.offsetParent)
+        .map((part) => [part, depth(part, el)]),
+    );
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
     // Hidden, it has no size to move from or to.
@@ -123,6 +149,11 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     // still opening takes its content's size at once, so it arrives whole rather than growing.
     if (!moved.length || el.getAnimations({ subtree: true }).some(sizing) || arriving(el)) return;
     running = true;
+    for (const [part, y] of depths) {
+      const was = before.get(part);
+      if (was !== undefined && Math.abs(was - y) >= 1)
+        slideFrom(part, `translate(0px, ${was - y}px)`);
+    }
     // What has yet to fit is clipped as the box opens over it, but for a focus ring's width.
     const { height: h, width: w, overflow, overflowClipMargin } = el.style;
     el.style.overflow = "clip";
@@ -142,9 +173,37 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
 /**
  * Grows and shrinks a box with its content rather than jumping, as a ref: a composer, sheet or
  * card whose rows arrive, leave or wrap. Only its height animates, and never while the window
- * itself resizes, which the box follows at once.
+ * itself resizes, which the box follows at once. A part marked `data-rides`, such as the row at a
+ * composer's foot, slides along from where it was rather than jumping or being cut off.
  */
 export const fluid = (el: HTMLElement) => resize(el, ["height"]);
 
 /** As `fluid`, for a box that sets its own width too, as a popup does. */
 export const fluidBox = (el: HTMLElement) => resize(el, ["height", "width"]);
+
+/**
+ * Eases a row's items to their new places as others arrive, leave or change length, as a ref: those
+ * that stay slide over, and new ones and those that change line fade in.
+ */
+export const glide = (row: HTMLElement) => {
+  let places = new Map<HTMLElement, { x: number; y: number }>();
+  const read = () =>
+    new Map(
+      ([...row.children] as HTMLElement[])
+        .filter((el) => el.offsetParent)
+        .map((el) => [el, { x: el.offsetLeft - row.offsetLeft, y: el.offsetTop - row.offsetTop }]),
+    );
+  new MutationObserver(() => {
+    const before = places;
+    places = read();
+    // Showing for the first time, or arriving with what holds it, it comes in whole.
+    if (!before.size || !places.size || reducedMotion.matches || arriving(row)) return;
+    for (const [el, { x, y }] of places) {
+      const was = before.get(el);
+      if (was?.y !== y) fadeIn(el);
+      else if (was.x !== x) slideFrom(el, `translate(${was.x - x}px, 0px)`);
+    }
+  }).observe(row, { childList: true, subtree: true, characterData: true });
+  // The window's own changes are followed at once.
+  new ResizeObserver(() => (places = read())).observe(row);
+};

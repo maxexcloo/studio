@@ -36,10 +36,10 @@ import { OfferBar } from "./offer-bar";
 import { setPlaying, setViewing, viewing } from "./open";
 import { ThumbsStrip } from "./thumbs-strip";
 
-/** One image or video of an outside source, shown in the viewer without being in the Library. */
+/** One image, video or sound shown in the viewer without its Library item's actions, such as an outside source's. */
 export type ExternalItem = {
   key: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   url: string;
   /** A picture's full-size file, which takes the place of `url` once zoomed in. */
   original?: string;
@@ -51,6 +51,8 @@ export type ExternalItem = {
   height?: number;
   title: string;
   subtitle?: string;
+  /** What a sound shows between the bars, given the element that plays it. */
+  stage?: (player: HTMLVideoElement | undefined) => JSX.Element;
 };
 
 export type ExternalAction = {
@@ -86,7 +88,7 @@ const layerAbove = (viewer: HTMLElement | undefined) =>
 /** A video's size, or a wide frame's while it isn't known. */
 const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
 const slide = (m: ExternalItem): SlideData =>
-  m.kind === "video"
+  m.kind !== "image"
     ? { type: "video", src: m.url, msrc: m.thumbnail, ...videoSize(m), alt: m.title }
     : {
         src: m.url,
@@ -197,6 +199,8 @@ export function ExternalViewer(props: {
         preload: "metadata",
       });
       v.className = "pointer-events-none size-full object-contain";
+      // A sound plays from its own stage.
+      v.hidden = data.kind === "audio";
       // A source may name no size, or another than the clip's own; the clip's sizes its slide and
       // the box its controls sit on, so they keep to its picture.
       v.addEventListener("loadedmetadata", () => {
@@ -410,6 +414,26 @@ export function ExternalViewer(props: {
   return (
     <Show when={started()}>
       <Portal>
+        {/* A sound's stage stays in Full Screen too. */}
+        <Show when={item()?.stage}>
+          {(stage) => (
+            <div
+              data-theme="dark"
+              data-preset={document.documentElement.dataset.preset}
+              data-viewer
+              data-kb-top-layer={props.layer ? "" : undefined}
+              class="pointer-events-none fixed left-0 text-on-media"
+              style={{
+                top: `${bars().top}px`,
+                bottom: `${bars().bottom}px`,
+                right: `${panel() ? PANEL : 0}px`,
+                "z-index": layer(),
+              }}
+            >
+              {stage()(video())}
+            </div>
+          )}
+        </Show>
         {/* Dark, as the viewer is in either scheme. */}
         <div
           data-theme="dark"
@@ -424,7 +448,7 @@ export function ExternalViewer(props: {
           style={{ "z-index": layer() }}
         >
           {/* A video's controls sit on its picture, as in Studio's viewer. */}
-          <Show when={video()} keyed>
+          <Show when={item()?.kind !== "audio" && video()} keyed>
             {(v) => (
               <MediaBox
                 {...(sizes()[item()?.key ?? ""] ?? videoSize(item()))}

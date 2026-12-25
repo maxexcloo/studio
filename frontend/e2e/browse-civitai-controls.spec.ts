@@ -160,7 +160,7 @@ test("Civitai's chips are its active filters alone, and a removed Creator stays 
   await expect(chips).toHaveCount(1);
 });
 
-test("More Videos lists a model's videos, the model a token in the search", async ({ page }) => {
+test("More Videos lists a model's videos, the model a row of the places", async ({ page }) => {
   await openModel(page);
   if (isPhone(page)) await page.keyboard.press("Escape");
   await page
@@ -170,15 +170,28 @@ test("More Videos lists a model's videos, the model a token in the search", asyn
     .click();
   await expect(viewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/browse\/civitai\/videos\?/);
-  // The place names the model; on a phone the token waits in the search it opens.
+  // The place names the model, and its menu shows it chosen; All leaves it.
   await expect(places(page)).toHaveAccessibleName(/^Places: Ink Wash/);
+  await places(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitemradio", { name: /^Ink Wash/ })).toBeChecked();
+  await page.keyboard.press("Escape");
+  // Its ranked sorts cover all time until one is chosen, which stays its own.
+  await browser(page)
+    .getByRole("button", { name: /^Sort: Most Reactions/ })
+    .click();
   if (isPhone(page))
-    await browser(page).getByRole("button", { name: "Search Videos", exact: true }).click();
-  const token = browser(page).getByRole("button", { name: /^Remove Ink Wash/ });
-  await token.click();
-  await expect(token).toHaveCount(0);
-  if (isPhone(page))
-    await browser(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    await menu.getByRole("menuitem", { name: "Most Reactions", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", {
+      name: isPhone(page) ? "This Week" : "Most Reactions – This Week",
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/period=Week/);
+  await places(page).click();
+  await menu.getByRole("menuitemradio", { name: "All", exact: true }).click();
+  await expect(page).not.toHaveURL(/period=Week/);
   await expect(places(page)).toHaveAccessibleName("Places: All");
 });
 

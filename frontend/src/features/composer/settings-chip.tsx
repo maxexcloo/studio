@@ -1,4 +1,4 @@
-import { Dices, SlidersHorizontal, X } from "lucide";
+import { Combine, Dices, SlidersHorizontal, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
@@ -95,9 +95,15 @@ export function LengthChip() {
       : [];
   };
   const seconds = () => draft().seconds || standard();
+  const inParts = (s: number) => !audio() && s > range().whole;
   return (
     <Show when={choices().length}>
-      <PickerChip label="Length" text={seconds() ? `${seconds()} s` : "Auto"} narrow>
+      <PickerChip
+        label="Length"
+        text={seconds() ? `${seconds()} s` : "Auto"}
+        icon={inParts(seconds()) ? <Icon of={Combine} /> : undefined}
+        narrow
+      >
         {(close) => (
           <div class={CHOICES}>
             <Show when={audio()}>
@@ -113,17 +119,28 @@ export function LengthChip() {
               </Choice>
             </Show>
             <For each={choices()} keyed={false}>
-              {(s) => (
-                <Choice
-                  on={s() === seconds()}
-                  onClick={() => {
-                    updateDraft({ seconds: s() === standard() ? 0 : s() });
-                    close();
-                  }}
-                  hint={s() === standard() ? "Default" : undefined}
-                >
-                  {s()} Second{s() === 1 ? "" : "s"}
-                </Choice>
+              {(s, i) => (
+                <>
+                  <Show when={inParts(s()) && !inParts(choices()[i - 1] ?? 0)}>
+                    <p class="px-3 pt-2 pb-1 text-xs text-muted">Longer, Made in Parts</p>
+                  </Show>
+                  <Choice
+                    on={s() === seconds()}
+                    onClick={() => {
+                      updateDraft({ seconds: s() === standard() ? 0 : s() });
+                      close();
+                    }}
+                    hint={
+                      s() === standard() ? (
+                        "Default"
+                      ) : inParts(s()) ? (
+                        <Icon of={Combine} />
+                      ) : undefined
+                    }
+                  >
+                    {s()} Second{s() === 1 ? "" : "s"}
+                  </Choice>
+                </>
               )}
             </For>
           </div>

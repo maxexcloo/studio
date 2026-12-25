@@ -34,11 +34,14 @@ function useAnimateSettings() {
   const settings = (m: StoreMedia): MenuItem[] => {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
+    const { choices: seconds, whole } = lengths(caps ?? { kind: "video" });
+    const longer = seconds.find((s) => s > whole);
     return [
       choice(
         "Length",
         <Icon of={Timer} />,
-        [0, ...(caps ? lengths(caps).choices : [])].map((s) => ({
+        [0, ...seconds].map((s) => ({
+          section: s && s === longer ? "Longer, Made in Parts" : undefined,
           label: s ? `${s} s` : "Default",
           value: s,
         })),
