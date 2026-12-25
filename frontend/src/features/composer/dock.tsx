@@ -243,7 +243,10 @@ function Docked() {
   createEffect(
     () => !open() && draft().prompt,
     (text) => {
-      if (text !== false && text !== shown && prompt) prompt.scrollLeft = 0;
+      if (text !== false && text !== shown && prompt) {
+        prompt.scrollLeft = 0;
+        prompt.scrollTop = 0;
+      }
       shown = text;
     },
   );
@@ -336,7 +339,12 @@ function Docked() {
           }}
           // The collapsed prompt may already have focus, so a click reopens it too; phone Iterate types in place.
           onClick={(e) => {
-            if (!open() && !held() && !(!desktop() && iterating()) && e.target === prompt)
+            if (
+              !open() &&
+              !held() &&
+              !(!desktop() && iterating()) &&
+              !(e.target as Element).closest("button, a")
+            )
               navigate("/create");
           }}
           onFocusOut={(e) => {
@@ -378,7 +386,11 @@ function Docked() {
             <AssistStatus class="px-3 pt-1.5" />
           </Show>
           <div
-            class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
+            class={[
+              "flex shrink-0 flex-wrap gap-1",
+              expanded() ? "items-start" : "min-h-11 items-center",
+              !desktop() && !expanded() && !iterating() && "cursor-pointer",
+            ]}
           >
             <TextArea
               hideLabel
@@ -397,7 +409,7 @@ function Docked() {
                   : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.
                     !desktop() && iterating()
                     ? "max-h-48 min-h-11"
-                    : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"
+                    : "h-[1lh] max-h-[1lh] min-h-0 overflow-hidden py-0 text-ellipsis whitespace-pre"
               } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
             />
             <Show when={expanded()}>
