@@ -1,12 +1,10 @@
 import type { DreamConstraints } from "../../api/types.gen";
-import { ASPECTS as RATIOS } from "../composer/profile";
 
-/** The shapes a project may keep to: the orientations, then the composer's ratios. */
+/** The shapes a project may keep to. */
 export const ASPECTS: Record<string, string> = {
   landscape: "Landscape",
   portrait: "Portrait",
   square: "Square",
-  ...Object.fromEntries(RATIOS.image.filter((a) => a !== "1:1").map((a) => [a, a])),
 };
 export const RANGES = [
   ["cfg", "CFG"],

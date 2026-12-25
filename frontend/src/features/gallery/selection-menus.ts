@@ -119,7 +119,7 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 ];
 
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
-  const base = applied(sel, sel.actions.menus.recreate, () => false);
+  const base = applied(sel, sel.actions.menus.recreate, (i) => !!i.toggle);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
   // Run Again's models apply to each item, Original Model running each on its own; an item made on
   // the model picked has it as its Original Model. Choose… runs the models ticked from the
@@ -136,11 +136,18 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
     sel.keep([]);
   };
   const row = (i: MenuItem): MenuItem =>
-    i.onSelect && !i.disabled ? { ...i, onSelect: onModel(i.label) } : i;
-  const models = runAgain?.items?.filter((i) => i.label !== "Choose…").map(row) ?? [];
+    // Same Seed keeps the seed of each item that has one.
+    i.toggle
+      ? { ...i, disabled: !sel.picked.some((m) => m.settings.seed) }
+      : i.onSelect && !i.disabled
+        ? { ...i, onSelect: onModel(i.label) }
+        : i;
+  const models = runAgain?.items?.filter((i) => i.label !== "Choose…" && !i.toggle).map(row) ?? [];
   const runnable = sel.picked.some((m) => m.prompt);
   const more = base.find((i) => i.label === "More Like This" && !i.disabled);
   return [
+    // More Like This writes for each item from its own prompt.
+    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
     runAgain?.items
       ? {
           ...runAgain,
@@ -156,15 +163,6 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           disabled: !runnable,
           onSelect: each((m) => m.prompt && sel.actions.again(m)),
         },
-    {
-      label: "Run Again, Same Seed",
-      description: ABOUT.sameSeed,
-      icon: iconOf("Run Again, Same Seed"),
-      disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
-      onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
-    },
-    // More Like This writes for each item from its own prompt.
-    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
   ];
 };
 

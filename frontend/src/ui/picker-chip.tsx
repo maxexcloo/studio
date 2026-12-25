@@ -3,6 +3,7 @@ import { Check, ChevronDown } from "lucide";
 import { createContext, Show, useContext } from "solid-js";
 
 import { Button } from "./button";
+import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { Popup } from "./popup";
 
@@ -117,9 +118,10 @@ export function PickerChip(props: ChipProps) {
   );
 }
 
-/** One row of a picker list; `on` marks the current choice with a check at its end. */
+/** One row of a picker list; `on` marks the current choice with a check at its end, or in a box where `toggle` rows turn on and off by themselves. */
 export function Choice(props: {
   on?: boolean;
+  toggle?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: JSX.Element;
@@ -145,8 +147,15 @@ export function Choice(props: {
           <span class="block truncate text-xs text-muted">{props.description}</span>
         </Show>
       </span>
-      <Show when={props.on}>
-        <Icon of={Check} class="shrink-0" />
+      <Show
+        when={props.toggle}
+        fallback={
+          <Show when={props.on}>
+            <Icon of={Check} class="shrink-0" />
+          </Show>
+        }
+      >
+        <CheckBox on={!!props.on} />
       </Show>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>

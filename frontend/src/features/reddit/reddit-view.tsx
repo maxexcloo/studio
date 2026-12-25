@@ -2,10 +2,9 @@ import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
-import { SwitchRow } from "../../ui/switch";
 import { layoutRows, showRows } from "../../ui/tile-view";
 import { prefs, savePrefs, shown, type Veil } from "./reddit-state";
 
@@ -48,11 +47,15 @@ export function Filters() {
       <Show when={!desktop()}>
         <Chosen />
       </Show>
-      <SwitchRow
-        label="Hide Imported"
-        hint="Skips posts already imported."
-        checked={prefs.hideImported}
-        onChange={(hideImported) => savePrefs({ hideImported })}
+      <FilterFacets
+        facets={[
+          {
+            title: "Imported",
+            value: prefs.hideImported ? "hide" : "",
+            options: [{ value: "hide", label: "Hide Imported" }],
+            onChange: (v) => savePrefs({ hideImported: !!v }),
+          },
+        ]}
       />
     </FilterPopup>
   );

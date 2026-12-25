@@ -24,7 +24,7 @@ export const PILE =
 /** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
 export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
 
-/** The comparison a tile stands for and opens (View › Comparisons), whatever it holds. */
+/** The comparison a tile stands for (View › Comparisons): its address, for Open Comparison. */
 export const comparisonOf = (m: StoreMedia) =>
   choices(m.kind as Kind).view === "comparisons" && m.comparisonId
     ? `/compare/${m.comparisonId}`
@@ -36,7 +36,7 @@ export const chatOf = (m: StoreMedia) =>
     ? { origin: ["chat"], ref: m.originRef, title: m.originDetail }
     : undefined;
 
-/** Deals a folded run or chat out in place in the grid, or folds it again when it is the one open. */
+/** Deals a folded run, chat or comparison out in place in the grid, or folds it again when it is the one open. */
 export function togglePile(m: StoreMedia) {
   const kind = m.kind as Kind;
   setPile(kind, pile(kind)?.id === m.id ? undefined : m);
@@ -67,7 +67,7 @@ export function useSkim(item: () => StoreMedia) {
 }
 
 /**
- * The take of a run or chat under the pointer, oldest at the left. They are the stack's own list,
+ * The take of a run, chat or comparison under the pointer, oldest at the left. They are the stack's own list,
  * read once the pointer first skims, so dealing it out finds them loaded.
  */
 export function Skim(props: { item: StoreMedia; at: number }) {
@@ -78,9 +78,10 @@ export function Skim(props: { item: StoreMedia; at: number }) {
         sort: "newest",
         ...(ofChats(props.item)
           ? { origin: ["chat"], "origin-ref": props.item.originRef }
-          : { set: String(props.item.setId) }),
+          : comparisonOf(props.item)
+            ? { "comparison-id": String(props.item.comparisonId) }
+            : { set: String(props.item.setId) }),
       }),
-      enabled: !comparisonOf(props.item),
     }),
     () => queryClient,
   );

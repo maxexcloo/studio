@@ -1,17 +1,16 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { type FilterFacet, FilterFacets, RATING_OPTIONS } from "../../ui/filter-popup";
+import { FacetChoices, type FilterFacet, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
-import { SwitchRow } from "../../ui/switch";
 import { FacetValues, TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { choices, choose, type Choices, type Kind } from "./state";
 
-const ORIGINALS = "Originals Only";
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -40,7 +39,6 @@ export function FilterBody(props: { kind: Kind }) {
     };
     return () => cancelAnimationFrame(frame);
   });
-  // A–Z by title; each filter's choices keep their scale's order.
   const singles = (): FilterFacet[] => [
     ...(hasPlugin(me, "compare") && compared()
       ? [
@@ -54,6 +52,7 @@ export function FilterBody(props: { kind: Kind }) {
       : []),
     {
       title: "Date",
+      scale: true,
       value: c().date,
       options: Object.entries(RANGES).map(([value, r]) => ({
         value,
@@ -65,6 +64,7 @@ export function FilterBody(props: { kind: Kind }) {
       ? [
           {
             title: "Length",
+            scale: true,
             value: c().length === "any" ? "" : c().length,
             options: Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label })),
             onChange: (v: string) => set({ length: (v || "any") as Choices["length"] }),
@@ -83,36 +83,51 @@ export function FilterBody(props: { kind: Kind }) {
           },
         ]),
     {
+      title: "Versions",
+      value: c().originals ? "originals" : "",
+      options: [{ value: "originals", label: "Originals Only" }],
+      onChange: (v) => set({ originals: !!v }),
+    },
+    {
       title: "Viewed",
       value: c().viewed,
       options: options(VIEWED),
       onChange: (v) => set({ viewed: v as Choices["viewed"] }),
     },
   ];
+  // Every filter A–Z by its title, those with counts among the rest.
+  const all = () =>
+    sortedBy(
+      [
+        ...singles().map((single) => ({ title: single.title, single, facet: undefined })),
+        ...facets
+          .shown()
+          .slice(0, step() - 1)
+          .map((facet) => ({ title: TITLES[facet], facet, single: undefined })),
+      ],
+      (f) => f.title,
+    );
   return (
     <Show when={step()}>
-      {/* The switch keeps its A–Z place among them; the filters after these wait on their counts. */}
-      <FilterFacets facets={singles().filter((f) => f.title < ORIGINALS)} />
-      <SwitchRow
-        label={ORIGINALS}
-        hint="Leaves out edits, upscales and versions."
-        checked={c().originals}
-        onChange={(originals) => set({ originals })}
-      />
-      <FilterFacets facets={singles().filter((f) => f.title > ORIGINALS)} />
+      <For each={all()} keyed={(f) => f.title}>
+        {(f) => (
+          <Section title={f().title}>
+            <Show when={f().single}>{(single) => <FacetChoices {...single()} />}</Show>
+            <Show when={f().facet}>
+              {(facet) => (
+                <FacetValues
+                  kind={props.kind}
+                  facet={facet()}
+                  values={facets.values(facet())}
+                  more={facet() === "tag" && facets.moreTags()}
+                />
+              )}
+            </Show>
+          </Section>
+        )}
+      </For>
       <Guard compact what="the other filters">
-        <For each={facets.shown().slice(0, step() - 1)}>
-          {(f) => (
-            <Section title={TITLES[f]}>
-              <FacetValues
-                kind={props.kind}
-                facet={f}
-                values={facets.values(f)}
-                more={f === "tag" && facets.moreTags()}
-              />
-            </Section>
-          )}
-        </For>
+        <facets.Failure />
       </Guard>
       <div
         aria-hidden="true"

@@ -77,7 +77,11 @@ export function Side(props: {
     <Group
       title={props.title}
       action={
-        <AddRefs title={props.title} refs={refs()} onToggle={(ref) => save(toggled(all(), ref))} />
+        <AddRefs
+          title={props.title}
+          refs={refs()}
+          onToggle={(picked) => save(picked.reduce(toggled, all()))}
+        />
       }
     >
       <div ref={box} class="space-y-3 py-3">
@@ -118,7 +122,10 @@ export function Rule(props: {
           title={props.title}
           refs={refs()}
           wordsOnly={props.title === "Always"}
-          onToggle={(ref) => save(toggled(all(), { ...ref, ...mark() }))}
+          onToggle={(picked) => {
+            const own = mark();
+            save(picked.reduce((list, ref) => toggled(list, { ...ref, ...own }), all()));
+          }}
         />
       }
     >

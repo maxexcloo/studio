@@ -84,7 +84,7 @@ export default function About() {
               hint={(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
             />
             <Show when={isAdmin(me) && d().agent}>
-              <Row label="studio-agent" hint="Manages Radiance's files.">
+              <Row label="Studio Agent" hint="Manages Radiance's files.">
                 <span class="text-sm text-muted">Connected</span>
               </Row>
             </Show>

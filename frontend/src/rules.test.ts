@@ -12,8 +12,6 @@ test("a written label is Title Case, without a full stop", () => {
   const off = sources.flatMap(([path, text]) =>
     [...text.matchAll(/\blabel="([^"{}]+)"/g)]
       .map((m) => m[1]!)
-      // `studio-agent` is the service's own name.
-      .filter((label) => label !== "studio-agent")
       .filter(
         (label) =>
           /[.!?]$/.test(label) ||

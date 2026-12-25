@@ -158,7 +158,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      {/* In the Filters panel's order. */}
+      {/* The single choices, then the counted values, each in the Filters panel's order. */}
       <Show when={c().comparison}>
         <FilterChip
           label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}

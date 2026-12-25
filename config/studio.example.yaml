@@ -60,20 +60,20 @@
 #   # Writes suggestions, titles and Dream's prompts. (app)
 #   away-model: text-chat
 
-# # studio-agent, which manages Radiance's model and LoRA files and its fleet file for
+# # Studio Agent, which manages Radiance's model and LoRA files and its fleet file for
 # # administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir
 # # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
 # # this.
 # agent:
-#   # The address of studio-agent running beside Radiance. (app)
+#   # The address of Studio Agent running beside Radiance. (app)
 #   url: http://localhost:8790
-#   # The environment variable holding the key Studio and studio-agent share, with url.
+#   # The environment variable holding the key Studio and Studio Agent share, with url.
 #   api-key-env: STUDIO_AGENT_KEY
-#   # Radiance's models, when Studio runs studio-agent. (app)
+#   # Radiance's models, when Studio runs Studio Agent. (app)
 #   model-dir: /models
-#   # Radiance's LoRAs, when Studio runs studio-agent. (app)
+#   # Radiance's LoRAs, when Studio runs Studio Agent. (app)
 #   lora-dir: /models/loras
-#   # Radiance's fleet file, when Studio runs studio-agent. (app)
+#   # Radiance's fleet file, when Studio runs Studio Agent. (app)
 #   radiance-config: /models/radiance.yaml
 #   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
 #   hf-token-env: HF_TOKEN

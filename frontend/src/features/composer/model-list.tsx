@@ -60,6 +60,7 @@ export function ModelList(props: {
       >
         {(p) => (
           <Choice
+            toggle={!!props.chosen}
             on={props.current === p().id || !!props.chosen?.includes(p().id)}
             onClick={() => props.onPick(p())}
           >

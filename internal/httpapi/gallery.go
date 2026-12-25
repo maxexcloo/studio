@@ -32,12 +32,14 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 		OriginRef: values.Get("origin-ref"), OriginRefPrefix: values.Get("origin-ref-prefix"), Review: values.Get("review"), Collection: values.Get("collection"),
 		LoRAs: values["lora"], Tags: values["tag"], Sizes: values["size"], Aspects: values["aspect"], Origins: values["origin"],
 		Comparison: values.Get("comparison")}
-	if v := values.Get("set"); v != "" {
-		set, err := positive(v)
-		if err != nil {
-			return f, err
+	for key, out := range map[string]*int64{"comparison-id": &f.ComparisonID, "set": &f.Set} {
+		if v := values.Get(key); v != "" {
+			n, err := positive(v)
+			if err != nil {
+				return f, err
+			}
+			*out = n
 		}
-		f.Set = set
 	}
 	for key, out := range map[string]**int64{"from": &f.From, "until": &f.Until} {
 		if v := values.Get(key); v != "" {

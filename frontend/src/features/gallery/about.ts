@@ -2,6 +2,6 @@
 export const ABOUT = {
   iterate: "Starts an iterate from it.",
   runAgain: "Same settings, new seed.",
-  sameSeed: "Repeats it exactly, seed too.",
+  sameSeed: "Keeps its seed, not a new one.",
   toComposer: "Loads its prompt and settings.",
 };

@@ -5,10 +5,9 @@ import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Chips } from "../../ui/chips";
-import { FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Section, ShowMore } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
-import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
 import { layoutRows, showRows } from "../../ui/tile-view";
 import { BrowseSort } from "../browse/sort";
@@ -118,7 +117,26 @@ function Bases(props: { mine: Mine }) {
   );
 }
 
-/** Every filter in one panel, A–Z: for models their tag and type too; for media the prompt switch. */
+/** A filter with one choice beside Any. */
+const Only = (props: {
+  title: string;
+  label: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) => (
+  <FilterFacets
+    facets={[
+      {
+        title: props.title,
+        value: props.on ? "on" : "",
+        options: [{ value: "on", label: props.label }],
+        onChange: (v) => props.onChange(!!v),
+      },
+    ]}
+  />
+);
+
+/** Every filter in one panel, A–Z: for models their status, tag and type too; for media whether it has a prompt. */
 export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
@@ -138,42 +156,18 @@ export function Filters(props: { mine: Mine }) {
       <Show when={!desktop()}>
         <ActiveChips />
       </Show>
-      <Show when={isMedia()}>
-        <SwitchRow
-          label="Has Prompt"
-          hint="Only those with generation details."
-          checked={view.prompted}
-          onChange={(prompted) => setView({ prompted })}
-        />
-      </Show>
-      <SwitchRow
-        label="Hide Imported"
-        hint="Skips models and media you have."
-        checked={view.hideOwned}
-        onChange={(hideOwned) => setView({ hideOwned })}
-      />
-      <Show when={!isMedia()}>
-        <SwitchRow
-          label="Installed"
-          hint="Only models this Studio has."
-          checked={view.installed}
-          onChange={(installed) => setView({ installed })}
-        />
-      </Show>
       <Show when={!scoped()}>
         <Section title="Base Model">
           <Bases mine={props.mine} />
         </Section>
       </Show>
       <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
-      <Section title="Rating">
-        <Several
-          label="Rating"
-          options={ratings()}
-          value={view.ratings}
-          onChange={(ratings) => setView({ ratings })}
-        />
-      </Section>
+      <Only
+        title="Imported"
+        label="Hide Imported"
+        on={view.hideOwned}
+        onChange={(hideOwned) => setView({ hideOwned })}
+      />
       <Show when={view.tab === "videos"}>
         <Section title="Length">
           <Several
@@ -184,7 +178,29 @@ export function Filters(props: { mine: Mine }) {
           />
         </Section>
       </Show>
+      <Show when={isMedia()}>
+        <Only
+          title="Prompt"
+          label="Has Prompt"
+          on={view.prompted}
+          onChange={(prompted) => setView({ prompted })}
+        />
+      </Show>
+      <Section title="Rating">
+        <Several
+          label="Rating"
+          options={ratings()}
+          value={view.ratings}
+          onChange={(ratings) => setView({ ratings })}
+        />
+      </Section>
       <Show when={!isMedia()}>
+        <Only
+          title="Status"
+          label="Installed"
+          on={view.installed}
+          onChange={(installed) => setView({ installed })}
+        />
         <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
         <Section title="Type">
           <Several

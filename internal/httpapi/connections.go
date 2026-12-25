@@ -95,7 +95,7 @@ func (a API) connectionList() []connection {
 			Key: env("radiance.api-key-env"), Health: a.Radiance.Health})
 	}
 	if a.Agent != nil {
-		add("", 1, plugin.Connection{Name: "studio-agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
+		add("", 1, plugin.Connection{Name: "Studio Agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
 			Key:    env("agent.api-key-env"),
 			Health: func(ctx context.Context) error { _, err := a.Agent.Folders(ctx); return err }})
 	}
