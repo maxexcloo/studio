@@ -568,10 +568,13 @@ for (const scheme of ["light", "dark"] as const)
         if (!name.startsWith("activity") && name !== "administration-workers") {
           await page.route(/\/api\/jobs(\?|$)/, async (route) => {
             if (route.request().method() !== "GET") return route.continue();
-            const url = new URL(route.request().url());
-            if (url.searchParams.get("status") === "failed")
-              return route.fulfill({ json: { items: [], nextCursor: "" } });
-            await route.continue();
+            const response = await route.fetch();
+            const json = (await response.json()) as { items?: { status?: string }[] };
+            if (!Array.isArray(json.items)) return route.fulfill({ response });
+            await route.fulfill({
+              response,
+              json: { ...json, items: json.items.filter((job) => job.status !== "failed") },
+            });
           });
         }
         // Keep parallel mutating screens (`iterate`, `character-pictures`) from leaking into gallery/composer shots.
