@@ -100,6 +100,7 @@ export default function Usage() {
     }
     return [...by]
       .map(([origin, t]) => ({ origin, ...t }))
+      .filter((o) => o.outputs || o.failed)
       .sort((a, b) => b.outputs - a.outputs || collate(originName(a.origin), originName(b.origin)));
   });
   const facets = (): FilterFacet[] => {

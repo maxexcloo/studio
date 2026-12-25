@@ -47,7 +47,7 @@ export default function Account() {
         <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
-            hint="Rewrites each prompt to suit its model before it runs."
+            hint="Rewrites each prompt to suit its model."
             stack
             onDefault={
               enhance.fallback() !== enhance.standard()

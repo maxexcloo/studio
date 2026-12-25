@@ -395,16 +395,6 @@ function ModelDetails(props: { page: Page }) {
               open: () => void open(p().page(), "_blank", "noreferrer"),
             },
           ],
-          [
-            "Creator",
-            creator(),
-            creator()
-              ? {
-                  href: `https://civitai.com/user/${encodeURIComponent(creator()!)}`,
-                  open: () => p().leave({ tab: "models", creator: creator() }),
-                }
-              : undefined,
-          ],
         ]}
       />
       <Show when={p().saved.liked([p().ref()])}>

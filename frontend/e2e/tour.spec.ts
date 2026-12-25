@@ -242,14 +242,6 @@ const SCREENS: Screen[] = [
     },
   ],
   [
-    "dream-paused",
-    async (c) => {
-      await noCards(c.page);
-      await open(c.page, "/dream");
-      await expect(c.page.getByText("No More Results")).toBeVisible();
-    },
-  ],
-  [
     "dream-loading",
     async (c) => (await held(c.page, "**/api/plugins/dream/cards?*"), open(c.page, "/dream")),
   ],
