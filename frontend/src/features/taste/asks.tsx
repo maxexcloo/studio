@@ -6,10 +6,10 @@ import { Group, Preview } from "../../ui/group";
 import { Row } from "../../ui/row";
 
 /** What Taste learnt you keep asking for, or asking to leave out, each with Remove. */
-export function Asks(props: { title: string; hint?: string; asks: TasteAsk[] }) {
+export function Asks(props: { title: string; asks: TasteAsk[] }) {
   const dismiss = useDismissAsk();
   return (
-    <Group title={props.title} hint={props.hint} empty={!props.asks.length && "Nothing Yet"}>
+    <Group title={props.title} empty={!props.asks.length && "Nothing Yet"}>
       <Preview items={props.asks}>
         {(ask) => (
           <Row label={ask.phrase} hint={`Learnt from ${count(ask.count, "request")}`}>

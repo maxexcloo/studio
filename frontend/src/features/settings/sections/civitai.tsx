@@ -32,7 +32,7 @@ export default function Civitai() {
   };
   return (
     <>
-      <Group title="Civitai" hint="Your collections here and on Civitai hold the same items.">
+      <Group title="Civitai">
         <Show when={sync.data}>
           {(s) => (
             <Show

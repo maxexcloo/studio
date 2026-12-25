@@ -67,7 +67,7 @@ export function Servers() {
   };
   return (
     <>
-      <Group title="Servers" hint="Outside tools Chat can use, picked for each chat.">
+      <Group title="Servers">
         <Preview
           items={servers.data}
           empty="No Servers"

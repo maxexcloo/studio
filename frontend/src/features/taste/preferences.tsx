@@ -21,15 +21,9 @@ type Props = {
 export function PromptRules(props: Props) {
   return (
     <>
-      <Rule
-        title="Always"
-        hint="In every prompt Studio writes."
-        side={props.prefs.likes}
-        onSave={(likes) => props.onSave({ likes })}
-      />
+      <Rule title="Always" side={props.prefs.likes} onSave={(likes) => props.onSave({ likes })} />
       <Rule
         title="Never"
-        hint="Left out everywhere."
         side={props.prefs.dislikes}
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
@@ -46,7 +40,7 @@ export function TastePreferences(props: Props) {
     <>
       {/* The full width of a two-column dialog, above Likes and Dislikes. */}
       <div class="md:col-span-2">
-        <Group title="Use Taste In" hint="Where Likes and Dislikes apply.">
+        <Group title="Use Taste In">
           <div class="py-3">
             <Chips
               label="Use Taste In"

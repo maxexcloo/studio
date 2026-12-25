@@ -10,7 +10,6 @@ import { Row, UseDefault } from "./row";
 /** A box of short texts, each with a menu to edit or remove it, and New at its foot. */
 export function EntryList(props: {
   title: string;
-  hint?: string;
   /** What one entry is, as in `New Person`. */
   noun: string;
   empty: string;
@@ -34,11 +33,7 @@ export function EntryList(props: {
         ),
     });
   return (
-    <Group
-      title={props.title}
-      hint={props.hint}
-      action={<UseDefault onDefault={props.onDefault} />}
-    >
+    <Group title={props.title} action={<UseDefault onDefault={props.onDefault} />}>
       <Preview
         items={props.entries.map((entry, index) => ({ entry, index }))}
         empty={props.empty}

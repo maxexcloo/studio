@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { RefreshCw } from "lucide";
 import { For, Show } from "solid-js";
 
@@ -23,7 +22,6 @@ import { Group, GroupHeader, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
-import { TextLink } from "../../../ui/text-link";
 import { Toolbar } from "../../../ui/toolbar";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { gib } from "./measures";
@@ -36,7 +34,6 @@ type Status = "waiting" | "failed";
 
 /** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide hold, Radiance, each Radiance service's health and load with its controls. */
 export default function Workers() {
-  const navigate = useNavigate();
   const services = useServices();
   const cards = useCards();
   const queue = useQueueState();
@@ -104,25 +101,7 @@ export default function Workers() {
           )}
         </For>
       </Group>
-      <Group
-        title="Services"
-        hint={
-          <>
-            Load, park and pin Radiance's models in{" "}
-            <TextLink
-              href="/administration/models"
-              onClick={(e) => {
-                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                navigate("/administration/models");
-              }}
-            >
-              Administration › Models
-            </TextLink>
-            .
-          </>
-        }
-      >
+      <Group title="Services">
         <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
           {(s) => (
             <>
@@ -312,7 +291,7 @@ function Unfinished(props: { status: Status }) {
           {(entry) => (
             <div class="divide-y divide-separator">
               <GroupHeader sub title={entry()[0]} note={count(entry()[1].length, "job")} />
-              <Preview items={entry()[1]} limit={6}>
+              <Preview items={entry()[1]}>
                 {(j) => (
                   <RecordRow
                     name={j.title ?? ""}

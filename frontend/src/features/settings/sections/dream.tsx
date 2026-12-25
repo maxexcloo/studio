@@ -25,7 +25,7 @@ const MIX: Numeric[] = ["mixComparisons", "mixExisting", "mixNew"];
 
 const lengths: [string, string][] = [
   ["0", "Off"],
-  ["-1", "Auto"],
+  ["-1", "Automatic"],
   ["20", "20 s"],
   ["30", "30 s"],
 ];
@@ -41,7 +41,7 @@ const explorations: [string, string][] = [
 ];
 const upscales: [string, string][] = [
   ["off", "Off"],
-  ["auto", "Auto"],
+  ["auto", "Automatic"],
   ["2x", "2×"],
   ["4x", "4×"],
 ];
@@ -221,7 +221,7 @@ export default function Dream() {
           />
         </Show>
       </Group>
-      <Group title="Daily Limits" hint="Up to the administrator's daily limits.">
+      <Group title="Daily Limits">
         <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
           {([key, label]) => (
             <Slider

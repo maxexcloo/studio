@@ -65,7 +65,7 @@ export default function Groups() {
           </Button>
         }
       />
-      <Group hint="New people join the default group.">
+      <Group>
         <For each={groups()} fallback={q().trim() && <Empty>No Matches</Empty>}>
           {(g) => (
             <RecordRow

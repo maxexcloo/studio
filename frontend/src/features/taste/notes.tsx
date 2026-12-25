@@ -2,7 +2,6 @@ import { Pencil, Trash2 } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
@@ -15,8 +14,6 @@ import { Row } from "../../ui/row";
 export function Notes(props: { notes: TasteNote[] }) {
   const save = useSaveNote();
   const remove = useRemoveNote();
-  const me = useMe();
-  const hint = () => `What you${hasPlugin(me, "chat") ? " or Chat" : ""} noted about your taste.`;
   const write = (note?: TasteNote) =>
     askText({
       title: note ? "Edit Note" : "New Note",
@@ -27,7 +24,7 @@ export function Notes(props: { notes: TasteNote[] }) {
       run: (text) => save.mutate({ id: note?.id, text }),
     });
   return (
-    <Group title="Notes" hint={hint()}>
+    <Group title="Notes">
       <Preview
         items={props.notes}
         empty="No Notes"

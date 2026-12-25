@@ -78,10 +78,10 @@ export default function Notifications() {
   const available = () => status.data === "on" || status.data === "off";
   return (
     <>
-      <Group title="Devices" hint={HINTS[status.data!]}>
+      <Group title="Devices">
         <SwitchRow
           label={deviceName()}
-          hint="This browser"
+          hint={HINTS[status.data!] ?? "This browser"}
           checked={status.data === "on"}
           disabled={!available() || enable.isPending || disable.isPending}
           onChange={(on) => (on ? enable.mutate(deviceName()) : disable.mutate())}

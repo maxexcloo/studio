@@ -105,7 +105,6 @@ export function Side(props: {
  */
 export function Rule(props: {
   title: "Always" | "Never";
-  hint: string;
   side: TasteSide;
   onSave: (side: TasteSide) => void;
 }) {
@@ -116,7 +115,6 @@ export function Rule(props: {
   return (
     <Group
       title={props.title}
-      hint={props.hint}
       action={
         <AddRefs
           title={props.title}

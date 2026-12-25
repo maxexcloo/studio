@@ -41,10 +41,7 @@ export default function Mcp() {
   const endpoint = () => `${deployment.data?.publicUrl ?? location.origin}/mcp`;
   return (
     <>
-      <Group
-        title="Endpoint"
-        hint="Add this to Claude Desktop or any MCP client, with a token below."
-      >
+      <Group title="Endpoint">
         <Row label={<span class="font-mono text-sm break-all">{endpoint()}</span>}>
           <CopyButton text={endpoint()} />
         </Row>
