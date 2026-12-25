@@ -208,6 +208,9 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+		if d.source.Token == "" && strings.Contains(d.URL, "civitai.") {
+			return fmt.Errorf("%w: Civitai requires an API key to download this file", errRefused)
+		}
 		return errRefused
 	case res.StatusCode == http.StatusNotFound:
 		return errors.New("the source has no such file")

@@ -3486,9 +3486,9 @@ export type LibraryReview = { "at": number; "by": string; "changed"?: boolean; }
 
 export type LibraryReviewInput = { "at": number; "by": string; "changed"?: boolean; };
 
-export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
+export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "modelId"?: number; "name"?: string; "previews"?: Array<string>; "tags"?: Array<string>; "triggerWords"?: Array<string>; "uncensored"?: boolean; "url": string; "version"?: string; "versionId"?: number; };
 
-export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
+export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "modelId"?: number; "name"?: string; "previews"?: Array<string> | null; "tags"?: Array<string> | null; "triggerWords"?: Array<string> | null; "uncensored"?: boolean; "url": string; "version"?: string; "versionId"?: number; };
 
 export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; "why": Array<string> | null; };
 
@@ -3508,9 +3508,9 @@ export type MediaAIMetadata = { "guidance"?: string; "model"?: string; "negative
 
 export type MediaAIMetadataInput = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResourceInput> | null; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
 
-export type MediaAIResource = { "name": string; "type": string; "weight"?: number; };
+export type MediaAIResource = { "hash"?: string; "name": string; "type": string; "weight"?: number; };
 
-export type MediaAIResourceInput = { "name": string; "type": string; "weight"?: number; };
+export type MediaAIResourceInput = { "hash"?: string; "name": string; "type": string; "weight"?: number; };
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 

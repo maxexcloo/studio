@@ -35,6 +35,10 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 404, "Civitai lists no file for this version")
 		return
 	}
+	if !isSafetensors(file) {
+		plugin.Problem(w, 422, "This version has no safetensors file to install")
+		return
+	}
 	if file.PickleScan == "Danger" || file.VirusScan == "Danger" {
 		plugin.Problem(w, 422, "Civitai's scan flagged this file, so Studio won't install it")
 		return

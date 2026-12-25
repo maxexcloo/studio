@@ -26,6 +26,9 @@ import (
 type Input struct {
 	Record store.Media
 	Body   io.ReadCloser
+	// FallbackMeta fills in the prompt and generation settings when the file itself carries none
+	// (such as a Reddit post or OP comment that shared its prompt beside a JPEG).
+	FallbackMeta *AIMetadata
 }
 
 type Files struct {
@@ -171,6 +174,9 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 		item.record.MIME = "image/jpeg"
 	}
 	keepAIMetadata(&item.record, item.file)
+	if in.FallbackMeta != nil {
+		applyAIMetadata(&item.record, *in.FallbackMeta)
+	}
 	digest := hex.EncodeToString(hash.Sum(nil))
 	item.record.Path = filepath.Join(digest[:2], digest)
 	item.record.Bytes = size

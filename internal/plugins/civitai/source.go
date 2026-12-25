@@ -46,6 +46,20 @@ func (s *service) loraMetadata(ctx context.Context, v versionDetail, file *model
 	if licence := licence(m); licence != "" {
 		studio["licence"] = licence
 	}
+	if m.NSFW || (v.Model.NSFW != nil && *v.Model.NSFW) {
+		studio["nsfw"] = true
+	}
+	if len(m.Tags) > 0 {
+		tags := make([]string, 0, min(len(m.Tags), 6))
+		for _, tag := range m.Tags {
+			if tag = strings.TrimSpace(tag); tag != "" && len(tags) < 6 {
+				tags = append(tags, tag)
+			}
+		}
+		if len(tags) > 0 {
+			studio["tags"] = tags
+		}
+	}
 	previews := []string{}
 	for _, image := range v.Images {
 		if image.Type != "video" && levelBits(strings.Trim(string(image.NSFWLevel), `"`))&^safeLevels == 0 && len(previews) < 4 {

@@ -566,6 +566,15 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*p
 				more.comments = len(comments)
 				page.Items[i].add(more)
 			}
+			// When a post shares no prompt in its body, pick up one OP posted in the comments.
+			if page.Items[i].Metadata == nil {
+				for _, c := range comments {
+					if c.OP && c.Metadata != nil && c.Metadata.Prompt != "" {
+						page.Items[i].Metadata = c.Metadata
+						break
+					}
+				}
+			}
 			return &page.Items[i], comments, nil
 		}
 	}

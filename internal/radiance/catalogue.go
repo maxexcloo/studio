@@ -406,7 +406,7 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 			} `json:"metadata"`
 		}
 		_ = json.Unmarshal(adapter, &a)
-		return !slices.Contains(bases, a.Metadata.BaseModel) || refused[model][a.ID]
+		return !slices.ContainsFunc(bases, func(taken string) bool { return BaseSuits(a.Metadata.BaseModel, taken) }) || refused[model][a.ID]
 	})
 	return json.Marshal(list)
 }

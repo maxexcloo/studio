@@ -31,15 +31,39 @@ func refID(model, version int64) string {
 }
 
 func isLora(modelType string) bool {
-	return strings.EqualFold(modelType, "lora") || strings.EqualFold(modelType, "locon")
+	return strings.EqualFold(modelType, "lora") || strings.EqualFold(modelType, "locon") || strings.EqualFold(modelType, "dora")
 }
 
-// weights is the version's model file Studio installs: the primary one, else the first.
+func isSafetensors(f *modelFile) bool {
+	return strings.EqualFold(path.Ext(f.Name), ".safetensors") || strings.EqualFold(f.Metadata.Format, "SafeTensor")
+}
+
+func fileScore(f *modelFile) int {
+	score := 0
+	if isSafetensors(f) {
+		score += 8
+	}
+	if f.PickleScan != "Danger" && f.VirusScan != "Danger" {
+		score += 4
+	}
+	if f.Primary {
+		score += 2
+	}
+	return score
+}
+
+// weights is the version's model file Studio installs: preferring a safe .safetensors file,
+// primary over secondary, else the first Model file listed.
 func weights(v modelVersion) *modelFile {
 	var file *modelFile
+	best := -1
 	for i := range v.Files {
-		if f := &v.Files[i]; f.Type == "Model" && (file == nil || f.Primary && !file.Primary) {
-			file = f
+		f := &v.Files[i]
+		if f.Type != "Model" {
+			continue
+		}
+		if s := fileScore(f); s > best {
+			file, best = f, s
 		}
 	}
 	return file
@@ -96,6 +120,7 @@ func modelURL(id int64) string {
 // levels asked for, which never exceed what the account may see.
 func (s *service) annotate(ctx context.Context, account store.Account, models []model, levels int) error {
 	keys := []string{}
+	versionIDs := []int64{}
 	for i := range models {
 		m := &models[i]
 		m.Source = modelURL(m.ID)
@@ -103,8 +128,11 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		for j := range m.Versions {
 			v := &m.Versions[j]
 			keys = append(keys, versionKey(m.Type, m.Name, m.ID, *v))
+			if isLora(m.Type) && v.ID > 0 {
+				versionIDs = append(versionIDs, v.ID)
+			}
 			v.EarlyAccess = early(*v)
-			if file := weights(*v); file != nil && !v.EarlyAccess {
+			if file := weights(*v); file != nil && !v.EarlyAccess && (!isLora(m.Type) || isSafetensors(file)) {
 				file.Install = true
 			}
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
@@ -118,7 +146,12 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			}
 		}
 	}
-	imported, err := library.ImportedReferences(ctx, s.Store, keys, account.Access.Features["uncensoredModels"])
+	uncensored := account.Access.Features["uncensoredModels"]
+	imported, err := library.ImportedReferences(ctx, s.Store, keys, uncensored)
+	if err != nil {
+		return err
+	}
+	byVersion, err := library.ImportedVersions(ctx, s.Store, versionIDs, uncensored)
 	if err != nil {
 		return err
 	}
@@ -128,9 +161,14 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		for j := range m.Versions {
 			v := &m.Versions[j]
 			key := versionKey(m.Type, m.Name, m.ID, *v)
-			v.Imported = imported[key]
-			if v.Imported && isLora(m.Type) {
-				v.LibraryID = key
+			if isLora(m.Type) && byVersion[v.ID] != "" {
+				v.Imported = true
+				v.LibraryID = byVersion[v.ID]
+			} else {
+				v.Imported = imported[key]
+				if v.Imported && isLora(m.Type) {
+					v.LibraryID = key
+				}
 			}
 			m.Imported = m.Imported || isLora(m.Type) && v.Imported
 		}

@@ -17,4 +17,30 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 			t.Errorf("%s: %q, want %q", header, got, want)
 		}
 	}
+	modern := map[string]string{
+		"Flux 2":     "flux2",
+		"Z-Image":    "z_image",
+		"Wan 2.1":    "wan21",
+		"LTX-2":      "ltx2",
+		"Qwen-Image": "qwen_image",
+		"MiniMax H3": "minimax_h3",
+	}
+	for header, want := range map[string]string{
+		"flux2-dev/lora":   "Flux 2",
+		"zimage_turbo":     "Z-Image",
+		"wan2.1_t2v_14b":   "Wan 2.1",
+		"ltxv2_lora":       "LTX-2",
+		"qwen_image_v1":    "Qwen-Image",
+		"minimax_h3_style": "MiniMax H3",
+	} {
+		if got := headerBase(map[string]string{"modelspec.architecture": header}, modern); got != want {
+			t.Errorf("modern %s: %q, want %q", header, got, want)
+		}
+	}
+	if base, fam := matchBase("ZImageTurbo", modern); base != "Z-Image" || fam != "z_image" {
+		t.Errorf("matchBase(ZImageTurbo) = %q, %q; want Z-Image, z_image", base, fam)
+	}
+	if base, fam := matchBase("Wan Video 2.1 T2V", modern); base != "Wan 2.1" || fam != "wan21" {
+		t.Errorf("matchBase(Wan Video 2.1 T2V) = %q, %q; want Wan 2.1, wan21", base, fam)
+	}
 }

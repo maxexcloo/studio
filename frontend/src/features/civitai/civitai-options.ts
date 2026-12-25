@@ -63,12 +63,14 @@ export const mature = (level: string) => ratingLevel(level) >= 4;
 // Civitai's model types in plain words; the rest read as Civitai names them.
 const TYPE_NAMES: Record<string, string> = {
   Controlnet: "ControlNet",
+  DoRA: "DoRA",
   LORA: "LoRA",
   LoCon: "LyCORIS",
   MotionModule: "Motion Module",
   TextualInversion: "Embedding",
   Workflows: "Workflow",
   checkpoint: "Checkpoint",
+  dora: "DoRA",
   locon: "LyCORIS",
   lora: "LoRA",
   lycoris: "LyCORIS",
@@ -79,7 +81,7 @@ export const typeName = (type: string) => TYPE_NAMES[type] ?? type;
 export const reactions = (stats?: CivitaiMediaStats) =>
   (stats?.likeCount ?? 0) + (stats?.heartCount ?? 0);
 /** Studio installs LoRAs from Civitai; Radiance serves its own converted checkpoints. */
-export const installable = (type: string) => type === "LORA" || type === "LoCon";
+export const installable = (type: string) => type === "LORA" || type === "LoCon" || type === "DoRA";
 /**
  * The copy the viewer and feed show. Originals run to many megabytes: a picture caps at 1600 px
  * and a video plays transcoded to the screen's size. Import keeps the original.

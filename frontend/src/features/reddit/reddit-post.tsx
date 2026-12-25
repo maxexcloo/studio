@@ -102,12 +102,13 @@ export const follow = (close: () => void) => (url: string) => {
   return true;
 };
 
-/** The settings a post shares: its shown image's own, else what the post or its page says. */
+/** The settings a post shares: its shown image's own, else what the post, its page or OP's comment says. */
 export function usePostMetadata(props: { post: RedditPost; image?: string }) {
   const detail = useRedditPost(() => props.post);
   const embedded = useRedditMetadata(() => props.image);
   const file = () => (props.image ? embedded.data?.metadata : undefined);
-  return () => file() ?? props.post.metadata ?? detail.data?.post?.metadata;
+  const opComment = () => detail.data?.comments?.find((c) => c.op && c.metadata?.prompt)?.metadata;
+  return () => file() ?? props.post.metadata ?? detail.data?.post?.metadata ?? opComment();
 }
 
 function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () => void }) {

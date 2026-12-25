@@ -25,4 +25,16 @@ func TestLoRAFilesTakeANameRadianceAccepts(t *testing.T) {
 	if loraFile("x", modelVersion{}) != "" || loraID("H3 Cinématique", version("x é.safetensors")) != "H3 Cinematique V2" {
 		t.Error("a version without a file has no name, and its Library key is the installed name")
 	}
+	if !isLora("LORA") || !isLora("LoCon") || !isLora("DoRA") || isLora("Checkpoint") {
+		t.Error("isLora should accept LORA, LoCon and DoRA")
+	}
+	// Prefer a clean .safetensors file over a .pt or flagged file even when another is marked primary.
+	picked := weights(modelVersion{Files: []modelFile{
+		{Name: "model.pt", Type: "Model", Primary: true},
+		{Name: "flagged.safetensors", Type: "Model", Primary: true, PickleScan: "Danger"},
+		{Name: "clean.safetensors", Type: "Model", Primary: false, PickleScan: "Success"},
+	}})
+	if picked == nil || picked.Name != "clean.safetensors" {
+		t.Fatalf("weights picked %+v; want clean.safetensors", picked)
+	}
 }

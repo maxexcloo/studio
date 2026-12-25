@@ -448,13 +448,18 @@ func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) 
 	return m, true
 }
 
-// failed reports an upstream failure, telling the account when Civitai is limiting requests.
+// failed reports an upstream failure, telling the account when Civitai is limiting requests or
+// refused the API key.
 func failed(w http.ResponseWriter, err error, message string) {
 	if errors.Is(err, errBusy) {
 		plugin.Problem(w, 503, err.Error())
-	} else {
-		plugin.Problem(w, 502, message)
+		return
 	}
+	if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == 401 || upstream.Status == 403) {
+		plugin.Problem(w, 502, "Civitai refused the request; check the Civitai API key")
+		return
+	}
+	plugin.Problem(w, 502, message)
 }
 
 // notFound is Civitai's 404, which for a listing's creator means nothing matches.

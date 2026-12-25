@@ -38,6 +38,40 @@ func ImportedReferences(ctx context.Context, db *store.Store, ids []string, unce
 	return result, err
 }
 
+// ImportedVersions maps Civitai version IDs to their Library LoRA IDs, so renamed or
+// subfolder-installed LoRAs stay linked to their Civitai versions.
+func ImportedVersions(ctx context.Context, db *store.Store, versions []int64, uncensored bool) (map[int64]string, error) {
+	result := map[int64]string{}
+	if len(versions) == 0 {
+		return result, nil
+	}
+	keys, err := json.Marshal(versions)
+	if err != nil {
+		return nil, err
+	}
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT version_id, id FROM library_items WHERE owner_id=0
+			AND kind='loras' AND (? OR uncensored=0) AND version_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+			uncensored, string(keys))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var version int64
+			var id string
+			if err := rows.Scan(&version, &id); err != nil {
+				return err
+			}
+			if result[version] == "" {
+				result[version] = id
+			}
+		}
+		return rows.Err()
+	})
+	return result, err
+}
+
 // Unoffered are the LoRAs Studio's own choices pass by: those the account may not use and those no
 // administrator has reviewed.
 func Unoffered(ctx context.Context, db *store.Store, a store.Account) (map[string]bool, error) {

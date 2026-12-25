@@ -39,4 +39,17 @@ func TestReadGenerationTakesWhatEachToolWrites(t *testing.T) {
 			t.Fatalf("%q lists no settings: %+v", raw, g)
 		}
 	}
+	// ComfyUI graph embedded in meta.comfy fills missing prompt, settings and LoRAs.
+	comfyMeta := readGeneration([]byte(`{"comfy":"{\"1\":{\"class_type\":\"CLIPTextEncode\",\"inputs\":{\"text\":\"an owl in pine trees\"}},\"2\":{\"class_type\":\"KSampler\",\"inputs\":{\"positive\":[\"1\",0],\"seed\":99,\"steps\":12,\"cfg\":4}},\"3\":{\"class_type\":\"LoraLoader\",\"inputs\":{\"lora_name\":\"pine.safetensors\",\"strength_model\":0.5}}}"}`), nil)
+	if comfyMeta == nil || comfyMeta.Tool != "ComfyUI" || comfyMeta.Prompt != "an owl in pine trees" || comfyMeta.Seed != "99" ||
+		len(comfyMeta.Resources) != 1 || comfyMeta.Resources[0].Name != "pine" {
+		t.Fatalf("comfyMeta = %+v", comfyMeta)
+	}
+	// Hashes map and Distilled CFG Scale fallback.
+	hashed := readGeneration([]byte(`{"prompt":"a lantern","cfgScale":1,"Distilled CFG Scale":3.5,"hashes":{"model":"aabbccdd11","lora:glow":"1122334455"}}`), nil)
+	if hashed == nil || hashed.Guidance != "3.5" || len(hashed.Resources) != 2 ||
+		hashed.Resources[0] != (resource{Hash: "1122334455", Name: "glow", Type: "lora"}) ||
+		hashed.Resources[1] != (resource{Hash: "aabbccdd11", Type: "model"}) {
+		t.Fatalf("hashed = %+v", hashed)
+	}
 }

@@ -28,17 +28,41 @@ type Filled struct {
 	Suggested []string `json:"suggested"`
 }
 
-// headerBases are the Civitai base models a safetensors header's training metadata points to,
-// by words its ss_base_model_version, modelspec.architecture or ss_sd_model_name hold; the first
-// whose words all appear decides, and only a base some card takes is offered.
+// headerBases are the Civitai/Radiance base models a safetensors header's training metadata points
+// to, by words its ss_base_model_version, modelspec.architecture or ss_sd_model_name hold; the
+// first whose words all appear decides, and only a base some card takes is offered.
 var headerBases = []struct {
 	words []string
 	base  string
 }{
+	{[]string{"flux", "2", "klein"}, "Flux.2 Klein"},
+	{[]string{"flux.2", "klein"}, "Flux.2 Klein"},
+	{[]string{"flux2", "klein"}, "Flux.2 Klein"},
+	{[]string{"flux", "2"}, "Flux.2 D"},
+	{[]string{"flux.2"}, "Flux.2 D"},
+	{[]string{"flux2"}, "Flux.2 D"},
 	{[]string{"flux", "schnell"}, "Flux.1 S"},
 	{[]string{"flux"}, "Flux.1 D"},
+	{[]string{"qwen", "image"}, "Qwen-Image"},
+	{[]string{"qwen"}, "Qwen-Image"},
+	{[]string{"wan", "2.2"}, "Wan 2.2"},
+	{[]string{"wan", "2.1"}, "Wan 2.1"},
+	{[]string{"ltx", "2"}, "LTX-2"},
+	{[]string{"ltxv", "2"}, "LTX-2"},
+	{[]string{"ltxv2"}, "LTX-2"},
+	{[]string{"ltx"}, "LTX-Video"},
+	{[]string{"minimax", "h3"}, "MiniMax H3"},
+	{[]string{"fasth3"}, "MiniMax H3"},
+	{[]string{"z", "image"}, "Z-Image"},
+	{[]string{"zimage"}, "Z-Image"},
+	{[]string{"moss"}, "MOSS"},
+	{[]string{"chroma"}, "Chroma"},
+	{[]string{"hidream"}, "HiDream"},
+	{[]string{"sana"}, "Sana"},
+	{[]string{"noobai"}, "NoobAI"},
 	{[]string{"pony"}, "Pony"},
 	{[]string{"illustrious"}, "Illustrious"},
+	{[]string{"sd", "3.5"}, "SD 3.5"},
 	{[]string{"xl"}, "SDXL 1.0"},
 	{[]string{"sd", "v1"}, "SD 1.5"},
 	{[]string{"diffusion", "v1"}, "SD 1.5"},
@@ -116,15 +140,33 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	if empty("source") && source.URL != "" {
 		set("source", source.URL, true)
 	}
+	if empty("modelId") && source.ModelID > 0 {
+		data["modelId"] = source.ModelID
+	}
+	if empty("versionId") && source.VersionID > 0 {
+		data["versionId"] = source.VersionID
+	}
+	if source.Uncensored && !e.Uncensored {
+		e.Uncensored = true
+	}
+	if empty("tags") && len(source.Tags) > 0 {
+		set("tags", tidyWords(source.Tags, 6), true)
+	}
 	if empty("base") {
 		if source.BaseModel != "" {
-			set("base", source.BaseModel, true)
+			if canonical, _ := matchBase(source.BaseModel, bases); canonical != "" {
+				set("base", canonical, true)
+			} else {
+				set("base", source.BaseModel, true)
+			}
 		} else if base := headerBase(header, bases); base != "" {
 			set("base", base, false)
 		}
 	}
-	if base, _ := data["base"].(string); empty("family") && bases[base] != "" {
-		set("family", bases[base], false)
+	if base, _ := data["base"].(string); empty("family") {
+		if _, family := matchBase(base, bases); family != "" {
+			set("family", family, false)
+		}
 	}
 	// The text model suggests what neither the source nor the file gave, and a tidy name for one
 	// still named after its file; a failure leaves what was found.
@@ -201,18 +243,38 @@ func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 	return bases, nil
 }
 
+// matchBase maps a LoRA base model name to a Radiance card's lora_base_models key and family,
+// preferring an exact match and otherwise the first sorted card base that BaseSuits accepts.
+func matchBase(base string, bases map[string]string) (string, string) {
+	if base == "" {
+		return "", ""
+	}
+	if family, ok := bases[base]; ok {
+		return base, family
+	}
+	var keys []string
+	for k := range bases {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, taken := range keys {
+		if radiance.BaseSuits(base, taken) {
+			return taken, bases[taken]
+		}
+	}
+	return "", ""
+}
+
 // headerBase is the base model a header's training metadata names, among those the cards take.
 func headerBase(header map[string]string, bases map[string]string) string {
 	words := strings.FieldsFunc(strings.ToLower(strings.Join([]string{header["ss_base_model_version"], header["modelspec.architecture"], header["ss_sd_model_name"]}, " ")),
-		func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' })
 	for _, h := range headerBases {
 		if !slices.ContainsFunc(h.words, func(w string) bool {
 			return !slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, w) })
 		}) {
-			if _, taken := bases[h.base]; taken {
-				return h.base
-			}
-			return ""
+			matched, _ := matchBase(h.base, bases)
+			return matched
 		}
 	}
 	return ""

@@ -54,6 +54,7 @@ export function useMine() {
     /** The base models the listing asks for: those chosen, else every one. */
     asked: () => (scoped() ? [] : view.bases),
     lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),
+    loras: () => ready(loras) ?? [],
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,
     /** That model's ID here. */

@@ -18,7 +18,7 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
           compact={props.compact}
           aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
           data-mark
-          disabled={a().busy}
+          pending={a().busy}
           onClick={() => a().run()}
         />
       }
@@ -36,7 +36,7 @@ export function BarAction(props: { action: ExternalAction; compact: boolean }) {
               compact={props.compact}
               menu
               data-mark
-              disabled={a().busy}
+              pending={a().busy}
             />
           )}
         />

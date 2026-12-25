@@ -223,9 +223,22 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 		return store.Media{}, err
 	}
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
-	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = strings.TrimSpace(shown.Title), metadata, &set
-	input.Record.Notes = each.Caption
+	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = clampText(strings.TrimSpace(shown.Title), store.MaxTitle), metadata, &set
+	input.Record.Notes = clampText(strings.TrimSpace(each.Caption), store.MaxNotes)
+	if shown.Metadata != nil && shown.Metadata.Prompt != "" {
+		input.FallbackMeta = shown.Metadata
+	}
 	return s.Media.Ingest(ctx, importKey(a, shown.ID, index), input)
+}
+
+func clampText(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	for maxBytes > 0 && (s[maxBytes]&0xc0) == 0x80 {
+		maxBytes--
+	}
+	return strings.TrimSpace(s[:maxBytes])
 }
 
 // importKey names an account's import of a post's image or video, so importing again finds it.

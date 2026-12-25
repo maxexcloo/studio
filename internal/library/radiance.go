@@ -258,7 +258,15 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 	}) {
 		return
 	}
-	entry := agent.FleetModel{Name: id, Model: file, TP: 1}
+	target := agent.File{Directory: modelKind, Name: name, Path: file}
+	if listing, err := l.Agent.List(ctx); err == nil {
+		if i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == file }); i >= 0 {
+			target = listing.Files[i]
+		}
+	}
+	live, _ := l.Radiance.FleetLoad(ctx)
+	entry := suggestFleetEntry(target, f, live).Entry
+	entry.Name = id
 	_, _, err = l.applyFleet(ctx,
 		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },
 		func(ctx context.Context) (agent.Fleet, error) { return l.Agent.SetFleetModel(ctx, f.Version, entry) })

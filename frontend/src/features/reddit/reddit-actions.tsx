@@ -8,7 +8,9 @@ import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
-import { queryClient } from "../../queries/client";
+import { queryClient, ready } from "../../queries/client";
+import { useLibraryItems } from "../../queries/library";
+import { useModels } from "../../queries/models";
 import {
   importRedditMedia,
   useRedditBookmarks,
@@ -36,8 +38,9 @@ import {
   type Select,
 } from "../browse/offer";
 import { setBrowsing } from "../browse/open";
+import { matchMetadataLoras, stripLoraTags } from "../browse/prompt";
 import { USES, useImported, type Use } from "../browse/use";
-import { usePrompt as promptDraft } from "../composer/draft";
+import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
 import { allImported, imported, noteImported, open } from "./reddit-state";
@@ -103,6 +106,8 @@ export function useReddit() {
   const hides = useHides("reddit");
   const add = useRedditSave();
   const remove = useRedditUnsave();
+  const loras = useLibraryItems(() => "loras");
+  const models = useModels();
 
   const marks = createMemo(() => bookmarks.data ?? []);
   const feeds = createMemo(() => feedList.data ?? []);
@@ -247,15 +252,35 @@ export function useReddit() {
         })),
       ),
   });
+  /** Maps extracted metadata LoRAs onto installed Studio LoRAs and a compatible model, where available. */
+  const recipeOf = (m?: MediaAIMetadata) => {
+    const matched = matchMetadataLoras(m?.resources, ready(loras));
+    if (!matched.length) return undefined;
+    const first = matched[0]!;
+    const model = ready(models)?.find(
+      (x) =>
+        (first.family && x.family === first.family) ||
+        (first.base && x.loraBases?.includes(first.base)),
+    )?.id;
+    return {
+      ...(model && { model }),
+      loras: matched.map(({ name, strength, enabled }) => ({ name, strength, enabled })),
+    };
+  };
   /** Imports an image or video and carries it into the composer. */
   const use = (p: RedditPost, index: number, how: Use) =>
-    take(p, index).then(
-      // A post that shares its picture's prompt recreates from it.
-      (item) => used({ ...item, prompt: item.prompt || (p.metadata?.prompt ?? "") }, how),
-      failed,
-    );
-  const usePrompt = (m: MediaAIMetadata) => {
-    promptDraft("image", m.prompt ?? "", m.negative ?? "", m.seed ?? "");
+    take(p, index).then((item) => {
+      const prompt = stripLoraTags(item.prompt || (p.metadata?.prompt ?? ""));
+      used({ ...item, prompt }, how);
+      if (how === "recreate") {
+        const made = recipeOf(p.metadata);
+        if (made) updateDraft(made);
+      }
+    }, failed);
+  const usePrompt = (m: MediaAIMetadata, kind: DraftKind = "image") => {
+    promptDraft(kind, stripLoraTags(m.prompt ?? ""), m.negative ?? "", m.seed ?? "");
+    const made = recipeOf(m);
+    if (made) updateDraft(made);
     openComposer();
   };
 
@@ -351,17 +376,21 @@ export function useReddit() {
             run: guard(() => use(p, index, wanted)),
             // Animate, Edit and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
             ...((wanted === "animate" || wanted === "edit" || wanted === "recreate") && {
-              items: () =>
-                make(
+              items: () => {
+                const made = wanted === "recreate" ? recipeOf(p.metadata) : undefined;
+                return make(
                   wanted,
                   {
                     kind: kind === "video" ? "video" : "image",
-                    prompt: p.metadata?.prompt ?? "",
+                    prompt: stripLoraTags(p.metadata?.prompt ?? ""),
                     width: media[index]?.width,
                     height: media[index]?.height,
+                    model: made?.model,
+                    loras: made?.loras?.map(({ name, strength }) => ({ name, strength })),
                   },
                   () => take(p, index),
-                ),
+                );
+              },
             }),
           };
         });
@@ -430,7 +459,9 @@ export function useReddit() {
             ]
           : []),
       ],
-      usePrompt: p.metadata?.prompt ? () => usePrompt(p.metadata!) : undefined,
+      usePrompt: p.metadata?.prompt
+        ? () => usePrompt(p.metadata!, kind === "video" ? "video" : "image")
+        : undefined,
       project: media.length ? toProject(postsToAdd([p])) : undefined,
       goTo: [
         ...(p.subreddit

@@ -97,8 +97,27 @@ func readGeneration(raw json.RawMessage, versions []int64) *generation {
 	if g.Scheduler == "" {
 		g.Scheduler = loose(meta["Schedule type"])
 	}
+	if distilled := cmp.Or(loose(meta["Distilled CFG Scale"]), loose(meta["guidance"])); distilled != "" && (g.Guidance == "" || g.Guidance == "1") {
+		g.Guidance = distilled
+	}
+	var comfyMeta *media.AIMetadata
 	if len(meta["comfy"]) > 0 {
 		g.Tool = "ComfyUI"
+		graph := loose(meta["comfy"])
+		if graph == "" {
+			graph = string(meta["comfy"])
+		}
+		if parsed, ok := media.ReadComfy(graph); ok {
+			comfyMeta = &parsed
+			g.Prompt = cmp.Or(g.Prompt, parsed.Prompt)
+			g.Negative = cmp.Or(g.Negative, parsed.Negative)
+			g.Model = cmp.Or(g.Model, parsed.Model)
+			g.Sampler = cmp.Or(g.Sampler, parsed.Sampler)
+			g.Scheduler = cmp.Or(g.Scheduler, parsed.Scheduler)
+			g.Steps = cmp.Or(g.Steps, parsed.Steps)
+			g.Guidance = cmp.Or(g.Guidance, parsed.Guidance)
+			g.Seed = cmp.Or(g.Seed, parsed.Seed)
+		}
 	}
 	seen := map[int64]bool{}
 	var named []struct {
@@ -123,6 +142,11 @@ func readGeneration(raw json.RawMessage, versions []int64) *generation {
 	// Beside versions these are the same files by another name.
 	if len(g.Resources) == 0 {
 		g.Resources = unnumbered(meta, g.Prompt)
+	}
+	if len(g.Resources) == 0 && comfyMeta != nil {
+		for _, r := range comfyMeta.Resources {
+			g.Resources = append(g.Resources, resource{Name: r.Name, Type: r.Type, Weight: r.Weight, Hash: r.Hash})
+		}
 	}
 	g.Settings = otherSettings(meta)
 	if g.Prompt == "" && g.Negative == "" && g.Model == "" && g.Steps == "" && g.Seed == "" && g.Tool == "" &&
@@ -164,6 +188,37 @@ func unnumbered(meta map[string]json.RawMessage, prompt string) []resource {
 	}
 	for _, r := range media.PromptLoras(prompt) {
 		out = append(out, resource{Name: r.Name, Type: r.Type, Weight: r.Weight})
+	}
+	var hashes map[string]string
+	if json.Unmarshal(meta["hashes"], &hashes) == nil && len(hashes) > 0 {
+		for _, key := range slices.Sorted(maps.Keys(hashes)) {
+			hash := strings.TrimSpace(hashes[key])
+			if hash == "" {
+				continue
+			}
+			kind, name, hasPrefix := strings.Cut(key, ":")
+			if !hasPrefix {
+				if key == "model" {
+					out = append(out, resource{Hash: hash, Type: "model"})
+				}
+				continue
+			}
+			kind, name = strings.ToLower(strings.TrimSpace(kind)), strings.TrimSpace(name)
+			if kind != "lora" && kind != "lyco" && kind != "embed" {
+				continue
+			}
+			if kind == "lyco" {
+				kind = "lora"
+			}
+			idx := slices.IndexFunc(out, func(r resource) bool { return strings.EqualFold(r.Name, name) })
+			if idx >= 0 {
+				if out[idx].Hash == "" {
+					out[idx].Hash = hash
+				}
+			} else {
+				out = append(out, resource{Name: name, Hash: hash, Type: kind})
+			}
+		}
 	}
 	return out
 }

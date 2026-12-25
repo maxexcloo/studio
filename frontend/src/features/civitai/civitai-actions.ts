@@ -19,6 +19,7 @@ import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import { useMakeMenus } from "../browse/make-menus";
 import { setBrowsing } from "../browse/open";
+import { matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
@@ -90,29 +91,48 @@ export function useHandoff(mine: Mine) {
   /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, and those LoRAs. */
   const recipe = async (item: CivitaiItem): Promise<Recipe> => {
     const { versions, hashes } = refsOf(item);
-    if (!versions.length && !hashes.length) return {};
-    const used: CivitaiUsedResource[] = await queryClient
-      .fetchQuery(civitaiQueries.resources(versions, hashes))
-      .then(
-        (r) => r.items ?? [],
-        () => [],
-      );
+    const used: CivitaiUsedResource[] =
+      versions.length || hashes.length
+        ? await queryClient.fetchQuery(civitaiQueries.resources(versions, hashes)).then(
+            (r) => r.items ?? [],
+            () => [],
+          )
+        : [];
     return recipeOf(item, used);
   };
-  /** The recipe from what the item used, as Civitai names it. */
+  /** The recipe from what the item used, matching Civitai IDs/hashes first and local LoRA names as fallback. */
   const recipeOf = (item: CivitaiItem, used: CivitaiUsedResource[]): Recipe => {
     const have = used.filter((u) => mine.lora(u.libraryId)?.installed);
+    const matchedIds = new Set(have.map((u) => u.libraryId!));
+    // Also match name-only LoRAs (from ComfyUI or <lora:name:weight>) against installed Library LoRAs.
+    const namedLoras = (item.generation?.resources ?? [])
+      .filter((r) => !r.versionId && !r.hash && r.name)
+      .flatMap((r) => {
+        const entry = matchInstalledLora(r.name, mine.loras());
+        if (!entry || matchedIds.has(entry.id)) return [];
+        matchedIds.add(entry.id);
+        const base =
+          (entry.data as { base?: string } | undefined)?.base ?? entry.source?.baseModel ?? "";
+        return [{ id: entry.id, base, weight: r.weight || 1 }];
+      });
     const own = used.map((u) => mine.serving(u.modelId)).find(Boolean);
-    const model = own ?? (have.length && mine.takers(have[0]!.baseModel)[0]?.id);
+    const fromLoraBase =
+      (have.length && mine.takers(have[0]!.baseModel)[0]?.id) ||
+      (namedLoras.length && mine.takers(namedLoras[0]!.base)[0]?.id);
+    const fromItemBase = item.baseModel ? mine.takers(item.baseModel)[0]?.id : undefined;
+    const model = own || fromLoraBase || fromItemBase;
     if (!model) return {};
     const weight = (u: CivitaiUsedResource) =>
       item.generation?.resources?.find((r) => String(r.versionId ?? r.hash) === u.ref)?.weight || 1;
-    return {
-      model,
-      loras: have
+    const loras = [
+      ...have
         .filter((u) => mine.takers(u.baseModel).some((t) => t.id === model))
         .map((u) => ({ name: u.libraryId!, strength: weight(u), enabled: true })),
-    };
+      ...namedLoras
+        .filter((l) => !l.base || mine.takers(l.base).some((t) => t.id === model))
+        .map((l) => ({ name: l.id, strength: l.weight, enabled: true })),
+    ];
+    return { model, ...(loras.length ? { loras } : {}) };
   };
   return {
     busy,
@@ -121,7 +141,7 @@ export function useHandoff(mine: Mine) {
       const made = await recipe(item);
       promptDraft(
         item.kind === "video" ? "video" : "image",
-        item.generation!.prompt!,
+        stripLoraTags(item.generation!.prompt!),
         item.generation!.negative ?? "",
         item.generation!.seed ?? "",
       );
@@ -139,7 +159,7 @@ export function useHandoff(mine: Mine) {
         use,
         {
           kind: item.kind === "video" ? "video" : "image",
-          prompt: item.generation?.prompt ?? "",
+          prompt: stripLoraTags(item.generation?.prompt ?? ""),
           width: item.width,
           height: item.height,
           model: known.model,
@@ -158,7 +178,12 @@ export function useHandoff(mine: Mine) {
         // Read first, as carrying it into Composer closes the browser.
         // One without a prompt has its recreation written, which brings its own model and LoRAs.
         const made = use === "recreate" && saved.prompt.trim() ? await recipe(item) : undefined;
-        imported(saved, use);
+        imported(
+          use === "recreate" && saved.prompt
+            ? { ...saved, prompt: stripLoraTags(saved.prompt) }
+            : saved,
+          use,
+        );
         if (made) updateDraft(made);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Couldn't import");

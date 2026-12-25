@@ -158,3 +158,19 @@ func TestStreamsNameTheirPictureAndSound(t *testing.T) {
 		t.Error("a track in several files was accepted")
 	}
 }
+
+func TestCrosspostHTMLMediaFillsWhenRSSHasNone(t *testing.T) {
+	page, err := readPage(strings.NewReader(`<div class="post" id="xp1">
+<div class="crosspost"><a class="post_media_image" href="/img/heron.png"><img src="/preview/pre/heron.png"/></a></div></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := post{ID: "xp1"}
+	shown.add(page.posts["xp1"])
+	if len(shown.Media) != 1 || shown.Media[0].Kind != "image" || shown.Media[0].Path != "/img/heron.png" {
+		t.Fatalf("crosspost media = %+v", shown.Media)
+	}
+	if got := clampText("héron", 4); got != "hér" {
+		t.Errorf("clampText UTF-8 = %q; want hér", got)
+	}
+}

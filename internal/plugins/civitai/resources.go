@@ -71,22 +71,36 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 		failed(w, err, "Could not name the models used")
 		return
 	}
-	items, keys := []usedResource{}, []string{}
+	items, keys, versionIDs := []usedResource{}, []string{}, []int64{}
 	for i, v := range found {
 		if v.ID <= 0 || ((v.Model.NSFW == nil || *v.Model.NSFW) && !a.Access.Features["uncensoredModels"]) {
 			continue
 		}
 		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
 		keys = append(keys, key)
+		if isLora(v.Model.Type) {
+			versionIDs = append(versionIDs, v.ID)
+		}
 		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
 			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key, Triggers: v.TrainedWords})
 	}
-	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, a.Access.Features["uncensoredModels"])
+	uncensored := a.Access.Features["uncensoredModels"]
+	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, uncensored)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	byVersion, err := library.ImportedVersions(r.Context(), s.Store, versionIDs, uncensored)
 	if err != nil {
 		plugin.Internal(w, err)
 		return
 	}
 	for i := range items {
+		if isLora(items[i].Type) && byVersion[items[i].VersionID] != "" {
+			items[i].Imported = true
+			items[i].LibraryID = byVersion[items[i].VersionID]
+			continue
+		}
 		items[i].Imported = imported[items[i].LibraryID]
 		if !items[i].Imported || !isLora(items[i].Type) {
 			items[i].LibraryID = ""
@@ -150,14 +164,26 @@ func (s *service) named(ctx context.Context, list []resource) []resource {
 		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 && paths[ref] == "" {
 			refs = append(refs, ref)
 			paths[ref] = "/model-versions/" + ref
+		} else if r.VersionID == 0 && fileHash.MatchString(r.Hash) {
+			ref := strings.ToUpper(r.Hash)
+			if paths[ref] == "" {
+				refs = append(refs, ref)
+				paths[ref] = "/model-versions/by-hash/" + ref
+			}
 		}
 	}
 	found, _ := s.lookUp(ctx, refs, paths)
 	out := slices.Clone(list)
 	for i := range out {
-		for _, v := range found {
-			if v.ID > 0 && v.ID == out[i].VersionID {
+		for j, v := range found {
+			if v.ID <= 0 {
+				continue
+			}
+			if (out[i].VersionID > 0 && v.ID == out[i].VersionID) ||
+				(out[i].VersionID == 0 && out[i].Hash != "" && strings.EqualFold(refs[j], out[i].Hash)) {
+				out[i].VersionID = v.ID
 				out[i].Name, out[i].Type, out[i].Version, out[i].BaseModel = v.Model.Name, v.Model.Type, v.Name, v.BaseModel
+				break
 			}
 		}
 	}
