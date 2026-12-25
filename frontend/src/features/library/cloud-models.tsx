@@ -1,17 +1,16 @@
 import { BookOpen, Pencil } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
-import { count } from "../../lib/format";
-import { modelLine } from "../../lib/record-line";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
-import { Group, RecordRow } from "../../ui/group";
+import { Group, GroupHeader, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { blank, openEditor } from "./editor";
 import { openGuide } from "./guide";
+import { typeOrder, typeTitle } from "./type-groups";
 
 /** The cloud models, which take a guide like Radiance's; Models' search and Show apply, its filters hide them. */
 export function CloudModels(props: { q: string; type: string; filtered: boolean }) {
@@ -37,7 +36,6 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       },
     });
   };
-  // A model offering images and videos is listed once, with both kinds.
   const rows = () => {
     const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
     for (const m of cloud.data ?? []) {
@@ -50,39 +48,56 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       .filter((m) => !props.type || m.kinds.includes(props.type))
       .sort(byName);
   };
+  // A model offering images and videos is listed under each.
+  const types = () =>
+    [...new Set(rows().flatMap((m) => m.kinds))]
+      .filter((t) => !props.type || t === props.type)
+      .sort(typeOrder);
   return (
     <Show when={!props.filtered && rows().length}>
       <div class="pt-5">
-        <Group title={count(rows().length, "Cloud Model")}>
-          <For each={rows()} keyed={(m) => m.id}>
-            {(m) => (
-              <RecordRow
-                name={m().name}
-                meta={[
-                  modelLine({
-                    // A family no model names is left out rather than shown as its stored ID.
-                    family:
-                      familyName(m().family) === m().family ? undefined : familyName(m().family),
-                    kind: m().kinds.toSorted().join(" & "),
-                    cloud: true,
-                  }),
-                  guideOf(m().family),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
-                menu={[
-                  ...(isAdmin(me)
-                    ? [{ label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => edit(m()) }]
-                    : []),
-                  {
-                    label: "Guide…",
-                    description: "How its family is prompted.",
-                    icon: <Icon of={BookOpen} />,
-                    onSelect: () => guide(m()),
-                  },
-                ]}
-              />
+        <Group title="Cloud" note={rows().length}>
+          <For each={types()}>
+            {(type) => (
+              <>
+                <GroupHeader
+                  sub
+                  title={typeTitle(type)}
+                  note={rows().filter((m) => m.kinds.includes(type)).length}
+                />
+                <For each={rows().filter((m) => m.kinds.includes(type))} keyed={(m) => m.id}>
+                  {(m) => (
+                    <RecordRow
+                      name={m().name}
+                      meta={[
+                        // A family no model names is left out rather than shown as its stored ID.
+                        familyName(m().family) !== m().family && familyName(m().family),
+                        guideOf(m().family),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
+                      menu={[
+                        ...(isAdmin(me)
+                          ? [
+                              {
+                                label: "Edit",
+                                icon: <Icon of={Pencil} />,
+                                onSelect: () => edit(m()),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Guide…",
+                          description: "How its family is prompted.",
+                          icon: <Icon of={BookOpen} />,
+                          onSelect: () => guide(m()),
+                        },
+                      ]}
+                    />
+                  )}
+                </For>
+              </>
             )}
           </For>
         </Group>
