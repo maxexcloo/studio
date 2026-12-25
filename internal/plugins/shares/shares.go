@@ -83,12 +83,13 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "chat":{"type":"string","description":"In place of id, a chat: the end of its address in Studio. Leave both out to list the shared chats."},
 "share":{"type":"string","description":"revoke an item's link: its ID, from list. A chat has one link, so it needs none."}`, `"action"`)
 		tool.Description = "Make a public link anyone can open to an item or a chat, list links or revoke one. A chat's page shows its title, " +
-			"its messages so far and their pictures and videos; create again adds what was said since to the same link. Only when the user asks."
+			"its messages so far and their pictures and videos; create again adds what was said and made since to the same link. Only when the user asks."
 	}
 	return plugin.Contribution{
 		Migrations: files,
 		Shares:     &plugin.Shares{Run: s.runLink},
 		Events:     []string{"chat.changed", "created", "revoked"},
+		Observe:    map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted},
 		Tools:      map[string]plugin.Tool{"share": tool},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/chats", Handler: s.chats},
@@ -110,9 +111,10 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 type share struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
-	// salt, with the share key, rebuilds the link's token, which hash checks; older and unsigned
-	// links have none.
-	salt, hash string
+	// salt, with the share key, rebuilds the link's token; older and unsigned links have none.
+	salt string
+	// hash is the stored hash of the token the link opens with.
+	hash string
 }
 
 type listed struct {
@@ -214,7 +216,7 @@ func (s *service) token(link share) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// signed is a signed link's address, empty for one Studio can't sign again, as when its key has changed.
+// signed is a signed link's address, empty for one Studio can't sign again, as after its key changes.
 func (s *service) signed(link share) string {
 	if s.key == nil || link.salt == "" {
 		return ""
@@ -268,10 +270,18 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serve writes a shared item's file, or its thumbnail.
+// serve writes a shared item's file, without the metadata it holds, or its thumbnail.
 func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media, thumb bool) {
-	file, err := s.Media.Open(item, thumb)
-	if errors.Is(err, os.ErrNotExist) {
+	var file io.ReadSeekCloser
+	var err error
+	name, mime := filepath.Base(item.Path)+".webp", "image/webp"
+	if thumb {
+		file, err = s.Media.Open(item, true)
+	} else {
+		name = filepath.Base(item.Path) + ".clean"
+		file, mime, err = s.Media.Clean(r.Context(), item)
+	}
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, media.ErrNoClean) {
 		plugin.Problem(w, http.StatusNotFound, "Media file not found")
 		return
 	}
@@ -280,17 +290,9 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
-	name, mime := filepath.Base(item.Path), item.MIME
-	var content io.ReadSeeker = file
-	if thumb {
-		name, mime = name+".webp", "image/webp"
-	} else if stripped, ok := media.StripMetadata(file); ok {
-		// A shared picture goes out without the prompt, settings and camera details its file holds.
-		content, name = stripped, name+".clean"
-	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("ETag", `"`+name+`"`)
-	http.ServeContent(w, r, name, time.Time{}, content)
+	http.ServeContent(w, r, name, time.Time{}, file)
 }
 
 var page = template.Must(template.New("share").Parse(`<!doctype html>

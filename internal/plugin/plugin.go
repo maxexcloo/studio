@@ -241,10 +241,17 @@ type Dream struct {
 type Chats struct {
 	// Conversations are those of the account's chats ids name, most recently updated first.
 	Conversations func(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]Conversation, error)
-	// Thread is an account's chat as it shows now: its title and its messages' IDs, in order.
-	Thread func(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []int64, err error)
-	// Said is what those of a chat's messages it still holds show the person, in order.
-	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []int64) ([]Said, error)
+	// Thread is an account's chat as it shows now: its title and its messages, in order.
+	Thread func(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []ThreadMessage, err error)
+	// Said is what those of messages the chat still holds show the person, in order, with the items
+	// messages name rather than any made since.
+	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
+}
+
+// ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.
+type ThreadMessage struct {
+	ID    int64   `json:"id"`
+	Media []int64 `json:"media,omitempty"`
 }
 
 type Conversation struct {
