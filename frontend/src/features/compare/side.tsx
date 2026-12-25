@@ -1,15 +1,4 @@
-import { useNavigate } from "@solidjs/router";
-import {
-  ArrowUpRight,
-  Ellipsis,
-  Info,
-  IterationCw,
-  Repeat2,
-  RotateCcw,
-  Trophy,
-  Volume2,
-  VolumeX,
-} from "lucide";
+import { ArrowUpRight, Ellipsis, Info, RotateCcw, Trophy, Volume2, VolumeX } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -25,9 +14,7 @@ import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { failure } from "../activity/model";
-import { recreate } from "../composer/draft";
-import { ABOUT } from "../gallery/about";
-import { newTrail } from "../iterate/trail";
+import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { SideFacts } from "./side-facts";
@@ -150,7 +137,7 @@ export function Side(props: {
   );
 }
 
-/** The selected side's actions: Like, Dislike, Pick Winner (Clear Winner on the winner) and More. */
+/** The selected side's actions: Like, Dislike, Pick Winner (Clear Winner on the winner) and the item's menu. */
 export function SideBar(props: {
   item?: StoreMedia;
   /** The sides' items, which its viewer pages through. */
@@ -160,7 +147,7 @@ export function SideBar(props: {
   onPick?: (m: StoreMedia) => void;
 }) {
   const [details, setDetails] = createSignal(false);
-  const continueIn = useContinue();
+  const actions = useItemActions();
   const openViewer = useOpenViewer();
   const rating = useRating();
   return (
@@ -205,34 +192,30 @@ export function SideBar(props: {
             </ActionButton>
           </Show>
           <Menu
-            label="Side"
-            items={[
-              ...(m().kind === "image"
-                ? [
-                    {
-                      label: "Continue in Iterate",
-                      icon: <Icon of={IterationCw} />,
-                      onSelect: () => continueIn("iterate", m()),
-                    },
-                  ]
-                : []),
-              {
-                label: "Details",
-                icon: <Icon of={Info} />,
-                onSelect: () => setDetails(true),
-              },
-              {
-                label: "Open",
-                icon: <Icon of={ArrowUpRight} />,
-                onSelect: () => openViewer(m(), props.ids),
-              },
-              {
-                label: "Recreate in Composer",
-                description: ABOUT.toComposer,
-                icon: <Icon of={Repeat2} />,
-                onSelect: () => continueIn("create", m()),
-              },
-            ]}
+            label="More"
+            placement="top-end"
+            items={() =>
+              // The bar has the ratings.
+              divide(
+                actions
+                  .context(m(), {
+                    open: [
+                      {
+                        label: "Details",
+                        icon: <Icon of={Info} />,
+                        onSelect: () => setDetails(true),
+                      },
+                      {
+                        label: "Open",
+                        icon: <Icon of={ArrowUpRight} />,
+                        onSelect: () => openViewer(m(), props.ids),
+                      },
+                    ],
+                    href: openViewer.href(m(), props.ids),
+                  })
+                  .filter((a) => a.group !== "rate"),
+              )
+            }
             trigger={(p) => (
               <ActionButton {...p} label="More">
                 <Icon of={Ellipsis} />
@@ -246,14 +229,4 @@ export function SideBar(props: {
       )}
     </Show>
   );
-}
-
-/** Carries on from a side: a new Iterate trail from it, or the composer with its settings. */
-export function useContinue() {
-  const navigate = useNavigate();
-  return (to: "iterate" | "create", m: StoreMedia) => {
-    if (to === "iterate") newTrail(m.id);
-    else recreate(m);
-    navigate(`/${to}`);
-  };
 }

@@ -228,7 +228,13 @@ test("Compare in Composer stages the comparison along the axis its variants vary
   await open(page, `/compare/${id}`);
   await more(page).click();
   await pick(page, "Compare in Composer");
-  await expect(page).toHaveURL(/\/create$/);
+  // The composer opens over the comparison, and closing it leaves that as it was.
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+  await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await expect(more(page)).toBeVisible();
 });
 
 test("Compare Again runs every variant afresh as a new comparison", async ({ page, request }) => {

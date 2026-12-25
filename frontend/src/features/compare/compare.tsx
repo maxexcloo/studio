@@ -23,11 +23,13 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen, Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
+import { recreate } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { contrast } from "../gallery/differences";
+import { newTrail } from "../iterate/trail";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
-import { useContinue } from "./side";
 import { firstResults, sidesOf } from "./sides";
 import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
@@ -94,7 +96,8 @@ function Workspace(props: { id: number; back: () => void }) {
   const sides = createMemo(() => sidesOf(c(), modelName, loraTitle));
   const retry = useRetryVariant();
   const pick = usePickWinner();
-  const continueIn = useContinue();
+  const navigate = useNavigate();
+  const openComposer = useOpenComposer();
   const menu = useComparisonMenu();
   // Any other saved layout is one the grid replaced.
   const layout = (): Layout => (prefs.layout === "split" ? "split" : "grid"),
@@ -122,8 +125,20 @@ function Workspace(props: { id: number; back: () => void }) {
         toast.success("Winner picked", {
           action:
             m.kind === "image"
-              ? { label: "Continue in Iterate", onClick: () => continueIn("iterate", m) }
-              : { label: "Recreate in Composer", onClick: () => continueIn("create", m) },
+              ? {
+                  label: "Continue in Iterate",
+                  onClick: () => {
+                    newTrail(m.id);
+                    navigate("/iterate");
+                  },
+                }
+              : {
+                  label: "Recreate in Composer",
+                  onClick: () => {
+                    recreate(m);
+                    openComposer();
+                  },
+                },
         }),
       noop,
     );
