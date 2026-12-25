@@ -273,6 +273,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Like",
     "Dislike",
     "Add to Project",
+    "Import",
     "More from painter",
     "Open on Civitai",
   ]);

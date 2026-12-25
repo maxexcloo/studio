@@ -160,9 +160,9 @@ const creatorPage = (username: string) =>
 /**
  * How an image or video was made, as the gallery's Details say it: its prompt, then its settings,
  * then its models and LoRAs, each opening in Browse, and Install Missing for those this Studio could
- * install. A model's Details show its sample's the same way.
+ * install.
  */
-export function Generation(props: Omit<RecipeProps, "onLeave">) {
+function Generation(props: Omit<RecipeProps, "onLeave">) {
   const made = () => props.item.generation;
   const named = useCivitaiResources(() => refsOf(props.item));
   const used = createMemo(() =>

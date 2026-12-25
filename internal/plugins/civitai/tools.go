@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -35,9 +37,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "page":{"type":"integer","description":"models and media: the page, where no cursor is given."}`, `"action"`),
 			Description: "Browse Civitai: search models and read one, list images and videos with their prompts and how one was made, read comments, and list what the user likes, their collections, followed creators and saved pages."},
 		"civitai_save": {Title: "Like & Import From Civitai", Mutates: true, Call: s.saveTool, InputSchema: plugin.Schema(`
-"action":{"enum":["like","unlike","create_list","rename_list","delete_list","follow","unfollow","save_page","delete_page","sync","import","hide","unhide"],"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); follow or unfollow a creator; save_page saves or renames a listing; delete_page; sync the user's Civitai account now; import an image or video into the gallery with its prompt."},
+"action":{"enum":["like","unlike","create_list","rename_list","delete_list","follow","unfollow","save_page","delete_page","sync","import","hide","unhide"],"description":"like likes items, with a note, adding them to collection add and taking them out of from (both moves them; they stay liked); unlike takes them out of Liked and every collection; hide (Dislike) keeps an item (by id) or a creator (by username) out of the user's listings, and unhide brings it back; create_list, rename_list or delete_list, a collection (its items stay liked); follow or unfollow a creator; save_page saves or renames a listing; delete_page; sync the user's Civitai account now; import an image or video into the gallery with its prompt, by id, or several by ids, such as a model version's media."},
 "kind":{"enum":["model","media","creator"],"description":"like and unlike: what the ids are, model or media; hide and unhide: what id or username names."},
-"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":200,"description":"like and unlike: the models or media."},
+"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":200,"description":"like and unlike: the models or media; import: the images and videos."},
 "note":{"type":"string","description":"like: replaces the items' note."},
 "add":{"type":"integer","description":"like: the collection to add them to."},
 "from":{"type":"integer","description":"like: the collection to take them out of."},
@@ -47,7 +49,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "page":{"type":"string","description":"save_page and delete_page: the page's ID, letters, digits, - and _; a new one saves a new page."},
 "path":{"type":"string","description":"save_page: the listing, /models, /images or /videos with its filters, such as /models?username=someone&types=lora."},
 "id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media."}`, `"action"`),
-			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, follow creators, save listings as pages, sync with the user's Civitai account, or import an image or video into the gallery with its prompt and settings."},
+			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, follow creators, save listings as pages, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
 		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, MCPOnly: true, Call: s.installTool, InputSchema: plugin.Schema(`
 "action":{"enum":["install","check_updates"],"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs."},
 "version":{"type":"integer","description":"install: the model version, from civitai's model action."},
@@ -95,7 +97,7 @@ func shortModel(m model) toolModel {
 	for _, v := range m.Versions {
 		version := toolVersion{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, TrainedWords: v.TrainedWords,
 			EarlyAccess: v.EarlyAccess || early(v), Imported: v.Imported, LibraryID: v.LibraryID}
-		for _, image := range v.Images[:min(len(v.Images), 4)] {
+		for _, image := range v.Images {
 			if image.ID > 0 {
 				version.Media = append(version.Media, image.ID)
 			}
@@ -292,10 +294,48 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
 	case "import":
+		if len(args.IDs) > 0 {
+			return s.importSeveral(ctx, a, args.IDs), nil
+		}
 		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
 	}
 	return nil, plugin.Choose([]string{"like", "unlike", "create_list", "rename_list", "delete_list", "follow", "unfollow", "hide", "unhide",
 		"save_page", "delete_page", "sync", "import"})
+}
+
+// imported is what became of one image or video a tool imports among several.
+type imported struct {
+	ID int64 `json:"id"`
+	// MediaID is the gallery item, 0 when Error says why there is none.
+	MediaID int64  `json:"mediaId,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// importSeveral imports images and videos three at a time, as the screen does, so one that fails
+// doesn't stop the rest.
+func (s *service) importSeveral(ctx context.Context, a store.Account, ids []int64) []imported {
+	out := make([]imported, len(ids))
+	var imports sync.WaitGroup
+	places := make(chan struct{}, 3)
+	for i, id := range ids {
+		imports.Go(func() {
+			places <- struct{}{}
+			defer func() { <-places }()
+			out[i].ID = id
+			saved, err := plugin.InvokeAs[store.Media](ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
+			if err != nil {
+				var refused plugin.ToolError
+				out[i].Error = "Couldn't import"
+				if errors.As(err, &refused) {
+					out[i].Error = refused.Message
+				}
+				return
+			}
+			out[i].MediaID = saved.ID
+		})
+	}
+	imports.Wait()
+	return out
 }
 
 func (s *service) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

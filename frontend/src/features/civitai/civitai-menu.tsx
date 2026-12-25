@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Film, Images, Layers, Library, User } from "lucide";
+import { Download, ExternalLink, Film, ImageDown, Images, Layers, Library, User } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
 import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
@@ -8,7 +8,7 @@ import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import type { ExternalAction } from "../browse/external-viewer";
 import type { Hides } from "../browse/hides";
-import type { Hideable, Offer } from "../browse/offer";
+import { actionRow, type Hideable, type Offer } from "../browse/offer";
 import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
 import { followed, toggleFollow } from "./civitai-following";
@@ -58,8 +58,8 @@ export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[
   return [make("edit"), make("recreate"), ...(item.kind !== "video" ? [make("animate")] : [])];
 }
 
-/** Importing an image or video, or the post of several it is in, or showing what was imported. */
-function mediaImports(
+/** Importing an image or video, or all those it came with (its post or a model's samples), or showing what was imported. */
+export function mediaImports(
   item: CivitaiItem,
   handoff: Handoff,
   post: CivitaiItem[] = [],
@@ -72,18 +72,18 @@ function mediaImports(
           run: () => handoff.inGallery(item),
         }
       : useOf(item, handoff, "import"),
-    ...(post.length > 1
+    ...(post.length > 1 && !post.every((m) => m.mediaId)
       ? [
-          post.every((m) => m.mediaId)
-            ? { label: "Show Run", icon: Layers, run: () => handoff.showRun(post) }
-            : {
-                label: "Import All",
-                icon: Images,
-                busy: handoff.busy(),
-                run: () => handoff.importAll(post),
-              },
+          {
+            label: "Import All",
+            icon: Images,
+            busy: handoff.busy(),
+            run: () => handoff.importAll(post),
+          },
         ]
-      : []),
+      : post.length > 1 && post.every((m) => m.postId === post[0]!.postId)
+        ? [{ label: "Show Run", icon: Layers, run: () => handoff.showRun(post) }]
+        : []),
   ];
 }
 
@@ -194,6 +194,19 @@ export const moreActs = (more: (tab: "images" | "videos") => void): ExternalActi
   { label: "More Videos", icon: Film, run: () => more("videos") },
 ];
 
+/** A model's sample imports as one action, its bar having no room for more, with an icon apart from Install's. */
+const oneImport = (all: ExternalAction[]): ExternalAction[] =>
+  all.length > 1
+    ? [
+        {
+          ...all[0]!,
+          label: all.some((a) => a.label.startsWith("Import")) ? "Import" : "Imported",
+          icon: ImageDown,
+          items: () => all.map(actionRow),
+        },
+      ]
+    : all.map((a) => (a.label === "Import" ? { ...a, icon: ImageDown } : a));
+
 /**
  * What a model offers: `lead` (its main action and Recreate from its first sample), More Images and
  * More Videos where `onMore` lists them, then liking, hiding and following its creator.
@@ -202,6 +215,8 @@ export function modelOffer(
   m: Model,
   keep: Keep & {
     lead: ExternalAction[];
+    /** Importing the sample shown or all of them, else read for a tile when chosen. */
+    imports?: ExternalAction[];
     onMore?: (tab: "images" | "videos") => void;
     usePrompt?: () => void;
     /** The version shown, else its newest. */
@@ -210,9 +225,11 @@ export function modelOffer(
 ): Offer {
   const ref = refOf(modelEntry(m));
   const creator = m.creator?.username || undefined;
+  const version = keep.version ?? m.modelVersions?.[0];
   return {
     source: "civitai",
     first: keep.lead,
+    imports: oneImport(keep.imports ?? (version ? sampleImports(m, version, keep.handoff) : [])),
     more: keep.onMore && moreActs(keep.onMore),
     liked: keep.saved.liked([ref]),
     collections: keep.saved.rows([ref]),
@@ -224,20 +241,54 @@ export function modelOffer(
         : []),
     ],
     usePrompt: keep.usePrompt,
-    project: keep.handoff.modelToProject(m, keep.version ?? m.modelVersions?.[0]),
+    project: keep.handoff.modelToProject(m, version),
     goTo: goTo(creator, "models", pageOf(modelEntry(m))),
   };
 }
+
+const readSamples = (ids: number[]) => queryClient.fetchQuery(civitaiQueries.savedMedia(ids));
 
 /** Reads a model's first sample when it is wanted, as a listing carries only its picture. */
 const withSample = (v: CivitaiModelVersion, then: (item: CivitaiItem) => void) => () => {
   const first = v.images?.[0];
   if (!first?.id) return;
-  void queryClient.fetchQuery(civitaiQueries.savedMedia([first.id])).then(
+  void readSamples([first.id]).then(
     ([item]) => (item ? then(item) : void toast.error("Couldn't read that sample")),
     () => void toast.error("Couldn't read that sample"),
   );
 };
+
+/** Importing a model's first sample or all its version's from its tile, which says so in a notice, having no mark to show. */
+const sampleImports = (m: Model, v: CivitaiModelVersion, handoff: Handoff): ExternalAction[] =>
+  v.images?.[0]?.id
+    ? [
+        {
+          label: "Import",
+          icon: ImageDown,
+          busy: handoff.busy(),
+          run: withSample(v, (item) => handoff.importAll([item])),
+        },
+        {
+          label: "Import All",
+          icon: Images,
+          busy: handoff.busy(),
+          run: () =>
+            queryClient
+              .fetchQuery(civitaiQueries.model(m.id))
+              .then((full) => {
+                const images = full.modelVersions?.find((x) => x.id === v.id)?.images ?? [];
+                return readSamples(images.flatMap((i) => (i.id ? [i.id] : [])));
+              })
+              .then(
+                (items) =>
+                  items.length
+                    ? handoff.importAll(items)
+                    : void toast.error("Couldn't read those samples"),
+                () => void toast.error("Couldn't read those samples"),
+              ),
+        },
+      ]
+    : [];
 
 /** A model's main action, as its viewer's bar leads with it: where it is in the Library, or installing or updating it. */
 function modelMain(

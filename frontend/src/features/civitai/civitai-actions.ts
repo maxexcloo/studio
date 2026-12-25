@@ -174,7 +174,7 @@ export function useHandoff(mine: Mine) {
       if (first)
         openRun(await queryClient.fetchQuery(queries.item(first.mediaId!)), mediaName(first));
     },
-    /** Imports a post's images and videos as one run, each on its own so one that fails doesn't hide the rest. */
+    /** Imports a post's images and videos as one run, or a model's samples, each on its own so one that fails doesn't hide the rest. */
     async importAll(post: CivitaiItem[]) {
       setBusy(true);
       try {
@@ -182,8 +182,12 @@ export function useHandoff(mine: Mine) {
         const last = items.at(-1);
         if (failed.length || !last) return;
         const videos = items.every((m) => m.kind === "video");
+        // A model's samples may come from several posts, and so runs.
+        const run = items.every((m) => m.setId === last.setId);
         toast.success(`Imported ${items.length} to ${videos ? "Videos" : "Images"}`, {
-          action: { label: "Show Run", onClick: () => openRun(last, mediaName(post[0]!)) },
+          action: run
+            ? { label: "Show Run", onClick: () => openRun(last, mediaName(post[0]!)) }
+            : undefined,
         });
       } finally {
         setBusy(false);

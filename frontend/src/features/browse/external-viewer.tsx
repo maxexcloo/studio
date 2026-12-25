@@ -65,8 +65,11 @@ export type ExternalAction = {
   on?: boolean;
 };
 
+/** Whether a key goes to a field; a toggle's radio keeps none, so after a press the arrows still page. */
 const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  t instanceof HTMLElement &&
+  !t.matches("[type=radio]") &&
+  (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Whether `el` lies over the viewer: what opens later follows it in the page, and what it opened over comes before. */
 const above = (viewer: HTMLElement | undefined, el: Node) =>

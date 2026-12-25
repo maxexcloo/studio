@@ -1,7 +1,7 @@
 import { Check, Download, Library } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import type { CivitaiItem, CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
+import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
@@ -10,10 +10,12 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Markdown } from "../../ui/markdown";
 import { Progress } from "../../ui/progress";
+import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
@@ -28,10 +30,10 @@ import { Comments } from "./civitai-comments";
 import { useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
-import { mediaFirst, modelOffer } from "./civitai-menu";
+import { mediaFirst, mediaImports, modelOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
-import { Generation } from "./civitai-recipe";
+import { Recipe } from "./civitai-recipe";
 import { shownUrl } from "./civitai-viewer";
 
 const scan = (f: CivitaiModelFile) =>
@@ -126,7 +128,8 @@ type Page = ReturnType<typeof useModelPage>;
 
 /**
  * A model in the viewer, as a post or an image opens: its version's pictures and videos to step
- * through, with its Details beside them. One without pictures shows its Details in a sheet.
+ * through, with the Details of the model or of the one shown beside them. One without pictures shows
+ * its Details in a sheet.
  */
 export function CivitaiModel(props: Props) {
   const page = useModelPage(props);
@@ -159,6 +162,8 @@ export function CivitaiModel(props: Props) {
         .join(" · "),
     })),
   );
+  // Kept here, so stepping through the samples stays on the side chosen.
+  const [side, setSide] = createSignal<"model" | "sample">("model");
   const hides = useHides("civitai");
   /** A sample as Civitai lists it, with its prompt and settings, once read. */
   const sampleAt = (i: number) => {
@@ -194,6 +199,7 @@ export function CivitaiModel(props: Props) {
       saved: page.saved,
       hides,
       lead,
+      imports: sample ? mediaImports(sample, props.handoff, ready(full)) : [],
       version: page.current(),
       onMore: (tab) =>
         page.leave({
@@ -221,12 +227,7 @@ export function CivitaiModel(props: Props) {
           }
         >
           <Show when={page.m()}>
-            <ModelDetails
-              page={page}
-              mine={props.mine}
-              handoff={props.handoff}
-              onModel={props.onModel}
-            />
+            <ModelDetails page={page} />
           </Show>
         </Sheet>
       }
@@ -238,13 +239,44 @@ export function CivitaiModel(props: Props) {
         onClose={props.onClose}
         offer={offer}
         details={(i) => (
-          <ModelDetails
-            page={page}
-            sample={sampleAt(i)}
-            mine={props.mine}
-            handoff={props.handoff}
-            onModel={props.onModel}
-          />
+          <>
+            <Segmented
+              label="Details Of"
+              class="mb-2 w-full"
+              value={side()}
+              onChange={setSide}
+              options={[
+                { value: "model", label: "Model" },
+                { value: "sample", label: items()[i]?.kind === "video" ? "Video" : "Image" },
+              ]}
+            />
+            <Show when={side() === "sample"} fallback={<ModelDetails page={page} />}>
+              <Show
+                when={sampleAt(i)}
+                fallback={
+                  samples()[i]?.id && full.isPending ? (
+                    <LoadingState label="Loading" />
+                  ) : (
+                    <Empty>Not Listed by Civitai</Empty>
+                  )
+                }
+              >
+                {(sample) => (
+                  <Recipe
+                    item={sample()}
+                    mine={props.mine}
+                    handoff={props.handoff}
+                    onModel={(id, version, name) => {
+                      if (id !== props.open.id) return props.onModel(id, version, name);
+                      page.setVersion(version);
+                      setSide("model");
+                    }}
+                    onLeave={props.onClose}
+                  />
+                )}
+              </Show>
+            </Show>
+          </>
         )}
         detailActions={() => <ModelVersion page={page} />}
       />
@@ -254,17 +286,11 @@ export function CivitaiModel(props: Props) {
 
 /**
  * A model's Details, in the gallery viewer's order: its name, what it is, its figures, description
- * and tags, its trigger words, then how the preview shown was made, where it came from, its
- * collections and the shown version's facts; the version is picked in the bar pinned under them.
+ * and tags, its trigger words, then where it came from, its collections, the shown version's facts
+ * and its comments; the version is picked in the bar pinned under them.
  * Its files' names and hashes show only to an administrator.
  */
-function ModelDetails(props: {
-  page: Page;
-  sample?: CivitaiItem;
-  mine: Mine;
-  handoff: Handoff;
-  onModel: Props["onModel"];
-}) {
+function ModelDetails(props: { page: Page }) {
   const p = () => props.page;
   const m = () => props.page.m()!;
   const creator = () => m().creator?.username;
@@ -327,16 +353,6 @@ function ModelDetails(props: {
             </For>
           </div>
         </DetailSection>
-      </Show>
-      <Show when={props.sample} keyed>
-        {(sample) => (
-          <Generation
-            item={sample}
-            mine={props.mine}
-            handoff={props.handoff}
-            onModel={props.onModel}
-          />
-        )}
       </Show>
       <FactSection
         title="Origin"

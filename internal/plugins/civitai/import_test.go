@@ -78,6 +78,14 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 		saved.Settings.Seed == nil || *saved.Settings.Seed != 18446744073709551615 || saved.SetID == nil {
 		t.Fatalf("imported %+v with %+v", saved, params)
 	}
+	// Several import as a tool asks, one already here as itself and one Civitai lacks saying so.
+	answer, err := s.saveTool(t.Context(), account, json.RawMessage(`{"action":"import","ids":[5,6]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := answer.([]imported); len(all) != 2 || all[0] != (imported{ID: 5, MediaID: saved.ID}) || all[1] != (imported{ID: 6, Error: "Civitai media not found"}) {
+		t.Fatalf("imported several = %+v", all)
+	}
 }
 
 func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
