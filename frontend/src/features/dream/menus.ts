@@ -14,7 +14,7 @@ export type DeckMenus = {
   animate?: () => MenuItem[];
   /** The result is a clip, which Animate continues, so it is named Extend. */
   video: boolean;
-  edit: () => MenuItem[];
+  edit?: () => MenuItem[];
   recreate: () => MenuItem[];
   /** None for a clip already as large as it gets. */
   upscale?: () => MenuItem[];
@@ -120,7 +120,7 @@ export function useDeckMenus(options: { onCompose?: () => void } = {}) {
   return (media: StoreMedia): DeckMenus => ({
     animate: media.kind === "audio" ? undefined : () => menus.animate(media),
     video: media.kind === "video",
-    edit: () => menus.edit(media),
+    edit: media.kind === "audio" ? undefined : () => menus.edit(media),
     recreate: () => menus.recreate(media),
     upscale: menus.upscale.available(media) ? () => menus.upscale(media) : undefined,
     upscaleNow: menus.upscale.grows(media)

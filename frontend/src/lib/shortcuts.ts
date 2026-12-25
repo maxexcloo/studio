@@ -207,7 +207,7 @@ export function useShortcuts(name: string, keys: Shortcut[] | (() => Shortcut[])
     const owner =
       front.list.some((s) => answers(e, s)) || fullScreen()
         ? front
-        : scopes().find((s) => s.name === "Studio");
+        : scopes().findLast((x) => x.list.some((s) => answers(e, s)));
     if (owner !== scope) return;
     e.preventDefault();
     hit.run!(e);

@@ -77,9 +77,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const compareSelected = useCompareSelected();
   const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
-  // Chat gets the items themselves, so "all of these" means them.
+  // Chat gets the items themselves, so "all of these" means them; audio clips don't attach to chat.
   const chatItems = (): MenuItem[] =>
-    hasPlugin(me, "chat") && picked().length <= 100
+    props.kind !== "audio" && hasPlugin(me, "chat") && picked().length <= 100
       ? [
           {
             label: "Chat About These",
@@ -118,7 +118,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
             { ...createAction("recreate"), items: recreateItems(sel(), each) },
-            { ...createAction("upscale"), items: upscaleItems(each, actions) },
+            ...(picked().some((m) => actions.menus.upscale.available(m))
+              ? [{ ...createAction("upscale"), items: upscaleItems(each, actions) }]
+              : []),
           ],
     rate: [
       { label: like(), icon: icon(LIKE), onSelect: rate("star") },
@@ -165,12 +167,13 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const overflow = (): MenuItem[] =>
     sections(desktop() ? ["record", "share", "delete"] : ["create", "record", "share", "delete"]);
   // Right-click while selecting offers everything the bar does.
-  setSelectionMenu(() => () => [
+  const menu = () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
     { label: "Select All", icon: icon(SquareCheckBig), onSelect: () => void selectAll(props.kind) },
     ...sections(["create", "rate", "record", "share", "delete"]),
-  ]);
-  onCleanup(() => setSelectionMenu(undefined));
+  ];
+  setSelectionMenu(() => menu);
+  onCleanup(() => setSelectionMenu((cur) => (cur === menu ? undefined : cur)));
 
   return (
     <Bar

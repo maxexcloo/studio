@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "./fixtures";
-import { tab, tile } from "./helpers";
+import { chooseView, tab, tile } from "./helpers";
 
 /** Hides or shows the page as switching apps or tabs does; the event stream closes while hidden. */
 const setVisible = (page: Page, visible: boolean) =>
@@ -33,7 +33,16 @@ test("Returning tells of what finished while away, and a press picks it out in t
   await setVisible(page, true);
   await back;
   await expect(notice).toBeHidden();
+  // Another gallery view (Review) also says nothing of new images.
   await tab(page, "Images").click();
+  await chooseView(page, "Review");
+  await setVisible(page, false);
+  await generate(request, { prompt: unique("A harbour missed in review") });
+  const backReview = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
+  await setVisible(page, true);
+  await backReview;
+  await expect(notice).toBeHidden();
+  await chooseView(page, "All");
   await setVisible(page, false);
   const made = (await generate(request, { prompt: unique("A missed harbour"), count: 2 })).results;
   await setVisible(page, true);

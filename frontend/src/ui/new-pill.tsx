@@ -33,7 +33,8 @@ export function NewPill(props: {
       >
         <Icon of={down() ? ArrowDown : ArrowUp} />
         <span class="truncate tabular-nums">
-          {props.count} {props.label ?? "New"}
+          {props.count !== undefined ? `${props.count} ` : ""}
+          {props.label ?? "New"}
         </span>
       </Button>
     </Show>
