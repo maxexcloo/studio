@@ -13,47 +13,68 @@ import { Step, type StepProps } from "./step";
 
 const SAMPLE = "A lighthouse on a rocky headland at dusk, warm light in its windows, calm sea";
 
-/** The composer's own draft and run, so the picture starts here and Images shows it being made. */
+const TITLE = "Make a First Picture";
+
+/** Without an image model, as while Radiance isn't answering, there is nothing to make yet. */
 export function PictureStep(props: StepProps) {
+  const media = useMediaModels();
+  return (
+    <Show
+      when={media.loaded("image").length > 0}
+      fallback={
+        <Step
+          title={TITLE}
+          back={props.back}
+          action="Done"
+          onAction={() => void props.close("/images")}
+        >
+          <NothingYet label="Image Models" />
+        </Step>
+      }
+    >
+      <FirstPicture {...props} />
+    </Show>
+  );
+}
+
+/** The composer's own draft and run, so the picture starts here and Images shows it being made. */
+function FirstPicture(props: StepProps) {
   const media = useMediaModels();
   const generate = useGenerate();
   onSettled(() => {
     switchKind("image");
     if (!composer.image.prompt) updateDraft({ prompt: SAMPLE });
   });
-  const ready = () => media.loaded("image").length > 0;
   const run = async () => {
     // Its prompt goes as written, as there is nowhere here to review one Enhance rewrote.
     if (await generate.run(true)) await props.close("/images");
   };
   return (
     <Step
-      title="Make a First Picture"
+      title={TITLE}
       hint="Describe it, and Images shows it as it is made."
       back={props.back}
-      action={ready() ? "Generate" : "Done"}
+      action="Generate"
       pending={generate.pending()}
-      disabled={ready() && !draft().prompt.trim()}
-      onAction={() => void (ready() ? run() : props.close("/images"))}
-      onSkip={ready() ? () => void props.close("/images") : undefined}
+      disabled={!draft().prompt.trim()}
+      onAction={() => void run()}
+      onSkip={() => void props.close("/images")}
     >
-      <Show when={ready()} fallback={<NothingYet label="Image Models" />}>
-        <TextArea
-          label="Prompt"
-          rows={4}
-          placeholder="Describe an image…"
-          value={draft().prompt}
-          onChange={(prompt) => updateDraft({ prompt })}
-        />
-        <Show when={error()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
-        <Group>
-          <Row label="Model">
-            <span class="truncate text-sm text-muted">
-              {generate.current() && modelLabel(generate.current()!, media.loaded("image"))}
-            </span>
-          </Row>
-        </Group>
-      </Show>
+      <TextArea
+        label="Prompt"
+        rows={4}
+        placeholder="Describe an image…"
+        value={draft().prompt}
+        onChange={(prompt) => updateDraft({ prompt })}
+      />
+      <Show when={error()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
+      <Group>
+        <Row label="Model">
+          <span class="truncate text-sm text-muted">
+            {generate.current() && modelLabel(generate.current()!, media.loaded("image"))}
+          </span>
+        </Row>
+      </Group>
     </Step>
   );
 }

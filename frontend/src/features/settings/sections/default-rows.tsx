@@ -70,8 +70,8 @@ export function DefaultRows(props: ModelProps) {
         name="imageModel"
         label="Model: Images"
         hint="New images start on this model."
-        models={media.list("image")}
-        automatic={firstReady(media.list("image"))?.id}
+        models={media.known("image")}
+        automatic={firstReady(media.known("image"))?.id}
       />
       <Show when={hasPlugin(me, "chat")}>
         <TextModelRow {...props} />
@@ -81,8 +81,8 @@ export function DefaultRows(props: ModelProps) {
         name="videoModel"
         label="Model: Videos"
         hint="New videos and Animate start on this model."
-        models={media.list("video")}
-        automatic={firstReady(media.list("video"))?.id}
+        models={media.known("video")}
+        automatic={firstReady(media.known("video"))?.id}
       />
       <Show when={!props.modelsOnly}>
         <Row
