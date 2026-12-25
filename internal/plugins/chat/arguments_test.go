@@ -6,6 +6,7 @@ import (
 )
 
 func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, in, want string }{
 		{"generate", `{"prompt":"a","models":["named"]}`, `{"count":1,"models":["named"],"prompt":"a"}`},
 		{"generate", `{"prompt":"a","model":"named"}`, `{"count":1,"models":["named"],"prompt":"a"}`},
@@ -24,6 +25,7 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 }
 
 func TestACallNamingAnArgumentTwiceIsRefused(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]bool{
 		`{"action":"status","id":1}`:             false,
 		`{"action":"restart","Action":"status"}`: true,

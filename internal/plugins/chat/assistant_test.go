@@ -15,6 +15,7 @@ import (
 )
 
 func TestAskChangeRewritesRelativePhrases(t *testing.T) {
+	t.Parallel()
 	replies := []string{`{"prompt":"a clown with a bigger mouth"}`, `{"prompt":"a clown with a wide, full-lipped mouth"}`}
 	var asked [][]radiance.ChatMessage
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -34,6 +35,7 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 }
 
 func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
+	t.Parallel()
 	s, a, asked := replying(t, `{"prompt":"a poster with a bold headline across the top, smaller text"}`,
 		`{"prompt":"a poster with a small, neat headline in one corner","seed":3}`)
 	draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: actionRecreate,
@@ -61,6 +63,7 @@ func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
 }
 
 func TestCopiedComparativeAllowsWordsThatBelong(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ change, before, after, want string }{
 		{"make it  Darker sky", "a field", "a field under a darker sky", "darker sky"},
 		{"longer hair", "a woman, longer hair, red dress", "a woman, longer hair past the waist, red dress", ""},
@@ -84,6 +87,7 @@ func replying(t *testing.T, replies ...string) (*service, store.Account, *[][]ra
 }
 
 func TestVaryWritesDistinctPrompts(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ change, user, instruction string }{
 		"direction": {"outfits", "outfits", "Vary only what the person names"},
 		"blank":     {" ", "Surprise me", "creative direction"},
@@ -106,6 +110,7 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 }
 
 func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
+	t.Parallel()
 	s, a, asked := replying(t, `{"variations":["a woman wearing a random outfit","a woman in a different outfit"]}`,
 		`{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
 	draft, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, queue.Capabilities{Kind: "image"})
@@ -118,6 +123,7 @@ func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 }
 
 func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	ask := func(change, reply string) assistantDraft {
 		s, a, _ := replying(t, reply)
 		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a woman", Change: change, Variants: 4}, queue.Capabilities{Kind: "image"})
@@ -137,6 +143,7 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 }
 
 func TestVariationsDropNearDuplicates(t *testing.T) {
+	t.Parallel()
 	base := "a woman standing on a pier at dusk"
 	got, problem := variations("", base, []string{
 		base + " in a navy wool peacoat", base + " wearing a navy wool peacoat", base + " in a yellow raincoat with rubber boots",
@@ -147,6 +154,7 @@ func TestVariationsDropNearDuplicates(t *testing.T) {
 }
 
 func TestVariationCount(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int]int{0: 4, 1: 4, 2: 2, 8: 8, 20: 8} {
 		if got := variationCount(n); got != want {
 			t.Errorf("%d gave %d, want %d", n, got, want)
@@ -155,6 +163,7 @@ func TestVariationCount(t *testing.T) {
 }
 
 func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
+	t.Parallel()
 	got := steps([]nextStep{{
 		Label:   "Golden Dusk",
 		Brief:   "Warm backlit harbour glow across wet cobblestones and harbour mist",
@@ -166,6 +175,7 @@ func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
 }
 
 func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
+	t.Parallel()
 	s, a, _ := replying(t)
 	ctx := t.Context()
 	conv := Conversation{ID: "conv-1", Turn: "t1"}
@@ -209,6 +219,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 }
 
 func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
+	t.Parallel()
 	s, a, _ := replying(t)
 	s.Connected = func(int64) bool { return true }
 	s.preloadSem = make(chan struct{}, 2)

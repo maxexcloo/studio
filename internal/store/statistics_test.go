@@ -7,8 +7,9 @@ import (
 )
 
 func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

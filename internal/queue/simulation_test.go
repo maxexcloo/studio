@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // simSecond is one simulated second in real time.
@@ -364,6 +365,7 @@ var simCases = []struct {
 // queue and Radiance provider against a simulated Radiance. It runs only with
 // STUDIO_QUEUE_SIMULATION=1, as it takes about a minute and reports rather than checks.
 func TestQueueSimulation(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("STUDIO_QUEUE_SIMULATION") == "" {
 		t.Skip("set STUDIO_QUEUE_SIMULATION=1 to run the queue simulation")
 	}
@@ -393,7 +395,7 @@ func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (firs
 	server := httptest.NewServer(sim)
 	defer server.Close()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

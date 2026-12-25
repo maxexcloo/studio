@@ -2,8 +2,10 @@ package apitest
 
 import (
 	"context"
+	"maps"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -55,7 +59,22 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	db, err := OpenDB(ctx, filepath.Join(dir, "studio.sqlite"))
+	var enabledIDs []string
+	for _, id := range slices.Sorted(maps.Keys(registered)) {
+		if id == "library" || flags[id].Enabled {
+			enabledIDs = append(enabledIDs, id)
+		}
+	}
+	key := strings.Join(enabledIDs, ",")
+	db, err := testsqlite.OpenKeyed(ctx, filepath.Join(dir, "studio.sqlite"), key, func(ctx context.Context, db *store.Store) error {
+		if err := library.Migrate(ctx, db); err != nil {
+			return err
+		}
+		if err := library.Seed(ctx, db); err != nil {
+			return err
+		}
+		return plugin.Migrate(ctx, db, registered, flags, plugin.Services{Store: db, Models: config.Models{Embedding: radiancefake.EmbedModel}})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +89,8 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 		t.Fatal(err)
 	}
 	client := radiance.New(url, "fake-secret")
-	jobsProviders := queue.RadianceProviders(client, time.Second)
-	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, time.Second)
+	jobsProviders := queue.RadianceProviders(client, 20*time.Millisecond)
+	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, 20*time.Millisecond)
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()

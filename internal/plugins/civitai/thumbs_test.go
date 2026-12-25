@@ -3,6 +3,7 @@ package civitai
 import "testing"
 
 func TestThumbnailsComeFromCivitaisSmallRendition(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		"https://image.civitai.com/key/uuid/original=true/uuid.mp4": "https://image.civitai.com/key/uuid/anim=false,width=800,optimized=true/uuid.mp4",
 		"https://image.civitai.com/key/uuid/width=450/uuid.jpeg":    "https://image.civitai.com/key/uuid/anim=false,width=800,optimized=true/uuid.jpeg",

@@ -5,15 +5,16 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // TestItemsFromBeforeViewTrackingCountAsViewed checks that migration 074 marks what was made before
 // views were recorded as viewed, and leaves newer items, viewed ones and Dream's deck alone.
 func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "studio.db")
-	db, err := store.Open(ctx, path)
+	db, err := testsqlite.OpenAt(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		}
 	}
 	db.Close()
-	if db, err = store.Open(ctx, path); err != nil {
+	if db, err = testsqlite.OpenAt(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()

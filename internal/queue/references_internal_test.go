@@ -25,6 +25,7 @@ func video(t *testing.T, card string) videoInputs {
 }
 
 func TestVideoReferencesFollowTheCard(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		card, want string
 		roles      []string
@@ -71,6 +72,7 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 }
 
 func TestRadianceMaskRepaintsWherePaintedWhite(t *testing.T) {
+	t.Parallel()
 	painted := image.NewGray(image.Rect(0, 0, 2, 1))
 	painted.SetGray(0, 0, color.Gray{Y: 255})
 	var data bytes.Buffer
@@ -101,6 +103,7 @@ func TestRadianceMaskRepaintsWherePaintedWhite(t *testing.T) {
 }
 
 func TestRadianceMaskResizesWithItsShrunkPicture(t *testing.T) {
+	t.Parallel()
 	painted := image.NewGray(image.Rect(0, 0, 4, 2))
 	for y := range 2 {
 		for x := range 2 {

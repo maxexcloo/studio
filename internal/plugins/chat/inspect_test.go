@@ -13,6 +13,7 @@ import (
 // Inspect Image reads with the assistant's own vision routing: a cloud assistant model that can't
 // read images hands the image to the first cloud model that can, and a failed read says so plainly.
 func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
+	t.Parallel()
 	listed := []radiance.Model{{ID: "cloud/blind"}, {ID: "cloud/sighted"}}
 	listed[1].Capabilities.ImageInput = true
 	asked, reply, failure := "", `{"issue":"An extra finger on the left hand"}`, error(nil)

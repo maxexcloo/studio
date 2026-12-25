@@ -14,8 +14,9 @@ import (
 // An image keeps each upscale as a copy, listed newest first and deleted with it, and one that
 // finishes after its image was deleted is deleted too, rather than kept as a hidden copy for good.
 func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +112,9 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 // The queue reads what a run asked for and how far each unfinished group has got from the summary
 // and the queue state.
 func TestQueueSummaryAndGroupProgress(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,8 +167,9 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 
 // A job's title is what its prompt describes, without H3's prompt format.
 func TestJobTitleDropsPromptFormat(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,8 +200,9 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 // A chat reply that queues its images in several calls makes one group, so the queue shows its
 // running and waiting jobs together; another reply makes its own.
 func TestARunsCallsShareOneGroup(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,8 +237,9 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 // follow, and the line shown is the one the queue starts: a video moved ahead of an image runs first.
 // Dream's work can't move among a person's own.
 func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

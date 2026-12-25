@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 type gatedProvider struct {
@@ -39,10 +40,11 @@ func (g *gatedProvider) Run(ctx context.Context, job store.Job, reporter *queue.
 func (g *gatedProvider) Cancel(context.Context, store.Job) error { return nil }
 
 func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
-		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,6 +141,7 @@ func (v *queuedDreamVideo) Cancel(context.Context, store.Job) error {
 
 // Dream's video gives way to a person's work unless its progress says it ends within a minute.
 func TestDreamVideoYieldsToOwnWork(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		untaken  bool
 		progress int
@@ -152,7 +155,7 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 	{
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
-		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -206,10 +209,11 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 // Dream's waiting work stays waiting for the quiet time after a person's run ends, so a long
 // background run doesn't start between two of theirs.
 func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
-		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

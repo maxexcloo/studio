@@ -108,10 +108,15 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 }
 
 func (l library) seed(ctx context.Context) error {
-	if err := seedTemplates(ctx, l.Store); err != nil {
+	return Seed(ctx, l.Store)
+}
+
+// Seed populates built-in templates and initial model records once on a migrated store.
+func Seed(ctx context.Context, db *store.Store) error {
+	if err := seedTemplates(ctx, db); err != nil {
 		return err
 	}
-	return l.Store.Write(ctx, func(tx *sql.Tx) error {
+	return db.Write(ctx, func(tx *sql.Tx) error {
 		var seeded, occupied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),
 			EXISTS(SELECT 1 FROM library_items WHERE kind=?)`, modelKind).Scan(&seeded, &occupied); err != nil {

@@ -8,8 +8,9 @@ import (
 )
 
 func TestGallerySearchForgivesTypos(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

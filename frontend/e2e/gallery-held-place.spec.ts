@@ -88,7 +88,10 @@ for (const [name, { leave, back }] of Object.entries(AWAY))
     }) => {
       test.slow();
       const prompt = unique("A place kept");
-      for (let i = 0; i < 8; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
+      await Promise.all([
+        generate(request, { prompt: `${prompt} 0`, count: 16 }),
+        generate(request, { prompt: `${prompt} 1`, count: 16 }),
+      ]);
       await civitaiPictures(page);
       // Searched, so other specs' results don't come too.
       await openResults(page, prompt, 32);
@@ -98,8 +101,7 @@ for (const [name, { leave, back }] of Object.entries(AWAY))
       const counted = page.waitForResponse(
         (r) => new URL(r.url()).pathname === "/api/media" && r.ok(),
       );
-      for (let i = 0; i < 3; i++)
-        await generate(request, { prompt: `${prompt} later ${i}`, count: 4 });
+      await generate(request, { prompt: `${prompt} later`, count: 12 });
       await counted;
       await back(page);
       await expect.poll(place).toBe(before);
@@ -114,7 +116,7 @@ test("Results arriving while away show at once in a gallery left at its top", as
   request,
 }) => {
   const prompt = unique("A top kept");
-  for (let i = 0; i < 4; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
+  await generate(request, { prompt, count: 16 });
   await openResults(page, prompt, 16);
   const { offset } = await hold(page, 0);
   await tab(page, "Chat").click();

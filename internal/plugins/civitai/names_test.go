@@ -3,6 +3,7 @@ package civitai
 import "testing"
 
 func TestLoRAFilesTakeANameRadianceAccepts(t *testing.T) {
+	t.Parallel()
 	version := func(file string) modelVersion {
 		return modelVersion{ID: 7, Name: "V2", Files: []modelFile{{Name: file, Type: "Model"}}}
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 const onePixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
@@ -44,7 +45,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

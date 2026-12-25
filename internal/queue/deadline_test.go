@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // hanger submits upstream and then never finishes; a held one's submit is never answered.
@@ -41,6 +42,7 @@ func (h *hanger) Cancel(context.Context, store.Job) error {
 }
 
 func TestRunPastItsDeadlineIsStoppedAndFails(t *testing.T) {
+	t.Parallel()
 	for _, held := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) { deadlinePasses(t, held) })
 	}
@@ -50,7 +52,7 @@ func deadlinePasses(t *testing.T, held bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +109,11 @@ func (waiter) Run(ctx context.Context, _ store.Job, reporter *queue.Reporter) er
 func (waiter) Cancel(context.Context, store.Job) error { return nil }
 
 func TestRunWaitingInRadianceOutlivesItsDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
-		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,10 +160,11 @@ func (a *abandoned) Cancel(context.Context, store.Job) error {
 }
 
 func TestFailedRunIsStoppedAtRadiance(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
-		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

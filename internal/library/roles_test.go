@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +52,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 }
 
 func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -71,6 +73,7 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 
 // A model reads the same in pickers, the gallery and the queue: its record's name over its card's.
 func TestModelNameIsTheRecordsThenTheCards(t *testing.T) {
+	t.Parallel()
 	card := radiance.Model{ID: "harbour-i8"}
 	card.Metadata.Name = "Harbour Card"
 	for saved, want := range map[string]string{"Harbour": "Harbour", "": "Harbour Card"} {

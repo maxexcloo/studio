@@ -18,6 +18,7 @@ import (
 // the tool as the model's would, joins the thread with its result, and the model hears what changed.
 // Lookups and unknown calls don't run again.
 func TestRunCallAgain(t *testing.T) {
+	t.Parallel()
 	turns := make(chan map[string]string, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if messages[len(messages)-1].Role == "user" {

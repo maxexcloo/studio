@@ -11,6 +11,7 @@ import (
 )
 
 func TestStripMetadataDropsTextAndEXIFChunksInPlace(t *testing.T) {
+	t.Parallel()
 	written := pngWith([2]string{"IHDR", "0123456789abc"}, [2]string{"tEXt", "parameters\x00a red fox"}, [2]string{"zTXt", "prompt\x00\x00x"},
 		[2]string{"pHYs", "123456789"}, [2]string{"iTXt", "workflow\x00\x00\x00\x00\x00{}"}, [2]string{"eXIf", "II*\x00"})
 	want := pngWith([2]string{"IHDR", "0123456789abc"}, [2]string{"pHYs", "123456789"})
@@ -35,6 +36,7 @@ func TestStripMetadataDropsTextAndEXIFChunksInPlace(t *testing.T) {
 }
 
 func TestStripMetadataKeepsAJPEGUprightAndItsPictureAsEncoded(t *testing.T) {
+	t.Parallel()
 	var picture bytes.Buffer
 	if err := jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
 		t.Fatal(err)
@@ -75,6 +77,7 @@ func TestStripMetadataKeepsAJPEGUprightAndItsPictureAsEncoded(t *testing.T) {
 }
 
 func TestStripMetadataDropsWebPEXIFAndXMPAndSaysSoInItsHeader(t *testing.T) {
+	t.Parallel()
 	chunk := func(kind, data string) string {
 		return kind + string(binary.LittleEndian.AppendUint32(nil, uint32(len(data)))) + data + strings.Repeat("\x00", len(data)%2)
 	}
@@ -99,6 +102,7 @@ func TestStripMetadataDropsWebPEXIFAndXMPAndSaysSoInItsHeader(t *testing.T) {
 }
 
 func TestStripMetadataDropsGIFCommentsAndWhatFollowsItsEnd(t *testing.T) {
+	t.Parallel()
 	head := "GIF89a\x01\x00\x01\x00\x80\x00\x00" + "\x00\x00\x00\xff\xff\xff" + "\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
 	frame := "\x21\xf9\x04\x00\x0a\x00\x00\x00" + "\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00"
 	comment, xmp := "\x21\xfe\x09a red fox\x00", "\x21\xff\x0bXMP DataXMP\x05<fox>\x00"

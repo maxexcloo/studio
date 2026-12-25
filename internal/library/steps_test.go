@@ -11,9 +11,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestStepsFollowTheCard(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	card := func(id, steps string) string {
 		return `{"id":"` + id + `","capabilities":{"video_generation":true` + steps + `}}`
@@ -23,7 +25,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 		w.Write([]byte(`{"data":[` + card("fixed", `,"video_fixed_steps":9`) + `,` + card("ranged", `,"video_default_steps":30,"video_max_steps":50`) + `,` + card("silent", ``) + `,` + card("capped", `,"video_max_steps":6`) + `,` + still + `]}`))
 	}))
 	defer upstream.Close()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +92,9 @@ func kindOf(model string) string {
 }
 
 func TestAudioModelValidationAndLoraConflict(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

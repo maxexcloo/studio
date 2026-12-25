@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestStudioStartsWithoutPluginsMissingTheirKeys(t *testing.T) {
@@ -34,7 +35,7 @@ plugins:
 `, server.Port, server.PublicURL, dir), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.sqlite"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

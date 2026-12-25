@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestSaveSessionCapsNewestFiftyPerAccount(t *testing.T) {
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	t.Parallel()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

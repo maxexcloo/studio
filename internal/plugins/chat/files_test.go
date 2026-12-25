@@ -11,6 +11,7 @@ import (
 
 // A file goes with the last message or chat that attaches it, and one never attached goes after a day.
 func TestUnusedFilesAreCleared(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := newChatStore(t)
 	now, old := time.Now().UnixMilli(), time.Now().Add(-25*time.Hour).UnixMilli()

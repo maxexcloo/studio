@@ -12,6 +12,7 @@ import (
 )
 
 func TestParametersWrittenIntoAPNGReadBack(t *testing.T) {
+	t.Parallel()
 	var picture bytes.Buffer
 	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)

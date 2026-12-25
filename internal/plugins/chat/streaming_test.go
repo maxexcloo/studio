@@ -17,6 +17,7 @@ import (
 // A reply reaches the thread as its model streams it: the first words are published while the
 // model is still writing the rest.
 func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := newChatStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}

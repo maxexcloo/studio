@@ -14,12 +14,13 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestRemoteThumbIsMadeOnceAndKept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

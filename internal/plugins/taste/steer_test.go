@@ -12,6 +12,7 @@ import (
 )
 
 func TestMentionsMatchesWholeWords(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		text, phrase string
 		want         bool
@@ -28,6 +29,7 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 }
 
 func TestMarksSteerFromScores(t *testing.T) {
+	t.Parallel()
 	samples := []sample{
 		{model: "alpha", loras: []string{"ink"}, shape: "portrait", weight: 1},
 		{model: "alpha", loras: []string{"ink"}, shape: "portrait", weight: 1},
@@ -66,6 +68,7 @@ func TestMarksSteerFromScores(t *testing.T) {
 }
 
 func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
+	t.Parallel()
 	w := httptest.NewRecorder()
 	(&service{}).resetOwner(w, httptest.NewRequest(http.MethodPost, "/accounts/2/reset", nil), store.Account{ID: 1, Role: store.User})
 	if w.Code != http.StatusForbidden {
@@ -74,6 +77,7 @@ func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
 }
 
 func TestLearntWordsLeaveOutTheMotionFormat(t *testing.T) {
+	t.Parallel()
 	prompt := motion.H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, a fisherman mends a net. [Shot 2] At 00:03.000, the fisherman (S1) says: <d>[English] Tide's turning.</d>\n\noverall_soundscape: Gulls.\n\nnon_diegetic_music: N/A"
 	liked, _ := traits([]sample{{prompt: prompt, weight: 1}}, defaultPreferences())
 	words := map[string]bool{}
@@ -91,6 +95,7 @@ func TestLearntWordsLeaveOutTheMotionFormat(t *testing.T) {
 }
 
 func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
+	t.Parallel()
 	liked, _ := traits([]sample{{prompt: "A single full-length photograph, early light, long shot of a heron. Output resolution high, looks crisp.", weight: 1}}, defaultPreferences())
 	words := map[string]bool{}
 	for _, t := range liked {
@@ -111,6 +116,7 @@ func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
 
 // Always marks only a liked word or tag, and Complete adds each one a prompt doesn't name.
 func TestAlwaysWordsCompleteAPrompt(t *testing.T) {
+	t.Parallel()
 	var p Preferences
 	likes := taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha", Always: true}, {Kind: "words", ID: "dunes", Never: true}}}
 	dislikes := taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Always: true, Never: true}}}

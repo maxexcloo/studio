@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 type pictures struct{ png []byte }
@@ -26,13 +27,14 @@ func (p pictures) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"items":[{"id":5,"url":"https://image.civitai.com/key/uuid/original=true/uuid.png","type":"image","nsfwLevel":1,"username":"painter","postId":7,
 "meta":{"meta":{"prompt":"a heron in ink wash","negativePrompt":"blurry","steps":"20","cfgScale":7,"seed":18446744073709551615,"Model":"inkwell"}}}]}`)
 	}))
 	defer upstream.Close()
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +91,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 }
 
 func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("imageId") == "6" {
 			io.WriteString(w, `{"items":[{"id":6,"url":"https://image.civitai.com/key/b/original=true/b.jpeg","type":"image","nsfwLevel":1,
@@ -129,6 +132,7 @@ func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
 }
 
 func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
+	t.Parallel()
 	var seenQueries []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -141,7 +145,7 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 	}))
 	defer upstream.Close()
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

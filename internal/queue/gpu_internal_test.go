@@ -13,6 +13,7 @@ import (
 // beside text, keeping the resident member while the work waiting finishes before the other loads.
 // A chosen Speed or GPU Use overrides it; a video always gets both.
 func TestGPUUsePicksAPoolsMember(t *testing.T) {
+	t.Parallel()
 	q := &Queue{view: &fleetView{
 		fleet: radiance.Fleet{Models: []radiance.FleetModel{
 			{ID: "krea-1card", TP: 1, State: "cold", LoadSeconds: 15},

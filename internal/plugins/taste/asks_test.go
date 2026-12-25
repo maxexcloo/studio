@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,24 +17,21 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
+
+var newTasteStore = testsqlite.Template(func(ctx context.Context, db *store.Store) error {
+	if err := library.Migrate(ctx, db); err != nil {
+		return err
+	}
+	sub, _ := fs.Sub(schema, "migrations")
+	return db.MigratePlugin(ctx, "taste", sub)
+})
 
 func tasteStore(t testing.TB) (*service, store.Account) {
 	t.Helper()
-	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	sub, _ := fs.Sub(schema, "migrations")
-	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
-		t.Fatal(err)
-	}
-	a, err := db.Account(ctx, "person", "Person")
+	db := newTasteStore(t)
+	a, err := db.Account(t.Context(), "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +67,7 @@ func learntAsks(t *testing.T, s *service, account int64) []string {
 }
 
 func TestRequestsNameWhatToLeaveOutAndAdd(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		text        string
 		avoid, want []string
@@ -112,6 +109,7 @@ func TestRequestsNameWhatToLeaveOutAndAdd(t *testing.T) {
 }
 
 func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	hear(t, s, a.ID, "chat:c:1", "don't add hats")
@@ -171,6 +169,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 }
 
 func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	for i := range 3 {
 		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "no lanterns")
@@ -199,6 +198,7 @@ func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
 }
 
 func TestAskingForVarietyExplores(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	for i := range 3 {
 		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "give me varied looks")
@@ -209,6 +209,7 @@ func TestAskingForVarietyExplores(t *testing.T) {
 }
 
 func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	job := func(origin, prompt, negative string, daysAgo int) {
@@ -284,6 +285,7 @@ func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 }
 
 func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	var media int64
@@ -318,6 +320,7 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 }
 
 func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	write(t, s, func(tx *sql.Tx) error {
@@ -359,6 +362,7 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 }
 
 func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	day := 24 * time.Hour.Milliseconds()
@@ -465,6 +469,7 @@ func deleteAccount(ctx context.Context, tx *sql.Tx, account int64) error {
 }
 
 func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	var id int64
@@ -482,6 +487,7 @@ func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
 }
 
 func TestNonTeachingVerdictExcludedFromSamplesAndJudged(t *testing.T) {
+	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
 	now := time.Now().UnixMilli()

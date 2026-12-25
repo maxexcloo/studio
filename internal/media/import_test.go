@@ -12,13 +12,15 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A JPEG whose metadata outgrows Upload's sniffing buffer still gets its real size.
 func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +66,7 @@ func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
 
 // Media arriving without a length still stops at the limit rather than importing cut short.
 func TestFetchedMediaStopsAtTheLimit(t *testing.T) {
+	t.Parallel()
 	if _, err := io.ReadAll(&limited{bytes.NewReader(make([]byte, 10)), 10}); err != nil {
 		t.Fatal(err)
 	}

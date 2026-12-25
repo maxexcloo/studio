@@ -8,6 +8,7 @@ import (
 )
 
 func TestLibraryRunsInEveryStudio(t *testing.T) {
+	t.Parallel()
 	if err := checkPlugins(config.Config{}, plugin.Services{}); err != nil {
 		t.Fatalf("Library didn't load by default: %v", err)
 	}

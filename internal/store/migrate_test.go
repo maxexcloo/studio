@@ -11,6 +11,7 @@ import (
 )
 
 func TestMigrationNamesIncrease(t *testing.T) {
+	t.Parallel()
 	core, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestMigrationNamesIncrease(t *testing.T) {
 }
 
 func TestMigrationsApplyByName(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -84,6 +86,7 @@ func TestMigrationsApplyByName(t *testing.T) {
 // Deleting an item or a Dream card must find what references it by index, since a scan of a
 // table that grows with the gallery holds the only write connection.
 func TestDeletesSearchReferencesByIndex(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 // A job input becomes Radiance's fields for its kind and provider, with Studio's own settings
 // moved onto the job.
 func TestJobInputMapsToRadianceFields(t *testing.T) {
+	t.Parallel()
 	var image, video JobInput
 	err := json.Unmarshal([]byte(`{"prompt":"a gum tree","negative":"blur","steps":8,"guidance":3.5,"seed":7,"size":"1024x768",
 		"count":2,"sampler":"euler","rebalance":"detail","served":"fixture-fast","mask":"data:image/png;base64,AA==","upscaleAfter":true,"upscaleModel":"fixture-upscale","upscaleSize":"2048","enhance":"off",

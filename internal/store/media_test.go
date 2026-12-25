@@ -9,8 +9,9 @@ import (
 )
 
 func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +60,9 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 }
 
 func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +142,9 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 }
 
 func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

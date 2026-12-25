@@ -473,7 +473,7 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	client := radiance.New(upstream.URL, "fixture")
 	s := service{Store: db, Taste: tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
-		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, time.Second)), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, 20*time.Millisecond)), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		DreamModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
 	generating := func() int {
 		var n int

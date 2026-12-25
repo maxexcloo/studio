@@ -9,12 +9,13 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // Radiance truncates a stack wider than the model's adapter slots, so a combination keeps only
 // the LoRAs that fit beside those before them.
 func TestCombinationKeepsWithinTheModelsAdapterSlots(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
@@ -27,7 +28,7 @@ func TestCombinationKeepsWithinTheModelsAdapterSlots(t *testing.T) {
 		}
 		names = append(names, name)
 	}
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

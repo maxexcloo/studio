@@ -8,13 +8,15 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // TestMediaNamesResolveEveryLegacySpelling checks that a record's id, a former id, a pool member and
 // a LoRA file name all name the record, once, while an unknown spelling shows as stored.
 func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

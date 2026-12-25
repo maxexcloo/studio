@@ -14,6 +14,7 @@ import (
 // A cloud model reads images when the gateway says it does: Chat takes a picture with it and the
 // writers send theirs; one that doesn't still refuses a picture in Chat.
 func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := newChatStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}

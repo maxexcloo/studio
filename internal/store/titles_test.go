@@ -7,6 +7,7 @@ import (
 )
 
 func TestPromptTitle(t *testing.T) {
+	t.Parallel()
 	for prompt, want := range map[string]string{
 		"a photo of a red fox crossing a snowy field at dawn, soft light":                          "Red Fox Crossing a Snowy Field",
 		"score_9, score_8_up, masterpiece, (lighthouse on a cliff:1.2), stormy sea <lora:sea:0.8>": "Lighthouse on a Cliff",
@@ -22,8 +23,9 @@ func TestPromptTitle(t *testing.T) {
 }
 
 func TestEveryItemHasATitle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

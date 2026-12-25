@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // held sends each job, then runs it until the test finishes its model's run, reporting each start.
@@ -38,9 +39,10 @@ func (h held) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) 
 func (held) Cancel(context.Context, store.Job) error { return nil }
 
 func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +121,10 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 }
 
 func TestWaitingVideoStartsAfterWaitingImages(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,9 +207,10 @@ func (y yielding) Cancel(_ context.Context, job store.Job) error {
 
 // A person's work stops Dream's started video, which goes back to wait.
 func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,9 +281,10 @@ func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
 }
 
 func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,9 +359,10 @@ func (s submitting) Run(ctx context.Context, job store.Job, reporter *queue.Repo
 }
 
 func TestAccountsTakeTurnsOnAModel(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,9 +417,10 @@ func TestAccountsTakeTurnsOnAModel(t *testing.T) {
 
 // Each rewrite races the end of the run before it, which frees the model for an earlier job.
 func TestRewrittenJobsStartInQueueOrder(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

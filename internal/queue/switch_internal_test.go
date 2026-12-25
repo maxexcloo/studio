@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // oneFails fails every run on "first" with its status, or 500, records the model of each run and
@@ -79,7 +80,7 @@ type switchFixture struct {
 func newSwitchFixture(t *testing.T, status int) *switchFixture {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +134,7 @@ func (f *switchFixture) ran(want ...string) string {
 }
 
 func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
+	t.Parallel()
 	f := newSwitchFixture(t, 0)
 	f.q.AutoRetry(10*time.Millisecond, 1)
 	f.admit("")
@@ -146,6 +148,7 @@ func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
 }
 
 func TestAJobRadianceRefusesForItsModelSwitchesAtOnceForEveryOrigin(t *testing.T) {
+	t.Parallel()
 	for _, origin := range []string{"", "chat", "dream", "mcp"} {
 		f := newSwitchFixture(t, 404)
 		// A retry on the first model would wait out the hour.
@@ -157,6 +160,7 @@ func TestAJobRadianceRefusesForItsModelSwitchesAtOnceForEveryOrigin(t *testing.T
 
 // A run ends for memory only once it has asked for its model's load again and again.
 func TestAJobWhoseModelCouldNotLoadSwitchesAtOnce(t *testing.T) {
+	t.Parallel()
 	f := newSwitchFixture(t, 503)
 	// A retry on the first model would wait out the hour.
 	f.q.AutoRetry(time.Hour, 1)
@@ -165,6 +169,7 @@ func TestAJobWhoseModelCouldNotLoadSwitchesAtOnce(t *testing.T) {
 }
 
 func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
+	t.Parallel()
 	f := newSwitchFixture(t, 0)
 	job := f.admit("chat")
 	f.ran("first")
@@ -197,6 +202,7 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 // takes those it last listed: the model stays a candidate to switch to, and one guided by default
 // keeps its own negative prompt.
 func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
+	t.Parallel()
 	f := newSwitchFixture(t, 0)
 	if err := f.q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true,"image_negative_prompt":true}`)}); err != nil {
 		t.Fatal(err)
@@ -222,12 +228,14 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 
 // An invalid request never runs again, whether Radiance or the cloud refused it.
 func TestAnInvalidCloudRequestNeverRetries(t *testing.T) {
+	t.Parallel()
 	if !permanent(fmt.Errorf("cloud: %w", &remote.Error{Status: 422})) || permanent(&remote.Error{Status: 503}) {
 		t.Fatal("a cloud 422 should be permanent and a 503 temporary")
 	}
 }
 
 func TestAJobMovingToAnotherModelTakesASizeThatModelMakes(t *testing.T) {
+	t.Parallel()
 	video, image := radiance.Model{}, radiance.Model{}
 	video.Capabilities.Video = true
 	image.Capabilities.Image, image.Capabilities.ImageMaxPixels, image.Capabilities.ImageSizeMultiple = true, 1024*1024, 16

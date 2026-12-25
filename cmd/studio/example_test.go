@@ -18,6 +18,7 @@ var update = flag.Bool("update", false, "rewrite config/studio.example.yaml")
 
 // The example is generated from the documented settings, so the two can't drift.
 func TestExampleMatchesSettings(t *testing.T) {
+	t.Parallel()
 	const path = "../../config/studio.example.yaml"
 	want := config.Example(plugin.SettingTypes(plugins))
 	if *update {
@@ -78,6 +79,7 @@ func TestSamplesLoad(t *testing.T) {
 
 // With no file, no Radiance and no models chosen, the plugins on by default configure.
 func TestDefaultPluginsConfigure(t *testing.T) {
+	t.Parallel()
 	file, err := config.Read("")
 	if err != nil {
 		t.Fatal(err)

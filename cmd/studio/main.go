@@ -170,8 +170,14 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	client.Fits, client.Samples = db, db
-	providers := queue.RadianceProviders(client, time.Second)
-	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
+	poll := time.Second
+	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			poll = d
+		}
+	}
+	providers := queue.RadianceProviders(client, poll)
+	providers["upscale"] = queue.NewUpscale(db, files, client, poll)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)

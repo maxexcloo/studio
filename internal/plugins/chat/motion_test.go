@@ -174,6 +174,7 @@ func motionExamples(t *testing.T) []motionExample {
 }
 
 func TestCheckMotionScoresExamples(t *testing.T) {
+	t.Parallel()
 	for _, e := range motionExamples(t) {
 		if failed := checkMotion(e.motionCase, e.After); failed != nil {
 			t.Errorf("%s after fails %v", e.Name, failed)
@@ -206,6 +207,7 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 }
 
 func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
+	t.Parallel()
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Notes: "Keep the fog thick.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", true, true, "Dream project: stormy coast")
 	for _, want := range []string{`"approach": "action|twist|camera|dialogue|atmosphere"`, "four genuinely interesting, watchable ideas", "Never suggest boring micro-fidgets", "25 to 65 words", "What it shows: An older man", "Notes: Keep the fog thick.", "Dream project: stormy coast", "attached finished image"} {
@@ -219,6 +221,7 @@ func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 }
 
 func TestMotionIdeasKeepFittingKindsInTurn(t *testing.T) {
+	t.Parallel()
 	idea := func(approach, label, request string) motionIdea {
 		return motionIdea{Approach: approach, Label: label, Request: request}
 	}

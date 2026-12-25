@@ -10,6 +10,7 @@ import (
 )
 
 func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
+	t.Parallel()
 	video := queue.Capabilities{Kind: "video", Samplers: []string{"euler"}}
 	for reply, want := range map[string]string{
 		`{"seed":7,"sampler":"euler","prompt":"a gum tree"}`: `map[prompt:"a gum tree" sampler:"euler" seed:7] []`,
@@ -36,6 +37,7 @@ func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
 }
 
 func TestVideoStartSlotFollowsTheCard(t *testing.T) {
+	t.Parallel()
 	for card, want := range map[string]int{
 		`{"video_generation":true}`:                                                  0,
 		`{"video_generation":true,"video_image_cond":true}`:                          1,
@@ -54,6 +56,7 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 }
 
 func TestLoRAsFollowTheCardsAdapterBases(t *testing.T) {
+	t.Parallel()
 	for card, want := range map[string]bool{
 		`{"image_generation":true}`:               true,
 		`{"image_generation":true,"loras":true}`:  true,
@@ -77,6 +80,7 @@ func TestLoRAsFollowTheCardsAdapterBases(t *testing.T) {
 }
 
 func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		card  queue.Capabilities
 		steps int
@@ -95,6 +99,7 @@ func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
 }
 
 func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
+	t.Parallel()
 	var m radiance.Model
 	card := `{"id":"turbo","request_defaults":{"num_inference_steps":8,"guidance_scale":1.0,"size":"1024x1024",
 		"loras":[{"name":"four-step","weight":1}]},
@@ -116,6 +121,7 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 }
 
 func TestALibrarySizeWinsOverTheCards(t *testing.T) {
+	t.Parallel()
 	var m radiance.Model
 	m.Capabilities.Image = true
 	m.Capabilities.ImageDefaultSize = "1536x1024"
@@ -129,6 +135,7 @@ func TestALibrarySizeWinsOverTheCards(t *testing.T) {
 }
 
 func TestAVoiceTakesAnyNameUnlessTheCardListsThem(t *testing.T) {
+	t.Parallel()
 	for card, want := range map[string]bool{
 		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true}`:                                                  true,
 		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true,"audio_voices":[],"audio_voice_free":true}`:        true,

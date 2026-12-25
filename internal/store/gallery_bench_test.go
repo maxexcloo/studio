@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // galleryBench fills a gallery like a busy Dream account's: n items over a year, most of them
 // Dream's hidden passes, a few deleted, uploaded or archived, some liked, half of the rest pending review.
 func galleryBench(b testing.TB, n int) (*store.Store, int64) {
 	ctx := b.Context()
-	db, err := store.Open(ctx, filepath.Join(b.TempDir(), "studio.db"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(b.TempDir(), "studio.db"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -112,6 +113,7 @@ func BenchmarkGallery(b *testing.B) {
 
 // TestPageCountsMatchTheirPages checks the counts, read beside each other, against what each page's filter keeps.
 func TestPageCountsMatchTheirPages(t *testing.T) {
+	t.Parallel()
 	db, account := galleryBench(t, 400)
 	got, err := db.CountPages(t.Context(), account, "image")
 	if err != nil {

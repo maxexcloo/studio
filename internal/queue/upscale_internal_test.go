@@ -12,6 +12,7 @@ import (
 // Radiance resizes to outscale times the source, so every target, odd sources included, has to
 // come out at exactly its long side.
 func TestUpscaleFactorsReachTheirTarget(t *testing.T) {
+	t.Parallel()
 	for _, source := range [][2]int{{833, 1251}, {1251, 833}, {1023, 1023}, {997, 1499}, {1, 1999}, {1217, 641}, {1024, 1536}} {
 		item := store.Media{Width: source[0], Height: source[1]}
 		for _, target := range []int{2048, 4096} {
@@ -28,6 +29,7 @@ func TestUpscaleFactorsReachTheirTarget(t *testing.T) {
 
 // A card's video_upscale decides; a card from before Radiance stated it keeps the clip-limit rule.
 func TestUpscalesVideoFollowsTheCard(t *testing.T) {
+	t.Parallel()
 	for card, want := range map[string]bool{
 		`{"image_upscale":true,"video_upscale":true,"upscale_max_frames":8}`:  true,
 		`{"image_upscale":true,"video_upscale":false,"upscale_max_frames":8}`: false,

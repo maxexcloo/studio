@@ -11,6 +11,7 @@ import (
 
 // A chat's work note counts each job once, by its newest run, and says why one failed.
 func TestChatWorkNote(t *testing.T) {
+	t.Parallel()
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{}, nil
 	}, func(string, any) {})
