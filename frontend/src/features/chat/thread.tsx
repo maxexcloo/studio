@@ -23,6 +23,7 @@ import { Messages, NEW_CHAT } from "./messages";
 import { NewChat } from "./new-chat";
 import { useProjectMenu } from "./project-menu";
 import { chatMenu } from "./rows";
+import { useChatLinks } from "./share";
 import { useUnread } from "./unread";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
@@ -43,6 +44,7 @@ export function Thread(props: { id: string }) {
   const navigate = useNavigate();
   const results = useChatResults(() => props.id);
   const projectMenu = useProjectMenu();
+  useChatLinks();
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled well up from the newest message, which then shows Newest. Within half a screen of the
   // end the pill would only cover the last of what is being read.
