@@ -2,8 +2,9 @@
 
 Studio runs with sensible defaults and no configuration file. Pass `--config studio.yaml` to fix startup settings or override defaults; [`config/studio.example.yaml`](../config/studio.example.yaml) is generated directly from the codebase and lists every key.
 
-- **In the app:** administrators can edit any setting marked **App** in Administration (or toggle plugins in Administration › Plugins). A setting present in `studio.yaml` overrides the database and shows locked in the UI. Most changes apply after restarting Studio; `radiance.gpu-use` and `assistant.away-model` apply live.
+- **In the app:** administrators can edit any setting marked **App** in Administration (or toggle plugins in Administration › Plugins). A setting present in `studio.yaml` overrides the database; when `studio.yaml` is writable on disk (not a read-only mount such as a Kubernetes ConfigMap), administrators can also edit file-backed settings directly in-app while preserving comments. Most changes apply after restarting Studio; `radiance.gpu-use` and `assistant.away-model` apply live.
 - **Secrets:** never written to YAML. Each comes from [its environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key can rename.
+- **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Models › More** also offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**.
 - **Validation:** run `studio --config studio.yaml --check` to validate your YAML and stored settings without starting the server. Errors name the exact key to fix.
 - **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
 - **Connection Health:** **Administration › Connections** tests Radiance, `studio-agent` and every enabled plugin's upstream service live and reports any error.

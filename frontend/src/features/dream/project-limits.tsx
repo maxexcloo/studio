@@ -224,11 +224,11 @@ export function ProjectLimits(props: {
           ]}
         />
       </Labelled>
-      <div class="grid grid-cols-[1fr_5rem_5rem] items-end gap-2">
+      <div class="grid grid-cols-[1fr_5rem_5rem] items-center gap-2">
         <For each={RANGES}>
           {([key, label]) => (
             <>
-              <span class="pb-2.5 text-sm">{label}</span>
+              <span class="text-sm">{label}</span>
               <TextField
                 label={`${label} Minimum`}
                 hideLabel
