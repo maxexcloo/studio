@@ -140,6 +140,16 @@ export function Gallery(props: { kind: Kind }) {
 
   return (
     <div class="relative h-full">
+      {/* Registered before Results so Review's DeckKeys mounts later and stays in front. */}
+      <Show when={page() === pageName()}>
+        {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
+        <Show
+          when={c().view === "review"}
+          fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
+        >
+          <GalleryKeys kind={props.kind} search={() => openSearch()} />
+        </Show>
+      </Show>
       <div
         ref={setPane}
         class={[
@@ -168,16 +178,6 @@ export function Gallery(props: { kind: Kind }) {
               <FilterChips kind={props.kind} />
             </Show>
           </div>
-          {/* Registered before Results so Review's DeckKeys mounts later and stays in front. */}
-          <Show when={page() === pageName()}>
-            {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
-            <Show
-              when={c().view === "review"}
-              fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
-            >
-              <GalleryKeys kind={props.kind} search={() => openSearch()} />
-            </Show>
-          </Show>
           <Guard what="the gallery">
             <Loading
               fallback={
