@@ -67,8 +67,10 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	// check runs again.
 	if err := q.checkAdult(ctx, job.AccountID, job, params); err != nil {
 		// The job keeps no run, so its conversation's latest run stands for the turn it came from.
-		if run, ok := q.latestRuns.Load(job.Origin + ":" + job.OriginRef); ok && job.OriginRef != "" {
-			q.refusedRuns.Store(run, true)
+		if job.OriginRef != "" {
+			if run := q.latestRun(job.Origin + ":" + job.OriginRef); run != "" {
+				q.refuseRun(run)
+			}
 		}
 		return job, err
 	}
@@ -324,13 +326,13 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	}
 	if run := Run(ctx); run != "" {
 		if from := From(ctx); from.Ref != "" {
-			q.latestRuns.Store(from.Kind+":"+from.Ref, run)
+			q.recordRun(from.Kind+":"+from.Ref, run)
 		}
-		if _, refused := q.refusedRuns.Load(run); refused {
+		if q.runRefused(run) {
 			return job, FieldError{"request.prompt", safety.ErrRefused}
 		}
 		if err := q.checkAdult(ctx, a.ID, job, params); err != nil {
-			q.refusedRuns.Store(run, true)
+			q.refuseRun(run)
 			return job, err
 		}
 	} else if err := q.checkAdult(ctx, a.ID, job, params); err != nil {
@@ -474,4 +476,60 @@ func From(ctx context.Context) store.Origin {
 func Run(ctx context.Context) string {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)
 	return from.run
+}
+
+const maxTrackedRuns = 4096
+
+type trackedRun struct {
+	run string
+	seq uint64
+}
+
+func (q *Queue) recordRun(origin, run string) {
+	q.runsMu.Lock()
+	defer q.runsMu.Unlock()
+	if q.latestRuns == nil {
+		q.latestRuns = map[string]trackedRun{}
+	}
+	q.latestSeq++
+	q.latestRuns[origin] = trackedRun{run: run, seq: q.latestSeq}
+	if len(q.latestRuns) > maxTrackedRuns {
+		cutoff := q.latestSeq - maxTrackedRuns/2
+		for key, entry := range q.latestRuns {
+			if entry.seq <= cutoff {
+				delete(q.latestRuns, key)
+			}
+		}
+	}
+}
+
+func (q *Queue) latestRun(origin string) string {
+	q.runsMu.Lock()
+	defer q.runsMu.Unlock()
+	return q.latestRuns[origin].run
+}
+
+func (q *Queue) refuseRun(run string) {
+	q.runsMu.Lock()
+	defer q.runsMu.Unlock()
+	if q.refusedRuns == nil {
+		q.refusedRuns = map[string]uint64{}
+	}
+	q.refusedSeq++
+	q.refusedRuns[run] = q.refusedSeq
+	if len(q.refusedRuns) > maxTrackedRuns {
+		cutoff := q.refusedSeq - maxTrackedRuns/2
+		for key, seq := range q.refusedRuns {
+			if seq <= cutoff {
+				delete(q.refusedRuns, key)
+			}
+		}
+	}
+}
+
+func (q *Queue) runRefused(run string) bool {
+	q.runsMu.Lock()
+	defer q.runsMu.Unlock()
+	_, ok := q.refusedRuns[run]
+	return ok
 }
