@@ -188,7 +188,7 @@ export function useRecreateMenu(ctx: {
             },
           ]
         : []),
-      ...(m.settings.loras?.length
+      ...(m.settings.loras?.length && me.data?.access.features?.loras !== false
         ? [
             {
               label: "Use LoRAs in Composer",

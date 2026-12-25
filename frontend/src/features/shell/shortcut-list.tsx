@@ -1,6 +1,6 @@
 import { For } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS, type Key } from "../../lib/shortcuts";
 import { sortedBy } from "../../lib/sort";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Group } from "../../ui/group";
@@ -9,13 +9,23 @@ import { generateKeys, useEnterSends } from "../composer/prompt-tools";
 import { pluginList } from "./plugins";
 import { Keys } from "./shortcut-keys";
 
-type Scope = { name: string; list: { keys: string; label: string }[] };
+type Scope = { name: string; list: Key[] };
 
 /** Surfaces' keys, each surface a group in the order given, its keys A–Z; Settings and the ? sheet list them alike. */
 export function ShortcutGroups(props: { scopes: Scope[] }) {
   const enter = useEnterSends();
   const me = useMe();
   const generate = SHORTCUTS.Composer.generate;
+  const rows = (list: Key[]) =>
+    sortedBy(
+      list
+        .filter((s) => !s.needs || hasPlugin(me, s.needs))
+        .map((s) => ({
+          ...s,
+          label: s.without && !hasPlugin(me, s.without[0]) ? s.without[1] : s.label,
+        })),
+      (s) => s.label,
+    );
   return (
     // A plugin's surface lists only while the plugin runs.
     <For
@@ -26,19 +36,7 @@ export function ShortcutGroups(props: { scopes: Scope[] }) {
     >
       {(scope) => (
         <Group title={scope().name}>
-          <For
-            each={sortedBy(
-              // Accept is Dream's key in the viewer.
-              scope().list.filter(
-                (s) =>
-                  scope().name !== "Viewer" ||
-                  s.label !== SHORTCUTS.Viewer.accept.label ||
-                  hasPlugin(me, "dream"),
-              ),
-              (s) => s.label,
-            )}
-            keyed={(s) => s.label}
-          >
+          <For each={rows(scope().list)} keyed={(s) => s.label}>
             {(s) => (
               <Row label={s().label}>
                 <Keys

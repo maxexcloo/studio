@@ -90,7 +90,7 @@ type generateArgs struct {
 const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons on top of enhance, which run alone when it is off: guides follows the model's prompting guide and its negative prompt, negative writes a negative prompt where none was given, or an Improve Prompt add-on style id from library. Omit for guides alone."}`
 
-const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
+const generateSchema = `"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
 "kind":{"enum":["image","video","audio"],"description":"What to make; defaults to image. audio is speech or music, as the model's models entry says."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
@@ -123,8 +123,16 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
+	enhancePrefix, enhanceSuffix := "", ""
+	if s.enabled("chat") {
+		enhancePrefix, enhanceSuffix = enhanceSchema+",", ","+enhanceSchema
+	}
+	modelsDesc := "List the Radiance models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."
+	if s.enabled("cloud") {
+		modelsDesc = "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."
+	}
 	return map[string]plugin.Tool{
-		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhancePrefix+generateSchema, ""), Call: s.generate,
 			Description: "Queue images, videos or audio from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save","cards"],"description":"list, save one by name (a new name adds it; fields left out keep their value), or cards: the prompts for a good set of reference pictures. Defaults to list."},
@@ -150,13 +158,13 @@ func (s services) generationTools() map[string]plugin.Tool {
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video","audio"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
-"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, ""),
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."}`+enhanceSuffix, ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, on another model, or as a reference image."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","audio","chat"],"description":"Only models of this kind."}`, ""),
-			Description: "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
+			Description: modelsDesc},
 	}
 }
 

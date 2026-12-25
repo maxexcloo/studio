@@ -47,11 +47,13 @@ type Services struct {
 	// Disconnect closes an account's open event streams, forgetting its events when it was removed.
 	Disconnect func(account int64, removed bool)
 	// Version is the build's version, "dev" for a local build.
-	Version  string
-	Tools    map[string]Tool
-	Enabled  func(string) bool
-	Context  context.Context
-	Radiance *radiance.Client
+	Version string
+	// SingleUser reports whether Studio runs for one person with no sign-in or accounts.
+	SingleUser bool
+	Tools      map[string]Tool
+	Enabled    func(string) bool
+	Context    context.Context
+	Radiance   *radiance.Client
 	// Background paces every background request to Radiance; foreground requests skip it.
 	Background *radiance.Background
 	// Agent manages Radiance's files and fleet file; nil without studio.yaml's agent.

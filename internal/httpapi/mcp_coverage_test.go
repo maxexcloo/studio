@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // reach is the Chat and MCP tool that does what each route that changes something does, or, after
@@ -289,6 +291,7 @@ func TestEveryChangeHasATool(t *testing.T) {
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
 		func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
+			s.Admin.Benchmarks = func(http.ResponseWriter, *http.Request, store.Account) {}
 		})
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",

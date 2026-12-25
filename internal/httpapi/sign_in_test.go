@@ -93,6 +93,15 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	if me := apitest.ReadJSON[store.Account](t, apitest.Request(t, bea, "GET", "/api/me", "", nil, 200)); me.Name != "Bea" || me.Role != store.User {
 		t.Errorf("signed in as %+v", me)
 	}
+	beaDeployment := apitest.ReadJSON[struct {
+		SingleUser  bool
+		SignIn      string
+		Agent       bool
+		RadianceURL string
+	}](t, apitest.Request(t, bea, "GET", "/api/settings/deployment", "", nil, 200))
+	if beaDeployment.SingleUser || beaDeployment.SignIn != "local" || beaDeployment.Agent || beaDeployment.RadianceURL != "" {
+		t.Errorf("non-admin deployment %+v", beaDeployment)
+	}
 	other := browser()
 	apitest.Request(t, other, "POST", "/api/sign-in", `{"username":"bea","password":"bea's first one"}`, nil, 204).Body.Close()
 	apitest.Request(t, bea, "PUT", "/api/me/password", `{"current":"wrong horse","password":"bea's second one"}`, nil, 401).Body.Close()

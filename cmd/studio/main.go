@@ -218,7 +218,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
-		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,
+		SingleUser: accounts.SingleUser(),
+		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,
 			Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
@@ -232,6 +233,15 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
+	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
+		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
+	benchmarks.Vision = cfg.Models.Vision
+	api := httpapi.API{
+		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
+		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Version: version,
+		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
+	}
+	*services.Admin = api.Admin()
 	waiting := plugin.Waiting(withLibrary(cfg), cfg.Plugins, services)
 	for _, id := range slices.Sorted(maps.Keys(waiting)) {
 		slog.Warn("Studio starting without a plugin", "plugin", id, "reason", waiting[id])
@@ -275,14 +285,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
-	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
-		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
-	benchmarks.Vision = cfg.Models.Vision
-	api := httpapi.API{
-		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
-		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
-		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
-	}
+	api.Plugins = enabled
 	*services.Admin = api.Admin()
 	server = newServer(ctx, cfg.Server.Address(), api)
 	if described != nil {

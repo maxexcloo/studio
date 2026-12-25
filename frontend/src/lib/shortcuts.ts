@@ -45,7 +45,14 @@ export const withKeys = (label: string, keys?: string) =>
 /** A menu row's key hint, the first of its shortcut's keys, left off where there is no keyboard. */
 export const keyHint = (keys: string) => (touchOnly ? undefined : first(keys));
 
-type Key = { keys: string; label: string };
+export type Key = {
+  keys: string;
+  label: string;
+  /** The plugin this key belongs to; hidden while it is off. */
+  needs?: string;
+  /** Shorter wording when a mentioned plugin is off (`[plugin, label]`). */
+  without?: readonly [string, string];
+};
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */
 type Shortcut = Key & { run?: (e: KeyboardEvent) => void; inFields?: boolean };
 const SIDES = "1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9";
@@ -63,7 +70,11 @@ export const SHORTCUTS = {
     selectAll: { keys: "Mod+a", label: "Select All" },
     like: { keys: RATING_KEYS.like, label: "Like the Focused Item" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike the Focused Item" },
-    exit: { keys: "Escape", label: "Exit Selection, or Fold the Open Run or Chat" },
+    exit: {
+      keys: "Escape",
+      label: "Exit Selection, or Fold the Open Run or Chat",
+      without: ["chat", "Exit Selection, or Fold the Open Run"],
+    },
     remove: { keys: "Delete or Backspace", label: "Delete Selected" },
   },
   Compare: {
@@ -81,13 +92,25 @@ export const SHORTCUTS = {
     fit: { keys: "0", label: "Fit" },
   },
   Viewer: {
-    previous: { keys: "ArrowLeft", label: "Previous, or the Side Before" },
-    next: { keys: "ArrowRight", label: "Next, or the Side After" },
-    side: { keys: SIDES, label: "Pick a Side" },
-    sides: { keys: "z", label: "Show the Picked Side Alone, or All Sides" },
+    previous: {
+      keys: "ArrowLeft",
+      label: "Previous, or the Side Before",
+      without: ["compare", "Previous"],
+    },
+    next: {
+      keys: "ArrowRight",
+      label: "Next, or the Side After",
+      without: ["compare", "Next"],
+    },
+    side: { keys: SIDES, label: "Pick a Side", needs: "compare" },
+    sides: {
+      keys: "z",
+      label: "Show the Picked Side Alone, or All Sides",
+      needs: "compare",
+    },
     like: { keys: RATING_KEYS.like, label: "Like" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
-    accept: { keys: "a", label: "Accept a Dream Discard" },
+    accept: { keys: "a", label: "Accept a Dream Discard", needs: "dream" },
     edit: { keys: "e", label: "Edit in Composer, or a Video's Edit Menu" },
     upscale: { keys: RATING_KEYS.upscale, label: "Show the Original or the Upscale, or Upscale" },
     again: { keys: "r", label: "Run Again" },

@@ -203,3 +203,32 @@ func TestCharacterCardsRunAsWritten(t *testing.T) {
 		}
 	}
 }
+
+func TestToolsHideInactiveFeatures(t *testing.T) {
+	bare := Studio(plugin.Services{SingleUser: true, Enabled: func(string) bool { return false }})
+	for _, absent := range []string{"accounts", "delete_account", "delete_benchmark"} {
+		if _, ok := bare[absent]; ok {
+			t.Errorf("single-user without benchmarks offered %s", absent)
+		}
+	}
+	for name, needle := range map[string]string{
+		"set_preferences": "enhance",
+		"generate":        "enhance_add_ons",
+		"reuse":           "enhance",
+		"control_queue":   "run_locally",
+		"maintenance":     "run_benchmark",
+	} {
+		if strings.Contains(string(bare[name].InputSchema), needle) {
+			t.Errorf("%s schema leaked %q while its feature was off", name, needle)
+		}
+	}
+	if strings.Contains(bare["models"].Description, "cloud") || strings.Contains(string(bare["maintenance"].InputSchema), "cloud") {
+		t.Error("schemas mentioned cloud while the cloud plugin was off")
+	}
+	multi := Studio(plugin.Services{Enabled: func(string) bool { return false }})
+	for _, forbidden := range []string{"cloudModels", "dream", "promptAssistant"} {
+		if strings.Contains(string(multi["accounts"].InputSchema), forbidden) {
+			t.Errorf("accounts features enum leaked %q while its plugin was off", forbidden)
+		}
+	}
+}

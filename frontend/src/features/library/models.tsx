@@ -27,7 +27,7 @@ import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
-import { isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
@@ -259,7 +259,7 @@ export function Models() {
             },
           ]
         : []),
-      ...[extras(m), radiance(m)].flatMap((items) =>
+      ...[byLabel(extras(m)), radiance(m)].flatMap((items) =>
         items.map((item, i) => (i ? item : { ...item, divider: true })),
       ),
     ];
@@ -283,7 +283,11 @@ export function Models() {
         q={q()}
         onQ={setQ}
         noun="Models"
-        count={cards().length ? count(cards().length, "Local Model") : undefined}
+        count={
+          cards().length
+            ? count(cards().length, hasPlugin(me, "cloud") ? "Local Model" : "Model")
+            : undefined
+        }
         start={
           <ShowMenu
             value={types().includes(type()) ? type() : ""}

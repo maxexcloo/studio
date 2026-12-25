@@ -100,7 +100,7 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
       (i) =>
         (i.label === REFERENCE && sel.picked[0]?.kind === "image") ||
         (i.label !== REFERENCE &&
-          i.label !== "Review Prompt" &&
+          !i.label.startsWith("Review Prompt") &&
           !i.label.includes("Composer") &&
           i.label !== "Custom…" &&
           i.label !== "Paint Mask…"),

@@ -24,20 +24,41 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 
+func (s services) maintenanceActions() []string {
+	actions := []string{"status", "usage", "performance", "connections", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart"}
+	if s.admin().Benchmarks != nil {
+		actions = append(actions, "benchmarks", "run_benchmark", "stop_benchmark")
+	}
+	return actions
+}
+
 func (s services) adminTools() map[string]plugin.Tool {
-	return map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service"), Call: s.maintenance, InputSchema: plugin.Schema(`
-"action":{"enum":["status","usage","performance","connections","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; connections checks Radiance, cloud and the other connections; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
-"service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
-"model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a text model for betterbench, microbenchmark or qualitybench, an image or video model for media or mediabench; benchmarks: only this model's results."},
+	hasBenchmarks := s.admin().Benchmarks != nil
+	actionsJSON, _ := json.Marshal(s.maintenanceActions())
+	connectionsDesc := "connections checks Radiance and the other connections"
+	if s.enabled("cloud") {
+		connectionsDesc = "connections checks Radiance, cloud and the other connections"
+	}
+	actionDesc := "status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; " + connectionsDesc + "; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart"
+	modelDesc := "resume_model: the paused model"
+	benchProps := ""
+	maintDesc := "Read Studio's health, usage, performance, connections and unfinished work, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, or restart Studio."
+	if hasBenchmarks {
+		actionDesc += "; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs"
+		modelDesc += "; run_benchmark: the model, a text model for betterbench, microbenchmark or qualitybench, an image or video model for media or mediabench; benchmarks: only this model's results"
+		benchProps = `
 "suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
-"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},
+"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},`
+		maintDesc = "Read Studio's health, usage, performance, connections, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."
+	}
+	out := map[string]plugin.Tool{
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service"), Call: s.maintenance, InputSchema: plugin.Schema(`
+"action":{"enum":`+string(actionsJSON)+`,"description":"`+actionDesc+`."},
+"service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
+"model":{"type":"string","description":"`+modelDesc+`."},`+benchProps+`
 "days":{"type":"integer","minimum":1,"maximum":90,"description":"usage and performance: how many days back; performance takes 7 or 30, defaulting to 30."},
 "account":{"type":"integer","description":"usage: only this account."}`, ""),
-			Description: "Read Studio's health, usage, performance, connections, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."},
-		"delete_benchmark": {Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
-			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
-			Description: "Delete a benchmark result for good. Only when the user asks."},
+			Description: maintDesc},
 		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
 			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and stopped jobs; stop ends unfinished ones; retry runs failed or stopped ones again; clear takes those out of the queue, every one when ids are left out. Defaults to list."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."},
@@ -50,6 +71,12 @@ func (s services) adminTools() map[string]plugin.Tool {
 "app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
 			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
 	}
+	if hasBenchmarks {
+		out["delete_benchmark"] = plugin.Tool{Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
+			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
+			Description: "Delete a benchmark result for good. Only when the user asks."}
+	}
+	return out
 }
 
 // asksFor holds a tool's calls whose action is one of these until the person allows them.
@@ -139,7 +166,7 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		}
 		return s.Gallery.CatchUp(ctx)
 	default:
-		return nil, plugin.Choose([]string{"status", "usage", "performance", "connections", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart", "benchmarks", "run_benchmark", "stop_benchmark"})
+		return nil, plugin.Choose(s.maintenanceActions())
 	}
 	versions, err := s.Store.SchemaVersions(ctx)
 	if err != nil {

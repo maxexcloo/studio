@@ -146,8 +146,10 @@ export function useEditMenu(ctx: {
     disabled: !takesReferences(),
     onSelect: () => ctx.referenceInComposer(m),
   });
-  const video = (m: StoreMedia): MenuItem[] => [
-    ...(clipEditor(m) ? [...reviewing(), ...changes(m, { options: [], refresh: [] })] : []),
+  const video = (m: StoreMedia, suggest = true): MenuItem[] => [
+    ...(clipEditor(m)
+      ? [...(suggest ? reviewing() : []), ...changes(m, { options: [], refresh: [] }, !suggest)]
+      : []),
     ...VIDEO_EDITS.map(([label, id, of, description], i) => ({
       label,
       description,
@@ -173,7 +175,7 @@ export function useEditMenu(ctx: {
   const editable = (m: StoreMedia) =>
     offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
   const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
-    if (m.kind === "video") return video(m);
+    if (m.kind === "video") return video(m, suggest);
     const editors = editable(m);
     // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);

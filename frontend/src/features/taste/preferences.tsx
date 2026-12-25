@@ -1,3 +1,5 @@
+import { Show } from "solid-js";
+
 import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Chips } from "../../ui/chips";
@@ -39,28 +41,30 @@ export function TastePreferences(props: Props) {
   return (
     <>
       {/* The full width of a two-column dialog, above Likes and Dislikes. */}
-      <div class="md:col-span-2">
-        <Group title="Use Taste In">
-          <div class="py-3">
-            <Chips
-              label="Use Taste In"
-              options={areas().map(([, l]) => l)}
-              value={areas()
-                .filter(([a]) => props.prefs.areas?.includes(a))
-                .map(([, l]) => l)}
-              onChange={(labels) =>
-                props.onSave({
-                  areas: AREAS.filter(([a, l]) =>
-                    areas().some(([x]) => x === a)
-                      ? labels.includes(l)
-                      : props.prefs.areas?.includes(a),
-                  ).map(([a]) => a),
-                })
-              }
-            />
-          </div>
-        </Group>
-      </div>
+      <Show when={areas().length}>
+        <div class="md:col-span-2">
+          <Group title="Use Taste In">
+            <div class="py-3">
+              <Chips
+                label="Use Taste In"
+                options={areas().map(([, l]) => l)}
+                value={areas()
+                  .filter(([a]) => props.prefs.areas?.includes(a))
+                  .map(([, l]) => l)}
+                onChange={(labels) =>
+                  props.onSave({
+                    areas: AREAS.filter(([a, l]) =>
+                      areas().some(([x]) => x === a)
+                        ? labels.includes(l)
+                        : props.prefs.areas?.includes(a),
+                    ).map(([a]) => a),
+                  })
+                }
+              />
+            </div>
+          </Group>
+        </div>
+      </Show>
       <Side
         title="Likes"
         side={props.prefs.likes}

@@ -29,7 +29,7 @@ import {
   setSelectionMenu,
 } from "../gallery/selection-state";
 import { choices, columnsOf } from "../gallery/state";
-import { galleryShow } from "../gallery/view-menu";
+import { DisplayMenu, galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
 import { type Reason, REASONS } from "./verdict";
 
@@ -89,6 +89,7 @@ export function Discards() {
         start={
           <ShowMenu value={kind()} options={KINDS} onChange={(v) => setKind(v as DreamKind | "")} />
         }
+        tools={<DisplayMenu kind="discards" />}
         select={
           <Button
             variant="ghost"

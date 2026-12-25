@@ -33,6 +33,7 @@ import {
   filtersChanged,
   setTransient,
   type Kind,
+  type Scope,
   galleryPage,
 } from "./state";
 
@@ -49,7 +50,7 @@ export const galleryShow = (p?: StorePreferences) =>
 const GROUPS = ["all", "chats", "comparisons", "runs"];
 
 /** How the gallery shows its items, as Browse's View: an icon in the toolbar's right-hand group. */
-export function DisplayMenu(props: { kind: Kind }) {
+export function DisplayMenu(props: { kind: Scope }) {
   const c = () => choices(props.kind);
   const prefs = usePreferences(),
     savePrefs = useSavePreferences();
@@ -59,14 +60,18 @@ export function DisplayMenu(props: { kind: Kind }) {
       label="View"
       items={() => [
         ...layoutRows(c().layout, setLayout),
-        {
-          divider: true,
-          label: "Compact Days",
-          description: "Days that fit share one row.",
-          toggle: true,
-          checked: ready(prefs)?.compactDays === true,
-          onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
-        },
+        ...(props.kind !== "discards"
+          ? [
+              {
+                divider: true,
+                label: "Compact Days",
+                description: "Days that fit share one row.",
+                toggle: true,
+                checked: ready(prefs)?.compactDays === true,
+                onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
+              },
+            ]
+          : []),
         ...(props.kind === "image"
           ? [
               {
@@ -90,7 +95,9 @@ export function DisplayMenu(props: { kind: Kind }) {
             }),
           props.kind === "audio"
             ? ["actions", "badges", "differences"]
-            : ["actions", "badges", "captions", "differences"],
+            : props.kind === "discards"
+              ? ["actions", "badges", "captions"]
+              : ["actions", "badges", "captions", "differences"],
         ),
       ]}
       trigger={(p) => (

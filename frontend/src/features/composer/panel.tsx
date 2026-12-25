@@ -251,7 +251,7 @@ function Expanded(props: PanelProps) {
             </Show>
             <ModelChip shrink={split()} />
             <NextFrame when={props.flush}>
-              <Show when={caps()?.loras}>
+              <Show when={caps()?.loras && me.data?.access.features?.loras !== false}>
                 <LorasChip />
               </Show>
               <ReferencesChip />

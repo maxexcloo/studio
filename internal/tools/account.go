@@ -52,8 +52,18 @@ func preferenceFields(t reflect.Type) map[string]map[string]any {
 }
 
 // chatPreferencesOf keeps the preferences Chat and MCP work with, leaving out what only the app
-// keeps, such as drafts and what was last seen.
-func chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, error) {
+// keeps, such as drafts and what was last seen, and chat-only ones when the chat plugin is off.
+func (s services) chatPreferences() map[string]map[string]any {
+	out := maps.Clone(chatPreferences)
+	if !s.enabled("chat") {
+		for _, name := range []string{"enhance", "enhanceAddOns", "reviewFirst", "textModel"} {
+			delete(out, name)
+		}
+	}
+	return out
+}
+
+func (s services) chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(prefs)
 	if err != nil {
 		return nil, err
@@ -62,37 +72,52 @@ func chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, err
 	if err := json.Unmarshal(raw, &all); err != nil {
 		return nil, err
 	}
-	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool { return chatPreferences[name] == nil })
+	allowed := s.chatPreferences()
+	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool { return allowed[name] == nil })
 	return all, nil
 }
 
 func (s services) accountTools() map[string]plugin.Tool {
-	properties, _ := json.Marshal(chatPreferences)
-	return map[string]plugin.Tool{
+	properties, _ := json.Marshal(s.chatPreferences())
+	out := map[string]plugin.Tool{
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: plugin.Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access, and what they have made, as Settings › Stats shows it."},
 		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: plugin.Schema(
 			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`},
 "reset":{"type":"boolean","description":"Reset preferences to Studio's defaults."}`, ""),
 			Description: "Change or reset the user's Studio preferences when the user asks."},
-		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
+	}
+	if !s.SingleUser {
+		var featureKeys []string
+		for _, f := range store.Features {
+			if f.Needs == "" || s.enabled(f.Needs) {
+				featureKeys = append(featureKeys, f.Key)
+			}
+		}
+		featuresEnum, _ := json.Marshal(featureKeys)
+		workFields := "imageModel, videoModel, editModel, imageCount, videoSeconds"
+		if s.enabled("chat") {
+			workFields = "imageModel, videoModel, textModel, editModel, imageCount, videoSeconds"
+		}
+		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{"enum":["list","work","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
-"features":{"type":"object","propertyNames":{"enum":["cloudModels","dream","loras","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
+"features":{"type":"object","propertyNames":{"enum":`+string(featuresEnum)+`},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
 "group_id":{"type":"string","description":"set_default and set_user: the group."},
 "account":{"type":"integer","description":"work, set_user and set_work: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."},
 "disabled":{"type":"boolean","description":"set_user: true stops the account signing in."},
-"work":{"type":"object","description":"set_work: the account's overrides by preferences' names (imageModel, videoModel, textModel, editModel, imageCount, videoSeconds); an empty value takes Studio's."}`, ""),
-			Description: "Read users, groups, feature grants and the default group, or, only when asked, save a group, set the default group, move a user to a group or role, or disable a user. Never changes the caller's own account."},
-		"delete_account": {Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
+"work":{"type":"object","description":"set_work: the account's overrides by preferences' names (`+workFields+`); an empty value takes Studio's."}`, ""),
+			Description: "Read users, groups, feature grants and the default group, or, only when asked, save a group, set the default group, move a user to a group or role, or disable a user. Never changes the caller's own account."}
+		out["delete_account"] = plugin.Tool{Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
 "account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Their gallery is kept."},
 "gallery":{"type":"boolean","description":"With account: delete every item in their gallery and its files instead, keeping the account."},
 "group_id":{"type":"string","description":"The group to remove. It must be empty and not the default."}`, ""),
-			Description: "Delete one user, one user's gallery or one group. Only when the user asks. Never deletes the caller's own account."},
+			Description: "Delete one user, one user's gallery or one group. Only when the user asks. Never deletes the caller's own account."}
 	}
+	return out
 }
 
 func (s services) preferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -103,7 +128,7 @@ func (s services) preferences(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	shown, err := chatPreferencesOf(prefs)
+	shown, err := s.chatPreferencesOf(prefs)
 	if err != nil {
 		return nil, err
 	}
@@ -128,15 +153,16 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 			return nil, err
 		}
 		s.PublishCore(a.ID, "preferences.changed", prefs)
-		shown, err := chatPreferencesOf(prefs)
+		shown, err := s.chatPreferencesOf(prefs)
 		return map[string]any{"preferences": shown}, err
 	}
 	if len(args.Changes) == 0 {
 		return nil, invalid("name a preference to change")
 	}
+	allowed := s.chatPreferences()
 	for name := range args.Changes {
-		if chatPreferences[name] == nil {
-			return nil, invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(chatPreferences)), ", "))
+		if allowed[name] == nil {
+			return nil, invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(allowed)), ", "))
 		}
 	}
 	changes, err := json.Marshal(args.Changes)
@@ -155,7 +181,7 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 		return nil, err
 	}
 	s.PublishCore(a.ID, "preferences.changed", prefs)
-	shown, err := chatPreferencesOf(prefs)
+	shown, err := s.chatPreferencesOf(prefs)
 	return map[string]any{"preferences": shown}, err
 }
 

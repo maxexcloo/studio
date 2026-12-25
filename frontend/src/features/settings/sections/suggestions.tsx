@@ -16,7 +16,6 @@ export default function Suggestions() {
       fallback={
         <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
           <Show when={taste().length} fallback={<Empty>No Suggestions</Empty>}>
-            <p class="text-sm text-muted">Nothing changes until you accept it.</p>
             {tidy()}
           </Show>
         </div>

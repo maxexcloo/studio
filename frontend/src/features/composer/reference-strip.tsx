@@ -3,7 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { reorder } from "../../lib/drag";
-import { desktop } from "../../lib/viewport";
+import { touchOnly } from "../../lib/viewport";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { ROUND } from "../../ui/tile-corners";
@@ -61,7 +61,7 @@ export function ReferenceStrip() {
                         {...p}
                         type="button"
                         aria-label={
-                          desktop() ? `Preview ${name(e().at)}` : `${name(e().at)} Actions`
+                          !touchOnly ? `Preview ${name(e().at)}` : `${name(e().at)} Actions`
                         }
                         ref={(el) =>
                           reorder(el, {
@@ -71,7 +71,7 @@ export function ReferenceStrip() {
                             follow: true,
                           })
                         }
-                        onContextMenu={(ev) => !desktop() && ev.preventDefault()}
+                        onContextMenu={(ev) => touchOnly && ev.preventDefault()}
                         class={[
                           "relative block size-14 cursor-grab overflow-hidden rounded-tile bg-media no-callout outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-inset focus-visible:status-focused-field",
                           over()
@@ -101,7 +101,7 @@ export function ReferenceStrip() {
                         class="group relative data-dragging:z-10 data-dragging:shadow-overlay"
                       >
                         <Show
-                          when={desktop()}
+                          when={!touchOnly}
                           fallback={
                             <Menu
                               label={name(e().at)}

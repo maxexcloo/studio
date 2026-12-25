@@ -338,10 +338,10 @@ export function useReddit() {
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
     const author = p.author && p.author !== "[deleted]" ? p.author : undefined;
     const kind = media[index]?.kind;
-    // Edit takes a picture or a clip; the rest take a picture.
+    // Animate takes a picture; Edit and Recreate take a picture or a clip.
     const uses = (...wanted: Use[]) =>
       wanted
-        .filter((w) => (w === "edit" ? !!kind : image))
+        .filter((w) => (w === "animate" ? image : !!kind))
         .map((wanted): ExternalAction => {
           const u = USES.find((x) => x.use === wanted)!;
           return {
