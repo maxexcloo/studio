@@ -3,7 +3,7 @@ import { Menu } from "./menu";
 
 /** A toolbar's named menu at its start, as Show's: the label at the toolbar's size, its padding tight. */
 export const SHOW_TRIGGER =
-  "-ml-2 min-w-0 gap-1.5 px-2! text-base font-medium md:shrink-0 md:text-sm";
+  "-ml-2 min-w-0 gap-1 pl-2! pr-1! text-base font-medium md:shrink-0 md:gap-1.5 md:px-2! md:text-sm";
 
 /**
  * What a list shows, as the gallery's View: a menu at the toolbar's start naming the choice, All

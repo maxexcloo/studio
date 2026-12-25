@@ -20,7 +20,7 @@ import {
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
-import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
+import { cleanTourMedia, isolateTourScreen, TOUR_DIR, type TourSeed, tourSeed } from "./tour";
 
 type Context = { page: Page; request: APIRequestContext; seeded: Seeded; tour: TourSeed };
 /** A screen: its file name, then how to reach it. `only` leaves it to one layout, which a tablet is neither of. */
@@ -203,7 +203,7 @@ const SCREENS: Screen[] = [
     "dream",
     async (c) => {
       // The helper numbers its cards, which reads as Dream's variations of one idea.
-      const prompt = "A blue boathouse at the end of a long jetty, variation";
+      const prompt = "Blue boathouse on a jetty, study";
       await routeCards(c.page, c.request, c.tour.card, "image", prompt, 3);
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
@@ -562,16 +562,23 @@ for (const scheme of ["light", "dark"] as const)
       test(name, async ({ hasTouch, page, request, seeded }, info) => {
         const layout = isPhone(page) ? "phone" : hasTouch ? "tablet" : "desktop";
         test.skip(only !== undefined && only !== layout);
-        await show({ page, request, seeded, tour: tourSeed() });
-        await settled(page);
-        await page.screenshot({
-          animations: "disabled",
-          caret: "hide",
-          // Settings and Administration run past a phone's screen, which scrolls the page.
-          fullPage: /^(settings|dream-settings|administration)-/.test(name),
-          path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
-        });
-        // A listing a screen's own route is still answering can outlast the test.
-        await page.unrouteAll({ behavior: "ignoreErrors" });
+        const tour = tourSeed();
+        await isolateTourScreen(page, name, tour.lastMedia);
+        try {
+          await show({ page, request, seeded, tour });
+          await settled(page);
+          await page.screenshot({
+            animations: "disabled",
+            caret: "hide",
+            // Settings and Administration run past a phone's screen, which scrolls the page.
+            fullPage: /^(settings|dream-settings|administration)-/.test(name),
+            path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
+          });
+        } finally {
+          // A listing a screen's own route is still answering can outlast the test.
+          await page.unrouteAll({ behavior: "ignoreErrors" });
+          if (name === "iterate" || name === "character-pictures")
+            await cleanTourMedia(request, tour.lastMedia);
+        }
       });
   });

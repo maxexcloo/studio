@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
 import { count } from "../../lib/format";
+import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
@@ -10,7 +11,7 @@ import { EntryList } from "../../ui/entry-list";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { Asks } from "./asks";
-import { LikeRates, Learnt } from "./learnt";
+import { DreamRates, Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
@@ -21,6 +22,7 @@ export default function Taste() {
   const save = useSaveTaste();
   const action = useTasteAction();
   const me = useMe();
+  const rates = useLikeRates(() => hasPlugin(me, "dream"));
   const [confirm, setConfirm] = createSignal<"reset" | "clear">();
   const prefs = () => taste.data!.preferences;
   const asks = (kind: string) => (taste.data!.asks ?? []).filter((a) => a.kind === kind);
@@ -53,6 +55,7 @@ export default function Taste() {
             onSave={(cast) => save.mutate({ cast })}
           />
         </Show>
+        <Show when={rates.isSuccess && rates.data}>{(r) => <DreamRates rates={r()} />}</Show>
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Asks title="Learnt Avoidances" asks={asks("avoid").filter((a) => !a.suggested)} />
         <Learnt
@@ -74,7 +77,7 @@ export default function Taste() {
         />
         <Notes notes={taste.data!.notes ?? []} />
         <Asks title="Often Asked For" asks={asks("want")} />
-        <LikeRates />
+        <Show when={rates.isSuccess && rates.data}>{(r) => <Variety alike={r().alike} />}</Show>
         <Group title="Danger Zone">
           <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
             <Button

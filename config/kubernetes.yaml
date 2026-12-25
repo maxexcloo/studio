@@ -3,7 +3,7 @@
 #
 #   kubectl create namespace studio
 #   kubectl -n studio create secret generic studio --from-env-file=studio.env
-#   kubectl -n studio apply -f kubernetes.yaml
+#   kubectl -n studio apply -f config/kubernetes.yaml
 #
 # studio.env holds STUDIO_RADIANCE_API_KEY, STUDIO_AGENT_API_KEY, STUDIO_CLOUD_API_KEY
 # and STUDIO_AUTH_CLIENT_SECRET. Serve the Service over HTTPS at server.public-url, and allow

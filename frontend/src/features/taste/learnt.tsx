@@ -2,11 +2,9 @@ import type { JSX } from "@solidjs/web";
 import { Ban, Check } from "lucide";
 import { createMemo, Show } from "solid-js";
 
-import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
+import type { DreamLikeRate, StudioResponse, TasteRef, TasteTrait } from "../../api/types.gen";
 import { likeRateMinimum } from "../../data/plugins/dream/queries";
 import { sortedBy } from "../../lib/sort";
-import { useLikeRates } from "../../queries/dream";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
@@ -123,25 +121,27 @@ const Alike = (props: { label: string; ids: number[] }) => (
   </Show>
 );
 
-/** Whether recent likes and results look alike, and how often Dream's liked and discarded results with each LoRA, model and tag were liked. */
-export function LikeRates() {
-  const me = useMe();
-  const rates = useLikeRates(() => hasPlugin(me, "dream"));
+type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;
+
+/** How often Dream's liked and discarded results with each LoRA, model and tag were liked. */
+export function DreamRates(props: { rates: LikeRatesData }) {
   return (
-    <Show when={rates.isSuccess && rates.data}>
-      {(r) => (
-        <>
-          <Show when={r().alike.likes?.length || r().alike.results?.length}>
-            <Group title="Variety">
-              <Alike label="Recent Likes Look Alike" ids={r().alike.likes ?? []} />
-              <Alike label="Recent Results Look Alike" ids={r().alike.results ?? []} />
-            </Group>
-          </Show>
-          <Rates title="Dream LoRAs" kind="loras" rates={r().loras ?? []} />
-          <Rates title="Dream Models" kind="models" rates={r().profiles ?? []} />
-          <Rates title="Dream Tags" kind="tags" rates={r().tags ?? []} />
-        </>
-      )}
+    <>
+      <Rates title="Dream LoRAs" kind="loras" rates={props.rates.loras ?? []} />
+      <Rates title="Dream Models" kind="models" rates={props.rates.profiles ?? []} />
+      <Rates title="Dream Tags" kind="tags" rates={props.rates.tags ?? []} />
+    </>
+  );
+}
+
+/** Whether recent likes and results look alike. */
+export function Variety(props: { alike: LikeRatesData["alike"] }) {
+  return (
+    <Show when={props.alike.likes?.length || props.alike.results?.length}>
+      <Group title="Variety">
+        <Alike label="Recent Likes Look Alike" ids={props.alike.likes ?? []} />
+        <Alike label="Recent Results Look Alike" ids={props.alike.results ?? []} />
+      </Group>
     </Show>
   );
 }
