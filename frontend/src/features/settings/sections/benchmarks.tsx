@@ -170,7 +170,7 @@ export function RunBenchmark() {
           .filter(
             (m) =>
               !m.id.startsWith("cloud/") &&
-              (suite === "media"
+              (suite === "media" || suite === "mediabench"
                 ? m.capabilities.kind === "image" || m.capabilities.kind === "video"
                 : m.capabilities.kind === "chat"),
           )

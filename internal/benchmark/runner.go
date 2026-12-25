@@ -35,6 +35,8 @@ type Runner struct {
 	// radiance pins the model under test, describes it and runs media tests; nil does none.
 	radiance *radiance.Client
 	commands map[store.Suite]string
+	// Vision is the model that scores what MediaBench makes; empty scores none.
+	Vision string
 
 	wg sync.WaitGroup
 	mu sync.Mutex
@@ -50,8 +52,8 @@ const history = 50
 
 // Status is what the runner offers and the runs asked for, newest first.
 type Status struct {
-	// Installed lists the suites whose command Studio finds or whose sidecar answers, and the media
-	// test where Studio reaches Radiance.
+	// Installed lists the suites whose command Studio finds or whose sidecar answers, and its own
+	// media tests where Studio reaches Radiance.
 	Installed []store.Suite `json:"installed"`
 	Runs      []Entry       `json:"runs"`
 }
@@ -95,10 +97,10 @@ func sidecar(command string) bool {
 	return strings.HasPrefix(command, "http://") || strings.HasPrefix(command, "https://")
 }
 
-// find returns a suite's command, or its sidecar's URL if it answers within a second; the media
-// test has none and needs only Radiance.
+// find returns a suite's command, or its sidecar's URL if it answers within a second; Studio's
+// own media tests have none and need only Radiance.
 func (r *Runner) find(suite store.Suite) (string, error) {
-	if suite == store.SuiteMedia {
+	if suite.Media() {
 		if r.radiance == nil {
 			return "", ErrNotInstalled
 		}
@@ -120,7 +122,7 @@ func (r *Runner) Status() Status {
 	if r == nil {
 		return status
 	}
-	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMedia, store.SuiteMicroBenchmark, store.SuiteQualityBench}
+	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMediaBench, store.SuiteMicroBenchmark, store.SuiteQualityBench, store.SuiteMedia}
 	found := make([]bool, len(suites))
 	var wg sync.WaitGroup
 	for i, suite := range suites {
@@ -187,6 +189,8 @@ func (r *Runner) work() {
 			err = ErrNotInstalled
 		case run.Suite == store.SuiteMedia:
 			measured, err = r.media(ctx, run.Model)
+		case run.Suite == store.SuiteMediaBench:
+			err = r.mediaBench(ctx, run)
 		default:
 			err = r.run(ctx, command, run)
 		}

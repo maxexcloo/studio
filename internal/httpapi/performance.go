@@ -258,8 +258,8 @@ func (a API) deleteBenchmark(w http.ResponseWriter, r *http.Request, session aut
 	}
 }
 
-// runBenchmark queues a suite against one of Radiance's chat models, or a media test against one of
-// its image or video models.
+// runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
+// tests against one of its image or video models.
 func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {
 		return
@@ -278,7 +278,7 @@ func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 		return
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
-	switch media := form.Suite == store.SuiteMedia; {
+	switch media := form.Suite.Media(); {
 	case i < 0 || radiance.CloudModel(form.Model), media && !models[i].Capabilities.Image && !models[i].Capabilities.Video, !media && !models[i].Capabilities.Chat:
 		plugin.Problem(w, http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
 	case a.Benchmarks.Start(form, session.Account.Name) != nil:

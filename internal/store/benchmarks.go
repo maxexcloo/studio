@@ -20,6 +20,9 @@ const (
 	SuiteMedia          Suite = "media"
 )
 
+// Media reports whether a suite is one of Studio's own runs of an image or video model.
+func (s Suite) Media() bool { return s == SuiteMedia || s == SuiteMediaBench }
+
 // Benchmark is one benchmark run's result for a model.
 type Benchmark struct {
 	ID    int64  `json:"id"`

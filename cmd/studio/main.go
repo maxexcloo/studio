@@ -256,6 +256,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
+	benchmarks.Vision = cfg.Models.Vision
 	api := httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,

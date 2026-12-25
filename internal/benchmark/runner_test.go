@@ -204,7 +204,7 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMedia}) {
+	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMediaBench, store.SuiteMedia}) {
 		t.Fatalf("installed %v", got)
 	}
 	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {
