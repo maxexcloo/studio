@@ -348,19 +348,20 @@ export function Deck(props: {
           like={() => judge("like")}
           dislike={() => judge("dislike")}
           undo={props.onUndo}
-          upscale={
-            props.review && !props.menus
-              ? undefined
-              : () => {
-                  const m = media();
-                  if (m) props.menus?.(m)?.upscaleNow?.();
-                }
-          }
+          canUpscale={() => {
+            const m = media();
+            return !!m && !!props.menus?.(m)?.upscaleNow;
+          }}
+          upscale={() => {
+            const m = media();
+            if (m) props.menus?.(m)?.upscaleNow?.();
+          }}
           review={props.review}
           back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}
           details={props.details ? () => setDetails(true) : undefined}
           side={side}
+          canZoom={() => media()?.kind === "image"}
           zoom={zoom}
         />
       </Show>

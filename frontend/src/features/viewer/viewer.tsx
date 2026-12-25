@@ -426,10 +426,23 @@ export default function Viewer() {
         !ui() ? setUi(true) : sheet() ? setSheet(false) : wide() ? togglePanel() : pswp?.close(),
     },
   ];
-  // Accept lists only on a Dream discard.
-  useShortcuts("Viewer", () =>
-    acceptable() ? keys : keys.filter((s) => s.label !== k.accept.label),
-  );
+  // Accept lists only on a Dream discard; playback, zoom, edit and upscale follow the item's kind.
+  const zoomLabels = new Set(zoom.map((s) => s.label));
+  const playLabels = new Set([k.play.label, k.back.label, k.forward.label]);
+  useShortcuts("Viewer", () => {
+    const kind = item()?.kind;
+    return keys.filter((s) => {
+      if (s.label === k.accept.label && !acceptable()) return false;
+      if (kind === "image" && playLabels.has(s.label)) return false;
+      if (kind === "video" && zoomLabels.has(s.label)) return false;
+      if (
+        kind === "audio" &&
+        (s.label === k.edit.label || s.label === k.upscale.label || zoomLabels.has(s.label))
+      )
+        return false;
+      return true;
+    });
+  });
 
   return (
     <Show when={list().length > 0 && item()}>

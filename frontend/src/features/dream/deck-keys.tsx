@@ -7,7 +7,8 @@ type Keys = {
   like: () => void;
   dislike: () => void;
   undo: () => void;
-  /** Left out where there is nothing to upscale with. */
+  /** Whether the shown card can upscale. */
+  canUpscale?: () => boolean;
   upscale?: () => void;
   /** Review: S skips in place of A accepting, and D dislikes rather than passing. */
   review?: boolean;
@@ -18,23 +19,24 @@ type Keys = {
   details?: () => void;
   /** Shows a comparison's side before (-1) or after (1) the one shown. */
   side: (by: number) => void;
+  /** Whether the shown card can zoom. */
+  canZoom?: () => boolean;
   zoom: () => void;
 };
 
 /** The deck's keys while its page is showing. */
 export function DeckKeys(props: Keys) {
-  const { review, upscale, details } = untrack(() => ({
+  const { review, details } = untrack(() => ({
     review: props.review,
-    upscale: props.upscale,
     details: props.details,
   }));
   const k = SHORTCUTS.Deck;
-  useShortcuts("Deck", [
+  useShortcuts("Deck", () => [
     { ...(review ? k.skip : k.accept), run: () => props.accept() },
     { ...k.like, run: () => props.like() },
     { ...k.dislike, ...(review && { label: "Dislike" }), run: () => props.dislike() },
     { ...k.undo, run: () => props.undo() },
-    ...(upscale ? [{ ...k.upscale, run: () => props.upscale?.() }] : []),
+    ...(props.canUpscale?.() ? [{ ...k.upscale, run: () => props.upscale?.() }] : []),
     { ...k.alone, run: () => props.chrome() },
     ...(details ? [{ ...k.details, run: () => props.details?.() }] : []),
     // Only Dream deals comparisons.
@@ -44,7 +46,7 @@ export function DeckKeys(props: Keys) {
           { ...k.previous, run: () => props.side(-1) },
           { ...k.next, run: () => props.side(1) },
         ]),
-    { ...k.zoom, run: () => props.zoom() },
+    ...(props.canZoom?.() ? [{ ...k.zoom, run: () => props.zoom() }] : []),
     { ...k.back, run: () => props.back() },
   ]);
   return null;

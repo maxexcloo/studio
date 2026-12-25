@@ -21,11 +21,12 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const pages = usePageCounts(() => props.kind);
-  // Comparisons narrows only a gallery that holds both compared items and others, so never Uploads.
+  // Comparisons narrows only a gallery that holds both compared items and others, so never Uploads or Comparisons.
   const compared = () => {
     const counts = ready(pages);
     return (
       c().view !== "uploads" &&
+      c().view !== "comparisons" &&
       (!!c().comparison || (!!counts && counts.compared > 0 && counts.compared < counts.all))
     );
   };
@@ -83,12 +84,16 @@ export function FilterBody(props: { kind: Kind }) {
             onChange: (v: string) => set({ rating: v as Choices["rating"] }),
           },
         ]),
-    {
-      title: "Versions",
-      value: c().originals ? "originals" : "",
-      options: [{ value: "originals", label: "Originals Only" }],
-      onChange: (v) => set({ originals: !!v }),
-    },
+    ...(props.kind !== "audio" && c().view !== "uploads"
+      ? [
+          {
+            title: "Versions",
+            value: c().originals ? "originals" : "",
+            options: [{ value: "originals", label: "Originals Only" }],
+            onChange: (v: string) => set({ originals: !!v }),
+          },
+        ]
+      : []),
     {
       title: "Viewed",
       value: c().viewed,

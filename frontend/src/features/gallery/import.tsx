@@ -82,7 +82,8 @@ export async function droppedFiles(data: DataTransfer) {
 /** Import: the outside browsers, the clipboard, a URL, files and folders. */
 export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Element }) {
   const imports = useImport(() => props.kind);
-  const browse = useBrowseItems();
+  const browseItems = useBrowseItems();
+  const browse = () => (props.kind === "audio" ? [] : browseItems());
   const pick = (folder: boolean) => {
     const input = Object.assign(document.createElement("input"), {
       type: "file",

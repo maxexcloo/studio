@@ -22,7 +22,7 @@ import { choices, kindAt, narrowFromLink } from "../gallery/state";
 import { showIterate } from "../iterate/shown";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { awayNotice, skipAway, useAwayNotice, useReadyNotice, useTitle } from "./away";
+import { awayNotice, skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { pluginList } from "./plugins";
@@ -204,7 +204,6 @@ function Shell(props: { children: JSX.Element }) {
   };
   useAwayNotice();
   useTitle();
-  useReadyNotice();
   navigator.serviceWorker?.addEventListener("message", tapped);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", tapped));
   useShortcuts("Studio", () => [

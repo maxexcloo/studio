@@ -23,9 +23,17 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { TABS } from "../shell/pages";
-import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
+import { RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
-import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
+import {
+  choices,
+  choose,
+  clearFilters,
+  filtersChanged,
+  setTransient,
+  type Kind,
+  galleryPage,
+} from "./state";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>
@@ -242,7 +250,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       label: "Save View…",
       icon: <Icon of={BookmarkPlus} />,
       disabled:
-        !activeCount(c()) &&
+        !filtersChanged(props.kind) &&
         !c().q &&
         c().sort === "newest" &&
         c().view !== "uploads" &&

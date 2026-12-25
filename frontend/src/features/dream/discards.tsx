@@ -169,7 +169,7 @@ export function Discards() {
 function Selected(props: { ids: number[]; onAccept: () => void }) {
   const exit = () => setSelecting("discards", false);
   const all = () => setSelection("discards", props.ids);
-  setSelectionMenu(() => () => [
+  const menu = () => [
     { label: "Exit Selection", icon: <Icon of={X} />, onSelect: exit },
     { label: "Select All", icon: <Icon of={SquareCheckBig} />, onSelect: all },
     {
@@ -178,8 +178,9 @@ function Selected(props: { ids: number[]; onAccept: () => void }) {
       disabled: !selection("discards").size,
       onSelect: props.onAccept,
     },
-  ]);
-  onCleanup(() => setSelectionMenu(undefined));
+  ];
+  setSelectionMenu(() => menu);
+  onCleanup(() => setSelectionMenu((cur) => (cur === menu ? undefined : cur)));
   return (
     <div class="pointer-events-none sticky bottom-(--kb) mt-auto z-(--layer-raised) pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
       <SelectionBar

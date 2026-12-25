@@ -310,7 +310,7 @@ export function Results(props: {
           />
         </Loading>
       </Show>
-      <Show when={selecting(props.kind)}>
+      <Show when={shown() && selecting(props.kind)}>
         {/* Its own boundary, so Select takes effect at once rather than once the bar's code arrives. */}
         <Loading fallback={null}>
           <SelectionBar kind={props.kind} items={items()} />

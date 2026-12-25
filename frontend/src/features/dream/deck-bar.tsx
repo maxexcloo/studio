@@ -90,23 +90,26 @@ export function DeckBar(props: {
                       if (mode) m().want(mode);
                     };
                     return (
-                      <span class="flex" onPointerOver={want} onFocusIn={want} onClick={want}>
-                        <Menu
-                          label={label()}
-                          placement="top-start"
-                          items={() => m()[key]?.() ?? []}
-                          trigger={(p) => (
-                            <NamedAction
-                              {...p}
-                              data-menu={key}
+                      <Show when={m()[key]}>
+                        {(items) => (
+                          <span class="flex" onPointerOver={want} onFocusIn={want} onClick={want}>
+                            <Menu
                               label={label()}
-                              icon={<Icon of={icon} />}
-                              menu
-                              disabled={!m()[key]}
+                              placement="top-start"
+                              items={items()}
+                              trigger={(p) => (
+                                <NamedAction
+                                  {...p}
+                                  data-menu={key}
+                                  label={label()}
+                                  icon={<Icon of={icon} />}
+                                  menu
+                                />
+                              )}
                             />
-                          )}
-                        />
-                      </span>
+                          </span>
+                        )}
+                      </Show>
                     );
                   }}
                 </For>

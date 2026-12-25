@@ -12,6 +12,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
+import { awayNotice } from "../shell/away";
 import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { filterOf } from "./filters";
@@ -194,7 +195,7 @@ export function Gallery(props: { kind: Kind }) {
         </Page>
       </div>
       {/* Pops up with what is new since the last visit while it is out of view; a tap goes to it. */}
-      <Show when={!atTop() && unseen() > 0}>
+      <Show when={!atTop() && unseen() > 0 && !awayNotice()}>
         <NewPill
           count={unseen()}
           onClick={() => {

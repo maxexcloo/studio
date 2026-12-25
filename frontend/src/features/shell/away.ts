@@ -1,6 +1,5 @@
-// Tells of what finished while the app was hidden or offline, once, as it returns: "3 New Images ·
-// 1 Reply Ready" in the shell's pill, new items only in their own gallery, whose press picks them
-// out there, or else opens the chat.
+// Tells of what finished while the app was hidden or offline, once, as it returns: "3 New Images"
+// in the Images gallery, "1 Reply Ready" in Chat, never on another page or view.
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
@@ -9,21 +8,16 @@ import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { away } from "../../queries/events";
-import { lastCreated } from "../../queries/media";
 import { browsing, SOURCES } from "../browse/open";
+import { activeCount } from "../gallery/filters";
 import { highlight, revealTile } from "../gallery/reveal";
-import { GALLERIES, kindAt, type Kind } from "../gallery/state";
+import { choices, GALLERIES, kindAt, transient, type Kind } from "../gallery/state";
 import { layerTitle, page, TABS } from "./pages";
 
 const NOUNS: Record<Kind, string> = {
   image: "New Image",
   video: "New Video",
   audio: "New Audio Clip",
-};
-const READY: Record<Kind, string> = {
-  image: "Image Ready",
-  video: "Video Ready",
-  audio: "Audio Clip Ready",
 };
 let skipUntil = 0;
 
@@ -40,12 +34,27 @@ export const skipAway = () => {
 const shownPath = (pathname: string) =>
   desktop() && pathname.startsWith("/create") ? `/${page()}` : pathname;
 
-/** What to tell of: new items only in the gallery showing, where a press finds them, and no reply in the chat already open. */
-function awayNews(a: Away, gallery?: Kind, openChat?: string) {
-  const media = a.media.filter(
-    (m): m is StoreMedia & { kind: Kind } => m.kind === gallery && m.origin !== "dream",
+/** True when a gallery shows its plain newest-first list, where new items land at the top. */
+const plainGallery = (kind: Kind) => {
+  const c = choices(kind);
+  return (
+    c.view === "all" &&
+    c.sort === "newest" &&
+    !c.q.trim() &&
+    !activeCount(c) &&
+    !Object.keys(transient(kind)).length
   );
-  const replies = a.replies.filter((id) => id !== openChat);
+};
+
+/** What to tell of: new items only in their own plain gallery, and replies only in Chat (not the chat already open). */
+function awayNews(a: Away, gallery?: Kind, onChat?: boolean, openChat?: string) {
+  const media =
+    gallery && plainGallery(gallery)
+      ? a.media.filter(
+          (m): m is StoreMedia & { kind: Kind } => m.kind === gallery && m.origin !== "dream",
+        )
+      : [];
+  const replies = onChat ? a.replies.filter((id) => id !== openChat) : [];
   const parts: string[] = [];
   for (const kind of Object.keys(NOUNS) as Kind[]) {
     const n = media.filter((m) => m.kind === kind).length;
@@ -85,37 +94,20 @@ function useNews() {
 export function useAwayNotice() {
   const location = useLocation();
   const tell = useNews();
-  // A browser's header is its own: what finished waits until Studio shows again.
   let told: Away | undefined;
   createEffect(
     () => [away(), browsing()] as const,
     ([a, browser]) => {
-      if (!a || a === told || browser) return;
+      if (!a || a === told) return;
       told = a;
-      if (Date.now() < skipUntil) return;
-      const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
-      const { media, message, replies } = awayNews(a, kindAt(shownPath(location.pathname)), chat);
+      if (browser || Date.now() < skipUntil) return;
+      const shown = shownPath(location.pathname);
+      const onChat = shown === "/chat" || shown.startsWith("/chat/");
+      const chat = /^\/chat\/([^/]+)/.exec(shown)?.[1];
+      const { media, message, replies } = awayNews(a, kindAt(shown), onChat, chat);
       if (message) tell(message, media, replies[0]);
     },
   );
-}
-
-/**
- * A composer result that lands while Studio shows another page says so in the same pill, "Image
- * Ready". Iterate and Chat show their own results in place, and Dream's deck takes no notices.
- */
-export function useReadyNotice() {
-  const location = useLocation();
-  const tell = useNews();
-  createEffect(lastCreated, (m) => {
-    if (!m || document.hidden || m.hidden || m.origin !== "composer" || m.originRef) return;
-    if (!(m.kind in READY) || browsing()) return;
-    const kind = m.kind as Kind;
-    // A gallery shows the result itself.
-    const shown = shownPath(location.pathname);
-    if (shown === GALLERIES[kind] || shown.startsWith("/dream")) return;
-    tell(READY[kind], [{ ...m, kind }]);
-  });
 }
 
 /**
