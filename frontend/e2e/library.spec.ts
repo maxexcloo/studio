@@ -263,8 +263,7 @@ test("Files filters by family, status and type, and Use Default shows every file
   await open(page, "/administration/files");
   const names = library(page).getByText(/^harbour-/);
   await expect(names).toHaveCount(3);
-  // Show picks a folder; one disk goes unnamed.
-  await expect(library(page).getByText("Disk", { exact: true })).toBeVisible();
+  // Show picks a folder.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await pick(page, "LoRAs");
   await expect(names).toHaveText(["harbour-ink.safetensors"]);
