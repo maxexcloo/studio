@@ -22,13 +22,13 @@ The composer sits under the gallery pages and makes images, videos and audio. It
 - **LoRAs:** a stack with strengths, trigger words added for you, and Suggest LoRAs to pick ones that suit the prompt.
 - **Audio:** speech in a chosen voice with directions for how it is spoken, or music from lyrics and a style.
 - **AI Tools:** Enhance rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. Review Prompt First shows what was written before anything runs.
-- **Upscale After:** upscales each image as it finishes.
+- **Upscale:** in Settings, upscales each image as it finishes.
 - **Recent:** earlier prompts, searchable, with the ones you pin kept at the top.
 - **Characters:** a person saved in Settings › Characters with their appearance and face, full-body and scene pictures. Adding one to a draft fills in both the words and the references.
 
 A run shows a live preview and an estimate of the wait. Activity lists everything running, waiting or failed, where work can be reordered, paused, stopped or retried. Failed work retries by itself, then moves to the closest working model.
 
-**Cloud models** (the Cloud plugin) appear beside the local ones. When the provider refuses a job or runs out of credit, Studio makes it on a local model that can take its place.
+**Cloud models** (the Cloud plugin) appear beside the local ones. When the provider refuses a job or runs out of credit, Studio makes it on a local model that can take its place, though a comparison keeps the model you chose.
 
 ## Find Ideas
 
