@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { Clapperboard, Download, Pencil, RefreshCw, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
 
@@ -11,8 +10,8 @@ import {
   recreate,
   referenceFailed,
 } from "../composer/draft";
+import { useOpenComposer } from "../composer/over";
 import { useRecreateWithAI } from "../composer/write-recreation";
-import { setBrowsing } from "./open";
 
 export type Use = "import" | "animate" | "edit" | "recreate" | "reference";
 export const USES: { use: Use; label: string; icon: IconNode }[] = [
@@ -28,7 +27,7 @@ export const USES: { use: Use; label: string; icon: IconNode }[] = [
  * where it can't, the notice offers the picture as a reference instead.
  */
 export function useImported() {
-  const navigate = useNavigate();
+  const openComposer = useOpenComposer();
   const ai = useRecreateWithAI();
   // Read ahead, so a press finds the answer loaded.
   createEffect(ai.available, () => {});
@@ -37,8 +36,7 @@ export function useImported() {
     else if (use === "edit") void editPicture(item).catch(referenceFailed);
     else if (use === "recreate") recreate(item);
     else void addItemReference(item).catch(referenceFailed);
-    setBrowsing(undefined);
-    navigate("/create");
+    openComposer();
   };
   return (item: StoreMedia, use: Use) => {
     if (use === "import") return;

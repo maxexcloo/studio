@@ -59,6 +59,9 @@ export const [acceptable, setAcceptable] = createSignal<{
 /** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
 export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" | "height">>();
 
+/** Whether an address is an item's viewer. */
+export const isViewer = (pathname: string) => /^\/(images|videos|audio)\/\d/.test(pathname);
+
 /**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
  * it was opened from; over a gallery page with its list; elsewhere over that page, paging through
@@ -68,7 +71,7 @@ export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" 
 export function useOpenViewer() {
   const navigate = useAppNavigate(),
     location = useLocation();
-  const within = () => /^\/(images|videos|audio)\/\d/.test(location.pathname);
+  const within = () => isViewer(location.pathname);
   const href = (m: Item, ids = [m.id]) => {
     const at = location.pathname;
     if (within()) return viewerPath(m, viewerScope(location.search));
