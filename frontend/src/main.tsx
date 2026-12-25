@@ -37,6 +37,7 @@ const Router = createRouter({
   history: { ...history, set: (to) => routeChange(to, history.set) },
   routes: [
     { path: "/sign-in", component: own(lazy(() => import("./features/auth/sign-in"))) },
+    { path: "/setup/:step?", component: own(lazy(() => import("./features/setup/setup"))) },
     { path: "/administration/:section?", component: own(screens.administration) },
     { path: "/dream-settings/:section?", component: own(screens.dreamScreen) },
     // Settings sends Library's old addresses on.

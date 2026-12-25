@@ -13,6 +13,7 @@ import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
+import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { CharacterWizard } from "../characters/open";
@@ -20,7 +21,7 @@ import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { awayNotice, skipAway, useAwayNotice, useAwayTitle, useReadyNotice } from "./away";
+import { awayNotice, skipAway, useAwayNotice, useReadyNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { pluginList } from "./plugins";
@@ -30,11 +31,6 @@ import { UpdateBanner } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
-const ConnectRadiance = lazy(() =>
-  import("../settings/connect-radiance").then((m) => ({
-    default: m.ConnectRadiance,
-  })),
-);
 const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
@@ -122,6 +118,17 @@ function Shell(props: { children: JSX.Element }) {
   );
   const pages = usePages();
   const me = useMe();
+  // A new Studio opens its first administrator's setup steps, once a load, so links in them lead out.
+  let greeted = false;
+  createEffect(
+    // The root moves on to Images by itself first.
+    () => !!me.data?.setup && location.pathname !== "/",
+    (setup) => {
+      if (!setup || greeted) return;
+      greeted = true;
+      if (!location.pathname.startsWith("/setup")) navigate("/setup", { replace: true });
+    },
+  );
   let linked = false;
   createEffect(
     () => me.isSuccess,
@@ -175,6 +182,7 @@ function Shell(props: { children: JSX.Element }) {
   const opened = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
+    closeDialogs();
     setBrowsing(undefined);
     const [, gallery, id] = url.pathname.split("/");
     if (kindAt(`/${gallery}`) && Number(id)) highlightOnReveal(Number(id));
@@ -182,7 +190,7 @@ function Shell(props: { children: JSX.Element }) {
     navigate(url.pathname + url.search + url.hash);
   };
   useAwayNotice();
-  useAwayTitle();
+  useTitle();
   useReadyNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
@@ -226,7 +234,6 @@ function Shell(props: { children: JSX.Element }) {
       <Loading fallback={null}>
         <Dialogs />
         <ShortcutsSheet />
-        <ConnectRadiance />
         <InstallSheet />
         <Browser />
       </Loading>

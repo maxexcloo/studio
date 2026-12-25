@@ -23,6 +23,13 @@ export const useModels = shared(() =>
 /** Whether Radiance has yet to answer a read of its models, one tried again by itself included. */
 export const unanswered = (models: { isError: boolean; failureCount: number }) =>
   models.isError || models.failureCount > 0;
+/** The models read so far: none while Radiance has yet to answer, so what lists or names them still shows. */
+export const answered = <T>(models: {
+  data?: T[];
+  isError: boolean;
+  isSuccess: boolean;
+  failureCount: number;
+}): T[] => (!models.isSuccess && unanswered(models) ? [] : (models.data ?? []));
 export const useModelTimes = () => useQuery(() => queries.modelTimes());
 export const useServices = () =>
   useQuery(() => ({ ...queries.services(), select: (services) => services ?? [] }));
@@ -50,7 +57,7 @@ export function useModelName() {
   const local = useModels(),
     cloud = useCloudModels();
   return (id: string) =>
-    (local.data?.find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
+    (answered(local).find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
 }
 
 /**
@@ -154,7 +161,7 @@ export function useMediaModels() {
     cloud = useCloudModels();
   return {
     list: (kind: "image" | "video" | "audio") =>
-      mediaModels(local.data ?? [], cloud.data ?? [], kind),
+      mediaModels(answered(local), cloud.data ?? [], kind),
     loaded: (kind: "image" | "video" | "audio") =>
       mediaModels(
         local.isSuccess ? (local.data ?? []) : [],

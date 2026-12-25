@@ -18,7 +18,7 @@ Runs the local models. Studio always needs one.
 
 | Setting                | For                                             | Required                          |
 | ---------------------- | ----------------------------------------------- | --------------------------------- |
-| `radiance.url`         | Radiance's address                              | Asked for on first run when unset |
+| `radiance.url`         | Radiance's address                              | Asked for in the setup steps      |
 | `radiance.api-key-env` | The variable holding its API key                | Only when Radiance asks for a key |
 | `models.embedding`     | Similar, and Taste                              | Optional                          |
 | `models.vision`        | Captions, tags and Dream reviews                | Optional                          |

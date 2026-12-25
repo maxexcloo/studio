@@ -18,6 +18,8 @@ type pastResult struct {
 	DecidedAt int64  `json:"decidedAt"`
 	// Hidden is a discarded result Accept can still bring into the gallery.
 	Hidden bool `json:"hidden"`
+	// Reason is why Dream set the result aside by itself: similar or glitch.
+	Reason string `json:"reason,omitempty"`
 }
 
 // past is Dream › Past: decided results of one kind or of both, newest first, all, kept (kept or
@@ -37,12 +39,12 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 	results := []pastResult{}
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt) AS (
-			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt
+		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt,reason) AS (
+			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt,iif(c.decided_by='dream' AND m.choice='pass',c.pass_reason,'')
 			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
 			WHERE c.account_id=?1 AND (?2='' OR c.kind=?2) AND c.status='decided' AND m.choice!=''
 		)
-		SELECT p.key,p.media,x.kind,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden
+		SELECT p.key,p.media,x.kind,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden,p.reason
 		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND (?2='' OR x.kind=?2) AND x.deleted_at IS NULL
 		WHERE (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
 		ORDER BY p.key DESC LIMIT ?5`, a.ID, kind, choice, query.Get("cursor"), limit+1)
@@ -51,7 +53,7 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		results, err = store.Collect(rows, func(rows *sql.Rows) (pastResult, error) {
 			var row pastResult
-			err := rows.Scan(&row.Key, &row.MediaID, &row.Kind, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden)
+			err := rows.Scan(&row.Key, &row.MediaID, &row.Kind, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden, &row.Reason)
 			return row, err
 		})
 		return err

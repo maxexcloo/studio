@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"reflect"
@@ -39,11 +40,13 @@ type Settings struct {
 // Restart marks a value that differs from the one Studio runs with until it restarts.
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
 // reports, the model another setting names, or what Studio uses in its place.
+// Missing is the key an off plugin's switch waits for, which only studio.yaml and its environment give.
 type appSetting struct {
 	config.Setting
 	config.Value
 	Restart   bool   `json:"restart"`
 	Effective string `json:"effective,omitempty"`
+	Missing   string `json:"missing,omitempty"`
 }
 
 // appSettings lists the app settings (GET) and sets or, given null, clears one the file leaves
@@ -97,8 +100,11 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 			return
 		}
 		if key == "radiance.url" && value != nil {
-			if _, err := a.Radiance.At(cfg.Radiance.URL).Models(ctx); err != nil {
-				plugin.Problem(w, http.StatusBadRequest, "No Radiance at "+cfg.Radiance.URL)
+			reach, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := a.Radiance.At(cfg.Radiance.URL).Reach(reach)
+			cancel()
+			if err != nil {
+				plugin.Problem(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
@@ -144,6 +150,9 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	for i, setting := range app {
 		v := values[setting.Key]
 		out[i] = appSetting{Setting: setting, Value: v, Restart: !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+		if strings.HasSuffix(setting.Key, ".enabled") && v.Value != true && v.Source != "file" {
+			out[i].Missing = s.missing(stored, setting.Key)
+		}
 		if v.Source != "" {
 			continue
 		}
@@ -168,6 +177,28 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 	}
 	plugin.JSON(w, http.StatusOK, out)
+}
+
+// missing is what keeps the plugin a switch turns on from starting, where that is a key only
+// studio.yaml and the environment can give.
+func (s *Settings) missing(stored map[string]json.RawMessage, key string) string {
+	candidate := maps.Clone(stored)
+	if candidate == nil {
+		candidate = map[string]json.RawMessage{}
+	}
+	candidate[key] = json.RawMessage("true")
+	cfg, err := s.File.Resolve(s.List, candidate)
+	if err == nil {
+		err = s.Check(cfg)
+	}
+	env, ok := errors.AsType[*plugin.EnvError](err)
+	switch {
+	case !ok:
+		return ""
+	case env.Name == "":
+		return strings.TrimSuffix(key, "enabled") + env.Field + " in studio.yaml"
+	}
+	return "the environment variable " + env.Name
 }
 
 // restart restarts Studio for an administrator, applying changed settings.

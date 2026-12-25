@@ -34,13 +34,13 @@ const addresses = new Map<number, string>();
 const entries: number[] = [];
 /** How many entries above its page each open layer's lies, which its entry carries too. */
 const levels = new Map<number, number>();
-/** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
+/** How each layer that opens again does so, by a key, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
-/** Ids of the layers a push stepped off that stayed open, as a mode does: back on their page, each takes an entry again. */
+/** Ids of the layers a push stepped off that stayed open, as a mode does: back on the entry that names them (`floats`), each takes an entry again. */
 const floating = new Set<number>();
-const load = Date.now().toString(36);
-let ids = 0,
+// Counted from the load's time, as an entry an earlier load left still carries its layer's id.
+let ids = Date.now(),
   // Pops of our own entries still to arrive, and the history steps waiting for them.
   popping = 0,
   leaving = 0,
@@ -70,6 +70,11 @@ const shown = () => {
 const sync = () => {
   if (address() !== shown()) history.replaceState(history.state, "", shown());
 };
+/** Whether history stands on the entry of a layer that has gone. */
+const lost = () => {
+  const { layer, stray } = history.state ?? {};
+  return !!stray || (layer !== undefined && !entries.includes(layer));
+};
 // A layer's entry outlives its layer across a reload: marked `stray`, its address swaps home on
 // close rather than stepping back onto itself, and the next layer to open takes it over.
 if (history.state?.layer !== undefined)
@@ -85,15 +90,16 @@ addEventListener(
     if (popping) {
       e.stopImmediatePropagation();
       if (--popping) return;
+      // Entries of layers closed before a reload can lie one beneath another.
+      if (lost()) return skipEntry();
       sync();
       resume();
       return;
     }
     // One left open on the entry history returns to, as a selection is, stays.
     for (const [close, depth] of loose) if (depth !== history.state?._depth) close();
-    const landed = history.state?.layer;
     const at = entries.at(-1);
-    const gone = history.state?.stray || (landed !== undefined && !entries.includes(landed));
+    const gone = lost();
     // The entry of a layer closed before a reload may lie beneath the top one, as a phone's menu
     // does beneath what it opened: Back onto it closes the top one on its way past.
     const beneath = gone && at !== undefined && (history.state?.level ?? 0) < (levels.get(at) ?? 0);
@@ -105,15 +111,15 @@ addEventListener(
     if (at === undefined) {
       here = address();
       const keys: string[] = history.state?.reopen ?? [];
+      const floats: number[] = history.state?.floats ?? [];
       // Once the router has read this pop.
       setTimeout(() => {
-        for (const id of floating) {
-          if (!open.has(id)) continue;
+        for (const id of floats) {
+          if (!floating.delete(id) || !open.has(id)) continue;
           entries.push(id);
           levels.set(id, (history.state?.level ?? 0) + 1);
           history.pushState({ ...history.state, layer: id, level: levels.get(id) }, "");
         }
-        floating.clear();
         keys.forEach((key) => reopens.get(key)?.());
       });
       return;
@@ -147,14 +153,15 @@ const settle = () => {
  */
 export function useReopen(on: () => boolean, reopen?: () => void) {
   if (!reopen) return;
-  const key = `${load}:${++ids}`;
+  const key = `${++ids}`;
   reopens.set(key, reopen);
   onCleanup(() => reopens.delete(key));
   createEffect(on, (shown) => {
     if (!shown) return;
     showing.add(key);
-    // A task later: a link's press may close the layer before its navigation writes history.
-    return () => setTimeout(() => showing.delete(key));
+    // A moment later: a link's press may close the layer before its navigation writes history, which
+    // WebKit takes more than a task over.
+    return () => setTimeout(() => showing.delete(key), 100);
   });
 }
 
@@ -253,11 +260,12 @@ export function skipEntry() {
  * layers' entries, leaving on the page's entry the layers to open again there.
  */
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
-  let reopen: string[] | undefined;
+  let reopen: string[] | undefined, floats: number[] | undefined;
   afterPops(function run() {
     const replace = !!to.replace || ios;
     if (!replace && entries.length) {
-      for (const id of entries) floating.add(id);
+      floats = [...entries];
+      for (const id of floats) floating.add(id);
       reopen = [...showing];
       popping++;
       history.go(-entries.length);
@@ -268,9 +276,21 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
     const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
     if (!replace) {
       reopen ??= [...showing];
-      history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
+      history.replaceState(
+        { ...history.state, floats, reopen: reopen.length ? reopen : undefined },
+        "",
+      );
     }
-    const { bag, layer: at, level, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
+    const {
+      bag,
+      floats: floated,
+      layer: at,
+      level,
+      pushed,
+      reopen: kept,
+      stray,
+      trail = [],
+    } = history.state ?? {};
     write({
       ...to,
       replace,
@@ -285,7 +305,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
         ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),
-        ...(replace && { reopen: kept, stray, level }),
+        ...(replace && { floats: floated, reopen: kept, stray, level }),
         ...(layer && { layer: at }),
       },
     });

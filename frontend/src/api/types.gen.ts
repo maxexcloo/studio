@@ -236,6 +236,14 @@ export interface StudioRoutes {
     response: { "deleted": number; };
     transport: "json";
   };
+  "DELETE /api/plugins/dream/idea-lists/{list}": {
+    params: { "list": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamIdeaList;
+    transport: "json";
+  };
   "DELETE /api/plugins/dream/inbox/{id}/decision": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -801,7 +809,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "setup": boolean; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -1138,6 +1146,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamDeckCounts;
+    transport: "json";
+  };
+  "GET /api/plugins/dream/idea-lists": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "lists": Array<DreamIdeaList> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/inbox": {
@@ -1489,7 +1505,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/work": {
@@ -1770,6 +1786,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/admin/setup": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -2796,6 +2820,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/plugins/dream/idea-lists/{list}": {
+    params: { "list": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: DreamListEditInput;
+    response: DreamIdeaList;
+    transport: "json";
+  };
   "PUT /api/plugins/dream/inbox/{id}/decision": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2950,6 +2982,7 @@ export interface StudioEventMap {
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
   "dream.card": { "aiScore": number; "id": number; "reviewed": number; } | { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "status": string; };
+  "dream.ideas": DreamIdeaList;
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
   "dream.quota": { "allocation": DreamAllocation; } | { "kind": string; "quota": DreamQuota; };
@@ -3033,6 +3066,7 @@ export const STUDIO_EVENT_NAMES = [
   "compare.changed",
   "descriptions.progress",
   "dream.card",
+  "dream.ideas",
   "dream.project",
   "dream.proposal",
   "dream.quota",
@@ -3294,15 +3328,19 @@ export type DreamDeckFacets = { "models": Array<string> | null; "projects": Arra
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
 
+export type DreamIdeaList = { "changed": boolean; "entries": Array<string> | null; "id": string; "name": string; "title": string; };
+
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
 export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
+
+export type DreamListEditInput = { "add"?: Array<string> | null; "entries"?: Array<string> | null | null; "remove"?: Array<string> | null; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
 export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "faults": Array<string> | null; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "placement": number; "sharpness": number; };
 
-export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
+export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; "reason"?: string; };
 
 export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
@@ -3342,7 +3380,7 @@ export type DreamSplit = { "comparison": number; "existing": number; "new": numb
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 

@@ -1,4 +1,5 @@
--- A chat's one public link: the title and messages it had when shared, or last updated.
+-- A chat's one public link: the title, and the messages with their items, it had when shared or
+-- last updated.
 CREATE TABLE shares_chats (
     chat_id TEXT PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
