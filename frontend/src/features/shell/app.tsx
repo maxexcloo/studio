@@ -13,6 +13,7 @@ import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
+import { closeDialogs } from "../../ui/overlay";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
@@ -174,6 +175,7 @@ function Shell(props: { children: JSX.Element }) {
   const opened = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
+    closeDialogs();
     setBrowsing(undefined);
     const [, gallery, id] = url.pathname.split("/");
     if (kindAt(`/${gallery}`) && Number(id)) highlightOnReveal(Number(id));
