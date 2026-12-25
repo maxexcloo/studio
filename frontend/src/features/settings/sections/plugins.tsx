@@ -69,7 +69,7 @@ const HOMES: Record<string, string> = {
   gallery: "upkeep",
   generation: "generation",
   models: "assistant",
-  radiance: "workers",
+  radiance: "generation",
   reddit: "connections",
 };
 /** Whether a setting holds something: a number of 0 is none. */
