@@ -253,7 +253,7 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("One sort menu lists Reddit's sorts in its order, each ranked one with its times @shared", async ({
+test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked one with its times @shared", async ({
   page,
 }) => {
   await openSource(page, "Reddit");
@@ -264,9 +264,9 @@ test("One sort menu lists Reddit's sorts in its order, each ranked one with its 
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Hot",
     "New",
-    ...times.map((t) => `Top ${t}`),
+    ...times.map((t) => `Controversial – ${t}`),
     "Rising",
-    ...times.map((t) => `Controversial ${t}`),
+    ...times.map((t) => `Top – ${t}`),
   ]);
   // One pick sets both.
   await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();

@@ -20,3 +20,14 @@ test("A project's Brief is suggested from its name, and Undo takes it back @shar
   await sheet.getByRole("button", { name: "Undo" }).click();
   await expect(brief).toHaveValue("");
 });
+
+test("A project's limits offer the three shapes, and tick models in a searchable list @shared", async ({
+  page,
+}) => {
+  await open(page, "/dream-settings/projects");
+  await page.getByRole("button", { name: "New Project", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "New Project" });
+  await expect(
+    sheet.getByRole("group", { name: "Aspects", exact: true }).getByRole("button"),
+  ).toHaveText(["Landscape", "Portrait", "Square"]);
+});

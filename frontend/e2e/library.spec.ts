@@ -94,7 +94,8 @@ test("Models sorts by name either way and opens Civitai from its toolbar @shared
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
   await expect(names.first()).not.toHaveText(first!);
-  await page.getByRole("button", { name: "Civitai", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Browse Civitai");
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
 });
 

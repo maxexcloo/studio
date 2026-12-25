@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { expect, open, test, unique } from "./fixtures";
 
 // Likes and Dislikes save whole sides, so their tests take turns.
 test.describe.configure({ mode: "serial" });
@@ -34,24 +33,25 @@ const list = (page: Page, name: string) =>
     .locator("section")
     .filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
 
-/** Opens a list's one Add menu at a kind, such as Shape. */
+/** A list's Add popup, where it is open. */
+const popup = (page: Page) => page.getByRole("dialog", { name: /^Add to / });
+
+/** Opens a list's one Add popup at a kind, such as Shape. */
 async function addKind(page: Page, name: string, kind: string) {
   await list(page, name).getByRole("button", { name: "Add", exact: true }).click();
-  await pick(page, kind);
+  await popup(page).getByRole("button", { name: /^Kind/ }).click();
+  await page.getByRole("option", { name: kind, exact: true }).click();
+  await expect(page.getByRole("option")).toHaveCount(0);
 }
 
-/** Ticks a value in the open submenu; a mouse moving into it reads to Kobalte as leaving the menu, so phones tap. */
-const tick = (page: Page, name: string) => {
-  const item = page.getByRole("menuitemcheckbox", { name, exact: true });
-  return isPhone(page) ? item.tap() : item.click();
-};
+/** The values the popup lists. */
+const values = (page: Page) => popup(page).locator("[data-option]");
+const value = (page: Page, name: string) => popup(page).getByRole("button", { name, exact: true });
 
-/** Closes every open menu. */
-const close = (page: Page) =>
-  expect(async () => {
-    if (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toHaveCount(0);
-  }).toPass();
+const close = async (page: Page) => {
+  await page.keyboard.press("Escape");
+  await expect(popup(page)).toBeHidden();
+};
 
 test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ page }) => {
   await open(page, "/settings/prompt-rules");
@@ -65,51 +65,67 @@ test("Prompt Rules keep Always and Never apart from Taste @shared", async ({ pag
   const word = always.getByRole("button", { name: "Remove film grain", exact: true });
   await expect(word).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove film grain", exact: true })).toHaveCount(1);
+  // Off again at once: while it holds, it refuses the other specs' chats, which don't say it.
+  await word.click();
+  await expect(word).toBeHidden();
 
   const never = list(page, "Never");
   await addKind(page, "Never", "Shape");
-  await tick(page, "Portrait");
+  await value(page, "Portrait").click();
   await close(page);
   const shape = never.getByRole("button", { name: "Remove Portrait", exact: true });
   await expect(shape).toBeVisible();
   // Adding it to Dislikes moves it there: a value sits in one list.
   await open(page, "/dream-settings/taste");
   await addKind(page, "Dislikes", "Shape");
-  await tick(page, "Portrait");
+  await value(page, "Portrait").click();
   await close(page);
   await list(page, "Dislikes")
     .getByRole("button", { name: "Remove Portrait", exact: true })
     .click();
   await open(page, "/settings/prompt-rules");
   await expect(shape).toBeHidden();
-  await word.click();
-  await expect(word).toBeHidden();
 });
 
 test("Taste adds a model to Likes by family and takes it off again @shared", async ({ page }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Likes", "Model");
-  const choice = page.getByRole("menuitemcheckbox", { name: "Fixture Image", exact: true });
-  await tick(page, "Fixture Image");
-  await expect(choice).toHaveAttribute("aria-checked", "true");
-  await tick(page, "Fixture Image");
-  await expect(choice).toHaveAttribute("aria-checked", "false");
+  // Its search finds a model by its family.
+  await popup(page).getByRole("textbox", { name: "Search", exact: true }).fill("sdxl");
+  await expect(values(page)).toHaveText(["Fixture Image"]);
+  const choice = value(page, "Fixture Image");
+  await value(page, "Fixture Image").click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await value(page, "Fixture Image").click();
+  await expect(choice).toHaveAttribute("aria-pressed", "false");
   await close(page);
   await expect(
     page.getByRole("button", { name: "Remove Fixture Image", exact: true }),
   ).toBeHidden();
 });
 
-test("Taste adds a shape to Dislikes from its own menu and takes it off again @shared", async ({
+test("Taste adds a word to Likes from its Add popup @shared", async ({ page }) => {
+  await open(page, "/dream-settings/taste");
+  await list(page, "Likes").getByRole("button", { name: "Add", exact: true }).click();
+  await popup(page).getByRole("button", { name: "Add Word…", exact: true }).click();
+  const word = unique("harbour fog");
+  const dialog = page.getByRole("dialog", { name: "Add Word to Likes", exact: true });
+  await dialog.getByRole("textbox", { name: "Word or Phrase", exact: true }).fill(word);
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  const chip = page.getByRole("button", { name: `Remove ${word}`, exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toBeHidden();
+});
+
+test("Taste adds a shape to Dislikes from its Add popup and takes it off again @shared", async ({
   page,
 }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Dislikes", "Shape");
-  await expect(page.getByRole("menuitemcheckbox")).toHaveText(["Square", "Landscape", "Portrait"]);
-  await tick(page, "Landscape");
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Landscape", exact: true }),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(values(page)).toHaveText(["Landscape", "Portrait", "Square"]);
+  await value(page, "Landscape").click();
+  await expect(value(page, "Landscape")).toHaveAttribute("aria-pressed", "true");
   await close(page);
   const chip = page.getByRole("button", { name: "Remove Landscape", exact: true });
   await expect(chip).toBeVisible();
@@ -122,13 +138,8 @@ test("Taste adds a resolution range to Likes, as the gallery's Size filter names
 }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Likes", "Resolution");
-  await expect(page.getByRole("menuitemcheckbox")).toHaveText([
-    "Up to 1K",
-    "1K–1.5K",
-    "1.5K–2K",
-    "Over 2K",
-  ]);
-  await tick(page, "1K–1.5K");
+  await expect(values(page)).toHaveText(["Up to 1K", "1K–1.5K", "1.5K–2K", "Over 2K"]);
+  await value(page, "1K–1.5K").click();
   await close(page);
   const chip = page.getByRole("button", { name: "Remove 1K–1.5K", exact: true });
   await expect(chip).toBeVisible();
@@ -136,10 +147,10 @@ test("Taste adds a resolution range to Likes, as the gallery's Size filter names
   await expect(chip).toBeHidden();
 });
 
-test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ page }) => {
+test("Taste adds a LoRA role to Dislikes from its Add popup @shared", async ({ page }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Dislikes", "Role");
-  await tick(page, "Style");
+  await value(page, "Style").click();
   await close(page);
   const chip = page.getByRole("button", { name: "Remove Style", exact: true });
   await expect(chip).toBeVisible();
@@ -150,7 +161,7 @@ test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ pa
 test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
   await open(page, "/dream-settings/taste");
   await addKind(page, "Likes", "Trait");
-  await expect(page.getByRole("menuitemcheckbox")).toHaveText([
+  await expect(values(page)).toHaveText([
     "Censored",
     "Uncensored",
     "Cloud",
@@ -160,14 +171,14 @@ test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
     "With LoRAs",
     "Without LoRAs",
   ]);
-  // The menu stays open, each pick taking the place of its opposite.
-  const withLoRAs = page.getByRole("menuitemcheckbox", { name: "With LoRAs", exact: true });
-  const withoutLoRAs = page.getByRole("menuitemcheckbox", { name: "Without LoRAs", exact: true });
-  await tick(page, "With LoRAs");
-  await expect(withLoRAs).toHaveAttribute("aria-checked", "true");
-  await tick(page, "Without LoRAs");
-  await expect(withoutLoRAs).toHaveAttribute("aria-checked", "true");
-  await expect(withLoRAs).toHaveAttribute("aria-checked", "false");
+  // The popup stays open, each pick taking the place of its opposite.
+  const withLoRAs = value(page, "With LoRAs");
+  const withoutLoRAs = value(page, "Without LoRAs");
+  await value(page, "With LoRAs").click();
+  await expect(withLoRAs).toHaveAttribute("aria-pressed", "true");
+  await value(page, "Without LoRAs").click();
+  await expect(withoutLoRAs).toHaveAttribute("aria-pressed", "true");
+  await expect(withLoRAs).toHaveAttribute("aria-pressed", "false");
   await close(page);
   const chip = page.getByRole("button", { name: "Remove Without LoRAs", exact: true });
   await expect(chip).toBeVisible();
