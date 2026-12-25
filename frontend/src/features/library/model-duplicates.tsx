@@ -1,5 +1,4 @@
-import { Copy } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createSignal, For, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { useDuplicates, useMerge } from "../../queries/library";
@@ -7,23 +6,8 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
-
-/** Models' Duplicates, shown only while some models share a name. */
-export function Duplicates() {
-  const dupes = useDuplicates(() => "models");
-  const [open, setOpen] = createSignal(false);
-  return (
-    <Show when={Object.keys(dupes.data ?? {}).length}>
-      <Button variant="ghost" label="Duplicates" onClick={() => setOpen(true)}>
-        <Icon of={Copy} />
-      </Button>
-      <Dialog open={open()} onClose={() => setOpen(false)} />
-    </Show>
-  );
-}
 
 /** One group of same-named records: the one to keep, whose settings win, and Merge. */
 function DuplicateGroup(props: {
@@ -52,7 +36,7 @@ function DuplicateGroup(props: {
 }
 
 /** Models that share a name, merged one group at a time into the record chosen to keep. */
-function Dialog(props: { open: boolean; onClose: () => void }) {
+export function Duplicates(props: { open: boolean; onClose: () => void }) {
   const dupes = useDuplicates(() => "models");
   const merge = useMerge();
   // The group being merged, the record to keep first.

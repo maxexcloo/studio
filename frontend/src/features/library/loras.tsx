@@ -30,7 +30,7 @@ import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { ItemButtons } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
@@ -44,7 +44,7 @@ import { FillDetails, FillProgress } from "./fill-details";
 import { LoraBulk } from "./lora-bulk";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
-import { useImportRecord, useRecordMenu } from "./menu";
+import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
 import { reviewFacet, reviewMark, reviewMatches } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
@@ -316,8 +316,11 @@ export function Loras() {
           </Show>
         }
         imports={
-          <ItemButtons
+          <Menu
+            label="More"
+            placement="bottom-end"
             items={[
+              ...browse({ civitai: "lora", reddit: false }).map(browseRow),
               ...(hasPlugin(me, "civitai")
                 ? [
                     {
@@ -331,7 +334,6 @@ export function Loras() {
                     },
                   ]
                 : []),
-              ...browse({ civitai: "lora", reddit: false }),
               {
                 label: "Export LoRAs",
                 icon: <Icon of={Download} />,
@@ -339,6 +341,7 @@ export function Loras() {
               },
               ...importRecord(),
             ]}
+            trigger={(p) => <MoreButton {...p} />}
           />
         }
         sort={
