@@ -77,7 +77,7 @@ export function LoraStack(props: {
                   data-order={i()}
                   class={[
                     "rounded-md bg-default/60 px-3 pb-3",
-                    { "ring-2 ring-foreground": props.replace === l().name },
+                    { "ring-2 ring-accent": props.replace === l().name },
                   ]}
                 >
                   <Entry

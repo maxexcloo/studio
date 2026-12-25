@@ -151,7 +151,7 @@ export function Choice(props: {
         when={props.toggle}
         fallback={
           <Show when={props.on}>
-            <Icon of={Check} class="shrink-0" />
+            <Icon of={Check} class="shrink-0 text-accent" />
           </Show>
         }
       >

@@ -112,7 +112,7 @@ export function Slots(props: {
                   }
                   class={[
                     "grid aspect-square w-full cursor-pointer place-items-center rounded-md border border-dashed border-border text-xs text-muted tabular-nums",
-                    { "ring-2 ring-foreground": replacing() === i() },
+                    { "ring-2 ring-accent": replacing() === i() },
                   ]}
                 >
                   {i() + 1}
@@ -123,7 +123,7 @@ export function Slots(props: {
                 <div
                   class={[
                     "relative aspect-square overflow-hidden rounded-md",
-                    { "ring-2 ring-foreground": replacing() === i() },
+                    { "ring-2 ring-accent": replacing() === i() },
                   ]}
                 >
                   <button
