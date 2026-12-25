@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
 import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid, Play } from "lucide";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -54,7 +54,7 @@ export const showSides = () => saveStrip({ source: "compare" });
 export const showVersions = () => saveStrip({ source: "versions" });
 
 /** The item's whole run, newest first as the gallery lists it, read whether or not the gallery has loaded it. */
-function useRun(item: () => StoreMedia, on = () => true) {
+function useRun(item: () => StoreMedia, on = () => true, pageAll = on) {
   const run = useInfiniteQuery(() => {
     const m = item();
     return {
@@ -65,7 +65,7 @@ function useRun(item: () => StoreMedia, on = () => true) {
     };
   });
   createEffect(
-    () => run.hasNextPage && !run.isFetchingNextPage,
+    () => pageAll() && run.hasNextPage && !run.isFetchingNextPage && !run.isFetchNextPageError,
     (more) => void (more && run.fetchNextPage({ cancelRefetch: false })),
   );
   return () => (item().setId && on() && run.isSuccess ? run.data : [item()]);
@@ -112,6 +112,7 @@ export function Strip(props: {
   const compared = useCompared();
   let el!: HTMLDivElement,
     frame = 0;
+  onCleanup(() => cancelAnimationFrame(frame));
   // Only an end with more past it fades; read once a frame while the strip scrolls.
   const edges = (d: HTMLElement) => {
     d.style.setProperty("--fade-start", d.scrollLeft > 1 ? "" : "0px");
@@ -121,7 +122,11 @@ export function Strip(props: {
     );
   };
   const versions = useVersions(() => props.item.id);
-  const run = useRun(() => props.item);
+  const run = useRun(
+    () => props.item,
+    () => true,
+    () => strip.source === "run",
+  );
   const all = createMemo(() =>
     versions.isSuccess ? (versions.data ?? [props.item]) : [props.item],
   );
@@ -180,7 +185,9 @@ export function Strip(props: {
       <div
         ref={(d) => {
           el = d;
-          new ResizeObserver(() => edges(d)).observe(d);
+          const observer = new ResizeObserver(() => edges(d));
+          observer.observe(d);
+          onCleanup(() => observer.disconnect());
         }}
         onScroll={() => {
           frame ||= requestAnimationFrame(() => {

@@ -150,7 +150,7 @@ export default function Viewer() {
   // the remembered model and size.
   const upscale = async (m: StoreMedia) => {
     if (m.kind === "audio" || (await versions.flip(m))) return;
-    if (actions.menus.upscale.available(m)) actions.upscale(m, itemChoices.sizeRequest());
+    if (actions.menus.upscale.grows(m)) actions.upscale(m, itemChoices.sizeRequest());
   };
   const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
   // An item outside the list (a version, a new result) joins it after the current one; an upscale
@@ -313,9 +313,13 @@ export default function Viewer() {
   createEffect(id, (n) => {
     const at = pswp && items[pswp.potentialIndex];
     if (!at || at.id === n) return;
+    let stale = false;
     void Promise.resolve(items.find((x) => x.id === n) ?? cachedMedia(n) ?? fetchItem(n)).then(
-      (m) => place(m, at.upscaleId === n || (at.action === "upscale" && at.parentId === n)),
+      (m) =>
+        !stale && place(m, at.upscaleId === n || (at.action === "upscale" && at.parentId === n)),
+      reportError,
     );
+    return () => (stale = true);
   });
   createEffect(ui, (on) => void pswp?.element?.classList.toggle("pswp--ui-visible", on));
   // The Next arrow stays clear of the details panel.

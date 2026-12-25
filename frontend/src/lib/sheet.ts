@@ -87,11 +87,13 @@ export function createSheetMotion(onDismiss: () => void) {
     hold(leaving, FRAME_MS);
     return leaving.map((a) => a.finished);
   };
-  let from = 0;
+  let from = 0,
+    height = 1;
   const settle = (dy: number, vy: number) =>
-    (flung(dy, vy, Infinity) ? vy > 0 : y > panel.offsetHeight / 2) ? onDismiss() : move(0);
+    (flung(dy, vy, Infinity) ? vy > 0 : y > height / 2) ? onDismiss() : move(0);
   const grab = () => {
-    // Caught mid-slide, the panel stays where it is under the finger.
+    // Caught mid-slide, the panel stays where it is under the finger; measure once before writing transforms.
+    height = panel.offsetHeight || 1;
     from = y = new DOMMatrix(getComputedStyle(panel).transform).m42;
     release();
     panel.getAnimations().forEach((a) => a.cancel());
@@ -103,8 +105,7 @@ export function createSheetMotion(onDismiss: () => void) {
       dragged = true;
       y = Math.max(0, from + d.y);
       panel.style.transform = `translateY(${y}px)`;
-      const h = panel.offsetHeight || 1;
-      backdrop.style.opacity = String(Math.max(0, 1 - y / h));
+      backdrop.style.opacity = String(Math.max(0, 1 - y / height));
     },
     end: (d: Drag) => settle(d.y, d.vy),
     cancel: () => settle(0, 0),

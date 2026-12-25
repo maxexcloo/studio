@@ -32,11 +32,11 @@ export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
   return (
     <Show when={valued().length}>
       <dl class={["flex flex-wrap gap-x-4 gap-y-0.5 text-xs", props.class]}>
-        <For each={valued()}>
-          {([label, value]) => (
+        <For each={valued()} keyed={([label]) => label}>
+          {(stat) => (
             <div class="flex gap-1.5 whitespace-nowrap">
-              <dt class="text-muted">{label}</dt>
-              <dd class="tabular-nums">{value}</dd>
+              <dt class="text-muted">{stat()[0]}</dt>
+              <dd class="tabular-nums">{stat()[1]}</dd>
             </div>
           )}
         </For>
@@ -91,7 +91,7 @@ export function StatTable(props: {
       <button
         type="button"
         class={[
-          "relative cursor-pointer rounded-sm outline-none focus-visible:status-focused",
+          "relative cursor-pointer touch-target rounded-sm outline-none focus-visible:status-focused",
           sort() === label && "text-foreground",
         ]}
         onClick={() => setChosen(label)}
@@ -119,14 +119,14 @@ export function StatTable(props: {
             >
               {heading(firstColumn(), false)}
             </th>
-            <For each={columns()}>
+            <For each={columns()} keyed={(label) => label}>
               {(label) => (
                 <th
                   class="py-2 pl-4 text-right font-normal whitespace-nowrap last:pr-4"
-                  aria-sort={sort() === label ? "descending" : undefined}
+                  aria-sort={sort() === label() ? "descending" : undefined}
                 >
-                  {heading(label, true)}
-                  <Show when={unit(label)}>{(u) => <div class="opacity-70">{u()}</div>}</Show>
+                  {heading(label(), true)}
+                  <Show when={unit(label())}>{(u) => <div class="opacity-70">{u()}</div>}</Show>
                 </th>
               )}
             </For>
@@ -150,10 +150,10 @@ export function StatTable(props: {
                   <div class="truncate">{r().name}</div>
                   <div class="truncate text-xs text-muted empty:hidden">{r().flag}</div>
                 </td>
-                <For each={columns()}>
+                <For each={columns()} keyed={(label) => label}>
                   {(label) => (
                     <td class="py-2.5 pl-4 text-right whitespace-nowrap tabular-nums last:pr-4">
-                      {r().stats.find(([l]) => l === label)?.[1]}
+                      {r().stats.find(([l]) => l === label())?.[1]}
                     </td>
                   )}
                 </For>

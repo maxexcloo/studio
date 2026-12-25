@@ -99,7 +99,7 @@ export default function Taste() {
         </Group>
         <Confirm
           open={!!confirm()}
-          onOpenChange={() => setConfirm(undefined)}
+          onOpenChange={(open) => !open && setConfirm(undefined)}
           title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
           action={confirm() === "clear" ? "Clear" : "Reset"}
           danger

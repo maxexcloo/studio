@@ -68,14 +68,14 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   await open(page, `/images/${id}`);
   await viewerReady(page);
   await viewerAction(page, "More");
-  await pick(page, "New Character");
+  await pick(page, "New Character…");
   const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(wizard.locator(`img[src*="/${id}/"]`)).toBeVisible();
   await wizard.getByRole("textbox", { name: "Description", exact: true }).fill("a sailor");
   await wizard.getByRole("button", { name: "Close", exact: true }).click();
   await expect(wizard).toBeHidden();
   await viewerAction(page, "More");
-  await pick(page, "New Character");
+  await pick(page, "New Character…");
   await expect(wizard.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
     "a sailor",
   );

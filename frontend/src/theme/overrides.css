@@ -278,11 +278,11 @@ body {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
-.pswp {
-  --pswp-root-z-index: 40;
+.pswp.pswp {
+  --pswp-root-z-index: var(--layer-viewer);
   --pswp-bg: var(--color-media);
 }
-.pswp .pswp__hide-on-close {
+.pswp.pswp .pswp__hide-on-close {
   transition: none;
 }
 /* Desktop's page arrows are small controls on the media's edge, not a column of their own. */

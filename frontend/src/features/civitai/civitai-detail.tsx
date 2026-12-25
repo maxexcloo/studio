@@ -19,6 +19,7 @@ import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
+import { TextLink } from "../../ui/text-link";
 import { toast } from "../../ui/toast";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
@@ -317,13 +318,12 @@ function ModelDetails(props: { page: Page }) {
       <TitleSection title={m().name}>
         <Show when={creator()}>
           <p>
-            <button
-              type="button"
-              class="cursor-pointer rounded-sm font-medium text-muted outline-none hover:text-foreground focus-visible:status-focused"
+            <TextLink
+              class="font-medium text-muted hover:text-foreground"
               onClick={() => p().leave({ tab: "models", creator: creator() })}
             >
               by {creator()}
-            </button>
+            </TextLink>
           </p>
         </Show>
         <p class="text-muted">

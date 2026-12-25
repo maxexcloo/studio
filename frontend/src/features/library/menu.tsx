@@ -189,13 +189,13 @@ export function useRecordMenu() {
                       body: `${e.name} is deleted from the Library and its file is removed from disk.`,
                       run: () => void remove.mutate(e).catch(() => {}),
                     });
-                  void remove
-                    .mutate(e)
-                    .then(() =>
+                  void remove.mutate(e).then(
+                    () =>
                       undoable(`Deleted ${e.name}`, () =>
                         save.mutate({ ...e, version: 0, review: !!e.reviewed }),
                       ),
-                    );
+                    () => {},
+                  );
                 },
               },
             ]

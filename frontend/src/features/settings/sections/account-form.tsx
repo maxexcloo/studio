@@ -35,6 +35,7 @@ const generate = () =>
   );
 
 const TITLES = { new: "New User", rename: "Rename", password: "Set Password" };
+const ACTIONS = { new: "Create", rename: "Rename", password: "Save" };
 
 /** New User, Rename and Set Password, with a typed password or a generated one, which shows once. */
 export function AccountForm(props: {
@@ -89,7 +90,7 @@ export function AccountForm(props: {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title={TITLES[kind()]}
       size="md"
       footer={
@@ -107,7 +108,7 @@ export function AccountForm(props: {
                 (kind() === "new" && !subject().trim())
               }
             >
-              {kind() === "new" ? "Create User" : TITLES[kind()]}
+              {ACTIONS[kind()]}
             </Button>
           </Show>
         </DialogFooter>

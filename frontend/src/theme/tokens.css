@@ -223,6 +223,7 @@
   /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> modals/sheets -> menus and popovers -> submenus -> notifications -> tap bursts. */
   --layer-raised: 10;
   --layer-dock: 30;
+  --layer-viewer: 40;
   --layer-screen: 45;
   --layer-overlay: 60;
   --layer-browse: 61;

@@ -25,7 +25,7 @@ export function ServerTools(props: {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title={`${props.server.name} Tools`}
       size="md"
     >

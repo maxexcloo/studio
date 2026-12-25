@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { BenchmarkEntry, StoreBenchmark, StoreSuite } from "../../../api/types.gen";
 import { dateTime } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { desktop } from "../../../lib/viewport";
 import {
   useBenchmarks,
@@ -164,7 +165,7 @@ export function RunBenchmark() {
   const models = useModels();
   const [open, setOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(true);
-  const installed = () => benchmarks.data?.runner.installed ?? [];
+  const installed = () => sortedBy(benchmarks.data?.runner.installed ?? [], (s) => SUITES[s]);
   const past = () => (benchmarks.data?.runner.runs ?? []).filter((r) => !underWay(r));
   const choose = (suite: StoreSuite) =>
     chooseMany({
@@ -219,14 +220,14 @@ export function RunBenchmark() {
                 onChange={setQuick}
               />
             </Show>
-            <For each={installed()}>
+            <For each={installed()} keyed={(suite) => suite}>
               {(suite) => (
-                <Row label={SUITES[suite]} hint={TESTS[suite]}>
+                <Row label={SUITES[suite()]} hint={TESTS[suite()]}>
                   <Button
                     size="sm"
                     variant="secondary"
-                    aria-label={`Run ${SUITES[suite]}`}
-                    onClick={() => choose(suite)}
+                    aria-label={`Run ${SUITES[suite()]}`}
+                    onClick={() => choose(suite())}
                   >
                     Run
                   </Button>

@@ -223,34 +223,34 @@ export const useDelete = () =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
   }));
-const sharesOf = async (id: number) =>
-  (await api.request("GET /api/plugins/shares/media/{id}", { params: { id: String(id) } })) ?? [];
-// Which items have public share pages, learnt as each one's menu first asks and kept current here.
-const [linked, setLinked] = createSignal<Record<number, boolean>>({}, { ownedWrite: true });
-const asked = new Set<number>();
-const know = (id: number, has: boolean) => setLinked((all) => ({ ...all, [id]: has }));
+const [shareChanges, setShareChanges] = createSignal(0, { ownedWrite: true });
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.query.queryKey[2] === "shares" && event.type !== "observerResultsUpdated")
+    setShareChanges((n) => n + 1);
+});
 /** Whether the item has a public share page; false until known, and the first ask finds out. */
 export const hasLinks = (id: number) => {
-  if (!asked.has(id)) {
-    asked.add(id);
-    sharesOf(id).then(
-      (list) => know(id, list.length > 0),
-      () => asked.delete(id),
-    );
-  }
-  return !!linked()[id];
+  shareChanges();
+  const options = queries.shares(id);
+  const state = queryClient.getQueryState(options.queryKey);
+  if (!state || (state.isInvalidated && state.fetchStatus === "idle"))
+    void queryClient.prefetchQuery(options);
+  return (state?.data?.length ?? 0) > 0;
 };
 /** Creates the item's public share page, or returns the one it has. */
 export const shareLink = async (id: number) => {
-  const { url } = await api.request("POST /api/plugins/shares/media/{id}", {
+  const created = await api.request("POST /api/plugins/shares/media/{id}", {
     params: { id: String(id) },
   });
-  know(id, true);
-  return url;
+  queryClient.setQueryData(queries.shares(id).queryKey, (list) => [
+    ...(list ?? []).filter((s) => s.id !== created.id),
+    { createdAt: created.createdAt, id: created.id, url: created.url },
+  ]);
+  return created.url;
 };
 /** Revokes every public share page of the item. */
 export const revokeShares = async (id: number) => {
-  const shares = await sharesOf(id);
+  const shares = (await queryClient.fetchQuery(queries.shares(id))) ?? [];
   await Promise.all(
     shares.map((s) =>
       api.request("DELETE /api/plugins/shares/media/{id}/{share}", {
@@ -258,7 +258,7 @@ export const revokeShares = async (id: number) => {
       }),
     ),
   );
-  know(id, false);
+  queryClient.setQueryData(queries.shares(id).queryKey, []);
 };
 export const useImportUrl = () =>
   useMutation(() => ({

@@ -3,7 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { playWhileSeen } from "../../lib/play";
+import { playWhileSeen, releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -48,7 +48,11 @@ export function Fitted(props: {
         <video
           ref={(v) => {
             load.video(v);
-            onCleanup(playWhileSeen(v));
+            const stop = playWhileSeen(v);
+            onCleanup(() => {
+              stop();
+              releaseVideo(v);
+            });
           }}
           src={displayUrl(props.item)}
           poster={posterUrl(props.item)}
@@ -150,11 +154,14 @@ export function Split(props: {
       return within(r, { z: to, x: x - ((x - v.x) * to) / v.z, y: y - ((y - v.y) * to) / v.z });
     });
   // oxlint-disable-next-line solid/reactivity -- a key calls it, as a handler would
-  zoomShown = (by) => {
+  const zoom: (by: number) => void = (by) => {
     r = box.getBoundingClientRect();
     zoomAt(r.width / 2, r.height / 2, view().z * by);
   };
-  onCleanup(() => (zoomShown = undefined));
+  zoomShown = zoom;
+  onCleanup(() => {
+    if (zoomShown === zoom) zoomShown = undefined;
+  });
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     r = box.getBoundingClientRect();

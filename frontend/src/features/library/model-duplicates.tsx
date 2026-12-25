@@ -45,7 +45,7 @@ export function Duplicates(props: { open: boolean; onClose: () => void }) {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onClose()}
+      onOpenChange={(open) => !open && props.onClose()}
       title="Duplicates"
       size="lg"
       footer={

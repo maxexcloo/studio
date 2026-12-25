@@ -1,4 +1,4 @@
-import { createStore } from "solid-js";
+import { createStore, getOwner, onCleanup } from "solid-js";
 
 import { accountKey } from "./account";
 
@@ -42,7 +42,7 @@ export function persisted<T extends object>(
     });
   };
   // Another tab's save replaces this tab's copy of the saved keys.
-  window.addEventListener("storage", (e) => {
+  const onStorage = (e: StorageEvent) => {
     if (e.key !== name() || e.storageArea !== localStorage) return;
     const stored = parse(e.newValue);
     for (const f of unsaved) delete stored[f];
@@ -51,6 +51,8 @@ export function persisted<T extends object>(
     setState((s) => {
       Object.assign(s, next);
     });
-  });
+  };
+  window.addEventListener("storage", onStorage);
+  if (getOwner()) onCleanup(() => window.removeEventListener("storage", onStorage));
   return [state, save] as const;
 }

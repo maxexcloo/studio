@@ -18,6 +18,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/nav-pill";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
 import { Activity } from "../activity/activity";
@@ -49,10 +50,7 @@ export function TopBar() {
   // buttons, and below 390 px the mark gives way, never Account. Each is as wide as it is tall, so the
   // selected one is a circle.
   const crowded = () => pages().length > 5;
-  const size = () =>
-    crowded()
-      ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
-      : TAB;
+  const size = () => (crowded() ? NAV_TAB_CROWDED : NAV_TAB);
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   const pageTarget = (p: Page) => {
     if (p === "iterate") return iteratePath();
@@ -100,42 +98,36 @@ export function TopBar() {
   return (
     <Bar class="shell-top frosted" crowded={crowded()} ref={tapToTop(() => scrollers.get(page()))}>
       {/* Keeps the pill to its tabs where its column is wider. Each tab links to its page (`follow`). */}
-      <nav aria-label="Pages" class="justify-self-center">
-        <div class={`tabs__list-container ${PILL}`}>
-          <div class="tabs__list" data-orientation="horizontal">
-            <span
-              ref={(el) => (indicator.el = el)}
-              class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
-              style={{
-                transform: `translateX(${pages().indexOf(page()) * 100}%)`,
-              }}
-            />
-            <For each={pages()}>
-              {(p) => (
-                <a
-                  href={pageTarget(p)}
-                  onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
-                  aria-label={TABS[p].label}
-                  title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
-                  aria-current={p === page() ? "page" : undefined}
-                  data-selected={p === page() ? "" : undefined}
-                  draggable="false"
-                  onPointerEnter={() => preload(p)}
-                  onFocus={() => preload(p)}
-                  class={`tabs__tab relative shrink-0 px-0 ${size()}`}
-                >
-                  <Icon of={TABS[p].icon} class="size-5" />
-                  <Show when={p === "dream" && hasPlugin(me, "dream")}>
-                    <Errored fallback={null}>
-                      <TabBadge />
-                    </Errored>
-                  </Show>
-                </a>
-              )}
-            </For>
-          </div>
-        </div>
-      </nav>
+      <NavPill
+        label="Pages"
+        index={pages().indexOf(page())}
+        crowded={crowded()}
+        indicatorRef={(el) => (indicator.el = el)}
+      >
+        <For each={pages()}>
+          {(p) => (
+            <a
+              href={pageTarget(p)}
+              onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
+              aria-label={TABS[p].label}
+              title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
+              aria-current={p === page() ? "page" : undefined}
+              data-selected={p === page() ? "" : undefined}
+              draggable="false"
+              onPointerEnter={() => preload(p)}
+              onFocus={() => preload(p)}
+              class={`tabs__tab relative shrink-0 px-0 ${size()}`}
+            >
+              <Icon of={TABS[p].icon} class="size-5" />
+              <Show when={p === "dream" && hasPlugin(me, "dream")}>
+                <Errored fallback={null}>
+                  <TabBadge />
+                </Errored>
+              </Show>
+            </a>
+          )}
+        </For>
+      </NavPill>
     </Bar>
   );
 }
@@ -172,12 +164,6 @@ export function Bar(props: {
     </header>
   );
 }
-
-/** A tab, as wide as it is tall, so the selected one is a circle. */
-export const TAB = "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
-
-/** The tab pill: round, its segments 3px inside. */
-export const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 
 /** A round header button beside the pill, with a muted icon like an unselected tab. */
 // Already 44px on touch, so without the tap layer `touch-target` adds: a tap in the bar's gap beside

@@ -1,5 +1,5 @@
 import { Clock, Globe, Link as LinkIcon, Rss, Search, User, type IconNode } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
@@ -146,6 +146,8 @@ export function SearchField(props: {
     ];
   };
   const rows = () => rowsFor(text().trim());
+  const openList = () => active() && rows().length > 0;
+  const listId = createUniqueId();
   return (
     <div
       ref={root}
@@ -169,14 +171,20 @@ export function SearchField(props: {
         value={text()}
         onChange={setText}
         autocomplete="off"
+        aria-autocomplete="list"
+        aria-expanded={openList() ? "true" : "false"}
+        aria-controls={openList() ? listId : undefined}
         onClear={() => {
           setText("");
           if (spot().q) go({ q: "" });
         }}
       />
-      <Show when={active() && rows().length}>
+      <Show when={openList()}>
         {/* On phones it takes the screen's width under the header. */}
         <div
+          id={listId}
+          role="listbox"
+          aria-label="Suggestions"
           class="popover absolute top-full left-0 z-(--layer-raised) mt-1.5 max-h-[60svh] w-full overflow-y-auto overscroll-contain p-1 max-md:fixed max-md:inset-x-2 max-md:top-auto max-md:w-auto"
           // Keeps the field focused through a press, so the press lands.
           onPointerDown={(e: PointerEvent) => e.preventDefault()}

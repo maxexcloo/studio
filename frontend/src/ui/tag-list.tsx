@@ -17,7 +17,7 @@ export function TagList<T>(props: {
 }) {
   const [all, setAll] = createSignal(false);
   /** The height of the first two rows, while there are more. */
-  const [fold, setFold] = createSignal<number>();
+  const [fold, setFold] = createSignal<number | undefined>(undefined, { ownedWrite: true });
   let list!: HTMLDivElement;
   const folded = () => !all() && fold() !== undefined;
   const measure = () => {
@@ -38,9 +38,9 @@ export function TagList<T>(props: {
     () => props.of,
     () => void setAll(false),
   );
-  // A list that changes without changing height is measured again.
+  // Measure again after list updates or toggling expanded state (post-flush so `all()` is current).
   createEffect(
-    () => props.items,
+    () => [props.items, all()] as const,
     () => measure(),
   );
   return (
@@ -58,10 +58,7 @@ export function TagList<T>(props: {
           class="mt-1"
           expanded={all()}
           count={props.items.length}
-          onToggle={() => {
-            setAll(!all());
-            measure();
-          }}
+          onToggle={() => setAll(!all())}
         />
       </Show>
     </div>

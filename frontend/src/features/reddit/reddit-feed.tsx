@@ -1,5 +1,5 @@
 import { Copy, FolderInput, Trash2 } from "lucide";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import { redditQueries } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
@@ -134,8 +134,19 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
           else setSelected(new Set<string>());
         },
       }));
-  // Two at a time, so a long feed doesn't flood Redlib; closing the dialog ends it.
+  // Two at a time, so a long feed doesn't flood Redlib; closing or unmounting ends it.
   let run = 0;
+  const cancelCheck = () => {
+    run++;
+    setChecking(false);
+  };
+  onCleanup(cancelCheck);
+  createEffect(
+    () => [props.open, props.feed] as const,
+    ([open]) => {
+      if (!open) cancelCheck();
+    },
+  );
   const check = async () => {
     const mine = ++run;
     const queue = subs().filter((s) => !statuses().has(s));
@@ -152,8 +163,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
     if (mine === run) setChecking(false);
   };
   const shut = () => {
-    run++;
-    setChecking(false);
+    cancelCheck();
     close();
   };
 

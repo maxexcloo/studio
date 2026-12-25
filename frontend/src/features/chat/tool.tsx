@@ -356,7 +356,7 @@ function Generation(props: {
       .join(" · ");
   const open = () =>
     navigate(
-      `/${made().every((r) => r.kind === "video") ? "videos" : "images"}?ids=${made()
+      `/${made().every((r) => r.kind === "video") ? "videos" : made().every((r) => r.kind === "audio") ? "audio" : "images"}?ids=${made()
         .map((r) => r.id)
         .join(",")}`,
     );
@@ -513,13 +513,18 @@ const pretty = (json: string) => {
 
 const busy = new Set(["queued", "running", "cancelling"]);
 
-/** What a generation's runs make: "4 Images", "1 Video". */
+/** What a generation's runs make: "4 Images", "1 Video", "1 Audio". */
 function madeLabel(jobs: StoreJob[]) {
   const videos = jobs.filter((j) => j.kind === "video").length;
+  const audio = jobs.filter((j) => j.kind === "audio").length;
   const images = jobs
-    .filter((j) => j.kind !== "video")
+    .filter((j) => j.kind !== "video" && j.kind !== "audio")
     .reduce((n, j) => n + (j.requestSummary?.count ?? 1), 0);
-  return [images && count(images, "Image"), videos && count(videos, "Video")]
+  return [
+    images && count(images, "Image"),
+    videos && count(videos, "Video"),
+    audio && count(audio, "Audio", "Audio"),
+  ]
     .filter(Boolean)
     .join(" · ");
 }

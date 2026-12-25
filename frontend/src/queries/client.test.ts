@@ -94,3 +94,15 @@ test("a shared reader is made once, for every caller", async () => {
   expect(useReader()).toBe(useReader());
   expect(made).toBe(1);
 });
+
+test("defaultQueryOptions keeps select references stable so TanStack memoises select", async () => {
+  const { queryClient } = await import("./client");
+  const a = queryClient.defaultQueryOptions({ queryKey: ["stable-a"] });
+  const b = queryClient.defaultQueryOptions({ queryKey: ["stable-b"] });
+  expect(a.select).toBe(b.select);
+  const pick = (d: { n: number }) => d.n * 2;
+  const c = queryClient.defaultQueryOptions({ queryKey: ["stable-c"], select: pick });
+  const d = queryClient.defaultQueryOptions({ queryKey: ["stable-d"], select: pick });
+  expect(c.select).toBe(d.select);
+  expect(queryClient.defaultQueryOptions(c).select).toBe(c.select);
+});

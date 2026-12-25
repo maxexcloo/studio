@@ -22,28 +22,30 @@ export function ShortcutGroups(props: { scopes: Scope[] }) {
       each={props.scopes.filter((s) =>
         pluginList.every((p) => p.shortcuts !== s.name || hasPlugin(me, p.id)),
       )}
+      keyed={(scope) => scope.name}
     >
       {(scope) => (
-        <Group title={scope.name}>
+        <Group title={scope().name}>
           <For
             each={sortedBy(
               // Accept is Dream's key in the viewer.
-              scope.list.filter(
+              scope().list.filter(
                 (s) =>
-                  scope.name !== "Viewer" ||
+                  scope().name !== "Viewer" ||
                   s.label !== SHORTCUTS.Viewer.accept.label ||
                   hasPlugin(me, "dream"),
               ),
               (s) => s.label,
             )}
+            keyed={(s) => s.label}
           >
             {(s) => (
-              <Row label={s.label}>
+              <Row label={s().label}>
                 <Keys
                   keys={
-                    scope.name === "Composer" && s.label === generate.label
+                    scope().name === "Composer" && s().label === generate.label
                       ? generateKeys(enter())
-                      : s.keys
+                      : s().keys
                   }
                 />
               </Row>

@@ -1,4 +1,5 @@
-import { BookOpen, Pencil } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { BookOpen, Images, Pencil, WandSparkles } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
 import { matches } from "../../lib/search";
@@ -9,12 +10,18 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ABOUT } from "../gallery/about";
+import { showFacet, type Kind } from "../gallery/state";
+import { useModelInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
 import { openGuide } from "./guide";
 import { typeOrder, typeTitle } from "./type-groups";
 
+const kindFor = (type: string): Kind | undefined =>
+  type === "Image" ? "image" : type === "Video" ? "video" : type === "Audio" ? "audio" : undefined;
+
 /** The cloud models, which take a guide like Radiance's; Models' search and Show apply, its filters hide them. */
 export function CloudModels(props: { q: string; type: string; filtered: boolean }) {
+  const navigate = useNavigate();
   const cloud = useCloudModels(),
     familyName = useFamilyName();
   const guides = useLibraryItems(() => "guides");
@@ -59,6 +66,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
       <div class="space-y-5 pt-5">
         <For each={types()}>
           {(type) => {
+            const kind = kindFor(type);
             const list = () => rows().filter((m) => m.kinds.includes(type));
             return (
               <Group
@@ -78,7 +86,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                         .filter(Boolean)
                         .join(" · ")}
                       onOpen={() => (isAdmin(me) ? edit(m()) : guide(m()))}
-                      menu={[
+                      menu={() => [
                         ...(isAdmin(me)
                           ? [
                               {
@@ -88,12 +96,35 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                               },
                             ]
                           : []),
+                        ...(kind
+                          ? [
+                              {
+                                label: "Use in Composer",
+                                description: ABOUT.inComposer,
+                                icon: <Icon of={WandSparkles} />,
+                                onSelect: () => {
+                                  useModelInComposer(kind, m().id);
+                                  navigate("/create");
+                                },
+                              },
+                            ]
+                          : []),
                         {
+                          divider: isAdmin(me) || !!kind,
                           label: "Guide…",
                           description: ABOUT.guide,
                           icon: <Icon of={BookOpen} />,
                           onSelect: () => guide(m()),
                         },
+                        ...(kind
+                          ? [
+                              {
+                                label: "Show in Gallery",
+                                icon: <Icon of={Images} />,
+                                onSelect: () => showFacet(navigate, kind, "model", m().id),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   )}

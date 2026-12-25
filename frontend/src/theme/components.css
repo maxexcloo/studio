@@ -11,7 +11,7 @@
     cursor: var(--cursor-interactive);
     /* An off switch's track stands 3:1 clear of the page and of a card in every preset. */
     --switch-off: color-mix(in oklab, var(--foreground) 48%, var(--background));
-    --switch-thumb-off: #ffffff;
+    --switch-thumb-off: var(--color-on-media);
   }
   [data-theme="dark"] .switch {
     --switch-thumb-off: color-mix(in oklab, var(--foreground) 78%, var(--background));
@@ -36,7 +36,7 @@
     }
   }
   .switch__thumb {
-    @apply relative ms-0.5 flex h-4 w-5.5 origin-center transform-gpu rounded-lg text-black shadow-field motion-reduce:transition-none;
+    @apply relative ms-0.5 flex h-4 w-5.5 origin-center transform-gpu rounded-lg text-shade shadow-field motion-reduce:transition-none;
     background-color: var(--switch-thumb-off);
     transition:
       translate var(--duration-base) var(--ease-spring),
@@ -242,7 +242,7 @@
   }
   .button--brand {
     --button-bg: var(--brand);
-    --button-bg-hover: color-mix(in oklab, var(--brand) 90%, white);
+    --button-bg-hover: color-mix(in oklab, var(--brand) 90%, var(--color-on-media));
     --button-bg-pressed: var(--brand);
     --button-fg: var(--brand-foreground);
     /* With nothing to do it stays neutral, so orange marks only what can be sent. */

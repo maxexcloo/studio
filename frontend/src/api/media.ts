@@ -27,7 +27,7 @@ export const posterUrl = (m: Pick<StoreMedia, "id" | "kind">) =>
     : api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
 const placeholders = new Map<string, string>();
 /** Counts the idle batches `warmPlaceholders` has made, for tiles waiting on one. */
-const [warmed, setWarmed] = createSignal(0);
+const [warmed, setWarmed] = createSignal(0, { ownedWrite: true });
 /** An item's ThumbHash as an image URL, or none until Studio has made one. */
 export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
   if (!m.thumbhash) return undefined;
@@ -41,13 +41,23 @@ export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
 /** Makes the placeholders of items about to show while the browser is idle, so tiles that mount mid-scroll find them made. */
 export function warmPlaceholders(items: Pick<StoreMedia, "thumbhash">[]) {
   const waiting = items.filter((m) => m.thumbhash && !placeholders.has(m.thumbhash));
+  if (!waiting.length) return;
   let next = 0;
+  const schedule =
+    typeof requestIdleCallback === "function"
+      ? (fn: (deadline: IdleDeadline) => void) => requestIdleCallback(fn)
+      : (fn: (deadline: IdleDeadline) => void) =>
+          setTimeout(() => {
+            const end = performance.now() + 8;
+            fn({ didTimeout: false, timeRemaining: () => Math.max(0, end - performance.now()) });
+          }, 16);
   const work = (deadline: IdleDeadline) => {
+    const start = next;
     while (next < waiting.length && deadline.timeRemaining() > 1) placeholderUrl(waiting[next++]!);
-    setWarmed((n) => n + 1);
-    if (next < waiting.length) requestIdleCallback(work);
+    if (next > start) setWarmed((n) => n + 1);
+    if (next < waiting.length) schedule(work);
   };
-  if (waiting.length && "requestIdleCallback" in window) requestIdleCallback(work);
+  schedule(work);
 }
 /** `placeholderUrl` as a CSS background. */
 export const placeholderOf = (m: Pick<StoreMedia, "thumbhash">) => {

@@ -66,7 +66,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onClose()}
+      onOpenChange={(open) => !open && props.onClose()}
       title={entry ? "Edit Radiance" : "Add to Radiance"}
       size="lg"
       footer={

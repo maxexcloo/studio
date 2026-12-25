@@ -24,18 +24,18 @@ export const familyGroups = (
 };
 
 /** Ticks every one of `ids` when not all are ticked, else unticks them, keeping the rest. */
-export const toggleAll = (value: string[], ids: string[]) =>
+const toggleAll = <T,>(value: T[], ids: T[]) =>
   ids.every((id) => value.includes(id))
     ? value.filter((id) => !ids.includes(id))
     : [...new Set([...value, ...ids])];
 
 /** `Select All`, or `Select None` once all of `ids` are ticked. */
-export function SelectAll(props: {
-  value: string[];
-  ids: string[];
+export function SelectAll<T>(props: {
+  value: T[];
+  ids: T[];
   /** Where the button stands for one group, its name. */
   of?: string;
-  onChange: (value: string[]) => void;
+  onChange: (value: T[]) => void;
 }) {
   const all = () => props.ids.every((id) => props.value.includes(id));
   return (

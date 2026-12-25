@@ -126,7 +126,7 @@ export function RecordRow(props: {
   /** A state mark at the end of the row's button, such as a selection tick. */
   mark?: JSX.Element;
   /** Left out while the row is being selected. */
-  menu?: MenuItem[];
+  menu?: MenuItem[] | (() => MenuItem[]);
   /** A media ID shown as the row's thumbnail. */
   cover?: number;
   /** Shown in place of a thumbnail, such as an avatar. */
@@ -172,7 +172,9 @@ export function RecordRow(props: {
             >
               {props.name}
             </span>
-            <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
+            <For each={props.flags?.filter((f): f is string => !!f)} keyed={(f) => f}>
+              {(f) => <Chip size="sm">{f()}</Chip>}
+            </For>
           </span>
           <span
             class={[
@@ -209,7 +211,7 @@ export const Labelled = (props: { label: string; children: JSX.Element }) => (
 );
 
 /** A list's last row: Show More at the left and any action on the whole list at the right. */
-export const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) => (
+const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) => (
   <div class="flex min-h-11 items-center gap-2 py-1.5">
     {props.more}
     <div class="ml-auto flex items-center gap-2">{props.action}</div>

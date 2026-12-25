@@ -4,7 +4,8 @@ import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { follow } from "../../lib/link";
-import { useDerived, useVersions } from "../../queries/media";
+import { ready } from "../../queries/client";
+import { cachedMedia, useDerived, useItems, useVersions } from "../../queries/media";
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
@@ -208,15 +209,26 @@ export function Lineage(props: { item: StoreMedia }) {
   );
 }
 
+const roleKind = (role: string): "image" | "video" | "audio" =>
+  role === "Clip" || role === "Sound" ? "video" : role === "Song" ? "audio" : "image";
+
 /** The pictures, frames and sounds the item took, each named by how it was used. */
 function MadeFrom(props: { item: StoreMedia }) {
   // A deleted reference drops rather than showing a broken picture.
   const [broken, setBroken] = createSignal<number[]>([]);
+  const groups = createMemo(() => referencesOf(props.item));
+  const ids = createMemo(() => groups().flatMap((g) => g.ids));
+  const fetched = useItems(ids);
+  const byId = createMemo(() => new Map((ready(fetched) ?? []).map((m) => [m.id, m])));
   const nodes = () =>
-    referencesOf(props.item).flatMap((g) =>
+    groups().flatMap((g) =>
       g.ids
         .filter((id) => !broken().includes(id))
-        .map((id) => ({ m: { id, kind: "image" as const }, depth: 0, note: g.role })),
+        .map((id) => ({
+          m: byId().get(id) ?? cachedMedia(id) ?? { id, kind: roleKind(g.role) },
+          depth: 0,
+          note: g.role,
+        })),
     );
   return (
     <Show when={nodes().length}>

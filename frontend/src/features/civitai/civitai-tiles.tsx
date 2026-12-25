@@ -15,7 +15,7 @@ import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
 import { InlineGallery } from "../browse/inline-gallery";
 import { BrowseThumbs, ImportedMark, PromptMark } from "../browse/tile-thumbs";
-import { flush, reactions, shown, typeName } from "./civitai-options";
+import { flush, reactions, shown, shownUrl, typeName } from "./civitai-options";
 
 type TileProps = {
   selecting: boolean;
@@ -326,12 +326,14 @@ export function FeedCard(
       ? (model()!.modelVersions?.[0]?.images ?? []).map((i) => ({
           kind: i.type === "video" ? ("video" as const) : ("image" as const),
           url: i.url,
+          width: i.width,
           thumbnail: i.thumbnail,
         }))
       : [
           {
             kind: item()!.kind === "video" ? ("video" as const) : ("image" as const),
             url: item()!.url,
+            width: item()!.width,
             thumbnail: item()!.thumbnail,
           },
         ];
@@ -339,7 +341,7 @@ export function FeedCard(
     pictures().map((p, i) => ({
       ...p,
       key: `${tileKey()}:${i}`,
-      video: p.kind === "video" ? { file: p.url, poster: p.thumbnail } : undefined,
+      video: p.kind === "video" ? { file: shownUrl(p, true), poster: p.thumbnail } : undefined,
       ahead: [p.thumbnail, p.kind === "image" ? wider(p.url) : undefined],
     }));
   return (
@@ -460,7 +462,7 @@ export function FeedCard(
           <Button variant="ghost" label="Dislike" onClick={() => props.onDislike()}>
             <Icon of={DISLIKE} />
           </Button>
-          <Menu label={label()} items={props.menu()} trigger={(p) => <MoreButton {...p} />} />
+          <Menu label={label()} items={props.menu} trigger={(p) => <MoreButton {...p} />} />
         </Show>
       </div>
       <Show when={props.selected}>

@@ -46,6 +46,7 @@ const applied = (
             ...i,
             onSelect: () => {
               sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
+              sel.keep([]);
             },
           };
   return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
@@ -119,10 +120,39 @@ export function useReferenceSelected() {
   };
 }
 
-export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
-  { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },
-  { label: "4×", onSelect: each((m) => actions.upscale(m, { scale: 4 })) },
-];
+/** Upscale's models and sizes for the selected items, built from the upscalers that can grow them. */
+export function upscaleItems(sel: Applied): MenuItem[] {
+  const growable = sel.picked.filter((m) => sel.actions.menus.upscale.grows(m));
+  if (!growable.length) return [];
+  const smallest = [...growable].sort((a, b) => a.width * a.height - b.width * b.height)[0]!;
+  const all = sel.actions.menus.upscale(smallest);
+  const models: MenuItem[] = [];
+  const sizes: MenuItem[] = [];
+  let section = "";
+  for (const row of all) {
+    if (row.section) section = row.section;
+    if (section === "Model") models.push(row);
+    else if (section === "Size") sizes.push(row);
+  }
+  const runModel = (label: string) => () => {
+    for (const m of growable) {
+      const row = sel.actions.menus.upscale(m).find((r) => r.label === label && !r.disabled);
+      row?.onSelect?.();
+    }
+    sel.keep([]);
+  };
+  const wired = models
+    .filter((r) => r.label !== "Choose…")
+    .map((r) => ({ ...r, hint: undefined, onSelect: runModel(r.label) }));
+  const sameSize = growable.every(
+    (m) => m.width === smallest.width && m.height === smallest.height,
+  );
+  return [
+    ...wired,
+    ...(wired.length >= 2 ? [chooseModels("Upscale", wired)] : []),
+    ...sizes.map((r) => ({ ...r, hint: sameSize ? r.hint : undefined })),
+  ];
+}
 
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   const base = applied(sel, sel.actions.menus.recreate, (i) => !!i.toggle);

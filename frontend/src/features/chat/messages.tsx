@@ -21,6 +21,7 @@ import {
   useRegenerate,
 } from "../../queries/chat";
 import { ready } from "../../queries/client";
+import { cachedMedia } from "../../queries/media";
 import { useThreadRuns } from "../../queries/runs";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -83,6 +84,7 @@ export function Messages(props: {
     const turnEnd = new Map<string, number>();
     const versionsOf = new Map<number, ChatVersions>();
     const plans = new Map<string, string>();
+    const turnAudio = new Set<string>();
     let asker = 0;
     let firstAfterUser: ChatVersions | undefined;
     for (const m of list) {
@@ -93,8 +95,10 @@ export function Messages(props: {
         if (!firstAfterUser) firstAfterUser = m.versions;
         if (firstAfterUser) versionsOf.set(m.id, firstAfterUser);
         // A turn shows only its newest plan, ticked as far as the reply got.
-        for (const call of m.tool_calls ?? [])
+        for (const call of m.tool_calls ?? []) {
           if (call.function.name === "plan") plans.set(m.turn, `${m.id}:${call.id}`);
+          if (call.function.arguments?.includes('"audio"')) turnAudio.add(m.turn);
+        }
         if (m.content) {
           const parts = turnParts.get(m.turn);
           if (parts) parts.push(m.content);
@@ -123,17 +127,20 @@ export function Messages(props: {
         }
       }
     }
-    return { results, turnText, turnEnd, versionsOf, lost, plans };
+    return { results, turnText, turnEnd, versionsOf, lost, plans, turnAudio };
   });
   // Each turn's run in the gallery, for its reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
   const made = (turn: string) => {
     const run = ready(runs)?.find((r) => r.run === `${props.id}:${turn}`);
     const title = encodeURIComponent(chat.data.conversation.title);
+    const hasAudio =
+      !run?.hasVideo &&
+      ((run?.cover && cachedMedia(run.cover)?.kind === "audio") || derived().turnAudio.has(turn));
     return (
       run && {
         count: run.members,
-        href: `/${run.hasVideo ? "videos" : "images"}?origin=chat&origin-ref=${props.id}&title=${title}&set=${run.id}`,
+        href: `/${run.hasVideo ? "videos" : hasAudio ? "audio" : "images"}?origin=chat&origin-ref=${props.id}&title=${title}&set=${run.id}`,
       }
     );
   };

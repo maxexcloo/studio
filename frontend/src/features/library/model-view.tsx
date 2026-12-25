@@ -79,7 +79,7 @@ export const RadianceCard = (props: {
 }) => (
   <Modal
     open={props.open}
-    onOpenChange={() => props.onClose()}
+    onOpenChange={(open) => !open && props.onClose()}
     title={props.title}
     size="lg"
     footer={

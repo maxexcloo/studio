@@ -119,7 +119,7 @@ function ServerForm(props: { server?: McpOutsideServer; open: boolean; onDone: (
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title={props.server ? "Edit Server" : "New Server"}
       size="md"
       footer={

@@ -69,7 +69,7 @@ import { undoKey } from "./undo";
 
 const Panel = lazy(() => import("./panel"));
 const MaskDialog = lazy(() => import("./mask-dialog"));
-const preloadPanel = () => (void Panel.preload(), void MaskDialog.preload());
+const preloadPanel = () => void Panel.preload();
 
 /** Layers above the dock (popovers, menus, sheets) and a notification's action don't count as leaving it. */
 const above = (el: Element | null) =>

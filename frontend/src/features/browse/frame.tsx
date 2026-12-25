@@ -11,10 +11,11 @@ import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { ItemButtons, Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { NAV_TAB, NavPill } from "../../ui/nav-pill";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { Bar, PILL, TAB } from "../shell/top-bar";
+import { Bar } from "../shell/top-bar";
 import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
@@ -231,31 +232,23 @@ export function BarTabs<T extends string>(props: {
 }) {
   const at = () => props.options.findIndex((o) => o.value === props.value);
   return (
-    <nav aria-label={props.label} class="justify-self-center">
-      <div class={`tabs__list-container ${PILL}`}>
-        <div class="tabs__list" data-orientation="horizontal">
-          <span
-            class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${TAB}`}
-            style={{ transform: `translateX(${at() * 100}%)` }}
-          />
-          <For each={props.options}>
-            {(o) => (
-              <button
-                type="button"
-                onClick={() => props.onChange(o.value)}
-                aria-label={o.label}
-                title={o.label}
-                aria-current={o.value === props.value ? "page" : undefined}
-                data-selected={o.value === props.value ? "" : undefined}
-                class={`tabs__tab relative shrink-0 px-0 ${TAB}`}
-              >
-                <Icon of={o.icon} class="size-5" />
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-    </nav>
+    <NavPill label={props.label} index={at()}>
+      <For each={props.options}>
+        {(o) => (
+          <button
+            type="button"
+            onClick={() => props.onChange(o.value)}
+            aria-label={o.label}
+            title={o.label}
+            aria-current={o.value === props.value ? "page" : undefined}
+            data-selected={o.value === props.value ? "" : undefined}
+            class={`tabs__tab relative shrink-0 px-0 ${NAV_TAB}`}
+          >
+            <Icon of={o.icon} class="size-5" />
+          </button>
+        )}
+      </For>
+    </NavPill>
   );
 }
 

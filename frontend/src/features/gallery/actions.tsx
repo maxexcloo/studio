@@ -217,7 +217,7 @@ export function useItemActions(options: Options = {}) {
             {
               id: "character",
               group: "discover" as const,
-              label: "New Character",
+              label: "New Character…",
               icon: icon(UserRoundPlus),
               onSelect: () =>
                 openCharacter({

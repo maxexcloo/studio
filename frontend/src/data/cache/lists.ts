@@ -112,7 +112,7 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   };
   if (query.state.data !== undefined) apply();
   const fetching =
-    beside.get(query.queryHash) ??
+    besideOf(client).get(query.queryHash) ??
     (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);
   if (!fetching) return;
   if (query.state.fetchMeta?.fetchMore) {
@@ -154,8 +154,13 @@ export function invalidate(client: QueryClient, filters: QueryFilters) {
   void client.invalidateQueries(filters);
 }
 
-/** Refetches of lists made beside them, by query hash, while in flight. */
-const beside = new Map<string, Promise<unknown>>();
+/** Refetches of lists made beside them, per client and query hash, while in flight. */
+const besideByClient = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+const besideOf = (client: QueryClient) => {
+  let map = besideByClient.get(client);
+  if (!map) besideByClient.set(client, (map = new Map()));
+  return map;
+};
 
 /**
  * Refetches a loaded list in use beside its query, under a key of its own, and writes the result
@@ -167,6 +172,7 @@ function refetchBeside(client: QueryClient, query: Query) {
   const data = query.state.data as Pages<unknown> | undefined;
   if (!data?.pages || !query.getObserversCount() || query.state.fetchStatus !== "idle")
     return false;
+  const beside = besideOf(client);
   const fetching = client
     .fetchInfiniteQuery({
       ...(query.options as Parameters<QueryClient["fetchInfiniteQuery"]>[0]),
@@ -208,6 +214,7 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
     due.set(client, batch);
     setTimeout(() => {
       due.delete(client);
+      const beside = besideOf(client);
       for (const filters of batch.values()) {
         // Lists refetched beside their query take no refetch of their own.
         const quiet = new Set<Query>();

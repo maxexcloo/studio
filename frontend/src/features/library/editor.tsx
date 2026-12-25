@@ -1,5 +1,13 @@
 import { History } from "lucide";
-import { createMemo, createSignal, createStore, Show, snapshot, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 
 import {
   MAX_ENTRY_DESCRIPTION,
@@ -308,10 +316,22 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
 function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
   const [text, setText] = createSignal(untrack(() => JSON.stringify(props.value, null, 2)));
   const [bad, setBad] = createSignal(false);
+  let last = untrack(() => JSON.stringify(props.value));
+  createEffect(
+    () => JSON.stringify(props.value),
+    (serialized) => {
+      if (serialized === last) return;
+      last = serialized;
+      setText(JSON.stringify(props.value, null, 2));
+      setBad(false);
+    },
+  );
   const type = (v: string) => {
     setText(v);
     try {
-      props.onChange(JSON.parse(v));
+      const parsed = JSON.parse(v) as JSONValue;
+      last = JSON.stringify(parsed);
+      props.onChange(parsed);
       setBad(false);
     } catch {
       setBad(true);

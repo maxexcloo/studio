@@ -208,7 +208,7 @@ export function Loras() {
               },
             ]
           : []),
-        ...(hasPlugin(me, "compare")
+        ...(hasPlugin(me, "compare") && kindOf(l) === "image"
           ? [
               {
                 label: "Test…",
@@ -421,7 +421,7 @@ export function Loras() {
               flags={[l().installed === false && "Available", l().uncensored && "Uncensored"]}
               cover={dataOf(l()).cover}
               meta={meta(l())}
-              menu={menuFor(l())}
+              menu={() => menuFor(l())}
               {...selectable(selection, l().id, () => openEditor({ entry: l() }))}
             />
           )}

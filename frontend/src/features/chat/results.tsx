@@ -24,7 +24,7 @@ import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
-import { TileThumbs } from "../gallery/tile-actions";
+import { TilePlay, TileThumbs } from "../gallery/tile-actions";
 import { pagePlace } from "../shell/pages";
 import { opening, useExtendViewer, useOpenViewer, viewerPath } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
@@ -256,6 +256,7 @@ export function Results(props: {
           onPointerOver={point}
           onFocusIn={point}
           onClick={(e) => {
+            if ((e.target as Element).closest("button")) return;
             // A tile opens from what the card knows, before its item's record has arrived.
             const m = tile(e);
             if (m) return follow(e, () => (opening.set(m.id, m), openViewer(m, sequence())));
@@ -376,6 +377,7 @@ function Made(props: {
     () => !!cachedMedia(props.id) || props.ready,
   );
   const m = () => (item.isSuccess ? item.data : undefined);
+  const audio = () => props.kind === "audio";
   const clip = useHoverPlay(() => props.kind === "video");
   const load = useLoading();
   return (
@@ -388,9 +390,9 @@ function Made(props: {
         aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
         class={[
           "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused-field",
-          { "ring-2 ring-accent": props.marked },
+          props.marked ? "ring-2 ring-accent" : audio() && "ring-1 ring-border ring-inset",
         ]}
-        style={{ background: m() && warmedPlaceholderOf(m()!) }}
+        style={{ background: audio() ? undefined : m() && warmedPlaceholderOf(m()!) }}
         onPointerEnter={clip.enter}
         onPointerLeave={clip.leave}
       >
@@ -404,7 +406,7 @@ function Made(props: {
           class={["size-full object-cover select-none", { "opacity-40": m()?.verdict === "hide" }]}
         />
         <HoverClip src={displayUrl(props)} playing={clip.playing()} />
-        <Show when={load.loading()}>
+        <Show when={load.loading() && !audio()}>
           <LoadingSign class="top-2 right-2" />
         </Show>
         <Show when={m()}>
@@ -414,15 +416,26 @@ function Made(props: {
                 shown="always"
                 actions="never"
                 badges={
-                  <Show when={m().kind === "video"}>
+                  <Show when={m().duration}>
                     <span class={PILL}>{duration(m().duration)}</span>
                   </Show>
                 }
               />
-              <Show when={!props.small}>
+              <Show when={!props.small || audio()}>
                 <TileFoot
-                  caption="never"
-                  buttons={<TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />}
+                  caption={audio() ? "always" : "never"}
+                  plain={audio()}
+                  title={audio() ? m().title || mediaLabel(m()) : undefined}
+                  buttons={
+                    <>
+                      <Show when={audio()}>
+                        <TilePlay item={m()} />
+                      </Show>
+                      <Show when={!props.small}>
+                        <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
+                      </Show>
+                    </>
+                  }
                 />
               </Show>
             </>

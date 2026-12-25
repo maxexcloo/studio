@@ -318,17 +318,12 @@ export default function Iterate() {
       <Show when={wide() || listing()}>
         <aside
           aria-label="Iterate"
-          inert={!wide() && !listing()}
           class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
         >
           <TrailList trails={trails()} loading={loading()} />
         </aside>
       </Show>
-      <div
-        hidden={listing()}
-        inert={listing()}
-        class="relative flex min-h-0 min-w-0 flex-1 flex-col"
-      >
+      <div hidden={listing()} class="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <DetailHeader
           title={shown()?.name ?? "New Session"}
           back={

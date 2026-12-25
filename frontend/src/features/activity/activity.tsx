@@ -96,7 +96,10 @@ function Glyph() {
 /** Opens Activity as its header button does, with a job's row in view. */
 export function openActivity(job: number) {
   setWantedJob(job);
-  document.querySelector<HTMLElement>("[data-activity]")?.click();
+  [...document.querySelectorAll<HTMLElement>("[data-activity]")]
+    .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")
+    .at(-1)
+    ?.click();
   // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.
   let frames = 60;
   const find = () => {

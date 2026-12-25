@@ -47,7 +47,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onClose()}
+      onOpenChange={(open) => !open && props.onClose()}
       title={`Test ${props.lora.name}`}
       size="lg"
       footer={

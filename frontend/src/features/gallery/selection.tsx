@@ -118,8 +118,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
             { ...createAction("recreate"), items: recreateItems(sel(), each) },
-            ...(picked().some((m) => actions.menus.upscale.available(m))
-              ? [{ ...createAction("upscale"), items: upscaleItems(each, actions) }]
+            ...(upscaleItems(sel()).length
+              ? [{ ...createAction("upscale"), items: upscaleItems(sel()) }]
               : []),
           ],
     rate: [

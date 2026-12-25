@@ -1,4 +1,5 @@
 import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
+import { variantCount } from "../composer/compare";
 import { type Compare, switchKind, updateDraft } from "../composer/draft";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];
@@ -57,6 +58,6 @@ export function comparisonDraft(input: CompareRunInput) {
     steps: s.steps,
     guidance: s.guidance,
     sampler: s.sampler,
-    compare: axis && axis.values.length > 1 ? axis : null,
+    compare: axis && variantCount(axis) > 1 ? axis : null,
   });
 }

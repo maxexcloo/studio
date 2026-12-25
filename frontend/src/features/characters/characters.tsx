@@ -1,14 +1,16 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
+import { MessageSquare, Pencil, Plus, Trash2, UserRound, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
+import { setHandover } from "../../lib/handover";
 import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useCharacters, useDeleteCharacter } from "../../queries/characters";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -84,6 +86,7 @@ export function Characters() {
 }
 
 function CharacterCard(props: { character: StoreCharacter; onEdit: () => void }) {
+  const me = useMe();
   const remove = useDeleteCharacter();
   const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
@@ -107,7 +110,7 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
       <Menu
         label={`${c().name} Actions`}
         trigger={(t) => <MoreButton {...t} for={c().name} />}
-        items={[
+        items={() => [
           { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
           {
             label: "Use in Composer",
@@ -118,6 +121,36 @@ function CharacterCard(props: { character: StoreCharacter; onEdit: () => void })
               navigate("/create");
             },
           },
+          ...(hasPlugin(me, "chat")
+            ? [
+                {
+                  label: "Chat About This",
+                  icon: <Icon of={MessageSquare} />,
+                  divider: true,
+                  onSelect: () => {
+                    const character = c();
+                    const pics = picturesOf(character);
+                    setHandover({
+                      text: "",
+                      placeholder: `What would you like to make with ${character.name}?`,
+                      images: pics.slice(0, 4),
+                      files: [
+                        {
+                          name: character.name,
+                          text: JSON.stringify({
+                            characterId: character.id,
+                            name: character.name,
+                            appearance: character.appearance,
+                            pictures: pics,
+                          }),
+                        },
+                      ],
+                    });
+                    navigate("/chat");
+                  },
+                },
+              ]
+            : []),
           {
             label: "Delete",
             icon: <Icon of={Trash2} />,

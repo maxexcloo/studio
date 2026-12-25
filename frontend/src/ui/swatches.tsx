@@ -17,17 +17,17 @@ export function Swatches<T extends string>(props: {
       aria-label={props.label}
       class={props.round ? "flex flex-wrap gap-1.5" : "grid grid-cols-4 gap-3"}
     >
-      <For each={props.options}>
+      <For each={props.options} keyed={(o) => o.value}>
         {(o) => (
-          <RadioGroup.Item value={o.value} class="flex flex-col items-center gap-1.5">
+          <RadioGroup.Item value={o().value} class="flex flex-col items-center gap-1.5">
             <RadioGroup.ItemInput class="peer" />
             {/* An outline's gap shows whatever the swatches sit on, so the ring reads on any card. */}
             <RadioGroup.ItemControl
               class={[
                 "cursor-pointer border border-border outline-2 outline-offset-2 outline-transparent transition-[outline-color] forced-color-adjust-none peer-focus-visible:status-focused data-checked:outline-accent forced-colors:data-checked:outline-[Highlight]",
-                props.round ? "size-7 rounded-full" : "aspect-3/2 w-full rounded-md",
+                props.round ? "size-7 rounded-full touch-target" : "aspect-3/2 w-full rounded-md",
               ]}
-              style={{ background: o.swatch }}
+              style={{ background: o().swatch }}
             />
             <RadioGroup.ItemLabel
               class={[
@@ -35,7 +35,7 @@ export function Swatches<T extends string>(props: {
                 props.round && "sr-only",
               ]}
             >
-              {o.label}
+              {o().label}
             </RadioGroup.ItemLabel>
           </RadioGroup.Item>
         )}

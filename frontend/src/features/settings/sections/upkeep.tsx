@@ -1,7 +1,9 @@
+import { useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 
 import type { GalleryStatus } from "../../../api/types.gen";
 import { timeLabel } from "../../../lib/format";
+import { follow } from "../../../lib/link";
 import { useCatchUp, useRestart, useUpkeep } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -17,6 +19,7 @@ const n = (v: number) => v.toLocaleString("en-AU");
 
 /** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, metadata left naming what is gone, and the setup steps and Restart Studio. */
 export default function Upkeep() {
+  const navigate = useNavigate();
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
   const restart = useRestart();
@@ -76,17 +79,23 @@ export default function Upkeep() {
       <Placed section="upkeep" />
       <Metadata />
       <Group title="Server">
+        <Row label="Restart Studio" hint="Applies changed settings.">
+          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
+            Restart
+          </Button>
+        </Row>
         <Row
           label="Set Up Studio"
           hint="Opens the setup steps again: Radiance, models and plugins."
         >
-          <Button as="a" size="sm" variant="secondary" href="/setup">
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
+            href="/setup"
+            onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
+          >
             Open
-          </Button>
-        </Row>
-        <Row label="Restart Studio" hint="Applies changed settings.">
-          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
-            Restart
           </Button>
         </Row>
       </Group>

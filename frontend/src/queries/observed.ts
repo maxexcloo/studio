@@ -8,7 +8,7 @@ import {
   type QueryObserverOptions,
   type QueryObserverResult,
 } from "@tanstack/query-core";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import { queryClient } from "./client";
 
@@ -27,22 +27,18 @@ function observe<O extends { queryKey: QueryKey }, R extends object>(
   options: () => O,
   create: (options: O) => Observer<O, R>,
 ): R {
-  const observer = create(untrack(options));
+  const opts = createMemo(options);
+  const observer = create(untrack(opts));
   const [version, setVersion] = createSignal(0, { ownedWrite: true });
   const result = createMemo(() => {
     version();
-    return observer.getOptimisticResult(
-      queryClient.defaultQueryOptions(options() as never) as never,
-    );
+    return observer.getOptimisticResult(queryClient.defaultQueryOptions(opts() as never) as never);
   });
-  createEffect(options, (next) => {
+  createEffect(opts, (next, prev) => {
+    if (prev === undefined) return;
     observer.setOptions(next);
-    setVersion((v) => v + 1);
   });
-  createEffect(
-    () => undefined,
-    () => observer.subscribe(() => void setVersion((v) => v + 1)),
-  );
+  onCleanup(observer.subscribe(() => void setVersion((v) => v + 1)));
   return new Proxy({} as R, { get: (_, key) => result()[key as keyof R] });
 }
 

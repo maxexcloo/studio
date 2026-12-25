@@ -439,7 +439,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Button>
           <Menu
             label="Post"
-            items={props.reddit.menu(props.post, at())}
+            items={() => props.reddit.menu(props.post, at())}
             trigger={(p) => <MoreButton {...p} />}
           />
         </Show>

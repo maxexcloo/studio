@@ -18,12 +18,15 @@ import { editing, useCurrent } from "./submit";
 /** The LoRAs chip, shown when the model takes LoRAs: those it offers beside the stack of chosen ones. */
 export function LorasChip() {
   const { current } = useCurrent();
-  const all = useLoras(),
-    fits = useLoras(() => current()?.id);
+  const fits = useLoras(
+    () => current()?.id,
+    () => draft().loras.length > 0,
+  );
   // A phone's sheet shows the stack or the choices.
   const [adding, setAdding] = createSignal(false, { ownedWrite: true });
   // Until the model's LoRAs load, every chosen one counts as usable.
-  const usable = (name: string) => !fits.data || fits.data.some((l) => l.name === name);
+  const usable = (name: string) =>
+    !draft().loras.length || !fits.data || fits.data.some((l) => l.name === name);
   const shown = () => draft().loras.filter((l) => usable(l.name));
   const on = () => shown().filter((l) => l.enabled).length;
   // Radiance sizes a model's LoRA slot to one rank and trims a stack that adds up to more.
@@ -63,37 +66,24 @@ export function LorasChip() {
     >
       {() => {
         setAdding(untrack(() => !shown().length));
-        return (
-          <Picker
-            all={all.data ?? []}
-            loading={all.isPending}
-            usable={usable}
-            warning={trimmed()}
-            adding={adding()}
-            onAdding={setAdding}
-          />
-        );
+        return <Picker warning={trimmed()} adding={adding()} onAdding={setAdding} />;
       }}
     </PickerChip>
   );
 }
 
-function Picker(props: {
-  all: LibraryLora[];
-  loading: boolean;
-  usable: (name: string) => boolean;
-  warning?: string;
-  adding: boolean;
-  onAdding: (adding: boolean) => void;
-}) {
+function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: boolean) => void }) {
   const { current } = useCurrent();
+  const all = useLoras(),
+    fits = useLoras(() => current()?.id);
+  const usable = (name: string) => !fits.data || fits.data.some((l) => l.name === name);
   const me = useMe();
   const model = useAssistantModel();
   const titleOf = useLoraTitle();
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
   const chosen = (name: string) => stack().some((s) => s.name === name);
-  const enabled = () => stack().filter((l) => l.enabled && props.usable(l.name)).length;
+  const enabled = () => stack().filter((l) => l.enabled && usable(l.name)).length;
   // The stacked LoRA the next choice takes the place of, keeping its strength and switch.
   const [replace, setReplace] = createSignal<string>();
   const replacing = () => stack().find((s) => s.name === replace());
@@ -132,7 +122,7 @@ function Picker(props: {
       });
       const before = stack();
       const added = (loras ?? [])
-        .filter((p) => props.usable(p.name) && !before.some((s) => s.name === p.name))
+        .filter((p) => usable(p.name) && !before.some((s) => s.name === p.name))
         .slice(0, Math.max(0, MAX - enabled()));
       if (!added.length) return void toast("No new LoRAs fit this prompt.");
       updateDraft({
@@ -154,9 +144,9 @@ function Picker(props: {
       even
       choices={
         <LoraChoices
-          all={props.all}
-          loading={props.loading}
-          usable={props.usable}
+          all={all.data ?? []}
+          loading={all.isPending}
+          usable={usable}
           chosen={chosen}
           onPick={toggle}
           action={
@@ -175,8 +165,8 @@ function Picker(props: {
       }
       chosen={
         <LoraStack
-          all={props.all}
-          usable={props.usable}
+          all={all.data ?? []}
+          usable={usable}
           titleOf={titleOf}
           warning={props.warning}
           replace={replacing()?.name}

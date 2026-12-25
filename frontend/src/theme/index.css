@@ -1,6 +1,5 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
-@import "photoswipe/style.css";
 @import "./tokens.css";
 @import "./presets.css";
 @import "./components.css";
