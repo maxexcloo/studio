@@ -166,15 +166,15 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         // Archived shows once anything is archived.
         (v !== "archived" || !!ready(pages)?.archived || c().view === v),
     );
-    const part = (section: string, views: typeof has) =>
-      views.map((x, i) => ({ ...viewRow(x), section: i ? undefined : section }));
+    const part = (divider: boolean, views: typeof has) =>
+      views.map((x, i) => ({ ...viewRow(x), divider: divider && !i }));
     return [
       ...part(
-        "Group By",
+        false,
         has.filter(([v]) => GROUPS.includes(v)),
       ),
       ...part(
-        "Show",
+        true,
         has.filter(([v]) => !GROUPS.includes(v)),
       ),
       ...rest(),
