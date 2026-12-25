@@ -48,7 +48,9 @@ export function VoiceChip() {
       collate,
     );
   return (
-    <Show when={caps()?.voice || caps()?.voiceLibrary}>
+    <Show
+      when={(caps()?.voice || caps()?.voiceLibrary) && (voices().length > 0 || caps()?.voiceFree)}
+    >
       <PickerChip
         label="Voice"
         text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}
@@ -83,7 +85,7 @@ export function VoiceChip() {
                 <TextField
                   label="Voice Name"
                   hideLabel
-                  value={draft().voice ?? ""}
+                  value={voices().includes(draft().voice ?? "") ? "" : (draft().voice ?? "")}
                   onChange={(voice) => updateDraft({ voice })}
                   placeholder="Voice Name"
                 />

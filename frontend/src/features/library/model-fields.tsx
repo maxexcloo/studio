@@ -17,7 +17,7 @@ const FORMATS = [
 ];
 const BACKGROUNDS = [
   { value: "", label: "Default" },
-  { value: "auto", label: "Auto" },
+  { value: "auto", label: "Automatic" },
   { value: "opaque", label: "Opaque" },
   { value: "transparent", label: "Transparent" },
 ];
@@ -100,7 +100,7 @@ export function ModelFields(props: {
                 <TextField
                   label="Seconds"
                   inputmode="numeric"
-                  placeholder="Auto"
+                  placeholder="Automatic"
                   value={String(defaults().seconds ?? "")}
                   onChange={(v) => number("seconds", v)}
                 />

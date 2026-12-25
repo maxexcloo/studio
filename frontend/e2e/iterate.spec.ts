@@ -33,13 +33,13 @@ test("A first step shows at once and fills in with its results", async ({ page }
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
 
-test("New Iterate starts an empty one @shared", async ({ page }) => {
+test("New Session starts an empty one @shared", async ({ page }) => {
   await freshTrail(page);
   const first = unique("Green Pear");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
-  await page.getByRole("button", { name: "New Iterate", exact: true }).click();
+  await page.getByRole("button", { name: "New Session", exact: true }).click();
   await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();
 });
@@ -318,7 +318,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await menu.click();
   await pick(page, "Rename…");
   const name = unique("Heron Study");
-  const dialog = page.getByRole("dialog", { name: "Rename Iterate" });
+  const dialog = page.getByRole("dialog", { name: "Rename Session" });
   await dialog.getByRole("textbox", { name: "Title" }).fill(name);
   await dialog.getByRole("button", { name: "Rename", exact: true }).click();
   await search.fill(name);

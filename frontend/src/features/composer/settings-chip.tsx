@@ -100,7 +100,7 @@ export function LengthChip() {
     <Show when={choices().length}>
       <PickerChip
         label="Length"
-        text={seconds() ? `${seconds()} s` : "Auto"}
+        text={seconds() ? `${seconds()} s` : "Automatic"}
         icon={inParts(seconds()) ? <Icon of={Combine} /> : undefined}
         narrow
       >
@@ -115,7 +115,7 @@ export function LengthChip() {
                 }}
                 hint="Default"
               >
-                Auto
+                Automatic
               </Choice>
             </Show>
             <For each={choices()} keyed={false}>

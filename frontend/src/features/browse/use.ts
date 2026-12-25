@@ -43,6 +43,6 @@ export function useImported() {
     if (use !== "recreate" || item.prompt.trim()) return carry(item, use);
     const instead = { label: "Reference", onClick: () => carry(item, "reference") };
     if (item.kind === "image" && ai.available()) ai.run(item, false, instead);
-    else toast("No prompt to recreate it from", { action: instead });
+    else toast("No prompt to recreate it from.", { action: instead });
   };
 }

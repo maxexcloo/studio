@@ -14,6 +14,7 @@ import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civit
 import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
+import { desktop } from "../../lib/viewport";
 import {
   useCivitaiInstall,
   useCivitaiMedia,
@@ -496,6 +497,9 @@ export default function Civitai() {
       }
     >
       <Show when={!view.saved} fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}>
+        <Show when={!desktop()}>
+          <ActiveChips />
+        </Show>
         <Show when={isMedia() && view.q && entries().length}>
           <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">
             {found(shownMedia().length, read().length)}
