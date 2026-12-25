@@ -1,14 +1,15 @@
 import { createEffect, type Accessor } from "solid-js";
 
+import { moveBy, offsetOf } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { BAND, type Layout } from "./layout";
 
 /**
  * Holds the grid's place as results arrive or leave above the view: the view moves by as much as
- * the first tile in it moved, in the same frame. Appended pages move nothing, so a fling keeps
- * going. A date jump lands on its day once that is laid out, even if newer items arrived with it,
- * and holds its place even at the top. Returns `pin`, which keeps an item's tile where it is
- * through the next change.
+ * the first tile in it moved, in the same frame, or before it shows again for those that came while
+ * its page was hidden. Appended pages move nothing, so a fling keeps going. A date jump lands on its
+ * day once that is laid out, even if newer items arrived with it, and holds its place even at the
+ * top. Returns `pin`, which keeps an item's tile where it is through the next change.
  */
 export function createHeldPlace(
   scroller: Accessor<HTMLElement>,
@@ -22,7 +23,7 @@ export function createHeldPlace(
     landed: string | undefined;
   const remember = (scrolled: number, layout = built()) => {
     recorded = scrolled;
-    const top = scrolled - margin(),
+    const top = Math.max(0, scrolled - margin()),
       at = Math.floor(top / BAND);
     let first: { key: number; top: number } | undefined;
     for (const row of layout.rows.slice(Math.max(0, at - 1), at + 2))
@@ -31,11 +32,11 @@ export function createHeldPlace(
         if (t.cell.type === "media" && y >= top && (!first || y < first.top))
           first = { key: t.cell.item.id, top: y };
       }
-    anchor = first && (top > 0 || jump()) ? first : undefined;
+    anchor = first && (scrolled > 0 || jump()) ? first : undefined;
   };
   createEffect(built, (next) => {
     // A scroll whose frame hasn't run yet is read against the layout it was made in.
-    const scrolled = scroller().scrollTop;
+    const scrolled = offsetOf(scroller());
     if (laid && scrolled !== recorded) remember(scrolled, laid);
     laid = next;
     const day = jump(),
@@ -56,8 +57,8 @@ export function createHeldPlace(
     }
     if (y === a.top) return;
     anchor = { key: a.key, top: y };
-    scroller().scrollTop += y - a.top;
-    recorded = scroller().scrollTop;
+    moveBy(scroller(), y - a.top);
+    recorded = offsetOf(scroller());
   });
   createEffect(scroller, (el) => onScrollFrame(el, remember));
   return (id: number) => {

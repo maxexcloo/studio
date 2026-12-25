@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { offsetOf } from "../../lib/document-scroll";
 import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
@@ -160,7 +161,8 @@ export function Grid(props: GridProps) {
     const [all, wide, columns, heading, held, compact, gap, line, large, even] = from;
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
     // jump's newer pages arrive above it even at its top.
-    const top = Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0);
+    const scrolled = offsetOf(props.scroller());
+    const top = Math.max(scrolled - margin(), scrolled > 0 || props.jump ? 1 : 0);
     const next = untrack(() =>
       layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
         gap,
