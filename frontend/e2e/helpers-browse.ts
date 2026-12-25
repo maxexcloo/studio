@@ -101,7 +101,7 @@ export async function civitaiPictures(page: Page) {
 export const showMenu = (page: Page) =>
   browser(page)
     .locator("header")
-    .getByRole("button", { name: /^(All|Posts|Images|Videos)$/ });
+    .getByRole("button", { name: /^(Media|Posts|Images|Videos)$/ });
 
 /** Civitai's pages, in the top bar as Studio's, once the browser shows; Reddit has none. */
 async function civitaiPages(page: Page) {

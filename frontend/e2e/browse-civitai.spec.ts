@@ -216,11 +216,13 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   await tile.getByRole("link", { name: "Image by painter", exact: true }).click();
   const details = await modelDetails(page);
   const generation = details.locator("section", {
-    has: page.getByText("Generation", { exact: true }),
+    has: page.getByText("Models & LoRAs", { exact: true }),
   });
   // Its name opens the model in Browse.
   const lora = generation.getByRole("link", { name: /^Ink Wash/ });
-  await expect(lora).toHaveText("Ink Wash · v2 · 0.8");
+  await expect(generation.getByRole("listitem").filter({ has: lora })).toContainText(
+    /Ink Wash.*0\.8.*LoRA · v2/,
+  );
   await lora.click();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });

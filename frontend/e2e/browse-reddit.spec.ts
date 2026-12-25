@@ -58,7 +58,7 @@ test("Reddit lists the posts of its front page", async ({ page }) => {
   await expect(post(page, "A flock over the bay")).toBeVisible();
 });
 
-test("Reddit's Show menu lists every post, or only its words and links, pictures or videos, each with its address @shared", async ({
+test("Reddit's Show menu lists every post with media, or only words and links, pictures or videos, each with its address @shared", async ({
   page,
 }) => {
   // One post of the stand-in's without media, and one a video.
@@ -72,7 +72,8 @@ test("Reddit's Show menu lists every post, or only its words and links, pictures
     await route.fulfill({ response: res, json });
   });
   await openSource(page, "Reddit");
-  await expect(post(page, "A heron long gone")).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(post(page, "A heron long gone")).toHaveCount(0);
   await showTab(page, "Posts");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot\?show=posts$/);
   await expect(post(page, "A heron long gone")).toBeVisible();
@@ -85,7 +86,7 @@ test("Reddit's Show menu lists every post, or only its words and links, pictures
   await expect(post(page, "A slow egret")).toHaveCount(0);
   await page.reload();
   await expectTab(page, "Images");
-  await showTab(page, "All");
+  await showTab(page, "Media");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
 });
 
@@ -339,7 +340,8 @@ test("A Reddit post's link given to Import opens the post in Reddit @shared", as
 test("A gallery post imports all its pictures, then opens as its run @shared", async ({ page }) => {
   await openOwn(page);
   await post(page, "A flock over the bay").click();
-  await page.getByRole("button", { name: "Import All", exact: true }).click();
+  await action(page, "Import").click();
+  await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   await action(page, "Show Run").click();
   await expect(browser(page)).toHaveCount(0);
