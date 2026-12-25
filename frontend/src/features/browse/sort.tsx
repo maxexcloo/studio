@@ -4,6 +4,7 @@ import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { sortGroups } from "../../ui/sort-menu";
 
 /** A sort of Reddit's or Civitai's. */
 type Choice<T extends string> = { value: T; label: string };
@@ -19,7 +20,7 @@ type Times<T extends string> = {
 
 /**
  * A browser's Sort, its button naming the sort chosen on desktop (a phone's row has room only for
- * its icon): groups split by dividers, the usual first. Given `time`, a ranked sort is offered once for each time, named by both (`Top – This
+ * its icon): groups split by dividers, the first given leading as the usual, the rest A–Z. Given `time`, a ranked sort is offered once for each time, named by both (`Top – This
  * Week`); a phone, short of room, opens a ranked sort's times from its row. One pick sets both.
  */
 export function BrowseSort<T extends string>(props: {
@@ -36,7 +37,7 @@ export function BrowseSort<T extends string>(props: {
       onSelect: () => props.time!.onChange(c.value, o.value),
     }));
   const items = (): MenuItem[] =>
-    props.groups.flatMap((group, g) =>
+    sortGroups(props.groups, props.groups[0]?.[0]?.value).flatMap((group, g) =>
       group.flatMap((c, i): MenuItem[] => {
         const first = { divider: g > 0 && i === 0 };
         const checked = c.value === props.value;
