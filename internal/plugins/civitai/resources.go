@@ -30,6 +30,8 @@ type usedResource struct {
 	BaseModel string `json:"baseModel"`
 	Imported  bool   `json:"imported"`
 	LibraryID string `json:"libraryId,omitempty"`
+	// Triggers are the words its version says call it.
+	Triggers []string `json:"triggers,omitempty"`
 }
 
 // resources names the model versions an image or video used, by version ID or file hash, four
@@ -86,7 +88,7 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
 		keys = append(keys, key)
 		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
-			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key})
+			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key, Triggers: v.TrainedWords})
 	}
 	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, a.Access.Features["uncensoredModels"])
 	if err != nil {

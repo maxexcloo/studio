@@ -3158,7 +3158,7 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
-export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool"?: string; };
+export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "settings"?: Array<CivitaiSetting>; "steps"?: string; "tool"?: string; };
 
 export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
@@ -3180,9 +3180,11 @@ export type CivitaiResource = { "hash"?: string; "name"?: string; "type"?: strin
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 
+export type CivitaiSetting = { "name": string; "value": string; };
+
 export type CivitaiSyncStatus = { "failed"?: string; "syncedAt"?: number; "syncing": boolean; "username"?: string; };
 
-export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "type": string; "version": string; "versionId": number; };
+export type CivitaiUsedResource = { "baseModel": string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
 
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 
@@ -3390,9 +3392,13 @@ export type McpServerTool = { "changes": boolean; "description"?: string; "name"
 
 export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 
-export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+export type MediaAIMetadata = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
 
-export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+export type MediaAIMetadataInput = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<MediaAIResourceInput> | null; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool": string; };
+
+export type MediaAIResource = { "name": string; "type": string; "weight"?: number; };
+
+export type MediaAIResourceInput = { "name": string; "type": string; "weight"?: number; };
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 
