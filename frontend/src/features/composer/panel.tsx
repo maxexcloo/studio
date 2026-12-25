@@ -7,7 +7,7 @@ import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { animate, ENTER, reducedMotion } from "../../theme/motion";
+import { animate, ENTER, glide, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
@@ -203,7 +203,7 @@ function Expanded(props: PanelProps) {
         <Instructions />
       </Show>
       <Show when={caps()?.negative}>
-        <div class="flex items-start gap-1">
+        <div class="flex animate-view-enter items-start gap-1">
           <TextArea
             hideLabel
             label="Negative Prompt"
@@ -224,6 +224,7 @@ function Expanded(props: PanelProps) {
       <ReferenceStrip />
       {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
       <div
+        data-rides
         class={[
           "flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
           { "@min-[52rem]:flex-nowrap": split() },
@@ -231,6 +232,7 @@ function Expanded(props: PanelProps) {
       >
         <Show when={desktop()}>{output()}</Show>
         <div
+          ref={glide}
           role="group"
           aria-label="Generation Inputs"
           class={[

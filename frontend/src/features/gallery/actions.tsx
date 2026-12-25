@@ -258,7 +258,7 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
-      // Revoke Links undoes Copy Link, so it stays beside it.
+      // Revoke Links undoes Copy Link, so it stays in its section.
       ...(revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",

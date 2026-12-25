@@ -116,6 +116,16 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
   await expect(
     page.getByRole("button", { name: "Preview Song", exact: true }).first(),
   ).toBeVisible();
+  // It opens in the viewer with its waveform, as any other reference does.
+  await page
+    .getByRole("dialog", { name: "References", exact: true })
+    .getByRole("button", { name: "Preview Song", exact: true })
+    .click();
+  const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
+  await expect(viewer).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Position", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
   const more = page
     .locator("[data-slot=stepper]", { hasText: "Song Starts At" })
     .getByRole("button", { name: "Increase", exact: true });

@@ -188,7 +188,7 @@ function Picker(props: {
     tops,
   } = untrack(() => props.browse);
   const [replacing, setReplacing] = createSignal<number | null>(null);
-  const [preview, setPreview] = createSignal<{ id: number; kind: "image" | "video" | "audio" }>();
+  const [preview, setPreview] = createSignal<number | null>(null);
   // Frames/image references, video reference pictures, clips, sounds, or song.
   const rolesOf = (f: ReferenceField) => (f === "references" ? props.roles : props.media[f]);
   const video = () => (current()?.caps.kind ?? composer.kind) === "video";
@@ -375,9 +375,7 @@ function Picker(props: {
                         top={tops.get(key())}
                         onTop={(top) => tops.set(key(), top)}
                         onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
-                        onPreview={(m) =>
-                          setPreview({ id: m.id, kind: m.kind as "image" | "video" | "audio" })
-                        }
+                        onPreview={(m) => setPreview(m.id)}
                       />
                     </Loading>
                   </div>
@@ -428,7 +426,7 @@ function Picker(props: {
                         setReplacing(at);
                         props.onAdding(true);
                       }}
-                      onPreview={(id) => setPreview({ id, kind: FIELDS[k().value].want })}
+                      onPreview={setPreview}
                       onFiles={(list, at) => sent(list, [k().value, at])}
                     />
                     <Show when={k().value === "song" ? songLength() : undefined}>
@@ -455,12 +453,7 @@ function Picker(props: {
           </>
         }
       />
-      <ReferencePreview
-        id={preview()?.id ?? null}
-        kind={preview()?.kind ?? "image"}
-        onClose={() => setPreview(undefined)}
-        onDeleted={forget}
-      />
+      <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
     </>
   );
 }

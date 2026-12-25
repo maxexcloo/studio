@@ -307,7 +307,6 @@ function Steps(props: {
       />
       <ReferencePreview
         id={preview()}
-        kind="image"
         onClose={() => setPreview(null)}
         onDeleted={(id) => {
           if (m().source === id) put("source", 0);

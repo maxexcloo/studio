@@ -1,9 +1,8 @@
 import { TextField as KTextField } from "@kobalte/core/text-field";
 import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 
-import { RemoveButton } from "./chips";
 import { Icon } from "./icon";
 
 type TextFieldProps = {
@@ -31,13 +30,10 @@ type TextFieldProps = {
   error?: string;
   class?: string;
   ref?: (el: HTMLInputElement) => void;
-  /** What the search is within, such as one model, shown in the field ahead of its text; ✕ or Backspace on an empty field removes it. */
-  token?: { label: string; onRemove: () => void };
 };
 
 export function TextField(props: TextFieldProps) {
   let input: HTMLInputElement | undefined;
-  const [lead, setLead] = createSignal(0, { ownedWrite: true });
   const clears = () => (!!props.clearable || !!props.onClear) && !!props.value && !props.disabled;
   const clear = () => {
     if (props.onClear) props.onClear();
@@ -60,24 +56,6 @@ export function TextField(props: TextFieldProps) {
         <Show when={props.icon}>
           <span class="pointer-events-none absolute left-3 flex text-muted">{props.icon}</span>
         </Show>
-        <Show when={props.token}>
-          {(token) => (
-            <span
-              ref={(el) => new ResizeObserver(() => setLead(el.offsetWidth)).observe(el)}
-              class={[
-                "absolute flex h-6 max-w-[55%] items-center rounded-sm bg-default text-sm",
-                props.icon ? "left-9 pointer-coarse:left-10" : "left-2",
-              ]}
-            >
-              <span class="truncate pl-2">{token().label}</span>
-              <RemoveButton
-                label={`Remove ${token().label}`}
-                onRemove={token().onRemove}
-                class="h-full w-6"
-              />
-            </span>
-          )}
-        </Show>
         <KTextField.Input
           ref={(el: HTMLInputElement) => {
             input = el;
@@ -88,15 +66,7 @@ export function TextField(props: TextFieldProps) {
           autofocus={props.autofocus}
           enterkeyhint={props.enterkeyhint}
           onBlur={props.onBlur}
-          onKeyDown={(e: KeyboardEvent) => {
-            if (e.key === "Backspace" && !props.value) props.token?.onRemove();
-            props.onKeyDown?.(e);
-          }}
-          style={
-            props.token && lead()
-              ? { "padding-left": `calc(${props.icon ? "2.75rem" : "1rem"} + ${lead()}px)` }
-              : undefined
-          }
+          onKeyDown={props.onKeyDown}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
           maxLength={props.maxLength}
@@ -144,7 +114,6 @@ export function SearchField(
     | "ref"
     | "placeholder"
     | "autocomplete"
-    | "token"
   > & { label: string },
 ) {
   return (

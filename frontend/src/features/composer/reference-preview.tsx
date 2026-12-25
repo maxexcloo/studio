@@ -4,20 +4,20 @@ import { createMemo, Show } from "solid-js";
 import { displayUrl, fileUrl, shown, thumbUrl } from "../../api/media";
 import { ready } from "../../queries/client";
 import { cachedMedia, useDelete, useItems } from "../../queries/media";
-import { Modal } from "../../ui/modal";
+import { useModels } from "../../queries/models";
 import { ExternalViewer } from "../browse/external-viewer";
 import { confirmDelete } from "../gallery/dialogs";
+import { AudioPanel } from "../viewer/audio";
 
 /**
  * A reference shown at full size in the viewer cut down to its picture or clip: zoom, the clip's
- * controls and Close, over whatever it opened from, swiping through `ids` when given. An upload
- * can be deleted from here. A song plays in a dialog.
+ * controls and Close, over whatever it opened from, swiping through `ids` when given. A sound plays
+ * from its waveform there. An upload can be deleted from here.
  */
 export function ReferencePreview(props: {
   id: number | null;
   /** The references to page through, which include `id`. */
   ids?: number[];
-  kind: "image" | "video" | "audio";
   onClose: () => void;
   onDeleted: (id: number) => void;
 }) {
@@ -31,6 +31,7 @@ export function ReferencePreview(props: {
     if (!found) return [];
     return ids().flatMap((n) => cachedMedia(n) ?? found.find((m) => m.id === n) ?? []);
   });
+  const models = useModels();
   const del = useDelete();
   const remove = (id: number) =>
     // oxlint-disable-next-line solid/reactivity -- runs from the confirmation's button
@@ -41,59 +42,43 @@ export function ReferencePreview(props: {
         () => {},
       );
     });
-  // A song may be a video, so the item says what it is once it is read.
-  const kind = () => items().find((m) => m.id === props.id)?.kind ?? props.kind;
   return (
-    <>
-      <Show when={kind() !== "audio" && props.id} keyed>
-        {(id) => (
-          <ExternalViewer
-            layer="var(--layer-submenu)"
-            items={items().map((m) => ({
-              key: String(m.id),
-              kind: m.kind as "image" | "video",
-              url: displayUrl(shown(m)),
-              original: fileUrl(shown(m)),
-              thumbnail: thumbUrl(m),
-              width: shown(m).width,
-              height: shown(m).height,
-              title: m.title || "Reference",
-            }))}
-            start={Math.max(
-              0,
-              items().findIndex((m) => m.id === id),
-            )}
-            actions={(i) =>
-              items()[i]?.origin === "upload"
-                ? [
-                    {
-                      label: "Delete",
-                      icon: Trash2,
-                      run: () => remove(items()[i]!.id),
-                    },
-                  ]
-                : []
-            }
-            onClose={() => props.onClose()}
-          />
-        )}
-      </Show>
-      <Modal
-        open={props.id !== null && kind() === "audio"}
-        onOpenChange={(o) => !o && props.onClose()}
-        title="Preview"
-      >
-        <Show when={props.id}>
-          {(id) => (
-            <audio
-              src={fileUrl({ id: id() })}
-              controls
-              aria-label="Reference Preview"
-              class="w-full"
-            />
+    <Show when={props.id} keyed>
+      {(id) => (
+        <ExternalViewer
+          layer="var(--layer-submenu)"
+          items={items().map((m) => ({
+            key: String(m.id),
+            kind: m.kind as "image" | "video" | "audio",
+            url: m.kind === "audio" ? fileUrl(shown(m)) : displayUrl(shown(m)),
+            original: fileUrl(shown(m)),
+            thumbnail: thumbUrl(m),
+            width: shown(m).width,
+            height: shown(m).height,
+            title: m.title || "Reference",
+            stage:
+              m.kind === "audio"
+                ? (player) => <AudioPanel item={m} models={ready(models)} video={player} />
+                : undefined,
+          }))}
+          start={Math.max(
+            0,
+            items().findIndex((m) => m.id === id),
           )}
-        </Show>
-      </Modal>
-    </>
+          actions={(i) =>
+            items()[i]?.origin === "upload"
+              ? [
+                  {
+                    label: "Delete",
+                    icon: Trash2,
+                    run: () => remove(items()[i]!.id),
+                  },
+                ]
+              : []
+          }
+          onClose={() => props.onClose()}
+        />
+      )}
+    </Show>
   );
 }

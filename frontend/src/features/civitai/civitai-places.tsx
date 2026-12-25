@@ -44,6 +44,11 @@ export function useCivitaiPlace(props: {
   // A model's images or videos, as More Images lists them.
   const model = () => (isMedia() ? (view.post ?? view.version ?? view.model)?.name : undefined);
   const all = () => !view.following && !view.saved && !view.creator && !model() && !search();
+  const visiting = () =>
+    view.saved || view.following || search()
+      ? undefined
+      : (model() ??
+        (view.creator && !props.following.has(view.creator) ? view.creator : undefined));
   const title = () =>
     view.saved
       ? (list()?.name ?? "Liked")
@@ -111,6 +116,8 @@ export function useCivitaiPlace(props: {
       checked: view.saved && !list(),
       onSelect: () => showOnly({ tab: view.tab, saved: true }),
     },
+    // One no other row names: a model's or post's pictures, or a creator not followed.
+    ...(visiting() ? [{ label: visiting()!, divider: true, checked: true }] : []),
     ...titled(
       "Collections",
       byLabel(props.saved.lists()).map((l) => ({

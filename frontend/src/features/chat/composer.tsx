@@ -314,6 +314,7 @@ export function Composer(props: {
               />
             </div>
             <div
+              data-rides
               class={[
                 "flex min-w-0 grow items-center gap-1",
                 !long() && "@xl:max-w-1/2 @xl:grow-0",

@@ -14,8 +14,6 @@ import { forgetReference, move, withoutAt } from "./reference-slots";
 import { FIELDS } from "./references";
 import { useCurrent } from "./submit";
 
-const KIND = { image: "image", video: "video", audio: "audio" } as const;
-
 /**
  * The draft's references the model takes, under the prompt, numbered within each kind; those past
  * its slots are flagged. A click previews one, paging through its kind, and its X removes
@@ -26,7 +24,6 @@ export function ReferenceStrip() {
   const [preview, setPreview] = createSignal<{
     id: number;
     ids: number[];
-    kind: "image" | "video" | "audio";
   }>();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const rolesOf = (f: ReferenceField) =>
@@ -42,7 +39,7 @@ export function ReferenceStrip() {
       <div
         role="group"
         aria-label="Chosen References"
-        class="flex flex-wrap gap-x-4 gap-y-2 px-1 select-none"
+        class="flex animate-view-enter flex-wrap gap-x-4 gap-y-2 px-1 select-none"
       >
         <For each={groups()} keyed={(f) => f}>
           {(field) => {
@@ -50,9 +47,7 @@ export function ReferenceStrip() {
             const roles = () => rolesOf(field());
             const set = (list: number[]) => updateDraft({ [field()]: list });
             const entries = () => refs().flatMap((id, at) => (id ? [{ id, at }] : []));
-            const kind = () => KIND[FIELDS[field()].want];
-            const view = (id: number) =>
-              setPreview({ id, ids: entries().map((e) => e.id), kind: kind() });
+            const view = (id: number) => setPreview({ id, ids: entries().map((e) => e.id) });
             const name = (at: number) =>
               `${roles()[at] ?? FIELDS[field()].label}${at < roles().length ? "" : " (Over the Limit)"}`;
             return (
@@ -152,7 +147,6 @@ export function ReferenceStrip() {
       <ReferencePreview
         id={preview()?.id ?? null}
         ids={preview()?.ids}
-        kind={preview()?.kind ?? "image"}
         onClose={() => setPreview(undefined)}
         onDeleted={forget}
       />

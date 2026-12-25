@@ -23,7 +23,11 @@ test("Civitai images added to a project import and show in its Sources, and Remo
     .getByRole("button", { name: "Image by painter", exact: true })
     .first()
     .click();
-  await page.getByRole("button", { name: "Add to Project", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Selection", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Add to Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
   await expect(page.getByText(`Added to ${name}`)).toBeVisible();
 
@@ -48,7 +52,11 @@ test("Selected Reddit posts join a project together", async ({ page, request }) 
       .or(browser(page).getByRole("button", { name: post }))
       .click();
   }
-  await page.getByRole("button", { name: "Add to Project", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Selection", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Add to Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
   const added = page.getByText(`Added to ${name}`);
   await expect(added).toBeVisible();
