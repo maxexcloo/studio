@@ -39,14 +39,14 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
   await searchFor(page, prompt, 1);
   await tile(page, made!).click({ button: "right" });
   const menu = page.getByRole("menu");
-  // Dividers and rows in order, so the three sit in one group.
+  // Dividers and rows in order, so they sit in one group.
   await expect
     .poll(() =>
       menu
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain("— Add to Collection Add to Project Chat About This Similar —");
+    .toContain("— Add to Collection Add to Project Chat About This New Character Similar —");
   if (isPhone(page)) return;
   // Revoke Links always shows, greyed until the item has a link, and Add to Project joins while Dream
   // is on, so the menu needs a little more height.

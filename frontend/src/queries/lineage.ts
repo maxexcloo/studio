@@ -1,4 +1,4 @@
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob } from "../api/types.gen";
 
 /**
  * Each job as it stands now, by the ID it first ran under: a job that failed and ran again does so
