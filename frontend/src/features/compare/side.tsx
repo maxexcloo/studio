@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import {
+  ArrowUpRight,
   Ellipsis,
-  ExternalLink,
   Info,
   IterationCw,
   Repeat2,
@@ -211,7 +211,6 @@ export function SideBar(props: {
                 ? [
                     {
                       label: "Continue in Iterate",
-                      description: ABOUT.iterate,
                       icon: <Icon of={IterationCw} />,
                       onSelect: () => continueIn("iterate", m()),
                     },
@@ -224,7 +223,7 @@ export function SideBar(props: {
               },
               {
                 label: "Open",
-                icon: <Icon of={ExternalLink} />,
+                icon: <Icon of={ArrowUpRight} />,
                 onSelect: () => openViewer(m(), props.ids),
               },
               {

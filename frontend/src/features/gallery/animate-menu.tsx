@@ -185,8 +185,7 @@ export function useAnimateMenu(
       {
         divider: true,
         label: m.kind === "video" ? "Extend in Composer" : "Animate in Composer",
-        description:
-          m.kind === "video" ? "Continues it in the composer." : "Uses it as the first frame.",
+        description: m.kind === "video" ? undefined : "Uses it as the first frame.",
         icon: <Icon of={Clapperboard} />,
         disabled: !animating.videoModels(m).length,
         onSelect: () => compose(m),

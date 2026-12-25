@@ -1,3 +1,4 @@
+import { FileText, Film, Image, Images, Rss } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
@@ -19,13 +20,14 @@ import {
   type Sort,
 } from "./redlib";
 
-/** The kinds of post listed: Media (any picture or clip), Posts (words or a link), Images and Videos. */
-export type PostKind = "media" | "posts" | "images" | "videos";
-export const SHOWS: { value: PostKind; label: string }[] = [
-  { value: "media", label: "Media" },
-  { value: "posts", label: "Posts" },
-  { value: "images", label: "Images" },
-  { value: "videos", label: "Videos" },
+/** The kinds of post listed: All, Media (any picture or clip), Posts (words or a link), Images and Videos. */
+export type PostKind = "all" | "media" | "posts" | "images" | "videos";
+export const SHOWS: { value: PostKind; label: string; icon: typeof Film }[] = [
+  { value: "all", label: "All", icon: Rss },
+  { value: "media", label: "Media", icon: Images },
+  { value: "posts", label: "Posts", icon: FileText },
+  { value: "images", label: "Images", icon: Image },
+  { value: "videos", label: "Videos", icon: Film },
 ];
 export type Veil = "show" | "blur" | "hide";
 
@@ -36,7 +38,7 @@ export const [prefs, savePrefs] = persisted("reddit", {
   /** What tiles show, as the View menu's Show chooses. */
   show: {} as Partial<TileShow>,
   /** The kind of post last listed, where Reddit opens. */
-  kind: "media" as PostKind,
+  tab: "media" as PostKind,
   hideImported: false,
   nsfw: "show" as Veil,
   spoilers: "blur" as Veil,
@@ -66,7 +68,7 @@ export const [spot, setSpot] = createSignal<Spot>({
   place: prefs.home,
   q: "",
   everywhere: false,
-  show: SHOWS.some((s) => s.value === prefs.kind) ? prefs.kind : "media",
+  show: prefs.tab,
   list: "",
 });
 /** The places opened on the way here, which Back returns through. */
@@ -117,7 +119,7 @@ export function go(to: Partial<Spot>) {
   setTrail((t) => [...t.slice(-19), from]);
   returned = false;
   setSpot(next);
-  if (next.show !== prefs.kind) savePrefs({ kind: next.show });
+  if (next.show !== prefs.tab) savePrefs({ tab: next.show });
   if (next.q) setSearches((s) => [next.q, ...s.filter((q) => q !== next.q)].slice(0, 6));
 }
 /** Keeps a subreddit or user among those opened lately, once it has answered. */
@@ -199,9 +201,10 @@ export const noteImported = (p: RedditPost, index: number, id: number) =>
 export const allImported = (p: RedditPost) =>
   !!p.media?.length && p.media.every((_, i) => imported(p, i));
 
-/** Whether a tab lists a post: Media with any picture or clip, Images and Videos by its first picture or clip, Posts those without. */
+/** Whether a tab lists a post: All does, Media with any picture or clip, Images and Videos by its first picture or clip, Posts those without. */
 export const shows = (p: RedditPost, show: PostKind) => {
   const first = p.media?.[0];
+  if (show === "all") return true;
   if (show === "posts") return !first;
   if (show === "videos") return first?.kind === "video";
   return !!first && (show === "media" || first.kind !== "video");

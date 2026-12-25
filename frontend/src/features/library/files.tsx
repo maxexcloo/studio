@@ -29,6 +29,7 @@ import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
 import { FOLDERS } from "../activity/transfers";
+import { ABOUT } from "../gallery/about";
 import { AddFile } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
@@ -197,7 +198,7 @@ export function Files() {
         ? [
             {
               label: "Edit Radiance…",
-              description: "Changes how Radiance loads it.",
+              description: ABOUT.editRadiance,
               icon: <Icon of={SlidersHorizontal} />,
               onSelect: () => setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
             },

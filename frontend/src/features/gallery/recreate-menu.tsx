@@ -44,7 +44,6 @@ export const runMenu = (
         picked.items ?? [
           {
             label: "Original Model",
-            description: "Runs it on its own model.",
             onSelect: () => run(),
           },
         ],
@@ -206,7 +205,6 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Use LoRAs in Composer",
-              description: "Adds its LoRAs to your draft.",
               icon: icon(Layers),
               onSelect: () => ctx.lorasInComposer(m),
             },

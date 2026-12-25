@@ -1,4 +1,4 @@
-import { ExternalLink, Flag } from "lucide";
+import { ArrowUpRight, Flag } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -52,7 +52,7 @@ export function ReviewDetails(props: {
           items={[
             {
               label: "Open",
-              icon: <Icon of={ExternalLink} />,
+              icon: <Icon of={ArrowUpRight} />,
               onSelect: leaving(() => openViewer(props.media!)),
             },
             {
@@ -120,7 +120,7 @@ export function Details(props: {
     openViewer(to);
   };
   const cardActions = (m: StoreMedia): MenuItem[] => [
-    { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: () => go(m) },
+    { label: "Open", icon: <Icon of={ArrowUpRight} />, onSelect: () => go(m) },
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,

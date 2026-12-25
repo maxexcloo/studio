@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { BookmarkX, Plus } from "lucide";
 
 import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
@@ -8,6 +9,7 @@ import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { askText, chooseModels, taken } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
@@ -178,7 +180,6 @@ export function useCompareSelected() {
     sel.picked.length <= MAX_COMPARED
       ? {
           label: "Compare",
-          description: "Opens them side by side.",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
               navigate(`/compare/${id}`);
@@ -204,6 +205,7 @@ export function useCollectionItems() {
     {
       divider: true,
       label: "New Collection…",
+      icon: <Icon of={Plus} />,
       onSelect: () =>
         askText({
           title: "New Collection",
@@ -218,6 +220,7 @@ export function useCollectionItems() {
           {
             divider: true,
             label: "Remove From Collection",
+            icon: <Icon of={BookmarkX} />,
             danger: true,
             onSelect: () => {
               const collection = choices(kind).view.slice(11),

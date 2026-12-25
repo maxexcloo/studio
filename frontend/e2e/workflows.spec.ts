@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, open, test, unique } from "./fixtures";
 import {
   action,
   openResults,
@@ -112,12 +112,8 @@ test("Compare on a selection compares the selected images as they are", async ({
   await tile(page, second!).click();
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
-  if (isPhone(page)) {
-    await bar.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Compare", exact: true }).tap();
-  } else {
-    await bar.getByRole("button", { name: "Compare", exact: true }).click();
-  }
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Compare", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   const id = new URL(page.url()).pathname.split("/").pop();
   const response = await request.get(`/api/plugins/compare/comparisons/${id}`);

@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Film, Image as ImageIcon, Images, Library, User } from "lucide";
+import { Download, ExternalLink, Film, Images, Layers, Library, User } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
 import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
@@ -63,14 +63,14 @@ function mediaImports(
     item.mediaId
       ? {
           label: "Show in Gallery",
-          icon: <Icon of={ImageIcon} />,
+          icon: <Icon of={Images} />,
           run: () => handoff.inGallery(item),
         }
       : useOf(item, handoff, "import"),
     ...(post.length > 1
       ? [
           post.every((m) => m.mediaId)
-            ? { label: "Show Run", icon: <Icon of={Images} />, run: () => handoff.showRun(post) }
+            ? { label: "Show Run", icon: <Icon of={Layers} />, run: () => handoff.showRun(post) }
             : {
                 label: "Import All",
                 icon: <Icon of={Images} />,

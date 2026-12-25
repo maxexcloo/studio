@@ -94,7 +94,6 @@ test("Compare's prompts run without a prompt of the draft's own", async ({ page 
   await panel
     .getByRole("textbox", { name: "Prompts", exact: true })
     .fill("a lighthouse at dusk\na lighthouse at dawn");
-  await expect(panel).toContainText("2 runs open side by side in Compare.");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Compare · 2", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/\d+$/);
@@ -112,7 +111,6 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
   const panel = page.getByRole("dialog", { name: "Compare", exact: true });
   await panel.getByRole("button", { name: /^Vary/ }).click();
   await page.getByRole("option", { name: "LoRA", exact: true }).click();
-  await expect(panel).toContainText("Choose a LoRA to compare.");
   const choices = panel.getByRole("list", { name: "LoRA Choices", exact: true });
   // Hidden and speed LoRAs stay out, as in the LoRAs picker.
   await expect(
@@ -146,7 +144,6 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
       .getByRole("button", { name: /^Remove / }),
   ).toHaveCount(4);
   await panel.getByRole("switch", { name: "Include Without", exact: true }).click({ force: true });
-  await expect(panel).toContainText("10 runs open side by side in Compare.");
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await page.getByRole("button", { name: "Compare · 10", exact: true }).click();

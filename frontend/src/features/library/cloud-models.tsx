@@ -8,6 +8,7 @@ import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Group, GroupHeader, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { ABOUT } from "../gallery/about";
 import { blank, openEditor } from "./editor";
 import { openGuide } from "./guide";
 import { typeOrder, typeTitle } from "./type-groups";
@@ -89,7 +90,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                           : []),
                         {
                           label: "Guide…",
-                          description: "How its family is prompted.",
+                          description: ABOUT.guide,
                           icon: <Icon of={BookOpen} />,
                           onSelect: () => guide(m()),
                         },

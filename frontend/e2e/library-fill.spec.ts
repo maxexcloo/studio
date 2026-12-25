@@ -53,7 +53,6 @@ test("Fill Details shows its progress and saves only the LoRAs kept @shared", as
   await page.getByRole("button", { name: "Review Details", exact: true }).click();
   await expect(dialog.getByText("harbour ink", { exact: true })).toBeVisible();
   await dialog.getByText("Harbour Wash", { exact: true }).click();
-  await page.screenshot({ path: `e2e/zz-fill-${test.info().project.name}.png` });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved).toEqual(["harbour-ink"]);
   await expect(dialog).toBeHidden();

@@ -23,7 +23,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   page,
 }) => {
   const model = await openModel(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
@@ -42,7 +42,7 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?.*version=70/);
   await page.reload();
   const model = await modelDetails(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   // Back closes the model and leaves the listing.
   await page.goBack();
   await expect(viewer(page)).toHaveCount(0);
@@ -220,7 +220,7 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   });
   // Its name opens the model in Browse.
   const lora = generation.getByRole("link", { name: /^Ink Wash/ });
-  await expect(generation.getByRole("listitem").filter({ has: lora })).toContainText(
+  await expect(generation.getByRole("listitem").filter({ hasText: "Ink Wash" })).toContainText(
     /Ink Wash.*0\.8.*LoRA · v2/,
   );
   await lora.click();
@@ -420,7 +420,7 @@ test("Civitai's address names the tab, its sort and the image open: a reload kee
   // A link from before Browse had addresses of its own.
   await page.goto("/images?civitai=models%3Fopen%3D7");
   const model = await modelDetails(page);
-  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 

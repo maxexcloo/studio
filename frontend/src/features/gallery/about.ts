@@ -1,7 +1,9 @@
 /** What the actions several menus share do, said once so each reads the same wherever it shows. */
 export const ABOUT = {
-  iterate: "Starts an iterate from it.",
+  editRadiance: "Changes how Radiance loads it.",
+  guide: "How its family is prompted.",
+  inComposer: "Applies it to your draft.",
   runAgain: "Same settings, new seed.",
-  sameSeed: "Keeps its seed, not a new one.",
+  sameSeed: "Repeats it exactly, seed too.",
   toComposer: "Loads its prompt and settings.",
 };
