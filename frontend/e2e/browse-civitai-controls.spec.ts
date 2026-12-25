@@ -27,7 +27,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
     await sortButton(page).click();
     const rows = page.getByRole("menuitemradio");
     await expect(rows).toHaveCount(17);
-    await expect(rows.first()).toHaveText("Most Reactions Today");
+    await expect(rows.first()).toHaveText("Most Reactions – Today");
     await expect(rows.last()).toHaveText("Oldest");
     await page.keyboard.press("Escape");
   }
@@ -37,7 +37,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await pickSort(page, "Most Collected", "This Week");
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Collected This Week");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Collected – This Week");
   // Models keep their own.
   await showTab(page, "Models");
   await expect(page).toHaveURL(/\/models\?sort=Highest\+Rated&period=AllTime$/);
@@ -199,7 +199,6 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     "Animate",
     "Edit",
     "Recreate",
-    "Reference",
     "Use Prompt",
     "Like",
     "Dislike",
@@ -218,10 +217,10 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     .getByRole("button")
     .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") || el.textContent!.trim()));
   // The bar's first part A–Z, so Animate leads.
-  expect(bar.slice(0, 5)).toEqual(
-    ["Animate", "Edit", imported, "Recreate", "Reference"].toSorted((a, b) => a.localeCompare(b)),
+  expect(bar.slice(0, 4)).toEqual(
+    ["Animate", "Edit", imported, "Recreate"].toSorted((a, b) => a.localeCompare(b)),
   );
-  expect(bar.slice(5)).toEqual(["Like", "Dislike", "More"]);
+  expect(bar.slice(4)).toEqual(["Like", "Dislike", "More"]);
   await page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true }).click();
   expect(
     (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) => n.trim()),

@@ -36,7 +36,7 @@ A new Studio asks where Radiance runs. Give the address as Studio's server reach
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 
-Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Administration › Workers). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
+Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Administration › Connections). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
 
 ### Connected
 

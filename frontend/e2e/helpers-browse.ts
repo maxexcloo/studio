@@ -140,14 +140,14 @@ export const sortButton = (page: Page) =>
     .getByRole("button", { name: /^Sort: / });
 
 /**
- * Picks a sort, with its time where it ranks one: a row of its own on desktop (`Top This Week`); a
+ * Picks a sort, with its time where it ranks one: a row of its own on desktop (`Top – This Week`); a
  * phone opens the sort's times from its row.
  */
 export async function pickSort(page: Page, sort: string, time?: string) {
   await sortButton(page).click();
   if (!time) return page.getByRole("menuitemradio", { name: sort, exact: true }).click();
   if (!isPhone(page))
-    return page.getByRole("menuitemradio", { name: `${sort} ${time}`, exact: true }).click();
+    return page.getByRole("menuitemradio", { name: `${sort} – ${time}`, exact: true }).click();
   await page.getByRole("menuitem", { name: sort, exact: true }).click();
   await page.getByRole("menuitemradio", { name: time, exact: true }).click();
 }

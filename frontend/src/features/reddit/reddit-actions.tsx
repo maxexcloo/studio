@@ -348,7 +348,7 @@ export function useReddit() {
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
       source: "reddit",
-      first: uses("reference", "edit", "recreate", "animate"),
+      first: uses("edit", "recreate", "animate"),
       imports: [
         ...(item
           ? [

@@ -268,9 +268,9 @@ test("One sort menu lists Reddit's sorts in its order, each ranked one with its 
     ...times.map((t) => `Controversial ${t}`),
   ]);
   // One pick sets both.
-  await page.getByRole("menuitemradio", { name: "Top This Month", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top – This Month", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/top\?t=month$/);
-  await expect(sortButton(page)).toHaveText("Top This Month");
+  await expect(sortButton(page)).toHaveText("Top – This Month");
 });
 
 test("A pasted share link opens its post @shared", async ({ page }) => {
@@ -378,14 +378,14 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   ).map((name) => name.trim());
   expect(shown).toEqual([
     ...(shown.includes("Import")
-      ? ["Animate", "Edit", "Import", "Recreate", "Reference"]
-      : ["Animate", "Edit", "Recreate", "Reference", "Show in Gallery"]),
+      ? ["Animate", "Edit", "Import", "Recreate"]
+      : ["Animate", "Edit", "Recreate", "Show in Gallery"]),
     "Like",
     "Dislike",
     "More",
   ]);
   // Desktop shows each action's name beside its icon; a phone's bar is icons only.
-  await expect(bar.getByText("Reference", { exact: true })).toHaveCount(isMobile ? 0 : 1);
+  await expect(bar.getByText("Recreate", { exact: true })).toHaveCount(isMobile ? 0 : 1);
   // One row: every action sits on the same line.
   const tops = await bar
     .getByRole("button")
