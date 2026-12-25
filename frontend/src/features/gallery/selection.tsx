@@ -20,7 +20,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { byLabel, group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
@@ -135,7 +135,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       },
       ...(loaded() ? shareItem(picked, keep) : []),
     ],
-    record: [
+    record: byLabel([
       ...(loaded() && compareSelected(sel())
         ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
         : []),
@@ -146,7 +146,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       },
       ...(loaded() ? chatItems() : []),
       ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),
-    ],
+    ]),
     delete: [
       {
         label: "Delete",
