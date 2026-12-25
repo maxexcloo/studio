@@ -152,7 +152,7 @@ export async function generate(
 export async function upload(
   api: APIRequestContext,
   name: string,
-  colour: number[],
+  colour?: number[],
   [width, height] = [384, 512],
 ) {
   const [row] = await json<{ media?: { id: number } }[]>(
