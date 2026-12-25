@@ -1,8 +1,9 @@
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
+import { useGrowingList } from "../browse/growing-list";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
@@ -19,16 +20,7 @@ export function PostsViewer(props: {
   onShow?: (id: string) => void;
   onClose: () => void;
 }) {
-  // The listing may lose posts while they show, as one leaves Liked; the viewer only gains them.
-  const [posts, setPosts] = createSignal(untrack(() => props.posts));
-  createEffect(
-    () => props.posts,
-    (next) => {
-      const have = new Set(untrack(posts).map((p) => p.id));
-      const more = next.filter((p) => !have.has(p.id));
-      if (more.length) setPosts((p) => [...p, ...more]);
-    },
-  );
+  const posts = useGrowingList(() => props.posts);
   const shown = createMemo(() =>
     posts().flatMap((post) => (post.media ?? []).map((media, index) => ({ post, media, index }))),
   );

@@ -8,7 +8,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
-import { LinkIcon } from "../../ui/text-link";
+import { TextLink } from "../../ui/text-link";
 import { Posted } from "../browse/posted";
 import { follow, Rich } from "./reddit-post";
 
@@ -59,17 +59,15 @@ export function UserComments(props: { onOpen: (post: { id: string; subreddit: st
             <For each={items()}>
               {(c) => (
                 <li class="py-3">
-                  <button
-                    type="button"
-                    class="block w-full cursor-pointer text-left font-medium wrap-break-word hover:underline"
+                  <TextLink
+                    class="block w-full font-medium wrap-break-word"
                     onClick={() => {
                       close();
                       props.onOpen({ id: c.post!.id, subreddit: c.post!.subreddit });
                     }}
                   >
                     {c.post?.title}
-                    <LinkIcon />
-                  </button>
+                  </TextLink>
                   <p class="flex items-center gap-1.5 pt-0.5 pb-1 text-xs text-muted tabular-nums">
                     <span class="truncate">r/{c.post?.subreddit}</span>
                     <span class="shrink-0">

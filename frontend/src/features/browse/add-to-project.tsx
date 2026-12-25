@@ -4,6 +4,7 @@ import { FolderKanban, Plus } from "lucide";
 
 import { api } from "../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../api/types.gen";
+import { byName } from "../../lib/sort";
 import { useProjects, saveProject } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText, taken } from "../../ui/dialogs";
@@ -85,7 +86,7 @@ export function useAddToProject() {
             label: "Add to Project",
             icon: <Icon of={FolderKanban} />,
             items: [
-              ...(projects.data ?? []).map((p) => ({
+              ...(projects.data ?? []).toSorted(byName).map((p) => ({
                 label: p.name,
                 onSelect: () => void add(p, what),
               })),

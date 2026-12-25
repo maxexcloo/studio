@@ -3,7 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { playWhileSeen } from "../../lib/play";
+import { playWhileSeen, releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -51,9 +51,7 @@ export function Fitted(props: {
             const stop = playWhileSeen(v);
             onCleanup(() => {
               stop();
-              v.pause();
-              v.removeAttribute("src");
-              v.load();
+              releaseVideo(v);
             });
           }}
           src={displayUrl(props.item)}

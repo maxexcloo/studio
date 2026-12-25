@@ -20,6 +20,7 @@ import {
 } from "./dialogs";
 import { ErrorMessage } from "./error-message";
 import { PickerGroup } from "./grouped-picker";
+import { SelectAll } from "./many-picker";
 import { DialogFooter, Modal } from "./modal";
 import { Choice } from "./picker-chip";
 import { TextArea, TextField } from "./text-field";
@@ -49,28 +50,13 @@ export function Dialogs() {
 
 function ChooseDialog(props: { choose: Choose; open: boolean }) {
   // Each ask starts with nothing ticked.
-  const [ticked, setTicked] = createSignal(() => {
+  const [ticked, setTicked] = createSignal<number[]>(() => {
     void props.choose;
-    return new Set<number>();
+    return [];
   });
   const close = () => setChoosing(false);
-  const all = () => ticked().size === props.choose.options.length;
   const toggle = (i: number) =>
-    setTicked((was) => {
-      const next = new Set(was);
-      if (!next.delete(i)) next.add(i);
-      return next;
-    });
-  const groupAll = (rows: number[]) => rows.every((i) => ticked().has(i));
-  const setGroup = (rows: number[], on: boolean) =>
-    setTicked((was) => {
-      const next = new Set(was);
-      for (const i of rows) {
-        if (on) next.add(i);
-        else next.delete(i);
-      }
-      return next;
-    });
+    setTicked((was) => (was.includes(i) ? was.filter((x) => x !== i) : [...was, i]));
   // The options under their headings, each keeping its place in the list.
   const groups = () => {
     const out: { label?: string; rows: number[] }[] = [];
@@ -87,14 +73,11 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
       title={props.choose.title}
       size="sm"
       actions={
-        <Button
-          size="sm"
-          variant="ghost"
-          tone="muted"
-          onClick={() => setTicked(new Set(all() ? [] : props.choose.options.keys()))}
-        >
-          {all() ? "Select None" : "Select All"}
-        </Button>
+        <SelectAll
+          value={ticked()}
+          ids={props.choose.options.map((_, i) => i)}
+          onChange={setTicked}
+        />
       }
       footer={
         <DialogFooter>
@@ -102,9 +85,9 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
             Cancel
           </Button>
           <Button
-            disabled={!ticked().size}
+            disabled={!ticked().length}
             onClick={() => {
-              props.choose.options.forEach((o, i) => ticked().has(i) && o.run());
+              props.choose.options.forEach((o, i) => ticked().includes(i) && o.run());
               close();
             }}
           >
@@ -123,16 +106,12 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
               label={groups().length > 1 ? group().label : undefined}
               action={
                 <Show when={group().label && groups().length > 1 && group().rows.length > 1}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    class="-my-1"
-                    tone="muted"
-                    aria-label={`${groupAll(group().rows) ? "Select None" : "Select All"} in ${group().label}`}
-                    onClick={() => setGroup(group().rows, !groupAll(group().rows))}
-                  >
-                    {groupAll(group().rows) ? "Select None" : "Select All"}
-                  </Button>
+                  <SelectAll
+                    value={ticked()}
+                    ids={group().rows}
+                    of={group().label}
+                    onChange={setTicked}
+                  />
                 </Show>
               }
             >
@@ -140,7 +119,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
                 {(i) => (
                   <Choice
                     toggle
-                    on={ticked().has(i())}
+                    on={ticked().includes(i())}
                     hint={props.choose.options[i()]?.hint}
                     onClick={() => toggle(i())}
                   >

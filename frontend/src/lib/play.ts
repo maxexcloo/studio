@@ -13,6 +13,15 @@ export const play = (v: HTMLVideoElement) => {
   });
 };
 
+/** Stops a video (or one inside a container) from loading and frees its decoder buffer when dropped or closed. */
+export function releaseVideo(el: Element | undefined) {
+  const v = el instanceof HTMLVideoElement ? el : el?.querySelector("video");
+  if (!v) return;
+  v.pause();
+  v.removeAttribute("src");
+  v.load();
+}
+
 /**
  * Keeps a video from playing unseen (`lib/seen.ts`): it pauses as it leaves sight, however it was
  * started, and plays on when it is back. Returns what stops this.

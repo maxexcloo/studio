@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { play } from "../../lib/play";
+import { play, releaseVideo } from "../../lib/play";
 import { watchSeen } from "../../lib/seen";
 import { saveSound, sound } from "../../lib/sound";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
@@ -46,11 +46,7 @@ export function Clip(props: {
     },
   );
   // Emptied, not only paused: WebKit keeps a removed video's decoder until it is collected.
-  onCleanup(() => {
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-  });
+  onCleanup(() => releaseVideo(video));
   createEffect(on, (now) => {
     if (now) {
       // From the start, also on returning to Dream, rather than partway through a word.

@@ -8,6 +8,7 @@ import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { usePreviews } from "../../queries/jobs";
 import { Button } from "../../ui/button";
+import { ClampedText } from "../../ui/clamped-text";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
@@ -52,7 +53,6 @@ export function StepView(props: {
   href: (m: StoreMedia) => string;
 }) {
   const navigate = useNavigate();
-  const [open, setOpen] = createSignal(false);
   const stepChange = () => (!props.step.varied ? props.step.change : undefined);
   const stepStatus = () => status(props.step);
   const aspect = () => (desktop() ? props.step.aspect : "1");
@@ -157,17 +157,7 @@ export function StepView(props: {
         <div class="flex items-start gap-2">
           <h2 class="min-w-0 flex-1 text-sm font-medium">
             {/* A long prompt shows two lines; a tap grows it open to show the rest. */}
-            <button
-              type="button"
-              aria-expanded={open() ? "true" : "false"}
-              class={[
-                "overflow-clip text-left motion-safe:transition-[max-height] motion-safe:[interpolate-size:allow-keywords] duration-(--duration-base) ease-(--ease-out)",
-                open() ? "max-h-max" : "line-clamp-2 max-h-[2lh]",
-              ]}
-              onClick={() => setOpen(!open())}
-            >
-              {heading(props.step)}
-            </button>
+            <ClampedText text={heading(props.step)} smooth />
           </h2>
           {/* A step still being written has only the change typed, not yet a prompt or a job to stop. */}
           <Show

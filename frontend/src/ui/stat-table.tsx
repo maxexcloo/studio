@@ -91,7 +91,7 @@ export function StatTable(props: {
       <button
         type="button"
         class={[
-          "relative cursor-pointer rounded-sm outline-none focus-visible:status-focused",
+          "relative cursor-pointer touch-target rounded-sm outline-none focus-visible:status-focused",
           sort() === label && "text-foreground",
         ]}
         onClick={() => setChosen(label)}

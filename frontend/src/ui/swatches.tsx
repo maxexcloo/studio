@@ -25,7 +25,7 @@ export function Swatches<T extends string>(props: {
             <RadioGroup.ItemControl
               class={[
                 "cursor-pointer border border-border outline-2 outline-offset-2 outline-transparent transition-[outline-color] forced-color-adjust-none peer-focus-visible:status-focused data-checked:outline-accent forced-colors:data-checked:outline-[Highlight]",
-                props.round ? "size-7 rounded-full" : "aspect-3/2 w-full rounded-md",
+                props.round ? "size-7 rounded-full touch-target" : "aspect-3/2 w-full rounded-md",
               ]}
               style={{ background: o().swatch }}
             />

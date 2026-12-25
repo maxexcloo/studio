@@ -1,10 +1,11 @@
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
+import { useGrowingList } from "../browse/growing-list";
 import { useHides } from "../browse/hides";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
@@ -29,16 +30,7 @@ export function CivitaiViewer(props: {
   onClose: () => void;
 }) {
   const saved = useSaved();
-  // The listing loses what is hidden while it shows; the viewer only gains.
-  const [list, setList] = createSignal(untrack(() => props.items));
-  createEffect(
-    () => props.items,
-    (next) => {
-      const have = new Set(untrack(list).map((m) => m.id));
-      const more = next.filter((m) => !have.has(m.id));
-      if (more.length) setList((l) => [...l, ...more]);
-    },
-  );
+  const list = useGrowingList(() => props.items);
   const items = createMemo((): ExternalItem[] =>
     list().map((m) => ({
       key: String(m.id),

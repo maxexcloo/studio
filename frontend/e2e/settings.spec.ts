@@ -402,7 +402,7 @@ test("Users creates a user and deletes it @shared", async ({ page }) => {
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   // Single-user mode signs accounts in by single sign-on identity, so no password shows.
   await dialog.getByRole("textbox", { name: "Sign-In Identity", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Create User", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
   const more = page.getByRole("button", {
     name: `More for ${name}`,

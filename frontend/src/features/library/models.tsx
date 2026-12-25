@@ -410,7 +410,7 @@ export function Models() {
       </Show>
       <Confirm
         open={!!removing()}
-        onOpenChange={() => setRemoving(undefined)}
+        onOpenChange={(open) => !open && setRemoving(undefined)}
         title="Remove From Radiance"
         action="Remove"
         danger

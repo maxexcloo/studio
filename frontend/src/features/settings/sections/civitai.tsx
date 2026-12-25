@@ -94,7 +94,7 @@ function Connect(props: { open: boolean; onDone: () => void }) {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title="Connect Civitai"
       size="md"
       footer={

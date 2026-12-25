@@ -79,6 +79,11 @@ export default function Upkeep() {
       <Placed section="upkeep" />
       <Metadata />
       <Group title="Server">
+        <Row label="Restart Studio" hint="Applies changed settings.">
+          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
+            Restart
+          </Button>
+        </Row>
         <Row
           label="Set Up Studio"
           hint="Opens the setup steps again: Radiance, models and plugins."
@@ -91,11 +96,6 @@ export default function Upkeep() {
             onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
           >
             Open
-          </Button>
-        </Row>
-        <Row label="Restart Studio" hint="Applies changed settings.">
-          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
-            Restart
           </Button>
         </Row>
       </Group>

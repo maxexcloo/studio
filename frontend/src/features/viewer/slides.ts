@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, shown, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -62,15 +63,6 @@ measure();
 
 export function pauseAll(viewer: PhotoSwipe) {
   viewer.element?.querySelectorAll("video").forEach((v) => v.pause());
-}
-
-/** Stops a slide's video from loading and frees its decoder buffer when dropped or closed. */
-export function releaseVideo(el: Element | undefined) {
-  const v = el?.querySelector("video");
-  if (!v) return;
-  v.pause();
-  v.removeAttribute("src");
-  v.load();
 }
 
 /** The shown picture, while it still sharpens from its thumbnail to its display copy or original. */

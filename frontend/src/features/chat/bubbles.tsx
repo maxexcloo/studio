@@ -175,6 +175,7 @@ export function Reply(props: {
               ...(props.made
                 ? [
                     {
+                      divider: true,
                       label: "Show in Gallery",
                       hint: String(props.made.count),
                       icon: <Icon of={Images} />,

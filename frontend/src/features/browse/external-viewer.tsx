@@ -5,7 +5,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
-import { play } from "../../lib/play";
+import { play, releaseVideo } from "../../lib/play";
 import { isTyping, SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
@@ -19,14 +19,7 @@ import { SKIP, skip, VideoControls } from "../../ui/video-controls";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { MediaBox } from "../viewer/media-box";
-import {
-  besideMedia,
-  pauseAll,
-  releaseVideo,
-  setZoom,
-  viewerOptions,
-  zoomShortcuts,
-} from "../viewer/slides";
+import { besideMedia, pauseAll, setZoom, viewerOptions, zoomShortcuts } from "../viewer/slides";
 import { STRIP_HEIGHT } from "../viewer/strip";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { BarAction } from "./bar-action";

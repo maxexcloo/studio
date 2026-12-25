@@ -279,7 +279,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .pswp.pswp {
-  --pswp-root-z-index: 40;
+  --pswp-root-z-index: var(--layer-viewer);
   --pswp-bg: var(--color-media);
 }
 .pswp.pswp .pswp__hide-on-close {

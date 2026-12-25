@@ -353,7 +353,7 @@ export function Files() {
       </Selected>
       <Confirm
         open={!!deleting()}
-        onOpenChange={() => setDeleting(undefined)}
+        onOpenChange={(open) => !open && setDeleting(undefined)}
         title="Delete File"
         action="Delete"
         danger
@@ -392,7 +392,7 @@ function Rename(props: { open: boolean; file: AgentFile; onClose: () => void }) 
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onClose()}
+      onOpenChange={(open) => !open && props.onClose()}
       title="File Name"
       size="sm"
       footer={

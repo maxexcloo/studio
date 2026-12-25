@@ -162,7 +162,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title={props.group ? "Edit Group" : "New Group"}
       size="lg"
       footer={

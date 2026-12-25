@@ -165,7 +165,7 @@ function NewToken(props: { open: boolean; onDone: () => void }) {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title="New Token"
       size="md"
       footer={

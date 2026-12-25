@@ -211,7 +211,7 @@ export const Labelled = (props: { label: string; children: JSX.Element }) => (
 );
 
 /** A list's last row: Show More at the left and any action on the whole list at the right. */
-export const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) => (
+const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) => (
   <div class="flex min-h-11 items-center gap-2 py-1.5">
     {props.more}
     <div class="ml-auto flex items-center gap-2">{props.action}</div>

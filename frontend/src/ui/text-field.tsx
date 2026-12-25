@@ -30,6 +30,10 @@ type TextFieldProps = {
   error?: string;
   class?: string;
   ref?: (el: HTMLInputElement) => void;
+  role?: "combobox";
+  "aria-expanded"?: "true" | "false";
+  "aria-controls"?: string;
+  "aria-autocomplete"?: "list" | "none" | "inline" | "both";
 };
 
 export function TextField(props: TextFieldProps) {
@@ -70,6 +74,10 @@ export function TextField(props: TextFieldProps) {
           inputmode={props.inputmode}
           placeholder={props.placeholder}
           maxLength={props.maxLength}
+          role={props.role}
+          aria-expanded={props["aria-expanded"]}
+          aria-controls={props["aria-controls"]}
+          aria-autocomplete={props["aria-autocomplete"]}
           class={[
             "field w-full read-only:opacity-70 [&::-webkit-search-cancel-button]:appearance-none",
             { "pl-9 pointer-coarse:pl-10": !!props.icon },
@@ -114,6 +122,10 @@ export function SearchField(
     | "ref"
     | "placeholder"
     | "autocomplete"
+    | "role"
+    | "aria-expanded"
+    | "aria-controls"
+    | "aria-autocomplete"
   > & { label: string },
 ) {
   return (

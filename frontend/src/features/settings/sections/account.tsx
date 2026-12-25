@@ -246,7 +246,7 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title="Change Password"
       size="sm"
       footer={
@@ -259,7 +259,7 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
             form={form}
             disabled={!current() || !password() || confirm() !== password() || busy()}
           >
-            Change Password
+            Save
           </Button>
         </DialogFooter>
       }
@@ -309,7 +309,7 @@ function ChangeUsername(props: { open: boolean; name: string; onDone: () => void
   return (
     <Modal
       open={props.open}
-      onOpenChange={() => props.onDone()}
+      onOpenChange={(open) => !open && props.onDone()}
       title="Change Username"
       size="sm"
       footer={
@@ -324,7 +324,7 @@ function ChangeUsername(props: { open: boolean; name: string; onDone: () => void
               !username().trim() || username().trim() === props.name || !current() || busy()
             }
           >
-            Change Username
+            Save
           </Button>
         </DialogFooter>
       }
