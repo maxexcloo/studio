@@ -68,7 +68,7 @@ export function shareRows(c: ChatConversation): MenuItem[] {
           confirmAction({
             title: "Share Chat",
             action: "Share",
-            body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages join only when you choose Update Link, and Revoke Link takes the page down.",
+            body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages, pictures and videos join only when you choose Update Link, and Revoke Link takes the page down.",
             run: () => share(c.id),
           }),
       },
@@ -86,7 +86,7 @@ export function shareRows(c: ChatConversation): MenuItem[] {
       : []),
     {
       label: "Update Link",
-      description: "Adds what was said since.",
+      description: "Adds what came since.",
       icon: <Icon of={RefreshCw} />,
       disabled: replying,
       onSelect: () =>
