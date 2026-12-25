@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { SlidersHorizontal } from "lucide";
 import { For, Show } from "solid-js";
 
+import { sortedBy } from "../lib/sort";
 import { Button } from "./button";
 import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
@@ -19,6 +20,8 @@ export type FilterFacet = {
   onChange: (value: string) => void;
   /** One option is always chosen, so there is no Any. */
   required?: boolean;
+  /** Its options run along a scale, such as lengths, and keep their order rather than going A–Z. */
+  scale?: boolean;
 };
 
 /** Ratings' names wherever one is shown or filtered on. */
@@ -29,11 +32,13 @@ export const RATING_OPTIONS = (Object.keys(RATINGS) as (keyof typeof RATINGS)[])
   label: RATINGS[value],
 }));
 
+const inOrder = (f: FilterFacet) => (f.scale ? f.options : sortedBy(f.options, (o) => o.label));
+
 /** A single-choice filter's choices, Any then each option, as one radio group of chips. */
-const FacetChoices = (props: FilterFacet) => (
+export const FacetChoices = (props: FilterFacet) => (
   <div role="radiogroup" aria-label={props.title} class="flex flex-wrap gap-2">
     <For
-      each={props.required ? props.options : [{ value: "", label: "Any" }, ...props.options]}
+      each={props.required ? inOrder(props) : [{ value: "", label: "Any" }, ...inOrder(props)]}
       keyed={(o) => o.value}
     >
       {(o) => (
@@ -91,9 +96,9 @@ export function ModelChoices(props: {
   );
 }
 
-/** Single-choice filters, each titled, its choices in view. */
+/** Single-choice filters A–Z, each titled, its choices in view. */
 export const FilterFacets = (props: { facets: FilterFacet[] }) => (
-  <For each={props.facets} keyed={(f) => f.title}>
+  <For each={sortedBy(props.facets, (f) => f.title)} keyed={(f) => f.title}>
     {(f) => (
       <Section title={f().title}>
         <FacetChoices {...f()} />

@@ -1,3 +1,4 @@
+import { FileText, Film, Image, Images, Rss } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
@@ -19,13 +20,14 @@ import {
   type Sort,
 } from "./redlib";
 
-/** The kinds of post listed: All, Posts (words or a link), Images and Videos. */
-export type PostKind = "all" | "posts" | "images" | "videos";
-export const SHOWS: { value: PostKind; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "posts", label: "Posts" },
-  { value: "images", label: "Images" },
-  { value: "videos", label: "Videos" },
+/** The kinds of post listed: All, Media (any picture or clip), Posts (words or a link), Images and Videos. */
+export type PostKind = "all" | "media" | "posts" | "images" | "videos";
+export const SHOWS: { value: PostKind; label: string; icon: typeof Film }[] = [
+  { value: "all", label: "All", icon: Rss },
+  { value: "media", label: "Media", icon: Images },
+  { value: "posts", label: "Posts", icon: FileText },
+  { value: "images", label: "Images", icon: Image },
+  { value: "videos", label: "Videos", icon: Film },
 ];
 export type Veil = "show" | "blur" | "hide";
 
@@ -36,7 +38,7 @@ export const [prefs, savePrefs] = persisted("reddit", {
   /** What tiles show, as the View menu's Show chooses. */
   show: {} as Partial<TileShow>,
   /** The kind of post last listed, where Reddit opens. */
-  kind: "all" as PostKind,
+  tab: "media" as PostKind,
   hideImported: false,
   nsfw: "show" as Veil,
   spoilers: "blur" as Veil,
@@ -66,7 +68,7 @@ export const [spot, setSpot] = createSignal<Spot>({
   place: prefs.home,
   q: "",
   everywhere: false,
-  show: prefs.kind,
+  show: prefs.tab,
   list: "",
 });
 /** The places opened on the way here, which Back returns through. */
@@ -83,10 +85,10 @@ const listingOf = (s: Spot): Listing => ({
 export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
 
-/** An address with the tab it shows, which All leaves out, and the collection of saved posts. */
+/** An address with the tab it shows, which Media leaves out, and the collection of saved posts. */
 const showing = (at: string, show: PostKind) => {
   const p = new URLSearchParams();
-  if (show !== "all") p.set("show", show);
+  if (show !== "media") p.set("show", show);
   if (spot().place === SAVED && spot().list) p.set("list", spot().list);
   return p.size ? `${at}${at.includes("?") ? "&" : "?"}${p}` : at;
 };
@@ -117,7 +119,7 @@ export function go(to: Partial<Spot>) {
   setTrail((t) => [...t.slice(-19), from]);
   returned = false;
   setSpot(next);
-  if (next.show !== prefs.kind) savePrefs({ kind: next.show });
+  if (next.show !== prefs.tab) savePrefs({ tab: next.show });
   if (next.q) setSearches((s) => [next.q, ...s.filter((q) => q !== next.q)].slice(0, 6));
 }
 /** Keeps a subreddit or user among those opened lately, once it has answered. */
@@ -142,7 +144,7 @@ export function back() {
 export function openAddress(text: string) {
   const at = readAddress(text);
   const asked = new URLSearchParams(text.split("?")[1]);
-  const show = SHOWS.find((s) => s.value === asked.get("show"))?.value ?? "all";
+  const show = SHOWS.find((s) => s.value === asked.get("show"))?.value ?? "media";
   const list = at.place === SAVED ? (asked.get("list") ?? "") : "";
   go({ place: at.place, q: at.q, everywhere: at.everywhere, show, list });
   setTrail([]);
@@ -199,12 +201,13 @@ export const noteImported = (p: RedditPost, index: number, id: number) =>
 export const allImported = (p: RedditPost) =>
   !!p.media?.length && p.media.every((_, i) => imported(p, i));
 
-/** Whether a tab lists a post: Images and Videos by its first picture or clip, Posts those without. */
+/** Whether a tab lists a post: All does, Media with any picture or clip, Images and Videos by its first picture or clip, Posts those without. */
 export const shows = (p: RedditPost, show: PostKind) => {
   const first = p.media?.[0];
+  if (show === "all") return true;
   if (show === "posts") return !first;
   if (show === "videos") return first?.kind === "video";
-  return show === "all" || (!!first && first.kind !== "video");
+  return !!first && (show === "media" || first.kind !== "video");
 };
 /** Whether the view's choices show a post. An import made just now stays until the next listing. */
 export const visible = (p: RedditPost) =>

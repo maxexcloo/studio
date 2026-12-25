@@ -1,13 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  Download,
-  ExternalLink,
-  Image as ImageIcon,
-  Images,
-  Rss,
-  User,
-  type IconNode,
-} from "lucide";
+import { Download, ExternalLink, Images, Layers, Plus, Rss, User, type IconNode } from "lucide";
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
@@ -259,6 +251,7 @@ export function useReddit() {
         }),
       {
         label: "New Feed…",
+        icon: icon(Plus),
         divider: true,
         onSelect: () => setAsking({ feed: { subreddits: [sub] } }),
       },
@@ -294,6 +287,7 @@ export function useReddit() {
     })),
     {
       label: "New Collection…",
+      icon: icon(Plus),
       divider: true,
       onSelect: () => newCollection([p]),
     },
@@ -348,13 +342,13 @@ export function useReddit() {
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
       source: "reddit",
-      first: uses("reference", "edit", "recreate", "animate"),
+      first: uses("edit", "recreate", "animate"),
       imports: [
         ...(item
           ? [
               {
                 label: "Show in Gallery",
-                icon: icon(ImageIcon),
+                icon: icon(Images),
                 run: () => view(item, media[index]?.kind),
               },
             ]
@@ -371,7 +365,7 @@ export function useReddit() {
         ...(media.length > 1
           ? [
               allImported(p)
-                ? { label: "Show Run", icon: icon(Images), run: () => openRun(p) }
+                ? { label: "Show Run", icon: icon(Layers), run: () => openRun(p) }
                 : {
                     label: "Import All",
                     icon: icon(Images),
@@ -420,7 +414,7 @@ export function useReddit() {
           ? [
               {
                 label: community ? `More from r/${p.subreddit}` : "Profile",
-                icon: icon(Rss),
+                icon: icon(community ? Rss : User),
                 onSelect: () => open(`/r/${p.subreddit}`),
               },
             ]

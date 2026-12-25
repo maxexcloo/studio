@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Download, ImagePlus, Pencil, RefreshCw, type IconNode } from "lucide";
+import { Clapperboard, Download, Pencil, RefreshCw, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -20,7 +20,6 @@ export const USES: { use: Use; label: string; icon: IconNode }[] = [
   { use: "animate", label: "Animate", icon: Clapperboard },
   { use: "edit", label: "Edit", icon: Pencil },
   { use: "recreate", label: "Recreate", icon: RefreshCw },
-  { use: "reference", label: "Reference", icon: ImagePlus },
 ];
 
 /**

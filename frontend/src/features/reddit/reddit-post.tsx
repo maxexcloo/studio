@@ -13,9 +13,11 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
 import { SortMenu } from "../../ui/sort-menu";
+import { TextLink } from "../../ui/text-link";
 import { lengthOf } from "../browse/clip-length";
 import { Posted } from "../browse/posted";
 import { FactSection, PromptSection, TitleSection, type FactLink } from "../viewer/detail-parts";
+import { LoraSection } from "../viewer/lora-section";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
 import { allImported, openText } from "./reddit-state";
@@ -53,17 +55,16 @@ export function Rich(props: { html: string; onOpen?: (url: string) => boolean })
         const href = raw.startsWith("/") ? `https://www.reddit.com${raw}` : raw;
         if (!/^https?:\/\//.test(href)) return inside();
         return (
-          <a
+          <TextLink
             href={href}
             target="_blank"
             rel="noreferrer"
-            class="underline decoration-separator underline-offset-2 hover:decoration-current"
             onClick={(e: MouseEvent) => {
               if (props.onOpen?.(href)) e.preventDefault();
             }}
           >
             {inside()}
-          </a>
+          </TextLink>
         );
       }
       case "BR":
@@ -235,14 +236,14 @@ export function PostDetails(props: {
           )}
         </Show>
         <Show when={props.post.link}>
-          <a
+          <TextLink
             href={props.post.link}
             target="_blank"
             rel="noreferrer"
-            class="mt-2 block truncate underline underline-offset-2"
+            class="mt-2 block wrap-anywhere"
           >
             {props.post.link}
-          </a>
+          </TextLink>
         </Show>
       </TitleSection>
       <Show when={metadata()?.prompt}>
@@ -255,8 +256,18 @@ export function PostDetails(props: {
         rows={[
           ["Made With", metadata()?.tool],
           ["Model", metadata()?.model],
+          ["Guidance", metadata()?.guidance],
+          ["Sampler", metadata()?.sampler],
+          ["Scheduler", metadata()?.scheduler],
           ["Seed", metadata()?.seed],
+          ["Steps", metadata()?.steps],
         ]}
+      />
+      <LoraSection
+        items={(metadata()?.resources ?? []).map((r) => ({
+          name: r.name,
+          strength: r.weight || undefined,
+        }))}
       />
       <FactSection
         title="Origin"

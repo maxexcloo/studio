@@ -195,7 +195,8 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 	if found == nil {
 		if g := record.Generation; g != nil && (g.Prompt != "" || g.Tool == "ComfyUI") {
-			found = &media.AIMetadata{Tool: cmp.Or(g.Tool, "Civitai"), Prompt: g.Prompt, Negative: g.Negative, Model: g.Model, Seed: g.Seed}
+			found = &media.AIMetadata{Tool: cmp.Or(g.Tool, "Civitai"), Prompt: g.Prompt, Negative: g.Negative, Model: g.Model, Seed: g.Seed,
+				Sampler: g.Sampler, Scheduler: g.Scheduler, Steps: g.Steps, Guidance: g.Guidance}
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
@@ -247,6 +248,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	var made generation
 	if record.Generation != nil {
 		made = *record.Generation
+		made.Resources = s.named(r.Context(), made.Resources)
 	}
 	// The settings suit the model that made it, not Studio's, so they stay facts of the source.
 	source := map[string]any{"source": record.Source, "author": record.Username}

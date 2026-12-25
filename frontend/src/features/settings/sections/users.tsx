@@ -4,8 +4,8 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Settings,
   Shield,
-  SlidersHorizontal,
   Trash2,
   UserCheck,
   Users as UsersIcon,
@@ -109,7 +109,7 @@ export default function Users() {
   const [dialog, setDialog] = createSignal<Dialog>();
   const settings = (a: StoreAdminAccount) => ({
     label: "Settings…",
-    icon: <Icon of={SlidersHorizontal} />,
+    icon: <Icon of={Settings} />,
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
   const [q, setQ] = createSignal("");
@@ -193,10 +193,6 @@ export default function Users() {
                       },
                       {
                         label: a.role === "administrator" ? "Make User" : "Make Administrator",
-                        description:
-                          a.role === "administrator"
-                            ? "Removes admin access."
-                            : "Gives full admin access.",
                         icon: <Icon of={Shield} />,
                         onSelect: () => setDialog({ kind: "role", account: a }),
                       },

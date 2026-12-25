@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -30,6 +32,8 @@ type usedResource struct {
 	BaseModel string `json:"baseModel"`
 	Imported  bool   `json:"imported"`
 	LibraryID string `json:"libraryId,omitempty"`
+	// Triggers are the words its version says call it.
+	Triggers []string `json:"triggers,omitempty"`
 }
 
 // resources names the model versions an image or video used, by version ID or file hash, four
@@ -58,8 +62,37 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 	if len(refs) > maxResources {
 		refs = refs[:maxResources]
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
+	found, err := s.lookUp(r.Context(), refs, paths)
+	if err != nil {
+		failed(w, err, "Could not name the models used")
+		return
+	}
+	items, keys := []usedResource{}, []string{}
+	for i, v := range found {
+		if v.ID <= 0 || ((v.Model.NSFW == nil || *v.Model.NSFW) && !a.Access.Features["uncensoredModels"]) {
+			continue
+		}
+		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
+		keys = append(keys, key)
+		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
+			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key, Triggers: v.TrainedWords})
+	}
+	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, a.Access.Features["uncensoredModels"])
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	for i := range items {
+		items[i].Imported = imported[items[i].LibraryID]
+		if !items[i].Imported || !isLora(items[i].Type) {
+			items[i].LibraryID = ""
+		}
+	}
+	plugin.JSON(w, 200, map[string]any{"items": items})
+}
+
+// lookUp reads the versions refs name at paths, four at a time; one Civitai doesn't know is empty.
+func (s *service) lookUp(ctx context.Context, refs []string, paths map[string]string) ([]versionDetail, error) {
 	found := make([]versionDetail, len(refs))
 	failures := make([]error, len(refs))
 	var lookups sync.WaitGroup
@@ -74,30 +107,28 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 		})
 	}
 	lookups.Wait()
-	if err := errors.Join(failures...); err != nil {
-		failed(w, err, "Could not name the models used")
-		return
-	}
-	items, keys := []usedResource{}, []string{}
-	for i, v := range found {
-		if v.ID <= 0 || ((v.Model.NSFW == nil || *v.Model.NSFW) && !a.Access.Features["uncensoredModels"]) {
-			continue
-		}
-		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
-		keys = append(keys, key)
-		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
-			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key})
-	}
-	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, a.Access.Features["uncensoredModels"])
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	for i := range items {
-		items[i].Imported = imported[items[i].LibraryID]
-		if !items[i].Imported || !isLora(items[i].Type) {
-			items[i].LibraryID = ""
+	return found, errors.Join(failures...)
+}
+
+// named is an item's resources with the names, versions and base models Civitai gives them, for an
+// import to keep; those it can't name now stay as they are.
+func (s *service) named(ctx context.Context, list []resource) []resource {
+	var refs []string
+	paths := map[string]string{}
+	for _, r := range list[:min(len(list), maxResources)] {
+		if ref := strconv.FormatInt(r.VersionID, 10); r.VersionID > 0 {
+			refs = append(refs, ref)
+			paths[ref] = "/model-versions/" + ref
 		}
 	}
-	plugin.JSON(w, 200, map[string]any{"items": items})
+	found, _ := s.lookUp(ctx, refs, paths)
+	out := slices.Clone(list)
+	for i := range out {
+		for _, v := range found {
+			if v.ID > 0 && v.ID == out[i].VersionID {
+				out[i].Name, out[i].Type, out[i].Version, out[i].BaseModel = v.Model.Name, v.Model.Type, v.Name, v.BaseModel
+			}
+		}
+	}
+	return out
 }

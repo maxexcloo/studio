@@ -6,10 +6,11 @@ import { Checkbox } from "./checkbox";
 import { Code } from "./markdown-code";
 import { tailLexer } from "./markdown-lex";
 import { Maths } from "./markdown-maths";
+import { TextLink } from "./text-link";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",
-  "[&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:space-y-1 [&_ul,&_ol]:pl-5 [&_strong]:font-semibold [&_a]:underline",
+  "[&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:space-y-1 [&_ul,&_ol]:pl-5 [&_strong]:font-semibold",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted",
   "[&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-default [&_:not(pre)>code]:px-1",
   "[&_table]:w-full [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium",
@@ -183,9 +184,9 @@ function Inline(props: { tokens: Token[] }) {
               when={web((t() as Tokens.Link).href)}
               fallback={<Inline tokens={(t() as Tokens.Link).tokens} />}
             >
-              <a href={(t() as Tokens.Link).href} target="_blank" rel="noreferrer">
+              <TextLink href={(t() as Tokens.Link).href} target="_blank" rel="noreferrer">
                 <Inline tokens={(t() as Tokens.Link).tokens} />
-              </a>
+              </TextLink>
             </Show>
           </Match>
           <Match when={t().type === "image"}>
@@ -196,9 +197,9 @@ function Inline(props: { tokens: Token[] }) {
                   when={web((t() as Tokens.Image).href)}
                   fallback={(t() as Tokens.Image).href && (t() as Tokens.Image).text}
                 >
-                  <a href={(t() as Tokens.Image).href} target="_blank" rel="noreferrer">
+                  <TextLink href={(t() as Tokens.Image).href} target="_blank" rel="noreferrer">
                     {(t() as Tokens.Image).text || (t() as Tokens.Image).href}
-                  </a>
+                  </TextLink>
                 </Show>
               }
             >

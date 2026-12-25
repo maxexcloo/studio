@@ -7,6 +7,7 @@ import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { page, type Page } from "../shell/pages";
 import { titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
+import { ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
@@ -72,6 +73,14 @@ export function Review(props: {
     <Deck
       review
       menus={menus}
+      details={(p) => (
+        <ReviewDetails
+          open={p.open}
+          onOpenChange={p.onOpenChange}
+          media={p.media}
+          onReport={p.onReport}
+        />
+      )}
       cards={cards()}
       empty={props.empty}
       active={page() === props.page}

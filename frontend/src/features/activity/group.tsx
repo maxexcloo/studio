@@ -13,6 +13,7 @@ import { confirmAction } from "../../ui/dialogs";
 import { GroupHeader } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
@@ -74,9 +75,10 @@ export function RunGroup(props: {
                   t().open?.();
                   props.ctx.close();
                 }}
-                class="flex hover:underline"
+                class="flex items-center hover:underline"
               >
                 {title()}
+                <LinkIcon />
               </a>
             )}
           </Show>

@@ -26,7 +26,7 @@ type Config struct {
 	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
 	Assistant  Assistant         `yaml:"assistant" doc:"The text models that write for Studio itself; each is optional."`
-	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
+	Agent      *Agent            `yaml:"agent" doc:"Studio Agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
@@ -76,11 +76,11 @@ type Assistant struct {
 }
 
 type Agent struct {
-	URL                           string `yaml:"url" hint:"-" doc:"The address of studio-agent running beside Radiance." example:"http://localhost:8790" app:"true"`
-	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and studio-agent share, with url." example:"STUDIO_AGENT_KEY"`
-	ModelDir                      string `yaml:"model-dir" doc:"Radiance's models, when Studio runs studio-agent." example:"/models" app:"true"`
-	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's LoRAs, when Studio runs studio-agent." example:"/models/loras" app:"true"`
-	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, when Studio runs studio-agent." example:"/models/radiance.yaml" app:"true"`
+	URL                           string `yaml:"url" hint:"-" doc:"The address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
+	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and Studio Agent share, with url." example:"STUDIO_AGENT_KEY"`
+	ModelDir                      string `yaml:"model-dir" doc:"Radiance's models, when Studio runs Studio Agent." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's LoRAs, when Studio runs Studio Agent." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, when Studio runs Studio Agent." example:"/models/radiance.yaml" app:"true"`
 	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
 	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
 	APIKey, HFToken, CivitaiToken string `yaml:"-"`

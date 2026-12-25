@@ -23,7 +23,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 		all(f.Sizes, size) && all(f.Aspects, func(v string) bool { return GalleryAspects[v] != "" }) &&
 		len(f.Origins) <= len(Origins) && all(f.Origins, func(v string) bool { return slices.Contains(Origins, v) }) &&
 		(f.Comparison == "" || (f.Comparison == "compared" || f.Comparison == "standalone") && compare) &&
-		(!f.Comparisons || compare)
+		(!f.Comparisons && f.ComparisonID == 0 || compare)
 }
 
 func all[T any](values []T, valid func(T) bool) bool {

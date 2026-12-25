@@ -83,10 +83,10 @@ export function Results(props: {
       ? (listed.data ?? [])
       : [...(jumped() ? newer.items().reverse() : []), ...list.items()],
   );
-  // The run or chat dealt out in place, and its items; without one, the list's own query.
+  // The run, chat or comparison dealt out in place, and its items; without one, the list's own query.
   const opened = () => {
     const p = pile(props.kind);
-    return p && (c().view === "runs" || c().view === "chats") ? p : undefined;
+    return p && ["runs", "chats", "comparisons"].includes(c().view) ? p : undefined;
   };
   const dealt = useMediaList(() =>
     opened() ? pileFilter(opened()!) : filterOf(props.kind, c(), transient(props.kind)),

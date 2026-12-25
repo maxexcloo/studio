@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { BookmarkX, Plus } from "lucide";
 
 import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
@@ -8,6 +9,7 @@ import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { askText, chooseModels, taken } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
@@ -119,7 +121,7 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 ];
 
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
-  const base = applied(sel, sel.actions.menus.recreate, () => false);
+  const base = applied(sel, sel.actions.menus.recreate, (i) => !!i.toggle);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
   // Run Again's models apply to each item, Original Model running each on its own; an item made on
   // the model picked has it as its Original Model. Choose… runs the models ticked from the
@@ -136,11 +138,18 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
     sel.keep([]);
   };
   const row = (i: MenuItem): MenuItem =>
-    i.onSelect && !i.disabled ? { ...i, onSelect: onModel(i.label) } : i;
-  const models = runAgain?.items?.filter((i) => i.label !== "Choose…").map(row) ?? [];
+    // Same Seed keeps the seed of each item that has one.
+    i.toggle
+      ? { ...i, disabled: !sel.picked.some((m) => m.settings.seed) }
+      : i.onSelect && !i.disabled
+        ? { ...i, onSelect: onModel(i.label) }
+        : i;
+  const models = runAgain?.items?.filter((i) => i.label !== "Choose…" && !i.toggle).map(row) ?? [];
   const runnable = sel.picked.some((m) => m.prompt);
   const more = base.find((i) => i.label === "More Like This" && !i.disabled);
   return [
+    // More Like This writes for each item from its own prompt.
+    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
     runAgain?.items
       ? {
           ...runAgain,
@@ -156,15 +165,6 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           disabled: !runnable,
           onSelect: each((m) => m.prompt && sel.actions.again(m)),
         },
-    {
-      label: "Run Again, Same Seed",
-      description: ABOUT.sameSeed,
-      icon: iconOf("Run Again, Same Seed"),
-      disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
-      onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
-    },
-    // More Like This writes for each item from its own prompt.
-    ...(more ? [{ ...more, onSelect: () => (more.onSelect?.(), sel.keep([])) }] : []),
   ];
 };
 
@@ -180,7 +180,6 @@ export function useCompareSelected() {
     sel.picked.length <= MAX_COMPARED
       ? {
           label: "Compare",
-          description: "Opens them side by side.",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
               navigate(`/compare/${id}`);
@@ -206,6 +205,7 @@ export function useCollectionItems() {
     {
       divider: true,
       label: "New Collection…",
+      icon: <Icon of={Plus} />,
       onSelect: () =>
         askText({
           title: "New Collection",
@@ -220,6 +220,7 @@ export function useCollectionItems() {
           {
             divider: true,
             label: "Remove From Collection",
+            icon: <Icon of={BookmarkX} />,
             danger: true,
             onSelect: () => {
               const collection = choices(kind).view.slice(11),

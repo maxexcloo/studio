@@ -187,11 +187,11 @@ export function Stack(props: {
   );
 }
 
-/** A verdict's stamp in its own colours, the same over any media in either theme. */
+/** A verdict's stamp in its button's colour: green, amber or red. */
 const TONE: Record<Fling, string> = {
-  down: "bg-brand text-brand-foreground",
-  right: "bg-on-media text-shade",
-  left: "bg-chrome text-on-media ring-1 ring-on-media/15",
+  down: "bg-success text-background",
+  right: "bg-warning text-background",
+  left: "bg-danger text-background",
 };
 
 /** The verdict a drag is heading for, in heavy display type; the drag lands it. */

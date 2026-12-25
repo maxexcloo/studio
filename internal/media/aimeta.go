@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -24,11 +25,42 @@ import (
 // PNG text chunk `parameters`; ComfyUI writes its API graph as `prompt` and its editor graph as
 // `workflow`.
 type AIMetadata struct {
-	Tool     string `json:"tool"`
-	Prompt   string `json:"prompt,omitempty"`
-	Negative string `json:"negative,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Seed     string `json:"seed,omitempty"`
+	Tool      string `json:"tool"`
+	Prompt    string `json:"prompt,omitempty"`
+	Negative  string `json:"negative,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Seed      string `json:"seed,omitempty"`
+	Sampler   string `json:"sampler,omitempty"`
+	Scheduler string `json:"scheduler,omitempty"`
+	Steps     string `json:"steps,omitempty"`
+	Guidance  string `json:"guidance,omitempty"`
+	// Resources are the LoRAs it names, A–Z.
+	Resources []AIResource `json:"resources,omitempty"`
+}
+
+// AIResource is a model or LoRA a file names, by its file's name.
+type AIResource struct {
+	Name   string  `json:"name"`
+	Type   string  `json:"type"`
+	Weight float64 `json:"weight,omitempty"`
+}
+
+// promptLora is how Automatic1111's prompts call a LoRA: <lora:name:0.8>.
+var promptLora = regexp.MustCompile(`<(?:lora|lyco):([^:<>]+)(?::(-?[0-9.]+))?[^<>]*>`)
+
+// PromptLoras reads the LoRAs a prompt calls, each once, A–Z.
+func PromptLoras(prompt string) []AIResource {
+	var out []AIResource
+	for _, found := range promptLora.FindAllStringSubmatch(prompt, -1) {
+		weight, _ := strconv.ParseFloat(found[2], 64)
+		out = append(out, AIResource{Name: found[1], Type: "lora", Weight: weight})
+	}
+	return tidyResources(out)
+}
+
+func tidyResources(list []AIResource) []AIResource {
+	slices.SortStableFunc(list, func(a, b AIResource) int { return cmp.Compare(a.Name, b.Name) })
+	return slices.CompactFunc(list, func(a, b AIResource) bool { return a.Name == b.Name })
 }
 
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
@@ -149,7 +181,7 @@ func ReadAIMetadata(r io.Reader) (AIMetadata, bool) {
 // one this reads, quoted when it holds a comma or colon.
 var (
 	a1111Settings = regexp.MustCompile(`^(?:Steps|Sampler|Schedule type|CFG scale|Seed|Size|Model): `)
-	a1111Setting  = regexp.MustCompile(`(?:^|, )(Seed|Model): ("(?:[^"\\]|\\.)*"|[^,]+)`)
+	a1111Setting  = regexp.MustCompile(`(?:^|, )(CFG scale|Model|Sampler|Schedule type|Seed|Steps): ("(?:[^"\\]|\\.)*"|[^,]+)`)
 )
 
 // a1111 reads Automatic1111's `parameters`: the prompt, a `Negative prompt:` line, then a last
@@ -176,12 +208,22 @@ func a1111(text string) AIMetadata {
 		if quoted, err := strconv.Unquote(value); err == nil {
 			value = quoted
 		}
-		if setting[1] == "Seed" {
-			meta.Seed = value
-		} else {
+		switch setting[1] {
+		case "CFG scale":
+			meta.Guidance = value
+		case "Model":
 			meta.Model = value
+		case "Sampler":
+			meta.Sampler = value
+		case "Schedule type":
+			meta.Scheduler = value
+		case "Seed":
+			meta.Seed = value
+		case "Steps":
+			meta.Steps = value
 		}
 	}
+	meta.Resources = PromptLoras(meta.Prompt)
 	return meta
 }
 
@@ -225,7 +267,7 @@ type comfyNode struct {
 }
 
 // comfy reads ComfyUI's API graph: the sampler's seed, the texts its positive and negative inputs
-// lead to, and the checkpoint it loads.
+// lead to, the checkpoint it loads and its LoRAs.
 func comfy(graph string) AIMetadata {
 	meta := AIMetadata{Tool: "ComfyUI"}
 	var nodes map[string]comfyNode
@@ -242,11 +284,27 @@ func comfy(graph string) AIMetadata {
 		_ = json.Unmarshal(nodes[id].Inputs["text"], &value)
 		return strings.TrimSpace(value)
 	}
+	setting := func(raw json.RawMessage) string {
+		var text string
+		var number json.Number
+		if json.Unmarshal(raw, &text) == nil {
+			return text
+		}
+		_ = json.Unmarshal(raw, &number)
+		return number.String()
+	}
 	for _, node := range nodes {
 		switch {
+		case strings.HasPrefix(node.Class, "LoraLoader"):
+			if name := setting(node.Inputs["lora_name"]); name != "" {
+				weight, _ := strconv.ParseFloat(setting(node.Inputs["strength_model"]), 64)
+				meta.Resources = append(meta.Resources, AIResource{Name: fileTitle(name), Type: "lora", Weight: weight})
+			}
 		case strings.Contains(node.Class, "Sampler") && node.Inputs["positive"] != nil:
 			meta.Prompt = text(node.Inputs["positive"])
 			meta.Negative = text(node.Inputs["negative"])
+			meta.Guidance, meta.Steps = setting(node.Inputs["cfg"]), setting(node.Inputs["steps"])
+			meta.Sampler, meta.Scheduler = setting(node.Inputs["sampler_name"]), setting(node.Inputs["scheduler"])
 			for _, key := range []string{"seed", "noise_seed"} {
 				var seed json.Number
 				if json.Unmarshal(node.Inputs[key], &seed) == nil && seed != "" {
@@ -262,7 +320,14 @@ func comfy(graph string) AIMetadata {
 			}
 		}
 	}
+	meta.Resources = tidyResources(meta.Resources)
 	return meta
+}
+
+// fileTitle is a model file's name without its folders and extension.
+func fileTitle(name string) string {
+	name = name[strings.LastIndexAny(name, `/\`)+1:]
+	return strings.TrimSuffix(name, ".safetensors")
 }
 
 // keepAIMetadata gives an image arriving without a prompt (an upload or import) the prompt,
@@ -285,6 +350,9 @@ func keepAIMetadata(record *store.Media, path string) {
 	metadata["metadata"] = meta.Tool
 	if _, set := metadata["model_name"]; !set && meta.Model != "" {
 		metadata["model_name"] = meta.Model
+	}
+	if _, set := metadata["generation"]; !set {
+		metadata["generation"] = meta
 	}
 	if encoded, err := json.Marshal(metadata); err == nil {
 		record.SourceMetadata = encoded

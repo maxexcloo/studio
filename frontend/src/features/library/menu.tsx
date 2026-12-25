@@ -28,6 +28,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer, useLoraKind } from "./compose";
 import { blank, openEditor } from "./editor";
@@ -54,6 +55,14 @@ async function readEntry(file: File, kind: string) {
     throw new Error(`${file.name} isn't one of these records.`);
   return e as LibraryEntry;
 }
+
+/** A Browse entry among a toolbar's other actions, named for what it does there. */
+export const browseRow = (item: MenuItem): MenuItem => ({
+  ...item,
+  label: `Browse ${item.label}`,
+  description: undefined,
+  section: undefined,
+});
 
 /** Import Record…, for those who may change the kind: a file Download saved, opened as a new record to check before Create. */
 export function useImportRecord(kind: string): () => MenuItem[] {
@@ -109,7 +118,6 @@ export function useRecordMenu() {
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
-        description: "Opens a copy to save as new.",
         icon: <Icon of={CopyPlus} />,
         onSelect: () => {
           // The first of id-copy, id-copy-2 and so on that no record has.
@@ -128,7 +136,6 @@ export function useRecordMenu() {
     if (edit && e.version > 1)
       own.push({
         label: "Versions…",
-        description: "Shows versions to restore.",
         icon: <Icon of={History} />,
         onSelect: () => openEditor({ entry: e, versions: true }),
       });
@@ -151,7 +158,7 @@ export function useRecordMenu() {
             {
               // An administrator tries a record no one has reviewed before choosers offer it.
               label: unreviewed(e) ? "Try" : "Use in Composer",
-              description: "Applies it to your draft.",
+              description: ABOUT.inComposer,
               icon: <Icon of={WandSparkles} />,
               onSelect: compose,
             },

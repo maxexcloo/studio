@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Film, Image as ImageIcon, Images, Library, User } from "lucide";
+import { Download, ExternalLink, Film, Images, Layers, Library, User } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
 import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
@@ -50,11 +50,7 @@ export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[
     ...useOf(item, handoff, wanted),
     items: () => handoff.menu(item, wanted),
   });
-  return [
-    make("edit"),
-    make("recreate"),
-    ...(item.kind !== "video" ? [useOf(item, handoff, "reference"), make("animate")] : []),
-  ];
+  return [make("edit"), make("recreate"), ...(item.kind !== "video" ? [make("animate")] : [])];
 }
 
 /** Importing an image or video, or the post of several it is in, or showing what was imported. */
@@ -67,14 +63,14 @@ function mediaImports(
     item.mediaId
       ? {
           label: "Show in Gallery",
-          icon: <Icon of={ImageIcon} />,
+          icon: <Icon of={Images} />,
           run: () => handoff.inGallery(item),
         }
       : useOf(item, handoff, "import"),
     ...(post.length > 1
       ? [
           post.every((m) => m.mediaId)
-            ? { label: "Show Run", icon: <Icon of={Images} />, run: () => handoff.showRun(post) }
+            ? { label: "Show Run", icon: <Icon of={Layers} />, run: () => handoff.showRun(post) }
             : {
                 label: "Import All",
                 icon: <Icon of={Images} />,
@@ -207,7 +203,8 @@ export function modelOffer(
   const creator = m.creator?.username || undefined;
   return {
     source: "civitai",
-    first: [...keep.lead, ...(keep.onMore ? moreActs(keep.onMore) : [])],
+    first: keep.lead,
+    more: keep.onMore && moreActs(keep.onMore),
     saved: !!keep.saved.of(ref),
     toggleSave: () => keep.saved.toggle(ref),
     collections: collectionItems(keep.saved, [ref]),

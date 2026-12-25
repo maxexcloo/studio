@@ -112,7 +112,7 @@ function Tools() {
       >
         {(close) => (
           <div class={CHOICES}>
-            <Choice on={review.first()} onClick={review.toggle}>
+            <Choice toggle on={review.first()} onClick={review.toggle}>
               Review Prompt First
             </Choice>
             <hr class="my-1 border-separator" />
@@ -141,6 +141,7 @@ function Tools() {
               >
                 {(a) => (
                   <Choice
+                    toggle
                     on={enhance.addOnsOn().includes(a().id)}
                     description={a().hint}
                     onClick={() => enhance.toggle(a().id)}

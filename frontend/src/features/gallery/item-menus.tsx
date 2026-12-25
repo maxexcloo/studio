@@ -11,7 +11,7 @@ import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { choice, group } from "../../ui/menu-items";
+import { choice } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import {
   addItemReference,
@@ -35,7 +35,7 @@ import {
   type Options,
   type useItemJobs,
 } from "./item-jobs";
-import { useRecreateMenu, useRecreateSettings } from "./recreate-menu";
+import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { openNarrowed, showSimilar, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
@@ -155,31 +155,15 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     };
     const run = (generationModel?: string) =>
       more.mutate({ id: m.id, model: writer()!, generationModel, count: likeThis.count });
-    const picked = rerun(m, row, run, true);
-    if (picked.disabled) return picked;
-    return {
-      ...picked,
-      onSelect: rerun(m, row, run).onSelect,
-      items: [
-        choice(
-          "Count",
-          <Icon of={Hash} />,
-          MORE_COUNTS.map((n) => ({ label: String(n), value: n })),
-          likeThis.count,
-          (count) => setLikeThis({ count }),
-        ),
-        // With no other model to run on, its own is the one row under Count.
-        ...group(
-          picked.items ?? [
-            {
-              label: "Original Model",
-              description: "Runs it on its own model.",
-              onSelect: () => run(),
-            },
-          ],
-        ),
-      ],
-    };
+    return runMenu(rerun, m, row, run, [
+      choice(
+        "Count",
+        <Icon of={Hash} />,
+        MORE_COUNTS.map((n) => ({ label: String(n), value: n })),
+        likeThis.count,
+        (count) => setLikeThis({ count }),
+      ),
+    ]);
   };
 
   const menus = {

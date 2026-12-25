@@ -13,8 +13,8 @@ import {
   setSelection,
   toggleSelected,
 } from "./selection-state";
-import { comparisonOf, stacked, togglePile } from "./stack";
-import { choices, columnsOf, setColumns, type Scope } from "./state";
+import { stacked, togglePile } from "./stack";
+import { choices, columnsOf, type Kind, pile, setColumns, type Scope } from "./state";
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
@@ -45,11 +45,10 @@ export function useGridInput(
       return;
     }
     const m = item(id)!;
-    const comparison = comparisonOf(m);
     const opens = open();
     if (opens) opens(m);
-    else if (comparison) navigate(comparison);
-    else if (stacked(m)) togglePile(m);
+    // A pile's tile deals it out; once open it is an item like the rest, and its Close folds it.
+    else if (stacked(m) && pile(kind() as Kind)?.id !== m.id) togglePile(m);
     else navigate(viewerPath(m), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.

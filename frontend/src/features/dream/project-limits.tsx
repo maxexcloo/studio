@@ -1,16 +1,17 @@
+import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
-import { collate } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { useModelNameOrId, useModels } from "../../queries/models";
+import { useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { type FamilyItem, familyGroups, ManyPicker } from "../../ui/many-picker";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { byFamily } from "../../ui/menu-items";
+import { PickerChip } from "../../ui/picker-chip";
 import { Reveal } from "../../ui/reveal";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
@@ -34,13 +35,13 @@ export function useLimitNames(): LimitNames {
 const pick = (all: Record<string, string>, labels: string[]) =>
   Object.keys(all).filter((k) => labels.includes(all[k]));
 
-/** Chosen names as removable chips, with an Add menu for more. */
+/** Chosen names as removable chips, then what adds more. */
 function NameChips(props: {
   label: string;
   value: string[];
-  items: MenuItem[];
-  name?: (v: string) => string;
+  name: (v: string) => string;
   onChange: (v: string[]) => void;
+  children: JSX.Element;
 }) {
   return (
     <Labelled label={props.label}>
@@ -48,28 +49,44 @@ function NameChips(props: {
         <For each={props.value}>
           {(v) => (
             <Chip
-              removeLabel={`Remove ${props.name?.(v) ?? v}`}
+              removeLabel={`Remove ${props.name(v)}`}
               onRemove={() => props.onChange(props.value.filter((x) => x !== v))}
             >
-              {props.name?.(v) ?? v}
+              {props.name(v)}
             </Chip>
           )}
         </For>
-        <Menu
-          label={`Add ${props.label}`}
-          placement="bottom-start"
-          trigger={(p) => (
-            <Button {...p} size="sm" variant="ghost" disabled={!props.items.length}>
-              <Icon of={Plus} />
-              {props.value.length ? "Add" : "Any"}
-            </Button>
-          )}
-          items={props.items}
-        />
+        {props.children}
       </div>
     </Labelled>
   );
 }
+
+/** Models or LoRAs a limit names: those chosen, and a searchable list by family that ticks them. */
+const NamePicker = (props: {
+  label: string;
+  value: string[];
+  name: (v: string) => string;
+  groups: (q: string) => (readonly [string, FamilyItem[]])[];
+  onChange: (v: string[]) => void;
+}) => (
+  <NameChips label={props.label} value={props.value} name={props.name} onChange={props.onChange}>
+    <PickerChip label={props.label} tall text={props.value.length ? "Choose" : "Any"}>
+      {() => (
+        <ManyPicker
+          label={`Search ${props.label}`}
+          groups={props.groups}
+          id={(x) => x.id}
+          value={props.value}
+          onChange={props.onChange}
+          empty="No Matches"
+        >
+          {(x) => <span class="block truncate">{x().name}</span>}
+        </ManyPicker>
+      )}
+    </PickerChip>
+  </NameChips>
+);
 
 /** The request settings a project's cards keep to; nothing chosen allows any value. */
 export function ProjectLimits(props: {
@@ -81,11 +98,7 @@ export function ProjectLimits(props: {
   const models = useModels();
   const loras = useLibraryItems(() => "loras");
   const limitNames = useLimitNames();
-  const loraItems = (have: string[], add: (v: string[]) => void): MenuItem[] =>
-    (loras.data ?? [])
-      .filter((l) => !have.includes(l.id) && (!l.version || !!l.reviewed))
-      .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }))
-      .sort((a, b) => collate(a.label, b.label));
+  const familyName = useFamilyName();
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
   const setSizes = (kind: Kind, sizes: string[]) =>
     set({ resolutions: { ...c().resolutions, [kind]: sizes } });
@@ -109,18 +122,23 @@ export function ProjectLimits(props: {
         KINDS.includes(m.capabilities.kind as Kind) &&
         (!m.unreviewed || !!c().models?.includes(m.id)),
     );
-  const names = () => Object.fromEntries(offered().map((m) => [m.id, m.name]));
-  // The models' IDs under their families, as model menus list them.
-  const families = () => {
-    const out: [string, string[]][] = [];
-    for (const m of byFamily(
-      offered().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
-      (m) => m,
-    ))
-      if (m.section) out.push([m.section, [m.id]]);
-      else out.at(-1)![1].push(m.id);
-    return out;
-  };
+  /** Models A–Z under their families, as every model picker lists them. */
+  const modelGroups = (q: string) =>
+    familyGroups(
+      offered().map((m) => ({ id: m.id, name: m.name, family: m.familyName ?? "Other" })),
+      q,
+    );
+  /** LoRAs A–Z under their base models' families; an unreviewed one only while it is chosen. */
+  const loraGroups = (chosen: string[]) => (q: string) =>
+    familyGroups(
+      (loras.data ?? [])
+        .filter((l) => chosen.includes(l.id) || !l.version || !!l.reviewed)
+        .map((l) => {
+          const family = (l.data as { family?: string } | undefined)?.family;
+          return { id: l.id, name: l.name, family: (family && familyName(family)) || "Other" };
+        }),
+      q,
+    );
   const range = (key: string, bound: keyof DreamSpan, text: string) => {
     const next: DreamSpan = { ...c().ranges?.[key] };
     if (text.trim() === "" || Number.isNaN(Number(text))) delete next[bound];
@@ -137,35 +155,18 @@ export function ProjectLimits(props: {
         <Chips
           label="Aspects"
           options={Object.values(ASPECTS)}
-          value={(c().aspects ?? []).map((a) => ASPECTS[a] ?? a)}
+          value={(c().aspects ?? []).map((a) => ASPECTS[a]!)}
           onChange={(labels) => set({ aspects: pick(ASPECTS, labels) })}
         />
       </Labelled>
-      <Show when={Object.keys(names()).length}>
-        <Labelled label="Models">
-          <For each={families()}>
-            {([family, ids]) => (
-              <>
-                <p class="text-xs text-muted">{family}</p>
-                <Chips
-                  label={family}
-                  options={ids.map((id) => names()[id]!)}
-                  value={(c().models ?? [])
-                    .filter((id) => ids.includes(id))
-                    .map((id) => names()[id]!)}
-                  onChange={(labels) =>
-                    set({
-                      models: [
-                        ...(c().models ?? []).filter((id) => !ids.includes(id)),
-                        ...ids.filter((id) => labels.includes(names()[id]!)),
-                      ],
-                    })
-                  }
-                />
-              </>
-            )}
-          </For>
-        </Labelled>
+      <Show when={offered().length}>
+        <NamePicker
+          label="Models"
+          value={c().models ?? []}
+          name={limitNames.model}
+          groups={modelGroups}
+          onChange={(models) => set({ models })}
+        />
       </Show>
       <For each={KINDS}>
         {(kind) => (
@@ -173,16 +174,27 @@ export function ProjectLimits(props: {
             label={kind === "image" ? "Image Resolutions" : "Video Resolutions"}
             value={chosen(kind)}
             name={(s) => s.replace("x", " × ")}
-            items={sizes(kind)}
             onChange={(v) => setSizes(kind, v)}
-          />
+          >
+            <Menu
+              label={`Add ${kind === "image" ? "Image Resolutions" : "Video Resolutions"}`}
+              placement="bottom-start"
+              trigger={(p) => (
+                <Button {...p} size="sm" variant="ghost" disabled={!sizes(kind).length}>
+                  <Icon of={Plus} />
+                  {chosen(kind).length ? "Add" : "Any"}
+                </Button>
+              )}
+              items={sizes(kind)}
+            />
+          </NameChips>
         )}
       </For>
-      <NameChips
+      <NamePicker
         label="Preferred LoRAs"
         value={props.favourites}
         name={limitNames.lora}
-        items={loraItems(props.favourites, props.onFavourites)}
+        groups={loraGroups(props.favourites)}
         onChange={props.onFavourites}
       />
       <SwitchRow
@@ -192,11 +204,11 @@ export function ProjectLimits(props: {
         onChange={(on) => set({ noLoras: !on, loras: [] })}
       />
       <Reveal when={!c().noLoras}>
-        <NameChips
+        <NamePicker
           label="Allowed LoRAs"
           value={c().loras ?? []}
           name={limitNames.lora}
-          items={loraItems(c().loras ?? [], (v) => set({ loras: v }))}
+          groups={loraGroups(c().loras ?? [])}
           onChange={(v) => set({ loras: v })}
         />
       </Reveal>

@@ -58,7 +58,7 @@ jobs:
               viewer) specs+=" mask-paint upscale viewer" ;;
               activity | chat | compare | composer | iterate | taste | *.spec) specs+=" $name" ;;
             esac
-          done < <(sed -nE 's#^(frontend/src/features|frontend/src/features/plugins|internal/plugins|internal)/([a-z]+)/.*#\2#p; s#^frontend/e2e/([a-z-]+)\.spec\.ts$#\1.spec#p' <<< "$files" | sort -u)
+          done < <(sed -nE 's#^(frontend/src/features|internal/plugins|internal)/([a-z]+)/.*#\2#p; s#^frontend/e2e/([a-z-]+)\.spec\.ts$#\1.spec#p' <<< "$files" | sort -u)
           if grep -qxE 'frontend/(package(-lock)?\.json|playwright\.config\.ts)|go\.(mod|sum)|\.github/workflows/studio\.yaml' <<< "$files"; then specs=; fi
           echo "specs=$specs" >> "$GITHUB_OUTPUT"
 

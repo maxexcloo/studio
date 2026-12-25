@@ -242,6 +242,7 @@ export function CivitaiModel(props: Props) {
       <ExternalViewer
         items={items()}
         start={0}
+        strip
         onClose={props.onClose}
         offer={offer}
         details={(i) => (
@@ -261,7 +262,7 @@ export function CivitaiModel(props: Props) {
 
 /**
  * A model's Details, in the gallery viewer's order: its name, what it is, its figures, description
- * and tags, then how the sample shown was made, its trigger words, where it came from, its
+ * and tags, its trigger words, then how the preview shown was made, where it came from, its
  * collections and the shown version's facts; the version is picked in the bar pinned under them.
  * Its files' names and hashes show only to an administrator.
  */
@@ -311,16 +312,6 @@ function ModelDetails(props: {
           </div>
         </Show>
       </TitleSection>
-      <Show when={props.sample} keyed>
-        {(sample) => (
-          <Generation
-            item={sample}
-            mine={props.mine}
-            handoff={props.handoff}
-            onModel={props.onModel}
-          />
-        )}
-      </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
           title="Trigger Words"
@@ -344,6 +335,16 @@ function ModelDetails(props: {
             </For>
           </div>
         </DetailSection>
+      </Show>
+      <Show when={props.sample} keyed>
+        {(sample) => (
+          <Generation
+            item={sample}
+            mine={props.mine}
+            handoff={props.handoff}
+            onModel={props.onModel}
+          />
+        )}
       </Show>
       <FactSection
         title="Origin"

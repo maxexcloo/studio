@@ -12,7 +12,7 @@ export type RecordData = {
   enabled?: boolean;
   fallback?: string;
   family?: string;
-  /** The fields Fill In Details filled, each with who gave it (found or suggested) and its value. */
+  /** The fields Fill Details filled, each with who gave it (found or suggested) and its value. */
   filled?: Record<string, { by: "found" | "suggested"; value: unknown }>;
   guidance?: string;
   instruction?: string;
@@ -32,6 +32,17 @@ export type RecordData = {
   strengthRange?: number[];
   tags?: string[];
   triggers?: string[];
+};
+/** The fields Fill Details fills, by name. */
+export const FIELDS: Record<string, string> = {
+  base: "Base Model",
+  description: "Description",
+  family: "Family",
+  name: "Name",
+  role: "Role",
+  source: "Source",
+  tags: "Tags",
+  triggers: "Trigger Words",
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 

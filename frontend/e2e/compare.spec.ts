@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique, upload } from "./fixtures";
-import { action, chooseView, pick, viewerReady } from "./helpers";
+import { action, chooseView, closeViewer, pick, tile, viewerReady } from "./helpers";
 
 type Comparison = { id: number };
 
@@ -23,8 +23,6 @@ async function listComparisons(page: Page) {
   await chooseView(page, "Comparisons");
 }
 
-/** A comparison's tile, which opens it. */
-const tile = (page: Page, id: number) => page.locator(`a[href="/compare/${id}"]`);
 /** The comparison's own More; a page-wide lookup can find a tile's on the gallery beneath. */
 const more = (page: Page) =>
   page
@@ -33,20 +31,26 @@ const more = (page: Page) =>
     .first();
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 
-test("A comparison opens from its tile, and Back returns to the list @shared", async ({
+test("A comparison's tile deals out its items and offers Open Comparison, and closing that returns to the list @shared", async ({
   page,
   request,
 }) => {
   const title = unique("Garden Study");
-  const id = await compare(request, title, [
-    await upload(request, "Backlit.png", [180, 120, 60]),
-    await upload(request, "Overcast.png", [90, 110, 130]),
-  ]);
+  const first = await upload(request, "Backlit.png", [180, 120, 60]),
+    second = await upload(request, "Overcast.png", [90, 110, 130]);
+  const id = await compare(request, title, [first, second]);
   await listComparisons(page);
-  // One tile stands for both sides.
-  await expect(tile(page, id)).toHaveCount(1);
-  await expect(tile(page, id).getByLabel("2 Items")).toBeVisible();
-  await tile(page, id).click();
+  // The newest side's tile stands for both.
+  const pile = tile(page, second);
+  await expect(pile.getByLabel("2 Items")).toBeVisible();
+  await expect(tile(page, first)).toHaveCount(0);
+  await pile.click();
+  await expect(tile(page, first)).toBeVisible();
+  await tile(page, first).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
+  await closeViewer(page);
+  await expect(pile).toHaveAttribute("aria-expanded", "true");
+  await pile.getByRole("button", { name: "Open Comparison", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -178,10 +182,11 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
   const title = unique("Spare Pair");
   // The same images make the same comparison, which a retry would find under the last title.
   const shade = () => Math.floor(Math.random() * 256);
-  const id = await compare(request, title, [
+  const spare = [
     await upload(request, "Spare A.png", [shade(), shade(), shade()]),
     await upload(request, "Spare B.png", [shade(), shade(), shade()]),
-  ]);
+  ];
+  const id = await compare(request, title, spare);
   await open(page, `/compare/${id}`);
   await more(page).click();
   await pick(page, "Archive");
@@ -190,13 +195,14 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .toHaveProperty("archivedAt");
   // Another comparison's tile says the list has loaded.
-  const kept = await compare(request, unique("Kept Pair"), [
+  const kept = [
     await upload(request, "Kept A.png", [shade(), shade(), shade()]),
     await upload(request, "Kept B.png", [shade(), shade(), shade()]),
-  ]);
+  ];
+  await compare(request, unique("Kept Pair"), kept);
   await listComparisons(page);
-  await expect(tile(page, kept)).toHaveCount(1);
-  await expect(tile(page, id)).toHaveCount(0);
+  await expect(tile(page, kept[1]!)).toHaveCount(1);
+  await expect(tile(page, spare[1]!)).toHaveCount(0);
   // An archived comparison still opens, and its one action is its own button.
   await open(page, `/compare/${id}`);
   await page.getByRole("button", { name: "Restore", exact: true }).click();
@@ -204,7 +210,7 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .not.toHaveProperty("archivedAt");
   await listComparisons(page);
-  await expect(tile(page, id)).toHaveCount(1);
+  await expect(tile(page, spare[1]!)).toHaveCount(1);
 });
 
 test("Compare in Composer stages the comparison along the axis its variants vary @shared", async ({

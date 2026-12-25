@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { cachedMedia, useTimeline } from "../../queries/media";
 import { filterOf, pileFilter } from "../gallery/filters";
-import { ofChats } from "../gallery/stack";
+import { comparisonOf, ofChats } from "../gallery/stack";
 import { choices, pile, transient, type Kind } from "../gallery/state";
 
 /**
@@ -11,7 +11,13 @@ import { choices, pile, transient, type Kind } from "../gallery/state";
 export const viewerFilter = (kind: Kind, id: number) => {
   const p = pile(kind),
     m = p && cachedMedia(id);
-  const dealt = m && (ofChats(p) ? m.originRef === p.originRef : m.setId === p.setId);
+  const dealt =
+    m &&
+    (comparisonOf(p)
+      ? m.comparisonId === p.comparisonId
+      : ofChats(p)
+        ? m.originRef === p.originRef
+        : m.setId === p.setId);
   return dealt ? pileFilter(p) : undefined;
 };
 

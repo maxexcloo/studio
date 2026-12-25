@@ -1,20 +1,17 @@
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
 import { useChatTools, useRunCall } from "../../queries/chat";
-import { useLoraStrength, useLoraTitle } from "../../queries/library";
+import { useLoraStrength } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
-import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Highlighted } from "../../ui/markdown-code";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -25,6 +22,8 @@ import { isHeld, Own, thread } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
+import { Inputs } from "./call-inputs";
+import { Act } from "./card-actions";
 import { Lines, Links } from "./links";
 import { Found, Results, useJobs } from "./results";
 import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
@@ -383,17 +382,9 @@ function Generation(props: {
   const menu = (i: CallInputs): MenuItem[] => [
     {
       label: "Edit & Run…",
-      description: "Changes it, then runs it again.",
       icon: <Icon of={Pencil} />,
       disabled: props.busy,
       onSelect: () => setEditing(true),
-    },
-    {
-      label: "Run Again",
-      description: ABOUT.runAgain,
-      icon: <Icon of={Shuffle} />,
-      disabled: props.busy || run.isPending,
-      onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
     },
     {
       label: "Recreate in Composer",
@@ -425,6 +416,14 @@ function Generation(props: {
           <Button variant="ghost" size="sm" class="-my-1 shrink-0" onClick={open}>
             Open
           </Button>
+        </Show>
+        <Show when={props.rerun && inputs()}>
+          <Act
+            label="Run Again"
+            icon={<Icon of={Shuffle} />}
+            disabled={props.busy || run.isPending}
+            onClick={() => run.mutate({ id: props.conversation, callId: props.callId })}
+          />
         </Show>
         <Show when={props.rerun && inputs()}>
           {(i) => (
@@ -510,51 +509,6 @@ const pretty = (json: string) => {
     return json;
   }
 };
-
-const prompt = (p: string) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>;
-
-/** What a call makes with: its prompts (three, then Show More), LoRAs and the items it starts from. */
-function Inputs(props: { inputs: CallInputs }) {
-  const [all, setAll] = createSignal(false);
-  const titleOf = useLoraTitle();
-  const more = () => props.inputs.prompts.length - 3;
-  return (
-    <div class="space-y-1.5">
-      <For each={props.inputs.prompts.slice(0, 3)}>{prompt}</For>
-      <Show when={all()}>
-        <div class="expand space-y-1.5">
-          <For each={props.inputs.prompts.slice(3)}>{prompt}</For>
-        </div>
-      </Show>
-      <Show when={more() > 0}>
-        <ShowMore expanded={all()} onToggle={() => setAll(!all())} count={more()} />
-      </Show>
-      <Show when={props.inputs.loras.length || props.inputs.items.length}>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <For each={props.inputs.items}>
-            {(id) => (
-              <img
-                src={thumbUrl({ id })}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                draggable="false"
-                class="size-8 rounded-tile object-cover"
-              />
-            )}
-          </For>
-          <For each={props.inputs.loras}>
-            {(l) => (
-              <Chip size="sm">
-                {l.strength === undefined ? titleOf(l.name) : `${titleOf(l.name)} ${l.strength}`}
-              </Chip>
-            )}
-          </For>
-        </div>
-      </Show>
-    </div>
-  );
-}
 
 const busy = new Set(["queued", "running", "cancelling"]);
 

@@ -110,11 +110,12 @@ test("Filters list the gallery's own values with counts, each time they open", a
   await open(page, "/images");
   const search = await searchFor(page, dune, 2);
   if (isPhone(page)) await search.press("Enter");
+  // Named by ID until Studio next refreshes the Library's names, which another spec's save does.
   for (let opening = 0; opening < 2; opening++) {
     const filters = await openFilters(page);
     await expect(
       filters.getByRole("group", { name: "LoRA", exact: true }).getByRole("button"),
-    ).toHaveText([/^film-grain\s*1$/, /^ink-wash\s*1$/]);
+    ).toHaveText([/^film[- ]grain\s*1$/i, /^ink[- ]wash\s*1$/i]);
     await closeFilters(filters);
   }
 });
@@ -162,19 +163,14 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, kept!).click();
   const bar = selectionBar(page);
-  if (isPhone(page)) {
-    await bar.getByRole("button", { name: "More", exact: true }).click();
-    const sub = page.getByRole("menuitem", { name: "New Collection…", exact: true });
-    await expect(async () => {
-      if (!(await sub.isVisible())) await pick(page, "Add to Collection");
-      await expect(sub).toBeVisible({ timeout: 1_000 });
-    }).toPass();
-    // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
-    await sub.tap();
-  } else {
-    await bar.getByRole("button", { name: "Add to Collection", exact: true }).click();
-    await pick(page, "New Collection…");
-  }
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  const sub = page.getByRole("menuitem", { name: "New Collection…", exact: true });
+  await expect(async () => {
+    if (!(await sub.isVisible())) await pick(page, "Add to Collection");
+    await expect(sub).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
+  await (isPhone(page) ? sub.tap() : sub.click());
   const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
