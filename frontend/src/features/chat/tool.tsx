@@ -5,6 +5,7 @@ import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen
 import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
 import { useChatTools, useRunCall } from "../../queries/chat";
+import { useJobs } from "../../queries/job-batch";
 import { useLoraStrength } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
 import { useModelName } from "../../queries/models";
@@ -25,7 +26,7 @@ import { Fold } from "./call-fold";
 import { Inputs } from "./call-inputs";
 import { Act } from "./card-actions";
 import { Lines, Links } from "./links";
-import { Found, Results, useJobs } from "./results";
+import { Found, Results } from "./results";
 import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
 

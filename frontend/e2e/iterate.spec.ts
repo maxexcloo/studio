@@ -284,7 +284,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   const composer = page.getByRole("form", { name: "Composer" });
   if (isPhone(page)) {
     await expect(trailList(page)).toBeHidden();
-    await backToTrails(page);
+    await tab(page, "Iterate").tap();
     await expect(composer).toBeHidden();
     // Back returns to the trail the list took the place of.
     await page.goBack();
@@ -361,7 +361,7 @@ test("On a phone the list and the open trail scroll with the window, each to its
   };
   const iterate = tab(page, "Iterate");
   await down(300);
-  await backToTrails(page);
+  await iterate.tap();
   await expect(trailList(page)).toBeVisible();
   await expect.poll(scrollY).toBe(0);
   await down(200);
@@ -485,7 +485,7 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
     .getByRole("button", { name: "Edit", exact: true })
     .click();
   await pick(page, "Continue in Iterate");
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/iterate\/[\da-f-]{36}:\d+$/);
   const start = page.getByRole("region", { name: first, exact: true });
   await expect(start.locator(`[data-id]${shown}`)).toHaveCount(1);
   // The fake writer replies with the prompt this change asks for.

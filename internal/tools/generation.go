@@ -126,14 +126,16 @@ func (s services) generationTools() map[string]plugin.Tool {
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images, videos or audio from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
+"action":{"enum":["list","save","cards"],"description":"list, save one by name (a new name adds it; fields left out keep their value), or cards: the prompts for a good set of reference pictures. Defaults to list."},
 "name":{"type":"string","maxLength":80,"description":"save: the character's name."},
 "new_name":{"type":"string","maxLength":80,"description":"save: rename the character named name to this."},
 "appearance":{"type":"string","maxLength":2000,"description":"save: how they look."},
 "face":{"type":"integer","description":"save: the gallery ID of their face picture; 0 clears it."},
 "body":{"type":"integer","description":"save: the gallery ID of their full-body picture; 0 clears it."},
-"scene":{"type":"integer","description":"save: the gallery ID of their scene picture; 0 clears it."}`, ""),
-			Description: "List the user's saved characters (name, appearance and the gallery IDs of their face, full-body and scene pictures) or save one when asked. Pass a name to generate's character to make that person."},
+"scene":{"type":"integer","description":"save: the gallery ID of their scene picture; 0 clears it."},
+"angle":{"type":"integer","description":"save: the gallery ID of their three-quarter picture; 0 clears it."},
+"expressions":{"type":"integer","description":"save: the gallery ID of their expressions sheet; 0 clears it."}`, ""),
+			Description: "List the user's saved characters (name, appearance and the gallery IDs of their pictures) or save one when asked. Pass a name to generate's character to make that person. To build one from a picture or a few words, save a name and an appearance you write, with any picture as face; then run the cards prompts through generate with that character and the cards' aspect, each led by keep when it has a picture (without one, make face first), and save the results the user keeps."},
 		"delete_character": {Title: "Delete Character", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteCharacter,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The character."}`, `"name"`),
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
@@ -198,12 +200,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			prompts[i] = character.Prompt(prompt)
 		}
 		if args.Kind == "image" {
-			for _, id := range slices.Backward(character.Pictures()) {
-				if !slices.Contains(args.References, id) {
-					args.References = append([]int64{id}, args.References...)
-				}
-			}
-			args.References = args.References[:min(len(args.References), 4)]
+			// Three hold a person, and leave room for the references the call names.
+			pictures := slices.DeleteFunc(character.Pictures(), func(id int64) bool { return slices.Contains(args.References, id) })
+			args.References = append(pictures[:min(len(pictures), 3, max(0, 4-len(args.References)))], args.References...)
 		}
 	}
 	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
@@ -1534,13 +1533,15 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 
 func (s services) characters(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Action     string `json:"action"`
-		Name       string `json:"name"`
-		NewName    string `json:"new_name"`
-		Appearance string `json:"appearance"`
-		Face       *int64 `json:"face"`
-		Body       *int64 `json:"body"`
-		Scene      *int64 `json:"scene"`
+		Action      string `json:"action"`
+		Name        string `json:"name"`
+		NewName     string `json:"new_name"`
+		Appearance  string `json:"appearance"`
+		Face        *int64 `json:"face"`
+		Body        *int64 `json:"body"`
+		Scene       *int64 `json:"scene"`
+		Angle       *int64 `json:"angle"`
+		Expressions *int64 `json:"expressions"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -1548,9 +1549,11 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	switch args.Action {
 	case "", "list":
 		return s.Store.Characters(ctx, a.ID)
+	case "cards":
+		return prompts.Cards, nil
 	case "save":
 	default:
-		return nil, plugin.Choose([]string{"list", "save"})
+		return nil, plugin.Choose([]string{"list", "save", "cards"})
 	}
 	character, err := s.character(ctx, a, args.Name)
 	if err != nil && !errors.Is(err, plugin.ErrToolArguments) {
@@ -1563,7 +1566,8 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	if appearance := strings.TrimSpace(args.Appearance); appearance != "" {
 		character.Appearance = appearance
 	}
-	for _, picture := range []struct{ from, to *int64 }{{args.Face, &character.Face}, {args.Body, &character.Body}, {args.Scene, &character.Scene}} {
+	for _, picture := range []struct{ from, to *int64 }{{args.Face, &character.Face}, {args.Body, &character.Body}, {args.Scene, &character.Scene},
+		{args.Angle, &character.Angle}, {args.Expressions, &character.Expressions}} {
 		if picture.from != nil {
 			*picture.to = *picture.from
 		}

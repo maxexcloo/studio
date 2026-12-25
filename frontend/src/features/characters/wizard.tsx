@@ -1,0 +1,319 @@
+import { useMutation } from "@tanstack/solid-query";
+import { Sparkles } from "lucide";
+import { createEffect, createSignal, For, Show } from "solid-js";
+
+import { saveCharacter, writeCharacter } from "../../queries/characters";
+import { useAssistantModel, useUploadReferences } from "../../queries/composer";
+import { useCancel } from "../../queries/jobs";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
+import { Icon } from "../../ui/icon";
+import { DialogFooter } from "../../ui/modal";
+import { Segmented } from "../../ui/segmented";
+import { Sheet } from "../../ui/sheet";
+import { TextArea, TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
+import { WrittenArea } from "../../ui/written-area";
+import { referenceFailed } from "../composer/draft";
+import { ReferencePreview } from "../composer/reference-preview";
+import { useCards } from "./cards";
+import { begin, change, making, place, ROLES, type Making, type Role, type Step } from "./making";
+import type { From } from "./open";
+import { PictureChooser } from "./picture-chooser";
+import { PictureTile } from "./picture-tile";
+
+const STEPS: { value: Step; label: string }[] = [
+  { value: "start", label: "Start" },
+  { value: "details", label: "Details" },
+  { value: "pictures", label: "Pictures" },
+];
+
+/** The wizard for each character asked for, kept mounted so it plays its exit. */
+export default function Wizard(props: { from: From }) {
+  const [open, setOpen] = createSignal(false);
+  createEffect(
+    () => props.from,
+    (from) => {
+      begin(from);
+      setOpen(true);
+    },
+  );
+  return (
+    <Show when={making()}>
+      {(m) => (
+        <Steps
+          making={m()}
+          open={open()}
+          onClose={(ended) => {
+            if (ended) change({ ended });
+            setOpen(false);
+          }}
+        />
+      )}
+    </Show>
+  );
+}
+
+/**
+ * New Character and Edit Character: a picture or a few words to start from, the name and appearance
+ * the text model writes from them, then the reference pictures. Every step can be filled in by hand,
+ * and nothing is kept until Create or Save. Appearance is text for generation models, so American
+ * English.
+ */
+function Steps(props: {
+  making: Making;
+  open: boolean;
+  /** `ended` drops what was made; otherwise the next opening carries on from here. */
+  onClose: (ended: boolean) => void;
+}) {
+  const m = () => props.making;
+  const me = useMe(),
+    writer = useAssistantModel(),
+    cards = useCards(),
+    cancel = useCancel(),
+    upload = useUploadReferences();
+  const writes = () => hasPlugin(me, "chat") && !!writer();
+  // Start is what the text model writes from, so without one it goes straight to Details.
+  const steps = () => (writes() && !m().id ? STEPS : STEPS.slice(1));
+  const step = () => (steps().some((s) => s.value === m().step) ? m().step : "details");
+  const last = () => step() === "pictures";
+
+  const [writing, setWriting] = createSignal(false);
+  // The start the current appearance was written from, so changing it alone writes another.
+  let from = "",
+    wrote = "";
+  const start = () => `${m().source}:${m().words.trim()}`;
+  const write = async (now: Making) => {
+    const pictures = [
+      ...new Set([now.source, ...ROLES.map(({ role }) => now.pictures[role] ?? 0)]),
+    ].filter(Boolean);
+    const words = [
+      now.words.trim(),
+      now.name.trim() && `Name: ${now.name.trim()}`,
+      now.appearance.trim() && `Current appearance, to improve: ${now.appearance.trim()}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const said = await writeCharacter(writer(), words, pictures);
+    // Another character may be open by now, and a name typed meanwhile stays.
+    if (making()?.run !== now.run) return undefined;
+    if (!making()!.name.trim()) change({ name: said.name });
+    return said.appearance;
+  };
+  const go = (to: Step) => {
+    const now = m(),
+      was = step();
+    const given = !!now.source || !!now.words.trim();
+    const stale = !now.appearance.trim() || (now.appearance === wrote && from !== start());
+    change({ step: to });
+    if (was !== "start" || !given || !stale || writing() || !writes()) return;
+    from = start();
+    setWriting(true);
+    // An appearance written from the last start isn't the person's own, so it isn't kept.
+    change({ appearance: "" });
+    void write({ ...now, appearance: "" })
+      .then((appearance) => {
+        if (!appearance || making()?.appearance) return;
+        wrote = appearance;
+        change({ appearance });
+      })
+      .catch((e: Error) => {
+        from = "";
+        toast.error(e.message);
+      })
+      .finally(() => setWriting(false));
+  };
+
+  const save = useMutation(() => ({
+    mutationFn: saveCharacter,
+    meta: { inlineError: true },
+    onSuccess: (saved) => {
+      m().onSaved?.(saved);
+      props.onClose(true);
+    },
+  }));
+  const complete = () => !!m().name.trim() && !!m().appearance.trim();
+  const submit = () =>
+    save.mutate({
+      id: m().id,
+      input: {
+        name: m().name.trim(),
+        appearance: m().appearance.trim(),
+        ...Object.fromEntries(
+          ROLES.map(({ role }) => [role, m().pictures[role] || undefined] as const),
+        ),
+      },
+    });
+  const close = (ended: boolean) => {
+    save.reset();
+    props.onClose(ended);
+  };
+
+  const [choosing, setChoosing] = createSignal<Role | "source">();
+  const [preview, setPreview] = createSignal<number | null>(null);
+  // The picture it starts from is their face until another takes its place.
+  const put = (at: Role | "source", id: number) => {
+    if (at !== "source") return place(at, id);
+    const face = m().pictures.face;
+    change({
+      source: id,
+      ...((!face || face === m().source) && { pictures: { ...m().pictures, face: id } }),
+    });
+  };
+  const send = (at: Role | "source", file: File) =>
+    void upload.mutate([file]).then((results) => {
+      const image = results?.[0];
+      if (image?.media?.kind === "image") put(at, image.media.id);
+      else toast.error(image?.error || "Couldn't add the picture.");
+    }, referenceFailed);
+
+  const missing = () =>
+    ROLES.filter(({ role }) => !m().pictures[role] && !cards.running(role) && cards.can(role));
+  return (
+    <>
+      <Sheet
+        open={props.open}
+        onOpenChange={(open) => !open && close(false)}
+        title={m().id ? "Edit Character" : "New Character"}
+        placement="right"
+        footer={
+          <DialogFooter
+            leading={
+              <Show when={last() && missing().length}>
+                <Button
+                  variant="secondary"
+                  title={missing().length === 1 ? `Make ${missing()[0]!.label}` : undefined}
+                  onClick={() => missing().forEach(({ role }) => cards.make(role))}
+                >
+                  <Icon of={Sparkles} />
+                  {missing().length === 1 ? "Make" : "Make All"}
+                </Button>
+              </Show>
+            }
+          >
+            <Button variant="tertiary" onClick={() => close(true)}>
+              Cancel
+            </Button>
+            <Show
+              when={m().id || last()}
+              fallback={
+                <Button onClick={() => go(step() === "start" ? "details" : "pictures")}>
+                  Next
+                </Button>
+              }
+            >
+              <Button
+                disabled={!complete()}
+                pending={save.isPending || cards.busy()}
+                onClick={submit}
+              >
+                {m().id ? "Save" : "Create"}
+              </Button>
+            </Show>
+          </DialogFooter>
+        }
+      >
+        <div class="min-h-96 space-y-4">
+          <Segmented label="Step" class="w-full" value={step()} onChange={go} options={steps()} />
+          <Show when={step() === "start"}>
+            <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
+              <PictureTile
+                label="Picture"
+                id={m().source}
+                onOpen={() => setPreview(m().source)}
+                onChoose={() => setChoosing("source")}
+                onUpload={(file) => send("source", file)}
+                onRemove={() => put("source", 0)}
+              />
+              <TextArea
+                label="Description"
+                value={m().words}
+                onChange={(words) => change({ words })}
+                rows={6}
+                maxLength={2000}
+                placeholder="a retired sailor with a silver beard"
+              />
+            </div>
+          </Show>
+          <Show when={step() === "details"}>
+            <TextField
+              label="Name"
+              value={m().name}
+              onChange={(name) => change({ name })}
+              maxLength={80}
+              placeholder={writing() ? "Writing…" : "Mara"}
+            />
+            <WrittenArea
+              label="Appearance"
+              value={m().appearance}
+              onChange={(appearance) => change({ appearance })}
+              rows={5}
+              maxLength={2000}
+              placeholder={
+                writing()
+                  ? "Writing…"
+                  : "a tall woman in her thirties with short silver hair and green eyes"
+              }
+              write={writes() ? () => write(m()) : undefined}
+              pending={writing()}
+              disabled={
+                !m().name.trim() &&
+                !m().appearance.trim() &&
+                !m().words.trim() &&
+                !ROLES.some(({ role }) => m().pictures[role])
+              }
+            />
+          </Show>
+          <Show when={last()}>
+            <div role="group" aria-label="Pictures" class="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <For each={ROLES} keyed={(r) => r.role}>
+                {(r) => (
+                  <PictureTile
+                    label={r().label}
+                    id={m().pictures[r().role] ?? 0}
+                    running={cards.running(r().role)}
+                    job={cards.jobOf(r().role)}
+                    onOpen={() => setPreview(m().pictures[r().role]!)}
+                    onChoose={() => setChoosing(r().role)}
+                    onUpload={(file) => send(r().role, file)}
+                    onRemove={() => place(r().role, 0)}
+                    onMake={cards.can(r().role) ? () => cards.make(r().role) : undefined}
+                    onStop={
+                      cards.jobOf(r().role)
+                        ? () => void cancel.mutate(cards.jobOf(r().role)!.id)
+                        : undefined
+                    }
+                    onUndo={
+                      m().before[r().role]
+                        ? () => place(r().role, m().before[r().role]!)
+                        : undefined
+                    }
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show when={save.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
+        </div>
+      </Sheet>
+      <PictureChooser
+        role={choosing() === "source" ? "Picture" : ROLES.find((r) => r.role === choosing())?.label}
+        onPick={(id) => {
+          put(choosing()!, id);
+          setChoosing(undefined);
+        }}
+        onClose={() => setChoosing(undefined)}
+      />
+      <ReferencePreview
+        id={preview()}
+        kind="image"
+        onClose={() => setPreview(null)}
+        onDeleted={(id) => {
+          if (m().source === id) put("source", 0);
+          for (const { role } of ROLES) if (m().pictures[role] === id) place(role, 0);
+        }}
+      />
+    </>
+  );
+}

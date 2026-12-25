@@ -7,7 +7,7 @@ import { viewerGestures } from "../../lib/gestures";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { noop, ready } from "../../queries/client";
+import { noop, ready, reportError } from "../../queries/client";
 import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
@@ -203,7 +203,12 @@ export default function Viewer() {
     const open = (m: StoreMedia) => stale || (close = show(m, untrack(paged)));
     // PhotoSwipe starts in the next frame, so the viewer's own setup paints first.
     if (start) requestAnimationFrame(() => open(start));
-    else fetchItem(untrack(id)).then(open, () => stale || closeViewer(navigate, kind(), scope()));
+    else
+      fetchItem(untrack(id)).then(open, (error: unknown) => {
+        if (stale) return;
+        reportError(error);
+        closeViewer(navigate, kind(), scope());
+      });
     return () => ((stale = true), close?.());
   });
 

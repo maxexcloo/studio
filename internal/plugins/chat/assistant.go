@@ -205,6 +205,8 @@ type loraPick struct {
 
 type assistantDraft struct {
 	Text string `json:"text,omitempty"`
+	// Name is the name character gave the person Text describes.
+	Name string `json:"name,omitempty"`
 	// Negative is rewrite's negative prompt, when it was given one.
 	Negative string                     `json:"negative,omitempty"`
 	LoRAs    []loraPick                 `json:"loras,omitempty"`
@@ -291,6 +293,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if input.Action == "next-steps" {
 		return s.nextSteps(ctx, a, input)
+	}
+	if input.Action == "character" {
+		return s.writeCharacter(ctx, a, input)
 	}
 	text := input.Prompt
 	if input.Action == "ask-change" {

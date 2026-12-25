@@ -12,8 +12,9 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
+import { browsing } from "../browse/open";
 import { beneath, setLayerTitle } from "../shell/pages";
-import { useMoved } from "./moved";
+import { MOVED, useMoved } from "./moved";
 import type { Section } from "./sections";
 
 /**
@@ -59,6 +60,22 @@ export function Sections(props: {
     visible().find((s) => s.id === params.section) ??
     visible().find((s) => s.id === last.section) ??
     visible()[0];
+  // An address naming no section here takes that of the one shown, once what shows is known.
+  createEffect(
+    () => {
+      const at = `${props.base}/${params.section}`;
+      return params.section &&
+        !MOVED[at] &&
+        me.isSuccess &&
+        !deployment.isPending &&
+        current()?.id !== params.section
+        ? current()?.id
+        : undefined;
+    },
+    (id) => {
+      if (id) navigate(`${props.base}/${id}`, { replace: true });
+    },
+  );
   createEffect(
     () => [...new Set([current()?.title, props.name])].filter(Boolean).join(" · "),
     (title) => {
@@ -92,6 +109,7 @@ export function Sections(props: {
       onClose={() => leave(() => navigate(beneath(), { replace: true }))}
       scroller={() => bodies.get(current()?.id ?? "")}
       place={() => current()?.id ?? ""}
+      covered={!!browsing()}
     >
       <Guard what={props.name}>
         <Loading

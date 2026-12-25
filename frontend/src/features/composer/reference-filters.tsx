@@ -1,4 +1,4 @@
-import { Upload } from "lucide";
+import { Plus, Upload } from "lucide";
 import { Show } from "solid-js";
 
 import { Button } from "../../ui/button";
@@ -66,6 +66,7 @@ export function PickerBar(props: {
   types?: typeof PICTURE_TYPES;
   /** Offers the account's characters as a source. */
   characters?: boolean;
+  onNewCharacter?: () => void;
   /** The files Upload takes, as an input's `accept`. */
   accept: string;
   uploading?: boolean;
@@ -139,16 +140,23 @@ export function PickerBar(props: {
           </FilterPopup>
         }
         imports={
-          <Show when={props.filters.source === "uploads"}>
-            <Button
-              variant="ghost"
-              label="Upload"
-              pending={props.uploading}
-              onClick={() => input.click()}
-            >
-              <Icon of={Upload} />
-            </Button>
-          </Show>
+          <>
+            <Show when={props.filters.source === "uploads"}>
+              <Button
+                variant="ghost"
+                label="Upload"
+                pending={props.uploading}
+                onClick={() => input.click()}
+              >
+                <Icon of={Upload} />
+              </Button>
+            </Show>
+            <Show when={!media() && props.onNewCharacter}>
+              <Button variant="ghost" label="New Character" onClick={() => props.onNewCharacter!()}>
+                <Icon of={Plus} />
+              </Button>
+            </Show>
+          </>
         }
       />
       <input

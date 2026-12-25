@@ -163,7 +163,9 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
       .slice(0, MOST)
       .map((p) => ({ label: p.name!, href: `/dream-settings/projects?project=${p.id}` }));
   if (name === "characters" && typeof value.id === "number" && typeof value.name === "string")
-    return [{ label: value.name, href: "/settings/characters" }];
+    return [
+      { label: value.name, href: `/settings/characters?q=${encodeURIComponent(value.name)}` },
+    ];
   if (
     name === "gallery" &&
     typeof value.id === "string" &&

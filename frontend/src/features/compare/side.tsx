@@ -27,7 +27,7 @@ import { Sheet } from "../../ui/sheet";
 import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
-import { newTrail } from "../iterate/trail";
+import { newTrailPath } from "../iterate/shown";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { SideFacts } from "./side-facts";
@@ -252,8 +252,8 @@ export function SideBar(props: {
 export function useContinue() {
   const navigate = useNavigate();
   return (to: "iterate" | "create", m: StoreMedia) => {
-    if (to === "iterate") newTrail(m.id);
-    else recreate(m);
-    navigate(`/${to}`);
+    if (to === "iterate") return navigate(newTrailPath(m.id));
+    recreate(m);
+    navigate("/create");
   };
 }

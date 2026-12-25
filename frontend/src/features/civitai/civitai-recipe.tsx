@@ -191,6 +191,7 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
       const m = r.model;
       const type = m?.type ?? r.type;
       const have = m && (props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId));
+      const library = have ? loraFacts(m.libraryId ?? "") : {};
       return {
         // Civitai's API leaves out the models only its own generator runs.
         name:
@@ -202,7 +203,8 @@ export function Generation(props: Omit<RecipeProps, "onLeave">) {
         strength: r.weight || undefined,
         about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, have ? "Installed" : ""],
         // As the Library describes one it has, else as its page does.
-        description: (have && loraFacts(m.libraryId ?? "").description) || m?.description,
+        description: library.description || m?.description,
+        record: library.record,
         triggers: m?.triggers,
         how: m && {
           href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,
