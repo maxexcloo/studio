@@ -9,26 +9,25 @@ import {
   RefreshCw,
   WandSparkles,
 } from "lucide";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { kept } from "../../lib/entry";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/civitai";
 import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../queries/library";
-import { useFamilyName } from "../../queries/models";
+import { KINDS, useFamilyName } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
-import { Group, RecordRow } from "../../ui/group";
+import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
@@ -48,12 +47,12 @@ import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
 import { reviewFacet, reviewMark, reviewMatches } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
+import { TypeGroups } from "./type-groups";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
-type Sort = "family" | "name" | "updated";
+type Sort = "name" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
-  [{ value: "family", label: "Family" }],
   [{ value: "name", label: "Name" }],
   [{ value: "updated", label: "Updated", order: ["Recently Updated", "Least Recently Updated"] }],
 ];
@@ -108,12 +107,7 @@ export function Loras() {
   const uncensored = () => (anyUncensored() ? filter().uncensored : "");
   // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
-    sign *
-      (by === "updated"
-        ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
-        : by === "family"
-          ? collate(familyOf(a) || "", familyOf(b) || "")
-          : byName(a, b)) || byName(a, b);
+    sign * (by === "updated" ? (b.savedAt ?? 0) - (a.savedAt ?? 0) : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
@@ -142,8 +136,6 @@ export function Loras() {
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
   const selection = useSelection(() => shown().map((l) => l.id));
-  const groups = createMemo(() => (shown().length ? [shown()] : []));
-  const revealed = useRevealed(groups, (rows) => rows, 12);
   const fill = useFillLora();
   const filling = (l: LibraryEntry) => fill.isPending && fill.variables === l.id;
   const navigate = useNavigate();
@@ -228,7 +220,6 @@ export function Loras() {
     const d = dataOf(l);
     return [
       isAdmin(me) && reviewMark(l),
-      familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
       l.unloadable && "No model can load it",
       savedLine(l),
@@ -382,20 +373,22 @@ export function Loras() {
           </Empty>
         }
       >
-        <Group>
-          <For each={revealed.rows(shown())} keyed={(l) => l.id}>
-            {(l) => (
-              <RecordRow
-                name={l().name}
-                flags={[l().installed === false && "Available", l().uncensored && "Uncensored"]}
-                cover={dataOf(l()).cover}
-                meta={meta(l())}
-                menu={menuFor(l())}
-                {...selectable(selection, l().id, () => openEditor({ entry: l() }))}
-              />
-            )}
-          </For>
-        </Group>
+        <TypeGroups
+          rows={shown()}
+          typeOf={(l) => (kindOf(l) ? KINDS[kindOf(l)!]! : "Other")}
+          familyOf={familyOf}
+        >
+          {(l) => (
+            <RecordRow
+              name={l().name}
+              flags={[l().installed === false && "Available", l().uncensored && "Uncensored"]}
+              cover={dataOf(l()).cover}
+              meta={meta(l())}
+              menu={menuFor(l())}
+              {...selectable(selection, l().id, () => openEditor({ entry: l() }))}
+            />
+          )}
+        </TypeGroups>
       </Show>
       <Selected selection={selection} total={shown().length}>
         <LoraBulk loras={shown().filter((l) => selection.has(l.id))} onDone={selection.exit} />

@@ -40,11 +40,9 @@ export const FACETS = ["Content", "Family", "Guide", "Reviewed", "Status"] as co
 export type Facet = (typeof FACETS)[number];
 export type Facets = Record<Facet, string>;
 export type Filters = Partial<Facets>;
-export type ModelSort = "Family" | "Name" | "Type" | "Updated";
+export type ModelSort = "Name" | "Updated";
 export const SORTS: SortChoice<ModelSort>[][] = [
-  [{ value: "Family", label: "Family" }],
   [{ value: "Name", label: "Name" }],
-  [{ value: "Type", label: "Type" }],
   [{ value: "Updated", label: "Updated", order: ["Recently Updated", "Least Recently Updated"] }],
 ];
 
