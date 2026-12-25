@@ -24,6 +24,7 @@ import {
 } from "../composer/draft";
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
+import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
 import { newTrail } from "../iterate/trail";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
@@ -53,7 +54,9 @@ const [likeThis, setLikeThis] = persisted("more-like-this", { count: 4 });
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const { again, edit, rerun, writing } = jobs;
   const navigate = useNavigate(),
-    location = useLocation();
+    location = useLocation(),
+    openComposer = useOpenComposer(),
+    overViewer = useOverViewer();
   const me = useMe(),
     writer = useAssistantModel(),
     review = useReviewFirst(),
@@ -67,7 +70,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const compose = (fill: () => void) => {
     fill();
     options.onCompose?.();
-    navigate("/create");
+    openComposer();
   };
 
   const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
@@ -188,6 +191,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         compose(() => void editPicture(m, model).catch(referenceFailed));
       },
       maskInComposer: (m, model) => {
+        if (overViewer())
+          return void setMasking({
+            id: m.id,
+            use: (mask) =>
+              compose(
+                () => void editPicture(m, model).then(() => updateDraft({ mask }), referenceFailed),
+              ),
+          });
         const from = location.pathname + location.search;
         compose(
           () =>

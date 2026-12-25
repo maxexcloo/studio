@@ -75,7 +75,7 @@ Chat talks to a text model that can use Studio for you: make, edit, animate and 
 - **Projects:** attach a chat to a Dream project and its replies keep to that project's brief.
 - **Outside Tools:** with the MCP plugin, add other MCP servers in Settings › Chat and tick the ones each chat may use. Chat waits for your approval before calling a tool that may change something.
 
-Chats can be searched, pinned, renamed and exported as Markdown. Chat has no tool that deletes work for good.
+Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in a chat's menu makes a page anyone with the link can read: the chat's title, its messages so far, and the pictures and videos in them, without your name or how the replies were made. What is said later joins only when you choose Update Link, and Revoke Link takes the page down. Chat has no tool that deletes work for good.
 
 ## Let Studio Work While You're Away
 
@@ -108,7 +108,7 @@ Both open inside Studio from the menu on its name, and going back returns to whe
 - **Finding Things:** search prompts, titles and notes, and filter by model, LoRA, tag, rating, size, date and more. A vision model can title and tag results in the background. Save any combination as a view.
 - **Grouping:** fold the gallery by run, chat or comparison, or gather items in collections.
 - **Bringing Things In:** upload files or folders, paste a picture, import from a link, or share to Studio from another app where the phone or browser supports it.
-- **Taking Things Out:** share a public link and revoke it later, download a video or a GIF of it, download a selection as a ZIP, or export everything you haven't disliked from Settings › Account.
+- **Taking Things Out:** share a public link to an item or a chat and revoke it later, download a video or a GIF of it, download a selection as a ZIP, or export everything you haven't disliked from Settings › Account.
 - **On a Phone:** Studio installs to the home screen and works by touch throughout. On a computer, `?` lists the keyboard shortcuts.
 
 ## Use Studio From Other Apps

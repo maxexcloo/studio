@@ -259,6 +259,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			if strings.Contains(textPart, `{"issue": `) {
 				parts = []string{`{"issue":"The upper branches are cropped."}`}
 			}
+			if strings.Contains(textPart, `"prompt_match":`) {
+				parts = []string{`{"composition":8,"consistency":6,"detail":7,"prompt_match":9,"realism":5}`}
+			}
 			if strings.Contains(string(last.Content), "base64,cmVqZWN0") {
 				problem(w, http.StatusBadRequest, "unreadable image")
 				return

@@ -31,6 +31,8 @@ func (Plugin) Description() string {
 	return "Makes new work while Radiance is idle."
 }
 
+func (Plugin) On() bool { return true }
+
 func (Plugin) Needs() []string { return []string{"taste"} }
 
 type settings struct {

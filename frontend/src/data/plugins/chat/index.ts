@@ -28,18 +28,31 @@ const inPages = (list: List | undefined, change: (items: Conversation[]) => Conv
  * puts it first in the list and back in place in a search, whose query decides what it holds.
  */
 export function relist(client: QueryClient, id: string, changed?: Conversation) {
-  client.setQueriesData<List>({ queryKey: chatKeys.search() }, (list) =>
+  patchLists(client, chatKeys.search(), (list) =>
     inPages(list, (items) =>
       items.flatMap((each) => (each.id !== id ? [each] : changed ? [changed] : [])),
     ),
   );
-  client.setQueryData<List>(chatKeys.conversations, (list) => {
+  patchLists(client, chatKeys.conversations, (list) => {
     const pages = inPages(list, (items) => items.filter((each) => each.id !== id))?.pages;
     if (!list || !pages) return list;
     if (changed && pages[0])
       pages[0] = { ...pages[0], items: [changed, ...(pages[0].items ?? [])] };
     return { ...list, pages };
   });
+}
+
+/** Changes every list under a key, and what a load of one under way brings, as `patchThread` does. */
+function patchLists(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+  change: (list: List | undefined) => List | undefined,
+) {
+  for (const query of client.getQueryCache().findAll({ queryKey })) {
+    const apply = () => client.setQueryData<List>(query.queryKey, change);
+    apply();
+    if (query.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
+  }
 }
 
 /**
@@ -143,8 +156,8 @@ export default {
           ? { ...conversation, error, status }
           : conversation;
       const settleAll = (list: List | undefined) => inPages(list, (items) => items.map(settle));
-      client.setQueryData<List>(chatKeys.conversations, settleAll);
-      client.setQueriesData<List>({ queryKey: chatKeys.search() }, settleAll);
+      patchLists(client, chatKeys.conversations, settleAll);
+      patchLists(client, chatKeys.search(), settleAll);
       patchThread(client, conversationId, (thread) => ({
         ...thread,
         conversation: settle(thread.conversation),

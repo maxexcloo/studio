@@ -176,7 +176,7 @@ test("Dislike hides a post from the listing; Undo, then Places › Hidden, bring
   await expect(tile).toBeVisible();
 });
 
-test("A picture's own prompt goes to the composer @shared", async ({ page }) => {
+test("A picture's own prompt goes to the composer over its viewer @shared", async ({ page }) => {
   await openPost(page, "A flock over the bay");
   // In the viewer's ⋯, from what the picture's own file says.
   await page
@@ -185,8 +185,8 @@ test("A picture's own prompt goes to the composer @shared", async ({ page }) => 
     .getByRole("button", { name: "More", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Use Prompt", exact: true }).click();
-  await expect(browser(page)).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a flock over the bay, dusk",
   );
 });

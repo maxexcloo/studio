@@ -53,3 +53,17 @@ func BenchmarkNextWork(b *testing.B) {
 		}
 	}
 }
+
+// Without an embedding model Taste asks for no vectors and leaves no work behind.
+func TestNoEmbeddingModelQueuesNoWork(t *testing.T) {
+	s, a := tasteStore(t)
+	if _, err := s.vectors(t.Context(), a.ID, []sample{{prompt: "a gum tree"}}); err != nil {
+		t.Fatal(err)
+	}
+	if worked, next, err := s.cycle(t.Context()); err != nil || worked || !next.IsZero() {
+		t.Fatalf("cycle: %v %v %v", worked, next, err)
+	}
+	if account, batch, err := s.next(t.Context()); err != nil || len(batch) != 0 {
+		t.Fatalf("account %d has work waiting: %v %v", account, batch, err)
+	}
+}

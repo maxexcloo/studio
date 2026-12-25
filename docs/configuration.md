@@ -5,7 +5,7 @@ Studio runs with defaults and no file. A `studio.yaml` passed with `--config` se
 - **In the app:** administrators change the settings marked `(app)` in the example, and turn plugins on, in Administration. A value in the file wins and shows locked.
 - **Secrets** are never written in the file. A key ending `-env` names the environment variable that holds one.
 - **Checking:** `studio --config studio.yaml --check` validates a file and serves nothing. An error names the setting to fix, such as `plugins.reddit: redlib-url: …`.
-- **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Push and Shares run unless turned off; the rest start off.
+- **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Dream, Push, Shares and Taste run unless turned off; the rest start off.
 - **Health:** Administration › Connections says whether Radiance, studio-agent and each running plugin's service (a cloud gateway, Redlib, Civitai) answer, with the service's own error.
 
 ## Services
@@ -20,7 +20,7 @@ Runs the local models. Studio always needs one.
 | ---------------------- | ----------------------------------------------- | --------------------------------- |
 | `radiance.url`         | Radiance's address                              | Asked for on first run when unset |
 | `radiance.api-key-env` | The variable holding its API key                | Only when Radiance asks for a key |
-| `models.embedding`     | Similar, and Taste                              | For Taste                         |
+| `models.embedding`     | Similar, and Taste                              | Optional                          |
 | `models.vision`        | Captions, tags and Dream reviews                | Optional                          |
 | `assistant.model`      | Writing next steps and reading images           | Optional                          |
 | `assistant.away-model` | Writing suggestions, titles and Dream's prompts | Optional                          |
@@ -100,7 +100,7 @@ Lets other apps use Studio, and Chat use the outside MCP servers people add in S
 
 ### Share Links
 
-Public links to gallery items. Plugin: `shares`, on by default.
+Public links to gallery items and chats. Plugin: `shares`, on by default.
 
 | Setting                          | For                                                                                | Required |
 | -------------------------------- | ---------------------------------------------------------------------------------- | -------- |
@@ -108,11 +108,11 @@ Public links to gallery items. Plugin: `shares`, on by default.
 
 ### Benchmarks
 
-BetterBench and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test of the image and video models, which needs no setup.
+BetterBench, microBenchmark and QualityBench, run from Administration › Performance. Studio offers each one it finds, and always a Smoke Test of the image and video models, which needs no setup. microBenchmark has no single command of its own, so Studio runs the one in [`maxexcloo/images`](https://github.com/maxexcloo/images).
 
-| Setting                                             | For                                             | Required |
-| --------------------------------------------------- | ----------------------------------------------- | -------- |
-| `benchmarks.betterbench`, `benchmarks.qualitybench` | The command, or the URL of a sidecar running it | Optional |
+| Setting                                                                          | For                                             | Required |
+| -------------------------------------------------------------------------------- | ----------------------------------------------- | -------- |
+| `benchmarks.betterbench`, `benchmarks.microbenchmark`, `benchmarks.qualitybench` | The command, or the URL of a sidecar running it | Optional |
 
 ## Plugins Without a Service
 
@@ -120,8 +120,8 @@ BetterBench and QualityBench, run from Administration › Performance. Studio of
 | --------- | ------ | -------------------------------------------- |
 | `chat`    | On     | A text model, in Radiance or a cloud gateway |
 | `compare` | On     | Nothing                                      |
-| `taste`   | Off    | `models.embedding`                           |
-| `dream`   | Off    | Taste                                        |
+| `taste`   | On     | Nothing                                      |
+| `dream`   | On     | Taste                                        |
 
 ## Environment Variables
 

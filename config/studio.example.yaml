@@ -135,11 +135,14 @@
 
 # # The benchmark tools administrators run on Radiance's text models from Administration ›
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
-# # sidecar, and its image holds neither.
+# # sidecar, and its image holds none.
 # benchmarks:
 #   # BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
 #   # that runs it.
 #   betterbench: betterbench
+#   # The microbenchmark command of maxexcloo/images, on the PATH or in full, or the http:// or
+#   # https:// URL of a sidecar that runs it.
+#   microbenchmark: microbenchmark
 #   # QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
 #   # that runs it.
 #   qualitybench: qualitybench
@@ -149,8 +152,8 @@
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
 #   adapter-paths: {example-adapter: /models/loras/example.safetensors}
 
-# # The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once
-# # enabled.
+# # The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the
+# # rest once enabled.
 # plugins:
 #   chat:
 #     # Talks with models that make and edit media. (app)
@@ -214,7 +217,7 @@
 #     enabled: true
 #   dream:
 #     # Makes new work while Radiance is idle. (app)
-#     enabled: false
+#     enabled: true
 #     # Image and video models Dream may use. (app)
 #     models: [image-model, video-model]
 #     # Quota percent; then local only. (app)
@@ -252,11 +255,11 @@
 #     # Never listed, suggested or imported, for anyone. (app)
 #     blocked-subreddits: [example]
 #   shares:
-#     # Gives gallery items public links. (app)
+#     # Gives gallery items and chats public links. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.
 #     signing-key-env: STUDIO_SHARE_SIGNING_KEY
 #   taste:
 #     # Learns what each person likes from their ratings. (app)
-#     enabled: false
+#     enabled: true
