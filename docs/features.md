@@ -51,7 +51,7 @@ An item offers the same actions wherever it appears: the gallery, the viewer, Ch
 - **Upscale:** choose a model and size, then compare the result with the original under one divider.
 - **Report:** say what went wrong, such as hands or text, and Studio can run it again with a fix. Inspect Image has a vision model look for the fault.
 
-**Iterate** is for working on one picture over many steps. Type a change and Studio rewrites the last prompt and makes the next step. Vary tries several takes on one change at once, and Continue From Here branches from any earlier picture, leaving the original trail as it was. Every trail is kept, and can be searched, renamed and pinned.
+**Iterate** is for working on one picture over many steps. Type a change and Studio rewrites the last prompt and makes the next step. Vary tries several takes on one change at once, and Continue From Here branches from any earlier picture, leaving the original trail as it was. Every trail is kept at an address of its own, and can be searched, renamed and pinned.
 
 The viewer's Details show an item's whole family, from the original through each version, and what changed at each step.
 
@@ -137,8 +137,9 @@ Studio works for one person with no sign-in, for a group with passwords, or with
 | Any gallery picture            | The composer, Iterate, Chat (Chat About This), a comparison, a collection, a Dream project      |
 | An Iterate step                | A new branch, a video, and everything any picture offers                                        |
 | A comparison                   | The composer to change its setup, Iterate from any side, or the same comparison again           |
-| A chat                         | Its results in the gallery, a Dream project to follow, a tool call opened in the composer       |
+| A chat                         | Its results in the gallery, the Dream project it follows, a tool call opened in the composer    |
 | A Dream card                   | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction              |
+| A Dream project                | Its chats, its results in the gallery and its cards in Dream                                    |
 | A Civitai or Reddit find       | The gallery, the composer, the Library (LoRAs) or a Dream project                               |
 | A LoRA or model in the Library | The composer, a comparison of the LoRA's strengths, what it made in the gallery                 |
 | An item's Details              | The chat, comparison, trail, project, post or page it came from, and every version made from it |
