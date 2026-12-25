@@ -206,10 +206,12 @@ export function Editor(props: {
     // The canvas holds still through a stroke, so it is measured once.
     const r = canvas.getBoundingClientRect();
     ctx.lineWidth = (brush() * canvas.width) / r.width;
+    // A line to where it starts paints nothing, so a press alone leaves a dot.
+    ctx.beginPath();
+    ctx.arc(...at(e, r), ctx.lineWidth / 2, 0, 2 * Math.PI);
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(...at(e, r));
-    ctx.lineTo(...at(e, r));
-    ctx.stroke();
     // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends;
     // one just begun was the pinch's first finger, and leaves no dab.
     const began = e.timeStamp;
