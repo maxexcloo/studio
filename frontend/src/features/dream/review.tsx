@@ -101,6 +101,7 @@ export function Review(props: {
       cards={cards()}
       empty={props.empty}
       active={page() === props.page}
+      canUndo={done().length > 0}
       onJudge={(card, verdict) => {
         judge({ id: card.id, action: ACTIONS[verdict] });
       }}

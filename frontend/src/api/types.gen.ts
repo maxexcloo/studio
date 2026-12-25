@@ -1134,7 +1134,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1206,7 +1206,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "cursor"?: string; "kind"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -3338,7 +3338,7 @@ export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | 
 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
-export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; };
+export type DreamCardPage = { "cards": Array<DreamCard> | null; "facets"?: DreamDeckFacets; "nextCursor"?: string; "total": number; };
 
 export type DreamCloseProject = { "archived": boolean; "id": number; "name": string; };
 
@@ -3350,7 +3350,7 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
 

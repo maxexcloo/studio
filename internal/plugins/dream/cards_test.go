@@ -283,3 +283,86 @@ func TestCardQueriesUseIndexesAndMixedHydratesOnlyPicked(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeckFacetsAndFiltersCoverFormatAspectLengthAndLora(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		add := func(format, kind, prompt, model, lora string, width, height int, duration float64) error {
+			var cardID, jobID, mediaID int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,?,?,'ready',?,'x',0,'explore') RETURNING id`, a.ID, format, kind, prompt).Scan(&cardID); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,prompt,request,status,created_at,updated_at)
+				VALUES (?,?,'radiance',?,?,'{}','done',0,0) RETURNING id`, a.ID, kind, model, prompt).Scan(&jobID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_jobs(card_id,job_id,active) VALUES (?,?,1)`, cardID, jobID); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,job_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+				VALUES (?,?,?,'x',?,?,?,'image/png',?,?,0) RETURNING id`, a.ID, jobID, kind, width, height, duration, prompt, model).Scan(&mediaID); err != nil {
+				return err
+			}
+			if lora != "" {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO media_loras(media_id,account_id,name) VALUES (?,?,?)`, mediaID, a.ID, lora); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := add("single", "image", "wide reef", "flux", "ink", 1344, 768, 0); err != nil {
+			return err
+		}
+		if err := add("pair", "image", "tall dune", "flux", "", 768, 1344, 0); err != nil {
+			return err
+		}
+		if err := add("set", "video", "long wave", "h3", "motion", 1024, 1024, 15); err != nil {
+			return err
+		}
+		return add("single", "video", "short wave", "h3", "", 1280, 720, 4)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	fetch := func(query string) cardPage {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
+		}
+		var p cardPage
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	all := fetch("")
+	if all.Total != 4 || all.Facets == nil {
+		t.Fatalf("total=%d facets=%+v", all.Total, all.Facets)
+	}
+	if !slices.Equal(all.Facets.Aspects, []string{"landscape", "portrait", "square"}) ||
+		!slices.Equal(all.Facets.Formats, []string{"pair", "set", "single"}) ||
+		!slices.Equal(all.Facets.LoRAs, []string{"ink", "motion"}) {
+		t.Fatalf("unexpected facets: %+v", all.Facets)
+	}
+	if got := fetch("format=pair"); got.Total != 1 || got.Cards[0].Prompt != "tall dune" {
+		t.Fatalf("format=pair: %+v", got)
+	}
+	if got := fetch("aspect=portrait"); got.Total != 1 || got.Cards[0].Prompt != "tall dune" {
+		t.Fatalf("aspect=portrait: %+v", got)
+	}
+	if got := fetch("lora=ink"); got.Total != 1 || got.Cards[0].Prompt != "wide reef" {
+		t.Fatalf("lora=ink: %+v", got)
+	}
+	if got := fetch("length=long"); got.Total != 1 || got.Cards[0].Prompt != "long wave" {
+		t.Fatalf("length=long: %+v", got)
+	}
+	if got := fetch("length=short"); got.Total != 1 || got.Cards[0].Prompt != "short wave" {
+		t.Fatalf("length=short: %+v", got)
+	}
+}

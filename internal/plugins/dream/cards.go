@@ -88,17 +88,21 @@ type cardJob struct {
 
 type cardPage struct {
 	Cards      []card `json:"cards"`
+	Total      int    `json:"total"`
 	NextCursor string `json:"nextCursor,omitempty"`
 	// Facets is what the deck's ready cards of the kind differ by, for its Filters.
 	Facets *deckFacets `json:"facets,omitempty"`
 }
 
-// deckFacets is what the deck's ready cards differ by: where they came from (a key of
-// sourceGroups), their models and their projects.
+// deckFacets is what the deck's ready cards differ by, for the deck's Filters.
 type deckFacets struct {
-	Sources  []string `json:"sources"`
+	Aspects  []string `json:"aspects"`
+	Formats  []string `json:"formats"`
+	Lengths  []string `json:"lengths"`
+	LoRAs    []string `json:"loras"`
 	Models   []string `json:"models"`
 	Projects []int64  `json:"projects"`
+	Sources  []string `json:"sources"`
 }
 
 // sourceGroups gathers card sources as the deck's Filters offer them.
@@ -118,12 +122,52 @@ func groupOf(source string) string {
 	return ""
 }
 
-// deckFilter narrows the deck: by kind, where cards came from, model and project, oldest first or
-// mixed if asked.
+// deckFilter narrows the deck: by kind, aspect, format, video length, LoRA, source, model and
+// project, oldest first or mixed if asked.
 type deckFilter struct {
-	kind, source, model string
-	project             int64
-	oldest, mixed       bool
+	kind, aspect, format, length, lora, source, model string
+	project                                           int64
+	oldest, mixed                                     bool
+}
+
+var cardFormats = []string{"single", "pair", "set"}
+
+var cardAspects = map[string]string{
+	"landscape": "m.width*100 > m.height*103",
+	"portrait":  "m.height*100 > m.width*103",
+	"square":    "m.width > 0 AND m.height > 0 AND m.width*100 <= m.height*103 AND m.height*100 <= m.width*103",
+}
+
+var cardLengths = map[string]string{
+	"short":  "m.duration > 0 AND m.duration <= 5",
+	"medium": "m.duration > 5 AND m.duration <= 10",
+	"long":   "m.duration > 10",
+}
+
+func aspectOf(width, height int) string {
+	if width <= 0 || height <= 0 {
+		return ""
+	}
+	if width*100 > height*103 {
+		return "landscape"
+	}
+	if height*100 > width*103 {
+		return "portrait"
+	}
+	return "square"
+}
+
+func lengthOf(kind string, duration float64) string {
+	if kind != "video" || duration <= 0 {
+		return ""
+	}
+	if duration <= 5 {
+		return "short"
+	}
+	if duration <= 10 {
+		return "medium"
+	}
+	return "long"
 }
 
 // mixedPool is how many of the newest ready cards a mixed deck is drawn from.
@@ -202,10 +246,32 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.Problem(w, http.StatusBadRequest, "Choose mixed, newest or oldest")
 		return
 	}
-	f := deckFilter{kind: query.Get("kind"), source: query.Get("source"), model: query.Get("model"), project: projectID,
-		oldest: view == "active" && sort == "oldest", mixed: view == "active" && (sort == "" || sort == "mixed")}
+	f := deckFilter{
+		kind:    query.Get("kind"),
+		aspect:  query.Get("aspect"),
+		format:  query.Get("format"),
+		length:  query.Get("length"),
+		lora:    query.Get("lora"),
+		source:  query.Get("source"),
+		model:   query.Get("model"),
+		project: projectID,
+		oldest:  view == "active" && sort == "oldest",
+		mixed:   view == "active" && (sort == "" || sort == "mixed"),
+	}
 	if f.kind != "" && f.kind != "image" && f.kind != "video" {
 		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
+		return
+	}
+	if _, ok := cardAspects[f.aspect]; f.aspect != "" && !ok {
+		plugin.Problem(w, http.StatusBadRequest, "Choose landscape, portrait or square")
+		return
+	}
+	if f.format != "" && !slices.Contains(cardFormats, f.format) {
+		plugin.Problem(w, http.StatusBadRequest, "Choose single, pair or set")
+		return
+	}
+	if _, ok := cardLengths[f.length]; f.length != "" && !ok {
+		plugin.Problem(w, http.StatusBadRequest, "Choose short, medium or long")
 		return
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
@@ -248,6 +314,9 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 			return err
 		}
 		if view == "active" {
+			if out.Total, err = countCards(r.Context(), tx, a.ID, view, f, cursor); err != nil {
+				return err
+			}
 			if out.Facets, err = readFacets(r.Context(), tx, a.ID, f.kind); err != nil {
 				return err
 			}
@@ -268,22 +337,39 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 
 // readFacets reads what the ready cards of a kind differ by.
 func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*deckFacets, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,coalesce(c.project_id,0),coalesce(j.model,'') FROM dream_cards c
-		LEFT JOIN dream_jobs d ON d.card_id=c.id AND d.active=1 LEFT JOIN jobs j ON j.id=d.job_id
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,c.format,coalesce(c.project_id,0),coalesce(j.model,''),
+		coalesce(m.width,0),coalesce(m.height,0),coalesce(m.duration,0),coalesce(m.kind,'')
+		FROM dream_cards c
+		LEFT JOIN dream_jobs d ON d.card_id=c.id AND d.active=1
+		LEFT JOIN jobs j ON j.id=d.job_id
+		LEFT JOIN media m ON m.job_id=d.job_id AND m.deleted_at IS NULL
 		WHERE c.account_id=?1 AND c.status='ready' AND (?2='' OR c.kind=?2)`, account, kind)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := deckFacets{Sources: []string{}, Models: []string{}, Projects: []int64{}}
+	out := deckFacets{
+		Aspects:  []string{},
+		Formats:  []string{},
+		Lengths:  []string{},
+		LoRAs:    []string{},
+		Models:   []string{},
+		Projects: []int64{},
+		Sources:  []string{},
+	}
 	for rows.Next() {
-		var source, model string
+		var source, format, model, mediaKind string
 		var project int64
-		if err := rows.Scan(&source, &project, &model); err != nil {
+		var width, height int
+		var duration float64
+		if err := rows.Scan(&source, &format, &project, &model, &width, &height, &duration, &mediaKind); err != nil {
 			return nil, err
 		}
 		if g := groupOf(source); g != "" && !slices.Contains(out.Sources, g) {
 			out.Sources = append(out.Sources, g)
+		}
+		if format != "" && !slices.Contains(out.Formats, format) {
+			out.Formats = append(out.Formats, format)
 		}
 		if model != "" && !slices.Contains(out.Models, model) {
 			out.Models = append(out.Models, model)
@@ -291,11 +377,44 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*d
 		if project != 0 && !slices.Contains(out.Projects, project) {
 			out.Projects = append(out.Projects, project)
 		}
+		if a := aspectOf(width, height); a != "" && !slices.Contains(out.Aspects, a) {
+			out.Aspects = append(out.Aspects, a)
+		}
+		if l := lengthOf(mediaKind, duration); l != "" && !slices.Contains(out.Lengths, l) {
+			out.Lengths = append(out.Lengths, l)
+		}
 	}
-	slices.Sort(out.Sources)
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	loraRows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c
+		JOIN dream_jobs d ON d.card_id=c.id AND d.active=1
+		JOIN media m ON m.job_id=d.job_id AND m.deleted_at IS NULL
+		JOIN media_loras l ON l.media_id=m.id
+		WHERE c.account_id=?1 AND c.status='ready' AND (?2='' OR c.kind=?2)
+		ORDER BY l.name`, account, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer loraRows.Close()
+	for loraRows.Next() {
+		var name string
+		if err := loraRows.Scan(&name); err != nil {
+			return nil, err
+		}
+		if name != "" {
+			out.LoRAs = append(out.LoRAs, name)
+		}
+	}
+	if err := loraRows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Sort(out.Aspects)
+	slices.Sort(out.Formats)
 	slices.Sort(out.Models)
 	slices.Sort(out.Projects)
-	return &out, rows.Err()
+	slices.Sort(out.Sources)
+	return &out, nil
 }
 
 const cardColumns = `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
@@ -306,7 +425,7 @@ const cardColumns = `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c
 	FROM dream_members m WHERE m.card_id=c.id)
 	FROM dream_cards c `
 
-func cardsFilterSQL(account int64, view string, f deckFilter, cursor int64) (string, []any) {
+func cardsWhereSQL(account int64, view string, f deckFilter, cursor int64) (string, []any) {
 	where := []string{"c.account_id=?"}
 	args := []any{account}
 	switch view {
@@ -328,6 +447,10 @@ func cardsFilterSQL(account int64, view string, f deckFilter, cursor int64) (str
 		where = append(where, "c.kind=?")
 		args = append(args, f.kind)
 	}
+	if f.format != "" {
+		where = append(where, "c.format=?")
+		args = append(args, f.format)
+	}
 	if f.source != "" {
 		raw, _ := json.Marshal(sourceGroups[f.source])
 		where = append(where, "c.source IN (SELECT value FROM json_each(?))")
@@ -337,11 +460,32 @@ func cardsFilterSQL(account int64, view string, f deckFilter, cursor int64) (str
 		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND j.model=?)")
 		args = append(args, f.model)
 	}
+	if f.lora != "" {
+		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL AND l.name=?)")
+		args = append(args, f.lora)
+	}
+	if expr, ok := cardAspects[f.aspect]; ok {
+		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL AND "+expr+")")
+	}
+	if expr, ok := cardLengths[f.length]; ok {
+		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL AND m.kind='video' AND "+expr+")")
+	}
+	return "WHERE " + strings.Join(where, " AND "), args
+}
+
+func cardsFilterSQL(account int64, view string, f deckFilter, cursor int64) (string, []any) {
+	where, args := cardsWhereSQL(account, view, f, cursor)
 	order := "DESC"
 	if f.oldest {
 		order = "ASC"
 	}
-	return "WHERE " + strings.Join(where, " AND ") + " ORDER BY c.id " + order, args
+	return where + " ORDER BY c.id " + order, args
+}
+
+func countCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64) (int, error) {
+	where, args := cardsWhereSQL(account, view, f, cursor)
+	var total int
+	return total, tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards c `+where, args...).Scan(&total)
 }
 
 func collectCards(rows *sql.Rows) ([]card, error) {

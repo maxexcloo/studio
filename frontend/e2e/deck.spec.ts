@@ -157,10 +157,11 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   await expect(page.getByText("A swiped card 1")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true }).first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true }).last()).toBeDisabled();
 });
 
-test("The bar keeps its seven actions in order on one row", async ({ page, request }) => {
+test("The bar keeps its eight actions in order on one row", async ({ page, request }) => {
   await showCard(page, request, "image");
   const buttons = page
     .getByRole("toolbar")
@@ -170,7 +171,7 @@ test("The bar keeps its seven actions in order on one row", async ({ page, reque
     .poll(() =>
       buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)),
     )
-    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Like", "Dislike", "Accept"]);
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Like", "Dislike", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
@@ -276,7 +277,11 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
     return route.fulfill({ status: 204 });
   });
   const accept = page.getByRole("button", { name: "Accept", exact: true });
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const barUndo = page
+    .getByRole("toolbar")
+    .filter({ has: accept })
+    .getByRole("button", { name: "Undo", exact: true });
+  const topUndo = page.getByRole("button", { name: "Undo", exact: true }).first();
   // The top card comes first; the one behind it stays rendered. The deck shuffles its cards, so
   // the spec reads which one is on top.
   const top = page.getByRole("button", { name: "Details" }).first();
@@ -288,11 +293,13 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
   // With every card reviewed the bar goes; Undo stays in the toolbar.
   await expect(accept).toBeHidden();
-  await undo.click();
+  await topUndo.click();
   await expect(top).toContainText(`A swiped card ${second}`);
-  await undo.click();
+  // Once a card is showing, Undo is also available in the bottom bar.
+  await barUndo.click();
   await expect(top).toContainText(`A swiped card ${first}`);
-  await expect(undo).toBeDisabled();
+  await expect(topUndo).toBeDisabled();
+  await expect(barUndo).toBeDisabled();
   expect(undone).toEqual([`${9000 + second}`, `${9000 + first}`]);
 });
 

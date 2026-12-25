@@ -108,11 +108,13 @@ export default function Dream() {
               <DeckFilters />
             </Loading>
           }
-          sort={<DeckSort />}
           tools={
-            <Loading>
-              <DreamMenu />
-            </Loading>
+            <>
+              <DeckSort />
+              <Loading>
+                <DreamMenu />
+              </Loading>
+            </>
           }
         />
       </Page>

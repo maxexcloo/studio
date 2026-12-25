@@ -66,6 +66,7 @@ export function Deck(props: {
   empty: JSX.Element;
   /** Whether the deck's page is showing, which its keys and clips wait for. */
   active: boolean;
+  canUndo?: boolean;
   onUndo: () => void;
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
@@ -336,6 +337,8 @@ export function Deck(props: {
           mediaId={media()?.id}
           menus={media() ? props.menus?.(media()!) : undefined}
           liked={liked()}
+          canUndo={props.canUndo}
+          onUndo={props.onUndo}
           dislike={(r) => judge("dislike", r)}
           like={() => judge("like")}
           accept={() => judge("accept")}
