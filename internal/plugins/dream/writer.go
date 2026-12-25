@@ -762,22 +762,35 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 	}
 }
 
+// savePendingInputs persists updated inputs on a pending card so retries keep adapted prompts and
+// recentClips reads love-clip motion plans.
+func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, raw json.RawMessage) error {
+	if cardID == 0 || s.Store == nil {
+		return nil
+	}
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET inputs=? WHERE id=? AND account_id=? AND status='pending'`,
+			string(raw), cardID, account)
+		return err
+	})
+}
+
 // writeLovePrompts adapts a pending love card's members into fresh variations formatted for each
 // member's chosen model before makeJobs runs.
-func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, never []string) {
+func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, never []string) error {
 	if s.Assistant == nil || s.Radiance == nil || c.Kind != "image" || len(selected) == 0 {
-		return
+		return nil
 	}
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if len(in.Prompts) >= c.Members {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return
+		return nil
 	}
 	prompts := make([]string, c.Members)
 	sides := make([]side, c.Members)
@@ -796,7 +809,9 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 		in.Sides = sides
 		in.Prompts = prompts
 		*c = withInputs(*c, in)
+		return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 	}
+	return nil
 }
 
 // writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
@@ -833,7 +848,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 		written.Prompts = []string{c.Prompt, take.Prompt}
 		*c = withInputs(*c, written)
 	}
-	return nil
+	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 }
 
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends

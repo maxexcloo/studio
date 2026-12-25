@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -132,29 +133,32 @@ const mixedPool = 1000
 // spread evenly through the older ones, taken in turn from each, each unlike the one before it
 // where one is left (in kind, where it came from and model).
 func mixedDeck(cards []card, n int) []card {
-	if len(cards) <= n {
-		return interleave(cards, nil)
-	}
-	newer, older := cards[:n/2], cards[n/2:]
-	picked := make([]card, 0, n-n/2)
-	for i := range n - n/2 {
-		picked = append(picked, older[i*len(older)/(n-n/2)])
-	}
-	return interleave(newer, picked)
-}
-
-// interleave takes from a and b in turn, each time the first card unlike the last taken, or the
-// first where none is.
-func interleave(a, b []card) []card {
-	key := func(c card) string {
+	return pickMixed(cards, n, func(c card) string {
 		model := ""
 		if len(c.Jobs) > 0 {
 			model = c.Jobs[0].Model
 		}
 		return c.Kind + "|" + groupOf(c.Source) + "|" + model
+	})
+}
+
+func pickMixed[T any](cards []T, n int, key func(T) string) []T {
+	if len(cards) <= n {
+		return interleave(cards, nil, key)
 	}
+	newer, older := cards[:n/2], cards[n/2:]
+	picked := make([]T, 0, n-n/2)
+	for i := range n - n/2 {
+		picked = append(picked, older[i*len(older)/(n-n/2)])
+	}
+	return interleave(newer, picked, key)
+}
+
+// interleave takes from a and b in turn, each time the first card unlike the last taken, or the
+// first where none is.
+func interleave[T any](a, b []T, key func(T) string) []T {
 	a, b = slices.Clone(a), slices.Clone(b)
-	out := make([]card, 0, len(a)+len(b))
+	out := make([]T, 0, len(a)+len(b))
 	for turn := 0; len(a)+len(b) > 0; turn++ {
 		from := &a
 		if turn%2 == 1 && len(b) > 0 || len(a) == 0 {
@@ -163,7 +167,7 @@ func interleave(a, b []card) []card {
 		i := 0
 		if len(out) > 0 {
 			last := key(out[len(out)-1])
-			if j := slices.IndexFunc(*from, func(c card) bool { return key(c) != last }); j >= 0 {
+			if j := slices.IndexFunc(*from, func(c T) bool { return key(c) != last }); j >= 0 {
 				i = j
 			}
 		}
@@ -237,10 +241,9 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 			}
 		}
 		if f.mixed {
-			if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, mixedPool); err != nil {
+			if out.Cards, err = readMixedCards(r.Context(), tx, a.ID, view, f, cursor, limit); err != nil {
 				return err
 			}
-			out.Cards = mixedDeck(out.Cards, limit)
 		} else if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
 		}
@@ -295,28 +298,54 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*d
 	return &out, rows.Err()
 }
 
-func readCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]card, error) {
-	sources := ""
+const cardColumns = `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
+	c.provider,c.project_id,c.notes,c.pass_reason,c.inputs,
+	(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
+	FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
+	(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
+	FROM dream_members m WHERE m.card_id=c.id)
+	FROM dream_cards c `
+
+func cardsFilterSQL(account int64, view string, f deckFilter, cursor int64) (string, []any) {
+	where := []string{"c.account_id=?"}
+	args := []any{account}
+	switch view {
+	case "active":
+		where = append(where, "c.status='ready'")
+		if cursor > 0 {
+			where = append(where, "c.id>?")
+			args = append(args, cursor)
+		}
+		if f.project != 0 {
+			where = append(where, "c.project_id=?")
+			args = append(args, f.project)
+		}
+	case "project":
+		where = append(where, "c.project_id=?", "c.project_id IS NOT NULL", "c.status!='withdrawn'", "c.id<?")
+		args = append(args, f.project, cursor)
+	}
+	if f.kind != "" {
+		where = append(where, "c.kind=?")
+		args = append(args, f.kind)
+	}
 	if f.source != "" {
 		raw, _ := json.Marshal(sourceGroups[f.source])
-		sources = string(raw)
+		where = append(where, "c.source IN (SELECT value FROM json_each(?))")
+		args = append(args, string(raw))
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
-		c.provider,c.project_id,c.notes,c.pass_reason,c.inputs,
-		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
-		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
-		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
-		FROM dream_members m WHERE m.card_id=c.id)
-		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND (?4=0 OR c.project_id=?4)
-			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		AND (?7='' OR c.source IN (SELECT value FROM json_each(?7)))
-		AND (?8='' OR EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND j.model=?8))
-		ORDER BY iif(?9, c.id, -c.id) LIMIT ?6`, account, f.kind, view, f.project, cursor, limit, sources, f.model, f.oldest)
-	if err != nil {
-		return nil, err
+	if f.model != "" {
+		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND j.model=?)")
+		args = append(args, f.model)
 	}
-	result, err := store.Collect(rows, func(rows *sql.Rows) (card, error) {
+	order := "DESC"
+	if f.oldest {
+		order = "ASC"
+	}
+	return "WHERE " + strings.Join(where, " AND ") + " ORDER BY c.id " + order, args
+}
+
+func collectCards(rows *sql.Rows) ([]card, error) {
+	return store.Collect(rows, func(rows *sql.Rows) (card, error) {
 		var c card
 		var jobs, choices, inputs []byte
 		if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Question, &c.Axis, &c.Subject, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard,
@@ -340,7 +369,78 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view string, f de
 		}
 		return c, nil
 	})
-	return result, err
+}
+
+func readCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]card, error) {
+	clause, args := cardsFilterSQL(account, view, f, cursor)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, cardColumns+clause+` LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return collectCards(rows)
+}
+
+type mixedCandidate struct {
+	id     int64
+	kind   string
+	source string
+	model  string
+}
+
+func readMixedCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]card, error) {
+	clause, args := cardsFilterSQL(account, view, f, cursor)
+	args = append(args, mixedPool)
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.kind,c.source,
+		coalesce((SELECT j.model FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 ORDER BY j.id LIMIT 1),'')
+		FROM dream_cards c `+clause+` LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := store.Collect(rows, func(rows *sql.Rows) (mixedCandidate, error) {
+		var c mixedCandidate
+		return c, rows.Scan(&c.id, &c.kind, &c.source, &c.model)
+	})
+	if err != nil || len(pool) == 0 {
+		return []card{}, err
+	}
+	picked := pickMixed(pool, limit, func(c mixedCandidate) string {
+		return c.kind + "|" + groupOf(c.source) + "|" + c.model
+	})
+	ids := make([]int64, len(picked))
+	for i, c := range picked {
+		ids[i] = c.id
+	}
+	return readCardsByID(ctx, tx, account, ids)
+}
+
+func readCardsByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]card, error) {
+	if len(ids) == 0 {
+		return []card{}, nil
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, cardColumns+`WHERE c.account_id=? AND c.id IN (SELECT value FROM json_each(?))`, account, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	list, err := collectCards(rows)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]card, len(list))
+	for _, c := range list {
+		byID[c.ID] = c
+	}
+	ordered := make([]card, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := byID[id]; ok {
+			ordered = append(ordered, c)
+		}
+	}
+	return ordered, nil
 }
 
 // embedMedia fills each card job's results, and each card's parent, with one query for the page.

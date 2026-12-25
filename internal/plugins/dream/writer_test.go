@@ -538,3 +538,78 @@ func TestWriteIdeaCastsSomeoneNew(t *testing.T) {
 		t.Fatalf("person %q, added %q", in.Person, added)
 	}
 }
+
+func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident",
+		`{"prompt":"A golden lantern on a quiet jetty at dusk."}`,
+		`{"prompt":"A lantern swaying beside wet timber pilings."}`,
+		h3Reply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	var imgCardID, clipCardID, clipMediaID int64
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,inputs)
+			VALUES (?,'pair',2,'image','pending','a lantern','love',0,'love','{}') RETURNING id`, a.ID).Scan(&imgCardID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings,title)
+			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','h3',0,'star','{"size":"768x1152"}','Swaying Lantern') RETURNING id`, a.ID).Scan(&clipMediaID); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (?,'pair',2,'video','pending','the lantern sways','love',0,'love',?,json_object('sourceMedia',?)) RETURNING id`, a.ID, clipMediaID, clipMediaID).Scan(&clipCardID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	readInputs := func(id int64) json.RawMessage {
+		t.Helper()
+		var raw string
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT inputs FROM dream_cards WHERE id=?", id).Scan(&raw)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return json.RawMessage(raw)
+	}
+
+	imgCard := card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: json.RawMessage(`{}`)}
+	if err := s.writeLovePrompts(ctx, a, &imgCard, []string{"m1", "m2"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	callsAfterFirst := len(*sent)
+	if callsAfterFirst != 2 {
+		t.Fatalf("writeLovePrompts sent %d calls, want 2", callsAfterFirst)
+	}
+	// Reloading from SQLite and retrying must not re-run the LLM.
+	imgReloaded := card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: readInputs(imgCardID)}
+	if err := s.writeLovePrompts(ctx, a, &imgReloaded, []string{"m1", "m2"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != callsAfterFirst {
+		t.Fatalf("retry re-ran LLM for love image card: %d -> %d", callsAfterFirst, len(*sent))
+	}
+
+	clipCard := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
+	cards := map[string]queue.Capabilities{"h3": {Kind: "video"}}
+	if err := s.writeLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", nil); err != nil {
+		t.Fatal(err)
+	}
+	callsAfterClip := len(*sent)
+	if callsAfterClip != callsAfterFirst+1 {
+		t.Fatalf("writeLoveClip sent %d calls, want 1", callsAfterClip-callsAfterFirst)
+	}
+	clipReloaded := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
+	if err := s.writeLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != callsAfterClip {
+		t.Fatalf("retry re-ran LLM for love clip card: %d -> %d", callsAfterClip, len(*sent))
+	}
+	plans, _, err := s.recentClips(ctx, a.ID)
+	if err != nil || len(plans) != 1 {
+		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
+	}
+}

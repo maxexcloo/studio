@@ -5,7 +5,7 @@ import { StudioError } from "../../api/client.ts";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import { type Pages, refreshSoon } from "./lists.ts";
+import { type Pages, queriesUnder, refreshSoon } from "./lists.ts";
 import { keys, type MediaFilter, queries } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
@@ -149,6 +149,29 @@ test("a list that pages on while it refreshes keeps the pages it gained", async 
   answer(pages([[media(9), media(8)]]).pages[0]);
   await new Promise((later) => setTimeout(later));
   expect(ids(client, key)).toEqual([[9, 8], [7]]);
+  unsubscribe();
+});
+
+test("in-flight beside refetches are not matched by queriesUnder prefix indexing", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const key = keys.media({});
+  let answer!: (value: Pages<StoreMedia>["pages"][number]) => void;
+  client.setQueryData(key, pages([[media(9), media(8)]]));
+  const unsubscribe = new InfiniteQueryObserver(client, {
+    getNextPageParam: () => undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: () => new Promise<Pages<StoreMedia>["pages"][number]>((resolve) => (answer = resolve)),
+    queryKey: key,
+    staleTime: Infinity,
+  }).subscribe(() => {});
+  refreshSoon(client, key, true);
+  vi.advanceTimersByTime(500);
+  vi.useRealTimers();
+  const under = [...queriesUnder(client, keys.mediaLists)];
+  expect(under.map((q) => q.queryKey)).toEqual([key]);
+  answer(pages([[media(9), media(8)]]).pages[0]);
+  await new Promise((later) => setTimeout(later));
   unsubscribe();
 });
 

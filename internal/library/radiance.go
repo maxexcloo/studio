@@ -163,7 +163,11 @@ func (l library) applyFleet(ctx context.Context, preview func(context.Context) (
 
 // fleetChanged tells administrators Radiance's models or fleet file changed.
 func (l library) fleetChanged(ctx context.Context) {
-	go l.tidy(context.WithoutCancel(ctx))
+	tidyCtx := l.Context
+	if tidyCtx == nil {
+		tidyCtx = context.WithoutCancel(ctx)
+	}
+	l.goTask(func() { l.tidy(tidyCtx) })
 	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "fleet.changed", struct{}{})
 	}

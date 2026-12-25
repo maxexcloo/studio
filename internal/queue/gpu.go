@@ -125,7 +125,7 @@ func (q *Queue) place(job store.Job) (store.Job, bool) {
 	q.mu.Lock()
 	one, two := q.members(job.Model)
 	auto := job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
-	needGroup := (job.Kind != "video" && cmp.Or(job.Speed, q.gpuUse) == "" && !job.Background() && !q.textBusy()) || (one != "" && auto)
+	needGroup := (job.Kind != "video" && auto && !job.Background() && !q.textBusy()) || (one != "" && auto)
 	q.mu.Unlock()
 
 	var images, waiting int
@@ -167,7 +167,9 @@ func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
 	if len(jobs) == 0 {
 		return
 	}
-	counts := map[int64]int{}
+	var queued []int
+	groupsByAccount := map[int64][]int64{}
+	seen := map[[2]int64]bool{}
 	for i := range jobs {
 		j := &jobs[i]
 		if !paced(*j) || (j.Status != "queued" && j.Status != "running" && j.Status != "cancelling") {
@@ -185,19 +187,31 @@ func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
 		if j.Status != "queued" {
 			continue
 		}
-		n, ok := counts[j.GroupID]
-		if !ok {
-			images, _, err := q.db.GroupImages(ctx, j.AccountID, j.GroupID)
-			if err == nil {
-				n = images
-			}
-			counts[j.GroupID] = n
+		queued = append(queued, i)
+		key := [2]int64{j.AccountID, j.GroupID}
+		if !seen[key] {
+			seen[key] = true
+			groupsByAccount[j.AccountID] = append(groupsByAccount[j.AccountID], j.GroupID)
 		}
-		q.mu.Lock()
-		one, _ := q.members(j.Model)
-		j.SideBySide = one != "" && q.sideBySide(*j, n)
-		q.mu.Unlock()
 	}
+	if len(queued) == 0 {
+		return
+	}
+	counts := make(map[[2]int64]int, len(seen))
+	for account, groups := range groupsByAccount {
+		if batch, err := q.db.GroupImagesBatch(ctx, account, groups); err == nil {
+			for group, n := range batch {
+				counts[[2]int64{account, group}] = n
+			}
+		}
+	}
+	q.mu.Lock()
+	for _, i := range queued {
+		j := &jobs[i]
+		one, _ := q.members(j.Model)
+		j.SideBySide = one != "" && q.sideBySide(*j, counts[[2]int64{j.AccountID, j.GroupID}])
+	}
+	q.mu.Unlock()
 }
 
 // textMember is the member a text request for model names while Studio runs text and images side

@@ -3,10 +3,14 @@ package dream
 import (
 	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
@@ -201,5 +205,81 @@ func TestMixedDeckDealsOldAndNewNoTwoAlikeInARow(t *testing.T) {
 	}
 	if oldest > 10 {
 		t.Fatalf("the deck should reach back to the oldest cards: %+v", deck)
+	}
+}
+
+func TestCardQueriesUseIndexesAndMixedHydratesOnlyPicked(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var projectID int64
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
+			VALUES (?,'Proj','d','s','',1) RETURNING id`, a.ID).Scan(&projectID); err != nil {
+			return err
+		}
+		for i := range 40 {
+			kind := "image"
+			if i%3 == 0 {
+				kind = "video"
+			}
+			var proj any
+			if i%2 == 0 {
+				proj = projectID
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,project_id)
+				VALUES (?,'single',?,'ready','p','r',0,'explore',?)`, a.ID, kind, proj); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		explain := func(view string, f deckFilter, cursor int64) string {
+			t.Helper()
+			clause, args := cardsFilterSQL(a.ID, view, f, cursor)
+			args = append(args, 20)
+			rows, err := tx.QueryContext(ctx, "EXPLAIN QUERY PLAN SELECT c.id FROM dream_cards c "+clause+" LIMIT ?", args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
+				var id, parent, unused int
+				var detail string
+				return detail, rows.Scan(&id, &parent, &unused, &detail)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return strings.Join(steps, "; ")
+		}
+		for name, tc := range map[string]struct {
+			view   string
+			filter deckFilter
+			cursor int64
+			index  string
+		}{
+			"active newest": {view: "active", filter: deckFilter{}, cursor: 0, index: "dream_cards_feed"},
+			"active oldest": {view: "active", filter: deckFilter{oldest: true}, cursor: 0, index: "dream_cards_feed"},
+			"project":       {view: "project", filter: deckFilter{project: projectID}, cursor: math.MaxInt64, index: "dream_cards_project"},
+		} {
+			plan := explain(tc.view, tc.filter, tc.cursor)
+			if !strings.Contains(plan, tc.index) || strings.Contains(plan, "TEMP B-TREE") {
+				t.Errorf("%s planned %q, want %s without temp B-tree", name, plan, tc.index)
+			}
+		}
+		mixed, err := readMixedCards(ctx, tx, a.ID, "active", deckFilter{mixed: true}, 0, 20)
+		if err != nil {
+			return err
+		}
+		if len(mixed) != 20 {
+			t.Fatalf("mixed deck returned %d cards, want 20", len(mixed))
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

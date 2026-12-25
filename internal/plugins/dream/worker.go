@@ -750,7 +750,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 		models = cloudModels
 	}
 	if pending.Source == "love" && pending.Kind == "image" {
-		s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases())
+		if err := s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases()); err != nil {
+			return err
+		}
 	} else if pending.Source == "love" {
 		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering.Phrases()); err != nil {
 			return err

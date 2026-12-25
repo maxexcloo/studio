@@ -466,16 +466,45 @@ func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	return job, err
 }
 
+var jobStatusLiterals = map[string]string{
+	"queued":     "'queued'",
+	"running":    "'running'",
+	"cancelling": "'cancelling'",
+	"done":       "'done'",
+	"failed":     "'failed'",
+	"cancelled":  "'cancelled'",
+}
+
+func listJobsFilter(account, group, before int64, limit int, statuses ...string) (string, []any, bool) {
+	where := []string{"account_id = ?", "id < ?", "archived_at IS NULL"}
+	args := []any{account, before}
+	if group != 0 {
+		where = append(where, "coalesce(group_id,id) = ?")
+		args = append(args, group)
+	}
+	if len(statuses) > 0 {
+		var quoted []string
+		for _, status := range statuses {
+			if literal, ok := jobStatusLiterals[status]; ok && !slices.Contains(quoted, literal) {
+				quoted = append(quoted, literal)
+			}
+		}
+		if len(quoted) == 0 {
+			return "", nil, false
+		}
+		where = append(where, "status IN ("+strings.Join(quoted, ",")+")")
+	}
+	args = append(args, limit)
+	return "WHERE " + strings.Join(where, " AND ") + " ORDER BY id DESC LIMIT ?", args, true
+}
+
 // ListJobs pages an account's unarchived jobs newest first, optionally only those in group (0 for any) or with the given statuses.
 func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limit int, statuses ...string) ([]Job, error) {
-	wanted, err := json.Marshal(statuses)
-	if err != nil {
-		return nil, err
+	filter, args, ok := listJobsFilter(account, group, before, limit, statuses...)
+	if !ok {
+		return []Job{}, nil
 	}
-	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND id < ? AND archived_at IS NULL
-		AND (? = 0 OR coalesce(group_id,id) = ?)
-		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
-		account, before, group, group, string(wanted), string(wanted), limit)
+	return s.jobs(ctx, jobSummaryColumns, filter, args...)
 }
 
 // JobsFrom lists an account's unarchived jobs that one origin asked for, such as a conversation,

@@ -179,7 +179,7 @@ function refetchBeside(client: QueryClient, query: Query) {
       gcTime: 0,
       pages: data.pages.length,
       queryHash: undefined,
-      queryKey: [...query.queryKey, "beside"],
+      queryKey: ["beside", ...query.queryKey],
       staleTime: 0,
     })
     .then(

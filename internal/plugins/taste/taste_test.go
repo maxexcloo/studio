@@ -355,3 +355,14 @@ type noopPlugin struct{}
 func (noopPlugin) Configure(plugin.Services, map[string]any) (plugin.Contribution, error) {
 	return plugin.Contribution{}, nil
 }
+
+func TestTasteObservesGalleryPurged(t *testing.T) {
+	t.Parallel()
+	contribution, err := (taste.Plugin{}).Configure(plugin.Services{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contribution.Observe["gallery.purged"] == nil {
+		t.Fatal("Taste must observe gallery.purged to invalidate cached learnt profiles")
+	}
+}

@@ -338,15 +338,15 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (
 // stopping the request with HeldError past HoldLimit or once its model's load keeps failing; the
 // returned func ends the watch. A streamed run's watch (queued) ends once its job starts.
 func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
-	done := make(chan struct{})
+	watchCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		ticker := time.NewTicker(HoldPoll)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-done:
-				return
-			case <-ctx.Done():
+			case <-watchCtx.Done():
 				return
 			case <-ticker.C:
 			}
@@ -356,11 +356,18 @@ func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, 
 			if queued && started {
 				return
 			}
-			if err := r.holdFor(reason(ctx)); err != nil {
+			why, failure := reason(watchCtx)
+			if watchCtx.Err() != nil {
+				return
+			}
+			if err := r.holdFor(why, failure); err != nil {
 				stop(err)
 				return
 			}
 		}
 	}()
-	return func() { close(done) }
+	return func() {
+		cancel()
+		<-stopped
+	}
 }
