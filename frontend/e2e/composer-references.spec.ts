@@ -1,7 +1,7 @@
 // The References picker and the chosen references under the prompt.
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique, upload } from "./fixtures";
 import { closeFilters, pick, pickFilter, viewerAction, viewerReady } from "./helpers";
 
 /** Picks the composer's model by name. */
@@ -23,7 +23,7 @@ async function useModel(page: Page, current: RegExp, name: string) {
  */
 async function inpaintPictures(page: Page, request: APIRequestContext) {
   const name = unique("Reference");
-  for (let i = 0; i < 3; i++) await upload(request, `${name}.png`);
+  await generate(request, { prompt: name, count: 3 });
   await open(page, "/create");
   await useModel(page, /Fixture Image/, "Fixture Inpaint");
   await page.getByRole("button", { name: "References", exact: true }).click();
