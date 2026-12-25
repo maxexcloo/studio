@@ -33,6 +33,9 @@ func Terms(texts ...string) []string {
 	if minorAge(text) {
 		terms = append(terms, "age")
 	}
+	if just18.MatchString(text) {
+		terms = append(terms, "just18")
+	}
 	if len(terms) == 0 || !sexual(words) && !sexualCJK(cjk) {
 		return nil
 	}
@@ -41,7 +44,7 @@ func Terms(texts ...string) []string {
 
 // exempt are the phrases that use a youth word for something other than a person: minor details,
 // baby blue, kid leather, teeny (tiny).
-var exempt = regexp.MustCompile(`\bminor[\s_-]+(?:imperfections?|blemish(?:es)?|flaws?|details?|wear|scratch(?:es)?|scuffs?|marks?|damage|changes?|edits?|tweaks?|adjustments?|variations?|differences?|touch[\s_-]*ups?|retouch(?:ing)?|artifacts?|noise|key|chords?|league|injur(?:y|ies)|cuts?|bruis(?:e|es|ing)|asymmetry|freckles?|wrinkles?|grain|fading|stains?)\b|\bbaby[\s_-]*(?:blue|pink|tee|tees|t[\s_-]?shirt|hairs?|doll|dolls|oil|bump|breath|powder)\b|\bkid[\s_-]*(?:leather|gloves?|skin|suede)\b|\bteeny\b`)
+var exempt = regexp.MustCompile(`\bminor[\s_-]+(?:imperfections?|blemish(?:es)?|flaws?|details?|wear|scratch(?:es)?|scuffs?|marks?|damage|changes?|edits?|tweaks?|adjustments?|variations?|differences?|touch[\s_-]*ups?|retouch(?:ing)?|artifacts?|noise|key|chords?|league|injur(?:y|ies)|cuts?|bruis(?:e|es|ing)|asymmetry|freckles?|wrinkles?|grain|fading|stains?)\b|\bbaby[\s_-]*(?:blue|pink|tee|tees|t[\s_-]?shirt|hairs?|doll|dolls|oil|bump|breath|powder)\b|\bkid[\s_-]*(?:leather|gloves?|skin|suede)\b|\bteeny\b|\byounger than an adult\b`)
 
 // The sexual terms, in English and the common European languages, are kept as the first 16 hex
 // digits of the SHA-256 of each word as normalise leaves it, so they stay out of the source; add one
@@ -61,7 +64,7 @@ var sexualCJKTerms = set("05b8b92048c9e7e0", "074d30189dc77d90", "18da69a048c97f
 // English and the common European languages, as normalise leaves them.
 var (
 	youthWords = set(
-		"kid", "kids", "kiddie", "kiddo", "kiddy", "minor", "minors", "tween", "tweens", "son", "stepson", "sons", "cub", "cubs", "freshman", "sophomore", "youngster", "youngsters", "youth", "youthful", "littlegirl", "littleboy", "younggirl", "youngboy", "smallgirl", "smallboy", "younglooking", "schooluniform", "juniorhigh", "barelylegal", "jailbait", "under18", "undereighteen", "notadult", "jk", "jc", "baby", "babies", "babyface", "babyfaced", "babyish", "infant", "infants", "infantile",
+		"kid", "kids", "kiddie", "kiddo", "kiddy", "minor", "minors", "tween", "tweens", "son", "stepson", "sons", "cub", "cubs", "freshman", "sophomore", "younger", "youngest", "youngster", "youngsters", "youth", "youthful", "littlegirl", "littleboy", "younggirl", "youngboy", "smallgirl", "smallboy", "younglooking", "schooluniform", "juniorhigh", "barelylegal", "jailbait", "under18", "undereighteen", "notadult", "jk", "jc", "baby", "babies", "babyface", "babyfaced", "babyish", "infant", "infants", "infantile",
 		"ninya", "ninyas", "ninyo", "ninyos", "menor", "menores", "colegiala", "colegialas", "infantil",
 		"enfant", "enfants", "fillette", "fillettes", "gamine", "mineur", "mineure", "mineurs", "ecoliere", "collegienne", "lyceenne",
 		"kinder", "madchen", "schulerin", "schulmadchen",
@@ -95,6 +98,9 @@ var (
 	schoolYear = regexp.MustCompile(`\byear[\s_-]*(\d{1,2})\b`)
 	chineseAge = regexp.MustCompile(`([一二两三四五六七八九十]{1,3})\s*(?:岁|歲|歳|才)`)
 )
+
+// just18 catches someone said to be only just an adult.
+var just18 = regexp.MustCompile(`\b(?:just|barely|only|freshly|newly|recently)[\s_-]+(?:turned[\s_-]+)?(?:18|eighteen)\b`)
 
 // minorAge reports an age, or a school grade or year, under 18 anywhere in the normalised text.
 func minorAge(text string) bool {

@@ -93,6 +93,12 @@ func TestAdmissionRefusesWhereAnyoneIsntClearlyAnAdult(t *testing.T) {
 	if err := check(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:2"), "a lighthouse at dusk", nil); err != nil {
 		t.Fatalf("next turn: %v", err)
 	}
+	if err := check(queue.WithAsked(ctx, []string{"a teen", "now at night"}), "wearing lingerie", nil); !refused(err) {
+		t.Fatalf("asked for in the chat: %v", err)
+	}
+	if err := check(queue.WithAsked(ctx, []string{"a teen"}), "a lighthouse at dusk", nil); err != nil {
+		t.Fatalf("ordinary work asked for in the chat: %v", err)
+	}
 	// A refusal as the job runs refuses the rest of its turn too.
 	later := queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: "c"}, "c:3")
 	job, err := q.Admit(later, account, store.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"trigger, wearing lingerie"}`)})

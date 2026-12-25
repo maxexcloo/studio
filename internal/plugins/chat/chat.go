@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -231,7 +232,7 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate), errors.Is(err, safety.ErrRefused):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
