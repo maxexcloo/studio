@@ -76,10 +76,12 @@ export default function Performance() {
       by === "name"
         ? undefined
         : COLUMNS[by].find((l) => rows.some((r) => value(r, l) !== undefined));
+    const sortKey = `${by}:${sorting.descending}`;
     if (!label)
       return {
         rows: rows.toSorted((a, b) => (sorting.descending ? -1 : 1) * byName(a, b)),
         sorted: "Name",
+        sortKey,
       };
     // Most runs first, and the shortest times; the other direction turns them over.
     const sign = (by === "runs" ? -1 : 1) * (sorting.descending ? -1 : 1);
@@ -90,6 +92,7 @@ export default function Performance() {
           sign * ((value(a, label) ?? missing) - (value(b, label) ?? missing)) || byName(a, b),
       ),
       sorted: label,
+      sortKey,
     };
   };
   const averaged = () =>
@@ -224,7 +227,12 @@ export default function Performance() {
               (narrowed() && performance.data?.models?.length ? "No Matches" : "No Runs")
             }
           >
-            <StatTable nameLabel="Model" sorted={averaged().sorted} rows={averaged().rows} />
+            <StatTable
+              nameLabel="Model"
+              sorted={averaged().sorted}
+              sortKey={averaged().sortKey}
+              rows={averaged().rows}
+            />
           </Group>
         </Show>
         <Show when={performance.data?.gateway && shows("gateway")}>
@@ -241,12 +249,22 @@ export default function Performance() {
                   : "Metrics Unavailable")
             }
           >
-            <StatTable nameLabel="Model" sorted={gateway().sorted} rows={gateway().rows} />
+            <StatTable
+              nameLabel="Model"
+              sorted={gateway().sorted}
+              sortKey={gateway().sortKey}
+              rows={gateway().rows}
+            />
           </Group>
         </Show>
         <Show when={fleet().rows.length && shows("fleet")}>
           <Group collapsible title="Radiance Now" note={fleet().rows.length}>
-            <StatTable nameLabel="Model" sorted={fleet().sorted} rows={fleet().rows} />
+            <StatTable
+              nameLabel="Model"
+              sorted={fleet().sorted}
+              sortKey={fleet().sortKey}
+              rows={fleet().rows}
+            />
           </Group>
         </Show>
         <For each={suites().filter(shows)}>

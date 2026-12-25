@@ -288,7 +288,7 @@ test("Files filters by family, status and type, and Use Default shows every file
   await page.getByRole("button", { name: "All", exact: true }).click();
   await pick(page, "LoRAs");
   await expect(names).toHaveText(["harbour-ink.safetensors"]);
-  await page.getByRole("button", { name: "LoRAs", exact: true }).click();
+  await page.locator('button[aria-haspopup="true"]', { hasText: /^LoRAs$/ }).click();
   await pick(page, "All");
   await expect(names).toHaveCount(3);
   const filters = page.getByRole("button", { name: "Filters", exact: true });

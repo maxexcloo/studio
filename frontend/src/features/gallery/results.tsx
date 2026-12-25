@@ -21,7 +21,7 @@ import { useModels } from "../../queries/models";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { TABS } from "../shell/pages";
+import { page, TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { filterOf, narrowed, pileFilter } from "./filters";
@@ -310,7 +310,7 @@ export function Results(props: {
           />
         </Loading>
       </Show>
-      <Show when={shown() && selecting(props.kind)}>
+      <Show when={page() === galleryPage(props.kind) && shown() && selecting(props.kind)}>
         {/* Its own boundary, so Select takes effect at once rather than once the bar's code arrives. */}
         <Loading fallback={null}>
           <SelectionBar kind={props.kind} items={items()} />

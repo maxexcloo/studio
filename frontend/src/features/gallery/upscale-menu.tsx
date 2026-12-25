@@ -142,9 +142,10 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
    * show. A clip no upscaler makes larger keeps it, to say so.
    */
   const available = (m: StoreMedia) =>
-    !upscalers.isSuccess ||
-    !!m.upscaleId ||
-    upscalers.data.some((e) => m.kind !== "video" || e.videos);
+    m.kind !== "audio" &&
+    (!upscalers.isSuccess ||
+      !!m.upscaleId ||
+      upscalers.data.some((e) => m.kind !== "video" || e.videos));
   /** Whether an upscaler makes the item larger, so U and Dream's Upscale can run at once. */
   const grows = (m: StoreMedia) =>
     m.kind === "video" ? choices.videoEngines(m).length > 0 : available(m);

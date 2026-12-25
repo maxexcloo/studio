@@ -26,6 +26,7 @@ import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
+import { useCloudModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -42,7 +43,7 @@ import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
 import { ABOUT } from "../gallery/about";
 import { showFacet } from "../gallery/state";
-import { CloudModels } from "./cloud-models";
+import { CloudModels, cloudModelRows } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
 import { blank, openEditor } from "./editor";
@@ -107,6 +108,7 @@ export function Models() {
     guides,
   } = useModelList(q, type, filters, sorting);
   const me = useMe();
+  const cloud = useCloudModels();
   const [adding, setAdding] = createSignal(false);
   const [added, setAdded] = createSignal(0);
   const admin = () => isAdmin(me);
@@ -353,9 +355,17 @@ export function Models() {
       <Show
         when={cards().length}
         fallback={
-          <Empty>
-            {q().trim() || type() || FACETS.some((f) => filters()[f]) ? "No Matches" : "No Models"}
-          </Empty>
+          <Show
+            when={
+              FACETS.some((f) => filters()[f]) || !cloudModelRows(cloud.data, q(), type()).length
+            }
+          >
+            <Empty>
+              {q().trim() || type() || FACETS.some((f) => filters()[f])
+                ? "No Matches"
+                : "No Models"}
+            </Empty>
+          </Show>
         }
       >
         <TypeGroups
@@ -384,7 +394,12 @@ export function Models() {
         </TypeGroups>
       </Show>
       <Show when={framed()}>
-        <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />
+        <CloudModels
+          q={q()}
+          type={type()}
+          filtered={FACETS.some((f) => filters()[f])}
+          spaced={cards().length > 0}
+        />
       </Show>
       <Duplicates open={merging()} onClose={() => setMerging(false)} />
       <Selected selection={selection} total={cards().length}>

@@ -2,6 +2,7 @@ import { useBeforeLeave } from "@solidjs/router";
 import { createEffect, lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { useReopen } from "../../lib/back";
+import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
@@ -13,6 +14,11 @@ import "./browse.css";
 
 const Reddit = lazy(() => import("../reddit/reddit"));
 const Civitai = lazy(() => import("../civitai/civitai"));
+
+const BrowseKeys = () => {
+  useShortcuts("Browse", []);
+  return null;
+};
 
 /**
  * Reddit or Civitai as a full page over all of Studio, Settings and Administration included, keeping only
@@ -59,6 +65,7 @@ export function Browser() {
           // A phone's bars are fixed within it, which moving it would shift, so there it only fades.
           class="browse max-md:animate-[fade_var(--duration-base)_var(--ease-out)]! z-(--layer-browse)! max-md:relative! max-md:min-h-dvh max-md:pt-0!"
         >
+          <BrowseKeys />
           <Loading
             fallback={
               <Frame>

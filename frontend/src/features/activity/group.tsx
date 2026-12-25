@@ -21,7 +21,7 @@ import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { useSpeedItem } from "./speed";
 
-/** A run of several jobs within its section's box: a quiet row saying what it is, its model and "N of M Done" with its actions, then its jobs. */
+/** A run of several jobs within its section's box: a collapsible disclosure row saying what it is, its model and "N of M Done" with its actions, then its jobs. */
 export function RunGroup(props: {
   entry: Entry;
   /** How many of its jobs show, as the opening panel mounts rows a few a frame. */
@@ -80,7 +80,7 @@ export function RunGroup(props: {
           aria-label={open() ? "Collapse Run" : "Expand Run"}
           title={open() ? "Collapse Run" : "Expand Run"}
           onClick={() => setOpen((o) => !o)}
-          class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
+          class="flex size-7 shrink-0 cursor-pointer touch-target items-center justify-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused"
         >
           <Icon
             of={ChevronDown}
