@@ -9,10 +9,10 @@ import { choose, floors, narrowedWithEntry, riding, unnarrow, transient, type Ki
 const depth = (): number => history.state?._depth ?? 0;
 
 /**
- * Narrowing (a run, a date jump, a thread, Similar) made on the gallery takes a history entry, so
- * Back leaves it instead of the page, for the view a run was opened from; removing its chip takes
- * the entry back. Narrowing that arrives with a navigation shares that entry instead. Stepping
- * back past either drops the narrowing. iOS keeps a single entry, so there it takes none.
+ * Narrowing (a run, a thread, Similar) made on the gallery takes a history entry, so Back leaves it
+ * instead of the page, for the view a run was opened from; removing its chip takes the entry back.
+ * Narrowing that arrives with a navigation shares that entry instead. Stepping back past either
+ * drops the narrowing. iOS keeps a single entry, so there it takes none.
  * On desktop, a step forward onto the entry of a narrowing since removed steps straight back.
  */
 export function useNarrowHistory(kind: () => Kind) {
@@ -58,7 +58,7 @@ export function useScrollMemory(
   createEffect(scroller, (el) => {
     if (!el) return;
     return onScrollFrame(el, (t) => {
-      if (el === documentScroller() && programmaticScroll()) return;
+      if ((el === documentScroller() && programmaticScroll()) || lands()) return;
       top = t;
     });
   });

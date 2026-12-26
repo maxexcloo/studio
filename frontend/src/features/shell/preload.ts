@@ -27,9 +27,10 @@ export const screens = {
 /** A gallery's first page, timeline and counts, as it reads them. */
 export function preloadGallery(kind: Kind) {
   const c = choices(kind);
-  const filter = filterOf(kind, c, transient(kind));
-  void queryClient.prefetchInfiniteQuery(queries.media(filter));
-  if (!unfilteredReview(kind)) void queryClient.prefetchQuery(timelineQuery(filter));
+  const t = transient(kind);
+  void queryClient.prefetchInfiniteQuery(queries.media(filterOf(kind, c, t)));
+  if (!unfilteredReview(kind))
+    void queryClient.prefetchQuery(timelineQuery(filterOf(kind, c, { ...t, jump: undefined })));
   void queryClient.prefetchQuery(queries.pageCounts(kind));
 }
 

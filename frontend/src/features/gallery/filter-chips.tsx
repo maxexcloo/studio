@@ -18,6 +18,7 @@ import {
   arrived,
   choices,
   choose,
+  narrowedWithEntry,
   setTransient,
   SIMILAR,
   transient,
@@ -102,7 +103,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     c().comparison ||
     c().originals ||
     c().length !== "any" ||
-    Object.keys(t()).length;
+    narrowedWithEntry(props.kind);
   return (
     <ActiveFilters inline={props.inline} active={any()}>
       <Show when={arrived(props.kind)}>
@@ -120,14 +121,6 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         >
           <Icon of={ArrowLeft} />
         </Button>
-      </Show>
-      <Show when={t().jump}>
-        {(j) => (
-          <FilterChip
-            label={`From ${j().label}`}
-            onRemove={() => setTransient(props.kind, { ...t(), jump: undefined })}
-          />
-        )}
       </Show>
       <Show when={t().ids}>
         <FilterChip

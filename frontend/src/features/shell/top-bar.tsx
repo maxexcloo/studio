@@ -25,7 +25,14 @@ import { Activity } from "../activity/activity";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
-import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
+import {
+  choices,
+  choose,
+  kindAt,
+  narrowedWithEntry,
+  setTransient,
+  transient,
+} from "../gallery/state";
 import { iteratePath } from "../iterate/shown";
 import { AccountMenu } from "./account-menu";
 import {
@@ -87,11 +94,12 @@ export function TopBar() {
     if (kind) {
       const c = choices(kind);
       const t = transient(kind);
-      if (c.view !== "all" || Object.values(t).some(Boolean)) {
+      if (c.view !== "all" || narrowedWithEntry(kind)) {
         choose(kind, { view: "all" });
         setTransient(kind, {});
         return;
       }
+      if (t.jump) setTransient(kind, {});
     }
     scrollToTop(p);
   };

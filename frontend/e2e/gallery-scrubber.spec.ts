@@ -75,24 +75,32 @@ test("Dragging the date scrubber lands on the day under the thumb and scrolls on
   await page.mouse.move(x, track.y + 20, { steps: 2 });
   await page.mouse.move(x, target, { steps: 3 });
   await page.mouse.up();
-  await expect(page.getByRole("button", { name: /^Remove From / })).toBeVisible();
+
+  // Scrubbing is pure scrolling: no filter chip, no Back button, and All stays All.
+  await expect(page.getByRole("button", { name: /^Remove From / })).toHaveCount(0);
+  await expect(gallery.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await expect(gallery.getByRole("button", { name: /^All\b/ })).toBeVisible();
+  await expect(gallery.getByRole("button", { name: /^Found\b/ })).toHaveCount(0);
 
   // The day it shows lands at the top, clear of the toolbar, once its list arrives, and the thumb
   // stays by the pointer rather than going back to the top.
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
   await expect
     .poll(async () => (await heading.boundingBox())?.y ?? -1)
     .toBeGreaterThan(top.y + top.height);
   expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
   expect(Math.abs((await thumb.boundingBox())!.y - target)).toBeLessThan(80);
 
-  // The wheel over the scrubber scrolls the gallery, holding its place as newer days page in above.
+  // The wheel over the scrubber scrolls smoothly in both directions as newer days page in above.
   const landed = (await heading.boundingBox())!.y;
   await page.mouse.move(x, track.y + track.height / 2);
   await page.mouse.wheel(0, -600);
   await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThan(landed + 300);
+  const up = (await heading.boundingBox())!.y;
+  await page.mouse.wheel(0, 600);
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(up - 300);
 });
 
 test("Clicking the date scrubber's track lands on the day there @shared", async ({ page }) => {
@@ -102,6 +110,10 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
   const scrubber = page.getByRole("slider", { name: "Date", exact: true });
   const track = (await scrubber.boundingBox())!;
   await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.6125);
+
+  await expect(page.getByRole("button", { name: /^Remove From / })).toHaveCount(0);
+  await expect(gallery.getByRole("button", { name: /^All\b/ })).toBeVisible();
+  await expect(gallery.getByRole("button", { name: /^Found\b/ })).toHaveCount(0);
 
   // The middle of day 24 of 40 is under the pointer; it lands at the top, clear of the toolbar.
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
@@ -113,11 +125,24 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
     }),
   );
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
   await expect
     .poll(async () => (await heading.boundingBox())?.y ?? -1)
     .toBeGreaterThan(top.y + top.height);
   expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+
+  // Clicking the top of the track returns smoothly to the first day.
+  await page.mouse.click(track.x + track.width / 2, track.y + 2);
+  const firstDay = new Date(items[0]!.createdAt).toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Australia/Sydney",
+  });
+  const firstHeading = gallery.getByRole("heading", { name: new RegExp(`\\b${firstDay}\\b`) });
+  await expect
+    .poll(async () => (await firstHeading.boundingBox())?.y ?? -1)
+    .toBeGreaterThan(top.y + top.height);
+  expect((await firstHeading.boundingBox())!.y).toBeLessThan(top.y + 120);
 });
 
 test("Clicking the date scrubber's track lands on the day there with the oldest first @shared", async ({
@@ -139,12 +164,16 @@ test("Clicking the date scrubber's track lands on the day there with the oldest 
   const track = (await scrubber.boundingBox())!;
   await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.6125);
 
+  await expect(page.getByRole("button", { name: /^Remove From / })).toHaveCount(0);
+  await expect(gallery.getByRole("button", { name: /^All\b/ })).toBeVisible();
+  await expect(gallery.getByRole("button", { name: /^Found\b/ })).toHaveCount(0);
+
   // The track keeps the newest day at its top, so the same day is under the pointer; it lands at
   // the top of the list, with the older days paging in above it.
   const day = (await scrubber.getAttribute("aria-valuetext"))!;
   expect(day).toBe(sydney(items[24 * 15]!.createdAt));
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
-  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  const top = (await gallery.getByRole("button", { name: "Sort", exact: true }).boundingBox())!;
   await expect
     .poll(async () => (await heading.boundingBox())?.y ?? -1)
     .toBeGreaterThan(top.y + top.height);

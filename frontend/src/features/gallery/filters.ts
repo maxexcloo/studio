@@ -7,6 +7,7 @@ import {
   choose,
   clearFilters,
   FACETS,
+  narrowedWithEntry,
   SORTS,
   transient,
   viewIsOrigin,
@@ -81,7 +82,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     set: t.set ? String(t.set.id) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar && c.similar !== "similar" ? c.similar : undefined,
-    until: t.jump && c.sort !== "oldest" ? String(t.jump.until) : undefined,
+    until: t.jump && c.sort === "newest" ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
@@ -118,11 +119,9 @@ export const activeCount = (c: Choices) =>
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
 
-/** Whether filters, a search, or a run, thread, link or date jump narrow the list. */
+/** Whether filters, a search, or a run, thread, link or Similar narrow the list. */
 export const narrowed = (kind: Kind) =>
-  !!activeCount(choices(kind)) ||
-  !!choices(kind).q.trim() ||
-  Object.keys(transient(kind)).length > 0;
+  !!activeCount(choices(kind)) || !!choices(kind).q.trim() || narrowedWithEntry(kind);
 
 /** The current filters, sort and Imported or Uploads view in a saved view's stored form. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({

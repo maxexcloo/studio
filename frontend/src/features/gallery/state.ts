@@ -92,8 +92,15 @@ const inReview = (kind: Scope) => stores[kind][0].view === "review";
 export const reviewChoices = (kind: Kind) => reviews[kind][0];
 /** The page's choices; Review's filters and sort are kept apart, starting at Unviewed. */
 export const choices = (kind: Scope) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
+const DISPLAY_ONLY = new Set(["columns", "layout", "saved", "edited"]);
 /** Changes a choice; changing a filter leaves the saved view it came from. A change of view goes to the main choices. */
-export const choose = (kind: Scope, patch: Partial<Choices>) =>
+export const choose = (kind: Scope, patch: Partial<Choices>) => {
+  if (
+    kind !== "discards" &&
+    transients[kind][0]().jump &&
+    Object.keys(patch).some((k) => !DISPLAY_ONLY.has(k))
+  )
+    setTransient(kind, { ...transients[kind][0](), jump: undefined });
   (inReview(kind) && !("view" in patch) ? reviews[kind][1] : stores[kind][1])({
     ...("saved" in patch ||
     "view" in patch ||
@@ -107,6 +114,7 @@ export const choose = (kind: Scope, patch: Partial<Choices>) =>
     ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
+};
 // What a filter can narrow by, so Use Default can put each back as its page starts.
 const FILTERS = [
   "date",
@@ -155,8 +163,9 @@ export type Transient = {
   /** The items that look most like this one, closest first. */
   similar?: { id: number; title: string };
   /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
-  jump?: { day: string; from: number; until: number; label: string };
+  jump?: { day: string; from: number; until: number };
 };
+const hasNarrowing = (t: Transient) => !!(t.set || t.ids || t.thread || t.similar);
 const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */
 const before: Partial<Record<Kind, Choices>> = {};
@@ -173,17 +182,14 @@ export const transient = (kind: Kind) => transients[kind][0]();
 /** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
 export const setTransient = (kind: Kind, t: Transient) => {
   const kept = Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient;
-  if (!Object.keys(kept).length) {
+  if (!hasNarrowing(kept)) {
     delete before[kind];
     arrivals[kind][1](false);
   }
   transients[kind][1](kept);
 };
 /** Whether a narrowing holds a place in history (`memory.ts`). */
-export const narrowedWithEntry = (kind: Kind) => {
-  const t = transient(kind);
-  return !!(t.set || t.ids || t.thread || t.jump || t.similar);
-};
+export const narrowedWithEntry = (kind: Kind) => hasNarrowing(transient(kind));
 const piles = perKind(() => createSignal<StoreMedia>());
 /** The folded run or chat each gallery has dealt out in place (View › Runs, View › Chats), until it folds. */
 export const pile = (kind: Kind) => piles[kind][0]();
@@ -265,12 +271,7 @@ export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as
 /** Whether the gallery is in Review at its default filters with no search or narrowing. */
 export const unfilteredReview = (kind: Kind) => {
   const c = choices(kind);
-  return (
-    c.view === "review" &&
-    !filtersChanged(kind) &&
-    !c.q.trim() &&
-    !Object.keys(transient(kind)).length
-  );
+  return c.view === "review" && !filtersChanged(kind) && !c.q.trim() && !narrowedWithEntry(kind);
 };
 /** The grid's columns on this device; a feed has one. */
 export const columnsOf = (c: Choices) => (c.layout === "feed" ? 1 : columnsOn(c.columns));
