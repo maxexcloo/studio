@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { lazy, Loading, Show } from "solid-js";
 
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { touchOnly } from "../../lib/viewport";
@@ -10,7 +10,10 @@ import { Spinner } from "../../ui/empty";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
 import { composer, draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
-import { ProposalReview } from "./proposal-review";
+
+const ProposalReview = lazy(() =>
+  import("./proposal-review").then((m) => ({ default: m.ProposalReview })),
+);
 
 /** Typing over a proposal keeps it, as Undo no longer applies. */
 export const changePrompt = (text: string) => {
@@ -45,7 +48,11 @@ export function AssistStatus(props: { class: string }) {
             </Button>
           </Show>
         </p>
-        <ProposalReview />
+        <Show when={proposal()?.review && !busy()}>
+          <Loading fallback={null}>
+            <ProposalReview />
+          </Loading>
+        </Show>
       </div>
     </Show>
   );

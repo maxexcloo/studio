@@ -15,7 +15,6 @@ import { DeckUndo, reviewUndo } from "./deck-undo";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
 import { ImportMenu } from "./import";
-import { ReviewMoreMenu } from "./review-more";
 import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
@@ -33,6 +32,9 @@ import { DisplayMenu, ViewMenu } from "./view-menu";
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
 export const FilterBody = lazy(() =>
   import("./filter-body").then((m) => ({ default: m.FilterBody })),
+);
+const ReviewMoreMenu = lazy(() =>
+  import("./review-more").then((m) => ({ default: m.ReviewMoreMenu })),
 );
 /** The gallery's toolbar: the View menu, the shared controls and, on desktop, the active filters. */
 export function Toolbar(props: {
@@ -104,7 +106,11 @@ export function Toolbar(props: {
         // Review shows one card, so View gives way to Review's More menu.
         <Show
           when={c().view !== "review"}
-          fallback={<ReviewMoreMenu kind={props.kind} disabled={empty()} />}
+          fallback={
+            <Loading fallback={null}>
+              <ReviewMoreMenu kind={props.kind} disabled={empty()} />
+            </Loading>
+          }
         >
           <DisplayMenu kind={props.kind} />
         </Show>
