@@ -2,6 +2,7 @@ import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import { undoable } from "../../lib/undo";
+import { reportError } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -157,6 +158,8 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
       undoable(added.length === 1 ? "LoRA added" : "LoRAs added", () =>
         updateDraft({ loras: before }),
       );
+    } catch (e) {
+      reportError(e);
     } finally {
       setFinding(false);
     }

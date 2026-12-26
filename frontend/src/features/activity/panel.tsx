@@ -182,47 +182,49 @@ export default function QueuePanel(props: { close: () => void }) {
   return (
     <>
       <Notices close={props.close} />
-      <Transfers />
-      <Show
-        when={(jobs.data?.length ?? 0) > 0}
-        fallback={
-          <Show when={!uploads().length && !downloads.data?.downloads?.length}>
-            <Empty compact>No Activity</Empty>
+      <div class="space-y-3">
+        <Transfers />
+        <Show
+          when={(jobs.data?.length ?? 0) > 0}
+          fallback={
+            <Show when={!uploads().length && !downloads.data?.downloads?.length}>
+              <Empty compact>No Activity</Empty>
+            </Show>
+          }
+        >
+          <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
+            {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
+            <For each={sections()} keyed={(s) => s.section}>
+              {(s) => (
+                <div role="listitem">
+                  <Group title={s().section} note={s().jobs}>
+                    <For each={s().blocks} keyed={(b) => b.entry.id}>
+                      {(b) => (
+                        <Show
+                          when={b().entry.total > 1}
+                          fallback={
+                            <JobRow job={b().entry.jobs[0]!} ctx={ctx} drag={drag(b().entry)} />
+                          }
+                        >
+                          <RunGroup
+                            entry={b().entry}
+                            rows={b().rows}
+                            ctx={ctx}
+                            drag={drag(b().entry)}
+                          />
+                        </Show>
+                      )}
+                    </For>
+                  </Group>
+                </div>
+              )}
+            </For>
+          </div>
+          <Show when={shown() >= listedJobs() && listed() < rows().length}>
+            <div ref={(el) => setEnd(el)} />
           </Show>
-        }
-      >
-        <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
-          {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
-          <For each={sections()} keyed={(s) => s.section}>
-            {(s) => (
-              <div role="listitem">
-                <Group title={s().section} note={s().jobs}>
-                  <For each={s().blocks} keyed={(b) => b.entry.id}>
-                    {(b) => (
-                      <Show
-                        when={b().entry.total > 1}
-                        fallback={
-                          <JobRow job={b().entry.jobs[0]!} ctx={ctx} drag={drag(b().entry)} />
-                        }
-                      >
-                        <RunGroup
-                          entry={b().entry}
-                          rows={b().rows}
-                          ctx={ctx}
-                          drag={drag(b().entry)}
-                        />
-                      </Show>
-                    )}
-                  </For>
-                </Group>
-              </div>
-            )}
-          </For>
-        </div>
-        <Show when={shown() >= listedJobs() && listed() < rows().length}>
-          <div ref={(el) => setEnd(el)} />
         </Show>
-      </Show>
+      </div>
     </>
   );
 }

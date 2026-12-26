@@ -166,7 +166,8 @@ function Form() {
           <Button
             type="submit"
             class="w-full"
-            disabled={!name() || !password() || (setUp() && confirm() !== password()) || busy()}
+            pending={busy()}
+            disabled={!name() || !password() || (setUp() && confirm() !== password())}
           >
             {setUp() ? "Create Account" : "Sign In"}
           </Button>

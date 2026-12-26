@@ -13,7 +13,7 @@ import {
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import { canRun } from "../../data/models";
-import { noop } from "../../queries/client";
+import { noop, reportError } from "../../queries/client";
 import {
   comparisonTemplate,
   useAddVariants,
@@ -48,7 +48,13 @@ export function useComparisonMenu() {
 
   /** Another run of the first variant, with a new seed or on another model. */
   const addVariant = async (c: CompareComparison, model?: MediaModel) => {
-    const [base] = (await comparisonTemplate(c.id)).variants ?? [];
+    let base;
+    try {
+      [base] = (await comparisonTemplate(c.id)).variants ?? [];
+    } catch (e) {
+      reportError(e);
+      return;
+    }
     if (!base) return;
     const settings: Record<string, JSONValue> = { ...base.settings };
     if (model) delete settings.loras;
@@ -115,7 +121,7 @@ export function useComparisonMenu() {
           void comparisonTemplate(c.id).then((t) => {
             comparisonDraft(t);
             openComposer();
-          }, noop),
+          }, reportError),
       },
       ...(c.parentId
         ? [

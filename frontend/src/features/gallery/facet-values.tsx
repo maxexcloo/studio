@@ -6,7 +6,7 @@ import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useTags } from "../../queries/media";
-import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { ShowMore } from "../../ui/group";
@@ -67,6 +67,7 @@ export function FacetValues(props: {
 }) {
   const models = useModels(),
     cloud = useCloudModels(),
+    modelName = useModelNameOrId(),
     familyName = useFamilyName();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
@@ -79,12 +80,14 @@ export function FacetValues(props: {
   const long = () => props.values.length > LONG;
   // Studio labels a model, family or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
   const name = (v: StoreFacetValue) =>
-    (v.label !== v.value && v.label) ||
-    (props.facet === "family"
-      ? familyName(v.value)
-      : props.facet === "origin"
-        ? originName(v.value)
-        : v.value);
+    (v.label && v.label !== v.value && v.label) ||
+    (props.facet === "model"
+      ? modelName(v.value)
+      : props.facet === "family"
+        ? familyName(v.value)
+        : props.facet === "origin"
+          ? originName(v.value)
+          : v.value);
   const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
   /** Values in the order they read; sizes already come small to large, families put Other and Cloud last. */
   const ordered = (values: StoreFacetValue[]) => {

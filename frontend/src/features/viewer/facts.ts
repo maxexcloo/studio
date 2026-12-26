@@ -1,6 +1,7 @@
 import { shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { bytes, dateTime, duration, elapsed } from "../../lib/format";
+import { qualityLabel, resolutionLabel, samplerName } from "../composer/profile";
 
 type Row = [string, string | undefined];
 
@@ -22,9 +23,9 @@ export function settingRows(m: StoreMedia, music = false): Row[] {
     ["Guidance", p.guidance?.toString()],
     ["Count", p.count && p.count > 1 ? String(p.count) : undefined],
     ["Steps", p.steps?.toString()],
-    ["Quality", p.quality],
-    ["Resolution", p.resolution],
-    ["Sampler", p.sampler],
+    ["Quality", p.quality && qualityLabel(p.quality)],
+    ["Resolution", p.resolution && resolutionLabel(p.resolution)],
+    ["Sampler", p.sampler && samplerName(p.sampler)],
     ["Scheduler", p.scheduler],
     ["Seed", p.seed?.toString()],
   ];

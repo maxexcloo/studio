@@ -12,7 +12,7 @@ import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { composer, draft, randomSeed, updateDraft, type Draft } from "./draft";
-import { lengths, qualityLabel, rebalanceLabel } from "./profile";
+import { lengths, qualityLabel, rebalanceLabel, samplerName } from "./profile";
 import { useCount, useCurrent, useStandardLength } from "./submit";
 import { UpscaleAfter } from "./upscale-after";
 
@@ -62,19 +62,6 @@ export function CountChip() {
     </PickerChip>
   );
 }
-
-/** A sampler's ID read as words, as samplers are known: dpmpp_2m_sde is DPM++ 2M SDE. */
-const samplerName = (id: string) =>
-  id
-    .split("_")
-    .map((w) =>
-      w === "dpmpp"
-        ? "DPM++"
-        : /\d|^(sde|lcm|ddim|ddpm)$/.test(w)
-          ? w.toUpperCase()
-          : w[0]!.toUpperCase() + w.slice(1),
-    )
-    .join(" ");
 
 const AUDIO_LENGTHS = [5, 10, 15, 30, 60, 90, 120, 180, 240, 300];
 
