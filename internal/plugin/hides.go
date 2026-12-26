@@ -88,7 +88,7 @@ func (h Hides) Change(ctx context.Context, account int64, kind, key string, hide
 		}
 		return h.Taste.Judged(ctx, tx, account, from, hide.Prompt, false)
 	})
-	return change, taught && err == nil, err
+	return change, taught && (hide == nil || hide.Prompt != "") && err == nil, err
 }
 
 // ListHandler answers what the account hid from its listings, newest first.

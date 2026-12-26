@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestArgumentsSuggestsTheClosestField(t *testing.T) {
@@ -19,6 +21,18 @@ func TestArgumentsSuggestsTheClosestField(t *testing.T) {
 	for _, want := range []string{`unknown field "model"`, "models (array of string)", "count (integer)", `Did you mean "models"?`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
+func TestMediaLinksAppPaths(t *testing.T) {
+	for kind, want := range map[string]string{
+		"image": "/images/7",
+		"video": "/videos/7",
+		"audio": "/audio/7",
+	} {
+		if got := MediaLinks(store.Media{ID: 7, Kind: kind})["app"]; got != want {
+			t.Errorf("MediaLinks(%s).app = %v, want %q", kind, got, want)
 		}
 	}
 }
