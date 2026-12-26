@@ -200,13 +200,16 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 			return
 		}
 	}
-	liked, disliked := traits(raw, p)
 	facts, err := ReadFacts(ctx, s.Services)
 	if !respond(w, err) {
 		return
 	}
 	training := slices.Clone(raw)
 	steer(training, p, facts)
+	liked, disliked := traits(training, p)
+	open := func(t trait) bool { return owned(p, t) }
+	liked = slices.DeleteFunc(liked, open)
+	disliked = slices.DeleteFunc(disliked, open)
 	var examples []sample
 	for _, item := range training {
 		if item.weight > 0 && item.prompt != "" {
@@ -226,12 +229,21 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	for _, i := range order[:min(5, len(order))] {
 		likedPrompts = append(likedPrompts, radiance.Truncate(examples[i].prompt, 360))
 	}
+	// An idea naming what they never include is dropped, unless their own prompt names it.
+	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(input.Prompt, e) })
+	avoidCues := slices.Clone(never)
+	if steering.On {
+		avoidCues = append(avoidCues, steering.Dislikes.IDs("words")...)
+		avoidCues = append(avoidCues, steering.Dislikes.IDs("tags")...)
+	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
 		{Role: "system", Content: ideasInstruction(kind, len(references), input.Offered) +
 			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
-			strings.Join(prompts.Cues(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), 4, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions), "\n")},
+			strings.Join(prompts.Cues(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), 4,
+				filterAxis(prompts.Settings, avoidCues), filterAxis(prompts.Actions, avoidCues),
+				filterAxis(prompts.Lighting, avoidCues), filterAxis(prompts.Compositions, avoidCues)), "\n")},
 		{Role: "user", Content: string(data)},
 	}
 	if reads {
@@ -249,12 +261,11 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, input.Model), input.Model, messages, nil, nil)
 		return reply.Content, err
 	}
-	// An idea naming what they never include is dropped, unless their own prompt names it.
-	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(input.Prompt, e) })
 	var kept []promptIdea
 	_, err = radiance.Write(ctx, messages, ask, func(parsed *struct{ Ideas []promptIdea }) string {
 		kept = []promptIdea{}
 		seen := map[string]bool{}
+		var reason string
 		for _, idea := range parsed.Ideas {
 			idea = promptIdea{
 				Label:  radiance.Line(idea.Label, 40),
@@ -262,8 +273,21 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
 			key := prompts.MenuKey(idea.Label)
-			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] ||
-				slices.ContainsFunc(never, func(e string) bool { return taste.Mentions(idea.Prompt, e) }) {
+			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] {
+				continue
+			}
+			if i := slices.IndexFunc(never, func(e string) bool {
+				return taste.Mentions(idea.Label+" "+idea.Brief+" "+idea.Prompt, e)
+			}); i >= 0 {
+				if reason == "" {
+					reason = `Your ideas included "` + never[i] + `", which the person never wants; rewrite without it.`
+				}
+				continue
+			}
+			if found := prompts.RefersBack(idea.Prompt); found != "" {
+				if reason == "" {
+					reason = `Your prompt referred to another prompt (` + found + `); write each idea to stand on its own.`
+				}
 				continue
 			}
 			seen[key] = true
@@ -273,7 +297,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 			}
 		}
 		if len(kept) == 0 {
-			return "Your reply held no usable ideas."
+			return cmp.Or(reason, "Your reply held no usable ideas.")
 		}
 		return ""
 	})
@@ -282,4 +306,18 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	plugin.JSON(w, 200, map[string][]promptIdea{"ideas": kept})
+}
+
+// filterAxis removes values matching any avoided phrase, falling back to axis if none remain.
+func filterAxis(axis prompts.Axis, avoid []string) prompts.Axis {
+	if len(avoid) == 0 {
+		return axis
+	}
+	kept := slices.DeleteFunc(slices.Clone(axis.Values), func(v string) bool {
+		return slices.ContainsFunc(avoid, func(e string) bool { return taste.Mentions(v, e) })
+	})
+	if len(kept) == 0 {
+		return axis
+	}
+	return prompts.Axis{Name: axis.Name, Values: kept}
 }

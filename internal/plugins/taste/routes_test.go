@@ -75,3 +75,49 @@ func TestIdeasInstructionNamesTheDraftsKindAndReferences(t *testing.T) {
 		t.Fatalf("image instruction = %s", image)
 	}
 }
+
+func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
+	t.Parallel()
+	s, account := tasteStore(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "")
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a clown in a rain-soaked night market','m',0,'composer','star')`, account.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"likes":{"text":"","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"clown","never":true},{"kind":"words","id":"low angle"}]},"areas":["suggestions"]}')`, account.ID)
+		return err
+	})
+	chat := radiance.Model{ID: "cloud/text"}
+	chat.Capabilities.Chat = true
+	var calls [][]radiance.ChatMessage
+	s.Cloud = &plugin.Cloud{
+		Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{chat}, nil },
+		Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			calls = append(calls, messages)
+			if len(calls) == 1 {
+				return `{"ideas":[{"label":"Clown Night","brief":"Rainy street","prompt":"A neon street at dusk"},{"label":"Same Woman","brief":"On a tram","prompt":"The same woman from before on a wet tram"}]}`, nil
+			}
+			return `{"ideas":[{"label":"Harbour Fog","brief":"Warm lantern","prompt":"A ferryman lifts a brass lantern on a misty timber pier at dawn"}]}`, nil
+		},
+	}
+	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
+	w := httptest.NewRecorder()
+	a := account
+	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+	s.prompts(w, r, a)
+	if w.Code != 200 || len(calls) != 2 {
+		t.Fatalf("status=%d calls=%d body=%s", w.Code, len(calls), w.Body)
+	}
+	if strings.Contains(calls[0][1].Content, `"name":"clown"`) {
+		t.Errorf("Never-excluded word leaked into likedTraits: %s", calls[0][1].Content)
+	}
+	if strings.Contains(calls[0][0].Content, "low angle") {
+		t.Errorf("disliked angle leaked into drawn cues: %s", calls[0][0].Content)
+	}
+	if !strings.Contains(calls[1][len(calls[1])-1].Content, `"clown"`) {
+		t.Errorf("retry should name the violated Never phrase: %s", calls[1][len(calls[1])-1].Content)
+	}
+}
