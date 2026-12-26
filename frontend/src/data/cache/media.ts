@@ -18,10 +18,11 @@ import {
 } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
-/** What the Uploads view lists (the server's rule): uploads, and imports that came without a prompt. */
-const uploaded = (item: StoreMedia) =>
-  ["upload", "share"].includes(item.origin) ||
-  (["civitai", "reddit"].includes(item.origin) && !item.prompt);
+/** What the Imported view lists (the server's rule): every item brought in from outside Studio. */
+const imported = (item: StoreMedia) =>
+  ["upload", "share", "import", "civitai", "reddit"].includes(item.origin);
+/** What the Uploads view lists (the server's rule): uploads, shares and URL imports. */
+const uploaded = (item: StoreMedia) => ["upload", "share", "import"].includes(item.origin);
 const truthy = (value: string) => ["1", "t", "T", "true", "TRUE", "True"].includes(value);
 
 function instant(value: string | undefined) {
@@ -59,10 +60,20 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   const checks = [
     // An upscaled copy lists as an item where the list asks for them.
     chosen || !item.hidden || (truthy(filter.upscales ?? "") && item.action === "upscale"),
-    // Uploads list only when asked for, or in a set or a collection (the server's rule).
+    // Imported items list only when asked for, or in a set, a collection or a comparison (the server's rule).
     filter.uploads
       ? uploaded(item)
-      : chosen || Boolean(filter.origin || filter.set || filter.collection) || !uploaded(item),
+      : filter.imported
+        ? imported(item)
+        : chosen ||
+          Boolean(
+            filter.origin ||
+            filter.set ||
+            filter.collection ||
+            filter.comparisons ||
+            filter["comparison-id"],
+          ) ||
+          !imported(item),
     !filter.kind || item.kind === filter.kind,
     // Disliked items list only under the Hidden filter, or any verdict, or chosen.
     filter.verdict === "any" ||

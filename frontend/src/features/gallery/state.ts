@@ -123,8 +123,9 @@ const unfiltered = (kind: Kind) => {
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
   choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
-/** Whether the view is an origin already (Dream), so Origin neither shows nor counts there. */
-export const viewIsOrigin = (c: Choices) => c.view === "dream";
+/** Whether the view is an origin already (Dream, Civitai, Reddit), so Origin neither shows nor counts there. */
+export const viewIsOrigin = (c: Choices) =>
+  c.view === "dream" || c.view === "civitai" || c.view === "reddit";
 /** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);

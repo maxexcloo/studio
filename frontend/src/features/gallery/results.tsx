@@ -216,6 +216,15 @@ export function Results(props: {
             <Match when={c().view === "liked"}>
               <Empty>Nothing Liked</Empty>
             </Match>
+            <Match when={c().view === "imported"}>
+              <Empty>No Imports</Empty>
+            </Match>
+            <Match when={c().view === "civitai"}>
+              <Empty>No Civitai Imports</Empty>
+            </Match>
+            <Match when={c().view === "reddit"}>
+              <Empty>No Reddit Imports</Empty>
+            </Match>
             <Match when={c().view === "uploads"}>
               <Empty>No Uploads</Empty>
             </Match>

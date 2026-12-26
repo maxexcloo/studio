@@ -46,16 +46,13 @@ func (s services) searchSchema() json.RawMessage {
 	}
 	origins = append(origins, "upload", "share", "import")
 	external := []string{"a URL"}
-	var browse []string
 	if s.Enabled("civitai") {
 		origins = append(origins, "civitai")
 		external = append(external, "Civitai")
-		browse = append(browse, "Civitai")
 	}
 	if s.Enabled("reddit") {
 		origins = append(origins, "reddit")
 		external = append(external, "Reddit")
-		browse = append(browse, "Reddit")
 	}
 	joinList := func(items []string, conj string) string {
 		if len(items) == 1 {
@@ -63,13 +60,11 @@ func (s services) searchSchema() json.RawMessage {
 		}
 		return strings.Join(items[:len(items)-1], ", ") + " " + conj + " " + items[len(items)-1]
 	}
-	originText = append(originText, "files uploaded, shared, or imported from "+joinList(external, "or"))
+	externalList := "files uploaded, shared, or imported from " + joinList(external, "or")
+	originText = append(originText, externalList)
 	originsJSON, _ := json.Marshal(origins)
-	uploadsDesc := "Only what the Uploads view lists (files brought in"
-	if len(browse) > 0 {
-		uploadsDesc += ", and " + joinList(browse, "or") + " imports without a prompt"
-	}
-	uploadsDesc += "), narrowed by origins when given."
+	importedDesc := "Only what the Imported view lists (" + externalList + "), narrowed by origins when given."
+	uploadsDesc := "Only what the Uploads view lists (files uploaded, shared, or imported from a URL), narrowed by origins when given."
 	comparison := ""
 	if s.Enabled("compare") {
 		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
@@ -83,7 +78,8 @@ func (s services) searchSchema() json.RawMessage {
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
 "aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
-"origins":{"type":"array","items":{"enum":`+string(originsJSON)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Uploads and shares list only when asked for."},
+"origins":{"type":"array","items":{"enum":`+string(originsJSON)+`},"description":"Only items from these origins: `+strings.Join(originText, ", ")+`. Imported items list only when asked for."},
+"imported":{"type":"boolean","description":"`+importedDesc+`"},
 "uploads":{"type":"boolean","description":"`+uploadsDesc+`"},
 `+comparison+`"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
@@ -173,6 +169,7 @@ type searchArgs struct {
 	Sizes      []string `json:"sizes"`
 	Aspects    []string `json:"aspects"`
 	Origins    []string `json:"origins"`
+	Imported   bool     `json:"imported"`
 	Uploads    bool     `json:"uploads"`
 	Comparison string   `json:"comparison"`
 	Originals  bool     `json:"originals"`
@@ -339,6 +336,7 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	text(&filter.Seed, args.Seed)
 	text(&filter.Comparison, args.Comparison)
 	filter.Originals = filter.Originals || args.Originals
+	filter.Imported = filter.Imported || args.Imported
 	filter.Uploads = filter.Uploads || args.Uploads
 	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
 		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {

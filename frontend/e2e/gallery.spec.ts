@@ -394,7 +394,10 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 });
 
-test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {
+test("Imported and Uploads show external items without generations @shared", async ({
+  page,
+  request,
+}) => {
   const name = `${unique("uploaded")}.png`;
   const shared = `${unique("shared")}.png`;
   const [generated] = (await generate(request, { prompt: unique("A generated gate") })).results;
@@ -411,13 +414,18 @@ test("Uploads shows uploads and shares without generations @shared", async ({ pa
   );
   await open(page, "/images");
   await expect(tile(page, generated!)).toBeVisible();
+  await expect(tile(page, uploaded)).toBeHidden();
+  await chooseView(page, "Imported");
+  await expect(tile(page, uploaded)).toBeVisible();
+  await expect(tile(page, sharedId)).toBeVisible();
+  await expect(tile(page, generated!)).toBeHidden();
   await chooseView(page, "Uploads");
   await expect(tile(page, uploaded)).toBeVisible();
   await expect(tile(page, sharedId)).toBeVisible();
   await expect(tile(page, generated!)).toBeHidden();
 });
 
-test("Imported audio lists under Audio's Uploads and plays in the viewer @shared", async ({
+test("Imported audio lists under Audio's Imported view and plays in the viewer @shared", async ({
   page,
   request,
 }) => {
@@ -435,7 +443,7 @@ test("Imported audio lists under Audio's Uploads and plays in the viewer @shared
   const [row] = (await response.json()) as { media: { id: number } }[];
   const id = row!.media.id;
   await open(page, "/audio");
-  await chooseView(page, "Uploads", "Audio");
+  await chooseView(page, "Imported", "Audio");
   await tile(page, id).click();
   await expect(page).toHaveURL(new RegExp(`/audio/${id}$`));
   await expect(page.locator(`video[src$="/api/media/${id}/file"]`)).toBeAttached();

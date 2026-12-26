@@ -8,9 +8,12 @@ export const VIEWS: [
     | "all"
     | "archived"
     | "chats"
+    | "civitai"
     | "comparisons"
     | "dream"
+    | "imported"
     | "liked"
+    | "reddit"
     | "review"
     | "runs"
     | "uploads"
@@ -20,14 +23,26 @@ export const VIEWS: [
   ["all", "All", "all"],
   ["archived", "Archived", "archived"],
   ["chats", "Chats", "chats"],
+  ["civitai", "Civitai", "civitai"],
   ["comparisons", "Comparisons", "comparisons"],
   ["dream", "Dream", "dream"],
+  ["imported", "Imported", "imported"],
   ["liked", "Liked", "liked"],
+  ["reddit", "Reddit", "reddit"],
   ["review", "Review", "review"],
   ["runs", "Runs", "runs"],
   ["uploads", "Uploads", "uploads"],
 ];
-/** Whether a gallery has a view: chats, comparisons and Dream need their plugin, and none makes audio. */
+
+/** Items brought in from outside Studio: Imported first, then each source A–Z. */
+export const IMPORTED_VIEWS = ["imported", "civitai", "reddit", "uploads"] as const;
+export const isImportedView = (view: string) =>
+  (IMPORTED_VIEWS as readonly string[]).includes(view);
+
+/**
+ * Whether a gallery has a view: chats, comparisons, Dream, Civitai and Reddit need their plugin,
+ * and none makes audio; Uploads splits out only when Civitai or Reddit also lists beside it.
+ */
 export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolean) =>
   view === "chats"
     ? kind !== "audio" && plugin("chat")
@@ -35,7 +50,13 @@ export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolea
       ? kind !== "audio" && plugin("compare")
       : view === "dream"
         ? kind !== "audio" && plugin("dream")
-        : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
+        : view === "civitai"
+          ? kind !== "audio" && plugin("civitai")
+          : view === "reddit"
+            ? kind !== "audio" && plugin("reddit")
+            : view === "uploads"
+              ? kind !== "audio" && (plugin("civitai") || plugin("reddit"))
+              : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
 
 /**
  * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and

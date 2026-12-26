@@ -26,6 +26,24 @@ test("a new item joins the lists it matches, in order", () => {
   expect(ids(client, keys.media(starred))).toEqual([[9, 5]]);
 });
 
+test("imported items stay out of the default gallery and join Imported or Uploads", () => {
+  const all: MediaFilter = {};
+  const imported: MediaFilter = { imported: "1" };
+  const uploads: MediaFilter = { uploads: "1" };
+  const client = seed([all, imported, uploads], pages([[media(1)]]));
+  send(client, {
+    payload: media(2, { origin: "civitai", prompt: "a heron in ink wash" }),
+    type: "media.created",
+  });
+  send(client, {
+    payload: media(3, { origin: "import", prompt: "a painted vase" }),
+    type: "media.created",
+  });
+  expect(ids(client, keys.media(all))).toEqual([[1]]);
+  expect(ids(client, keys.media(imported))).toEqual([[3, 2, 1]]);
+  expect(ids(client, keys.media(uploads))).toEqual([[3, 1]]);
+});
+
 test("an item older than everything loaded waits for its own page", () => {
   const client = seed([{}], pages([[media(9), media(5)]], "cursor"));
   send(client, { payload: media(2), type: "media.created" });

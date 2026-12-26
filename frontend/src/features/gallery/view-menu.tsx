@@ -25,7 +25,7 @@ import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { TABS } from "../shell/pages";
 import { RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
-import { hasView, VIEWS } from "./link";
+import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "./link";
 import {
   choices,
   choose,
@@ -175,7 +175,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       if (v === "all") clearFilters(props.kind);
     },
   });
-  // How the list groups, then what it narrows to, A–Z, Review among them though it deals instead of listing.
+  // How the list groups, then what it narrows to A–Z, then imported views led by Imported.
   const viewItems = (): MenuItem[] => {
     const has = VIEWS.filter(
       ([v]) =>
@@ -185,6 +185,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     );
     const part = (divider: boolean, views: typeof has) =>
       views.map((x, i) => ({ ...viewRow(x), divider: divider && !i }));
+    const imported = IMPORTED_VIEWS.map((id) => has.find(([v]) => v === id)).filter(
+      (x): x is (typeof has)[number] => !!x,
+    );
     return [
       ...part(
         false,
@@ -192,8 +195,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ),
       ...part(
         true,
-        has.filter(([v]) => !GROUPS.includes(v)),
+        has.filter(([v]) => !GROUPS.includes(v) && !isImportedView(v)),
       ),
+      ...part(true, imported),
       ...rest(),
     ];
   };
@@ -262,7 +266,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         !filtersChanged(props.kind) &&
         !c().q &&
         c().sort === "newest" &&
-        c().view !== "uploads" &&
+        !isImportedView(c().view) &&
         c().view !== "liked",
       onSelect: () =>
         askText({

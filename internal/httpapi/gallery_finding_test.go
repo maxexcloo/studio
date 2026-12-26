@@ -637,29 +637,42 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	}
 }
 
-// An import from Reddit or Civitai lists with the uploads unless it came with a prompt, which
-// keeps it with generated items; the Uploads count follows.
-func TestImportsWithoutAPromptListWithUploads(t *testing.T) {
+// Every imported item — uploads, shares, URL imports, Reddit and Civitai, with or without a prompt —
+// stays out of the default gallery and lists under Imported, while Uploads holds direct uploads, shares and URL imports.
+func TestImportedItemsStayOutOfDefaultGallery(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
-	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Generated", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "Uploaded", Params: "{}", Width: 64, Height: 64, Created: 2000},
-		{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 3000}, {Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 4000}, {Kind: "image", Prompt: "A heron in ink wash", Params: "{}", Width: 64, Height: 64, Created: 5000}})
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Generated", Params: "{}", Width: 64, Height: 64, Created: 1000},
+		{Kind: "image", Prompt: "Uploaded", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 3000},
+		{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 4000},
+		{Kind: "image", Prompt: "A heron in ink wash", Params: "{}", Width: 64, Height: 64, Created: 5000},
+		{Kind: "image", Prompt: "URL import", Params: "{}", Width: 64, Height: 64, Created: 6000},
+	})
 	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
 	apitest.Exec(t, f, "UPDATE media SET origin = 'reddit' WHERE id = ?", items[2])
 	apitest.Exec(t, f, "UPDATE media SET origin = 'civitai' WHERE id IN (?, ?)", items[3], items[4])
-	if got := apitest.IDs(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[4], items[0]}) {
-		t.Errorf("gallery: got %v, want the generated item and the import with a prompt", got)
+	apitest.Exec(t, f, "UPDATE media SET origin = 'import' WHERE id = ?", items[5])
+	if got := apitest.IDs(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[0]}) {
+		t.Errorf("gallery: got %v, want only the generated item", got)
 	}
-	if got := apitest.IDs(t, f, "/api/media?kind=image&uploads=true"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
-		t.Errorf("uploads: got %v, want the upload and the imports without a prompt", got)
+	if got := apitest.IDs(t, f, "/api/media?kind=image&imported=true"); !slices.Equal(got, []int64{items[5], items[4], items[3], items[2], items[1]}) {
+		t.Errorf("imported: got %v, want all five imported items", got)
+	}
+	if got := apitest.IDs(t, f, "/api/media?kind=image&uploads=true"); !slices.Equal(got, []int64{items[5], items[1]}) {
+		t.Errorf("uploads: got %v, want the upload and URL import", got)
+	}
+	if got := apitest.IDs(t, f, "/api/media?kind=image&imported=true&origin=reddit"); !slices.Equal(got, []int64{items[2]}) {
+		t.Errorf("imported narrowed by origin: got %v", got)
 	}
 	// An origin asked for by name lists all of it.
 	if got := apitest.IDs(t, f, "/api/media?kind=image&origin=civitai"); !slices.Equal(got, []int64{items[4], items[3]}) {
 		t.Errorf("civitai: got %v", got)
 	}
 	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
-	if counts.All != 2 || counts.Uploads != 3 {
-		t.Errorf("counts: got %+v, want 2 in the gallery and 3 uploads", counts)
+	if counts.All != 1 || counts.Imported != 5 || counts.Civitai != 2 || counts.Reddit != 1 || counts.Uploads != 2 {
+		t.Errorf("counts: got %+v, want all=1 imported=5 civitai=2 reddit=1 uploads=2", counts)
 	}
 }
 
