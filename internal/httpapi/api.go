@@ -137,6 +137,7 @@ func (a API) Handler() http.Handler {
 	if a.Settings != nil {
 		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
 		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
+		mux.HandleFunc("GET /api/settings/export", a.authenticated(a.exportSettings))
 		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
 		mux.HandleFunc("POST /api/admin/setup", a.authenticated(a.finishSetup))
 	}

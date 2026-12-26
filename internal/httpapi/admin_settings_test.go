@@ -3,10 +3,12 @@ package httpapi_test
 import (
 	"database/sql"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,4 +361,104 @@ func TestEnvVarLocksSettingAndExposesEnvVar(t *testing.T) {
 	if s := find(got, "models.embedding"); s.Source != "" || s.Value != nil {
 		t.Fatalf("cleared models.embedding = %+v, want unset", s)
 	}
+}
+
+func TestExportSettingsEndpoint(t *testing.T) {
+	const radianceSecret = "top-secret-radiance-export-check"
+	t.Setenv("EXPORT_TEST_RADIANCE_KEY", radianceSecret)
+	t.Setenv("STUDIO_SERVER_PORT", "9292")
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "studio.yaml")
+	if err := os.WriteFile(path, []byte(`
+server: { host: 127.0.0.1, port: 8787, public-url: "https://studio.example.org" }
+radiance: { url: "http://radiance:8000", api-key-env: EXPORT_TEST_RADIANCE_KEY }
+library:
+  adapter-paths:
+    sample: /models/loras/sample.safetensors
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil)}
+	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}.Handler())
+	defer server.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
+	// Trigger single-user account creation, then store an app setting in SQLite.
+	apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 200).Body.Close()
+	if err := db.SaveSetting(t.Context(), 1, "models.vision", "vision-db", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	res := apitest.Request(t, f, "GET", "/api/settings/export", "", nil, 200)
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "application/yaml; charset=utf-8" {
+		t.Errorf("Content-Type = %q, want application/yaml; charset=utf-8", ct)
+	}
+	if cd := res.Header.Get("Content-Disposition"); cd != `attachment; filename="studio.yaml"` {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cc)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"port: 9292",
+		"public-url: https://studio.example.org",
+		"api-key-env: EXPORT_TEST_RADIANCE_KEY",
+		"vision: vision-db",
+		"sample: /models/loras/sample.safetensors",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("exported YAML missing %q:\n%s", want, text)
+		}
+	}
+	for _, forbidden := range []string{radianceSecret, "host: 127.0.0.1"} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("exported YAML should not contain %q:\n%s", forbidden, text)
+		}
+	}
+	// Round-trips cleanly through config.Read + config.Resolve.
+	t.Setenv("STUDIO_SERVER_PORT", "")
+	exported := filepath.Join(dir, "downloaded.yaml")
+	if err := os.WriteFile(exported, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := config.Read(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := reloaded.Resolve(list, nil)
+	if err != nil {
+		t.Fatalf("Resolve(downloaded): %v\n%s", err, text)
+	}
+	if cfg.Server.Port != 9292 || cfg.Models.Vision != "vision-db" || cfg.Radiance.APIKey != radianceSecret {
+		t.Errorf("round-tripped config = %+v", cfg)
+	}
+
+	// Non-admin receives 403.
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE accounts SET role='user'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	apitest.Request(t, f, "GET", "/api/settings/export", "", nil, 403).Body.Close()
 }

@@ -320,6 +320,29 @@ func (a API) testRadiance(w http.ResponseWriter, r *http.Request, session auth.S
 	plugin.JSON(w, http.StatusOK, radianceTestResult{OK: true, Models: models, LatencyMs: latency})
 }
 
+// exportSettings downloads Studio's effective non-default configuration as studio.yaml,
+// omitting secret values and referencing secrets only by environment variable name.
+func (a API) exportSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
+		return
+	}
+	stored, err := a.DB.Settings(r.Context())
+	if !lookup(w, err) {
+		return
+	}
+	raw, err := a.Settings.File.ExportYAML(a.Settings.List, stored)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="studio.yaml"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
 // restart restarts Studio for an administrator, applying changed settings.
 func (a API) restart(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {

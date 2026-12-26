@@ -1508,6 +1508,14 @@ export interface StudioRoutes {
     response: { "agent": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
+  "GET /api/settings/export": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/settings/work": {
     params: Record<string, never>;
     query: Record<string, never>;

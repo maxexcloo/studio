@@ -34,6 +34,7 @@ jobs:
     outputs:
       image: ${{ steps.compare.outputs.image }}
       specs: ${{ steps.compare.outputs.specs }}
+      windows: ${{ steps.compare.outputs.windows }}
     steps:
       - id: compare
         env:
@@ -44,6 +45,9 @@ jobs:
           files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
           grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          windows=true
+          grep -qE '(^|/)(go\.(mod|sum)|.*\.go)$|^(\.github/workflows/studio\.yaml|config/)' <<< "$files" || windows=false
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
           # The main screens' specs always run, then those named for each part or spec changed;
           # shared layers, core backend, E2E harness and new packages run them all.
           specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
@@ -404,9 +408,30 @@ jobs:
           name: tour
           path: .studio-ci/tour/
 
+  # Exercises path, SQLite URI and file-permission code on Windows before a Windows binary releases.
+  windows:
+    name: Windows
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.windows == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Keep LF Line Endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install FFmpeg
+        run: choco install ffmpeg --no-progress
+      - run: go test -vet=off ./internal/store ./internal/config ./internal/media ./cmd/studio
+
   verified:
     name: Verified
-    needs: [browser, changes, check, image, race]
+    needs: [browser, changes, check, image, race, windows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

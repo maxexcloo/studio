@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 
+import { api } from "../../../api/client";
 import type { GalleryStatus } from "../../../api/types.gen";
 import { timeLabel } from "../../../lib/format";
 import { follow } from "../../../lib/link";
@@ -81,6 +82,20 @@ export default function Upkeep() {
         trail={{
           Server: () => (
             <>
+              <Row
+                label="Export Settings"
+                hint="Downloads current settings as a YAML file, without secrets."
+              >
+                <Button
+                  as="a"
+                  size="sm"
+                  variant="secondary"
+                  href={api.url("GET /api/settings/export")}
+                  download
+                >
+                  Export
+                </Button>
+              </Row>
               <Row label="Restart Studio" hint="Applies changed settings.">
                 <Button
                   size="sm"

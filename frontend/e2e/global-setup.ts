@@ -76,14 +76,18 @@ cp "$input" "$arg"
 `,
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
-  // ffprobe reads every video as the fake Radiance's clip: 8 frames of 32x18 in a second.
-  await writeFile(
-    join(dir, "ffprobe"),
-    `#!/bin/sh\nprintf '%s' '${JSON.stringify({
-      streams: [{ codec_type: "video", width: 32, height: 18, r_frame_rate: "8/1" }],
-      format: { duration: "1" },
-    })}'\n`,
-  );
+  // ffprobe reads every video as the tour's sample clip when TOUR_SAMPLES is set, else the fake
+  // Radiance's 32x18 clip (8 frames in a second).
+  const probe = samples
+    ? {
+        streams: [{ codec_type: "video", width: 480, height: 270, r_frame_rate: "12/1" }],
+        format: { duration: "3" },
+      }
+    : {
+        streams: [{ codec_type: "video", width: 32, height: 18, r_frame_rate: "8/1" }],
+        format: { duration: "1" },
+      };
+  await writeFile(join(dir, "ffprobe"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(probe)}'\n`);
   await chmod(join(dir, "ffprobe"), 0o700);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
