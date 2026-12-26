@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -105,6 +106,20 @@ func (s *Store) Benchmarks(ctx context.Context, suite Suite, model string) ([]Be
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (Benchmark, error) { return scanBenchmark(rows) })
+}
+
+// BenchmarkByID returns one benchmark result with its stored raw tool details, or sql.ErrNoRows.
+func (s *Store) BenchmarkByID(ctx context.Context, id int64) (BenchmarkDetails, error) {
+	var details string
+	b, err := scanBenchmark(s.read.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
+	if err != nil {
+		return BenchmarkDetails{}, err
+	}
+	out := BenchmarkDetails{Benchmark: b}
+	if trimmed := strings.TrimSpace(details); trimmed != "" && json.Valid([]byte(trimmed)) {
+		out.Details = json.RawMessage(trimmed)
+	}
+	return out, nil
 }
 
 func scanBenchmark(row interface{ Scan(...any) error }, more ...any) (Benchmark, error) {

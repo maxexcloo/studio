@@ -80,14 +80,15 @@ type Versions struct {
 }
 
 // Stats is how an assistant message was written: its model, its length in tokens (as the server
-// counted them, else its streamed pieces) and, in milliseconds, how long until its first token
-// and in all; Stopped marks a reply the person stopped.
+// counted them, else its streamed pieces) and, in milliseconds, how long until its first token,
+// first visible answer after reasoning, and in all; Stopped marks a reply the person stopped.
 type Stats struct {
-	Model        string `json:"model"`
-	OutputTokens int    `json:"outputTokens"`
-	FirstTokenMS int64  `json:"firstTokenMs,omitempty"`
-	DurationMS   int64  `json:"durationMs"`
-	Stopped      bool   `json:"stopped,omitempty"`
+	Model         string `json:"model"`
+	OutputTokens  int    `json:"outputTokens"`
+	FirstTokenMS  int64  `json:"firstTokenMs,omitempty"`
+	FirstAnswerMS int64  `json:"firstAnswerMs,omitempty"`
+	DurationMS    int64  `json:"durationMs"`
+	Stopped       bool   `json:"stopped,omitempty"`
 }
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,servers,next,pinned,

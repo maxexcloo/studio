@@ -47,10 +47,11 @@ type LoadProgress struct {
 	TotalBytes int64  `json:"total_bytes"`
 }
 
-// FleetCard is one accelerator in Radiance's fleet and the memory it has free.
+// FleetCard is one accelerator in Radiance's fleet and the memory it holds.
 type FleetCard struct {
-	Card      int   `json:"card"`
-	FreeBytes int64 `json:"free_bytes"`
+	Card       int   `json:"card"`
+	FreeBytes  int64 `json:"free_bytes"`
+	TotalBytes int64 `json:"total_bytes"`
 }
 
 // Fleet is Radiance's fleet as /admin/fleet reports it: its models and its cards.

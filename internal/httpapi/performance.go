@@ -120,14 +120,16 @@ func (a API) fleetPerformance(ctx context.Context) []FleetPerformance {
 	return rows
 }
 
-// Card is one of Radiance's accelerators and the memory it has free.
+// Card is one of Radiance's accelerators, its memory and whether requests are waiting for room.
 type Card struct {
-	Card      int   `json:"card"`
-	FreeBytes int64 `json:"freeBytes"`
+	Card       int   `json:"card"`
+	FreeBytes  int64 `json:"freeBytes"`
+	TotalBytes int64 `json:"totalBytes,omitempty"`
+	Waiting    int   `json:"waiting,omitempty"`
 }
 
-// cards answers each accelerator's free memory for Administration › Workers, empty while Radiance
-// doesn't answer.
+// cards answers each accelerator's memory and fleet wait pressure for Administration › Workers,
+// empty while Radiance doesn't answer.
 func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {
 		return
@@ -136,8 +138,19 @@ func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session)
 	defer cancel()
 	cards := []Card{}
 	if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
+		waiting := 0
+		for _, m := range fleet.Models {
+			if m.Adapter {
+				continue
+			}
+			if m.Waiting > 0 {
+				waiting += m.Waiting
+			} else if m.State == "waiting" || m.WaitingFor != "" {
+				waiting++
+			}
+		}
 		for _, c := range fleet.Cards {
-			cards = append(cards, Card{c.Card, c.FreeBytes})
+			cards = append(cards, Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes, Waiting: waiting})
 		}
 	}
 	plugin.JSON(w, http.StatusOK, cards)
@@ -164,6 +177,21 @@ func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth
 			status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
 		}
 		plugin.JSON(w, http.StatusOK, Benchmarks{results, status})
+	}
+}
+
+func (a API) benchmarkDetails(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if !administrator(w, session) {
+		return
+	}
+	id, ok := plugin.PathID(w, r, "id", "benchmark")
+	if !ok {
+		return
+	}
+	result, err := a.DB.BenchmarkByID(r.Context(), id)
+	if adminResult(w, err) {
+		result.ModelName = radiance.ModelNamer(r.Context(), a.DB)(result.Model)
+		plugin.JSON(w, http.StatusOK, result)
 	}
 }
 

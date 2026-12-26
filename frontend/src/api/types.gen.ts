@@ -444,6 +444,14 @@ export interface StudioRoutes {
     response: HttpapiBenchmarks;
     transport: "json";
   };
+  "GET /api/admin/benchmarks/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreBenchmarkDetails;
+    transport: "json";
+  };
   "GET /api/admin/cards": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3274,7 +3282,7 @@ export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "medi
 
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
-export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; "stopped"?: boolean; };
+export type ChatStats = { "durationMs": number; "firstAnswerMs"?: number; "firstTokenMs"?: number; "model": string; "outputTokens": number; "stopped"?: boolean; };
 
 export type ChatTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
 
@@ -3444,7 +3452,7 @@ export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runn
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
-export type HttpapiCard = { "card": number; "freeBytes": number; };
+export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: number; "waiting"?: number; };
 
 export type HttpapiConnection = { "id": string; "key"?: string; "name": string; "plugin"?: string; "settings": Array<string> | null; "url": string; "uses": string; "variable"?: string; };
 
@@ -3604,7 +3612,7 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
-export type RadianceFleetCard = { "card": number; "free_bytes": number; };
+export type RadianceFleetCard = { "card": number; "free_bytes": number; "total_bytes": number; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 
@@ -3657,6 +3665,8 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "width"?: StoreWidth | null; };
 
 export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+
+export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
 export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
@@ -3716,7 +3726,7 @@ export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?
 
 export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 
-export type StoreModelPerformance = { "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
+export type StoreModelPerformance = { "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "firstAnswerMs"?: number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
 
 export type StoreMotion = "fast" | "off" | "standard";
 

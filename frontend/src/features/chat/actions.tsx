@@ -24,6 +24,7 @@ export function replyStats(stats: ChatStats): Stat[] {
         : undefined,
     ],
     ["First Token", stats.firstTokenMs ? elapsed(stats.firstTokenMs) : undefined],
+    ["First Answer", stats.firstAnswerMs ? elapsed(stats.firstAnswerMs) : undefined],
     ["Total", stats.durationMs > 0 ? elapsed(stats.durationMs) : undefined],
   ];
 }

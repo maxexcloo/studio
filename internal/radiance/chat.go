@@ -454,17 +454,29 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		}
 		choice := chunk.Choices[0]
 		reasoning := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning)
-		if reasoning != "" && thinking != nil {
-			thinking(reasoning)
-		}
-		if reasoning != "" || choice.Delta.Content != "" || len(choice.Delta.Calls) > 0 {
-			t.token()
+		if reasoning != "" {
+			t.reasoning()
+			if thinking != nil {
+				thinking(reasoning)
+			}
 		}
 		if choice.Delta.Content != "" {
+			t.token()
 			content.WriteString(choice.Delta.Content)
+			soFar := content.String()
+			lower := strings.ToLower(soFar)
+			if strings.Contains(lower, "<think>") || strings.Contains(lower, "</think>") {
+				t.reasoned = true
+			}
+			if t.reasoned && WithoutThinking(soFar) != "" {
+				t.answer()
+			}
 			if delta != nil {
 				delta(choice.Delta.Content)
 			}
+		}
+		if len(choice.Delta.Calls) > 0 {
+			t.answer()
 		}
 		// Parallel calls stream interleaved, each under its own index, which needn't start at 0.
 		for _, c := range choice.Delta.Calls {

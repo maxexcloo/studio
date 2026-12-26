@@ -58,8 +58,20 @@ export function ProgressRing(props: { value: number; label: string }) {
   );
 }
 
-/** How full something is, such as a disk: a neutral bar whose fill scales by transform. */
-export function Meter(props: { value: number; max: number; label: string; class?: string }) {
+const METER_TONES = {
+  default: "bg-foreground/70",
+  warning: "bg-warning",
+  danger: "bg-danger",
+} as const;
+
+/** How full something is, such as a disk or GPU: a bar whose fill scales by transform. */
+export function Meter(props: {
+  value: number;
+  max: number;
+  label: string;
+  tone?: keyof typeof METER_TONES;
+  class?: string;
+}) {
   const ratio = () => (props.max > 0 ? Math.min(1, Math.max(0, props.value / props.max)) : 0);
   return (
     <div
@@ -71,7 +83,10 @@ export function Meter(props: { value: number; max: number; label: string; class?
       class={["h-1.5 overflow-hidden rounded-full bg-default", props.class]}
     >
       <div
-        class="h-full origin-left rounded-full bg-foreground/70"
+        class={[
+          "h-full origin-left rounded-full transition-transform duration-(--duration-settle) ease-(--ease-out)",
+          METER_TONES[props.tone ?? "default"],
+        ]}
         style={{ transform: `scaleX(${ratio()})` }}
       />
     </div>

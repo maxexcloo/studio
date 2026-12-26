@@ -51,6 +51,12 @@ export const settingsQueries = {
       queryKey: settingsKeys.benchmarks,
       staleTime: 0,
     }),
+  /** One stored benchmark result with its raw tool output, loaded on demand. */
+  benchmarkDetails: (id: number) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/benchmarks/{id}", { params: { id: String(id) } }),
+      queryKey: [...settingsKeys.benchmarks, id],
+    }),
   /** The memory each of Radiance's accelerators has free now. */
   cards: () =>
     queryOptions({

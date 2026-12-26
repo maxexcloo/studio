@@ -10,9 +10,10 @@ import (
 // timing is what a request's stream says of how it ran.
 type timing struct {
 	start time.Time
-	// first is when the first token arrived, and loaded whether the request waited for a load.
-	first                  time.Time
-	loaded                 bool
+	// first is when the first token arrived, firstAnswer when the first visible answer token
+	// arrived after reasoning, and loaded whether the request waited for a load.
+	first, firstAnswer     time.Time
+	reasoned, loaded       bool
 	prompt, output, cached int
 	server                 serverTimings
 }
@@ -28,6 +29,18 @@ type serverTimings struct {
 func (t *timing) token() {
 	if t.first.IsZero() {
 		t.first = time.Now()
+	}
+}
+
+func (t *timing) reasoning() {
+	t.reasoned = true
+	t.token()
+}
+
+func (t *timing) answer() {
+	t.token()
+	if t.reasoned && t.firstAnswer.IsZero() {
+		t.firstAnswer = time.Now()
 	}
 }
 
@@ -55,6 +68,9 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 			s.DecodeTPS = float64(t.output-1) / writing.Seconds()
 		}
 	}
+	if !t.firstAnswer.IsZero() {
+		s.FirstAnswer = t.firstAnswer.Sub(t.start)
+	}
 	if t.loaded {
 		// Radiance's own prompt time starts once the model is open, so the rest was the load.
 		waited := s.TTFT
@@ -62,6 +78,9 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 		if s.TTFT > 0 && s.TTFT < waited {
 			s.Load = waited - s.TTFT
 			s.Duration -= s.Load
+			if s.FirstAnswer > s.Load {
+				s.FirstAnswer -= s.Load
+			}
 		}
 	}
 	c.Samples.AddSample(s)

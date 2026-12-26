@@ -265,7 +265,11 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 		}
 	}
 	live, _ := l.Radiance.FleetLoad(ctx)
-	entry := suggestFleetEntry(target, f, live).Entry
+	var info *agent.ModelSizing
+	if sizing, err := l.Agent.Sizing(ctx, modelKind, target.Name); err == nil && sizing.WeightBytes > 0 {
+		info = &sizing
+	}
+	entry := suggestFleetEntry(target, info, f, live).Entry
 	entry.Name = id
 	_, _, err = l.applyFleet(ctx,
 		func(ctx context.Context) (string, error) { return l.Agent.PreviewFleetModel(ctx, f.Version, entry) },

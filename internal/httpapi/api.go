@@ -179,6 +179,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/cards", a.authenticated(a.cards))
 	mux.HandleFunc("GET /api/admin/performance", a.authenticated(a.performance))
 	mux.HandleFunc("GET /api/admin/benchmarks", a.authenticated(a.listBenchmarks))
+	mux.HandleFunc("GET /api/admin/benchmarks/{id}", a.authenticated(a.benchmarkDetails))
 	mux.HandleFunc("POST /api/admin/benchmarks", a.authenticated(a.addBenchmark))
 	mux.HandleFunc("DELETE /api/admin/benchmarks/{id}", a.authenticated(a.deleteBenchmark))
 	mux.HandleFunc("POST /api/admin/benchmarks/run", a.authenticated(a.runBenchmark))
