@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -867,4 +869,123 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 			t.Fatalf("stopped during retry: status=%v calls=%d", end, calls)
 		}
 	})
+}
+
+// When Studio has more than fewTools built-ins, infrequent ones stay out of initial tool schemas
+// until found via find_tools, while remaining listed by name and directly callable.
+func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
+	t.Parallel()
+	var round int
+	var offered [][]string
+	var systems []string
+	var directCalled, foundCalled bool
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		round++
+		var names []string
+		for _, tool := range tools {
+			names = append(names, tool.Function.Name)
+		}
+		offered = append(offered, names)
+		systems = append(systems, messages[0].Content)
+		switch round {
+		case 1:
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{
+				{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: findTool, Arguments: `{"query":"civitai search"}`}},
+				{ID: "2", Type: "function", Function: radiance.ChatFunction{Name: "dream_settings", Arguments: `{}`}},
+			}}, nil
+		case 2:
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{
+				{ID: "3", Type: "function", Function: radiance.ChatFunction{Name: "civitai", Arguments: `{}`}},
+			}}, nil
+		default:
+			return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
+		}
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Tools = map[string]plugin.Tool{
+		"generate": {Description: "Queue generation", InputSchema: json.RawMessage(`{"type":"object"}`)},
+		"civitai": {Description: "Search Civitai models and examples", InputSchema: json.RawMessage(`{"type":"object"}`),
+			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+				foundCalled = true
+				return map[string]string{"ok": "yes"}, nil
+			}},
+		"dream_settings": {Description: "Read Dream settings", InputSchema: json.RawMessage(`{"type":"object"}`),
+			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+				directCalled = true
+				return map[string]string{"ok": "yes"}, nil
+			}},
+	}
+	for i := range fewTools {
+		name := fmt.Sprintf("extra_tool_%02d", i)
+		s.Tools[name] = plugin.Tool{Description: "Extra tool", InputSchema: json.RawMessage(`{"type":"object"}`)}
+	}
+	say(t, s, a, turns, "Check Civitai")
+	s.wg.Wait()
+	if len(offered) < 2 {
+		t.Fatalf("expected at least 2 rounds, got %d", len(offered))
+	}
+	if !slices.Contains(offered[0], "generate") || !slices.Contains(offered[0], findTool) {
+		t.Fatalf("round 1 missing core/find tool: %v", offered[0])
+	}
+	if slices.Contains(offered[0], "civitai") || slices.Contains(offered[0], "dream_settings") {
+		t.Fatalf("round 1 offered deferred built-in tools eagerly: %v", offered[0])
+	}
+	if !strings.Contains(systems[0], "Additional Studio tools available via find_tools:") || !strings.Contains(systems[0], "civitai") {
+		t.Fatalf("round 1 system prompt missing deferred tool note: %q", systems[0])
+	}
+	if !slices.Contains(offered[1], "civitai") {
+		t.Fatalf("round 2 did not offer found built-in tool: %v", offered[1])
+	}
+	if !directCalled || !foundCalled {
+		t.Fatalf("directCalled=%v foundCalled=%v, want both true", directCalled, foundCalled)
+	}
+}
+
+// choreModel routes mechanical chores off a cloud conversation model onto an idle resident local
+// model when free, else the configured assistant model, while keeping a local conversation model.
+func TestChoreModelRouting(t *testing.T) {
+	t.Parallel()
+	fleetBusy := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"qwen-local","capabilities":{"chat":true},"state":"resident"}]}`)
+		case "/admin/fleet":
+			if fleetBusy {
+				fmt.Fprint(w, `{"models":[{"id":"flux","state":"resident","in_flight":1}]}`)
+			} else {
+				fmt.Fprint(w, `{"models":[{"id":"qwen-local","state":"resident","in_flight":0}]}`)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	s, a := testChat(t, nil, func(string, any) {})
+	a.Access.AllModels = true
+	s.Radiance = radiance.New(srv.URL, "")
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		talker := radiance.Model{ID: "cloud/talker"}
+		talker.Capabilities.Chat, talker.Capabilities.Tools = true, true
+		writer := radiance.Model{ID: "cloud/writer"}
+		writer.Capabilities.Chat = true
+		return []radiance.Model{talker, writer}, nil
+	}
+
+	if got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
+		t.Fatalf("local conversation model: got %q, want qwen-local", got)
+	}
+	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
+		t.Fatalf("idle resident local model: got %q, want qwen-local", got)
+	}
+	fleetBusy = true
+	s.Radiance = radiance.New(srv.URL, "")
+	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
+		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
+	}
 }

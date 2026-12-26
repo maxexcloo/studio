@@ -217,6 +217,39 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	return err
 }
 
+// choreModel picks a fast, low-cost model for mechanical Chat chores (summaries, run naming,
+// prompt rewrites and scene fan-out) instead of spending a frontier conversation model's tokens:
+// keeps a local conversation model (already resident), else prefers a free idle resident Radiance
+// chat model, else the configured assistant model, falling back to conversationModel.
+func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) string {
+	if !radiance.CloudModel(conversationModel) {
+		return conversationModel
+	}
+	if s.Radiance != nil {
+		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+			if resident, ok := radiance.ResidentChat(models, ""); ok {
+				if fleet, ferr := s.Radiance.FleetLoad(ctx); ferr == nil {
+					busy := slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool {
+						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
+					})
+					if !busy {
+						return resident
+					}
+				}
+			}
+		}
+	}
+	if s.Assistant != nil {
+		model, _ := s.Assistant.For(radiance.WithBackground(ctx))
+		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut()) {
+			if _, err := s.model(ctx, a, model); err == nil {
+				return model
+			}
+		}
+	}
+	return conversationModel
+}
+
 // chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
 func (s *service) chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 	if !radiance.CloudModel(model) {

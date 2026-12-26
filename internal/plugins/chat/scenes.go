@@ -107,7 +107,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		}
 		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
-	list, err := s.eachPrompt(ctx, a, c.Model, messages)
+	list, err := s.eachPrompt(ctx, a, s.choreModel(ctx, a, c.Model), messages)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errScenes, err)
 	}
