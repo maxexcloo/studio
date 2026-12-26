@@ -6,6 +6,8 @@ import { Button } from "./button";
 import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { Popup } from "./popup";
+import { UseDefault } from "./section";
+export { UseDefault };
 
 type ChipProps = {
   /** The popup's title and, for chips with an icon or no text, the accessible name. */
@@ -163,17 +165,3 @@ export function Choice(props: {
     </button>
   );
 }
-
-/** Puts a popup's settings back to the model's own, from its title row; greyed while nothing differs. */
-export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) => (
-  <Button
-    size="sm"
-    variant="ghost"
-    class="-mr-2"
-    tone="muted"
-    disabled={props.disabled}
-    onClick={() => props.onClick()}
-  >
-    Use Default
-  </Button>
-);

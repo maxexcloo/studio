@@ -11,6 +11,7 @@ import { Empty } from "./empty";
 import { Icon } from "./icon";
 import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Reveal } from "./reveal";
+export { Section } from "./section";
 
 /** A box's header row: its name, then any note and its one action at the right. */
 const GroupHeader = (props: {
@@ -106,14 +107,6 @@ export function Group(props: {
     </Show>
   );
 }
-
-/** A popup's titled stretch, as a filter's chips, its title over any quiet headings within it; elsewhere a `Group`. */
-export const Section = (props: { title: string; children: JSX.Element }) => (
-  <section class="space-y-2">
-    <h3 class="text-sm font-medium">{props.title}</h3>
-    {props.children}
-  </section>
-);
 
 /** A record's row: thumbnail, name with its flags, detail lines, then trailing controls and its menu. */
 export function RecordRow(props: {

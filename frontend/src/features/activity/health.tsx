@@ -147,7 +147,7 @@ export function Health(props: { close: () => void }) {
     const list = active();
     if (!list.length) return { label: "Ready", dot: "bg-success" };
     const bad = list.some((s) => s.state === "failed" || s.state === "offline");
-    const busy = list.some((s) => s.running > 0);
+    const busy = list.some((s) => s.running > 0 || s.queued > 0);
     const loading = list.some((s) => s.loading > 0);
     const paused = list.every((s) => s.paused);
     if (bad) return { label: "Unavailable", dot: "bg-danger" };
@@ -157,21 +157,21 @@ export function Health(props: { close: () => void }) {
     return { label: "Ready", dot: "bg-success" };
   };
   const rows = () => (
-    <For each={active()}>
+    <For each={active()} keyed={(s) => s.id}>
       {(s) => (
         <span
           class="flex min-w-0 items-center gap-1.5 tabular-nums"
-          title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
+          title={`${s().running} running · ${s().queued} waiting · ${s().resident} of ${s().models} models loaded`}
         >
-          <Dot service={s} />
+          <Dot service={s()} />
           <span class="truncate">
-            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
-            {[stateLabel(s), s.queued && `${s.queued} Waiting`]
+            <span class="text-foreground">{KINDS[s().id] ?? s().id}</span>
+            {[stateLabel(s()), s().queued && `${s().queued} Waiting`]
               .filter((part) => part && part !== "Idle")
               .map((part) => ` · ${part}`)
               .join("")}
           </span>
-          <Show when={stateLabel(s) === "Idle"}>
+          <Show when={stateLabel(s()) === "Idle"}>
             <span class="sr-only">Idle</span>
           </Show>
         </span>

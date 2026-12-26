@@ -93,15 +93,19 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   );
   // A facet's own label names a Library record however its items spell it, and reads a model
   // nothing names as words; until the facets load, a model reads as its list names it.
-  const name = (f: Facet, v: string) =>
-    facets.values(f).find((x) => x.value === v)?.label ??
-    (f === "model"
-      ? modelName(v)
-      : f === "family"
-        ? familyName(v)
-        : f === "origin"
-          ? originName(v)
-          : v);
+  const name = (f: Facet, v: string) => {
+    const hit = facets.values(f).find((x) => x.value === v);
+    return (
+      (hit?.label && hit.label !== hit.value && hit.label) ||
+      (f === "model"
+        ? modelName(v)
+        : f === "family"
+          ? familyName(v)
+          : f === "origin"
+            ? originName(v)
+            : v)
+    );
+  };
   const any = () =>
     facetChips().length ||
     c().date ||

@@ -75,18 +75,18 @@ export function Stage(props: {
                   "grid-template-columns": `repeat(${cells().columns}, ${cells().width}px)`,
                 }}
               >
-                <For each={props.sides}>
+                <For each={props.sides} keyed={(s) => s.key}>
                   {(s) => (
                     <Side
-                      side={s}
-                      item={s.media}
+                      side={s()}
+                      item={s().media}
                       ids={ids()}
-                      selected={props.sides.length > 1 && selected() === s}
-                      winner={!!s.media && s.media.id === props.winnerId}
+                      selected={props.sides.length > 1 && selected()?.key === s().key}
+                      winner={!!s().media && s().media!.id === props.winnerId}
                       aspect={aspect()}
-                      heard={!sound.muted && selected() === s}
-                      onSelect={() => setTapped(s.key)}
-                      onRetry={props.onRetry && (() => props.onRetry!(s))}
+                      heard={!sound.muted && selected()?.key === s().key}
+                      onSelect={() => setTapped(s().key)}
+                      onRetry={props.onRetry && (() => props.onRetry!(s()))}
                     />
                   )}
                 </For>

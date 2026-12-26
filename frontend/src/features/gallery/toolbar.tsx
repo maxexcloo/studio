@@ -108,7 +108,7 @@ export function Toolbar(props: {
           when={c().view !== "review"}
           fallback={
             <Loading fallback={null}>
-              <ReviewMoreMenu kind={props.kind} disabled={empty()} />
+              <ReviewMoreMenu kind={props.kind} disabled={props.count === 0} />
             </Loading>
           }
         >

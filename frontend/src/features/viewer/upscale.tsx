@@ -28,15 +28,15 @@ export function useUpscaleNames() {
     label: model(u),
     description: `${size(u)} · ${ago(u.createdAt)}`,
   });
+  const sorted = (all: StoreUpscale[]) =>
+    [...all].sort((a, b) => model(a).localeCompare(model(b)) || b.createdAt - a.createdAt);
   const rows = (all: StoreUpscale[], pick: (id: number) => void, picked?: number): MenuItem[] =>
-    [...all]
-      .sort((a, b) => model(a).localeCompare(model(b)) || b.createdAt - a.createdAt)
-      .map((u) => ({
-        ...row(u),
-        checked: picked === undefined ? undefined : u.id === picked,
-        onSelect: () => pick(u.id),
-      }));
-  return { name, row, rows };
+    sorted(all).map((u) => ({
+      ...row(u),
+      checked: picked === undefined ? undefined : u.id === picked,
+      onSelect: () => pick(u.id),
+    }));
+  return { name, row, rows, sorted };
 }
 
 const [shown, setShown] = createSignal<{ original: StoreMedia; upscale: number }>();

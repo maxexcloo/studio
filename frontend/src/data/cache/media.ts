@@ -36,11 +36,17 @@ const SERVER_ONLY = [
   "chats",
   "collection",
   "comparison",
+  "comparisons",
+  "family",
   "folded",
+  "ids",
   "lora",
+  "max-duration",
+  "min-duration",
   "origin",
   "originals",
   "review",
+  "similar",
   "size",
   "tag",
   "viewed",
@@ -82,6 +88,7 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     filter.review === "any" ||
       (filter.review ? item.review === filter.review : chosen || item.review !== "archived"),
     !filter.set || String(item.setId) === filter.set,
+    !filter["comparison-id"] || String(item.comparisonId) === filter["comparison-id"],
     !filter["origin-ref"] || item.originRef === filter["origin-ref"],
     !filter["origin-ref-prefix"] || !!item.originRef?.startsWith(filter["origin-ref-prefix"]),
     models.length === 0 || models.includes(item.model),
@@ -97,7 +104,10 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     filter.q?.trim() ||
     from === undefined ||
     until === undefined ||
-    SERVER_ONLY.some((key) => !["", "any", undefined].includes(filter[key] as string)) ||
+    SERVER_ONLY.some((key) => {
+      const value = filter[key];
+      return Array.isArray(value) ? value.length > 0 : !["", "any", undefined].includes(value);
+    }) ||
     !chronological(filter);
   return unknown || (video !== null && item.kind !== "video" && item.setId !== undefined)
     ? undefined

@@ -1,25 +1,19 @@
 // The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
-import { createSignal, onCleanup } from "solid-js";
-
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
-import { about, duration } from "../../lib/format";
+import { duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
+import {
+  marks,
+  setWantedJob,
+  stale,
+  summary,
+  timeLeft,
+  UNHEALTHY,
+  useNow,
+  wantedJob,
+} from "./status";
 
-/** A clock for countdowns and time left, ticking each second while the calling row is shown. */
-export function useNow() {
-  const [now, setNow] = createSignal(Date.now());
-  let timer = 0;
-  const tick = () => {
-    setNow(Date.now());
-    timer = window.setTimeout(tick, 1000 - (Date.now() % 1000));
-  };
-  tick();
-  onCleanup(() => clearTimeout(timer));
-  return now;
-}
-
-/** The job `openActivity` brings into view, listed however far down it is. */
-export const [wantedJob, setWantedJob] = createSignal<number>();
+export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
 
 /** Activity's sections, in order: active work (running and waiting together by run) and failed. */
 export const SECTIONS = ["Running & Waiting", "Failed"] as const;
@@ -30,9 +24,6 @@ const isDream = (job: StoreJob) => job.origin === "dream";
 // A job just sent has no place from the server yet, which puts it after the rest.
 const place = (job: StoreJob) => job.line || Infinity;
 const rank = (job: StoreJob) => (job.status === "failed" ? 2 : job.status === "queued" ? 1 : 0);
-/** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
-export const stale = (j: StoreJob) =>
-  j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
 /** Running first, oldest first; then waiting in the server's line; then failed, newest first. */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
@@ -59,8 +50,6 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 // loaded count from the queue state's `done`, as do those that finish between two readings; one
 // that leaves while waiting was stopped.
 const seen = new Map<number, Map<number, StoreJob>>();
-// Each running job's latest progress marks while in view, from which its pace comes.
-const marks = new Map<number, { at: number; progress: number }[]>();
 /** A run's jobs in one section; `done` and `total` count every job its run has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
@@ -152,34 +141,6 @@ export function placedRun(shown: Entry[], waiting: Map<number, number>, id: stri
   };
 }
 
-/**
- * A running job's time left at the median pace of its last few moves seen, once it has made three,
- * so a model's load or a slow first step doesn't stretch it. Until then, and for a job without
- * steps, what is left of `typical`, its model's usual run time here in milliseconds.
- */
-export function timeLeft(job: StoreJob, at: number, typical?: number) {
-  const usual = () => {
-    const left = typical && job.startedAt ? typical - (at - job.startedAt) : 0;
-    return left > 0 ? `${about(left / 1000)} Left` : undefined;
-  };
-  const seen = marks.get(job.id),
-    last = seen?.at(-1);
-  if (job.progress <= 0 || !seen || !last || job.progress < last.progress) {
-    marks.set(job.id, [{ at, progress: job.progress }]);
-    return usual();
-  }
-  if (job.progress > last.progress) seen.push({ at, progress: job.progress });
-  if (seen.length > 5) seen.shift();
-  if (seen.length < 4) return usual();
-  const paces = seen
-    .slice(1)
-    .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
-    .sort((a, b) => a - b);
-  const end = seen.at(-1)!,
-    pace = paces[Math.floor(paces.length / 2)];
-  return `${about(((100 - end.progress) * pace - (at - end.at)) / 1000)} Left`;
-}
-
 /** Whether a running job has taken over twice its model's usual time here. */
 export const slow = (job: StoreJob, at: number, typical?: number) =>
   !!typical && !!job.startedAt && at - job.startedAt > 2 * typical;
@@ -187,22 +148,6 @@ export const slow = (job: StoreJob, at: number, typical?: number) =>
 /** How long a job has run, as "0:42", once its provider took it. */
 export const runTime = (job: StoreJob, at: number) =>
   job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
-
-/** "Paused · Generating · 2 Waiting · 1 Failed", a pause being the account's or an administrator's. */
-export function summary(state: StoreQueueState | undefined, jobs: StoreJob[], unwell = false) {
-  const waiting = jobs.filter((j) => j.status === "queued").length,
-    failed = jobs.filter((j) => j.status === "failed").length;
-  return (
-    [
-      (state?.paused || state?.held) && "Paused",
-      jobs.some((j) => j.status === "running") && "Generating",
-      waiting && `${waiting} Waiting`,
-      failed && `${failed} Failed`,
-    ]
-      .filter(Boolean)
-      .join(" · ") || (unwell ? "Unavailable" : "No Activity")
-  );
-}
 
 const ACTIONS: Record<string, string> = {
   animate: "Animate",
@@ -352,6 +297,3 @@ const clauses = (title = "") =>
     .split(/[,.]/)
     .map((c) => c.trim())
     .filter(Boolean);
-
-/** Service states that mean a service is not serving. */
-export const UNHEALTHY = ["failed", "offline"];

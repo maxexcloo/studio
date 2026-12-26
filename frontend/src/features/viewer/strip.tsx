@@ -23,8 +23,8 @@ import { StripRow, StripThumb, THUMB } from "./strip-row";
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {
   results: "Results",
-  run: "Run",
   compare: "Compare",
+  run: "Run",
   versions: "Versions",
 };
 const ABOUT: Record<Source, string> = {

@@ -45,16 +45,16 @@ const SORTS = [
     { value: "activeReverse", label: "Least Recently Active" },
   ],
   [
-    { value: "newest", label: "Newest First" },
-    { value: "oldest", label: "Oldest First" },
-  ],
-  [
     { value: "steps", label: "Most Steps" },
     { value: "stepsReverse", label: "Fewest Steps" },
   ],
   [
     { value: "name", label: "Name A–Z" },
     { value: "nameReverse", label: "Name Z–A" },
+  ],
+  [
+    { value: "newest", label: "Newest First" },
+    { value: "oldest", label: "Oldest First" },
   ],
 ];
 /** When a trail started, by its first step's set; one still making its first step is newest. */

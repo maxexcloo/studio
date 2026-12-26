@@ -113,7 +113,6 @@ function Lead(props: { job: StoreJob; place?: number }) {
  * tells it from the run's other jobs.
  */
 export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
-  const now = useNow();
   const models = useModels(),
     named = useModelName();
   const previews = usePreviews(() => props.job.id);
@@ -131,6 +130,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const queued = () => job().status === "queued";
   const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
+  const now = useNow(() => live() || (failed() && !!job().retryAt));
   const open = () => props.ctx.open(job().id);
   // A failed cloud video may be made again on a local video model, which Studio picks.
   const localVideo = () =>

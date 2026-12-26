@@ -14,7 +14,7 @@ export function LongText(props: {
   of?: unknown;
 }) {
   const [all, setAll] = createSignal(false);
-  const [long, setLong] = createSignal(false);
+  const [long, setLong] = createSignal(false, { ownedWrite: true });
   let el!: HTMLDivElement;
   let words!: HTMLDivElement;
   onSettled(() => {

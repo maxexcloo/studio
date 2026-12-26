@@ -21,6 +21,20 @@ export function modelLabel(p: MediaModel, all: MediaModel[]) {
 /** Title-cases a quality tier such as "low" -> "Low". */
 export const qualityLabel = (q: string) => q.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+/** A sampler's ID read as words, as samplers are known: dpmpp_2m_sde is DPM++ 2M SDE. */
+export const samplerName = (id: string) =>
+  id
+    .split("_")
+    .filter(Boolean)
+    .map((w) =>
+      w === "dpmpp"
+        ? "DPM++"
+        : /\d|^(sde|lcm|ddim|ddpm)$/.test(w)
+          ? w.toUpperCase()
+          : w[0]!.toUpperCase() + w.slice(1),
+    )
+    .join(" ");
+
 const DOTS: Record<string, string> = {
   gray: "bg-muted",
   green: "bg-success",

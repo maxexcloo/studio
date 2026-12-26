@@ -23,7 +23,7 @@ import type { Model } from "../../queries/models";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Ring, Tick } from "../../ui/selection-bar";
+import { Ring, Tick } from "../../ui/selection-marks";
 import { NameOrId } from "../../ui/stored-id";
 import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";

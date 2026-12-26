@@ -3,6 +3,7 @@ import { flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
+import { reportError } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
@@ -55,6 +56,8 @@ function Tools() {
     try {
       const out = await stoppable((signal) => askAssistant(body, signal));
       if (out) done(out);
+    } catch (e) {
+      reportError(e);
     } finally {
       setBusy("");
     }

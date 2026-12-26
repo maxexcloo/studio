@@ -119,7 +119,7 @@ function CompareBody(props: { adding: boolean }) {
       .filter((l) => !loras.data || loras.data.some((x) => x.name === l.name))
       .map((l) => ({ name: l.name, values: [...l.values] }));
     const first: Record<Compare["axis"], () => Compare> = {
-      model: () => ({ axis, values: models.length ? models : [current()!.id] }),
+      model: () => ({ axis, values: models.length ? models : current() ? [current()!.id] : [] }),
       seed: () => ({ axis, values: seeds(last.seeds) }),
       // The LoRAs last compared, else the enabled stack.
       lora: () => ({

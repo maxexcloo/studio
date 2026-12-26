@@ -16,7 +16,7 @@ import { composerKeys, composerQueries, type PromptField, type PromptKind } from
 import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
 import { useTextModel } from "./chat";
-import { optimistic, queryClient } from "./client";
+import { optimistic, queryClient, reportError } from "./client";
 import { sendUpload } from "./uploads";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
@@ -79,7 +79,7 @@ export const usePin = () => {
 export const likePrompt = (prompt: string, kind: PromptKind, field: PromptField = "prompt") =>
   api
     .request("POST /api/prompts", { query: { field, kind }, body: { prompt } })
-    .then(() => toast("Pinned in Recent."));
+    .then(() => toast("Pinned in Recent."), reportError);
 
 /**
  * Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change

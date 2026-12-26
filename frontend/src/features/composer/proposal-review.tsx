@@ -296,11 +296,11 @@ function ReviewStrip() {
                 >
                   <Icon of={Layers} class="size-3.5!" />
                   <span class="truncate">{name()}</span>
+                  <Show when={attached()}>
+                    <Icon of={Check} class="size-3.5! shrink-0 text-accent" />
+                  </Show>
                   <Show when={l().strength !== undefined}>
                     <span class="text-muted tabular-nums">{l().strength}</span>
-                  </Show>
-                  <Show when={attached()}>
-                    <Icon of={Check} class="size-3.5!" />
                   </Show>
                 </Button>
               );

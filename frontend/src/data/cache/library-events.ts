@@ -3,11 +3,12 @@ import type { QueryClient } from "@tanstack/query-core";
 
 import type {
   LibraryDownloadListing,
+  LibraryFileListing,
   StudioEvent,
   StudioEventMap,
   StudioEventName,
 } from "../../api/types.gen.ts";
-import { type LibraryFileListing, libraryKeys, withDownload } from "./library.ts";
+import { libraryKeys, withDownload } from "./library-keys.ts";
 import { invalidate, refreshSoon } from "./lists.ts";
 import { keys } from "./queries.ts";
 

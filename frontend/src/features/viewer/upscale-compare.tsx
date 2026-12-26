@@ -35,16 +35,16 @@ export default function UpscaleCompareScreen(props: {
       : { value: String(id), label: name, description: size };
   const sized = (id: number, m: StoreMedia) =>
     side(id, id ? "Upscale" : "Original", `${m.width} × ${m.height}`);
-  /** Every side, named as the upscale's own menu names it; the opened upscale by its size until the list lands. */
+  /** Every side, named as the upscale's own menu names it, ending with Original; the opened upscale by its size until the list lands. */
   const sides = () => [
-    sized(0, props.original),
-    ...all().map((u) => {
+    ...names.sorted(all()).map((u) => {
       const row = names.row(u);
       return side(u.id, row.label, row.description, names.name(u, all()));
     }),
     ...(all().some((u) => u.id === right()) || !right()
       ? []
       : [sized(right(), media(right(), rightItem))]),
+    sized(0, props.original),
   ];
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
