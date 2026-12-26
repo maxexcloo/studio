@@ -3,12 +3,16 @@ import { createSignal } from "solid-js";
 
 import { draft, updateDraft } from "./draft";
 
+let nextProposal = 0;
 const [proposal, setProposal] = createSignal<{
+  id: number;
   before: string;
   after: string;
   summary: string;
   /** The negative prompt it replaced, when the proposal wrote one. */
   negativeBefore?: string;
+  /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
+  review: boolean;
 } | null>(null, { ownedWrite: true });
 const [busy, setBusy] = createSignal("", { ownedWrite: true });
 // The last Enhance preview: while the prompt still says it, it's sent as written.
@@ -58,24 +62,30 @@ function summarise(before: string, after: string) {
   return added ? `+ ${clip(added)}` : removed ? `− ${clip(removed)}` : "No change";
 }
 
+export type ProposeOptions = {
+  summary?: string;
+  enhanced?: boolean;
+  negative?: string;
+  /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
+  review?: boolean;
+};
+
 /**
  * Puts new text in the prompt, and any negative prompt in its field, remembering what they
  * replaced; `enhanced` marks an Enhance preview.
  */
-export function propose(
-  after: string,
-  summary = summarise(draft().prompt, after),
-  enhanced = false,
-  negative?: string,
-) {
+export function propose(after: string, options: ProposeOptions | string = {}) {
+  const opts = typeof options === "string" ? { summary: options } : options;
   setProposal({
+    id: ++nextProposal,
     before: draft().prompt,
     after,
-    summary,
-    ...(negative && { negativeBefore: draft().negative }),
+    summary: opts.summary ?? summarise(draft().prompt, after),
+    review: opts.review ?? true,
+    ...(opts.negative && { negativeBefore: draft().negative }),
   });
-  setPreview(enhanced ? after.trim() : "");
-  updateDraft({ prompt: after, ...(negative && { negative }) });
+  setPreview(opts.enhanced ? after.trim() : "");
+  updateDraft({ prompt: after, ...(opts.negative && { negative: opts.negative }) });
 }
 export function undoProposal() {
   const p = proposal();

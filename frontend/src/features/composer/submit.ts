@@ -30,7 +30,7 @@ import {
 } from "./draft";
 import { GUIDES, OFF, useEnhance, useEnhanceReview } from "./enhance";
 import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
-import { busy, previewed } from "./proposal";
+import { busy, previewed, settleProposal } from "./proposal";
 import { request } from "./request";
 import { useUpscaleAfter } from "./upscale-after";
 
@@ -361,6 +361,7 @@ export function useGenerate() {
     setSending(true);
     try {
       if (review.first() && !written && !draft().compare && (await enhanceFirst())) return false;
+      settleProposal();
       if (!(await submitDraft())) return false;
     } finally {
       inFlight = false;

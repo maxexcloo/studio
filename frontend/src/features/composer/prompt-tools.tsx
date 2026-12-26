@@ -10,6 +10,7 @@ import { Spinner } from "../../ui/empty";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
 import { composer, draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { ProposalReview } from "./proposal-review";
 
 /** Typing over a proposal keeps it, as Undo no longer applies. */
 export const changePrompt = (text: string) => {
@@ -20,32 +21,32 @@ export const changePrompt = (text: string) => {
 /** A status line's action, overhanging the line rather than heightening it. */
 const ACTION = "-my-2 -mr-2 shrink-0";
 
-/** The assistant at work, with Stop, or the change it proposed, with Undo. */
+/** The assistant at work, with Stop, or the change it proposed, with Undo and post-generation review suggestions. */
 export function AssistStatus(props: { class: string }) {
   return (
     <Show when={proposal() || busy()}>
-      <p
-        role="status"
-        class={`flex shrink-0 animate-rise items-center gap-2 text-xs text-muted ${props.class}`}
-      >
-        <Show
-          when={busy()}
-          fallback={
-            <>
-              <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
-              <Button variant="ghost" size="sm" onClick={undoProposal} class={ACTION}>
-                Undo
-              </Button>
-            </>
-          }
-        >
-          <Spinner />
-          <span class="min-w-0 flex-1 truncate">{busy()}</span>
-          <Button variant="ghost" size="sm" onClick={stopAssistance} class={ACTION}>
-            Stop
-          </Button>
-        </Show>
-      </p>
+      <div class={`flex shrink-0 animate-rise flex-col gap-1.5 ${props.class}`}>
+        <p role="status" class="flex items-center gap-2 text-xs text-muted">
+          <Show
+            when={busy()}
+            fallback={
+              <>
+                <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
+                <Button variant="ghost" size="sm" onClick={undoProposal} class={ACTION}>
+                  Undo
+                </Button>
+              </>
+            }
+          >
+            <Spinner />
+            <span class="min-w-0 flex-1 truncate">{busy()}</span>
+            <Button variant="ghost" size="sm" onClick={stopAssistance} class={ACTION}>
+              Stop
+            </Button>
+          </Show>
+        </p>
+        <ProposalReview />
+      </div>
     </Show>
   );
 }

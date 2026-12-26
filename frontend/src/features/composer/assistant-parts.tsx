@@ -17,13 +17,17 @@ import { propose } from "./proposal";
 import { useCurrent } from "./submit";
 
 /** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
-export function applyPatch(patch: Record<string, JSONValue>) {
+export function applyPatch(
+  patch: Record<string, JSONValue>,
+  options?: { enhanced?: boolean; review?: boolean },
+) {
   const set: Partial<Draft> = {};
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
   if (typeof patch.seed === "number") set.seed = String(patch.seed);
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
   updateDraft(set);
-  if (typeof patch.prompt === "string") propose(patch.prompt);
+  if (typeof patch.prompt === "string")
+    propose(patch.prompt, { enhanced: options?.enhanced, review: options?.review });
 }
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs and its references. */

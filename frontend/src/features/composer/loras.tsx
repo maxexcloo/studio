@@ -15,6 +15,30 @@ import { LoraStack, MAX } from "./lora-stack";
 import { PickerColumns, PickerSwitch } from "./picker";
 import { editing, useCurrent } from "./submit";
 
+/** Appends a LoRA to the draft's stack with its Library strength and triggers, enabling it while room allows. */
+export function addLoraToDraft(
+  pick: { name: string; strength?: number; triggers?: string[] },
+  compatible: LibraryLora[],
+  usable: (name: string) => boolean = (name) => compatible.some((l) => l.name === name),
+) {
+  const before = draft().loras;
+  if (before.some((s) => s.name === pick.name)) return false;
+  const info = compatible.find((l) => l.name === pick.name);
+  const enabled = before.filter((l) => l.enabled && usable(l.name)).length;
+  updateDraft({
+    loras: [
+      ...before,
+      {
+        name: pick.name,
+        strength: pick.strength ?? info?.strength ?? 0.8,
+        enabled: enabled < MAX,
+        triggers: pick.triggers ?? info?.triggers,
+      },
+    ],
+  });
+  return true;
+}
+
 /** The LoRAs chip, shown when the model takes LoRAs: those it offers beside the stack of chosen ones. */
 export function LorasChip() {
   const { current } = useCurrent();
@@ -100,14 +124,8 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
         });
       return;
     }
-    updateDraft({
-      loras: chosen(l.name)
-        ? stack().filter((s) => s.name !== l.name)
-        : [
-            ...stack(),
-            { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: l.triggers },
-          ],
-    });
+    if (chosen(l.name)) updateDraft({ loras: stack().filter((s) => s.name !== l.name) });
+    else addLoraToDraft(l, fits.data ?? all.data ?? [], usable);
   };
   const suggest = async () => {
     const prompt = draft().prompt.trim();
@@ -128,7 +146,12 @@ function Picker(props: { warning?: string; adding: boolean; onAdding: (adding: b
       updateDraft({
         loras: [
           ...before,
-          ...added.map((p) => ({ name: p.name, strength: p.strength, enabled: true })),
+          ...added.map((p) => ({
+            name: p.name,
+            strength: p.strength,
+            enabled: true,
+            triggers: (fits.data ?? all.data ?? []).find((l) => l.name === p.name)?.triggers,
+          })),
         ],
       });
       undoable(added.length === 1 ? "LoRA added" : "LoRAs added", () =>
