@@ -1,5 +1,6 @@
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
 import { pan } from "../../lib/drag";
+import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
 import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
@@ -7,31 +8,9 @@ import { chatAtList, shown as shownChat } from "../chat/current";
 import { iteratePath, listing as listingTrail, trail } from "../iterate/shown";
 import { dockBar, floatingChrome, indicator, leaving, page, setLeaving, type Page } from "./pages";
 
-/** The screen's edges, where iOS's own swipe goes back and forward. */
-const EDGE = 24;
-/** How much wider the tab indicator grows as a page is pulled past an end by its own width. */
-const STRETCH = 0.4;
-
-/** What takes a sideways touch itself. */
-const CONTROLS = "input, textarea, select, canvas, audio, video[controls], [contenteditable]";
-/** What lies over the pages while open. */
-const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert], [inert] *)";
-
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element) =>
   !target.closest(CONTROLS) && !document.querySelector(OVERLAYS);
-
-/** Checks ancestor touch-action and horizontal scrollers once a horizontal drag actually commits. */
-function freeScroll(target: Element, stack: HTMLElement) {
-  for (let el: Element | null = target; el && el !== stack; el = el.parentElement) {
-    // Dream's title and bar, around the card that takes swipes itself.
-    if (el.hasAttribute("data-page-swipe")) return true;
-    const { overflowX, touchAction } = getComputedStyle(el);
-    if (touchAction === "none" || touchAction === "pan-x") return false;
-    if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1) return false;
-  }
-  return true;
-}
 
 /**
  * Slides sideways between the header's pages on touch screens: the pages and the tab indicator
@@ -122,10 +101,7 @@ export function pageSwipe(
       to = rowTabs[Math.ceil(stop)]!,
       frac = stop % 1;
     const bar = indicator.el;
-    if (bar) {
-      bar.style.transformOrigin = at < 0 ? "left" : "right";
-      bar.style.transform = `translateX(${(from + (to - from) * frac) * 100}%) scaleX(${1 + STRETCH * Math.abs(at - stop)})`;
-    }
+    if (bar) pointIndicator(bar, from + (to - from) * frac, at - stop);
     const dock = dockBar.el;
     if (dock && dockBar.wantedOn) {
       const fromPage = row[Math.floor(stop)]!,

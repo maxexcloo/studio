@@ -1,4 +1,5 @@
 import { pan } from "../../lib/drag";
+import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
 import {
   band,
   bandSpeed,
@@ -12,10 +13,6 @@ import {
 } from "../../lib/strip";
 import { motionScale, reducedMotion } from "../../theme/motion";
 
-/** The screen's edges, where iOS's own swipe goes back and forward. */
-export const EDGE = 24;
-/** How much wider the tab indicator grows as a page is pulled past an end by its own width. */
-const STRETCH = 0.4;
 /** Subtle directional settle (px) for the newly shown tab after a committed swipe. */
 const SETTLE_IN = 28;
 /** Firmer rubber-band width at the first and last tabs than when pulling toward an adjacent tab. */
@@ -23,13 +20,8 @@ const EDGE_GIVE = 0.32;
 /** `Node.DOCUMENT_POSITION_FOLLOWING`, used without assuming a global `Node` in unit tests. */
 const FOLLOWING = 4;
 
-/** What takes a sideways touch itself. */
-const CONTROLS = "input, textarea, select, canvas, audio, video[controls], [contenteditable]";
 /** Elements that own horizontal swipes themselves (cards, swipe decks, sliders). */
 const NO_SWIPE = "[data-no-page-swipe], [data-swipe-deck], [data-no-swipe]";
-/** What lies over the page while open. */
-const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert], [inert] *)";
-
 export type SwipePages<T extends string = string> = {
   value: T;
   options: readonly { value: T }[];
@@ -64,17 +56,6 @@ function hasOverlayOver(root: HTMLElement) {
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element, root: HTMLElement) =>
   !target.closest(CONTROLS) && !target.closest(NO_SWIPE) && !hasOverlayOver(root);
-
-/** Checks ancestor touch-action and horizontal scrollers once a horizontal drag actually commits. */
-function freeScroll(target: Element, root: HTMLElement) {
-  for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
-    if (el.hasAttribute("data-page-swipe")) return true;
-    const { overflowX, touchAction } = getComputedStyle(el);
-    if (touchAction === "none" || touchAction === "pan-x") return false;
-    if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1) return false;
-  }
-  return true;
-}
 
 /** Adjacent tab step (`-1`, `0`, or `1`) for a swipe of `dx` px at velocity `v` px/s across `width` px. */
 export function adjacentStep(
@@ -137,8 +118,7 @@ export function browseSwipe(
     const ratio = atEdge ? band(dx, width) / width : Math.max(-1, Math.min(1, dx / width));
     const at = index - ratio;
     const stop = Math.min(count - 1, Math.max(0, at));
-    bar.style.transformOrigin = at < 0 ? "left" : "right";
-    bar.style.transform = `translateX(${stop * 100}%) scaleX(${1 + STRETCH * Math.abs(at - stop)})`;
+    pointIndicator(bar, stop, at - stop);
   };
 
   const clearPane = () => {

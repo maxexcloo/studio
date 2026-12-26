@@ -156,7 +156,8 @@ vi.stubGlobal("cancelAnimationFrame", () => {
   frames = [];
 });
 
-const { adjacentStep, browseSwipe, dragOffset, EDGE } = await import("./browse-swipe");
+const { adjacentStep, browseSwipe, dragOffset } = await import("./browse-swipe");
+const { EDGE } = await import("../../lib/page-pan");
 
 function flushFrames(stepMs = 200, max = 30) {
   for (let i = 0; i < max && frames.length; i++) {
