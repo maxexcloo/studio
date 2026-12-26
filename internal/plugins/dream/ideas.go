@@ -460,11 +460,23 @@ func (c card) unwanted(never []string) bool {
 }
 
 // usable keeps the sources new work may build on: none naming a Taste exclusion and, while
-// Dream's taste is off, only results liked in Dream rather than in the gallery.
+// Dream's taste is off, only results liked in Dream rather than in the gallery. While Dream's
+// taste is on, sources naming an explicit disliked word or tag are skipped unless none would
+// remain.
 func (b builder) usable(bases []base) []base {
-	return slices.DeleteFunc(bases, func(x base) bool {
+	bases = slices.DeleteFunc(bases, func(x base) bool {
 		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamLiked)
 	})
+	disliked := softDislikes(b.steering)
+	if len(disliked) == 0 || len(bases) == 0 {
+		return bases
+	}
+	if preferred := slices.DeleteFunc(slices.Clone(bases), func(x base) bool {
+		return excluded(x.prompt, disliked)
+	}); len(preferred) > 0 {
+		return preferred
+	}
+	return bases
 }
 
 // finish fills in what every card has, before it's written.
@@ -481,6 +493,12 @@ func (b builder) finish(c *card) {
 	}
 	if b.kind == "video" && c.Source != "remaster" {
 		c.clip.excluded = b.steering.Phrases()
+		var notes []taste.Note
+		if b.steering.On && b.s != nil && b.s.Taste != nil && b.s.Taste.Notes != nil {
+			notes, _ = b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
+		}
+		c.clip.taste = clipTasteLines(b.steering, b.rng, notes)
+		c.clip.avoided = softDislikes(b.steering)
 	}
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage("{}")

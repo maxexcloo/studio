@@ -594,7 +594,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 
 	clipCard := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
 	cards := map[string]queue.Capabilities{"h3": {Kind: "video"}}
-	if err := s.writeLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", nil); err != nil {
+	if err := s.writeLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
 	callsAfterClip := len(*sent)
@@ -602,7 +602,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 		t.Fatalf("writeLoveClip sent %d calls, want 1", callsAfterClip-callsAfterFirst)
 	}
 	clipReloaded := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
-	if err := s.writeLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", nil); err != nil {
+	if err := s.writeLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(*sent) != callsAfterClip {
@@ -769,7 +769,7 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	sawLong := false
 	for range 40 {
 		loveCard := card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, longCard, 8, "often", nil); err != nil {
+		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, longCard, 8, "often", taste.Steering{}); err != nil {
 			t.Fatal(err)
 		}
 		var loveIn inputs
@@ -808,5 +808,58 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	}
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "repeats the previous clip") {
 		t.Fatalf("expected retry rejecting verbatim source prompt repeat: %v", *sent)
+	}
+}
+
+func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	// writing.problem rejects soft dislikes unless the project brief asks for them.
+	w := writing{avoided: []string{"low angle"}}
+	if got := w.problem("A low-angle shot of a cyclist."); !strings.Contains(got, `"low angle"`) {
+		t.Errorf("problem should reject soft-disliked phrase, got %q", got)
+	}
+	w.project = &project{Brief: brief{Description: "Low angle street photography"}}
+	if got := w.problem("A low-angle shot of a cyclist."); got != "" {
+		t.Errorf("project brief asking for a soft-disliked phrase should be allowed, got %q", got)
+	}
+
+	// usable filters Never unconditionally, skips soft dislikes when clean bases exist,
+	// and falls back to soft-disliked bases rather than starving.
+	steering := taste.Steering{
+		On:       true,
+		Never:    taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}},
+		Dislikes: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "low angle"}}},
+	}
+	b := builder{steering: steering}
+	mixed := b.usable([]base{
+		{id: 1, prompt: "A sailor in a hat"},
+		{id: 2, prompt: "A low-angle view of a pier"},
+		{id: 3, prompt: "A lantern on a quiet pier"},
+	})
+	if len(mixed) != 1 || mixed[0].id != 3 {
+		t.Fatalf("usable should prefer non-disliked bases: %+v", mixed)
+	}
+	onlyDisliked := b.usable([]base{
+		{id: 1, prompt: "A sailor in a hat"},
+		{id: 2, prompt: "A low-angle view of a pier"},
+	})
+	if len(onlyDisliked) != 1 || onlyDisliked[0].id != 2 {
+		t.Fatalf("usable should fall back to soft-disliked bases rather than starving (never to Never): %+v", onlyDisliked)
+	}
+
+	// builder.finish carries Taste lines and soft dislikes to writeClip, which passes brief.Taste
+	// and rewrites when a clip mentions a soft-disliked phrase.
+	dislikedReply := written("integrated_multimodal_description: [Shot 1] Live-action, a low-angle shot of the woman shown in <Picture 1> walking past.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A")
+	s, a, sent := fakeChat(t, "resident", dislikedReply, h3Reply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	c := card{Source: "explore", Prompt: "A woman runs along a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c)
+	s.writeClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
+	if len(*sent) != 2 || !strings.Contains((*sent)[0], "Less of: low angle") || !strings.Contains((*sent)[1], `\"low angle\"`) || !strings.Contains((*sent)[1], "which their taste dislikes") || c.Prompt != h3Prompt {
+		t.Fatalf("writeClip should pass Taste and rewrite on soft dislikes: %d chats, prompt=%q, sent=%v", len(*sent), c.Prompt, *sent)
 	}
 }

@@ -187,3 +187,46 @@ func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
 		}
 	}
 }
+
+func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
+	t.Parallel()
+	image := &store.Media{Kind: "image"}
+	grok := Brief{Model: "Grok", Family: "grok", Seconds: 8, Opening: image, Never: []string{"hats", "low angle"}}
+	if got := grok.Check(&Written{Prompt: "A sailor in a wide hat strides along a low-angle dock."}); !strings.Contains(got, `"hats"`) || !strings.Contains(got, `"low angle"`) {
+		t.Errorf("Check should reject and name Never phrases, got %q", got)
+	}
+	if got := grok.Check(&Written{Prompt: "A sailor strides along a sunlit dock at eye level."}); got != "" {
+		t.Errorf("Check should accept clean prompt, got %q", got)
+	}
+
+	h3 := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Opening: image, Never: []string{"music", "hats"}}
+	cleanH3 := "integrated_multimodal_description: [Shot 1] The keeper shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves crash below.\n\nnon_diegetic_music: N/A"
+	if got := h3.Check(&Written{Prompt: cleanH3}); got != "" {
+		t.Errorf("Check should ignore H3 section labels when checking Never, got %q", got)
+	}
+	hatH3 := "integrated_multimodal_description: [Shot 1] The keeper in a hat shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	if got := h3.Check(&Written{Prompt: hatH3}); !strings.Contains(got, `"hats"`) {
+		t.Errorf("Check should reject Never phrases inside H3 description, got %q", got)
+	}
+
+	multi := Brief{Model: "LTX", Family: "ltx2", Seconds: 8, Scene: "A runner crosses a bridge.",
+		Taste: []string{"Less of: low angle, high angle", "What they like: coastal fog"}}
+	got := multi.Instruction()
+	if strings.Contains(got, "low angle") && !strings.Contains(got, "Less of: low angle") {
+		t.Errorf("Instruction should omit low angle from angle list and cut example:\n%s", got)
+	}
+	beforeTaste, _, _ := strings.Cut(got, "The person's taste, as data")
+	if strings.Contains(beforeTaste, "low angle") || strings.Contains(beforeTaste, "high angle") {
+		t.Errorf("Instruction camera guidance should omit avoided angles:\n%s", beforeTaste)
+	}
+	if !strings.Contains(beforeTaste, `"A hard cut to a medium shot on ..."`) {
+		t.Errorf("Instruction should use a neutral cut example when low angle is avoided:\n%s", beforeTaste)
+	}
+
+	freeText := Brief{Model: "LTX", Family: "ltx2", Seconds: 8, Scene: "A runner crosses a bridge.",
+		Taste: []string{"What they dislike: no low-angle shots"}}
+	beforeFree, _, _ := strings.Cut(freeText.Instruction(), "The person's taste, as data")
+	if strings.Contains(beforeFree, "low angle") || !strings.Contains(beforeFree, "high angle") {
+		t.Errorf("free-text dislike should filter only low angle:\n%s", beforeFree)
+	}
+}

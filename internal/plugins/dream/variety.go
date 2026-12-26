@@ -76,17 +76,28 @@ const (
 )
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
-// share of Dream's latest ideas and never the last idea's, so ideas don't settle into one look: a
-// composition, expression and gaze always, an action unless a project's brief sets its own (brief),
-// and the rest only where open, as a taste idea keeps its basis's look; a subject only where subject
-// is true, for a new concept as far as its exploration level strays.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, rng *rand.Rand) (look, error) {
+// share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
+// ideas don't settle into one look: a composition, expression and gaze always, an action unless a
+// project's brief sets its own (brief), and the rest only where open, as a taste idea keeps its
+// basis's look; a subject only where subject is true, for a new concept as far as its exploration
+// level strays.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
 	draw := func(id string, into *string) {
-		if err == nil {
-			*into, err = drawOption(ctx, tx, account, id, lists[id], rng)
+		if err != nil {
+			return
 		}
+		options := lists[id]
+		if len(avoid) > 0 {
+			options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
+				return excluded(o.value, avoid)
+			})
+			if len(options) == 0 {
+				return
+			}
+		}
+		*into, err = drawOption(ctx, tx, account, id, options, rng)
 	}
 	draw("framing", &l.Framing)
 	if !brief {
@@ -118,6 +129,9 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 // latest liked or passed ideas; an accepted idea counts for neither. It is "" where there is none to
 // draw.
 func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], rng *rand.Rand) (string, error) {
+	if len(options) == 0 {
+		return "", nil
+	}
 	recent, err := column(ctx, tx, `SELECT inputs->>?2 FROM dream_cards WHERE account_id=?1 AND kind='image' AND status!='withdrawn'
 		AND inputs->>?2 IS NOT NULL ORDER BY id DESC LIMIT ?3`, account, key, varietyHistory)
 	if err != nil {

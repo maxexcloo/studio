@@ -754,7 +754,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	} else if pending.Source == "love" {
-		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering.Phrases()); err != nil {
+		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering); err != nil {
 			return err
 		}
 	}

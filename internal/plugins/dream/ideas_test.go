@@ -682,7 +682,7 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
 	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
 	s := &service{Store: db, Taste: tasted(db, nil)}
-	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, "sometimes", nil); err != nil {
+	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, "sometimes", taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
 	jobs, err := s.makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})

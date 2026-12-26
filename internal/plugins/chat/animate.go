@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -135,13 +136,24 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}
-	if s.Enabled("taste") && s.Taste != nil {
+	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return brief, err
 		}
 		brief.Taste = steering.Lines()
 		brief.Never = steering.Phrases()
+		if steering.On && s.Taste.Notes != nil {
+			if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+				notes, err := s.Taste.Notes(ctx, tx, a.ID, 5)
+				for _, n := range notes {
+					brief.Taste = append(brief.Taste, "Their note: "+n.Text)
+				}
+				return err
+			}); err != nil {
+				return brief, err
+			}
+		}
 	}
 	brief.Guides, err = s.guides(ctx, a, models, input.GenerationModel)
 	return brief, err
@@ -295,6 +307,24 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	return written.Prompt, err
 }
 
+func (s *service) wantedMotion(ctx context.Context, a store.Account, prompt string) error {
+	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Broken == nil {
+		return nil
+	}
+	never, _, err := s.Taste.Broken(ctx, a.ID, h3.Descriptive(prompt))
+	if err != nil {
+		return err
+	}
+	if len(never) == 0 {
+		return nil
+	}
+	quoted := make([]string, len(never))
+	for i, phrase := range never {
+		quoted[i] = `"` + phrase + `"`
+	}
+	return plugin.Ruled{Rule: "taste", Err: plugin.ToolError{Message: "Your taste never includes " + strings.Join(quoted, ", ") + "; rewrite the prompt without them"}}
+}
+
 // Animate writes a motion prompt for each item, unless one was reviewed, and queues the videos
 // in one batch. With run false it only writes the prompts for review.
 func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInput, run bool) (animateResult, error) {
@@ -329,7 +359,11 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if err != nil {
 		return result, err
 	}
-	if input.Prompt == "" {
+	if input.Prompt != "" {
+		if err := s.wantedMotion(ctx, a, input.Prompt); err != nil {
+			return result, err
+		}
+	} else {
 		if _, err := s.model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
@@ -353,6 +387,10 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 				} else {
 					result.Prompts[i].Error = "Studio couldn't write this motion prompt"
 				}
+				return
+			}
+			if err := s.wantedMotion(ctx, a, prompt); err != nil {
+				result.Prompts[i].Error = err.Error()
 				return
 			}
 			result.Prompts[i].Prompt = prompt
