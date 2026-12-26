@@ -180,12 +180,13 @@ func (c *Client) modelsTTL() time.Duration {
 	return 0
 }
 
-// InvalidateModels drops any cached GET /v1/models response and LoRA fit basis so the next read
-// sees fresh Radiance state immediately after a fleet write.
+// InvalidateModels drops any cached GET /v1/models response, fleet snapshot and LoRA fit basis so
+// the next read sees fresh Radiance state immediately after a fleet write.
 func (c *Client) InvalidateModels() {
 	c.mu.Lock()
 	c.modelsCache = nil
 	c.modelsAt = time.Time{}
+	c.fleetAt = time.Time{}
 	c.basis = fitBasis{}
 	c.mu.Unlock()
 }

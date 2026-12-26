@@ -243,3 +243,98 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 	}
 	return jobs, nil
 }
+
+const preloadCooldown = 15 * time.Second
+
+type fleetPreloader interface {
+	preload(context.Context, string) error
+	invalidateFleet()
+}
+
+func (q *Queue) invalidateFleet() {
+	for _, provider := range q.providers {
+		if fp, ok := provider.(fleetPreloader); ok {
+			fp.invalidateFleet()
+			return
+		}
+	}
+}
+
+// Preload asks Radiance to start loading model asynchronously (wait=0) when it is cold or parked
+// and doing so will not evict or contend with active work: no model on its server is busy, and
+// either free VRAM fits it or no paced GPU job is active.
+func (q *Queue) Preload(ctx context.Context, model string) {
+	if q == nil || model == "" || radiance.CloudModel(model) {
+		return
+	}
+	var preloader fleetPreloader
+	for _, provider := range q.providers {
+		if fp, ok := provider.(fleetPreloader); ok {
+			preloader = fp
+			break
+		}
+	}
+	if preloader == nil {
+		return
+	}
+	q.ensureFleet(ctx)
+	q.mu.Lock()
+	if q.draining || q.view == nil || time.Since(q.view.at) > fleetStale {
+		q.mu.Unlock()
+		return
+	}
+	target := model
+	if card := q.view.cards[model]; card.Virtual && len(card.Pool) > 0 {
+		if fits := q.fitting(model); fits != "" {
+			target = fits
+		} else if one, two := q.members(model); one != "" {
+			if q.gpuUse == config.GPUSideBySide {
+				target = one
+			} else {
+				target = two
+			}
+		} else {
+			target = card.Pool[0]
+		}
+	}
+	if time.Since(q.preloaded[target]) < preloadCooldown {
+		q.mu.Unlock()
+		return
+	}
+	var row *radiance.FleetModel
+	for i := range q.view.fleet.Models {
+		m := &q.view.fleet.Models[i]
+		if !m.Adapter && m.ID == target {
+			row = m
+			break
+		}
+	}
+	if row == nil || (row.State != "cold" && row.State != "parked") {
+		q.mu.Unlock()
+		return
+	}
+	for _, m := range q.view.fleet.Models {
+		if !m.Adapter && m.TextServer == row.TextServer && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading") {
+			q.mu.Unlock()
+			return
+		}
+	}
+	fits := !row.TextServer && q.view.fleet.Fits(target)
+	pacedActive := slices.ContainsFunc(slices.Collect(maps.Values(q.active)), func(r *run) bool { return r.paced })
+	if !fits && pacedActive {
+		q.mu.Unlock()
+		return
+	}
+	if q.preloaded == nil {
+		q.preloaded = map[string]time.Time{}
+	}
+	q.preloaded[target] = time.Now()
+	q.mu.Unlock()
+	q.wg.Go(func() {
+		pctx, cancel := context.WithTimeout(q.ctx, 15*time.Second)
+		defer cancel()
+		if err := preloader.preload(pctx, target); err != nil && q.ctx.Err() == nil {
+			slog.Debug("Preload model skipped", "model", target, "error", err)
+		}
+	})
+}

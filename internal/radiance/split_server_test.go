@@ -213,3 +213,35 @@ func TestWithTextServerPlainOpenAIServerWithoutFleet(t *testing.T) {
 		t.Fatalf("ReachText on 401 = %v, want mention of STUDIO_RADIANCE_TEXT_API_KEY", err)
 	}
 }
+
+func TestFleetLoadCachesWithinTTLAndInvalidates(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/admin/fleet" {
+			hits.Add(1)
+			fmt.Fprint(w, `{"version":"1.0","models":[{"id":"flux","state":"resident"}],"cards":[{"card":0,"free_bytes":1000}]}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	client := radiance.New(srv.URL, "")
+	client.FleetTTL = 5 * 1e9 // 5s
+	if _, err := client.FleetLoad(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FleetLoad(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected 1 fleet fetch within TTL, got %d", got)
+	}
+	client.InvalidateFleet()
+	if _, err := client.FleetLoad(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("expected second fetch after InvalidateFleet, got %d", got)
+	}
+}

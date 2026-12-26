@@ -255,6 +255,10 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
+	jobs.SetOnAttend(background.Touch)
+	for _, event := range []string{"job.done", "job.failed", "job.cancelled"} {
+		hub.Observe(event, func(int64, any) { background.Wake() })
+	}
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: accounts.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,

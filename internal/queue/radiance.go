@@ -92,6 +92,14 @@ func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]ra
 	return fleet, cards, err
 }
 
+func (p imageProvider) preload(ctx context.Context, model string) error {
+	return p.client.ModelAction(ctx, model, "load")
+}
+
+func (p imageProvider) invalidateFleet() {
+	p.client.InvalidateFleet()
+}
+
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, waiting for room or failed to load; empty
 // while it only waits its turn. failure is what the run fails with if the load keeps failing,

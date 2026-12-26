@@ -119,6 +119,8 @@ type Background struct {
 	last  time.Time
 	until time.Time
 	blind bool
+	// wake closes and swaps when a GPU job finishes so fleet-blocked background work retries at once.
+	wake chan struct{}
 	// held is why each model's background work of each kind last waited, until it goes again.
 	held map[heldKey]string
 	// refusal is why the last request failed for anything but a busy server; "" once one succeeds.
@@ -137,8 +139,31 @@ func newBackground(load func(context.Context) (Fleet, error), window Window, per
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[heldKey]string{},
+		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), wake: make(chan struct{}), held: map[heldKey]string{},
 	}
+}
+
+// Wake nudges background workers waiting on a busy Radiance fleet so they re-check immediately
+// once a job ends rather than waiting out the full poll interval.
+func (b *Background) Wake() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	if b.wake != nil {
+		close(b.wake)
+		b.wake = make(chan struct{})
+	}
+	b.mu.Unlock()
+}
+
+func (b *Background) wakeChan() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.wake == nil {
+		b.wake = make(chan struct{})
+	}
+	return b.wake
 }
 
 // Do runs call, one request of background work for model, once it may go. It returns
@@ -155,11 +180,17 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 			return ctx.Err()
 		}
 		wait, why := b.wait(work)
+		fleetWait := false
 		if wait == 0 && b.load != nil {
 			wait, why = b.check(ctx, work, model)
+			fleetWait = wait > 0
 		}
 		if wait == 0 {
 			break
+		}
+		var wake <-chan struct{}
+		if fleetWait {
+			wake = b.wakeChan()
 		}
 		<-b.turn
 		if why != "" {
@@ -170,6 +201,8 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-wake:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}
@@ -271,21 +304,31 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 	case err != nil:
 		return max(b.poll, b.spacing), "Radiance's fleet can't be read"
 	}
-	found := false
+	var target *FleetModel
+	for i := range fleet.Models {
+		m := &fleet.Models[i]
+		if !m.Adapter && (m.ID == model || slices.Contains(m.Aliases, model)) {
+			target = m
+			break
+		}
+	}
+	if target == nil {
+		return b.poll, model + " is not in Radiance's fleet"
+	}
+	if target.State != "resident" && !b.parks(*target, work) && (work == Text || !fleet.room(*target, work)) {
+		return b.poll, target.ID + " is " + target.State
+	}
+	if target.Waiting > 0 {
+		return b.poll, fmt.Sprintf("%d requests wait for %s, %s", target.Waiting, target.ID, cmp.Or(target.WaitingFor, target.State))
+	}
+	if work == Vision && target.InFlight > 0 {
+		return b.poll, target.ID + " is running"
+	}
 	for _, m := range fleet.Models {
+		if m.Adapter || m.ID == target.ID || m.TextServer != target.TextServer {
+			continue
+		}
 		switch {
-		case m.Adapter:
-		case m.ID == model || slices.Contains(m.Aliases, model):
-			found = true
-			if m.State != "resident" && !b.parks(m, work) && (work == Text || !fleet.room(m, work)) {
-				return b.poll, m.ID + " is " + m.State
-			}
-			if m.Waiting > 0 {
-				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
-			}
-			if work == Vision && m.InFlight > 0 {
-				return b.poll, m.ID + " is running"
-			}
 		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0 && m.State != "failed":
 			why := m.ID + " is " + m.State
 			if m.WaitingFor != "" {
@@ -295,9 +338,6 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		case work == Vision && m.InFlight > 0:
 			return b.poll, m.ID + " is running"
 		}
-	}
-	if !found {
-		return b.poll, model + " is not in Radiance's fleet"
 	}
 	return 0, ""
 }
@@ -317,14 +357,14 @@ const embeddingRoom = 5 << 29 // 2.5 GiB
 // this way, a vision model only once Radiance knows its charge; production parks or evicts them as
 // usual when it needs the room.
 func (f Fleet) room(m FleetModel, work Work) bool {
-	if work == Vision && m.Charge == 0 {
+	if m.TextServer || work == Vision && m.Charge == 0 {
 		return false
 	}
 	if m.State != "cold" && m.State != "parked" {
 		return false
 	}
 	for _, other := range f.Models {
-		if !other.Adapter && (other.InFlight > 0 || other.Waiting > 0 || other.State == "resident" && other.TP >= 2) {
+		if !other.Adapter && other.TextServer == m.TextServer && (other.InFlight > 0 || other.Waiting > 0 || other.State == "resident" && other.TP >= 2) {
 			return false
 		}
 	}
