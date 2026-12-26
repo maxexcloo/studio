@@ -69,8 +69,35 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { counts, err = s.deck(ctx, tx, a.ID); return }); err != nil {
 		t.Fatal(err)
 	}
-	if counts.Image.Ready != 1 || counts.Image.Comparisons != 2 {
-		t.Fatalf("the comparison and the set should count apart from the single result: %+v", counts.Image)
+	if counts.Image.Ready != 2 || counts.Image.Comparisons != 1 {
+		t.Fatalf("only comparisons should count apart from the feed's other ready cards: %+v", counts.Image)
+	}
+}
+
+func TestLovePairsDoNotCountAgainstComparisonUnseen(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for range comparisonUnseen + 5 {
+			id := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil, nil})
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET source='love' WHERE id=?", id); err != nil {
+				return err
+			}
+		}
+		comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil, nil})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	var counts deckCounts
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { counts, err = s.deck(ctx, tx, a.ID); return }); err != nil {
+		t.Fatal(err)
+	}
+	if counts.Image.Comparisons != 1 || counts.Image.Ready != comparisonUnseen+5 {
+		t.Fatalf("love pairs must not count against comparisonUnseen: %+v", counts.Image)
 	}
 }
 

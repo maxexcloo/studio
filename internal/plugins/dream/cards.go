@@ -221,10 +221,9 @@ func interleave[T any](a, b []T, key func(T) string) []T {
 	return out
 }
 
-// apart counts a card apart from the feed's other ready cards, against its own unseen limit: a
-// comparison, or any card with more than one result to judge, such as a series.
-const apart = `(c.source='comparison' OR (SELECT count(*) FROM dream_jobs d JOIN media m ON m.job_id=d.job_id
-	WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL)>1)`
+// apart counts only actual comparisons apart from the feed's other ready cards, against
+// comparisonUnseen, so multi-result love pairs and series sets never starve comparisons.
+const apart = `(c.source='comparison')`
 
 // cards is the Dream feed: the ready cards, comparisons and sets among them; the unfinished ones are
 // counted apart.

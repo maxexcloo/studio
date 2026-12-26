@@ -47,6 +47,8 @@ type mix struct {
 	images int
 	// runs counts Dream's jobs on each model over runDays.
 	runs map[string]int
+	// inDeck holds LoRAs already loaded on an unseen ready, pending or generating card of this kind.
+	inDeck map[string]bool
 	// last is the model of Dream's last clip.
 	last string
 	// keep is the model of an unfinished Radiance run of the kind.
@@ -93,7 +95,7 @@ func (s *service) readLeaning(ctx context.Context, account int64) (leaning, erro
 // dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design, and a pass as too
 // similar or a glitch says nothing of taste.
 func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, error) {
-	m := mix{judged: map[string]tally{}, used: map[string]int{}, runs: map[string]int{}}
+	m := mix{judged: map[string]tally{}, used: map[string]int{}, runs: map[string]int{}, inDeck: map[string]bool{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND c.decided_by='you' AND dm.choice IN ('like','pass')
@@ -177,6 +179,50 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 	if err := rows.Close(); err != nil {
 		return m, err
 	}
+	deckRows, err := tx.QueryContext(ctx, `SELECT j.request FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
+		WHERE c.account_id=?1 AND c.kind=?2 AND c.status IN ('ready','generating') AND d.active=1
+		UNION ALL
+		SELECT coalesce(c.inputs->'$.params','{}') FROM dream_cards c
+		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='pending'`, account, kind)
+	if err != nil {
+		return m, err
+	}
+	for deckRows.Next() {
+		var raw []byte
+		if err := deckRows.Scan(&raw); err != nil {
+			deckRows.Close()
+			return m, err
+		}
+		var params struct{ LoRAs any }
+		_ = json.Unmarshal(raw, &params)
+		for _, l := range stackOf(params.LoRAs) {
+			if l.Name != "" {
+				m.inDeck[l.Name] = true
+			}
+		}
+	}
+	if err := deckRows.Close(); err != nil {
+		return m, err
+	}
+	mediaRows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.name FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+		JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id
+		WHERE c.account_id=?1 AND c.kind=?2 AND c.status='ready' AND d.active=1 AND m.deleted_at IS NULL`, account, kind)
+	if err != nil {
+		return m, err
+	}
+	for mediaRows.Next() {
+		var name string
+		if err := mediaRows.Scan(&name); err != nil {
+			mediaRows.Close()
+			return m, err
+		}
+		if name != "" {
+			m.inDeck[name] = true
+		}
+	}
+	if err := mediaRows.Close(); err != nil {
+		return m, err
+	}
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=? AND kind=? AND source='explore'`, account, kind).Scan(&m.explored)
 	return m, err
 }
@@ -241,15 +287,37 @@ func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 	})
 }
 
-// untried is a LoRA of the catalogue no judged result has loaded yet, drawn evenly; "" without one.
+// untried is a LoRA of the catalogue no judged result has loaded yet and no unseen card in the
+// deck already loads, drawn evenly; "" without one.
 func (m mix) untried(catalogue []string, rng *rand.Rand) string {
 	fresh := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool {
-		return m.judged["lora:"+name].total > 0 || !m.lean.allows("lora:"+name)
+		return m.judged["lora:"+name].total > 0 || m.inDeck[name] || !m.lean.allows("lora:"+name)
 	})
 	if len(fresh) == 0 {
 		return ""
 	}
 	return fresh[rng.IntN(len(fresh))]
+}
+
+// drawLoRA draws an eligible LoRA from catalogue weighted by its mix weight and model pairing,
+// excluding poorly rated and Taste-avoided LoRAs; "" without one.
+func (m mix) drawLoRA(catalogue []string, paired func(string) float64, rng *rand.Rand) string {
+	eligible := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool {
+		return !m.lean.allows("lora:"+name) || m.lean.of("lora:"+name) < 1 || m.judged["lora:"+name].poor()
+	})
+	if len(eligible) == 0 {
+		return ""
+	}
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(1, 2))
+	}
+	return drawn(rng, eligible, func(name string) float64 {
+		w := m.weight("lora:" + name)
+		if paired != nil {
+			w *= paired(name)
+		}
+		return w
+	})
 }
 
 // favourite is the catalogue's LoRA the person favours most, less its share of the latest images

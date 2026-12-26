@@ -142,17 +142,48 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	}
 }
 
-// A long clip is a scene of several beats, with more shots and words than a moment holds.
+// A long clip is a scene of several beats, with more shots and words than a moment holds, and
+// must never contradict multi-beat progression with single-take rules.
 func TestLongClipsAreScenes(t *testing.T) {
 	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Plan: &Plan{Shots: 6}}
 	got := long.Instruction()
-	for _, want := range []string{"This is a long clip", "4 to 6 beats", "at most 6 shots", "about 570 words", "about 60 spoken words"} {
+	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 570 words", "about 60 spoken words"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a long clip's instruction lacks %q:\n%s", want, got)
 		}
 	}
+	if strings.Contains(got, "never to a new event; one continuous take is fine") {
+		t.Errorf("a long clip's instruction must not contradict multi-beat progression:\n%s", got)
+	}
+	singleShot := "integrated_multimodal_description: [Shot 1] The woman in the red coat walks slowly.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"
+	if problem := long.Check(&Written{Prompt: singleShot}); !strings.Contains(problem, "multiple sequential shots") {
+		t.Errorf("a 0-cut long H3 clip should be rejected, got %q", problem)
+	}
 	long.Seconds = 8
 	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "at most 3 shots") {
 		t.Errorf("an eight-second clip is a moment:\n%s", short)
+	}
+}
+
+func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
+	b := Brief{
+		Model:        "MiniMax H3",
+		Family:       H3Family,
+		Seconds:      8,
+		Scene:        "A cyclist crosses a bridge.",
+		LoRAs:        []string{"film_grain (Film Grain: role: style; prompting guide: Use 35mm film language.)"},
+		OfferedLoRAs: []string{"pan_sweep (Pan Sweep: role: concept; triggers: sweeping pan; prompting guide: Open with a sweeping pan.)"},
+	}
+	got := b.Instruction()
+	for _, want := range []string{
+		"This clip loads these LoRAs",
+		"Use 35mm film language.",
+		"Optional LoRAs you may load",
+		"Open with a sweeping pan.",
+		`"loras":`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instruction missing %q:\n%s", want, got)
+		}
 	}
 }

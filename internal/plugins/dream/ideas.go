@@ -286,6 +286,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 						}
 					} else if c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
+						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
+							return err
+						}
 					}
 					b.finish(&c)
 					return nil
@@ -329,6 +332,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				if c.Prompt != "" && c.Members <= available {
 					if c.Source == "change" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
+						if draft.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, loraIDs(draft.offered, draft.loras)); err != nil {
+							return err
+						}
 					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
 						draft.excluded = b.steering.Phrases()
 					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
@@ -373,7 +379,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		break
 	}
 	if c.Kind == "video" && c.Source != "remaster" && c.Source != "comparison" {
-		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips)
+		if !s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) && c.Source == "extend" {
+			// Never queue an unwritten extend card that would replay the prior clip's prompt verbatim.
+			if firstOnly {
+				return card{}, errNothing
+			}
+			return card{}, errUnwritten
+		}
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
@@ -636,7 +648,7 @@ func (b builder) idea() (card, error) {
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
-		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, sized: made, withLoRAs: loraLean > 1 && !made}
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, sized: made}
 	return withInputs(c, in), nil
 }
 
@@ -680,17 +692,20 @@ func (b builder) basis() (string, error) {
 
 // prefer sets what the account's comparisons and Taste favour on a new card for model (prefer).
 func (b builder) prefer(model string, params map[string]any) {
-	prefer(params, model, b.catalogue[model], b.learnt, b.rng.Float64(), b.mix)
+	prefer(params, model, b.catalogue[model], b.learnt, b.rng.Float64(), b.mix, b.rng)
 }
 
 // offeredLoRAs is how many LoRAs a writer is offered: the learnt one and others for the model.
 const offeredLoRAs = 3
 
 // offer is the learnt LoRA stack's first and up to offeredLoRAs-1 others of the model's catalogue,
-// drawn by their weight in the mix and on the model, each at the strength Dream starts it from.
+// drawn by their weight in the mix and on the model (excluding poorly rated and Taste-avoided
+// LoRAs), each at the strength Dream starts it from.
 func (b builder) offer(model string, learnt []lora) []lora {
 	out := learnt[:1]
-	others := slices.DeleteFunc(slices.Clone(b.catalogue[model]), func(name string) bool { return name == out[0].Name })
+	others := slices.DeleteFunc(slices.Clone(b.catalogue[model]), func(name string) bool {
+		return name == out[0].Name || !b.mix.lean.allows("lora:"+name) || b.mix.lean.of("lora:"+name) < 1 || b.mix.judged["lora:"+name].poor()
+	})
 	for len(out) < offeredLoRAs && len(others) > 0 {
 		name := drawn(b.rng, others, func(name string) float64 { return b.mix.weight("lora:"+name) * b.learnt.paired(name, model) })
 		others = slices.DeleteFunc(others, func(n string) bool { return n == name })
@@ -1016,7 +1031,8 @@ func (b builder) series() (card, error) {
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, mode: "recreate", shots: shots}
+	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, mode: "recreate", shots: shots,
+		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
 
@@ -1115,7 +1131,8 @@ func (b builder) change() (card, error) {
 			if p != nil {
 				c.ProjectID = &p.ID
 			}
-			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Instruction, source: source.prompt, mode: in.Mode}
+			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Instruction, source: source.prompt, mode: in.Mode,
+				loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 			return withInputs(c, in), nil
 		}
 	}
@@ -1395,17 +1412,51 @@ func (b builder) animated(limit int) (card, error) {
 		}
 		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}
-		// What comparisons taught steers the clip only while Dream's taste is on.
-		if b.steering.On {
-			b.prefer(in.Model, params)
+		var offered []lora
+		addOffered := func(l lora) {
+			if len(offered) >= offeredLoRAs || slices.ContainsFunc(offered, func(e lora) bool { return e.Name == l.Name }) {
+				return
+			}
+			offered = append(offered, l)
 		}
-		if _, set := params["loras"]; !set && b.rng.Float64() < untriedShare {
+		if b.steering.TraitLean("loras") >= 1 && (p == nil || !p.Constraints.NoLoRAs) {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
-				return p != nil && !p.Constraints.allows(name) || b.learnt.loras.Conflict(nil, name, prompt) != ""
+				return p != nil && !p.Constraints.allows(name) || b.learnt.loras.Conflict(nil, name, prompt) != "" ||
+					!b.mix.lean.allows("lora:"+name) || b.mix.lean.of("lora:"+name) < 1 || b.mix.judged["lora:"+name].poor()
 			})
+			// What comparisons taught steers the clip only while Dream's taste is on; candidate
+			// LoRAs are offered to the motion writer rather than bolted onto the image blindly.
+			if b.steering.On && len(fitting) > 0 {
+				pref := map[string]any{}
+				prefer(pref, in.Model, fitting, b.learnt, 0, b.mix, b.rng)
+				for _, l := range stackOf(pref["loras"]) {
+					addOffered(l)
+				}
+				delete(pref, "loras")
+				maps.Copy(params, pref)
+			}
 			if fresh := b.mix.untried(fitting, b.rng); fresh != "" {
-				params["loras"] = []lora{b.learnt.recorded(fresh)}
-				c.Reason = "Animating an image you liked with the " + b.learnt.loras.Name(fresh) + " LoRA"
+				addOffered(b.learnt.recorded(fresh))
+			}
+			// Fill remaining offer slots weighted by mix weight and model pairing, skipping
+			// unjudged LoRAs already waiting in the deck.
+			rest := slices.DeleteFunc(slices.Clone(fitting), func(name string) bool {
+				return slices.ContainsFunc(offered, func(e lora) bool { return e.Name == name }) ||
+					(b.mix.judged["lora:"+name].total == 0 && b.mix.inDeck[name])
+			})
+			for len(offered) < offeredLoRAs && len(rest) > 0 {
+				name := drawn(b.rng, rest, func(name string) float64 { return b.mix.weight("lora:"+name) * b.learnt.paired(name, in.Model) })
+				rest = slices.DeleteFunc(rest, func(n string) bool { return n == name })
+				addOffered(b.learnt.recorded(name))
+			}
+		}
+		if len(offered) > 0 {
+			c.clip.offered = offered
+			c.clip.known = b.learnt.loras
+			if b.tx != nil {
+				if about, err := readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, names(offered)); err == nil {
+					c.clip.about = about
+				}
 			}
 		}
 		if len(params) > 0 {

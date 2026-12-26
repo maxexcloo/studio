@@ -173,3 +173,43 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
 	}
 }
+
+func TestUntriedSkipsLoRAsAlreadyInDeck(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var m mix
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		add := func(status, lora string) error {
+			var cardID, jobID int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,'single','video',?,'fixture','fixture',0,'animate') RETURNING id`, a.ID, status).Scan(&cardID); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,'video','h3',json_object('loras',json_array(json_object('name',?,'weight',1))),'done',unixepoch()*1000,0) RETURNING id`, a.ID, lora).Scan(&jobID); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id,active) VALUES (?,?,1)", cardID, jobID)
+			return err
+		}
+		if err := add("ready", "waiting_lora"); err != nil {
+			return err
+		}
+		if err := add("generating", "busy_lora"); err != nil {
+			return err
+		}
+		var err error
+		m, err = readMix(ctx, tx, a.ID, "video")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.untried([]string{"waiting_lora", "busy_lora", "fresh_lora"}, seeded()); got != "fresh_lora" {
+		t.Fatalf("untried should skip LoRAs already on ready or generating cards, got %q (inDeck=%v)", got, m.inDeck)
+	}
+	if got := m.untried([]string{"waiting_lora", "busy_lora"}, seeded()); got != "" {
+		t.Fatalf("untried should return empty when every unjudged LoRA is already in the deck, got %q", got)
+	}
+}

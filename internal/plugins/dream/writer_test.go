@@ -613,3 +613,200 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
 	}
 }
+
+func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	seedLoRAs := func(t *testing.T, db *store.Store) {
+		t.Helper()
+		if err := library.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+				VALUES (0,'loras','ink_wash','Ink Wash','Sumi-e brush texture','{"role":"style","triggers":["sumi ink","brushwork"],"guidance":"Describe ink bleeds on cold-press paper."}',0,1),
+				       (0,'guides','ink_wash','Ink Wash Guide','','{"instruction":"Keep backgrounds spare with high contrast."}',0,1),
+				       (0,'guides','minimax_h3','H3 Guide','','{"instruction":"Lead with a single concrete physical action."}',0,1)`); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Video writeIdea receives both the video model's prompting guide and full LoRA metadata + guides,
+	// and never force-attaches an offered LoRA when the writer returns [].
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A ferryman poles a skiff through reeds at first light.","loras":[]}`)
+	seedLoRAs(t, s.Store)
+	c := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	w := writing{
+		template: c.Prompt,
+		kind:     "video",
+		model:    "h3",
+		offered:  []lora{{Name: "ink_wash", Weight: 0.8}},
+	}
+	if !s.writeIdea(ctx, a, &c, w) {
+		t.Fatal("writeIdea should succeed")
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if len(stackOf(in.Params["loras"])) != 0 {
+		t.Fatalf("writeIdea must not force-attach unchosen LoRAs: %v", in.Params["loras"])
+	}
+	for _, want := range []string{
+		"Lead with a single concrete physical action.",
+		"Ink Wash: Sumi-e brush texture",
+		"role: style",
+		"triggers: sumi ink, brushwork",
+		"Describe ink bleeds on cold-press paper.",
+		"Keep backgrounds spare with high contrast.",
+	} {
+		if !strings.Contains((*sent)[0], want) {
+			t.Errorf("video writeIdea prompt missing %q:\n%s", want, (*sent)[0])
+		}
+	}
+
+	// writeChange passes loaded LoRA details and prompting guides to the change writer.
+	s, a, sent = fakeChat(t, "resident", `{"prompt":"A ferryman poles a skiff through misty reeds in sumi ink."}`)
+	seedLoRAs(t, s.Store)
+	c = card{Prompt: "template", Inputs: json.RawMessage(`{"params":{"loras":[{"name":"ink_wash","weight":0.8}]}}`)}
+	s.writeChange(ctx, a, &c, writing{
+		kind:   "image",
+		model:  "m",
+		mode:   "recreate",
+		change: "Add morning mist.",
+		source: "A ferryman poles a skiff through reeds.",
+		loras:  []string{"ink_wash"},
+	})
+	for _, want := range []string{"sumi ink, brushwork", "Describe ink bleeds on cold-press paper.", "Keep backgrounds spare with high contrast."} {
+		if !strings.Contains((*sent)[0], want) {
+			t.Errorf("writeChange prompt missing %q:\n%s", want, (*sent)[0])
+		}
+	}
+
+	// writeClip passes offered LoRA metadata + guides, attaches chosen LoRAs and drops unchosen ones.
+	replyWithLoRA, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{"ink_wash"}})
+	replyNoLoRA, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{}})
+	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	for _, tc := range []struct {
+		name  string
+		reply string
+		want  []string
+	}{
+		{"chosen", string(replyWithLoRA), []string{"ink_wash"}},
+		{"dropped", string(replyNoLoRA), nil},
+	} {
+		s, a, sent := fakeChat(t, "resident", tc.reply)
+		seedLoRAs(t, s.Store)
+		c := card{
+			Kind:   "video",
+			Source: "animate",
+			Reason: "Animating an image you liked",
+			Prompt: "a ferryman in reeds",
+			Inputs: json.RawMessage(`{"model":"h3"}`),
+			clip:   clipWriting{theme: "Cut once.", offered: []lora{{Name: "ink_wash", Weight: 0.7}}},
+		}
+		if !s.writeClip(ctx, a, &c, cards, 8, "off") {
+			t.Fatalf("%s: writeClip should succeed", tc.name)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		if got := names(stackOf(in.Params["loras"])); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: loras = %v, want %v", tc.name, got, tc.want)
+		}
+		if len(tc.want) > 0 && !strings.Contains(c.Reason, "Ink Wash LoRA") {
+			t.Errorf("%s: expected reason to name chosen LoRA, got %q", tc.name, c.Reason)
+		}
+		if len(tc.want) == 0 && strings.Contains(c.Reason, "LoRA") {
+			t.Errorf("%s: reason should not mention unchosen LoRA, got %q", tc.name, c.Reason)
+		}
+		for _, want := range []string{"sumi ink, brushwork", "Describe ink bleeds on cold-press paper.", "Keep backgrounds spare with high contrast."} {
+			if !strings.Contains((*sent)[0], want) {
+				t.Errorf("%s: writeClip prompt missing %q:\n%s", tc.name, want, (*sent)[0])
+			}
+		}
+	}
+}
+
+func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	// Fallback when writeClip fails must reset long rolling-window seconds to single-window default.
+	s, a, _ := fakeChat(t, "resident", "not json", "still not json")
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	longCard := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 241, MaxLongFrames: 1200, FrameStep: 8, FPS: 24}}}
+	c := card{Kind: "video", Source: "animate", Prompt: "a lantern sways", Inputs: json.RawMessage(`{"model":"h3","params":{"seconds":"30"}}`)}
+	if s.writeClip(ctx, a, &c, longCard, 8, "off") {
+		t.Fatal("writeClip should report false when the writer fails")
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Params["seconds"] != "8" {
+		t.Fatalf("failed writeClip must reset long seconds to single-window default, got %v", in.Params["seconds"])
+	}
+
+	// writeLoveClip must keep take 2's long seconds in Sides[1].Params without leaking into shared Params or take 1.
+	longReply := written(h3Prompt)
+	s, a, _ = fakeChat(t, "resident", longReply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	var clipID, cardID int64
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings,title)
+			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','h3',0,'star','{"size":"768x1152","seconds":5}','Swaying Lantern') RETURNING id`, a.ID).Scan(&clipID); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (?,'pair',2,'video','pending','the lantern sways','love',0,'love',?,json_object('sourceMedia',?)) RETURNING id`, a.ID, clipID, clipID).Scan(&cardID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Run until take 2 rolls a long clip (35% chance on "often") and verify take 1 stays at 5s.
+	sawLong := false
+	for range 40 {
+		loveCard := card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
+		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, longCard, 8, "often", nil); err != nil {
+			t.Fatal(err)
+		}
+		var loveIn inputs
+		_ = json.Unmarshal(loveCard.Inputs, &loveIn)
+		if _, leaked := loveIn.Params["seconds"]; leaked {
+			t.Fatalf("writeLoveClip must never overwrite shared in.Params[seconds]: %+v", loveIn.Params)
+		}
+		if len(loveIn.Sides) != 2 {
+			t.Fatalf("expected two sides with isolated seconds: %+v", loveIn.Sides)
+		}
+		if loveIn.Sides[0].Params["seconds"] != "5" {
+			t.Fatalf("take 1 must preserve original clip length 5s, got %+v", loveIn.Sides[0].Params)
+		}
+		if sec, ok := number(loveIn.Sides[1].Params["seconds"]); ok && sec >= motion.LongSeconds {
+			sawLong = true
+			break
+		}
+	}
+	if !sawLong {
+		t.Fatal("expected take 2 to roll a long clip within 40 tries on often")
+	}
+}
+
+func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	// Verbatim repeat of the prior clip's prompt must be rejected on extend, returning false when retries fail.
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A woman walks across a wet boardwalk at dawn."}`, `{"prompt":"A woman walks across a wet boardwalk at dawn."}`)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	c := card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`)}
+	if s.writeClip(ctx, a, &c, cards, 8, "off") {
+		t.Fatal("extend writeClip must return false when the writer only repeats the source prompt")
+	}
+	if len(*sent) != 2 || !strings.Contains((*sent)[1], "repeats the previous clip") {
+		t.Fatalf("expected retry rejecting verbatim source prompt repeat: %v", *sent)
+	}
+}

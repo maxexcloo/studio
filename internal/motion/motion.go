@@ -48,6 +48,11 @@ type Brief struct {
 	// what the person's taste never includes.
 	Taste []string
 	Never []string
+	// LoRAs are descriptions and prompting guides of LoRAs already loaded on this clip.
+	LoRAs []string
+	// OfferedLoRAs are candidate LoRAs ("id (details and prompting guide)") the writer may load up
+	// to two of only where they genuinely fit the opening picture/scene and motion.
+	OfferedLoRAs []string
 }
 
 // Plan is a clip's variety slot: each part is what the writer is told. Story, Camera, Lens and
@@ -179,6 +184,8 @@ func (b Brief) Instruction() string {
 	switch {
 	case shots == 1:
 		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, its action finished by about %.1f seconds.", length, math.Round(seconds*8)/10))
+	case seconds >= LongSeconds:
+		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development, and the final beat finishes by about %.1f seconds.", length, max(2, shots-2), shots, shots, opening, math.Round(seconds*8)/10))
 	case b.Plan != nil:
 		add(fmt.Sprintf("The clip lasts %s seconds: at most %d shots. Cut only where a new angle or shot size shows the same action more clearly, never to a new event; one continuous take is fine. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds, and the action is finished by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
 	case b.Opening != nil:
@@ -238,7 +245,15 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	words := Words(seconds, h3)
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
 	add("Use American English spelling for the prompt description, while letting any spoken dialogue use the speaker's own natural accent and phrasing.")
-	add(prompts.JSON(`{"prompt": "<the prompt>"}`))
+	if len(b.LoRAs) > 0 {
+		add("This clip loads these LoRAs. Follow each LoRA's prompting guide and integrate its concepts and triggers naturally into the scene and motion rather than fighting them:\n- " + strings.Join(b.LoRAs, "\n- "))
+	}
+	if len(b.OfferedLoRAs) > 0 {
+		add("Optional LoRAs you may load (none, one, or at most two, by ID) ONLY where what a LoRA does genuinely fits " + opening + " and the motion you are directing. Most clips need none; never force an unrelated LoRA onto a scene, never stack two doing the same job, and leave off any LoRA for a subject or action that does not belong here. When you select a LoRA, follow its prompting guide and integrate its concepts naturally into the prompt:\n- " + strings.Join(b.OfferedLoRAs, "\n- "))
+		add(prompts.JSON(`{"prompt": "<the prompt>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`))
+	} else {
+		add(prompts.JSON(`{"prompt": "<the prompt>"}`))
+	}
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
 	}
@@ -357,7 +372,8 @@ func (b Brief) Messages() []radiance.ChatMessage {
 
 // Written is the motion writer's reply.
 type Written struct {
-	Prompt string `json:"prompt"`
+	Prompt string   `json:"prompt"`
+	LoRAs  []string `json:"loras,omitempty"`
 }
 
 // h3Sections are H3's section labels, in the order its prompt holds them.
@@ -388,6 +404,9 @@ func (b Brief) Check(w *Written) string {
 		}
 		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
 			return "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts."
+		}
+		if b.Seconds >= LongSeconds && b.shots() > 1 && !strings.Contains(description, "[Shot 2]") {
+			return "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take."
 		}
 	}
 	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {

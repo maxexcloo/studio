@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// kindCount counts the Dream feed's cards and, apart, the comparisons and sets ready to judge; Failed
+// kindCount counts the Dream feed's cards and, apart, the comparisons ready to judge; Failed
 // counts both, as Retry makes both again.
 type kindCount struct {
 	Ready       int `json:"ready"`

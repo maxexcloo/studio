@@ -300,7 +300,7 @@ const longerShare = 0.7
 // longLengths are the lengths in seconds a long clip draws from, on a model whose card continues a
 // clip past its usual longest; longShareFor picks how often Dream's own clips on such a model are
 // long, each a scene of several beats.
-var longLengths = []float64{20, 30}
+var longLengths = []float64{15, 20, 30, 45}
 
 func longShareFor(frequency string) float64 {
 	switch frequency {
@@ -309,7 +309,7 @@ func longShareFor(frequency string) float64 {
 	case "often":
 		return 0.35
 	default:
-		return 0.1
+		return 0.2
 	}
 }
 
