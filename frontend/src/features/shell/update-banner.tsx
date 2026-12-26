@@ -2,7 +2,7 @@ import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { onUpdateReady, update } from "../../pwa/register";
-import { isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { SNACKBAR } from "../../ui/notice-slot";
 
@@ -13,14 +13,21 @@ const [updateReady, setUpdateReady] = createSignal(
 );
 onUpdateReady(() => setUpdateReady(true));
 
+function AdminBinaryUpdate() {
+  const me = useMe();
+  return (
+    <Show when={me.data?.updates}>
+      <BinaryUpdateBanner />
+    </Show>
+  );
+}
+
 /**
  * A newer build's worker has taken control, or (for administrators on a standalone binary) a new
  * GitHub release is available to install. A bar under a phone's top bar, and on desktop a snackbar
  * that stays in the toaster.
  */
 export function UpdateBanner() {
-  const me = useMe();
-  const deployment = useDeployment();
   return (
     <>
       <Show when={updateReady()}>
@@ -41,9 +48,9 @@ export function UpdateBanner() {
           </Button>
         </div>
       </Show>
-      <Show when={!updateReady() && isAdmin(me) && deployment.data?.updates}>
+      <Show when={!updateReady()}>
         <Loading fallback={null}>
-          <BinaryUpdateBanner />
+          <AdminBinaryUpdate />
         </Loading>
       </Show>
     </>
