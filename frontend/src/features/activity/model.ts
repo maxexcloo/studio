@@ -127,40 +127,22 @@ export const linePositions = (jobs: StoreJob[]) =>
       .map((j, i) => [j.id, i + 1]),
   );
 
-/** Every waiting row moves, anywhere that keeps a person's own work ahead of Dream's, as the server does. */
+/** Every waiting row moves, within its own bucket. */
 export const movable = (e: Entry) =>
   e.section === "Waiting" && e.jobs.every((j) => j.status === "queued");
-export const ownFirst = (order: Entry[]) =>
-  order.every((e, i) => !i || !order[i - 1].dream || e.dream);
-
 /**
- * Where a dropped run lands in the waiting line: right before the first waiting job of the next
- * shown row that has one, or else right after the last waiting job of the row above.
+ * The waiting rows' ids as the panel lays them out, bucket by bucket, so a row's neighbours here are
+ * those it shows beside.
  */
-export function placedRun(shown: Entry[], waiting: Map<number, number>, id: string) {
-  const entry = shown.find((e) => e.id === id)!,
-    moving = entry.jobs.map((j) => j.id),
-    rest = [...waiting.keys()].filter((job) => !moving.includes(job)),
-    at = shown.indexOf(entry);
-  const below = shown.slice(at + 1).find((e) => e.jobs.some((j) => waiting.has(j.id)));
-  if (below)
-    return {
-      ids: moving,
-      position: Math.min(
-        ...below.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id)),
-      ),
-    };
-  const above = shown.slice(0, at).findLast((e) => e.jobs.some((j) => waiting.has(j.id)));
-  return {
-    ids: moving,
-    position: above
-      ? Math.max(...above.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id))) + 1
-      : 0,
-  };
+export function movableIds(rows: Entry[]) {
+  const buckets = new Map<Bucket, string[]>();
+  for (const e of rows)
+    if (movable(e)) buckets.set(e.bucket, [...(buckets.get(e.bucket) ?? []), e.id]);
+  return [...buckets.values()].flat();
 }
 
 /**
- * Computes `{ ids, position }` for `POST /api/queue/position` to place `moving` waiting jobs
+ * Computes `{ ids, position }` for `PATCH /api/queue/position` to place `moving` waiting jobs
  * immediately before `before` or immediately after `after` in the server's waiting line.
  */
 export function placedBlock(

@@ -176,7 +176,7 @@ test.describe(() => {
     // A job of its own says who asked for it on its detail line.
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toContainText("Composer");
   });
-  test("Activity lists what runs, then what waits in the server's line, and a waiting row moves anywhere @shared", async ({
+  test("Activity lists what runs, then what waits in the server's line, and a waiting row moves among its kind @shared", async ({
     page,
   }) => {
     const job = (id: number, status: string, line = 0, kind = "image") => ({
@@ -202,27 +202,30 @@ test.describe(() => {
         json: {
           items: [
             job(1, "failed"),
-            job(2, "queued", 2, "video"),
+            job(2, "queued", 3),
             job(3, "queued", 1),
+            job(5, "queued", 2, "video"),
             job(4, "running"),
           ],
         },
       }),
     );
-    let moved: unknown;
+    const moved: unknown[] = [];
     await page.route("**/api/queue/position", (route) => {
-      moved = route.request().postDataJSON();
+      moved.push(route.request().postDataJSON());
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
     const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed)$/ });
     await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
     const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
-    await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 1/]);
-    // The video waits behind the image; moved up, it goes first.
+    await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 5/, /Job 1/]);
+    // The video, first among videos, stays there; the second image goes ahead of the first, past the video between them.
+    await queue.getByRole("button", { name: "Reorder" }).nth(2).focus();
+    await page.keyboard.press("ArrowUp");
     await queue.getByRole("button", { name: "Reorder" }).nth(1).focus();
     await page.keyboard.press("ArrowUp");
-    await expect.poll(() => moved).toEqual({ ids: [2], position: 0 });
+    await expect.poll(() => moved).toEqual([{ ids: [2], position: 0 }]);
   });
 
   test("Waiting separates Images, Videos and Dream and lets groups, sets and jobs move by clicking @shared", async ({

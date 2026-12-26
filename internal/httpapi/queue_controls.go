@@ -263,8 +263,8 @@ func (a API) moveJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if len(form.IDs) == 0 || len(form.IDs) > 100 {
-		plugin.Problem(w, 400, "Choose up to 100 waiting jobs to move")
+	if len(form.IDs) == 0 {
+		plugin.Problem(w, 400, "Choose waiting jobs to move")
 		return
 	}
 	waiting, err := a.Queue.Move(r.Context(), session.Account.ID, form.IDs, form.Position)
