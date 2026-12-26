@@ -223,6 +223,9 @@ export function Results(props: {
             <Match when={c().view === "liked"}>
               <Empty>Nothing Liked</Empty>
             </Match>
+            <Match when={c().view === "disliked"}>
+              <Empty>Nothing Disliked</Empty>
+            </Match>
             <Match when={c().view === "imported"}>
               <Empty>No Imports</Empty>
             </Match>

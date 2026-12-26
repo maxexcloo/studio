@@ -10,6 +10,7 @@ import {
   SORTS,
   transient,
   viewIsOrigin,
+  viewIsRating,
   type Choices,
   type DateRange,
   type Kind,
@@ -60,7 +61,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
         : c.origin.length
           ? c.origin
           : undefined,
-    verdict: c.view === "liked" ? "star" : c.rating || undefined,
+    verdict: c.view === "liked" ? "star" : c.view === "disliked" ? "hide" : c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
     originals: c.originals ? "1" : undefined,
@@ -103,8 +104,8 @@ export const pileFilter = (m: StoreMedia) => {
   );
 };
 
-/** The Rating filter in force: none in View › Liked, which is a rating already. */
-export const ratingOf = (c: Choices) => (c.view === "liked" ? "" : c.rating);
+/** The Rating filter in force: none in View › Liked or Disliked, which are ratings already. */
+export const ratingOf = (c: Choices) => (viewIsRating(c) ? "" : c.rating);
 
 /** How many filters narrow the list, for the Filters button's badge. */
 export const activeCount = (c: Choices) =>
@@ -126,7 +127,7 @@ export const narrowed = (kind: Kind) =>
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
   q: c.q || undefined,
-  verdict: c.view === "liked" ? "star" : c.rating || undefined,
+  verdict: c.view === "liked" ? "star" : c.view === "disliked" ? "hide" : c.rating || undefined,
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   comparison: c.comparison || undefined,
   originals: c.originals || undefined,

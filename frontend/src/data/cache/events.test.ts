@@ -69,11 +69,25 @@ test("a verdict moves an item between filtered lists and updates its own query",
 });
 
 test("a hide leaves the gallery for the Hidden filter, and Undo brings it back", () => {
-  const client = seed([{}], pages([[media(9), media(5)]]));
+  vi.useFakeTimers();
+  const hidden: MediaFilter = { verdict: "hide" };
+  const client = seed([{}, hidden], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(hidden), pages([[]]));
+  client.setQueryData(keys.pageCounts("image"), {});
+  // Simulate an optimistic hide that already updated the item before the event arrives.
+  client.setQueryData(keys.item(5), media(5, { verdict: "hide" }));
   send(client, { payload: media(5, { verdict: "hide" }), type: "media.verdict" });
   expect(ids(client, keys.media({}))).toEqual([[9]]);
+  expect(ids(client, keys.media(hidden))).toEqual([[5]]);
+  vi.advanceTimersByTime(500);
+  expect(client.getQueryState(keys.pageCounts("image"))?.isInvalidated).toBe(true);
+  client.setQueryData(keys.pageCounts("image"), {});
+  client.setQueryData(keys.item(5), media(5));
   send(client, { payload: media(5), type: "media.verdict" });
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
+  expect(ids(client, keys.media(hidden))).toEqual([[]]);
+  vi.advanceTimersByTime(500).useRealTimers();
+  expect(client.getQueryState(keys.pageCounts("image"))?.isInvalidated).toBe(true);
 });
 
 test("a hide keeps the item where it was chosen or any verdict lists", () => {
