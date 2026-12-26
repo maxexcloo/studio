@@ -39,14 +39,15 @@ export function useUnseen(kind: () => Kind) {
       else if (visit() === undefined) setVisit(at);
     },
   );
+  const own = createMemo(() => items().filter((m) => m.origin !== "dream"));
   const unseen = createMemo(() => {
     const at = visit();
-    return plain() && at ? items().filter((m) => m.createdAt > at).length : 0;
+    return plain() && at ? own().filter((m) => m.createdAt > at).length : 0;
   });
-  const dismiss = () => setVisit(items()[0]?.createdAt);
+  const dismiss = () => setVisit(own()[0]?.createdAt);
   createEffect(
     () => ({
-      newest: items()[0]?.createdAt,
+      newest: own()[0]?.createdAt,
       ready: prefs.isSuccess && plain() && atTop() && shown(),
       seen: seen(),
     }),

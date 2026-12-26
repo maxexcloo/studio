@@ -2,6 +2,7 @@ import { createEffect, type Accessor } from "solid-js";
 
 import { moveBy, offsetOf } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
+import { goingTop } from "../../lib/taps";
 import { BAND, type Layout } from "./layout";
 
 /**
@@ -64,6 +65,7 @@ export function createHeldPlace(
     }
     if (y === a.top) return;
     anchor = { key: a.key, top: y };
+    if (goingTop(scroller())) return;
     moveBy(scroller(), y - a.top);
     recorded = offsetOf(scroller());
   });

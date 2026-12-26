@@ -16,6 +16,7 @@ export type DeckView = {
   model: string;
   project: string;
   sort: "mixed" | "newest" | "oldest";
+  seed: string;
 };
 export type { DreamCard };
 
@@ -46,12 +47,23 @@ export const cardGone = new Set<number>();
 export const likeRateMinimum = 10;
 
 export const dreamQueries = {
-  cards: ({ kind, aspect, format, length, lora, source, model, project, sort }: DeckView) =>
+  cards: ({ kind, aspect, format, length, lora, source, model, project, sort, seed }: DeckView) =>
     queryOptions({
-      // A mixed deck is shuffled as it is dealt, from Studio's newest.
+      // A mixed deck keeps one seeded order until Mixed is chosen again.
       queryFn: () =>
         api.request("GET /api/plugins/dream/cards", {
-          query: { kind, aspect, format, length, lora, source, model, project, sort },
+          query: {
+            kind,
+            aspect,
+            format,
+            length,
+            lora,
+            source,
+            model,
+            project,
+            sort,
+            seed: sort === "mixed" ? seed : undefined,
+          },
         }),
       queryKey: [
         ...dreamKeys.cards,
@@ -64,6 +76,7 @@ export const dreamQueries = {
         model,
         project,
         sort,
+        sort === "mixed" ? seed : "",
       ],
     }),
   /**

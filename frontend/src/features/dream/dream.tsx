@@ -111,13 +111,11 @@ export default function Dream() {
               <DeckFilters />
             </Loading>
           }
+          sort={<DeckSort />}
           tools={
-            <>
-              <DeckSort />
-              <Loading>
-                <DreamMenu />
-              </Loading>
-            </>
+            <Loading>
+              <DreamMenu />
+            </Loading>
           }
         />
       </Page>

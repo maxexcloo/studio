@@ -117,7 +117,7 @@ export function DreamDeck() {
     id: idOf(e),
     kind: e.card.kind,
     title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
-    caption: captionOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
+    caption: captionOf(e.card, modelName, loraTitle, e.media, e.several),
     media: e.media,
     source: e.card.source,
     // A comparison's base isn't one of its sides, so it offers no Original.

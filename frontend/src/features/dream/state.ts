@@ -5,6 +5,9 @@ import { persisted } from "../../lib/persisted";
 import type { DeckView } from "../../queries/dream";
 import type { Member, Reason } from "./verdict";
 
+/** Fresh seed for a Mixed deck order. */
+export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 31));
+
 /** What the deck shows, remembered across visits: images, no filters, mixed. */
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   kind: "image",
@@ -16,7 +19,10 @@ export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   model: "",
   project: "",
   sort: "mixed",
+  seed: "",
 });
+// First visit or upgrade from an older saved state: persist one seed so reloads keep the same order.
+if (!prefs.seed) savePrefs({ seed: randomSeed() });
 
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>
@@ -32,9 +38,10 @@ const mediaMatchesAspect = (w: number, h: number, aspect: string) => {
 
 const mediaMatchesLength = (kind: string, duration: number, length: string) => {
   if (kind !== "video" || duration <= 0) return false;
-  if (length === "short") return duration <= 5;
-  if (length === "medium") return duration > 5 && duration <= 10;
-  if (length === "long") return duration > 10;
+  if (length === "short") return duration <= 6.5;
+  if (length === "medium") return duration > 6.5 && duration <= 11;
+  if (length === "long") return duration > 11 && duration <= 19;
+  if (length === "extended") return duration > 19;
   return true;
 };
 

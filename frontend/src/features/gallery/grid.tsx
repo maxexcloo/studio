@@ -12,8 +12,8 @@ import {
 } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { offsetOf } from "../../lib/document-scroll";
-import { nextScrollFrame } from "../../lib/scroll-frame";
+import { offsetOf, programmaticScroll } from "../../lib/document-scroll";
+import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useRating } from "../../queries/media";
@@ -133,10 +133,12 @@ export function Grid(props: GridProps) {
   const shown = () => props.shown;
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
+  const [release, setRelease] = createSignal(0, { ownedWrite: true });
   let font = 0,
     made: readonly unknown[] = [],
     motion: Motion | undefined,
-    dealing: typeof import("./deal") | undefined;
+    dealing: typeof import("./deal") | undefined,
+    releasing = false;
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
     if (prev?.rows.length && !shown()) return prev;
@@ -153,6 +155,7 @@ export function Grid(props: GridProps) {
       scaled(LINE),
       desktop(),
       props.layout === "grid",
+      release(),
     ] as const;
     // Shown again with nothing changed, it stands: laying it out afresh would read the scroller,
     // forcing a layout as its page arrives.
@@ -160,9 +163,11 @@ export function Grid(props: GridProps) {
     made = from;
     const [all, wide, columns, heading, held, compact, gap, line, large, even] = from;
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
-    // jump's newer pages arrive above it even at its top.
+    // jump's newer pages arrive above it even at its top. Releasing clears held seams cleanly.
     const scrolled = offsetOf(props.scroller());
-    const top = Math.max(scrolled - margin(), scrolled > 0 || props.jump ? 1 : 0);
+    const drop = releasing;
+    releasing = false;
+    const top = drop ? 0 : Math.max(scrolled - margin(), scrolled > 0 || props.jump ? 1 : 0);
     const next = untrack(() =>
       layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
         gap,
@@ -186,6 +191,44 @@ export function Grid(props: GridProps) {
     margin,
     () => props.jump,
     built,
+  );
+  // Releases held seams once the user scrolls back up to a seam (or reaches the top), so gaps
+  // left above a held seam close cleanly instead of staying frozen on screen.
+  let lastScrolled = 0;
+  createEffect(built, () => {
+    if (shown()) lastScrolled = offsetOf(props.scroller());
+  });
+  createEffect(
+    () => (shown() ? props.scroller() : undefined),
+    (el) => {
+      if (!el) return;
+      lastScrolled = offsetOf(el);
+      return onScrollFrame(el, (scrolled) => {
+        if (programmaticScroll()) {
+          lastScrolled = scrolled;
+          return;
+        }
+        const up = scrolled < lastScrolled;
+        lastScrolled = scrolled;
+        const current = built();
+        if (!current.resume.holds.size) return;
+        if (scrolled <= 0 && !props.jump) {
+          releasing = true;
+          setRelease((n) => n + 1);
+          return;
+        }
+        if (!up) return;
+        let seam = -1;
+        for (const id of current.resume.holds.keys()) {
+          const y = current.tops.get(id);
+          if (y !== undefined && y > seam) seam = y;
+        }
+        if (seam >= 0 && scrolled <= seam + margin()) {
+          releasing = true;
+          setRelease((n) => n + 1);
+        }
+      });
+    },
   );
   const sizes = createMemo(() => rows().map((r) => r.height));
   const order = createMemo(() => {

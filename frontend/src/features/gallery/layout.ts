@@ -152,7 +152,9 @@ export function layout(
       const changed = j ? was.placed[j - 1].box.top : -1;
       const shape = was.marks[j]?.lanes ?? Array<number>(columns).fill(0);
       const day = keyOf(cells[i]);
-      if (changed < hold && !holds.has(cells[i].item.id) && !heldDays.has(day)) {
+      // A day boundary that already starts level in both layouts needs no hold.
+      const startsDay = !was.marks[j]?.lanes && (i === 0 || keyOf(cells[i - 1]) !== day);
+      if (!startsDay && changed < hold && !holds.has(cells[i].item.id) && !heldDays.has(day)) {
         holds.set(cells[i].item.id, shape);
         heldDays.add(day);
       }

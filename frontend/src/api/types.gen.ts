@@ -1134,7 +1134,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1206,7 +1206,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "sort"?: string; "source"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;

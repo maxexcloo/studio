@@ -295,25 +295,54 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links gre
 });
 
 for (const path of ["/images", "/videos", "/audio"])
-  test(`${path}: Zoom leads the right-hand group, then Sort and Import, with Select last`, async ({
+  test(`${path}: Filters stays on the left, and Sort leads the right-hand actions (after Zoom on desktop)`, async ({
     page,
   }) => {
-    test.skip(isPhone(page), "Desktop's toolbar; a phone pinches to zoom");
     await open(page, path);
     const x = async (role: "button" | "slider" | "textbox", name: string | RegExp) =>
       (await page.getByRole(role, { name, exact: true }).first().boundingBox())!.x;
-    const order = [
-      await x("textbox", /^Search /),
-      await x("button", /^Filters/),
-      await x("slider", "Zoom"),
-      await x("button", /^Sort/),
-      await x("button", "Import"),
-      await x("button", "Select"),
-    ];
+    const order = isPhone(page)
+      ? [
+          await x("button", /^Search /),
+          await x("button", /^Filters/),
+          await x("button", /^Sort/),
+          await x("button", "View"),
+          await x("button", "Import"),
+          await x("button", "Select"),
+        ]
+      : [
+          await x("textbox", /^Search /),
+          await x("button", /^Filters/),
+          await x("slider", "Zoom"),
+          await x("button", /^Sort/),
+          await x("button", "Import"),
+          await x("button", "Select"),
+        ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // The gap sits between Filters and Zoom.
-    expect(order[2]! - order[1]!).toBeGreaterThan(200);
+    if (!isPhone(page)) {
+      // The gap sits between Filters and Zoom.
+      expect(order[2]! - order[1]!).toBeGreaterThan(200);
+    }
   });
+
+test("Hiding badges keeps a tile's More button in its top-right corner", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A pinned corner");
+  const [made] = (await generate(request, { prompt })).results;
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", (route) =>
+    route.fulfill({ json: { tileBadges: "never", tileActions: "always" } }),
+  );
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  const card = tile(page, made!);
+  const cardBox = (await card.boundingBox())!;
+  const moreBox = (await card.getByRole("button", { name: "More", exact: true }).boundingBox())!;
+  // Top-right corner: closer to the tile's right edge than its left edge.
+  expect(moreBox.x - cardBox.x).toBeGreaterThan(cardBox.width / 2);
+});
 
 test("A run's tile shows its takes as the mouse skims its lower edge", async ({
   page,

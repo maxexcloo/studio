@@ -30,9 +30,10 @@ export const LENGTHS: Record<
   Exclude<Length, "any">,
   { label: string; min?: number; max?: number }
 > = {
-  short: { label: "Up to 5 s", max: 5 },
-  medium: { label: "6 to 10 s", min: 5, max: 10 },
-  long: { label: "Over 10 s", min: 10 },
+  short: { label: "Under 6 s", max: 6.5 },
+  medium: { label: "6 to 11 s", min: 6.5, max: 11 },
+  long: { label: "11 to 19 s", min: 11, max: 19 },
+  extended: { label: "More Than 19 s", min: 19 },
 };
 
 /** A range's start, to the hour, so the list's query key stays put. */

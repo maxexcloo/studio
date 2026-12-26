@@ -256,7 +256,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if reason == "" && (vote.Action == "dislike" || vote.Action == "neither") {
 		reason = "skip"
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=? WHERE id=?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=?,undone_at=NULL WHERE id=?`,
 		vote.Action, rating, now, reason, id); err != nil {
 		return out, err
 	}
@@ -465,11 +465,14 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, query := range []string{
 			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
 			"DELETE FROM dream_steers WHERE card_id=?",
-			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',kept=1 WHERE id=?",
 		} {
 			if _, err := tx.ExecContext(ctx, query, id); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',kept=1,undone_at=? WHERE id=?",
+			time.Now().UnixMilli(), id); err != nil {
+			return err
 		}
 		return nil
 	})

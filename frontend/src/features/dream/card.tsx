@@ -4,10 +4,11 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, placeholderUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
+import { dateTime, duration } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
@@ -101,20 +102,36 @@ export const headingOf = (
   media?: StoreMedia,
 ) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
 /**
- * The line under a card's title: a set's place and what sets the result apart, or the card's model.
- * Comparison cards take no subtitle (their side badge already names the axis and place).
+ * The line under a card's title: a set's place and what sets the result apart, or the card's model,
+ * active LoRAs, clip length and time. Comparison cards take no subtitle (their side badge already
+ * names the axis and place).
  */
 export const captionOf = (
   card: DreamCard,
   modelName: Named,
   loraTitle: Titled,
   media?: StoreMedia,
+  several = false,
 ) => {
   if (card.axis) return "";
-  if (!media) return modelOf(card, modelName) ?? "";
+  if (!several || !media) {
+    const shown = media ?? mediaOf(card)[0];
+    return mediaCaption(shown, modelOf(card, modelName, shown?.id), loraTitle, card.createdAt);
+  }
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
-  return [place, sideOf(card, media, modelName, loraTitle)].filter(Boolean).join(" · ");
+  const side = sideOf(card, media, modelName, loraTitle);
+  const loras = mediaLoraNames(media, loraTitle).filter((name) => !side?.includes(name));
+  const time = media.createdAt || card.createdAt;
+  return [
+    place,
+    side,
+    ...loras,
+    media.duration ? duration(media.duration) : "",
+    time > 0 ? dateTime(time) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 };
 
 type FaceProps = {
@@ -181,7 +198,7 @@ export function CardFace(props: FaceProps) {
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{props.title}</span>
           <Show when={props.caption}>
-            <span class="block truncate text-xs text-muted">{props.caption}</span>
+            <span class="block truncate text-xs text-muted tabular-nums">{props.caption}</span>
           </Show>
         </span>
         <Icon of={Info} class="size-5 shrink-0 text-muted" />
