@@ -47,7 +47,6 @@ var baseMedia = []option[string]{
 // lists are what a new image idea draws its look from, by the part they fill.
 var lists = map[string][]option[string]{
 	"action":     shared(prompts.Actions),
-	"pose":       shared(prompts.Poses),
 	"framing":    shared(prompts.Compositions),
 	"expression": shared(prompts.Expressions),
 	"gaze":       shared(prompts.Gazes),
@@ -68,14 +67,13 @@ var lists = map[string][]option[string]{
 	},
 }
 
-// look is a new image idea's drawn medium, composition, action, pose, expression, gaze, light, palette,
+// look is a new image idea's drawn medium, composition, action, expression, gaze, light, palette,
 // setting, mood, subject, twist and person; each is "" where the idea keeps a basis's or brief's look
-// or draws none. Pose is drawn only for an account with Uncensored Models.
+// or draws none.
 type look struct {
 	Medium  string `json:"medium,omitempty"`
 	Framing string `json:"framing,omitempty"`
 	Action  string `json:"action,omitempty"`
-	Pose    string `json:"pose,omitempty"`
 	// Expression and Gaze are how a person in the idea looks and where, played to fit the moment.
 	Expression string `json:"expression,omitempty"`
 	Gaze       string `json:"gaze,omitempty"`
@@ -94,7 +92,6 @@ type look struct {
 const (
 	varietyHistory  = 20
 	judgedIdeas     = 200
-	poseShare       = .4
 	paletteShare    = .5
 	expressionShare = .4
 	moodShare       = .5
@@ -162,11 +159,10 @@ func mediumPool(liked []taste.Liked, steering []string) []option[string] {
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
-// ideas don't settle into one look: a composition always; a pose optionally for an account with
-// Uncensored Models; an action, setting and lighting unless a project's brief sets its own;
-// expression and gaze optionally when the action does not already fix the face; and medium, mood,
-// palette, subject and twist only where open.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject, exploratory, explicit bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
+// ideas don't settle into one look: a composition always; an action, setting and lighting unless a
+// project's brief sets its own; expression and gaze optionally when the action does not already fix
+// the face; and medium, mood, palette, subject and twist only where open.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
 	drawFrom := func(id string, options []option[string], into *string) {
@@ -187,9 +183,6 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 		drawFrom(id, lists[id], into)
 	}
 	draw("framing", &l.Framing)
-	if explicit && rng.Float64() < poseShare {
-		draw("pose", &l.Pose)
-	}
 	if !brief {
 		draw("action", &l.Action)
 		draw("setting", &l.Setting)

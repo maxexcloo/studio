@@ -20,23 +20,9 @@ const (
 	onFilm    = `Keep the framing unpolished, as if caught by someone who was there, with real skin and surface texture. Keep the subject's identity, pose, outfit, setting, and action, and add no borders, date stamps, or text.`
 )
 
-// intimateTemplates are the built-in templates offered only to accounts with Uncensored Models.
-var intimateTemplates = []Template{
-	{ID: "change:off-the-shoulder", Name: "Off the Shoulder", Description: "Slipped, loosened or drawn aside.", Kind: "change", Group: GroupOutfit, Uncensored: true,
-		Instruction: `Loosen or slip the subject's clothing: draw one edge aside, let a strap fall, leave a garment open or half removed, and say what that shows and how the fabric sits. ` + redressed},
-	{ID: "change:reclining", Name: "Reclining", Description: "Stretched out or lying back.", Kind: "change", Group: GroupPose, Uncensored: true,
-		Instruction: `Catch the subject stretched out, lying back, or reclining on what the scene offers, with their weight settling into it. ` + reposed},
-	{ID: "change:close-together", Name: "Close Together", Description: "Two people drawn near.", Kind: "change", Group: GroupPose, Uncensored: true,
-		Instruction: `Bring a second person into frame close to the subject, their bodies touching or nearly so, and let what passes between them show in face and hands. ` + reposed},
-	{ID: "animate:undress", Name: "Undress", Description: "A garment comes off.", Kind: "animate", Group: GroupAction, Uncensored: true,
-		Instruction: `The subject draws off one garment and lets it fall away, unhurried, finishing with it gone. ` + everydayBeats,
-		Video:       `The subject draws off one garment and lets it fall away, unhurried, with skin and fabric catching the light; the camera stays close in one unbroken shot at real-time speed, with the rustle of cloth and the sounds of the room.`},
-}
-
 // systemTemplates are the built-in Improve Prompt, Animate and Edit & Recreate change templates, each
-// taking one direction, followed by the intimate ones. Each is seeded as a Library record that can
-// be edited and restored (seedTemplates).
-var systemTemplates = append([]Template{
+// taking one direction. Each is seeded as a Library record that can be edited and restored (seedTemplates).
+var systemTemplates = []Template{
 	// Improve Prompt
 	{ID: "improve:tidy", Name: "Tidy", Description: "Cleans up wording, adds nothing.", Kind: "improve",
 		Instruction: `Clean up spelling, grammar, and phrasing, and format the prompt for the model's guide. Merge loose notes and corrections into one coherent request, letting later notes override earlier ones and describing each subject once. Keep every subject, detail, style, and quoted text exactly as given, and add nothing new.`},
@@ -304,4 +290,4 @@ var systemTemplates = append([]Template{
 		Instruction: `Remake the same scene as a risograph poster: three flat inks, coarse halftone dots, and layers printed slightly out of register. ` + remade},
 	{ID: "change:woodblock", Name: "Woodblock Print", Description: "Outlined shapes, graded skies.", Kind: "change", Group: GroupStyle,
 		Instruction: `Remake the same scene as a Japanese woodblock print: outlined shapes, flat areas of color, wood grain, and a graded sky or background. ` + remade},
-}, intimateTemplates...)
+}

@@ -96,7 +96,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		}
 	}
 	rng := seeded()
-	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety, a.Access.Features["uncensoredModels"])...)
+	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety)...)
 	messages := make([][]radiance.ChatMessage, scenes)
 	for i, cue := range cues {
 		// A chat at low Variety keeps its scenes close, so draws nothing.

@@ -71,14 +71,6 @@ var (
 		"bracing against a strong gust", "dozing against a window", "sorting through a box of old things", "stepping over a puddle",
 		"losing a hat to the wind", "pouring something carefully", "chasing a rolling object", "stretching up on tiptoe", "shrugging mid-conversation",
 	}}
-	// Poses are how a body is held, drawn only for accounts with Uncensored Models.
-	Poses = Axis{"pose", []string{
-		"reclining on one elbow", "stretched out on their front", "kneeling and sitting back on their heels", "arching their back",
-		"pressed close against a wall", "lying on their side with a leg bent", "leaning forward over something",
-		"twisting to look back over a shoulder", "sprawled across a bed", "sitting with one knee drawn up",
-		"pulled up on tiptoe", "standing with their weight on one hip", "bent forward at the waist",
-		"sinking back into cushions", "half-turned with their arms drawn behind them", "curled up small",
-	}}
 	Lighting = Axis{"lighting", []string{
 		"golden-hour sunlight", "blue-hour twilight", "neon light at night", "soft overcast daylight",
 		"hard midday sun with crisp shadows", "candlelight or firelight", "strong rim light that outlines the subject",

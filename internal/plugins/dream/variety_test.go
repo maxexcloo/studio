@@ -34,7 +34,7 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 			photoAllowed[i] = o.value
 		}
 		for range 20 {
-			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, false, photoLikes, nil, nil, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, photoLikes, nil, nil, rng)
 			if err != nil {
 				return err
 			}
@@ -47,18 +47,18 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 			}
 		}
 		// A taste idea keeps its basis's medium but draws a fresh composition, action, setting and lighting.
-		l, err := drawLook(ctx, tx, a.ID, false, false, false, false, false, photoLikes, nil, nil, rng)
+		l, err := drawLook(ctx, tx, a.ID, false, false, false, false, photoLikes, nil, nil, rng)
 		if err != nil || l.Medium != "" || l.Mood != "" || l.Twist != "" || l.Framing == "" || l.Action == "" || l.Setting == "" || l.Lighting == "" {
 			t.Fatalf("a taste idea should draw fresh framing, action, setting and lighting without overriding medium/mood: %+v %v", l, err)
 		}
 		// A project idea takes only framing (and optional expression/gaze), leaving setting/action/lighting to the brief.
-		l, err = drawLook(ctx, tx, a.ID, false, true, false, false, false, photoLikes, nil, nil, rng)
+		l, err = drawLook(ctx, tx, a.ID, false, true, false, false, photoLikes, nil, nil, rng)
 		if err != nil || l.Action != "" || l.Setting != "" || l.Lighting != "" || l.Medium != "" || l.Framing == "" {
 			t.Fatalf("a project's idea should leave action, setting and lighting to the brief: %+v %v", l, err)
 		}
 		avoid := []string{"low angle", "high angle", "anime"}
 		for range 40 {
-			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, false, nil, nil, avoid, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, nil, nil, avoid, rng)
 			if err != nil {
 				return err
 			}

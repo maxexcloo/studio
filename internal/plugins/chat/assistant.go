@@ -371,7 +371,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		steering += "\n" + writtenNegative + " " + negativeReply
 	}
 	if input.Action == "suggest" {
-		extra += directions(seeded(), "", a.Access.Features["uncensoredModels"]) + avoidOffered(input.Offered)
+		extra += directions(seeded(), "") + avoidOffered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
 				extra += "\n" + prompts.Output(c.Kind)
@@ -651,7 +651,7 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	if strings.TrimSpace(input.Change) == "" {
 		what = "Take each in its own creative direction."
 		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
-			strings.Join(prompts.Cues(seeded(), n, cuesAxes(a.Access.Features["uncensoredModels"])...), "\n")
+			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
 	steering, err := s.taste(ctx, a.ID, "writing")
@@ -845,7 +845,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	if motion {
 		offered = before.Motion
 	} else if item.Kind == "image" {
-		drawn = directions(seeded(), key.mode, a.Access.Features["uncensoredModels"])
+		drawn = directions(seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
 		return nextStepsInstruction(item, key.mode, motion, seeing, a.Access.Features["uncensoredModels"], combinedContext) + drawn + avoidOffered(labels(offered)) + steering

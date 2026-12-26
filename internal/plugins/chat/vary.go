@@ -59,24 +59,10 @@ var changeDirections = []direction{
 	{"who else is there: a crowd, a queue, or an audience behind the subject", false},
 }
 
-// intimateDirections are extra kinds of change for an account with Uncensored Models, all in place.
-var intimateDirections = []direction{
-	{"a pose the body holds: reclining, arching, kneeling, or stretched out", true},
-	{"what they wear and how it sits: slipped, loosened, drawn aside, or partly removed", true},
-	{"their hands on themselves or each other, with what they touch and where", true},
-	{"the distance between two people, and what passes between them", true},
-	{"a flush, sheen, or mark that shows what just happened", true},
-	{"the light on skin: a streak, a rim, or a shadow falling across the body", true},
-}
-
 // directions are the kinds of change drawn for a menu's four ideas, as a block for its writer;
-// an edit's are only those it can make in place, and an account with Uncensored Models draws from
-// intimate ones too.
-func directions(rng *rand.Rand, mode changeAction, explicit bool) string {
+// an edit's are only those it can make in place.
+func directions(rng *rand.Rand, mode changeAction) string {
 	offered := changeDirections
-	if explicit {
-		offered = slices.Concat(offered, intimateDirections)
-	}
 	if mode == actionEdit {
 		offered = slices.DeleteFunc(slices.Clone(offered), func(d direction) bool { return !d.inPlace })
 	}
@@ -102,22 +88,10 @@ var variety = map[string]string{
 const recentSubjects = 12
 
 // varietyAxes are what Studio draws for a chat's prompts at its Variety: High adds medium and palette.
-func varietyAxes(variety string, explicit bool) []prompts.Axis {
+func varietyAxes(variety string) []prompts.Axis {
 	axes := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions, prompts.Moods}
-	if explicit {
-		axes = append(axes, prompts.Poses)
-	}
 	if variety == "high" {
 		axes = append(axes, prompts.Media, prompts.Palettes)
-	}
-	return axes
-}
-
-// cuesAxes are what a varied set of prompts draws, with poses for an account with Uncensored Models.
-func cuesAxes(explicit bool) []prompts.Axis {
-	axes := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions}
-	if explicit {
-		axes = append(axes, prompts.Poses)
 	}
 	return axes
 }
@@ -129,20 +103,15 @@ func (s *service) varied(ctx context.Context, account int64, c Conversation) (st
 	if c.Variety == "low" {
 		return variety["low"], nil
 	}
-	a, err := s.Store.EnabledAccount(ctx, account)
-	if err != nil {
-		return "", err
-	}
-	explicit := a.Access.Features["uncensoredModels"]
 	rng := seeded()
 	n := 8
 	if c.Variety == "high" {
 		n = 12
 	}
 	text := variety[c.Variety] + "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
-		strings.Join(prompts.Cues(rng, n, varietyAxes(c.Variety, explicit)...), "\n") + "\n" + prompts.Examples(rng, 2)
+		strings.Join(prompts.Cues(rng, n, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
 	var titles []string
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''
 			AND NOT (origin='chat' AND origin_ref=?) ORDER BY id DESC LIMIT ?`, account, c.ID, recentSubjects)
 		if err != nil {

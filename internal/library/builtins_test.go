@@ -97,7 +97,7 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 		t.Fatal(err)
 	}
 	all := store.Account{Access: store.Access{Features: map[string]bool{"uncensoredModels": true}}}
-	items, err := entries(ctx, db, 0, "styles", "", "", all, 200)
+	items, err := entries(ctx, db, 0, "styles", "", "", all, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,8 +30,6 @@ type Template struct {
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the submenu an Animate or change template sits under; an ungrouped one is a row of its own.
 	Group TemplateGroup `json:"group,omitempty"`
-	// Uncensored means it is offered only to accounts with Uncensored Models.
-	Uncensored bool `json:"uncensored,omitempty"`
 	// Unreviewed says no administrator has reviewed it, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
 }
@@ -82,7 +80,7 @@ func templateOf(e Entry) (Template, bool) {
 		name = data.Label
 	}
 	return Template{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
-		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group, Uncensored: e.Uncensored, Unreviewed: e.Version > 0 && e.Reviewed == nil}, true
+		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group, Unreviewed: e.Version > 0 && e.Reviewed == nil}, true
 }
 
 // Templates lists the enabled Library templates of one kind (improve, animate or change) the account
@@ -122,9 +120,6 @@ func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, i
 	if db == nil {
 		for _, style := range systemTemplates {
 			if style.ID == id && style.Kind == kind {
-				if style.Uncensored && !a.Access.Features["uncensoredModels"] {
-					return Template{}, store.FeatureError("uncensoredModels")
-				}
 				return style, nil
 			}
 		}

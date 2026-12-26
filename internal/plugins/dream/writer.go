@@ -148,7 +148,7 @@ func (b builder) history(w *writing) error {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		exploratory := b.settings.Exploration == "exploratory"
 		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, w.explicit, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
 		}
 		if w.kind == "video" {
@@ -397,9 +397,6 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Action != "" {
 		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
-	}
-	if l.Pose != "" {
-		idea = append(idea, "Where the idea shows a person, pose them "+l.Pose+", or another pose as particular that suits the moment better.")
 	}
 	if l.Expression != "" || l.Gaze != "" {
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
