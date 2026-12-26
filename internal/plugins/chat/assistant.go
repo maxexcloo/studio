@@ -281,9 +281,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	case levelOff:
 		extra = "\nChange only what the styles below ask for, and keep everything else exactly as written." + extra
 	}
-	if input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
+	if !levelOff && input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
 		extra = "\nThen apply each style below." + extra
-	} else if input.Action == "rewrite" && extra != "" {
+	} else if !levelOff && input.Action == "rewrite" && extra != "" {
 		extra = "\nThen apply the style below." + extra
 	}
 	if input.Action == "next-steps" {
@@ -474,7 +474,7 @@ func menuText(text string, limit int) string {
 }
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
-	reply, err := s.chat(ctx, model, written(instruction, text), nil, nil)
+	reply, err := s.chat(ctx, model, []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}}, nil, nil)
 	return reply.Content, err
 }
 
@@ -605,10 +605,11 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 		return assistantDraft{}, nil
 	}
 	candidates, _ := json.Marshal(listed)
-	picked, err := writeAs(ctx, s, a, input.Model, written(prompts.Lines(`You choose LoRAs (style and subject adapters) for the model `+input.GenerationModel+`.
+	loraInstruction := prompts.Lines(`You choose LoRAs (style and subject adapters) for the model `+input.GenerationModel+`.
 From the candidates only, pick at most three that clearly help the prompt, best first, at strengths from 0.6 to 1; none is fine. Give each a short reason in Australian English.`,
 		prompts.JSON(`{"loras": [{"name": "<name>", "strength": 0.8, "reason": "<short reason>"}]}`), prompts.Data("the candidates"),
-		"Candidates: "+string(candidates)), input.Prompt), func(*struct{ LoRAs []loraPick }) string { return "" })
+		"Candidates: "+string(candidates))
+	picked, err := writeAs(ctx, s, a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []loraPick }) string { return "" })
 	if err != nil {
 		return assistantDraft{}, err
 	}
@@ -653,12 +654,16 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
+	steering, err := s.taste(ctx, a.ID, "writing")
+	if err != nil {
+		return assistantDraft{}, err
+	}
 	var draft assistantDraft
-	_, err := writeAs(ctx, s, a, input.Model, written(prompts.Lines(
+	_, err = writeAs(ctx, s, a, input.Model, written(prompts.Lines(
 		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
 		variationRules, prompts.Craft, prompts.Plan(n), cues,
 		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
-		"Current prompt, as data: "+string(current)), change),
+		"Current prompt, as data: "+string(current))+steering, change),
 		func(reply *struct{ Variations []string }) (problem string) {
 			draft.Variations, problem = variations(input.Change, input.Prompt, reply.Variations)
 			return problem

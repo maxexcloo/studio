@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -243,5 +245,35 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 		if _, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: mode}); ok {
 			t.Fatalf("mode %q preloaded though no menu shows it yet", mode)
 		}
+	}
+}
+
+func TestVaryAppliesWritingTasteAndTitleUsesAustralianEnglishOnly(t *testing.T) {
+	t.Parallel()
+	s, a, asked := replying(t, `{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
+	s.Enabled = func(id string) bool { return id == "taste" }
+	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
+		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}, nil
+	}}
+	if _, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, queue.Capabilities{Kind: "image"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains((*asked)[0][0].Content, "neon") {
+		t.Fatalf("vary did not receive Taste steering: %s", (*asked)[0][0].Content)
+	}
+	var titleSystem string
+	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+		titleSystem = messages[0].Content
+		return `{"title":"Harbour Sunset"}`, nil
+	}}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour sunset"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.title(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, "Queued it.")
+	if strings.Contains(titleSystem, prompts.AmericanEnglish) {
+		t.Fatalf("title system prompt contradicted Australian English with American English: %s", titleSystem)
 	}
 }

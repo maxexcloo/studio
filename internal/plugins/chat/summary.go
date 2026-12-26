@@ -72,7 +72,9 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 	reply, err := s.write(ctx, c.Model, summaryInstruction, written)
 	reply = strings.TrimSpace(reply)
 	if err != nil || reply == "" {
-		slog.Warn("Summarise a chat's earlier messages", "conversation", c.ID, "error", err)
+		if ctx.Err() == nil {
+			slog.Warn("Summarise a chat's earlier messages", "conversation", c.ID, "error", err)
+		}
 		return summary, to
 	}
 	to = records[end].ID

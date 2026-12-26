@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -850,6 +851,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.wait(account, c.ID, "Summarising earlier messages")
 			summary, summaryTo = s.summarise(ctx, account, c, records, start, summary, summaryTo)
 			s.wait(account, c.ID, "")
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 		}
 		history := prompt(start)
 		if from := records[start].ID; from != contextFrom {
@@ -894,13 +898,22 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var reply radiance.ChatMessage
 		if radiance.CloudModel(c.Model) {
 			// A cloud reply with nothing to show after a while says what it waits for.
-			slow := time.AfterFunc(10*time.Second, func() {
-				if !begun.Load() {
-					s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model))
+			done := make(chan struct{})
+			var slow sync.WaitGroup
+			slow.Go(func() {
+				timer := time.NewTimer(10 * time.Second)
+				defer timer.Stop()
+				select {
+				case <-done:
+				case <-timer.C:
+					if !begun.Load() {
+						s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model))
+					}
 				}
 			})
 			reply, err = s.chat(asked, c.Model, history, offered, write)
-			slow.Stop()
+			close(done)
+			slow.Wait()
 			s.wait(account, c.ID, "")
 		} else {
 			reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
@@ -1021,6 +1034,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					// so and writes them itself.
 					if args, unwritten = s.writeScenes(ctx, a, c, args, own.Scenes); unwritten == nil {
 						args = s.checked(ctx, a, c, args, before, request, own.Repeat)
+						if ctx.Err() != nil {
+							return nil, ctx.Err()
+						}
 					} else if ctx.Err() != nil {
 						return nil, ctx.Err()
 					} else {
@@ -1073,6 +1089,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
 		if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
 			args = fresh
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
 		}
@@ -1082,6 +1100,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); !repeat && c.Variety != "low" && len(skeletal) > 0 {
 		if fresh, err := s.rewriteSkeleton(ctx, a, c.Model, args, skeletal); err == nil {
 			args = fresh
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
 		}
@@ -1091,6 +1111,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if leaning := refersBack(string(args)); len(leaning) > 0 {
 		if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
 			args = whole
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
 		}
@@ -1098,7 +1120,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// A run the model left unnamed gets its title and notes from the request.
 	if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
 		args = named
-	} else {
+	} else if ctx.Err() == nil {
 		slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
 	}
 	return args
