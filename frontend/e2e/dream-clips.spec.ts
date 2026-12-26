@@ -33,7 +33,7 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
   await card.getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(paused).toBe(false);
   await tab(page, "Chat").click();
-  await expect.poll(paused).toBe(true);
+  await expect(video).toHaveCount(0);
 });
 
 test("No clip loads or starts while a card moves", async ({ page, request }) => {
