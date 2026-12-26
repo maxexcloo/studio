@@ -31,7 +31,12 @@ export function Scrubber(props: {
       return () => s?.classList.remove("scrubbed");
     },
   );
-  const total = createMemo(() => props.days.reduce((n, d) => n + d.items, 0));
+  const total = createMemo(() =>
+    Math.max(
+      1,
+      props.days.reduce((n, d) => n + d.items, 0),
+    ),
+  );
   const max = createMemo(() => Math.max(1, ...props.days.map((d) => d.items)));
   const starts = createMemo(() => {
     let n = 0;
@@ -148,11 +153,11 @@ export function Scrubber(props: {
       class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none md:w-8"
     >
       <Show when={desktop()}>
-        <For each={props.days}>
+        <For each={props.days} keyed={(d) => d.period}>
           {(d, i) => (
             <span
               class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted pointer-coarse:hidden"
-              style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d.items / max()) * 12}px` }}
+              style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d().items / max()) * 12}px` }}
             />
           )}
         </For>

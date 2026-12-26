@@ -117,8 +117,8 @@ export function Grid(props: GridProps) {
     accept: (m) => props.onAccept && (() => props.onAccept!(m)),
   });
   const rating = useRating();
-  const [width, setWidth] = createSignal(0);
-  const [margin, setMargin] = createSignal(0);
+  const [width, setWidth] = createSignal(0, { ownedWrite: true });
+  const [margin, setMargin] = createSignal(0, { ownedWrite: true });
   // Tiles within the first screen load first; read once, as reading it can force a layout.
   const fold = innerHeight;
   const cells = createSettled(() => props.cells),

@@ -151,18 +151,27 @@ test("filters only the server can evaluate are refetched, not guessed", () => {
 
 test("facet filters and unordered sorts refetch rather than insert", () => {
   const lists: MediaFilter[] = [
+    { family: ["flux"] },
     { lora: ["detail"] },
     { collection: "c" },
+    { comparisons: "1" },
+    { similar: "9" },
+    { "min-duration": "6.5", "max-duration": "11" },
     { seed: "s", sort: "shuffle" },
   ];
+  const pile: MediaFilter = { "comparison-id": "42" };
   vi.useFakeTimers();
-  const client = seed(lists, pages([[media(9)]]));
+  const client = seed([...lists, pile], pages([[media(9)]]));
   send(client, { payload: media(7), type: "media.created" });
   vi.advanceTimersByTime(500).useRealTimers();
   for (const filter of lists) {
     expect(client.getQueryState(keys.media(filter))?.isInvalidated).toBe(true);
     expect(ids(client, keys.media(filter))).toEqual([[9]]);
   }
+  expect(client.getQueryState(keys.media(pile))?.isInvalidated).toBe(false);
+  expect(ids(client, keys.media(pile))).toEqual([[9]]);
+  send(client, { payload: media(8, { comparisonId: 42 }), type: "media.created" });
+  expect(ids(client, keys.media(pile))).toEqual([[9, 8]]);
 });
 
 test("a delete removes the item everywhere and refreshes sets only when it had one", () => {

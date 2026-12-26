@@ -209,7 +209,7 @@ export function VideoControls(props: {
     if (resume) play(props.video);
   };
   /** The side a double tap just skipped to, shown for a moment. */
-  const [skipped, setSkipped] = createSignal(0);
+  const [skipped, setSkipped] = createSignal(0, { ownedWrite: true });
   const isDouble = doubleTapper();
   let down = { x: 0, y: 0, at: 0 };
   let fade = 0;

@@ -96,10 +96,11 @@ export function useDreamCount() {
 const lanes = new Map<string, Promise<unknown>>();
 function inLane(key: string, request: () => Promise<unknown>) {
   const sent = (lanes.get(key) ?? Promise.resolve()).then(request, request);
-  lanes.set(
-    key,
-    sent.catch(() => {}),
-  );
+  const settled = sent.catch(() => {});
+  lanes.set(key, settled);
+  void settled.finally(() => {
+    if (lanes.get(key) === settled) lanes.delete(key);
+  });
   return sent;
 }
 function send(card: DreamCard, by: number, request: () => Promise<unknown>) {
