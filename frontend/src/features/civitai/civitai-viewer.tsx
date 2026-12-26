@@ -85,7 +85,9 @@ export function CivitaiViewer(props: {
   const post = useCivitaiPost(() => current()?.postId);
   const hides = useHides("civitai");
   const offer = (i: number) => {
-    const item = list()[i]!;
+    const item = list()[i];
+    // The post's set can be shorter than the listing the viewer's index still points into.
+    if (!item) return undefined;
     const shown = i === at();
     const read = shown && quiet() ? withFile(item, ready(file)?.metadata) : item;
     return mediaOffer(
