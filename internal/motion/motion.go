@@ -411,12 +411,9 @@ func (b Brief) Messages() []radiance.ChatMessage {
 
 // Written is the motion writer's reply.
 type Written struct {
-<<<<<<< HEAD
-	Prompt string   `json:"prompt"`
-	LoRAs  []string `json:"loras,omitempty"`
-=======
-	Summary string `json:"summary,omitempty"`
-	Prompt  string `json:"prompt"`
+	Summary string   `json:"summary,omitempty"`
+	Prompt  string   `json:"prompt"`
+	LoRAs   []string `json:"loras,omitempty"`
 }
 
 // ActionPreview extracts the motion-bearing portion of a video prompt (skipping H3 headers,
@@ -441,7 +438,6 @@ func ActionPreview(prompt string) string {
 		}
 	}
 	return radiance.Line(text, 220)
->>>>>>> c7749370d (Improve motion prompt craft, mood fidelity, and expression balance)
 }
 
 // h3Sections are H3's section labels, in the order its prompt holds them.

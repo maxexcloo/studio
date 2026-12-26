@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"math/rand/v2"
 	"slices"
+	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 )
 
@@ -21,13 +23,33 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 	return out
 }
 
-// lists are what a new image idea draws its look from, by the part they fill. A gaze that meets the
-// camera starts with twice the share, as it is liked most.
+// photoMedia are photographic and cinematic media used when an account's taste leans photographic.
+var photoMedia = []option[string]{
+	{"a photograph", 3},
+	{"a cinematic film still", 2},
+	{"a black-and-white photograph", 1},
+	{"a fine-art analog photograph with film grain", 1},
+}
+
+// baseMedia are realistic and classic artistic media for accounts without craft/illustration likes,
+// leaving out novelty craft formats (miniatures, pixel art, dioramas, collages, printmaking).
+var baseMedia = []option[string]{
+	{"a photograph", 3},
+	{"a cinematic film still", 2},
+	{"a black-and-white photograph", 1},
+	{"a fine-art analog photograph with film grain", 1},
+	{"an oil or acrylic painting", 1},
+	{"a watercolor or gouache illustration", 1},
+	{"a 3D render", 1},
+	{"an anime illustration", 1},
+}
+
+// lists are what a new image idea draws its look from, by the part they fill.
 var lists = map[string][]option[string]{
 	"action":     shared(prompts.Actions),
 	"framing":    shared(prompts.Compositions),
 	"expression": shared(prompts.Expressions),
-	"gaze":       shared(prompts.Gazes, "looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action"),
+	"gaze":       shared(prompts.Gazes),
 	"lighting":   shared(prompts.Lighting),
 	"mood":       shared(prompts.Moods),
 	"palette":    shared(prompts.Palettes),
@@ -66,29 +88,87 @@ type look struct {
 }
 
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
-// how many judged ideas an option's like rate reads. paletteShare of new concepts get a palette and
-// twistShare a twist.
+// how many judged ideas an option's like rate reads.
 const (
-	varietyHistory = 20
-	judgedIdeas    = 200
-	paletteShare   = .5
-	twistShare     = 1. / 3
+	varietyHistory  = 20
+	judgedIdeas     = 200
+	paletteShare    = .5
+	expressionShare = .4
+	moodShare       = .5
+	twistShare      = .05
 )
+
+// faceLockingActions are actions that already determine the subject's eyes or expression, so
+// drawing an independent expression or gaze would contradict them.
+var faceLockingActions = []string{
+	"asleep", "dozing", "eyes closed", "squinting", "yawning", "laughing",
+	"singing", "whispering", "walking away", "lying flat", "blowing on", "biting into",
+}
+
+func actionFixesFace(action string) bool {
+	lower := strings.ToLower(action)
+	for _, cue := range faceLockingActions {
+		if strings.Contains(lower, cue) {
+			return true
+		}
+	}
+	return false
+}
+
+// mediumPool picks the medium options suited to the account's taste: photographic-heavy taste stays
+// within photographic and cinematic media, taste with art/craft/illustration likes gets the full
+// catalogue, and accounts without likes start on baseMedia (excluding novelty craft formats).
+func mediumPool(liked []taste.Liked, steering []string) []option[string] {
+	var photoHits, artHits, craftHits int
+	check := func(text string) {
+		lower := strings.ToLower(text)
+		for _, w := range []string{"photo", "photograph", "35mm", "candid", "smartphone", "film still", "camera", "dslr", "analog", "live-action"} {
+			if strings.Contains(lower, w) {
+				photoHits++
+				break
+			}
+		}
+		for _, w := range []string{"painting", "watercolor", "gouache", "illustration", "anime", "3d render", "oil ", "acrylic", "cel animation"} {
+			if strings.Contains(lower, w) {
+				artHits++
+				break
+			}
+		}
+		for _, w := range []string{"linocut", "woodcut", "risograph", "screen-print", "diorama", "miniature", "needle-felted", "clay", "pixel art", "collage", "paper-cut"} {
+			if strings.Contains(lower, w) {
+				craftHits++
+				break
+			}
+		}
+	}
+	for _, l := range liked {
+		check(l.Prompt)
+	}
+	for _, line := range steering {
+		check(line)
+	}
+	switch {
+	case craftHits > 0:
+		return lists["medium"]
+	case len(liked) >= 3 && photoHits >= len(liked)/2 && artHits == 0:
+		return photoMedia
+	default:
+		return baseMedia
+	}
+}
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
-// ideas don't settle into one look: a composition, expression and gaze always, an action unless a
-// project's brief sets its own (brief), and the rest only where open, as a taste idea keeps its
-// basis's look; a subject only where subject is true, for a new concept as far as its exploration
-// level strays.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, avoid []string, rng *rand.Rand) (look, error) {
+// ideas don't settle into one look: a composition always; an action, setting and lighting unless a
+// project's brief sets its own; expression and gaze optionally when the action does not already fix
+// the face; and medium, mood, palette, subject and twist only where open.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
-	draw := func(id string, into *string) {
+	drawFrom := func(id string, options []option[string], into *string) {
 		if err != nil {
 			return
 		}
-		options := lists[id]
 		if len(avoid) > 0 {
 			options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
 				return excluded(o.value, avoid)
@@ -99,26 +179,33 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 		}
 		*into, err = drawOption(ctx, tx, account, id, options, rng)
 	}
+	draw := func(id string, into *string) {
+		drawFrom(id, lists[id], into)
+	}
 	draw("framing", &l.Framing)
 	if !brief {
 		draw("action", &l.Action)
+		draw("setting", &l.Setting)
+		draw("lighting", &l.Lighting)
 	}
-	draw("expression", &l.Expression)
-	draw("gaze", &l.Gaze)
+	if !actionFixesFace(l.Action) && rng.Float64() < expressionShare {
+		draw("expression", &l.Expression)
+		draw("gaze", &l.Gaze)
+	}
 	if !open {
 		return l, err
 	}
-	draw("medium", &l.Medium)
-	draw("lighting", &l.Lighting)
-	draw("setting", &l.Setting)
-	draw("mood", &l.Mood)
+	drawFrom("medium", mediumPool(liked, steering), &l.Medium)
+	if rng.Float64() < moodShare {
+		draw("mood", &l.Mood)
+	}
 	if subject {
 		draw("subject", &l.Subject)
 	}
 	if rng.Float64() < paletteShare {
 		draw("palette", &l.Palette)
 	}
-	if rng.Float64() < twistShare {
+	if exploratory && rng.Float64() < twistShare {
 		draw("twist", &l.Twist)
 	}
 	return l, err

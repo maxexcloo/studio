@@ -14,7 +14,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -188,11 +187,11 @@ func TestADaysIdeasVary(t *testing.T) {
 	if taste := counts["taste"]; taste > 0 && len(bases) < min(taste, len(liked))*2/3 {
 		t.Errorf("%d taste ideas built on only %d of %d liked prompts", taste, len(bases), len(liked))
 	}
-	// Every medium comes up, and no part of the look repeats from the last idea that had one.
+	// Every base medium comes up, and no part of the look repeats from the last idea that had one.
 	media := spread(briefs, by["medium"])
-	for _, o := range prompts.Media.Values {
-		if media[o] == 0 {
-			t.Errorf("no idea was %q", o)
+	for _, o := range baseMedia {
+		if media[o.value] == 0 {
+			t.Errorf("no idea was %q", o.value)
 		}
 	}
 	for _, name := range []string{"medium", "framing", "lighting", "palette", "twist"} {
