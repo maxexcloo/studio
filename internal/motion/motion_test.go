@@ -247,4 +247,28 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	if strings.Contains(beforeFree, "low angle") || !strings.Contains(beforeFree, "high angle") {
 		t.Errorf("free-text dislike should filter only low angle:\n%s", beforeFree)
 	}
+
+	// Never phrases already present in Taste lines must not be duplicated, and long clips use a per-shot cut cadence.
+	dedup := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A cyclist crosses a bridge.",
+		Plan:  &Plan{Shots: 6},
+		Taste: []string{"Never include these or anything equivalent, not even negated: hats, logos"},
+		Never: []string{"hats", "logos"}}
+	gotDedup := dedup.Instruction()
+	if strings.Count(gotDedup, "Never include these or anything equivalent, not even negated:") != 1 {
+		t.Errorf("Never line was duplicated:\n%s", gotDedup)
+	}
+	if !strings.Contains(gotDedup, `"[Shot 2] At 00:05.000,`) {
+		t.Errorf("30s long clip should give a 5s Shot 2 example cut time:\n%s", gotDedup)
+	}
+
+	// One-take Theme on text-to-video keeps one shot, and H3 bridges must reference <Picture 2>.
+	t2vOneTake := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Scene: "A ferry crosses fog.", Theme: "One continuous take."}
+	if strings.Contains(t2vOneTake.Instruction(), "[Shot 2]") {
+		t.Errorf("one-take T2V theme should not ask for [Shot 2]:\n%s", t2vOneTake.Instruction())
+	}
+	bridge := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Opening: image, Closing: image}
+	noEnd := "integrated_multimodal_description: [Shot 1] The keeper shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	if got := bridge.Check(&Written{Prompt: noEnd}); !strings.Contains(got, "<Picture 2>") {
+		t.Errorf("H3 bridge without <Picture 2> should be rejected, got %q", got)
+	}
 }

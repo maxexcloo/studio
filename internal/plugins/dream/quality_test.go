@@ -162,3 +162,29 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 		t.Fatalf("a failed remake should be set aside without another: %s, %d more", status, more)
 	}
 }
+
+func TestSaveMarksNormalizesNoneFaults(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var media int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','x',1024,1024,0,'image/png','a bench','soft',?) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&media); err != nil {
+			return err
+		}
+		return saveMarks(ctx, tx, media, marks{7, 7, 4, 10, 7, 7, 7}, "None", "N/A", time.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var items []checked
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+		items, err = readChecked(ctx, tx, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].fault != "" {
+		t.Fatalf("none/N/A placement fault should be cleared, got %+v", items)
+	}
+}

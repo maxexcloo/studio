@@ -402,8 +402,22 @@ func (s *service) generalising(ctx context.Context, a store.Account, t *tidying,
 		Phrase   string
 		Replaces []int
 	}) string {
-		if !r.Skip && (strings.TrimSpace(r.Phrase) == "" || len([]rune(r.Phrase)) > maxPhrase) {
+		if r.Skip {
+			return ""
+		}
+		if strings.TrimSpace(r.Phrase) == "" || len([]rune(r.Phrase)) > maxPhrase {
 			return `Your reply had no usable "phrase".`
+		}
+		distinct := 0
+		seen := map[string]bool{}
+		for _, n := range r.Replaces {
+			if n >= 1 && n <= len(narrow) && !seen[narrow[n-1].key()] {
+				seen[narrow[n-1].key()] = true
+				distinct++
+			}
+		}
+		if distinct < generaliseLeast {
+			return `Name at least three distinct entry numbers in "replaces", or reply {"skip":true}.`
 		}
 		return ""
 	})

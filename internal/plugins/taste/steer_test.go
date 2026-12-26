@@ -135,3 +135,24 @@ func TestAlwaysWordsCompleteAPrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnedHidesPluralAndCrossKindWordTagMatches(t *testing.T) {
+	t.Parallel()
+	p := Preferences{
+		Likes:    taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "lanterns"}}},
+		Dislikes: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats"}, {Kind: "tags", ID: "anime"}}},
+	}
+	for _, tr := range []trait{
+		{Name: "lantern", Kind: "words"},
+		{Name: "hat", Kind: "words"},
+		{Name: "anime", Kind: "words"},
+		{Name: "hats", Kind: "tags"},
+	} {
+		if !owned(p, tr) {
+			t.Errorf("owned should match %+v against preferences", tr)
+		}
+	}
+	if owned(p, trait{Name: "harbour", Kind: "words"}) {
+		t.Error("owned should not match unrelated words")
+	}
+}

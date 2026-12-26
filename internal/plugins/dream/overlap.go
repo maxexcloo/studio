@@ -34,6 +34,22 @@ const broadly = "Name the idea behind several of them rather than one result's d
 // newProject is the JSON shape a new project's writer replies in.
 const newProject = `"name": "<two or three words>", "description": "<the idea, with room for many different pictures>", "styles": "<how they look>", "scope": "<one line: what stays fixed and what is open>", "examples": ["<at least five clearly different pictures the brief holds>"], "why": "<one short line>"`
 
+// checkNewProject validates a writer's new-project draft so radiance.Write can retry incomplete
+// or duplicate proposals before discarding them.
+func checkNewProject(name, description, styles string, list, existing []string) string {
+	draft := projectInput{Name: name, Brief: brief{Description: description, Styles: styles}, Enabled: true}
+	if !draft.valid() {
+		return `Provide a non-empty "name" and "description" within their limits, or skip.`
+	}
+	if slices.Contains(existing, strings.ToLower(draft.Name)) {
+		return `That project name is already used; pick a distinct name and idea, or skip.`
+	}
+	if examples(list) == nil {
+		return `List at least five clearly different pictures in "examples", or skip.`
+	}
+	return ""
+}
+
 // examples keeps the distinct pictures a writer listed, or none when fewer than examplesLeast.
 func examples(list []string) []string {
 	var out []string
@@ -215,7 +231,11 @@ func (s *service) overlaps(ctx context.Context, a store.Account, drafted []propo
 				Skip             bool
 				Description, Why string
 			}) string {
-				if !r.Skip && (r.Description == "" || len(r.Description) > maxDescription) {
+				if r.Skip {
+					return ""
+				}
+				r.Description = strings.TrimSpace(r.Description)
+				if r.Description == "" || len(r.Description) > maxDescription {
 					return `Your reply had no usable "description".`
 				}
 				return ""
@@ -265,7 +285,14 @@ func (s *service) merging(ctx context.Context, a store.Account, projects []proje
 		prompts.JSON(`{"name": "<two or three words>", "description": "<a brief that holds both>", "styles": "<how they look>", "why": "<one short line>"}`),
 		whySpelling, prompts.Data("the two briefs below"))+
 		"\nFirst:\n"+strings.Join(k.Brief.lines(), "\n")+"\nSecond:\n"+strings.Join(f.Brief.lines(), "\n"),
-		func(*struct{ Name, Description, Styles, Why string }) string { return "" })
+		func(r *struct{ Name, Description, Styles, Why string }) string {
+			draft := k.input()
+			draft.Name, draft.Brief.Description, draft.Brief.Styles = r.Name, r.Description, r.Styles
+			if !draft.valid() {
+				return `Provide a non-empty "name" and "description" within their limits.`
+			}
+			return ""
+		})
 	if errors.Is(err, radiance.ErrUnusable) {
 		return proposal{}, false, nil
 	}

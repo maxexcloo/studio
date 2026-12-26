@@ -1177,39 +1177,51 @@ func (b builder) bridge() (card, error) {
 	if len(keyframes) == 0 {
 		return card{}, nil
 	}
-	var edit, source int64
-	var prompt string
-	var projectID *int64
-	err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
 		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
 		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
-		ORDER BY random() LIMIT 1`, b.account.ID).Scan(&edit, &source, &prompt, &projectID)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && excluded(prompt, b.steering.Phrases()) {
-		return card{}, nil
-	}
+		ORDER BY random() LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err
 	}
-	p, err := b.project(projectID)
+	type pair struct {
+		edit, source         int64
+		prompt, sourcePrompt string
+		projectID            *int64
+	}
+	candidates, err := store.Collect(rows, func(rows *sql.Rows) (p pair, err error) {
+		return p, rows.Scan(&p.edit, &p.source, &p.prompt, &p.sourcePrompt, &p.projectID)
+	})
 	if err != nil {
 		return card{}, err
 	}
-	if p != nil && len(p.Constraints.Models) > 0 {
-		keyframes = slices.DeleteFunc(keyframes, func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
-		if len(keyframes) == 0 {
-			return card{}, nil
+	for _, item := range candidates {
+		if excluded(item.prompt, b.steering.Phrases()) || excluded(item.sourcePrompt, b.steering.Phrases()) {
+			continue
 		}
+		p, err := b.project(item.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		models := keyframes
+		if p != nil && len(p.Constraints.Models) > 0 {
+			models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+			if len(models) == 0 {
+				continue
+			}
+		}
+		c := card{Source: "animate", SourceID: &item.edit, Reason: "Animating from an image you liked to your liked edit of it",
+			Prompt: trimPrompt(item.prompt)}
+		if p != nil {
+			c.ProjectID = &p.ID
+		}
+		c.clip = clipWriting{opening: item.source, closing: item.edit}
+		return withInputs(c, inputs{SourceID: item.edit, Model: b.mix.model(models, b.learnt.scores, b.rng),
+			References: []int64{item.source, item.edit}, Roles: []string{"start", "end"}}), nil
 	}
-	c := card{Source: "animate", SourceID: &edit, Reason: "Animating from an image you liked to your liked edit of it",
-		Prompt: trimPrompt(prompt)}
-	if p != nil {
-		c.ProjectID = &p.ID
-	}
-	c.clip = clipWriting{opening: source, closing: edit}
-	return withInputs(c, inputs{SourceID: edit, Model: b.mix.model(keyframes, b.learnt.scores, b.rng),
-		References: []int64{source, edit}, Roles: []string{"start", "end"}}), nil
+	return card{}, nil
 }
 
 // remasterShare is the share of video turns that remaster a liked clip while one qualifies.
@@ -1226,8 +1238,9 @@ func (b builder) remaster() (card, error) {
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m
-		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
+		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
 		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
+		AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL)
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
@@ -1358,10 +1371,6 @@ func (b builder) extend(target int) (card, error) {
 	}
 	return card{}, nil
 }
-
-// untriedShare is how often a clip with no favoured LoRA tries one of its model's that Dream hasn't
-// had judged.
-const untriedShare = .5
 
 // modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
 const modifierShare = .25

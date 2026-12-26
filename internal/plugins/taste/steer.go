@@ -180,6 +180,14 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 // owned reports whether the person already likes, dislikes or never wants a learnt trait, which
 // then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
+	if t.Kind == "words" || t.Kind == "tags" {
+		key := taste.Key(t.Name)
+		if key != "" && slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r taste.Ref) bool {
+			return (r.Kind == "words" || r.Kind == "tags") && taste.Key(r.ID) == key
+		}) {
+			return true
+		}
+	}
 	return taste.HasFold(p.Likes.IDs(t.Kind), t.Name) || taste.HasFold(p.Dislikes.IDs(t.Kind), t.Name) ||
 		slices.ContainsFunc(p.Dislikes.Phrases(), func(e string) bool { return taste.Mentions(t.Name, e) })
 }

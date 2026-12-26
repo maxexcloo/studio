@@ -896,4 +896,42 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	if len(*sent) != 2 || !strings.Contains((*sent)[0], "Less of: low angle") || !strings.Contains((*sent)[1], `\"low angle\"`) || !strings.Contains((*sent)[1], "which their taste dislikes") || c.Prompt != h3Prompt {
 		t.Fatalf("writeClip should pass Taste and rewrite on soft dislikes: %d chats, prompt=%q, sent=%v", len(*sent), c.Prompt, *sent)
 	}
+
+	// Soft dislikes already established by the source/brief are allowed in writeClip.
+	s2, a2, sent2 := fakeChat(t, "resident", dislikedReply)
+	if err := library.Migrate(ctx, s2.Store); err != nil {
+		t.Fatal(err)
+	}
+	c2 := card{Source: "explore", Prompt: "A low-angle view of a woman on a boardwalk.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	builder{kind: "video", steering: steering, rng: seeded()}.finish(&c2)
+	if !s2.writeClip(ctx, a2, &c2, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes") || len(*sent2) != 1 {
+		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
+	}
+
+	// completePrompt preserves H3 sections even with a single newline before overall_soundscape:.
+	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "35mm film grain", Always: true}}}}
+	singleNL := "integrated_multimodal_description: [Shot 1] She walks.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A"
+	if got := completePrompt(always, singleNL); !strings.HasSuffix(got, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(got, "overall_soundscape:")[0], "35mm film grain") {
+		t.Fatalf("completePrompt corrupted single-newline H3 sections:\n%s", got)
+	}
+
+	// writeRemasterPrompt adapts an H3 prompt leaving H3 even when the source model is unknown,
+	// and rejects leftover H3 markers on non-H3 targets.
+	sRem, aRem, sentRem := fakeChat(t, "resident",
+		written(h3Prompt),
+		written("She strides along the wet boardwalk as waves break below and gulls call overhead."))
+	if err := library.Migrate(ctx, sRem.Store); err != nil {
+		t.Fatal(err)
+	}
+	rem := card{Kind: "video", Source: "remaster", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt,
+		Inputs: json.RawMessage(`{"model":"writer","referenceIds":[1]}`)}
+	sRem.writeRemasterPrompt(ctx, aRem, &rem, "retired-h3", nil)
+	if len(*sentRem) != 2 || strings.Contains(rem.Prompt, "integrated_multimodal_description:") || !strings.Contains(rem.Prompt, "wet boardwalk") {
+		t.Fatalf("remastering away from H3 should strip H3 markers and retry if kept: chats=%d prompt=%q", len(*sentRem), rem.Prompt)
+	}
+
+	// writing.problem rejects prompts that refer back to another prompt.
+	if got := (writing{}).problem("The same woman from before walks along the pier."); !strings.Contains(got, "refers to another prompt") {
+		t.Errorf("writing.problem should reject RefersBack, got %q", got)
+	}
 }
