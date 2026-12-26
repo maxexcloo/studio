@@ -116,6 +116,11 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].Badge != 1 {
 		t.Fatalf("an account should hear about the finished generations it asked for: %+v", sent)
 	}
+	publish("job.done", store.Job{ID: 23, Kind: "audio", ResultIDs: []int64{92}})
+	flush()
+	if len(sent) != 2 || sent[1].URL != "/audio/92" || sent[1].ThumbnailURL != "" {
+		t.Fatalf("audio notification should open /audio without a thumbnail: %+v", sent)
+	}
 	publish("job.done", store.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
 	empty()
 	sent = nil

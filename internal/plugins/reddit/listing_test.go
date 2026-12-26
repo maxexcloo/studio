@@ -153,22 +153,27 @@ func TestRedlibsSameHostRedirectIsFollowed(t *testing.T) {
 
 func TestShareLinksResolveToTheirPost(t *testing.T) {
 	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/r/birds/s/AbC123" {
+		switch r.URL.Path {
+		case "/r/birds/s/AbC123":
 			http.Redirect(w, r, "/r/birds/comments/heron1/a_heron/", http.StatusFound)
-			return
+		case "/r/birds/s/ToBlocked":
+			http.Redirect(w, r, "/r/secret/comments/hidden1/a_post/", http.StatusFound)
+		default:
+			io.WriteString(w, "no redirect")
 		}
-		io.WriteString(w, "no redirect")
 	}))
 	defer redlib.Close()
 	client, err := remote.New(redlib.URL, "", time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{client: client}
+	s := &service{client: client, blocked: map[string]bool{"secret": true}}
 	for query, want := range map[string]string{
-		"subreddit=birds&code=AbC123": `{"id":"heron1","subreddit":"birds"}`,
-		"subreddit=birds&code=nope":   "Reddit has no post",
-		"subreddit=bi/rds&code=AbC12": "Choose a Reddit share link",
+		"subreddit=birds&code=AbC123":    `{"id":"heron1","subreddit":"birds"}`,
+		"subreddit=birds&code=ToBlocked": "Reddit has no post",
+		"subreddit=secret&code=AbC123":   "Reddit has no post",
+		"subreddit=birds&code=nope":      "Reddit has no post",
+		"subreddit=bi/rds&code=AbC12":    "Choose a Reddit share link",
 	} {
 		rec := httptest.NewRecorder()
 		s.share(rec, httptest.NewRequest("GET", "/share?"+query, nil), store.Account{})

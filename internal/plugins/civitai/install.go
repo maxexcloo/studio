@@ -97,7 +97,15 @@ func (s *service) installLink(w http.ResponseWriter, r *http.Request, a store.Ac
 			plugin.Problem(w, 400, "Give a Civitai model link")
 			return
 		}
-		if err := s.get(r.Context(), "/models/"+model, &detail); err != nil || len(detail.ModelVersions) == 0 {
+		if err := s.get(r.Context(), "/models/"+model, &detail); err != nil {
+			if notFound(err) {
+				plugin.Problem(w, 404, "Civitai model not found")
+			} else {
+				failed(w, err, "Could not load the Civitai model")
+			}
+			return
+		}
+		if len(detail.ModelVersions) == 0 {
 			plugin.Problem(w, 404, "Civitai model not found")
 			return
 		}

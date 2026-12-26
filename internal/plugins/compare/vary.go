@@ -21,9 +21,12 @@ type variation struct {
 	LoRA   string            `json:"lora,omitempty"`
 }
 
-func (v variation) variants() ([]variantInput, error) {
+func (v variation) variants(provider func(kind, model string) store.Provider) ([]variantInput, error) {
 	if len(v.Values) < 2 || len(v.Values) > maxVariants || v.Axis == "strength" && v.LoRA == "" {
 		return nil, errInput
+	}
+	if provider == nil {
+		provider = queue.ReusedProvider
 	}
 	out := make([]variantInput, 0, len(v.Values))
 	for i, raw := range v.Values {
@@ -56,7 +59,7 @@ func (v variation) variants() ([]variantInput, error) {
 				return nil, errInput
 			}
 			variant.Model, variant.Label = text, text
-			variant.Provider = queue.ReusedProvider(variant.Kind, text)
+			variant.Provider = provider(variant.Kind, text)
 			// LoRAs belong to the base model's family; Grok takes none.
 			if variant.Model != v.Base.Model {
 				variant.Settings.LoRAs = nil
