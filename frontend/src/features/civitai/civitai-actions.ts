@@ -136,8 +136,9 @@ export function useHandoff(mine: Mine) {
   };
   return {
     busy,
-    /** Writes an item's prompt in Composer, on its model and LoRAs where this Studio has them. */
+    /** Writes an item's prompt in Composer, on its model and LoRAs where this Studio has them, importing it automatically. */
     async usePrompt(item: CivitaiItem) {
+      if (!item.mediaId) void importCivitaiMedia(item.id).catch(() => {});
       const made = await recipe(item);
       promptDraft(
         item.kind === "video" ? "video" : "image",

@@ -35,6 +35,8 @@ export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
   const data = () => (facets.isSuccess ? facets.data : undefined);
   const values = (f: Facet) => data()?.[KEYS[f]] ?? [];
   return {
+    raw: data,
+    pending: () => facets.isPending,
     shown: () =>
       (Object.keys(TITLES) as Facet[]).filter(
         (f) =>

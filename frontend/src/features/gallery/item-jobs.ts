@@ -372,7 +372,8 @@ export const withChange = (prompt: string, change: string) => {
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
- * `pick` always lists the others, then Original Model and Choose… (to run several) after a divider.
+ * `pick` lists every runnable model (including the item's own when runnable), then Original Model
+ * and Choose… (to run several) after a divider.
  */
 function useRerun() {
   const local = useModels(),
@@ -384,12 +385,11 @@ function useRerun() {
     // An item with no model, or one whose models are still loading, runs as it is.
     const runsAsIs = !m.model || (own ? canRun(own) : !local.isSuccess || !cloud.isSuccess);
     // Speech and music take different text, so a clip runs only on models of its own kind.
-    const others = offered(list).filter(
+    const available = offered(list).filter(
       (x) =>
-        x.id !== m.model &&
-        canRun(x) &&
-        (m.kind !== "audio" || (!!own && x.caps.audioKind === own.caps.audioKind)),
+        canRun(x) && (m.kind !== "audio" || (!!own && x.caps.audioKind === own.caps.audioKind)),
     );
+    const others = available.filter((x) => x.id !== m.model);
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true };
     const original: MenuItem = {
@@ -400,14 +400,22 @@ function useRerun() {
       onSelect: () => run(),
     };
     const rows = byFamily(
-      others,
-      (x) => ({ label: x.name, onSelect: () => run(x.id) }),
+      available,
+      (x) => ({
+        label: x.name,
+        onSelect: () => run(x.id === m.model ? undefined : x.id),
+      }),
       local.data?.find((x) => x.id === m.model)?.familyName,
     );
+    const ownInRows = available.some((x) => x.id === m.model);
     const choose = pick && (runsAsIs || others[1]);
     return {
       ...row,
-      items: [...rows, original, ...(choose ? [chooseModels("Run", [...rows, original])] : [])],
+      items: [
+        ...rows,
+        original,
+        ...(choose ? [chooseModels("Run", ownInRows ? rows : [...rows, original])] : []),
+      ],
     };
   };
 }

@@ -250,58 +250,91 @@ export function Loras() {
       .filter(Boolean)
       .join(" · ");
   };
-  const facets = (): FilterFacet[] => [
-    ...(anyUncensored()
-      ? [
-          {
-            title: "Content",
-            value: uncensored(),
-            options: [
-              { value: "no", label: "Censored" },
-              { value: "yes", label: "Uncensored" },
-            ],
-            onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
-          },
-        ]
-      : []),
-    ...(families().length > 1
-      ? [
-          {
-            title: "Family",
-            value: family(),
-            options: families(),
-            onChange: (family: string) => setFilter((f) => ({ ...f, family })),
-          },
-        ]
-      : []),
-    ...(hasPlugin(me, "taste")
-      ? [
-          {
-            title: "Rating",
-            value: rating(),
-            options: RATING_OPTIONS,
-            onChange: setRating,
-          },
-        ]
-      : []),
-    ...(roles().length
-      ? [
-          {
-            title: "Role",
-            value: role(),
-            options: roles(),
-            onChange: (role: string) => setFilter((f) => ({ ...f, role })),
-          },
-        ]
-      : []),
-    ...(isAdmin(me) ? [reviewFacet(loras.data ?? [], reviewed(), setReviewed)] : []),
-    {
-      title: "Status",
-      value: status(),
-      options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
-      onChange: (v) => setStatus(v as Status | ""),
-    },
-  ];
+  const facets = (): FilterFacet[] => {
+    const all = loras.data ?? [];
+    const contentOptions = [
+      ...(all.some((l) => !l.uncensored) || uncensored() === "no"
+        ? [{ value: "no", label: "Censored" }]
+        : []),
+      ...(all.some((l) => l.uncensored) || uncensored() === "yes"
+        ? [{ value: "yes", label: "Uncensored" }]
+        : []),
+    ];
+    const ratingOptions = hasPlugin(me, "taste")
+      ? RATING_OPTIONS.filter(
+          (o) =>
+            rating() === o.value ||
+            all.some((l) => (ratings.data?.get(l.id) ?? "neutral") === o.value),
+        )
+      : [];
+    const showRole =
+      roles().length > 1 || (roles().length === 1 && all.some((l) => !dataOf(l).role)) || !!role();
+    const rv = isAdmin(me) ? reviewFacet(all, reviewed(), setReviewed) : undefined;
+    const statusOptions = (Object.entries(STATUSES) as [Status, string][])
+      .filter(
+        ([value]) =>
+          status() === value ||
+          all.some((l) =>
+            value === "available"
+              ? !l.installed
+              : l.installed && (value === "installed" || l.outdated),
+          ),
+      )
+      .map(([value, label]) => ({ value, label }));
+    return [
+      ...(contentOptions.length > 1 || uncensored()
+        ? [
+            {
+              title: "Content",
+              value: uncensored(),
+              options: contentOptions,
+              onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
+            },
+          ]
+        : []),
+      ...(families().length > 1 || family()
+        ? [
+            {
+              title: "Family",
+              value: family(),
+              options: families(),
+              onChange: (family: string) => setFilter((f) => ({ ...f, family })),
+            },
+          ]
+        : []),
+      ...(ratingOptions.length > 1 || rating()
+        ? [
+            {
+              title: "Rating",
+              value: rating(),
+              options: ratingOptions,
+              onChange: setRating,
+            },
+          ]
+        : []),
+      ...(showRole
+        ? [
+            {
+              title: "Role",
+              value: role(),
+              options: roles(),
+              onChange: (role: string) => setFilter((f) => ({ ...f, role })),
+            },
+          ]
+        : []),
+      ...(rv ? [rv] : []),
+      ...(statusOptions.length > 1 || status()
+        ? [
+            {
+              title: "Status",
+              value: status(),
+              options: statusOptions,
+              onChange: (v: string) => setStatus(v as Status | ""),
+            },
+          ]
+        : []),
+    ];
+  };
   return (
     <>
       <Toolbar
@@ -383,6 +416,15 @@ export function Loras() {
           <FilterPopup
             active={
               +!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored() + +!!reviewed()
+            }
+            disabled={
+              !facets().length &&
+              !status() &&
+              !rating() &&
+              !family() &&
+              !role() &&
+              !uncensored() &&
+              !reviewed()
             }
             onReset={() => {
               setStatus("");

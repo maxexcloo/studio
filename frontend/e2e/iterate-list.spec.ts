@@ -27,16 +27,30 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Name A–Z");
   await expect(rows.first()).toContainText(`${tag} Apple`);
+  // Pin one session so Pinned exists as a filter, while Videos stays absent with no video trails.
+  await rows
+    .filter({ hasText: `${tag} Banana` })
+    .getByRole("button", { name: "More" })
+    .click();
+  await pick(page, "Pin");
   const filters = list.getByRole("button", { name: "Filters", exact: true });
   await filters.click();
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
-  await pickFilter(panel, "Videos", "Has Videos");
+  await pickFilter(panel, "Pinned", "Pinned");
   await closeFilters(panel);
-  await expect(list.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(`${tag} Banana`);
   await filters.click();
   await panel.getByRole("button", { name: "Use Default", exact: true }).click();
   await closeFilters(panel);
   await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(`${tag} Banana`);
+  // Unpin so the sort check below orders solely by name/recency.
+  await rows
+    .filter({ hasText: `${tag} Banana` })
+    .getByRole("button", { name: "More" })
+    .click();
+  await pick(page, "Unpin");
   await expect(rows.first()).toContainText(`${tag} Apple`);
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Recently Active");

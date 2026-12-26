@@ -130,14 +130,20 @@ const TagLimit = 50
 // GalleryFacets lists what the filters can choose among the items a filter keeps, with counts.
 // Tags holds the most used and the chosen, and MoreTags says the gallery holds others.
 type GalleryFacets struct {
-	Families []FacetValue `json:"families"`
-	Models   []FacetValue `json:"models"`
-	LoRAs    []FacetValue `json:"loras"`
-	Tags     []FacetValue `json:"tags"`
-	MoreTags bool         `json:"moreTags"`
-	Sizes    []FacetValue `json:"sizes"`
-	Aspects  []FacetValue `json:"aspects"`
-	Origins  []FacetValue `json:"origins"`
+	Families    []FacetValue `json:"families"`
+	Models      []FacetValue `json:"models"`
+	LoRAs       []FacetValue `json:"loras"`
+	Tags        []FacetValue `json:"tags"`
+	MoreTags    bool         `json:"moreTags"`
+	Sizes       []FacetValue `json:"sizes"`
+	Aspects     []FacetValue `json:"aspects"`
+	Origins     []FacetValue `json:"origins"`
+	Dates       []FacetValue `json:"dates"`
+	Lengths     []FacetValue `json:"lengths"`
+	Ratings     []FacetValue `json:"ratings"`
+	Viewed      []FacetValue `json:"viewed"`
+	Comparisons []FacetValue `json:"comparisons"`
+	HasVersions bool         `json:"hasVersions"`
 }
 
 // Facets keeps each result until the account's media revision moves. Reading the revision first
@@ -149,42 +155,54 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		return GalleryFacets{}, err
 	}
 	// A result read while the names were rebuilt is kept under the names it read.
+	hour := time.Now().Unix() / 3600
 	key, _ := json.Marshal(struct {
-		Account, Names int64
-		Filter         GalleryFilter
-		FamilyModels   []string
-		FamilyPrefixes []string
-	}{account, s.names.Load(), filter, filter.FamilyModels, filter.FamilyPrefixes})
+		Account, Names, Hour int64
+		Filter               GalleryFilter
+		FamilyModels         []string
+		FamilyPrefixes       []string
+	}{account, s.names.Load(), hour, filter, filter.FamilyModels, filter.FamilyPrefixes})
 	// Days moves with the clock, which no revision follows.
 	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
-		return hit.value, nil
+		out := hit.value
+		// Viewed marks and comparisons move apart from media_revisions, so refresh them live.
+		if live, err := s.readFacets(ctx, account, filter, "live", ""); err == nil {
+			out.Viewed, out.Comparisons = live.Viewed, live.Comparisons
+		}
+		return out, nil
 	}
 	out, err := s.readFacets(ctx, account, filter, "", "")
 	// A facet in use counts its values as if it weren't, so another of them can join it.
 	for _, own := range []struct {
 		facet  string
-		chosen []string
+		active bool
 		clear  func(*GalleryFilter)
-		values func(*GalleryFacets) *[]FacetValue
+		apply  func(*GalleryFacets, GalleryFacets)
 	}{
-		{"models", filter.Models, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Models }},
-		{"loras", filter.LoRAs, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.LoRAs }},
-		{"tags", filter.Tags, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Tags }},
-		{"sizes", filter.Sizes, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Sizes }},
-		{"aspects", filter.Aspects, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Aspects }},
-		{"origins", filter.Origins, func(f *GalleryFilter) { f.Origins = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Origins }},
+		{"models", len(filter.Models) > 0, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Models = w.Models }},
+		{"loras", len(filter.LoRAs) > 0, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets, w GalleryFacets) { g.LoRAs = w.LoRAs }},
+		{"tags", len(filter.Tags) > 0, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Tags, g.MoreTags = w.Tags, w.MoreTags }},
+		{"sizes", len(filter.Sizes) > 0, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Sizes = w.Sizes }},
+		{"aspects", len(filter.Aspects) > 0, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Aspects = w.Aspects }},
+		{"origins", len(filter.Origins) > 0, func(f *GalleryFilter) { f.Origins = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Origins = w.Origins }},
+		{"dates", filter.From != nil || filter.Days > 0, func(f *GalleryFilter) { f.From, f.Days = nil, 0 }, func(g *GalleryFacets, w GalleryFacets) { g.Dates = w.Dates }},
+		{"lengths", filter.MinDuration != nil || filter.MaxDuration != nil, func(f *GalleryFilter) { f.MinDuration, f.MaxDuration = nil, nil }, func(g *GalleryFacets, w GalleryFacets) { g.Lengths = w.Lengths }},
+		// Ratings count across all verdicts (including hidden/disliked) so Disliked appears whenever disliked items exist.
+		{"ratings", filter.Verdict != "any", func(f *GalleryFilter) { f.Verdict = "any" }, func(g *GalleryFacets, w GalleryFacets) { g.Ratings = w.Ratings }},
+		{"viewed", filter.Viewed != nil, func(f *GalleryFilter) { f.Viewed = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Viewed = w.Viewed }},
+		{"comparisons", filter.Comparison != "", func(f *GalleryFilter) { f.Comparison = "" }, func(g *GalleryFacets, w GalleryFacets) { g.Comparisons = w.Comparisons }},
+		{"versions", filter.Originals, func(f *GalleryFilter) { f.Originals = false }, func(g *GalleryFacets, w GalleryFacets) { g.HasVersions = w.HasVersions }},
 	} {
-		if err != nil || len(own.chosen) == 0 {
+		if err != nil || !own.active {
 			continue
 		}
 		without := filter
 		own.clear(&without)
 		var wider GalleryFacets
 		if wider, err = s.readFacets(ctx, account, without, own.facet, ""); err == nil {
-			*own.values(&out) = *own.values(&wider)
+			own.apply(&out, wider)
 			if own.facet == "tags" {
-				out.MoreTags = wider.MoreTags
 				err = s.chosenTags(ctx, account, without, filter.Tags, &out)
 			}
 		}
@@ -232,7 +250,7 @@ func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFil
 func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only, search string) (GalleryFacets, error) {
 	want := func(facet string) bool { return only == "" || only == facet }
 	where, args := galleryWhere(account, filter)
-	kept := "WITH kept AS (SELECT id, " + resolved("model", "media.model") + " AS model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
+	kept := "WITH kept AS (SELECT id, job_id, " + resolved("model", "media.model") + " AS model, width, height, origin, created_at, duration, verdict, viewed_at, parent_id FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	var sizes strings.Builder
 	sizes.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
 	for _, band := range GallerySizes {
@@ -243,7 +261,11 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	for _, id := range slices.Sorted(maps.Keys(GalleryAspects)) {
 		aspects.WriteString(" WHEN " + GalleryAspects[id] + " THEN '" + id + "'")
 	}
-	out := GalleryFacets{Families: []FacetValue{}, Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
+	out := GalleryFacets{
+		Families: []FacetValue{}, Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{},
+		Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{},
+		Dates: []FacetValue{}, Lengths: []FacetValue{}, Ratings: []FacetValue{}, Viewed: []FacetValue{}, Comparisons: []FacetValue{},
+	}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
 	labels := map[string]string{}
 	scan := func(db interface {
@@ -303,25 +325,120 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 				return err
 			}
 		}
+		if want("dates") || want("lengths") || want("viewed") || want("versions") || only == "live" {
+			now := time.Now().UnixMilli()
+			since := func(days int) int64 { return ((now - int64(days)*86_400_000) / 3_600_000) * 3_600_000 }
+			var total, d1, d7, d30, d365, lShort, lMed, lLong, lExt, viewedN, unviewedN, derivedN, origN int
+			if err := scan(tx, `SELECT count(*),
+				coalesce(sum(created_at >= ?), 0),
+				coalesce(sum(created_at >= ?), 0),
+				coalesce(sum(created_at >= ?), 0),
+				coalesce(sum(created_at >= ?), 0),
+				coalesce(sum(duration > 0 AND duration <= 6.5), 0),
+				coalesce(sum(duration > 6.5 AND duration <= 11), 0),
+				coalesce(sum(duration > 11 AND duration <= 19), 0),
+				coalesce(sum(duration > 19), 0),
+				coalesce(sum(viewed_at IS NOT NULL), 0),
+				coalesce(sum(viewed_at IS NULL), 0),
+				coalesce(sum(parent_id IS NOT NULL), 0),
+				coalesce(sum(parent_id IS NULL), 0)
+				FROM kept`, func(rows *sql.Rows) error {
+				return rows.Scan(&total, &d1, &d7, &d30, &d365, &lShort, &lMed, &lLong, &lExt, &viewedN, &unviewedN, &derivedN, &origN)
+			}, since(1), since(7), since(30), since(365)); err != nil {
+				return err
+			}
+			if want("dates") {
+				prev := 0
+				for _, r := range []struct {
+					id string
+					n  int
+				}{{"today", d1}, {"week", d7}, {"month", d30}, {"year", d365}} {
+					if r.n > 0 && r.n < total && r.n > prev {
+						out.Dates = append(out.Dates, FacetValue{Value: r.id, Count: r.n})
+						prev = r.n
+					}
+				}
+			}
+			if want("lengths") {
+				for _, l := range []struct {
+					id string
+					n  int
+				}{{"short", lShort}, {"medium", lMed}, {"long", lLong}, {"extended", lExt}} {
+					if l.n > 0 {
+						out.Lengths = append(out.Lengths, FacetValue{Value: l.id, Count: l.n})
+					}
+				}
+			}
+			if want("viewed") || only == "live" {
+				if unviewedN > 0 {
+					out.Viewed = append(out.Viewed, FacetValue{Value: "unviewed", Count: unviewedN})
+				}
+				if viewedN > 0 {
+					out.Viewed = append(out.Viewed, FacetValue{Value: "viewed", Count: viewedN})
+				}
+			}
+			if want("versions") {
+				out.HasVersions = derivedN > 0 && origN > 0
+			}
+		}
+		if want("ratings") {
+			ratingCounts := map[string]int{}
+			if err := scan(tx, "SELECT verdict, count(*) FROM kept WHERE verdict IN ('star', 'neutral', 'hide') GROUP BY 1",
+				func(rows *sql.Rows) error {
+					var v string
+					var n int
+					if err := rows.Scan(&v, &n); err != nil {
+						return err
+					}
+					ratingCounts[v] = n
+					return nil
+				}); err != nil {
+				return err
+			}
+			for _, id := range []string{"star", "neutral", "hide"} {
+				if n := ratingCounts[id]; n > 0 {
+					out.Ratings = append(out.Ratings, FacetValue{Value: id, Count: n})
+				}
+			}
+		}
+		if want("comparisons") || only == "live" {
+			var comparedN, standaloneN int
+			cmpExpr := strings.ReplaceAll(compared, "media.", "kept.")
+			if err := scan(tx, "SELECT coalesce(sum("+cmpExpr+"), 0), coalesce(sum(NOT "+cmpExpr+"), 0) FROM kept",
+				func(rows *sql.Rows) error {
+					return rows.Scan(&comparedN, &standaloneN)
+				}); err != nil {
+				return err
+			}
+			if comparedN > 0 {
+				out.Comparisons = append(out.Comparisons, FacetValue{Value: "compared", Count: comparedN})
+			}
+			if standaloneN > 0 {
+				out.Comparisons = append(out.Comparisons, FacetValue{Value: "standalone", Count: standaloneN})
+			}
+		}
 		if want("loras") {
 			if err := scan(tx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
 				listed(&out.LoRAs)); err != nil {
 				return err
 			}
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var kind, id, name string
-			if err := rows.Scan(&kind, &id, &name); err != nil {
+		if want("models") || want("loras") {
+			rows, err := tx.QueryContext(ctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
+			if err != nil {
 				return err
 			}
-			labels[kind+"\x00"+id] = name
+			defer rows.Close()
+			for rows.Next() {
+				var kind, id, name string
+				if err := rows.Scan(&kind, &id, &name); err != nil {
+					return err
+				}
+				labels[kind+"\x00"+id] = name
+			}
+			return rows.Err()
 		}
-		return rows.Err()
+		return nil
 	})
 	if tagErr := <-tagged; err == nil {
 		err = tagErr

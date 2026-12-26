@@ -164,6 +164,38 @@ var listOrders = map[string]struct {
 	"nameReverse":   {"lower(title)", true},
 }
 
+// ConversationFacets lists which filter choices actually exist among the account's conversations.
+type ConversationFacets struct {
+	Models    []string `json:"models"`
+	HasMedia  bool     `json:"hasMedia"`
+	HasPinned bool     `json:"hasPinned"`
+}
+
+func (s *service) conversationFacets(ctx context.Context, account int64) (ConversationFacets, error) {
+	out := ConversationFacets{Models: []string{}}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var total, pinned, media int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(pinned<>0),0),
+			coalesce(sum(EXISTS (SELECT 1 FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
+				AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL)), 0)
+			FROM chat_conversations WHERE account_id=? AND head<>0`, account).Scan(&total, &pinned, &media); err != nil {
+			return err
+		}
+		out.HasPinned = pinned > 0 && pinned < total
+		out.HasMedia = media > 0 && media < total
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT model FROM chat_conversations WHERE account_id=? AND head<>0 AND model<>'' ORDER BY model`, account)
+		if err != nil {
+			return err
+		}
+		out.Models, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
+			var m string
+			return m, rows.Scan(&m)
+		})
+		return err
+	})
+	return out, err
+}
+
 // list reads up to limit of the account's pinned or unpinned conversations that have messages
 // and match l, after a cursor from a previous page, and the cursor for the next page, if any.
 func (s *service) list(ctx context.Context, account int64, pinned bool, l listing, after string, limit int) ([]Conversation, string, error) {

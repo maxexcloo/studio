@@ -161,7 +161,10 @@ export default function Performance() {
               options: [
                 { value: "local", label: "Local" },
                 { value: "cloud", label: "Cloud" },
-              ],
+              ].filter(
+                (o) =>
+                  filters().where === o.value || allModels().some((m) => whereOf(m) === o.value),
+              ),
             },
           ]
         : []),
@@ -198,7 +201,11 @@ export default function Performance() {
           </>
         }
         filters={
-          <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
+          <FilterPopup
+            active={active()}
+            disabled={!facets().length && !active()}
+            onReset={() => setFilters(NO_FILTERS)}
+          >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }

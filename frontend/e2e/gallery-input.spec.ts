@@ -141,6 +141,8 @@ test("A filter with nothing to show says so, and Filters' Use Default shows the 
 }) => {
   const prompt = unique("A kept key");
   const [id] = (await generate(request, { prompt })).results;
+  const [disliked] = (await generate(request, { prompt: unique("A hidden key") })).results;
+  await request.put(`/api/media/${disliked}/verdict`, { data: { verdict: "hide" } });
   await open(page, "/images");
   const filters = await openFilters(page);
   await pickFilter(filters, "Rating", "Disliked");

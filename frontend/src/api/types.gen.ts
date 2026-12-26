@@ -945,7 +945,7 @@ export interface StudioRoutes {
     query: { "after"?: string; "media"?: string; "model"?: string; "pinned"?: string; "q"?: string; "sort"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<ChatConversation> | null; "nextAfter": string; };
+    response: { "facets"?: ChatConversationFacets; "items": Array<ChatConversation> | null; "nextAfter": string; };
     transport: "json";
   };
   "GET /api/plugins/chat/conversations/{id}": {
@@ -3262,6 +3262,8 @@ export type ChatChangeAction = "animate" | "edit" | "recreate";
 
 export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
+export type ChatConversationFacets = { "hasMedia": boolean; "hasPinned": boolean; "models": Array<string> | null; };
+
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
@@ -3714,7 +3716,7 @@ export type StoreFeature = { "description": string; "key": string; "label": stri
 
 export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "civitai": number; "compared": number; "comparisons": number; "disliked": number; "dream": number; "imported": number; "liked": number; "reddit": number; "review": number; "runs": number; "uploads": number; };
 
-export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "families": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "moreTags": boolean; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
+export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "comparisons": Array<StoreFacetValue> | null; "dates": Array<StoreFacetValue> | null; "families": Array<StoreFacetValue> | null; "hasVersions": boolean; "lengths": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "moreTags": boolean; "origins": Array<StoreFacetValue> | null; "ratings": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; "viewed": Array<StoreFacetValue> | null; };
 
 export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "chats"?: boolean; "collection"?: string; "comparison"?: string; "comparisonId"?: number; "comparisons"?: boolean; "days"?: number; "families"?: Array<string> | null; "folded"?: boolean; "from"?: number | null; "hasVideo"?: boolean | null; "imported"?: boolean; "kind"?: string; "loras"?: Array<string> | null; "maxDuration"?: number | null; "minDuration"?: number | null; "models"?: Array<string> | null; "originRef"?: string; "originRefPrefix"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: number; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "until"?: number | null; "uploads"?: boolean; "upscales"?: boolean; "verdict"?: string; "viewed"?: boolean | null; };
 

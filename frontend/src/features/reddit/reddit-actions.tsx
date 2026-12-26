@@ -287,7 +287,13 @@ export function useReddit() {
         if (made) updateDraft(made);
       }
     }, failed);
-  const usePrompt = (m: MediaAIMetadata, kind: DraftKind = "image") => {
+  const usePrompt = (
+    m: MediaAIMetadata,
+    kind: DraftKind = "image",
+    source?: { post: RedditPost; index: number },
+  ) => {
+    if (source && source.post.media?.[source.index] && !imported(source.post, source.index))
+      void take(source.post, source.index).catch(() => {});
     promptDraft(kind, stripLoraTags(m.prompt ?? ""), m.negative ?? "", m.seed ?? "");
     const made = recipeOf(m);
     if (made) updateDraft(made);
@@ -473,7 +479,7 @@ export function useReddit() {
           : []),
       ],
       usePrompt: p.metadata?.prompt
-        ? () => usePrompt(p.metadata!, kind === "video" ? "video" : "image")
+        ? () => usePrompt(p.metadata!, kind === "video" ? "video" : "image", { post: p, index })
         : undefined,
       project: media.length ? toProject(postsToAdd([p])) : undefined,
       goTo: [

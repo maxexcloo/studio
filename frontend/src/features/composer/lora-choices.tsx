@@ -103,6 +103,42 @@ export function LoraChoices(props: {
       )
       .sort(sorters(titleOf)[browse.sort]);
   });
+  const hasUnusable = createMemo(() =>
+    props.all.some(
+      (l) =>
+        !l.hidden &&
+        l.role !== "speed" &&
+        !props.usable(l.name) &&
+        (l.role !== "edit" || props.chosen(l.name) || editing(draft(), current())),
+    ),
+  );
+  const filterFacets = () => [
+    ...(families().length > 1
+      ? [
+          {
+            title: "Family",
+            value: family(),
+            options: families(),
+            onChange: (family: string) => setBrowse({ family }),
+          },
+        ]
+      : []),
+    ...(hasUnusable() || browse.scope === "all"
+      ? [
+          {
+            title: "Show",
+            value: browse.scope,
+            options: [
+              { value: "fits", label: "Fits This Model" },
+              { value: "all", label: "All LoRAs" },
+            ],
+            onChange: (scope: string) => setBrowse({ scope: scope as "fits" | "all" }),
+            required: true,
+          },
+        ]
+      : []),
+  ];
+  const activeFilters = () => Number(browse.scope === "all") + Number(!!family());
   return (
     <div class="contents" {...pickerKeys}>
       {props.head}
@@ -119,33 +155,11 @@ export function LoraChoices(props: {
           }
           filters={
             <FilterPopup
-              active={Number(browse.scope === "all") + Number(!!family())}
+              active={activeFilters()}
+              disabled={!filterFacets().length && !activeFilters()}
               onReset={() => setBrowse({ scope: "fits", family: "" })}
             >
-              <FilterFacets
-                facets={[
-                  ...(families().length > 1
-                    ? [
-                        {
-                          title: "Family",
-                          value: family(),
-                          options: families(),
-                          onChange: (family: string) => setBrowse({ family }),
-                        },
-                      ]
-                    : []),
-                  {
-                    title: "Show",
-                    value: browse.scope,
-                    options: [
-                      { value: "fits", label: "Fits This Model" },
-                      { value: "all", label: "All LoRAs" },
-                    ],
-                    onChange: (scope) => setBrowse({ scope: scope as "fits" | "all" }),
-                    required: true,
-                  },
-                ]}
-              />
+              <FilterFacets facets={filterFacets()} />
             </FilterPopup>
           }
         />

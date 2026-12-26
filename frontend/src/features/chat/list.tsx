@@ -52,11 +52,20 @@ export function ChatList() {
   });
   const chats = useChats(view);
   const all = () => chatItems(chats.data);
+  const facets = () => chats.data?.pages[0]?.facets;
   const models = useChatModels(),
     family = useChatFamily();
-  const chatModels = () =>
-    (models.data ?? []).filter((m) => !m.member).map((m) => ({ ...m, family: family(m) }));
+  const chatModels = () => {
+    const used = new Set(facets()?.models ?? []);
+    return (models.data ?? [])
+      .filter((m) => !m.member && (used.has(m.id) || (shown.model && m.id === shown.model)))
+      .map((m) => ({ ...m, family: family(m) }));
+  };
+  const showMedia = () => !!facets()?.hasMedia || shown.media;
+  const showModels = () => chatModels().length > 1 || !!shown.model;
+  const showPinned = () => !!facets()?.hasPinned || shown.pinned;
   const filters = () => +shown.media + +shown.pinned + +!!shown.model;
+  const hasFilters = () => showMedia() || showModels() || showPinned();
   onCleanup(exitSelecting);
   return (
     <SidebarList
@@ -79,34 +88,42 @@ export function ChatList() {
         />
       }
       filters={
-        <FilterPopup active={filters()} onReset={() => setShown(NO_FILTERS)}>
-          <FilterFacets
-            facets={[
-              {
-                title: "Media",
-                value: shown.media ? "yes" : "",
-                options: [{ value: "yes", label: "Has Media" }],
-                onChange: (v) => setShown({ media: !!v }),
-              },
-            ]}
-          />
-          <Show when={chatModels().length || shown.model}>
+        <FilterPopup
+          active={filters()}
+          disabled={!hasFilters() && !filters()}
+          onReset={() => setShown(NO_FILTERS)}
+        >
+          <Show when={showMedia()}>
+            <FilterFacets
+              facets={[
+                {
+                  title: "Media",
+                  value: shown.media ? "yes" : "",
+                  options: [{ value: "yes", label: "Has Media" }],
+                  onChange: (v) => setShown({ media: !!v }),
+                },
+              ]}
+            />
+          </Show>
+          <Show when={showModels()}>
             <ModelChoices
               value={shown.model}
               models={chatModels()}
               onChange={(model) => setShown({ model })}
             />
           </Show>
-          <FilterFacets
-            facets={[
-              {
-                title: "Pinned",
-                value: shown.pinned ? "yes" : "",
-                options: [{ value: "yes", label: "Pinned" }],
-                onChange: (v) => setShown({ pinned: !!v }),
-              },
-            ]}
-          />
+          <Show when={showPinned()}>
+            <FilterFacets
+              facets={[
+                {
+                  title: "Pinned",
+                  value: shown.pinned ? "yes" : "",
+                  options: [{ value: "yes", label: "Pinned" }],
+                  onChange: (v) => setShown({ pinned: !!v }),
+                },
+              ]}
+            />
+          </Show>
         </FilterPopup>
       }
       primary={<NewChat />}

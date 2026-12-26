@@ -117,15 +117,6 @@ test("A phone's Library search clears and gives the toolbar back on Cancel", asy
   await expect(page.getByText("No Matches", { exact: true })).toHaveCount(0);
 });
 
-test("LoRAs filters installed, available and outdated @shared", async ({ page }) => {
-  await open(page, "/administration/loras");
-  const panel = await openFilters(page);
-  await pickFilter(panel, "Status", "Available");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Remove Available", exact: true })).toBeVisible();
-  await expect(library(page)).toBeVisible();
-});
-
 test("LoRAs groups by type and family and filters by family, named as its model's card names it @shared", async ({
   page,
 }) => {
