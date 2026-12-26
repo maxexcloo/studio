@@ -49,6 +49,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
+	"github.com/maxexcloo/studio/internal/updater"
 )
 
 // version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
@@ -66,7 +67,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck | create-admin <username>]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck | create-admin <username> | update [--check] [--force] | version]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -80,7 +81,16 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	exePath, _ := updater.ExecutablePath()
+	updater.CleanupOld(exePath)
 	args := flags.Args()
+	if !*check && len(args) == 1 && args[0] == "version" {
+		fmt.Println(version)
+		return nil
+	}
+	if !*check && len(args) >= 1 && args[0] == "update" {
+		return runUpdate(ctx, exePath, args[1:])
+	}
 	for {
 		file, err := config.Read(*path)
 		if err != nil {
@@ -112,28 +122,44 @@ func run() error {
 		}
 		runCtx, restart := context.WithCancelCause(ctx)
 		settings.Restart = func() { restart(errRestart) }
-		err = serve(runCtx, cfg, store.Open, settings)
+		err = serveWith(runCtx, cfg, store.Open, settings, exePath, func() { restart(errUpdateRestart) })
+		cause := context.Cause(runCtx)
 		restart(nil)
-		if err != nil || !errors.Is(context.Cause(runCtx), errRestart) {
+		if err != nil || (!errors.Is(cause, errRestart) && !errors.Is(cause, errUpdateRestart)) {
 			return err
 		}
 		slog.Info("Studio restarting")
 		if runtime.GOOS == "windows" {
+			if errors.Is(cause, errUpdateRestart) && exePath != "" {
+				cmd := exec.Command(exePath, os.Args[1:]...)
+				cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+				return cmd.Start()
+			}
 			continue
 		}
-		exe, err := os.Executable()
-		if err != nil {
-			return err
+		exe := exePath
+		if exe == "" {
+			exe, err = os.Executable()
+			if err != nil {
+				return err
+			}
 		}
 		return syscall.Exec(exe, os.Args, os.Environ())
 	}
 }
 
-var errRestart = errors.New("restart")
+var (
+	errRestart       = errors.New("restart")
+	errUpdateRestart = errors.New("update restart")
+)
 
 // serve runs Studio. Given settings, the app settings stored in its database fill what the file
 // leaves out of cfg.
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) (err error) {
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) error {
+	return serveWith(ctx, cfg, open, settings, "", nil)
+}
+
+func serveWith(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings, exePath string, onUpdateRestart func()) (err error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -257,6 +283,18 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Version: version,
 		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
 	}
+	var upd *updater.Updater
+	if exePath != "" {
+		upd = updater.Detect(updater.Options{
+			ExecutablePath: exePath,
+			Version:        version,
+			Mode:           cfg.Updates.Mode,
+			IsIdle:         func() bool { return len(jobs.Running()) == 0 },
+			OnChange:       func(s updater.Status) { api.PublishUpdate(ctx, s) },
+			OnRestart:      onUpdateRestart,
+		})
+		api.Updater = upd
+	}
 	*services.Admin = api.Admin()
 	waiting := plugin.Waiting(withLibrary(cfg), cfg.Plugins, services)
 	for _, id := range slices.Sorted(maps.Keys(waiting)) {
@@ -294,6 +332,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			c = without(c, waiting)
 			jobs.SetGPUUse(c.Radiance.GPUUse)
 			services.Assistant.SetAway(c.Assistant.AwayModel)
+			if upd != nil {
+				upd.SetMode(c.Updates.Mode)
+			}
 		}
 	}
 	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
@@ -316,6 +357,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	tasks.Go("measure", func() { files.Measure(ctx) })
 	tasks.Go("measure dimensions", func() { files.MeasureDimensions(ctx) })
 	tasks.Go("make displays", func() { files.MakeDisplays(ctx) })
+	if upd != nil {
+		tasks.Go("updates", func() { upd.Run(ctx) })
+	}
 	for name, part := range enabled {
 		for _, task := range part.Tasks {
 			tasks.Go(name, func() { task(ctx) })

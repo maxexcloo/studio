@@ -209,7 +209,9 @@ Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
 
 ## Upgrades & Backups
 
-- **Upgrades:** Studio runs database migrations automatically on startup. Replace the binary or pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or a pinned release tag) and restart. Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
+- **Upgrades:** Studio runs database migrations automatically on startup. Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
+  - **Standalone binaries:** configure `updates.mode` (`off`, `check` (default), or `auto`) in `studio.yaml`, `STUDIO_UPDATES_MODE`, or **Administration › Upkeep › Updates**. In `check` mode, Studio checks GitHub Releases periodically and offers one-click **Update** in **Administration › Upkeep**; in `auto` mode, it downloads the matching release, verifies its `SHA256SUMS` entry, runs a self-check, replaces the binary and restarts once no jobs are running. You can also run `./studio update` (or `./studio update --check`) from the command line, or `./studio version` to print the current build.
+  - **Containers:** self-updates are automatically disabled inside containers; pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or a pinned release tag) and restart.
 - **Backups:** all persistent state lives in `data-dir` (`/data` in containers):
   - `studio.sqlite` — Studio's SQLite database (in WAL mode). Back it up either while Studio is stopped (copying `studio.sqlite`, `studio.sqlite-wal` and `studio.sqlite-shm` together) or online with `sqlite3 /path/to/data/studio.sqlite ".backup /path/to/studio-backup.sqlite"`.
   - `studio/` — generated and imported media files and thumbnails.

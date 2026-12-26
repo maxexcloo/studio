@@ -183,9 +183,10 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		// SignIn is single-user, local or oidc.
 		SignIn      string `json:"signIn"`
 		Agent       bool   `json:"agent"`
+		Updates     bool   `json:"updates"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), admin && a.Agent != nil, found})
+		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), admin && a.Agent != nil, admin && a.Updater != nil, found})
 }
 
 type radianceProbe struct {

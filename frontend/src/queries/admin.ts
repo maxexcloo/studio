@@ -219,6 +219,18 @@ export const useModelAction = () =>
   }));
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));
+export const useUpdateStatus = (enabled: () => boolean) =>
+  useQuery(() => ({ ...settingsQueries.update(), enabled: enabled() }));
+export const useCheckUpdate = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/admin/update/check"),
+    onSuccess: (status) => queryClient.setQueryData(settingsKeys.update, status),
+  }));
+export const useApplyUpdate = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/admin/update"),
+    onSuccess: (status) => queryClient.setQueryData(settingsKeys.update, status),
+  }));
 export const usePerformance = (days: () => number) =>
   useQuery(() => settingsQueries.performance(days()));
 /** Benchmark results, reread while one runs so its result appears. */

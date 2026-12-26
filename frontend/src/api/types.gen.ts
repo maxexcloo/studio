@@ -508,6 +508,14 @@ export interface StudioRoutes {
     response: Array<HttpapiAppSetting> | null;
     transport: "json";
   };
+  "GET /api/admin/update": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: UpdaterStatus;
+    transport: "json";
+  };
   "GET /api/audio/voices": {
     params: Record<string, never>;
     query: { "model"?: string; };
@@ -1505,7 +1513,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; "updates": boolean; };
     transport: "json";
   };
   "GET /api/settings/export": {
@@ -1818,6 +1826,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/admin/update": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: UpdaterStatus;
+    transport: "json";
+  };
+  "POST /api/admin/update/check": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: UpdaterStatus;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -3072,6 +3096,7 @@ export interface StudioEventMap {
   "taste.changed": { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
+  "update.changed": UpdaterStatus;
 }
 
 export const STUDIO_EVENT_NAMES = [
@@ -3156,6 +3181,7 @@ export const STUDIO_EVENT_NAMES = [
   "taste.changed",
   "taste.refreshing",
   "taste.vectors",
+  "update.changed",
 ] as const satisfies readonly StudioEventName[];
 
 export type StudioRoute = keyof StudioRoutes;
@@ -3785,3 +3811,5 @@ export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": stri
 export type TasteSuggestion = { "change": TasteChange; "createdAt": number; "id": number; "kind": string; "preview": number; "status": string; "title": string; "why": string; };
 
 export type TasteTrait = { "kind": string; "modelName"?: string; "name": string; "score": number; };
+
+export type UpdaterStatus = { "available": boolean; "checkedAt"?: string; "current": string; "dev"?: boolean; "error"?: string; "latest"?: string; "mode": string; "releaseUrl"?: string; "state": string; };

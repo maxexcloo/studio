@@ -113,6 +113,8 @@ var reach = map[string]string{
 	"PUT /api/admin/settings/{key}":             "set_settings",
 	"POST /api/admin/radiance/test":             "no: tests a candidate Radiance address before saving it",
 	"POST /api/admin/restart":                   "maintenance",
+	"POST /api/admin/update/check":              "maintenance",
+	"POST /api/admin/update":                    "maintenance",
 	"POST /api/admin/setup":                     "no: closes the setup steps, the screen's own state; set_settings and maintenance make every change in them",
 	"POST /api/admin/benchmarks":                "no: a benchmark results file is uploaded from disk",
 	"DELETE /api/admin/benchmarks/{id}":         "delete_benchmark",

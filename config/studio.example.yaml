@@ -157,6 +157,11 @@
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
 #   adapter-paths: {example-adapter: /models/loras/example.safetensors}
 
+# # How standalone binaries check for and install new releases; ignored in containers.
+# updates:
+#   # Whether standalone binaries check for or install new releases automatically. (app)
+#   mode: check
+
 # # The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the
 # # rest once enabled.
 # plugins:

@@ -56,7 +56,8 @@ COPY --from=ffmpeg /etc/ssl/cert.pem /etc/ssl/certs/ca-certificates.crt
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
 COPY LICENSE NOTICE /
-ENV PATH=/usr/local/bin
+ENV PATH=/usr/local/bin \
+    STUDIO_CONTAINER=1
 USER 1000:1000
 VOLUME ["/data"]
 # A --config file that moves the port needs its own check, as config/compose.yaml has.

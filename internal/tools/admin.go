@@ -29,11 +29,15 @@ func (s services) maintenanceActions() []string {
 	if s.admin().Benchmarks != nil {
 		actions = append(actions, "benchmarks", "run_benchmark", "stop_benchmark")
 	}
+	if s.admin().CheckUpdate != nil {
+		actions = append(actions, "check_update", "update")
+	}
 	return actions
 }
 
 func (s services) adminTools() map[string]plugin.Tool {
 	hasBenchmarks := s.admin().Benchmarks != nil
+	hasUpdater := s.admin().CheckUpdate != nil
 	actionsJSON, _ := json.Marshal(s.maintenanceActions())
 	connectionsDesc := "connections checks Radiance and the other connections"
 	if s.enabled("cloud") {
@@ -51,8 +55,11 @@ func (s services) adminTools() map[string]plugin.Tool {
 "quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},`
 		maintDesc = "Read Studio's health, usage, performance, connections, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."
 	}
+	if hasUpdater {
+		actionDesc += "; check_update checks GitHub Releases for a newer standalone binary; update downloads, verifies and installs it and restarts Studio"
+	}
 	out := map[string]plugin.Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service"), Call: s.maintenance, InputSchema: plugin.Schema(`
+		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service", "update"), Call: s.maintenance, InputSchema: plugin.Schema(`
 "action":{"enum":`+string(actionsJSON)+`,"description":"`+actionDesc+`."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
 "model":{"type":"string","description":"`+modelDesc+`."},`+benchProps+`
@@ -158,6 +165,16 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 			return nil, plugin.ToolError{Message: "Studio can't restart itself here"}
 		}
 		return plugin.Invoke(ctx, s.admin().Restart, a, http.MethodPost, "/", nil, nil)
+	case "check_update":
+		if s.admin().CheckUpdate == nil {
+			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
+		}
+		return plugin.Invoke(ctx, s.admin().CheckUpdate, a, http.MethodPost, "/", nil, nil)
+	case "update":
+		if s.admin().ApplyUpdate == nil {
+			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
+		}
+		return plugin.Invoke(ctx, s.admin().ApplyUpdate, a, http.MethodPost, "/", nil, nil)
 	case "benchmarks", "run_benchmark", "stop_benchmark":
 		return s.benchmarks(ctx, a, args.Action, args.Suite, args.Model, args.Quick)
 	case "describe_gallery":
