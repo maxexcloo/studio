@@ -261,7 +261,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			return nil
 		})
 		if err == nil && reviewed {
-			s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": mediaID, "aiScore": reply.BriefScore})
+			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: cardID, Reviewed: mediaID, AIScore: reply.BriefScore})
 			if reply.BriefScore <= missScore && s.proposals != nil {
 				s.proposals.signal(account)
 			}
@@ -272,7 +272,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		if err == nil && wantCaption {
 			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
 				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version, desc); derr == nil && !saved.Hidden {
-					s.PublishCore(saved.AccountID, "media.updated", saved)
+					store.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
 				}
 			}
 		}

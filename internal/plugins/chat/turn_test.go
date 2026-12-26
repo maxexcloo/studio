@@ -878,7 +878,7 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	var offered [][]string
 	var systems []string
 	var directCalled, foundCalled bool
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		round++
 		var names []string
@@ -901,8 +901,8 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
 		}
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Tools = map[string]plugin.Tool{
