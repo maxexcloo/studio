@@ -128,13 +128,15 @@ export const clearFilters = (kind: Kind, q = "") =>
 /** Whether the view is an origin already (Dream, Civitai, Reddit), so Origin neither shows nor counts there. */
 export const viewIsOrigin = (c: Choices) =>
   c.view === "dream" || c.view === "civitai" || c.view === "reddit";
+/** Whether the view is a rating already (Liked, Disliked), so Rating neither shows nor counts there. */
+export const viewIsRating = (c: Choices) => c.view === "liked" || c.view === "disliked";
 /** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);
   const c = choices(kind);
-  // View › Liked is a rating already, so Rating neither shows nor counts there.
+  // View › Liked and Disliked are ratings already, so Rating neither shows nor counts there.
   const off = (k: (typeof FILTERS)[number]) =>
-    (k === "rating" && c.view === "liked") || (k === "origin" && viewIsOrigin(c));
+    (k === "rating" && viewIsRating(c)) || (k === "origin" && viewIsOrigin(c));
   return FILTERS.reduce((n, k) => {
     const value = c[k];
     if (off(k) || String(value) === String(start[k])) return n;

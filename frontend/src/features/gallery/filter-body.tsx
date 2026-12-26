@@ -11,7 +11,7 @@ import { FacetValues } from "./facet-values";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { isImportedView } from "./link";
-import { choices, choose, type Choices, type Kind } from "./state";
+import { choices, choose, viewIsRating, type Choices, type Kind } from "./state";
 
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -74,8 +74,8 @@ export function FilterBody(props: { kind: Kind }) {
           },
         ]
       : []),
-    // Liked is a rating already.
-    ...(c().view === "liked"
+    // Liked and Disliked are ratings already.
+    ...(viewIsRating(c())
       ? []
       : [
           {

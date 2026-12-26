@@ -90,11 +90,17 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       if (summarised(before, event.payload)) refreshSummaries(client, event.payload.kind);
       break;
     }
-    case "media.updated":
-    case "media.verdict": {
+    case "media.updated": {
       const before = cachedMedia(client, event.payload.id);
       upsertMedia(client, event.payload);
       if (summarised(before, event.payload)) refreshSummaries(client);
+      break;
+    }
+    case "media.verdict": {
+      upsertMedia(client, event.payload);
+      // An optimistic verdict already patched the cached item before its event arrived, so
+      // `summarised` would see no change; any visible item's verdict changes counts and timelines.
+      if (!event.payload.hidden) refreshSummaries(client, event.payload.kind);
       break;
     }
     case "media.deleted": {

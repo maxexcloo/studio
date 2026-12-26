@@ -58,6 +58,8 @@ func galleryBench(b testing.TB, n int) (*store.Store, int64) {
 			}
 			if i%4 == 3 {
 				verdict = "star"
+			} else if i%80 == 28 {
+				verdict = "hide"
 			}
 			if i%3 == 0 {
 				viewed = start
@@ -119,7 +121,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.All == 0 || got.Archived == 0 || got.Civitai == 0 || got.Dream == 0 || got.Imported == 0 || got.Liked == 0 || got.Reddit == 0 || got.Review == 0 || got.Uploads == 0 {
+	if got.All == 0 || got.Archived == 0 || got.Civitai == 0 || got.Disliked == 0 || got.Dream == 0 || got.Imported == 0 || got.Liked == 0 || got.Reddit == 0 || got.Review == 0 || got.Uploads == 0 {
 		t.Fatalf("the fixture leaves a page empty: %+v", got)
 	}
 	unviewed := false
@@ -130,6 +132,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		&got.Civitai:     {Origins: []string{"civitai"}},
 		&got.Compared:    {Comparison: "compared"},
 		&got.Comparisons: {Comparisons: true},
+		&got.Disliked:    {Verdict: "hide"},
 		&got.Dream:       {Origins: []string{"dream"}},
 		&got.Imported:    {Imported: true},
 		&got.Liked:       {Verdict: "star"},

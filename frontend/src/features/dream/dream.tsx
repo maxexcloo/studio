@@ -9,7 +9,6 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
@@ -30,44 +29,48 @@ function DreamMenu() {
         label="Dream"
         header={<DreamStatus />}
         trigger={(p) => <MoreButton {...p} />}
-        items={[
-          {
-            label: "Discards",
-            description: "Results you disliked.",
-            icon: <Icon of={ArchiveRestore} />,
-            onSelect: () => navigate("/dream-settings/discards"),
-          },
-          {
-            label: "Projects",
-            description: "What Dream works towards.",
-            icon: <Icon of={FolderKanban} />,
-            onSelect: () => navigate("/dream-settings/projects"),
-          },
-          {
-            label: "Suggestions",
-            description: "Changes Dream proposes.",
-            icon: <Icon of={Lightbulb} />,
-            onSelect: () => navigate("/dream-settings/suggestions"),
-          },
-          ...(hasPlugin(me, "taste")
-            ? [
-                {
-                  label: "Taste",
-                  description: "What you like and avoid.",
-                  icon: <Icon of={Sparkles} />,
-                  onSelect: () => navigate("/dream-settings/taste"),
-                },
-              ]
-            : []),
-          ...group(status.rows()),
-          {
-            label: "Settings",
-            description: "What Dream makes and how much.",
-            icon: <Icon of={Settings} />,
-            divider: true,
-            onSelect: () => navigate("/settings/dream"),
-          },
-        ]}
+        items={() => {
+          const actions = status.rows();
+          return [
+            ...actions,
+            {
+              label: "Discards",
+              description: "Results you disliked.",
+              icon: <Icon of={ArchiveRestore} />,
+              divider: actions.length > 0,
+              onSelect: () => navigate("/dream-settings/discards"),
+            },
+            {
+              label: "Projects",
+              description: "What Dream works towards.",
+              icon: <Icon of={FolderKanban} />,
+              onSelect: () => navigate("/dream-settings/projects"),
+            },
+            {
+              label: "Suggestions",
+              description: "Changes Dream proposes.",
+              icon: <Icon of={Lightbulb} />,
+              onSelect: () => navigate("/dream-settings/suggestions"),
+            },
+            ...(hasPlugin(me, "taste")
+              ? [
+                  {
+                    label: "Taste",
+                    description: "What you like and avoid.",
+                    icon: <Icon of={Sparkles} />,
+                    onSelect: () => navigate("/dream-settings/taste"),
+                  },
+                ]
+              : []),
+            {
+              label: "Settings",
+              description: "What Dream makes and how much.",
+              icon: <Icon of={Settings} />,
+              divider: true,
+              onSelect: () => navigate("/settings/dream"),
+            },
+          ];
+        }}
       />
       {status.confirm()}
     </>

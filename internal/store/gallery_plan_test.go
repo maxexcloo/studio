@@ -55,6 +55,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		newest string
 	}{
 		"all":       {filter: GalleryFilter{Kind: "image"}, scan: "COVERING INDEX media_listed"},
+		"disliked":  {filter: GalleryFilter{Kind: "image", Verdict: "hide"}, scan: "COVERING INDEX media_listed"},
 		"an origin": {filter: GalleryFilter{Kind: "image", Origins: []string{"dream"}}, scan: "COVERING INDEX media_listed"},
 		"imported":  {filter: GalleryFilter{Kind: "image", Imported: true}, scan: "COVERING INDEX media_listed"},
 		"uploads":   {filter: GalleryFilter{Kind: "image", Uploads: true}, scan: "COVERING INDEX media_listed"},

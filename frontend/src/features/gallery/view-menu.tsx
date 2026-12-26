@@ -33,6 +33,7 @@ import {
   clearFilters,
   filtersChanged,
   setTransient,
+  viewIsRating,
   type Kind,
   type Scope,
   galleryPage,
@@ -49,6 +50,8 @@ export const galleryShow = (p?: StorePreferences) =>
 
 /** How the list groups: All as it is, the rest folded into one tile each. */
 const GROUPS = ["all", "chats", "comparisons", "runs"];
+/** Views that narrow the gallery by rating, Dream, review or archive state. */
+const NARROWED = ["liked", "disliked", "dream", "review", "archived"];
 
 /** How the gallery shows its items, as Browse's View: an icon in the toolbar's right-hand group. */
 export function DisplayMenu(props: { kind: Scope }) {
@@ -176,7 +179,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       if (v === "all") clearFilters(props.kind);
     },
   });
-  // How the list groups, then what it narrows to A–Z, then imported views led by Imported.
+  // How the list groups, then ratings/Dream/Review/Archived, then imported views.
   const viewItems = (): MenuItem[] => {
     const has = VIEWS.filter(
       ([v]) =>
@@ -186,19 +189,12 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     );
     const part = (divider: boolean, views: typeof has) =>
       views.map((x, i) => ({ ...viewRow(x), divider: divider && !i }));
-    const imported = IMPORTED_VIEWS.map((id) => has.find(([v]) => v === id)).filter(
-      (x): x is (typeof has)[number] => !!x,
-    );
+    const ordered = (ids: readonly string[]) =>
+      ids.map((id) => has.find(([v]) => v === id)).filter((x): x is (typeof has)[number] => !!x);
     return [
-      ...part(
-        false,
-        has.filter(([v]) => GROUPS.includes(v)),
-      ),
-      ...part(
-        true,
-        has.filter(([v]) => !GROUPS.includes(v) && !isImportedView(v)),
-      ),
-      ...part(true, imported),
+      ...part(false, ordered(GROUPS)),
+      ...part(true, ordered(NARROWED)),
+      ...part(true, ordered(IMPORTED_VIEWS)),
       ...rest(),
     ];
   };
@@ -268,7 +264,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         !c().q &&
         c().sort === "newest" &&
         !isImportedView(c().view) &&
-        c().view !== "liked",
+        !viewIsRating(c()),
       onSelect: () =>
         askText({
           title: "Save View",

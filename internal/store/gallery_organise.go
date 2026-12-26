@@ -445,6 +445,7 @@ type GalleryCounts struct {
 	Compared int `json:"compared"`
 	// Comparisons is how many tiles the Comparisons view lists: one per comparison in use.
 	Comparisons int `json:"comparisons"`
+	Disliked    int `json:"disliked"`
 	Dream       int `json:"dream"`
 	Imported    int `json:"imported"`
 	Liked       int `json:"liked"`
@@ -480,6 +481,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 		&out.Compared:    {Kind: kind, Comparison: "compared"},
 		&out.Chats:       {Kind: kind, Chats: true},
 		&out.Comparisons: {Kind: kind, Comparisons: true},
+		&out.Disliked:    {Kind: kind, Verdict: "hide"},
 		&out.Runs:        {Kind: kind, Folded: true},
 	} {
 		group.Go(func() (err error) {

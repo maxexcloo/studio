@@ -10,6 +10,7 @@ export const VIEWS: [
     | "chats"
     | "civitai"
     | "comparisons"
+    | "disliked"
     | "dream"
     | "imported"
     | "liked"
@@ -25,6 +26,7 @@ export const VIEWS: [
   ["chats", "Chats", "chats"],
   ["civitai", "Civitai", "civitai"],
   ["comparisons", "Comparisons", "comparisons"],
+  ["disliked", "Disliked", "disliked"],
   ["dream", "Dream", "dream"],
   ["imported", "Imported", "imported"],
   ["liked", "Liked", "liked"],
@@ -34,8 +36,8 @@ export const VIEWS: [
   ["uploads", "Uploads", "uploads"],
 ];
 
-/** Items brought in from outside Studio: Imported first, then each source A–Z. */
-export const IMPORTED_VIEWS = ["imported", "civitai", "reddit", "uploads"] as const;
+/** Items brought in from outside Studio: Imported, Uploads, then external sources. */
+export const IMPORTED_VIEWS = ["imported", "uploads", "civitai", "reddit"] as const;
 export const isImportedView = (view: string) =>
   (IMPORTED_VIEWS as readonly string[]).includes(view);
 
