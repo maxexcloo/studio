@@ -74,7 +74,7 @@ spec:
             - containerPort: 8787
           readinessProbe:
             httpGet:
-              path: /api/ping
+              path: /api/ready
               port: 8787
           volumeMounts:
             - name: config

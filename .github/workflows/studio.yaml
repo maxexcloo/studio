@@ -43,7 +43,7 @@ jobs:
         run: |
           image=true
           files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
-          grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
+          grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)|(cmd/studio-agent|internal/(agent|updater))/.*' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
           windows=true
           grep -qE '(^|/)(go\.(mod|sum)|.*\.go)$|^(\.github/workflows/studio\.yaml|config/)' <<< "$files" || windows=false
@@ -56,14 +56,14 @@ jobs:
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
               cloud) specs+=" cloud-models" ;;
-              composer) specs+=" audio composer" ;;
+              composer) specs+=" animate-length audio composer dock-failure rerun-models" ;;
               dream) specs+=" deck dream" ;;
-              gallery) specs+=" gallery review tile-thumbs" ;;
+              gallery) specs+=" gallery review tile-thumbs video-seen" ;;
               library) specs+=" library workflows" ;;
               settings) specs+=" settings upkeep" ;;
               shares) specs+=" share" ;;
-              shell) specs+=" history page top-tap" ;;
-              viewer) specs+=" mask-paint upscale viewer" ;;
+              shell) specs+=" away history layout-width page top-tap" ;;
+              viewer) specs+=" animate-length mask-paint motion rerun-models upscale video-menus viewer" ;;
               activity | characters | chat | compare | iterate | setup | taste | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
@@ -427,7 +427,7 @@ jobs:
           go-version-file: go.mod
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress
-      - run: go test -vet=off ./internal/store ./internal/config ./internal/media ./cmd/studio
+      - run: go test -vet=off ./internal/store ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
 
   verified:
     name: Verified

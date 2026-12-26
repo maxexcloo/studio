@@ -68,6 +68,13 @@ func TestRenderNotesVariants(t *testing.T) {
 	}
 
 	t.Run("full release with updated agent and binaries", func(t *testing.T) {
+		bothAssets := append(append([]string{}, allAssets...),
+			"studio-agent-Darwin-arm64",
+			"studio-agent-Darwin-x86_64",
+			"studio-agent-Linux-aarch64",
+			"studio-agent-Linux-x86_64",
+			"studio-agent-Windows-x86_64.exe",
+		)
 		got := renderNotes(options{
 			version:    "2026.12.25.7484",
 			prev:       "2026.12.25.7457",
@@ -75,7 +82,7 @@ func TestRenderNotesVariants(t *testing.T) {
 			image:      "ghcr.io/maxexcloo/studio",
 			agentImage: "ghcr.io/maxexcloo/studio-agent",
 			agentState: "updated",
-			assets:     allAssets,
+			assets:     bothAssets,
 		}, []commitEntry{
 			{sha: "1", subject: "Add voice picker (#101)"},
 			{sha: "2", subject: "Fix retry loop (#102)"},
@@ -91,7 +98,7 @@ func TestRenderNotesVariants(t *testing.T) {
 			"docker pull ghcr.io/maxexcloo/studio:2026.12.25.7484",
 			"docker pull ghcr.io/maxexcloo/studio-agent:2026.12.25.7484",
 			"`studio-agent` was updated in this release.",
-			"Static binaries are attached for Linux (`x86_64`, `arm64`), macOS (`x86_64`, `arm64`) and Windows (`x86_64`).",
+			"Static binaries for `studio` and `studio-agent` are attached for Linux (`x86_64`, `arm64`), macOS (`x86_64`, `arm64`) and Windows (`x86_64`).",
 			"sha256sum --ignore-missing -c SHA256SUMS",
 			"**Full Changelog:** https://github.com/maxexcloo/studio/compare/2026.12.25.7457...2026.12.25.7484",
 		} {
