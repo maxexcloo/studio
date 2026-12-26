@@ -832,6 +832,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 	}
 	found := map[string]bool{}
+	for _, m := range records {
+		for _, call := range m.Calls {
+			found[call.Function.Name] = true
+		}
+	}
 	countedStart := -1
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
@@ -859,31 +864,46 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		offered := []radiance.ChatTool{}
 		usable := map[string]plugin.Tool{}
+		searchable := map[string]plugin.Tool{}
+		var deferredBuiltins []string
 		// The last round offers no tools, so a long chain still ends in a reply.
 		if model.Capabilities.Tools && round < maxRounds-1 {
-			for _, name := range slices.Sorted(maps.Keys(s.Tools)) {
-				tool := s.Tools[name]
+			allowedBuiltins := map[string]plugin.Tool{}
+			for name, tool := range s.Tools {
 				if !allowedTool(name, tool, a) || tool.ReturnsImages && !model.Capabilities.ImageInput {
 					continue
+				}
+				allowedBuiltins[name] = tool
+			}
+			deferBuiltins := len(allowedBuiltins) > fewTools
+			for _, name := range slices.Sorted(maps.Keys(allowedBuiltins)) {
+				tool := allowedBuiltins[name]
+				usable[name] = tool
+				if deferBuiltins && !coreTools[name] {
+					searchable[name] = tool
+					deferredBuiltins = append(deferredBuiltins, name)
+					if !found[name] {
+						continue
+					}
 				}
 				schema := tool.Schema(a.Role == store.Administrator)
 				if name == "generate" {
 					schema = chatSchema(schema)
 				}
-				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: tool.Description, Parameters: schema,
 				}})
 			}
 			offered = append(offered, standingDefinition, memoryDefinition, askDefinition, planDefinition)
-			// Past a handful, the person's tools are found by search rather than all sent each step.
-			many := len(outside) > fewTools
-			if many {
+			// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
+			manyOutside := len(outside) > fewTools
+			if deferBuiltins || manyOutside {
 				offered = append(offered, findDefinition)
 			}
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
-				if many && !found[name] {
+				searchable[name] = outside[name]
+				if manyOutside && !found[name] {
 					continue
 				}
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
@@ -894,6 +914,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		// Each round sends what fits the model's context, from the newest messages back.
 		prompt := func(start int) []radiance.ChatMessage {
 			history := []radiance.ChatMessage{system}
+			if len(deferredBuiltins) > 0 {
+				history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(deferredBuiltins, ", ") + "."
+			}
 			if start > 0 && summary != "" {
 				history[0].Content += earlier + summary
 			}
@@ -1136,7 +1159,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if unclear(call.Function.Arguments) {
 				result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
 			} else if name == findTool {
-				result = findTools(outside, call.Function.Arguments, found)
+				result = findTools(searchable, call.Function.Arguments, found)
 			} else if name == planTool {
 				result = planned(call.Function.Arguments)
 			} else if name == askTool {
@@ -1231,8 +1254,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 // that refer back written out and an unnamed run named, each step unless the person asked for the
 // same again or it fails, when the prompts queue as they were.
 func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, before []string, request string, repeat bool) json.RawMessage {
+	writerModel := s.choreModel(ctx, a, c.Model)
 	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
-		if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
+		if fresh, err := s.rewritePrompts(ctx, a, writerModel, rewriteInstruction, args, same, before); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args
@@ -1243,7 +1267,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// Prompts that open or end like most of the thread's are reworded one at a time, unless
 	// the person asked for the same again, for those words, or for close variations.
 	if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); !repeat && c.Variety != "low" && len(skeletal) > 0 {
-		if fresh, err := s.rewriteSkeleton(ctx, a, c.Model, args, skeletal); err == nil {
+		if fresh, err := s.rewriteSkeleton(ctx, a, writerModel, args, skeletal); err == nil {
 			args = fresh
 		} else if ctx.Err() != nil {
 			return args
@@ -1254,7 +1278,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// A prompt that leans on another, such as "the same woman", is written out in full, as
 	// the model sees each alone; the call's own prompts are among what it may refer to.
 	if leaning := refersBack(string(args)); len(leaning) > 0 {
-		if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
+		if whole, err := s.rewritePrompts(ctx, a, writerModel, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
 			args = whole
 		} else if ctx.Err() != nil {
 			return args
@@ -1263,7 +1287,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 		}
 	}
 	// A run the model left unnamed gets its title and notes from the request.
-	if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
+	if named, err := s.nameRun(ctx, a, writerModel, request, args); err == nil {
 		args = named
 	} else if ctx.Err() == nil {
 		slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)

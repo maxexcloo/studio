@@ -60,14 +60,33 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 	}
 }
 
-// afterTurn writes for a conversation once its turn ends: with the cloud assistant model first,
-// else a resident local one, the chat's own model next. A refusal for memory is waited out as for
-// a reply; any other failure is returned.
+// afterTurn writes for a conversation once its turn ends: when the conversation itself ran on a
+// local Radiance model (already resident), reuse it first to avoid unnecessary cloud spend,
+// falling back to the cloud assistant model if local fails; otherwise use the cloud assistant
+// model first, falling back to a local model when cloud is out.
 func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conversation, messages []radiance.ChatMessage, check func(*T) string) error {
 	ctx = radiance.WithBackground(ctx)
+	if !radiance.CloudModel(c.Model) && s.Radiance != nil {
+		err := afterTurnLocal(ctx, s, a, c, messages, check)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {
+			return nil
+		}
+		return err
+	}
 	_, err := radiance.Write(ctx, messages, s.askCloud, check)
+	if errors.Is(err, errCloudOut) {
+		return afterTurnLocal(ctx, s, a, c, messages, check)
+	}
+	return err
+}
+
+func afterTurnLocal[T any](ctx context.Context, s *service, a store.Account, c Conversation, messages []radiance.ChatMessage, check func(*T) string) error {
+	var err error
 	var waited bool
-	for start := time.Now(); errors.Is(err, errCloudOut); waited = true {
+	for start := time.Now(); ; waited = true {
 		var model string
 		if model, err = s.localModel(ctx, a, c.Model); err != nil {
 			break
@@ -75,7 +94,6 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 		if _, err = writeAs(ctx, s, a, model, messages, check); err == nil || s.waitForMemory(ctx, a.ID, c, start, err) != nil {
 			break
 		}
-		err = errCloudOut
 	}
 	if waited {
 		s.mu.Lock()

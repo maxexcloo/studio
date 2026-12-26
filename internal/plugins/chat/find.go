@@ -11,22 +11,31 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// fewTools is how many of the person's connected tools a step sends whole; past it, they are
-// found with findTool.
+// fewTools is how many tools a step sends whole before non-core built-in or connected tools are
+// discovered on demand via findTool.
 const fewTools = 20
 
-// findTool searches the person's connected tools, which a step offers once found. It belongs to
-// Chat's own client, so MCP has none.
+// coreTools are the everyday Studio tools always offered eagerly in Chat when the full catalogue
+// exceeds fewTools; all other allowed tools stay callable and discoverable via findTool.
+var coreTools = map[string]bool{
+	"generate": true, "edit": true, "animate": true, "reuse": true, "more_like_this": true,
+	"upscale": true, "models": true, "loras": true, "suggest_loras": true, "characters": true,
+	"search": true, "result": true, "review": true, "gallery": true,
+	"queue": true, "control_queue": true, "taste": true, "edit_taste": true,
+}
+
+// findTool searches additional Studio tools and the person's connected tools, which a step offers
+// once found. It belongs to Chat's own client, so MCP has none.
 const findTool = "find_tools"
 
 // mostFound bounds the tools one search offers.
 const mostFound = 8
 
 var findDefinition = radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: findTool,
-	Description: "Find the person's connected tools (names with two underscores) by what they do. Those found are offered to you from your next step.",
-	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","description":"A few words on what the tool should do, such as \"turn on a light\"."}},"required":["query"]}`)}}
+	Description: "Find additional Studio tools and the person's connected tools (names with two underscores) by what they do. Those found are offered to you from your next step.",
+	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","description":"A few words on what the tool should do, such as \"civitai\", \"dream project\", \"settings\", or \"turn on a light\"."}},"required":["query"]}`)}}
 
-// findTools offers the connected tools whose names and descriptions share the most words with the
+// findTools offers the searchable tools whose names and descriptions share the most words with the
 // query, best first, marking them found.
 func findTools(tools map[string]plugin.Tool, raw string, found map[string]bool) any {
 	var args struct{ Query string }
@@ -59,7 +68,7 @@ func findTools(tools map[string]plugin.Tool, raw string, found map[string]bool) 
 		listed = append(listed, map[string]string{"name": m.name, "description": radiance.Truncate(tools[m.name].Description, 300)})
 	}
 	if len(listed) == 0 {
-		return map[string]string{"error": "No connected tool matches; try other words"}
+		return map[string]string{"error": "No matching tool found; try other words"}
 	}
 	return map[string]any{"found": listed}
 }
