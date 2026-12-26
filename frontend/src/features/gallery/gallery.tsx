@@ -37,14 +37,14 @@ export function Gallery(props: { kind: Kind }) {
   const view = () => (ownsWindow(pageName()) ? documentScroller() : pane());
   const c = () => choices(props.kind);
   const me = useMe();
-  // A remembered built-in view whose plugin has since gone off gives way to All.
+  // A remembered built-in view whose plugin has since gone off gives way to All (or Imported for Uploads).
   createEffect(
     () =>
       me.isSuccess &&
       VIEWS.some(([id]) => id === c().view) &&
       !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
     (gone) => {
-      if (gone) choose(props.kind, { view: "all" });
+      if (gone) choose(props.kind, { view: c().view === "uploads" ? "imported" : "all" });
     },
   );
   // A date jump narrows the list but not the timeline the scrubber reads.

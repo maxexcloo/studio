@@ -439,13 +439,16 @@ type GalleryCounts struct {
 	All      int `json:"all"`
 	Archived int `json:"archived"`
 	// Chats is how many tiles the Chats view lists: one per chat.
-	Chats int `json:"chats"`
+	Chats   int `json:"chats"`
+	Civitai int `json:"civitai"`
 	// Compared is how many of All a comparison includes.
 	Compared int `json:"compared"`
 	// Comparisons is how many tiles the Comparisons view lists: one per comparison in use.
 	Comparisons int `json:"comparisons"`
 	Dream       int `json:"dream"`
+	Imported    int `json:"imported"`
 	Liked       int `json:"liked"`
+	Reddit      int `json:"reddit"`
 	Review      int `json:"review"`
 	// Runs is how many tiles the Runs view lists: one per run and one per item in no run.
 	Runs    int `json:"runs"`
@@ -454,7 +457,7 @@ type GalleryCounts struct {
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
 // page opens on, the pending items not yet viewed. All, Dream, Liked and Review share one scan of what
-// the gallery lists; uploads list apart. Each count reads on a connection of its own, beside the others.
+// the gallery lists; imported items share another scan apart. Each count reads on a connection of its own, beside the others.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
 	group, ctx := errgroup.WithContext(ctx)
@@ -465,8 +468,14 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 			FROM media WHERE `+strings.Join(where, " AND "), args...).
 			Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
 	})
+	group.Go(func() error {
+		where, args := galleryWhere(account, GalleryFilter{Kind: kind, Imported: true})
+		return s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'civitai'), 0),
+			coalesce(sum(origin = 'reddit'), 0), coalesce(sum(`+uploaded+`), 0)
+			FROM media WHERE `+strings.Join(where, " AND "), args...).
+			Scan(&out.Imported, &out.Civitai, &out.Reddit, &out.Uploads)
+	})
 	for count, filter := range map[*int]GalleryFilter{
-		&out.Uploads:     {Kind: kind, Uploads: true},
 		&out.Archived:    {Kind: kind, Review: "archived"},
 		&out.Compared:    {Kind: kind, Comparison: "compared"},
 		&out.Chats:       {Kind: kind, Chats: true},

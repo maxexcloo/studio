@@ -27,6 +27,8 @@ type GalleryFilter struct {
 	Sizes      []string `json:"sizes,omitempty"`
 	Aspects    []string `json:"aspects,omitempty"`
 	Origins    []string `json:"origins,omitempty"`
+	// Imported lists what the Imported view does, narrowed to Origins when it names some.
+	Imported bool `json:"imported,omitempty"`
 	// Uploads lists what the Uploads view does, narrowed to Origins when it names some.
 	Uploads bool `json:"uploads,omitempty"`
 	// OriginRef keeps one thread within the origins: a conversation, a project, a comparison or a URL.
@@ -396,11 +398,15 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		where = append(where, uploaded, "origin IN ("+list(filter.Origins)+")")
 	case filter.Uploads:
 		where = append(where, uploaded)
+	case filter.Imported && len(filter.Origins) > 0:
+		where = append(where, imported, "origin IN ("+list(filter.Origins)+")")
+	case filter.Imported:
+		where = append(where, imported)
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// Uploads list only when asked for, or chosen, or in a set, a collection or a comparison.
+	// Imported items list only when asked for, or chosen, or in a set, a collection or a comparison.
 	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons && filter.ComparisonID == 0:
-		where = append(where, "NOT "+uploaded)
+		where = append(where, "NOT "+imported)
 	}
 	if filter.OriginRef != "" {
 		// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the thread.

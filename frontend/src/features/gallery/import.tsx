@@ -11,11 +11,12 @@ import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { openLink } from "../browse/open";
 import { civitaiLink } from "../civitai/civitai-link";
+import { hasView } from "./link";
 import { choose, setTransient, type Kind } from "./state";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);
 
-/** Uploads files one request each, so any number import; only failures are reported, and the gallery moves to Uploads. */
+/** Uploads files one request each, so any number import; only failures are reported, and the gallery moves to Uploads or Imported. */
 export function useImport(kind: () => Kind) {
   const upload = useUpload(true),
     fromUrl = useImportUrl(),
@@ -26,7 +27,9 @@ export function useImport(kind: () => Kind) {
         failed.length === 1 ? failed[0]! : `${failed.length} files couldn't be imported.`,
       );
     setTransient(kind(), {});
-    choose(kind(), { view: "uploads" });
+    choose(kind(), {
+      view: hasView("uploads", kind(), (id) => hasPlugin(me, id)) ? "uploads" : "imported",
+    });
   };
   const files = async (list: File[]) => {
     if (!list.length) return;

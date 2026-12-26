@@ -50,12 +50,13 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     q: c.q.trim() || undefined,
     collection,
     review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,
-    // Uploads narrows by Origin among what it holds.
+    // Imported and Uploads narrow by Origin among what they hold.
+    imported: c.view === "imported" && !t.thread ? "1" : undefined,
     uploads: c.view === "uploads" && !t.thread ? "1" : undefined,
     origin: t.thread
       ? t.thread.origin
-      : c.view === "dream"
-        ? ["dream"]
+      : viewIsOrigin(c)
+        ? [c.view]
         : c.origin.length
           ? c.origin
           : undefined,
@@ -121,7 +122,7 @@ export const narrowed = (kind: Kind) =>
   !!choices(kind).q.trim() ||
   Object.keys(transient(kind)).length > 0;
 
-/** The current filters, sort and Uploads view in a saved view's stored form. */
+/** The current filters, sort and Imported or Uploads view in a saved view's stored form. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
   q: c.q || undefined,
@@ -133,8 +134,9 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   loras: c.lora,
   aspects: c.aspect,
   sizes: c.size,
+  imported: c.view === "imported" || undefined,
   uploads: c.view === "uploads" || undefined,
-  origins: c.origin,
+  origins: viewIsOrigin(c) ? [c.view] : c.origin,
   tags: c.tag,
   days: c.date ? RANGES[c.date].days : undefined,
   sort: c.sort === "newest" ? undefined : c.sort,
@@ -145,10 +147,11 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
   const uploads = !!f.uploads;
+  const imported = !!f.imported;
   choose(kind, { view: "all" });
   clearFilters(kind);
   choose(kind, {
-    view: uploads ? "uploads" : "all",
+    view: uploads ? "uploads" : imported ? "imported" : "all",
     saved: view.id,
     sort: SORTS.flat().find((s) => s.value === f.sort)?.value ?? "newest",
     q: f.q ?? "",

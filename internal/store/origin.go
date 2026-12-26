@@ -7,10 +7,12 @@ var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", 
 // OriginComposer is the origin of work Studio's own screens start.
 const OriginComposer = "composer"
 
-// uploaded is what the Uploads view lists: files brought in by upload or the share sheet, and
-// those imported from Civitai or Reddit that came without a prompt. An import with one, from the
-// site or read from its file, lists with generated items.
-const uploaded = "(origin IN ('upload','share') OR (origin IN ('civitai','reddit') AND prompt = ''))"
+// imported is every item brought in from outside Studio rather than generated here; it stays out
+// of the default gallery unless asked for.
+const imported = "(origin IN ('upload','share','import','civitai','reddit'))"
+
+// uploaded is what the Uploads view lists: files uploaded, shared, or imported from a URL.
+const uploaded = "(origin IN ('upload','share','import'))"
 
 // Actions are what made an item from its parent; empty for none.
 var Actions = []string{"", "edit", "recreate", "animate", "extend", "upscale", "frame", "video-edit"}
