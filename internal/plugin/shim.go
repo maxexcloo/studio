@@ -1,3 +1,4 @@
+// TEMPORARY: removed once every tool calls its action directly.
 package plugin
 
 import (
@@ -10,11 +11,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// ToolError is a refusal a tool reports to its caller in Studio's own words.
-type ToolError struct{ Message string }
-
-func (e ToolError) Error() string { return e.Message }
 
 // Invoke runs one of a plugin's own route handlers in process for a tool, so a tool action and its
 // route share one implementation. A refusal becomes a ToolError with the route's message.
@@ -36,7 +32,7 @@ func Invoke(ctx context.Context, handler func(http.ResponseWriter, *http.Request
 	if w.Code >= 400 {
 		var problem struct{ Error string }
 		if json.Unmarshal(w.Body.Bytes(), &problem) == nil && problem.Error != "" && w.Code < 500 {
-			return nil, ToolError{problem.Error}
+			return nil, ToolError{Message: problem.Error}
 		}
 		return nil, fmt.Errorf("%s %s failed with status %d", method, path, w.Code)
 	}
@@ -63,3 +59,9 @@ func InvokeAs[T any](ctx context.Context, handler func(http.ResponseWriter, *htt
 	}
 	return out, json.Unmarshal(raw, &out)
 }
+
+func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
+	return Respond(w, s.MayManageFiles(a), "")
+}
+
+func DownloadFailed(w http.ResponseWriter, err error) { Respond(w, DownloadError(err), "") }

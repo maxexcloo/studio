@@ -1696,7 +1696,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "title"?: string | null; };
+    request: CompareTitleFormInput;
     response: void;
     transport: "json";
   };
@@ -2304,7 +2304,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "variants": Array<CompareVariantInputInput> | null; };
+    request: CompareVariantsFormInput;
     response: CompareSubmission;
     transport: "json";
   };
@@ -2864,7 +2864,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "mediaId"?: number | null; };
+    request: ComparePickFormInput;
     response: void;
     transport: "json";
   };
@@ -3360,17 +3360,23 @@ export type CompareChange = { "action": string; "id": number; };
 
 export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
+export type ComparePickFormInput = { "mediaId"?: number | null; };
+
 export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 
 export type CompareRunInputInput = { "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
+export type CompareTitleFormInput = { "title": string; };
+
 export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "provider": StoreProvider; "status": string; };
 
 export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInput; };
 
 export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInputInput; };
+
+export type CompareVariantsFormInput = { "variants": Array<CompareVariantInputInput> | null; };
 
 export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
 

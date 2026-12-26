@@ -184,6 +184,9 @@ func ToolRefusal(err error) string {
 		reason := strings.TrimPrefix(err.Error(), ErrToolArguments.Error()+": ")
 		return strings.ToUpper(reason[:1]) + reason[1:]
 	}
+	if status, message := answer(err); status >= 400 && status < 500 {
+		return message
+	}
 	slog.Error("Studio tool", "error", err)
 	return "Studio could not complete this tool"
 }

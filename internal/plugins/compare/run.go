@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -71,22 +70,13 @@ type submission struct {
 	JobIDs []int64 `json:"jobIds"`
 }
 
-func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input runInput
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
+func (s *service) run(ctx context.Context, a store.Account, input runInput) (submission, error) {
 	if len(input.MediaIDs) > 0 {
-		out, err := s.fromMedia(r.Context(), a, input)
-		if plugin.Respond(w, err, notFound) {
-			plugin.JSON(w, http.StatusCreated, out)
-		}
-		return
+		out, err := s.fromMedia(ctx, a, input)
+		return out, plugin.Missing(err, notFound)
 	}
-	out, err := s.create(r.Context(), a, input, nil)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusAccepted, out)
-	}
+	out, err := s.create(ctx, a, input, nil)
+	return out, plugin.Missing(err, notFound)
 }
 
 // fromMedia compares 2 or more of the account's images as they are. Each variant keeps its image's
@@ -201,41 +191,35 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 	return out, err
 }
 
-func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "comparison")
-	if !ok {
-		return
+type variantsForm struct {
+	named
+	Variants []variantInput `json:"variants"`
+}
+
+func (s *service) variants(ctx context.Context, a store.Account, in variantsForm) (submission, error) {
+	base, err := s.template(ctx, a.ID, in.ID)
+	if err != nil {
+		return submission{}, plugin.Missing(err, notFound)
 	}
-	var input struct {
-		Variants []variantInput `json:"variants"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	ctx := r.Context()
-	base, err := s.template(ctx, a.ID, id)
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	base.Variants = input.Variants
+	base.Variants = in.Variants
 	jobs, asked, err := comparisonJobs(base)
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return submission{}, err
 	}
-	out := submission{ID: id, JobIDs: []int64{}}
+	out := submission{ID: in.ID, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		var count int
 		err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM comparison_variants WHERE comparison_id=c.id)
-			FROM comparisons c WHERE account_id=? AND id=? AND archived_at IS NULL`, a.ID, id).Scan(&count)
+			FROM comparisons c WHERE account_id=? AND id=? AND archived_at IS NULL`, a.ID, in.ID).Scan(&count)
 		if err != nil {
 			return err
 		}
 		return insertVariants(ctx, tx, &out, count, asked, jobs, base.Variants)
 	})
-	if plugin.Respond(w, err, notFound) {
-		s.changed(a.ID, id, "variants")
-		plugin.JSON(w, http.StatusAccepted, out)
+	if err == nil {
+		s.changed(a.ID, in.ID, "variants")
 	}
+	return out, plugin.Missing(err, notFound)
 }
 
 // comparisonJobs are the variants' jobs and the inputs they asked for, with the shared prompt
@@ -307,19 +291,18 @@ func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
 	return err
 }
 
+type variantPosition struct {
+	named
+	Position string `json:"-" path:"position"`
+}
+
 // retryVariant runs a variant that failed, was cancelled or was cleared from the queue again, in
 // its place. The queue can't retry it, since a fresh job of its own wouldn't join the comparison.
-func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "comparison")
-	if !ok {
-		return
-	}
-	position, err := strconv.Atoi(r.PathValue("position"))
+func (s *service) retryVariant(ctx context.Context, a store.Account, in variantPosition) (submission, error) {
+	position, err := strconv.Atoi(in.Position)
 	if err != nil || position < 0 {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid variant position")
-		return
+		return submission{}, plugin.ToolError{Message: "Invalid variant position"}
 	}
-	ctx := r.Context()
 	var kind, model, request string
 	var provider store.Provider
 	var old, source *int64
@@ -327,23 +310,23 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
-			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&kind, &provider, &model, &request, &old, &source)
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, in.ID, position).Scan(&kind, &provider, &model, &request, &old, &source)
 	})
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return submission{}, plugin.Missing(err, notFound)
 	}
-	var in store.JobInput
-	if !plugin.Respond(w, json.Unmarshal([]byte(request), &in), notFound) {
-		return
+	var asked store.JobInput
+	if err := json.Unmarshal([]byte(request), &asked); err != nil {
+		return submission{}, err
 	}
-	job := in.Job(kind, provider)
+	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
-	out := submission{ID: id, JobIDs: []int64{}}
+	out := submission{ID: in.ID, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		result, err := tx.ExecContext(ctx, `UPDATE comparison_variants SET job_id=?
 			WHERE comparison_id=? AND position=? AND job_id IS ?
 			AND EXISTS (SELECT 1 FROM comparisons WHERE id=? AND account_id=? AND archived_at IS NULL)`,
-			jobs[0].ID, id, position, old, id, a.ID)
+			jobs[0].ID, in.ID, position, old, in.ID, a.ID)
 		if err != nil {
 			return err
 		}
@@ -355,39 +338,26 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 			return err
 		}
 		out.JobIDs = append(out.JobIDs, jobs[0].ID)
-		return claim(ctx, tx, id, jobs[0].ID)
+		return claim(ctx, tx, in.ID, jobs[0].ID)
 	})
-	if plugin.Respond(w, err, notFound) {
-		s.changed(a.ID, id, "variants")
-		plugin.JSON(w, http.StatusAccepted, out)
+	if err == nil {
+		s.changed(a.ID, in.ID, "variants")
 	}
+	return out, plugin.Missing(err, notFound)
 }
 
-func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "comparison")
-	if !ok {
-		return
+func (s *service) again(ctx context.Context, a store.Account, in named) (submission, error) {
+	input, err := s.recreate(ctx, a, in)
+	if err != nil {
+		return submission{}, err
 	}
-	ctx := r.Context()
-	input, err := s.template(ctx, a.ID, id)
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	out, err := s.create(ctx, a, input, &id)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusAccepted, out)
-	}
+	out, err := s.create(ctx, a, input, &in.ID)
+	return out, plugin.Missing(err, notFound)
 }
 
-func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "comparison")
-	if !ok {
-		return
-	}
-	input, err := s.template(r.Context(), a.ID, id)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, input)
-	}
+func (s *service) recreate(ctx context.Context, a store.Account, in named) (runInput, error) {
+	input, err := s.template(ctx, a.ID, in.ID)
+	return input, plugin.Missing(err, notFound)
 }
 
 func (s *service) template(ctx context.Context, account, id int64) (runInput, error) {

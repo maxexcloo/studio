@@ -21,7 +21,7 @@ func TestRespondMapsSharedErrors(t *testing.T) {
 		{store.ErrModelAccess, 403, store.ErrModelAccess.Error()},
 		{store.FeatureError("dream"), 403, "Dream"},
 		{queue.FieldError{Field: "size", Err: queue.ErrInvalidJob}, 400, `"field":"size"`},
-		{ToolError{"Name a model"}, 400, "Name a model"},
+		{ToolError{Message: "Name a model"}, 400, "Name a model"},
 		{errors.New("disk full"), 500, "Studio could not complete the request"},
 	} {
 		w := httptest.NewRecorder()

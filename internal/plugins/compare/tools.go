@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,7 +83,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
 	}
-	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
+	comparison := named{args.ID}
 	switch args.Action {
 	case "run":
 		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, MediaIDs: args.Media}
@@ -121,12 +119,12 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		return s.withShareLink(ctx, a, out)
 	case "list":
-		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query)+"&cursor="+url.QueryEscape(args.Cursor), nil, nil)
+		return s.list(ctx, a.ID, args.Query, args.Cursor)
 	case "get":
-		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
+		return s.detail(ctx, a, comparison)
 	case "again":
 		if len(args.Choices) == 0 {
-			out, err := plugin.InvokeAs[submission](ctx, s.again, a, http.MethodPost, "/", values, nil)
+			out, err := s.again(ctx, a, comparison)
 			if err != nil {
 				return nil, err
 			}
@@ -159,7 +157,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if err := s.namedModels(ctx, a, args.Variants, nil); err != nil {
 			return nil, err
 		}
-		return plugin.Invoke(ctx, s.variants, a, http.MethodPost, "/", values, map[string]any{"variants": args.Variants})
+		return s.variants(ctx, a, variantsForm{comparison, args.Variants})
 	case "retry":
 		if len(args.Choices) != 1 {
 			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
@@ -168,16 +166,15 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if !ok {
 			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
 		}
-		values["position"] = strconv.Itoa(pos)
-		return plugin.Invoke(ctx, s.retryVariant, a, http.MethodPost, "/", values, nil)
+		return s.retryVariant(ctx, a, variantPosition{comparison, strconv.Itoa(pos)})
 	case "rename":
-		return plugin.Invoke(ctx, s.edit, a, http.MethodPatch, "/", values, map[string]string{"title": args.Title})
+		return s.edit(ctx, a, titleForm{comparison, args.Title})
 	case "winner":
-		return plugin.Invoke(ctx, s.pick, a, http.MethodPut, "/", values, map[string]*int64{"mediaId": args.Winner})
+		return s.pick(ctx, a, pickForm{comparison, args.Winner})
 	case "archive":
-		return plugin.Invoke(ctx, s.archive, a, http.MethodDelete, "/", values, nil)
+		return s.archive(ctx, a, comparison)
 	case "restore":
-		return plugin.Invoke(ctx, s.restore, a, http.MethodPost, "/", values, nil)
+		return s.restore(ctx, a, comparison)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
