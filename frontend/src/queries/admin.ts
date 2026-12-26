@@ -6,7 +6,7 @@ import type {
   StoreGroupInput,
   StoreQueueState,
   StoreWorkDefaultsInput,
-  StoreWorkOverridesInput,
+  HttpapiAccountWorkFormInput,
   TastePreferenceEditInput,
 } from "../api/types.gen";
 import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
@@ -75,7 +75,7 @@ export function useAccountPreferences(
     gcTime: 0,
   }));
   const saveWork = useMutation(() => ({
-    mutationFn: (body: StoreWorkOverridesInput) =>
+    mutationFn: (body: HttpapiAccountWorkFormInput) =>
       api.request("PATCH /api/admin/accounts/{id}/work", { params: params(), body }),
     gcTime: 0,
     onSuccess: (saved) => queryClient.setQueryData(key("work"), saved),

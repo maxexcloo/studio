@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -57,42 +56,35 @@ type listOptions struct {
 	search string
 }
 
+type page struct {
+	Comparisons []comparison `json:"comparisons"`
+	NextCursor  string       `json:"nextCursor"`
+}
+
 // list is the comparisons tool's page: the newest first, those a search finds, after a cursor.
-func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) {
-	values := r.URL.Query()
-	opts := listOptions{search: strings.TrimSpace(values.Get("q")), cursor: math.MaxInt64}
-	if raw := values.Get("cursor"); raw != "" {
-		n, err := strconv.ParseInt(raw, 10, 64)
+func (s *service) list(ctx context.Context, account int64, query, cursor string) (page, error) {
+	opts := listOptions{search: strings.TrimSpace(query), cursor: math.MaxInt64}
+	if cursor != "" {
+		n, err := strconv.ParseInt(cursor, 10, 64)
 		if err != nil || n <= 0 {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid comparison cursor")
-			return
+			return page{}, plugin.ToolError{Message: "Invalid comparison cursor"}
 		}
 		opts.cursor = n
 	}
 	if len(opts.search) > 512 {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison filter")
-		return
+		return page{}, plugin.ToolError{Message: "Invalid comparison filter"}
 	}
-	list, err := s.read(r.Context(), a.ID, opts)
-	if plugin.Respond(w, err, notFound) {
-		var nextCursor string
-		if len(list) > pageSize {
-			list = list[:pageSize]
-			nextCursor = strconv.FormatInt(list[pageSize-1].ID, 10)
-		}
-		plugin.JSON(w, http.StatusOK, map[string]any{"comparisons": list, "nextCursor": nextCursor})
+	list, err := s.read(ctx, account, opts)
+	out := page{Comparisons: list}
+	if len(list) > pageSize {
+		out.Comparisons, out.NextCursor = list[:pageSize], strconv.FormatInt(list[pageSize-1].ID, 10)
 	}
+	return out, err
 }
 
-func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "comparison")
-	if !ok {
-		return
-	}
-	out, err := s.one(r.Context(), a.ID, id)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, out)
-	}
+func (s *service) detail(ctx context.Context, a store.Account, in named) (comparison, error) {
+	out, err := s.one(ctx, a.ID, in.ID)
+	return out, plugin.Missing(err, notFound)
 }
 
 func (s *service) one(ctx context.Context, account, id int64) (comparison, error) {

@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -269,65 +268,74 @@ func pickSeeded(pool []mixedCandidate, n int, seed string, key func(mixedCandida
 // comparisonUnseen, so multi-result love pairs and series sets never starve comparisons.
 const apart = `(c.source='comparison')`
 
+type cardQuery struct {
+	Kind    string `json:"-" query:"kind"`
+	Aspect  string `json:"-" query:"aspect"`
+	Family  string `json:"-" query:"family"`
+	Format  string `json:"-" query:"format"`
+	Length  string `json:"-" query:"length"`
+	LoRA    string `json:"-" query:"lora"`
+	Source  string `json:"-" query:"source"`
+	Model   string `json:"-" query:"model"`
+	Seed    string `json:"-" query:"seed"`
+	Project string `json:"-" query:"project"`
+	Sort    string `json:"-" query:"sort"`
+	Cursor  string `json:"-" query:"cursor"`
+}
+
 // cards is the Dream feed: the ready cards, comparisons and sets among them; the unfinished ones are
 // counted apart.
-func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.cardsView(w, r, a, "active", 0)
+func (s *service) cards(ctx context.Context, a store.Account, in cardQuery) (cardPage, error) {
+	return s.cardsView(ctx, a, "active", 0, in)
 }
 
-func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if id, ok := plugin.PathID(w, r, "id", "card"); ok {
-		s.cardsView(w, r, a, "project", id)
-	}
+type resultsQuery struct {
+	named
+	cardQuery
 }
 
-func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Account, view string, projectID int64) {
+func (s *service) projectResults(ctx context.Context, a store.Account, in resultsQuery) (cardPage, error) {
+	return s.cardsView(ctx, a, "project", in.ID, in.cardQuery)
+}
+
+func (s *service) cardsView(ctx context.Context, a store.Account, view string, projectID int64, q cardQuery) (cardPage, error) {
 	const limit = 20
-	query := r.URL.Query()
-	sort := query.Get("sort")
-	if !slices.Contains([]string{"", "mixed", "newest", "oldest"}, sort) {
-		plugin.Problem(w, http.StatusBadRequest, "Choose mixed, newest or oldest")
-		return
+	if !slices.Contains([]string{"", "mixed", "newest", "oldest"}, q.Sort) {
+		return cardPage{}, plugin.ToolError{Message: "Choose mixed, newest or oldest"}
 	}
 	f := deckFilter{
-		kind:    query.Get("kind"),
-		aspect:  query.Get("aspect"),
-		family:  query.Get("family"),
-		format:  query.Get("format"),
-		length:  query.Get("length"),
-		lora:    query.Get("lora"),
-		source:  query.Get("source"),
-		model:   query.Get("model"),
-		seed:    query.Get("seed"),
+		kind:    q.Kind,
+		aspect:  q.Aspect,
+		family:  q.Family,
+		format:  q.Format,
+		length:  q.Length,
+		lora:    q.LoRA,
+		source:  q.Source,
+		model:   q.Model,
+		seed:    q.Seed,
 		project: projectID,
-		oldest:  view == "active" && sort == "oldest",
-		mixed:   view == "active" && (sort == "" || sort == "mixed"),
+		oldest:  view == "active" && q.Sort == "oldest",
+		mixed:   view == "active" && (q.Sort == "" || q.Sort == "mixed"),
 	}
 	if f.kind != "" && f.kind != "image" && f.kind != "video" {
-		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
-		return
+		return cardPage{}, plugin.ToolError{Message: "Choose image or video"}
 	}
 	if _, ok := cardAspects[f.aspect]; f.aspect != "" && !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Choose landscape, portrait or square")
-		return
+		return cardPage{}, plugin.ToolError{Message: "Choose landscape, portrait or square"}
 	}
 	if f.format != "" && !slices.Contains(cardFormats, f.format) {
-		plugin.Problem(w, http.StatusBadRequest, "Choose single, pair or set")
-		return
+		return cardPage{}, plugin.ToolError{Message: "Choose single, pair or set"}
 	}
 	if _, ok := cardLengths[f.length]; f.length != "" && !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Choose short, medium, long or extended")
-		return
+		return cardPage{}, plugin.ToolError{Message: "Choose short, medium, long or extended"}
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Choose ideas, likes, comparisons or projects")
-		return
+		return cardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons or projects"}
 	}
-	if text := query.Get("project"); text != "" && view == "active" {
-		number, err := strconv.ParseInt(text, 10, 64)
+	if q.Project != "" && view == "active" {
+		number, err := strconv.ParseInt(q.Project, 10, 64)
 		if err != nil || number <= 0 {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid Dream project")
-			return
+			return cardPage{}, plugin.ToolError{Message: "Invalid Dream project"}
 		}
 		f.project = number
 	}
@@ -335,42 +343,41 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	if view == "active" {
 		cursor = 0
 	}
-	if text := query.Get("cursor"); text != "" {
-		number, err := strconv.ParseInt(text, 10, 64)
+	if q.Cursor != "" {
+		number, err := strconv.ParseInt(q.Cursor, 10, 64)
 		if err != nil || number <= 0 {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid Dream card cursor")
-			return
+			return cardPage{}, plugin.ToolError{Message: "Invalid Dream card cursor"}
 		}
 		cursor = number
 	}
 	var modelFamilies library.ModelFamilies
 	if view == "active" || f.family != "" {
-		modelFamilies = library.LoadModelFamilies(r.Context(), s.Radiance, s.Store)
+		modelFamilies = library.LoadModelFamilies(ctx, s.Radiance, s.Store)
 		if f.family != "" {
 			f.familyModels, f.familyPrefixes = modelFamilies.Resolve([]string{f.family})
 		}
 	}
 	out := cardPage{Cards: []card{}}
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if projectID != 0 {
-			if _, err := getProject(r.Context(), tx, a.ID, projectID); err != nil {
+			if _, err := getProject(ctx, tx, a.ID, projectID); err != nil {
 				return err
 			}
 		}
 		var undone []card
 		if view == "active" {
-			if undone, err = readUndoneCards(r.Context(), tx, a.ID, f, cursor, limit); err != nil {
+			if undone, err = readUndoneCards(ctx, tx, a.ID, f, cursor, limit); err != nil {
 				return err
 			}
 		}
 		if len(undone) >= limit {
 			out.Cards = undone[:limit]
 		} else if f.mixed {
-			if out.Cards, err = readMixedCards(r.Context(), tx, a.ID, view, f, cursor, limit); err != nil {
+			if out.Cards, err = readMixedCards(ctx, tx, a.ID, view, f, cursor, limit); err != nil {
 				return err
 			}
-		} else if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1); err != nil {
+		} else if out.Cards, err = readCards(ctx, tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
 		}
 		if len(undone) > 0 && len(undone) < limit {
@@ -390,30 +397,31 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 			out.Cards = merged
 		}
 		if view == "active" {
-			if out.Total, err = countCards(r.Context(), tx, a.ID, view, f, cursor); err != nil {
+			if out.Total, err = countCards(ctx, tx, a.ID, view, f, cursor); err != nil {
 				return err
 			}
-			if out.Facets, err = readFacets(r.Context(), tx, a.ID, f.kind, modelFamilies); err != nil {
+			if out.Facets, err = readFacets(ctx, tx, a.ID, f.kind, modelFamilies); err != nil {
 				return err
 			}
 		}
-		return embedMedia(r.Context(), tx, a.ID, out.Cards)
+		return embedMedia(ctx, tx, a.ID, out.Cards)
 	})
-	if replyError(w, err) {
-		if len(out.Cards) > limit {
-			out.Cards = out.Cards[:limit]
-			// The deck deals its newest cards first and doesn't page.
-			if view != "active" {
-				out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
-			}
-		}
-		for i := range out.Cards {
-			for j := range out.Cards[i].Jobs {
-				out.Cards[i].Jobs[j].Family = modelFamilies.Family(out.Cards[i].Jobs[j].Model)
-			}
-		}
-		plugin.JSON(w, http.StatusOK, out)
+	if err != nil {
+		return cardPage{}, err
 	}
+	if len(out.Cards) > limit {
+		out.Cards = out.Cards[:limit]
+		// The deck deals its newest cards first and doesn't page.
+		if view != "active" {
+			out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
+		}
+	}
+	for i := range out.Cards {
+		for j := range out.Cards[i].Jobs {
+			out.Cards[i].Jobs[j].Family = modelFamilies.Family(out.Cards[i].Jobs[j].Model)
+		}
+	}
+	return out, nil
 }
 
 // readFacets reads what the ready cards of a kind differ by.

@@ -3,8 +3,6 @@ package civitai
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -70,66 +68,59 @@ func positiveID(value string) bool {
 	return err == nil && id > 0
 }
 
-func (s *service) listPages(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	items := []savedPage{}
+type pageList struct {
+	Items []savedPage `json:"items"`
+}
+
+func (s *service) listPages(ctx context.Context, a store.Account, _ plugin.None) (pageList, error) {
+	var list pageList
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,path FROM civitai_pages
 			WHERE account_id=? ORDER BY name COLLATE NOCASE,id`, a.ID)
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (savedPage, error) {
+		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (savedPage, error) {
 			var p savedPage
 			err := rows.Scan(&p.ID, &p.Name, &p.Path)
 			return p, err
 		})
 		return err
 	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, map[string]any{"items": items})
+	return list, err
 }
 
-var errTooManyPages = errors.New("Too many pages")
+type pageRef struct {
+	ID string `json:"-" path:"id"`
+}
+
+type pageForm struct {
+	pageRef
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
 
 // savePage saves a page or renames or moves a saved one.
-func (s *service) savePage(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	p := savedPage{ID: r.PathValue("id"), Name: input.Name, Path: input.Path}
+func (s *service) savePage(ctx context.Context, a store.Account, in pageForm) (pageList, error) {
+	p := savedPage{ID: in.ID, Name: in.Name, Path: in.Path}
 	if !p.normalise() {
-		plugin.Problem(w, 400, "Name the page and choose a Civitai listing")
-		return
+		return pageList{}, plugin.ToolError{Message: "Name the page and choose a Civitai listing"}
 	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var others int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM civitai_pages WHERE account_id=? AND id<>?", a.ID, p.ID).Scan(&others); err != nil {
 			return err
 		}
 		if others >= maxPages {
-			return errTooManyPages
+			return plugin.InputError("Keep at most 100 pages")
 		}
 		return putPage(ctx, tx, a.ID, p)
 	})
-	if errors.Is(err, errTooManyPages) {
-		plugin.Problem(w, 400, "Keep at most 100 pages")
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return pageList{}, err
 	}
 	s.Publish(a.ID, "pages.changed", map[string]string{"action": "saved", "id": p.ID})
-	s.listPages(w, r, a)
+	return s.listPages(ctx, a, plugin.None{})
 }
 
 func putPage(ctx context.Context, tx *sql.Tx, account int64, p savedPage) error {
@@ -139,16 +130,13 @@ func putPage(ctx context.Context, tx *sql.Tx, account int64, p savedPage) error 
 	return err
 }
 
-func (s *service) deletePage(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
+func (s *service) deletePage(ctx context.Context, a store.Account, in pageRef) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_pages WHERE account_id=? AND id=?", a.ID, r.PathValue("id"))
+		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_pages WHERE account_id=? AND id=?", a.ID, in.ID)
 		return err
 	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
+	if err == nil {
+		s.Publish(a.ID, "pages.changed", map[string]string{"action": "deleted", "id": in.ID})
 	}
-	s.Publish(a.ID, "pages.changed", map[string]string{"action": "deleted", "id": r.PathValue("id")})
-	w.WriteHeader(204)
+	return plugin.None{}, err
 }

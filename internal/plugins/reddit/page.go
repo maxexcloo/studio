@@ -482,28 +482,36 @@ func subredditStatus(root *html.Node, name string) string {
 	return "unknown"
 }
 
+type subredditList struct {
+	Items []subredditInfo `json:"items"`
+}
+
 // subreddits suggests subreddits matching a few typed letters.
-func (s *service) subreddits(w http.ResponseWriter, r *http.Request, _ store.Account) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+func (s *service) subreddits(ctx context.Context, q string) (subredditList, error) {
+	q = strings.TrimSpace(q)
 	q = strings.TrimPrefix(strings.TrimPrefix(q, "/"), "r/")
 	if q == "" || len(q) > 100 {
-		plugin.Problem(w, 400, "Type part of a subreddit's name")
-		return
+		return subredditList{}, plugin.ToolError{Message: "Type part of a subreddit's name"}
 	}
-	page, err := s.fetchPage(r.Context(), "/search?"+url.Values{"q": {q}, "type": {"communities"}}.Encode())
+	page, err := s.fetchPage(ctx, "/search?"+url.Values{"q": {q}, "type": {"communities"}}.Encode())
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
-		return
+		return subredditList{}, plugin.Refuse(502, "Reddit didn't answer; try again shortly")
 	}
 	items := slices.DeleteFunc(page.communities, func(c subredditInfo) bool { return s.hides(c.Name) })
 	if items == nil {
 		items = []subredditInfo{}
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	plugin.JSON(w, 200, struct {
-		Items []subredditInfo `json:"items"`
-	}{items})
+	return subredditList{items}, nil
+}
+
+// subredditsRoute answers subreddits for the browser to keep for an hour.
+func (s *service) subredditsRoute(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	found, err := s.subreddits(r.Context(), r.URL.Query().Get("q"))
+	if plugin.Respond(w, err, "") {
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		plugin.JSON(w, 200, found)
+	}
 }
 
 // promptIn is the generation prompt a post's or comment's HTML shares, if any.

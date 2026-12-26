@@ -1,7 +1,7 @@
 package httpapi_test
 
 import (
-	"net/http"
+	"context"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -297,7 +297,7 @@ func TestEveryChangeHasATool(t *testing.T) {
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
 		func(s *plugin.Services) {
 			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
-			s.Admin.Benchmarks = func(http.ResponseWriter, *http.Request, store.Account) {}
+			s.Admin.Benchmarks = func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil }
 		})
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",

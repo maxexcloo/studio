@@ -63,85 +63,69 @@ type mediaPage struct {
 	Next    string `json:"nextCursor"`
 }
 
-// browse lists images or videos: those Civitai's filters match, or with ids those asked for.
-func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r, 100)
-	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
-	if !ok {
-		plugin.Problem(w, 400, "Choose rating levels your account can see")
-		return
-	}
-	if value := r.URL.Query().Get("modelId"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			plugin.Problem(w, 400, "Choose a Civitai model ID")
-			return
-		}
-		query.Set("modelId", strconv.FormatInt(id, 10))
-	}
-	if value := r.URL.Query().Get("versionId"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			plugin.Problem(w, 400, "Choose a Civitai version ID")
-			return
-		}
-		query.Set("modelVersionId", strconv.FormatInt(id, 10))
-	}
-	if value := r.URL.Query().Get("postId"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			plugin.Problem(w, 400, "Choose a Civitai post ID")
-			return
-		}
-		query.Set("postId", strconv.FormatInt(id, 10))
-	}
-	if value := r.URL.Query().Get("tagId"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			plugin.Problem(w, 400, "Choose a Civitai tag ID")
-			return
-		}
-		query.Set("tags", strconv.FormatInt(id, 10))
-	}
-	if rawIDs := r.URL.Query()["ids"]; len(rawIDs) > 0 {
-		ids, valid := parseIDs(rawIDs)
-		if !valid {
-			plugin.Problem(w, 400, "Choose valid Civitai media IDs")
-			return
-		}
-		records, err := s.getByIDs(r.Context(), "/images", mediaQuery(url.Values{}, levels), ids)
-		if err != nil {
-			failed(w, err, "Could not load Civitai media")
-			return
-		}
-		s.answerMedia(w, r, a, mediaPage{Items: s.readItems(records, "", levels)})
-		return
-	}
-	kind := r.URL.Query().Get("kind")
-	if kind == "image" || kind == "video" {
-		query.Set("type", kind)
-	} else if kind != "" {
-		plugin.Problem(w, 400, "Choose images or videos")
-		return
-	}
-	result, err := s.readMedia(r.Context(), query, levels)
-	if err != nil && !notFound(err) {
-		failed(w, err, "Could not load Civitai media")
-		return
-	}
-	s.answerMedia(w, r, a, result)
+type mediaFilters struct {
+	filters
+	Kind      string `json:"-" query:"kind"`
+	ModelID   string `json:"-" query:"modelId"`
+	VersionID string `json:"-" query:"versionId"`
+	PostID    string `json:"-" query:"postId"`
+	TagID     string `json:"-" query:"tagId"`
 }
 
-// answerMedia marks what the account has imported and makes the page's thumbnails ahead of its tiles.
-func (s *service) answerMedia(w http.ResponseWriter, r *http.Request, a store.Account, result mediaPage) {
+// browse lists images or videos: those Civitai's filters match, or with ids those asked for.
+func (s *service) browse(ctx context.Context, a store.Account, in mediaFilters) (mediaPage, error) {
+	query := in.listing(100)
+	levels, ok := ratingLevels(in.Rating, a)
+	if !ok {
+		return mediaPage{}, plugin.ToolError{Message: "Choose rating levels your account can see"}
+	}
+	for _, each := range []struct{ value, name, label string }{
+		{in.ModelID, "modelId", "model"},
+		{in.VersionID, "modelVersionId", "version"},
+		{in.PostID, "postId", "post"},
+		{in.TagID, "tags", "tag"},
+	} {
+		if each.value == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(each.value, 10, 64)
+		if err != nil || id <= 0 {
+			return mediaPage{}, plugin.ToolError{Message: "Choose a Civitai " + each.label + " ID"}
+		}
+		query.Set(each.name, strconv.FormatInt(id, 10))
+	}
+	if len(in.IDs) > 0 {
+		ids, valid := parseIDs(in.IDs)
+		if !valid {
+			return mediaPage{}, plugin.ToolError{Message: "Choose valid Civitai media IDs"}
+		}
+		records, err := s.getByIDs(ctx, "/images", mediaQuery(url.Values{}, levels), ids)
+		if err != nil {
+			return mediaPage{}, failed(err, "Could not load Civitai media")
+		}
+		return s.shownMedia(ctx, a, mediaPage{Items: s.readItems(records, "", levels)})
+	}
+	if in.Kind == "image" || in.Kind == "video" {
+		query.Set("type", in.Kind)
+	} else if in.Kind != "" {
+		return mediaPage{}, plugin.ToolError{Message: "Choose images or videos"}
+	}
+	result, err := s.readMedia(ctx, query, levels)
+	if err != nil && !notFound(err) {
+		return mediaPage{}, failed(err, "Could not load Civitai media")
+	}
+	return s.shownMedia(ctx, a, result)
+}
+
+// shownMedia marks what the account has imported and makes the page's thumbnails ahead of its tiles.
+func (s *service) shownMedia(ctx context.Context, a store.Account, result mediaPage) (mediaPage, error) {
 	keys := make([]string, len(result.Items))
 	for i, media := range result.Items {
 		keys[i] = ingestKey(a.ID, media.ID)
 	}
-	imported, err := s.Store.IngestedMedia(r.Context(), a.ID, keys)
+	imported, err := s.Store.IngestedMedia(ctx, a.ID, keys)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return mediaPage{}, err
 	}
 	for i := range result.Items {
 		result.Items[i].MediaID = imported[keys[i]]
@@ -153,45 +137,46 @@ func (s *service) answerMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		}
 	}
 	s.Media.WarmRemoteThumbs(s.Context, sources, s.fetchRendition)
-	plugin.JSON(w, 200, result)
+	return result, nil
 }
 
-// findMedia reads the Civitai image or video the path names, as the account may see it.
-func (s *service) findMedia(w http.ResponseWriter, r *http.Request, a store.Account) (item, bool) {
-	id, ok := plugin.PathID(w, r, "id", "Civitai media")
-	if !ok {
-		return item{}, false
+type mediaRef struct {
+	ID int64 `json:"-" path:"id" label:"Civitai media"`
+}
+
+// findMedia reads one Civitai image or video, as the account may see it.
+func (s *service) findMedia(ctx context.Context, a store.Account, id int64) (item, error) {
+	if err := checkID(id, "Civitai media"); err != nil {
+		return item{}, err
 	}
 	query := url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}
 	levels, _ := ratingLevels("", a)
-	items, err := s.readMedia(r.Context(), query, levels)
+	items, err := s.readMedia(ctx, query, levels)
 	if err != nil {
-		if notFound(err) {
-			plugin.Problem(w, 404, "Civitai media not found")
-		} else {
-			failed(w, err, "Could not load Civitai media")
-		}
-		return item{}, false
+		return item{}, unread(err, "Civitai media not found", "Could not load Civitai media")
 	}
 	for _, record := range items.Items {
 		if record.ID == id {
-			return record, true
+			return record, nil
 		}
 	}
-	plugin.Problem(w, 404, "Civitai media not found")
-	return item{}, false
+	return item{}, plugin.Refuse(404, "Civitai media not found")
+}
+
+type mediaMetadata struct {
+	Metadata *media.AIMetadata `json:"metadata"`
 }
 
 // metadata says what generation metadata an image carries in its file (Automatic1111 or ComfyUI),
 // else what Civitai lists for it, which names ComfyUI when its graph came along.
-func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Account) {
-	record, ok := s.findMedia(w, r, a)
-	if !ok {
-		return
+func (s *service) metadata(ctx context.Context, a store.Account, in mediaRef) (mediaMetadata, error) {
+	record, err := s.findMedia(ctx, a, in.ID)
+	if err != nil {
+		return mediaMetadata{}, err
 	}
 	var found *media.AIMetadata
 	if record.Kind == "image" {
-		found, _ = media.FetchAIMetadata(r.Context(), s.download, record.URL)
+		found, _ = media.FetchAIMetadata(ctx, s.download, record.URL)
 	}
 	if found == nil {
 		if g := record.Generation; g != nil && (g.Prompt != "" || g.Tool == "ComfyUI") {
@@ -199,10 +184,20 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Accou
 				Sampler: g.Sampler, Scheduler: g.Scheduler, Steps: g.Steps, Guidance: g.Guidance}
 		}
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	plugin.JSON(w, 200, struct {
-		Metadata *media.AIMetadata `json:"metadata"`
-	}{found})
+	return mediaMetadata{found}, nil
+}
+
+// metadataRoute answers metadata for the browser to keep for a day.
+func (s *service) metadataRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := plugin.PathID(w, r, "id", "Civitai media")
+	if !ok {
+		return
+	}
+	found, err := s.metadata(r.Context(), a, mediaRef{id})
+	if plugin.Respond(w, err, "") {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		plugin.JSON(w, 200, found)
+	}
 }
 
 // metaOf is the settings Civitai lists for an item, which it nests one level deeper for one item.
@@ -222,19 +217,17 @@ func ingestKey(account, id int64) string { return fmt.Sprintf("civitai:%d:%d", a
 // importMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
-func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Account) {
-	record, ok := s.findMedia(w, r, a)
-	if !ok {
-		return
+func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef) (store.Media, error) {
+	record, err := s.findMedia(ctx, a, in.ID)
+	if err != nil {
+		return store.Media{}, err
 	}
-	body, _, err := media.Fetch(r.Context(), s.download, record.URL)
+	body, _, err := media.Fetch(ctx, s.download, record.URL)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		plugin.Problem(w, refused.Status, refused.Message)
-		return
+		return store.Media{}, plugin.Refuse(refused.Status, refused.Message)
 	}
 	if err != nil {
-		plugin.Problem(w, 502, "Could not fetch the media")
-		return
+		return store.Media{}, plugin.Refuse(502, "Could not fetch the media")
 	}
 	input, err := media.Upload(body, a.ID, "", store.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
 	if err == nil && input.Record.Kind != record.Kind {
@@ -242,13 +235,12 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		err = media.ErrMediaType
 	}
 	if err != nil {
-		plugin.Problem(w, 502, "Civitai did not return supported media")
-		return
+		return store.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
 	}
 	var made generation
 	if record.Generation != nil {
 		made = *record.Generation
-		made.Resources = s.named(r.Context(), made.Resources)
+		made.Resources = s.named(ctx, made.Resources)
 	}
 	// The settings suit the model that made it, not Studio's, so they stay facts of the source.
 	source := map[string]any{"source": record.Source, "author": record.Username}
@@ -265,24 +257,18 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	input.Record.Prompt, input.Record.SourceMetadata, input.Record.Settings = made.Prompt, metadata, settings
 	// A post's images and videos join one run, as Reddit's do.
 	if record.PostID > 0 {
-		set, err := s.Store.NamedSet(r.Context(), a.ID, "civitai", strconv.FormatInt(record.PostID, 10))
+		set, err := s.Store.NamedSet(ctx, a.ID, "civitai", strconv.FormatInt(record.PostID, 10))
 		if err != nil {
 			input.Body.Close()
-			plugin.Internal(w, err)
-			return
+			return store.Media{}, err
 		}
 		input.Record.SetID = &set
 	}
-	saved, err := s.Media.Ingest(r.Context(), ingestKey(a.ID, record.ID), input)
+	saved, err := s.Media.Ingest(ctx, ingestKey(a.ID, record.ID), input)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		plugin.Problem(w, refused.Status, refused.Message)
-		return
+		return store.Media{}, plugin.Refuse(refused.Status, refused.Message)
 	}
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 201, saved)
+	return saved, err
 }
 
 // levelBits reads Civitai's rating level, a bit or an older name, as rating level bits.

@@ -53,28 +53,28 @@ func administrator(w http.ResponseWriter, session auth.Session) bool {
 	return session.Account.Role == store.Administrator || adminResult(w, store.ErrForbidden)
 }
 
-func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) performance(ctx context.Context, account store.Account, in plugin.PeriodQuery) (Performance, error) {
+	if err := administrators(account); err != nil {
+		return Performance{}, err
 	}
 	days := 30
-	if r.URL.Query().Get("days") == "7" {
+	if in.Days == "7" {
 		days = 7
 	}
-	models, err := a.DB.Performance(r.Context(), days)
-	if !adminResult(w, err) {
-		return
+	models, err := a.DB.Performance(ctx, days)
+	if err != nil {
+		return Performance{}, err
 	}
-	nameOf := radiance.ModelNamer(r.Context(), a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB)
 	for i := range models {
 		models[i].ModelName = nameOf(models[i].Model)
 	}
 	out := Performance{Models: models}
 	var wg sync.WaitGroup
-	wg.Go(func() { out.Fleet = a.fleetPerformance(r.Context()) })
+	wg.Go(func() { out.Fleet = a.fleetPerformance(ctx) })
 	if cloud := a.Plugins["cloud"].Cloud; cloud != nil && cloud.Traffic != nil {
 		wg.Go(func() {
-			traffic, err := cloud.Traffic(r.Context())
+			traffic, err := cloud.Traffic(ctx)
 			out.Gateway = &GatewayPerformance{Available: err == nil, Models: append([]plugin.Traffic{}, traffic...)}
 		})
 	}
@@ -87,7 +87,7 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 			out.Gateway.Models[i].ModelName = nameOf(out.Gateway.Models[i].Model)
 		}
 	}
-	plugin.JSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // fleetPerformance is empty while Radiance doesn't answer.
@@ -162,22 +162,16 @@ type Benchmarks struct {
 	Runner  benchmark.Status  `json:"runner"`
 }
 
-func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) listBenchmarks(ctx context.Context, account store.Account, in plugin.BenchmarkQuery) (Benchmarks, error) {
+	if err := administrators(account); err != nil {
+		return Benchmarks{}, err
 	}
-	results, err := a.DB.Benchmarks(r.Context(), store.Suite(r.URL.Query().Get("suite")), r.URL.Query().Get("model"))
-	if adminResult(w, err) {
-		nameOf := radiance.ModelNamer(r.Context(), a.DB)
-		for i := range results {
-			results[i].ModelName = nameOf(results[i].Model)
-		}
-		status := a.Benchmarks.Status()
-		for i := range status.Runs {
-			status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
-		}
-		plugin.JSON(w, http.StatusOK, Benchmarks{results, status})
+	results, err := a.DB.Benchmarks(ctx, store.Suite(in.Suite), in.Model)
+	nameOf := radiance.ModelNamer(ctx, a.DB)
+	for i := range results {
+		results[i].ModelName = nameOf(results[i].Model)
 	}
+	return Benchmarks{results, a.benchmarkRuns(ctx)}, err
 }
 
 func (a API) benchmarkDetails(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -285,52 +279,40 @@ func invalidBenchmark(b store.Benchmark) string {
 	return ""
 }
 
-func (a API) deleteBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) deleteBenchmark(ctx context.Context, account store.Account, in plugin.BenchmarkID) (plugin.None, error) {
+	if err := administrators(account); err != nil {
+		return plugin.None{}, err
 	}
-	id, ok := plugin.PathID(w, r, "id", "benchmark")
-	if !ok {
-		return
-	}
-	if adminResult(w, a.DB.DeleteBenchmark(r.Context(), id)) {
-		w.WriteHeader(http.StatusNoContent)
-	}
+	return plugin.None{}, adminError(a.DB.DeleteBenchmark(ctx, in.ID))
 }
 
 // runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
 // tests against one of its image or video models.
-func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
-	}
-	var form benchmark.Run
-	if !plugin.Decode(w, r, &form) {
-		return
+func (a API) runBenchmark(ctx context.Context, account store.Account, form benchmark.Run) (benchmark.Status, error) {
+	if err := administrators(account); err != nil {
+		return benchmark.Status{}, err
 	}
 	if !slices.Contains(a.Benchmarks.Status().Installed, form.Suite) {
-		plugin.Problem(w, http.StatusConflict, "This benchmark isn't installed where Studio runs")
-		return
+		return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
 	}
-	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
+	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
-		plugin.Upstream(w, err)
-		return
+		return benchmark.Status{}, plugin.UpstreamError(err)
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
 	switch media := form.Suite.Media(); {
 	case i < 0 || radiance.CloudModel(form.Model), media && !models[i].Capabilities.Image && !models[i].Capabilities.Video, !media && !models[i].Capabilities.Chat:
-		plugin.Problem(w, http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
-	case a.Benchmarks.Start(form, session.Account.Name) != nil:
-		plugin.Problem(w, http.StatusConflict, "This benchmark isn't installed where Studio runs")
-	default:
-		plugin.JSON(w, http.StatusAccepted, a.benchmarkRuns(r.Context()))
+		return benchmark.Status{}, plugin.Refuse(http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
+	case a.Benchmarks.Start(form, account.Name) != nil:
+		return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
 	}
+	return a.benchmarkRuns(ctx), nil
 }
 
-func (a API) stopBenchmark(w http.ResponseWriter, _ *http.Request, session auth.Session) {
-	if administrator(w, session) {
-		a.Benchmarks.Stop()
-		w.WriteHeader(http.StatusNoContent)
+func (a API) stopBenchmark(_ context.Context, account store.Account, _ plugin.None) (plugin.None, error) {
+	if err := administrators(account); err != nil {
+		return plugin.None{}, err
 	}
+	a.Benchmarks.Stop()
+	return plugin.None{}, nil
 }

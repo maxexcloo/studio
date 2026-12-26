@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -256,58 +255,51 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	return out, err
 }
 
-func (s *service) readProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.readProfileOf(w, r, a.ID)
+func (s *service) readProfile(ctx context.Context, a store.Account, _ plugin.None) (profile, error) {
+	return s.profile(ctx, a.ID)
 }
 
-func (s *service) readProfileOf(w http.ResponseWriter, r *http.Request, account int64) {
-	p, err := s.profile(r.Context(), account)
-	if respond(w, err) {
-		plugin.JSON(w, 200, p)
+func (s *service) editProfile(ctx context.Context, a store.Account, in preferenceEdit) (profile, error) {
+	return s.editProfileOf(ctx, a.ID, in)
+}
+
+// ownerNamed is another account an administrator works on (Administration › Users).
+type ownerNamed struct {
+	ID int64 `json:"-" path:"id" label:"account"`
+}
+
+type ownerEdit struct {
+	ownerNamed
+	preferenceEdit
+}
+
+func (s *service) readOwner(ctx context.Context, a store.Account, in ownerNamed) (profile, error) {
+	if err := s.mayManage(ctx, a, in); err != nil {
+		return profile{}, err
 	}
+	return s.profile(ctx, in.ID)
 }
 
-func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.editProfileOf(w, r, a.ID)
-}
-
-// ownerProfile is an administrator's read or edit of another account's profile (Administration › Users).
-func (s *service) ownerProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	owner, ok := s.owner(w, r, a)
-	if !ok {
-		return
+func (s *service) editOwner(ctx context.Context, a store.Account, in ownerEdit) (profile, error) {
+	if err := s.mayManage(ctx, a, in.ownerNamed); err != nil {
+		return profile{}, err
 	}
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		s.readProfileOf(w, r, owner)
-	} else {
-		s.editProfileOf(w, r, owner)
-	}
+	return s.editProfileOf(ctx, in.ID, in.preferenceEdit)
 }
 
-// owner is the existing account a path names, for an administrator.
-func (s *service) owner(w http.ResponseWriter, r *http.Request, a store.Account) (int64, bool) {
+// mayManage refuses anyone but an administrator, and an account that doesn't exist.
+func (s *service) mayManage(ctx context.Context, a store.Account, in ownerNamed) error {
 	if a.Role != store.Administrator {
-		respond(w, store.ErrForbidden)
-		return 0, false
+		return store.ErrForbidden
 	}
-	owner, ok := plugin.PathID(w, r, "id", "account")
-	if !ok {
-		return 0, false
-	}
-	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", owner).Scan(&owner)
+		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", in.ID).Scan(&in.ID)
 	})
-	return owner, respond(w, err)
+	return plugin.Missing(err, notFound)
 }
 
-func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account int64) {
-	var edit preferenceEdit
-	if !plugin.Decode(w, r, &edit) {
-		return
-	}
+func (s *service) editProfileOf(ctx context.Context, account int64, edit preferenceEdit) (profile, error) {
 	dreamOn := s.Enabled == nil || s.Enabled("dream")
-	ctx := r.Context()
 	valid := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		valid, err = editPreferences(ctx, tx, account, edit)
@@ -318,20 +310,19 @@ func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account 
 		if dreamOn {
 			msg = "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, the cast to 12 people of 200 characters, and areas known"
 		}
-		plugin.Problem(w, 400, msg)
-		return
+		return profile{}, plugin.ToolError{Message: msg}
 	}
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return profile{}, err
 	}
 	s.Publish(account, "changed", map[string]string{"action": "preferences"})
-	s.readProfileOf(w, r, account)
+	return s.profile(ctx, account)
 }
 
 // forget resets what Studio learnt for account, keeping the person's preferences unless clear is
 // set, and always the patterns they removed, so none of those is learnt again.
 func (s *service) forget(ctx context.Context, account int64, clear bool) error {
-	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		statements := []string{
 			"DELETE FROM taste_asks WHERE account_id=?1",
 			"DELETE FROM taste_ask_aliases WHERE account_id=?1",
@@ -356,29 +347,30 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 		}
 		return nil
 	})
+	if err == nil {
+		action := "reset"
+		if clear {
+			action = "cleared"
+		}
+		s.Publish(account, "changed", map[string]string{"action": action})
+	}
+	return err
 }
 
-func (s *service) resetLearnt(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if respond(w, s.forget(r.Context(), a.ID, false)) {
-		s.Publish(a.ID, "changed", map[string]string{"action": "reset"})
-		w.WriteHeader(204)
-	}
+func (s *service) resetLearnt(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+	return plugin.None{}, s.forget(ctx, a.ID, false)
 }
 
-func (s *service) clearProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if respond(w, s.forget(r.Context(), a.ID, true)) {
-		s.Publish(a.ID, "changed", map[string]string{"action": "cleared"})
-		w.WriteHeader(204)
-	}
+func (s *service) clearProfile(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+	return plugin.None{}, s.forget(ctx, a.ID, true)
 }
 
 // resetOwner is an administrator's Reset Learnt Taste for another account (Administration › Users).
-func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Account) {
-	owner, ok := s.owner(w, r, a)
-	if ok && respond(w, s.forget(r.Context(), owner, false)) {
-		s.Publish(owner, "changed", map[string]string{"action": "reset"})
-		w.WriteHeader(204)
+func (s *service) resetOwner(ctx context.Context, a store.Account, in ownerNamed) (plugin.None, error) {
+	if err := s.mayManage(ctx, a, in); err != nil {
+		return plugin.None{}, err
 	}
+	return plugin.None{}, s.forget(ctx, in.ID, false)
 }
 
 // variety are words asking for something new each time.

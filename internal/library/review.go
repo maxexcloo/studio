@@ -3,24 +3,20 @@ package library
 import (
 	"context"
 	"database/sql"
-	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // markReviewed marks a model, LoRA, template or guide reviewed by the administrator asking.
-func (l library) markReviewed(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := l.scope(kind, a)
+func (l library) markReviewed(ctx context.Context, a store.Account, in recordRef) (Entry, error) {
+	owner, ok := l.scope(in.Kind, a)
 	if !ok || a.Role != store.Administrator {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+		return Entry{}, store.ErrForbidden
 	}
-	ctx := r.Context()
 	var marked Entry
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
-		e := Entry{Owner: owner, Kind: kind, ID: id}
+		e := Entry{Owner: owner, Kind: in.Kind, ID: in.ID}
 		if err := review(ctx, tx, e, a.ID); err != nil {
 			return err
 		}
@@ -28,10 +24,11 @@ func (l library) markReviewed(w http.ResponseWriter, r *http.Request, a store.Ac
 		marked, err = reread(ctx, tx, e)
 		return err
 	})
-	if plugin.Respond(w, err, notFound) {
-		l.changed(ctx, "item.saved", marked)
-		plugin.JSON(w, 200, marked)
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
 	}
+	l.changed(ctx, "item.saved", marked)
+	return marked, nil
 }
 
 // unreviewed lists up to 50 of a collection's records no one has reviewed yet.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -166,29 +165,19 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
-	query := url.Values{"limit": {strconv.Itoa(toolPage)}}
-	for name, value := range map[string]string{"baseModel": args.BaseModel, "username": args.Username, "sort": args.Sort,
-		"period": args.Period, "cursor": args.Cursor} {
-		if value != "" {
-			query.Set(name, value)
-		}
-	}
-	if args.Page > 0 {
-		query.Set("page", strconv.Itoa(args.Page))
+	shared := filters{Limit: strconv.Itoa(toolPage), Page: strconv.Itoa(args.Page), Cursor: args.Cursor, Sort: args.Sort,
+		Period: args.Period, Username: args.Username}
+	if args.BaseModel != "" {
+		shared.BaseModels = []string{args.BaseModel}
 	}
 	switch args.Action {
 	case "models":
-		for name, value := range map[string]string{"q": args.Query, "kind": args.Kind, "tag": args.Tag} {
-			if value != "" {
-				query.Set(name, value)
-			}
+		shared.Tag = args.Tag
+		in := modelFilters{filters: shared, Query: args.Query}
+		if args.Kind != "" {
+			in.Kinds = []string{args.Kind}
 		}
-		page, err := plugin.InvokeAs[struct {
-			Items      []model
-			HasNext    bool
-			NextCursor string
-		}](ctx, s.models, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := s.models(ctx, a, in)
 		if err != nil {
 			return nil, err
 		}
@@ -196,24 +185,22 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		for _, m := range page.Items {
 			items = append(items, shortModel(m, 4))
 		}
-		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.NextCursor}, nil
+		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.Next}, nil
 	case "model":
-		m, err := plugin.InvokeAs[model](ctx, s.detail, a, http.MethodGet, "/", values, nil)
+		m, err := s.detail(ctx, a, modelRef{args.ID})
 		if err != nil {
 			return nil, err
 		}
 		return shortModel(m, math.MaxInt), nil
 	case "media":
-		if args.Kind != "" {
-			query.Set("kind", args.Kind)
-		}
+		in := mediaFilters{filters: shared, Kind: args.Kind}
 		if args.Model > 0 {
-			query.Set("modelId", strconv.FormatInt(args.Model, 10))
+			in.ModelID = strconv.FormatInt(args.Model, 10)
 		}
 		if args.Version > 0 {
-			query.Set("versionId", strconv.FormatInt(args.Version, 10))
+			in.VersionID = strconv.FormatInt(args.Version, 10)
 		}
-		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := s.browse(ctx, a, in)
 		if err != nil {
 			return nil, err
 		}
@@ -230,10 +217,9 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.Next}, nil
 	case "metadata":
-		return plugin.Invoke(ctx, s.metadata, a, http.MethodGet, "/", values, nil)
+		return s.metadata(ctx, a, mediaRef{args.ID})
 	case "comments":
-		page, err := plugin.InvokeAs[commentPage](ctx, s.comments, a, http.MethodGet,
-			"/?"+url.Values{"kind": {args.Kind}, "id": {values["id"]}, "cursor": {args.Cursor}}.Encode(), nil, nil)
+		page, err := s.comments(ctx, a, commentFilters{args.Kind, strconv.FormatInt(args.ID, 10), args.Cursor})
 		if err != nil {
 			return nil, err
 		}
@@ -242,17 +228,17 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return page, nil
 	case "base_models":
-		return plugin.Invoke(ctx, s.enums, a, http.MethodGet, "/", nil, nil)
+		return s.enums(ctx, a, plugin.None{})
 	case "liked":
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodGet, "/", nil, nil)
+		return s.bookmarks(ctx, a, plugin.None{})
 	case "follows":
-		return plugin.Invoke(ctx, s.listFollows, a, http.MethodGet, "/", nil, nil)
+		return s.listFollows(ctx, a, plugin.None{})
 	case "pages":
-		return plugin.Invoke(ctx, s.listPages, a, http.MethodGet, "/", nil, nil)
+		return s.listPages(ctx, a, plugin.None{})
 	case "hidden":
-		return plugin.Invoke(ctx, s.hiding.ListHandler, a, http.MethodGet, "/", nil, nil)
+		return s.hiding.Listing(ctx, a, plugin.None{})
 	case "sync":
-		return plugin.Invoke(ctx, s.sync, a, http.MethodGet, "/", nil, nil)
+		return s.sync(ctx, a, plugin.None{})
 	}
 	return nil, plugin.Choose([]string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "follows", "pages", "hidden", "sync"})
 }
@@ -275,7 +261,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	list := map[string]string{"id": strconv.FormatInt(args.List, 10)}
+	list, creator, page := listRef{args.List}, creatorRef{args.Username}, pageRef{args.Page}
 	switch args.Action {
 	case "like", "unlike":
 		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
@@ -289,41 +275,40 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		for i, id := range args.IDs {
 			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Prompt: prompts[id]}
 		}
-		body := map[string]any{"items": items, "remove": args.Action == "unlike", "add": args.Add, "from": args.From}
-		if _, err := plugin.Invoke(ctx, s.changeBookmarks, a, http.MethodPost, "/", nil, body); err != nil {
+		if _, err := s.changeBookmarks(ctx, a, bookmarkChange{items, args.Action == "unlike", args.Add, args.From}); err != nil {
 			return nil, err
 		}
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodGet, "/", nil, nil)
+		return s.bookmarks(ctx, a, plugin.None{})
 	case "create_list":
-		return plugin.Invoke(ctx, s.saveList, a, http.MethodPost, "/", nil, map[string]string{"name": args.Name})
+		return s.createList(ctx, a, listForm{args.Name})
 	case "rename_list":
-		return plugin.Invoke(ctx, s.saveList, a, http.MethodPut, "/", list, map[string]string{"name": args.Name})
+		return s.renameList(ctx, a, listRename{list, listForm{args.Name}})
 	case "delete_list":
-		return plugin.Invoke(ctx, s.deleteList, a, http.MethodDelete, "/", list, nil)
+		return s.deleteList(ctx, a, list)
 	case "follow":
-		return plugin.Invoke(ctx, s.follow, a, http.MethodPut, "/", map[string]string{"username": args.Username}, nil)
+		return s.follow(ctx, a, creator)
 	case "unfollow":
-		return plugin.Invoke(ctx, s.unfollow, a, http.MethodDelete, "/", map[string]string{"username": args.Username}, nil)
+		return s.unfollow(ctx, a, creator)
 	case "save_page":
-		return plugin.Invoke(ctx, s.savePage, a, http.MethodPut, "/", map[string]string{"id": args.Page}, map[string]string{"name": args.Name, "path": args.Path})
+		return s.savePage(ctx, a, pageForm{page, args.Name, args.Path})
 	case "delete_page":
-		return plugin.Invoke(ctx, s.deletePage, a, http.MethodDelete, "/", map[string]string{"id": args.Page}, nil)
+		return s.deletePage(ctx, a, page)
 	case "sync":
-		return plugin.Invoke(ctx, s.syncNow, a, http.MethodPost, "/", nil, nil)
+		return s.syncNow(ctx, a, plugin.None{})
 	case "hide", "unhide":
 		key := args.Username
 		if args.Kind != "creator" {
 			key = strconv.FormatInt(args.ID, 10)
 		}
-		hidden := map[string]string{"kind": args.Kind, "key": key}
+		hidden := plugin.HideKey{Kind: args.Kind, Key: key}
 		if args.Action == "unhide" {
-			return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", hidden, nil)
+			return s.hiding.Unhide(ctx, a, hidden)
 		}
 		body := plugin.Hide{Name: cmp.Or(args.Name, key)}
 		if args.Kind == "media" && args.ID > 0 {
 			body.Prompt = s.mediaPrompt(ctx, a, args.ID)
 		}
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, body)
+		return s.hiding.Hide(ctx, a, plugin.HideForm{HideKey: hidden, Hide: body})
 	case "import":
 		if len(args.IDs) > maxIDs {
 			return nil, plugin.ToolError{Message: "Import at most 200 images or videos at a time"}
@@ -331,7 +316,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if len(args.IDs) > 0 {
 			return s.importSeveral(ctx, a, args.IDs), nil
 		}
-		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
+		return s.importMedia(ctx, a, mediaRef{args.ID})
 	}
 	return nil, plugin.Choose([]string{"like", "unlike", "create_list", "rename_list", "delete_list", "follow", "unfollow", "hide", "unhide",
 		"save_page", "delete_page", "sync", "import"})
@@ -356,7 +341,7 @@ func (s *service) importSeveral(ctx context.Context, a store.Account, ids []int6
 			places <- struct{}{}
 			defer func() { <-places }()
 			out[i].ID = id
-			saved, err := plugin.InvokeAs[store.Media](ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
+			saved, err := s.importMedia(ctx, a, mediaRef{id})
 			if err != nil {
 				out[i].Error = "Couldn't import"
 				if refused, ok := errors.AsType[plugin.ToolError](err); ok {
@@ -385,13 +370,9 @@ func (s *service) installTool(ctx context.Context, a store.Account, raw json.Raw
 		return nil, plugin.Choose(actions)
 	}
 	if args.Action == "check_updates" {
-		return plugin.Invoke(ctx, s.checkNow, a, http.MethodPost, "/", nil, nil)
+		return s.checkNow(ctx, a, plugin.None{})
 	}
-	path := "/"
-	if args.Replaces != "" {
-		path += "?" + url.Values{"replaces": {args.Replaces}}.Encode()
-	}
-	return plugin.Invoke(ctx, s.install, a, http.MethodPost, path, map[string]string{"id": strconv.FormatInt(args.Version, 10)}, nil)
+	return s.install(ctx, a, installation{Version: args.Version, Replaces: args.Replaces})
 }
 
 // mediaPrompts fetches what Civitai images or videos were made from in batches via getByIDs.
@@ -488,8 +469,7 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 		if len(ids) > maxLook {
 			return nil, plugin.ToolError{Message: "Choose one to six Civitai media IDs"}
 		}
-		query := url.Values{"ids": {strings.Join(rawIDs, ",")}}
-		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := s.browse(ctx, a, mediaFilters{filters: filters{IDs: rawIDs}})
 		if err != nil {
 			return nil, err
 		}
@@ -506,14 +486,13 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, plugin.ToolError{Message: "Civitai media not found"}
 		}
 	case args.Model > 0:
-		query := url.Values{"modelId": {strconv.FormatInt(args.Model, 10)}, "limit": {strconv.Itoa(maxLook)}}
-		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := s.browse(ctx, a, mediaFilters{filters: filters{Limit: strconv.Itoa(maxLook)}, ModelID: strconv.FormatInt(args.Model, 10)})
 		if err != nil {
 			return nil, err
 		}
 		items = page.Items[:min(len(page.Items), maxLook)]
 		if len(items) == 0 {
-			m, err := plugin.InvokeAs[model](ctx, s.detail, a, http.MethodGet, "/", map[string]string{"id": strconv.FormatInt(args.Model, 10)}, nil)
+			m, err := s.detail(ctx, a, modelRef{args.Model})
 			if err != nil {
 				return nil, err
 			}
@@ -532,18 +511,13 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, plugin.ToolError{Message: "No Civitai media found for that model"}
 		}
 	case args.Version > 0:
-		query := url.Values{"versionId": {strconv.FormatInt(args.Version, 10)}, "limit": {strconv.Itoa(maxLook)}}
-		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := s.browse(ctx, a, mediaFilters{filters: filters{Limit: strconv.Itoa(maxLook)}, VersionID: strconv.FormatInt(args.Version, 10)})
 		if err != nil {
 			return nil, err
 		}
 		items = page.Items[:min(len(page.Items), maxLook)]
 		if len(items) == 0 {
-			v, err := plugin.InvokeAs[versionDetail](ctx, func(w http.ResponseWriter, r *http.Request, a store.Account) {
-				if found, ok := s.loadVersion(w, r, a); ok {
-					plugin.JSON(w, 200, found)
-				}
-			}, a, http.MethodGet, "/", map[string]string{"id": strconv.FormatInt(args.Version, 10)}, nil)
+			v, err := s.loadVersion(ctx, a, args.Version)
 			if err != nil {
 				return nil, err
 			}

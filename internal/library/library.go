@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"sync"
 	"time"
 
@@ -83,7 +84,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		return plugin.Contribution{}, err
 	}
 	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub, bg: &bgTasks{}}
-	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export, Install: l.install}
+	shared := &plugin.Library{Export: l.export}
 	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
 		shared.Download = l.download
@@ -95,44 +96,44 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		Events: []string{"item.saved", "item.deleted", "adapter.changed", "download", "file.removed", "fleet.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
-			{Method: "GET", Path: "/loras", Handler: l.loras},
-			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
+			{Method: "GET", Path: "/loras", Handler: plugin.Handle(l.loras)},
+			{Method: "GET", Path: "/loras/info", Handler: plugin.Handle(l.adapterInfo)},
 			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
-			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
-			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
-			{Method: "GET", Path: "/files", Handler: l.files},
-			{Method: "GET", Path: "/downloads", Handler: l.downloads},
-			{Method: "POST", Path: "/files", Handler: l.addFile},
-			{Method: "POST", Path: "/install", Handler: l.install},
-			{Method: "GET", Path: "/huggingface", Handler: l.searchHub},
-			{Method: "GET", Path: "/huggingface/files", Handler: l.hubRepoFiles},
-			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
-			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: l.renameFile},
+			{Method: "POST", Path: "/loras/activation", Handler: plugin.Handle(l.loadAdapter)},
+			{Method: "DELETE", Path: "/loras/activation", Handler: plugin.Handle(l.unloadAdapter)},
+			{Method: "GET", Path: "/files", Handler: plugin.Handle(l.files)},
+			{Method: "GET", Path: "/downloads", Handler: plugin.Handle(l.downloads)},
+			{Method: "POST", Path: "/files", Handler: plugin.HandleStatus(http.StatusAccepted, l.addFile)},
+			{Method: "POST", Path: "/install", Handler: plugin.HandleStatus(http.StatusAccepted, l.install)},
+			{Method: "GET", Path: "/huggingface", Handler: plugin.Handle(l.searchHub)},
+			{Method: "GET", Path: "/huggingface/files", Handler: plugin.Handle(l.hubRepoFiles)},
+			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.removeFile)},
+			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.renameFile)},
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: l.uploadFile},
-			{Method: "POST", Path: "/checksums", Handler: l.checksum},
-			{Method: "POST", Path: "/fill/loras/{id...}", Handler: l.fill},
-			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: l.markReviewed},
-			{Method: "GET", Path: "/fleet", Handler: l.fleet},
-			{Method: "GET", Path: "/fleet/config", Handler: l.fleetConfig},
-			{Method: "PUT", Path: "/fleet/config", Handler: l.saveFleetConfig},
-			{Method: "GET", Path: "/fleet/suggest", Handler: l.suggestFleet},
-			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
-			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
-			{Method: "POST", Path: "/radiance/reload", Handler: l.reloadRadiance},
-			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
-			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
+			{Method: "POST", Path: "/checksums", Handler: plugin.Handle(l.checksum)},
+			{Method: "POST", Path: "/fill/loras/{id...}", Handler: plugin.Handle(l.fill)},
+			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: plugin.Handle(l.markReviewed)},
+			{Method: "GET", Path: "/fleet", Handler: plugin.Handle(l.fleet)},
+			{Method: "GET", Path: "/fleet/config", Handler: plugin.Handle(l.fleetConfig)},
+			{Method: "PUT", Path: "/fleet/config", Handler: plugin.Handle(l.saveFleetConfig)},
+			{Method: "GET", Path: "/fleet/suggest", Handler: plugin.Handle(l.suggestFleet)},
+			{Method: "PUT", Path: "/fleet/models/{name}", Handler: plugin.Handle(l.setFleetModel)},
+			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: plugin.Handle(l.removeFleetModel)},
+			{Method: "POST", Path: "/radiance/reload", Handler: plugin.Handle(l.reloadRadiance)},
+			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: plugin.Handle(l.modelAction)},
+			{Method: "DELETE", Path: "/downloads/{id}", Handler: plugin.Handle(l.cancelDownload)},
 			{Method: "GET", Path: "/templates/{kind}", Handler: l.templates},
-			{Method: "POST", Path: "/templates/restore/{id}", Handler: l.restoreTemplate},
+			{Method: "POST", Path: "/templates/restore/{id}", Handler: plugin.Handle(l.restoreTemplate)},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
-			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
-			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
-			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: l.item},
-			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: l.versions},
+			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.item)},
+			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.putItem},
+			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
+			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
 			{Method: "GET", Path: "/export/{kind}", Handler: l.export},
-			{Method: "GET", Path: "/duplicates/{kind}", Handler: l.duplicates},
-			{Method: "POST", Path: "/merge/{kind}", Handler: l.merge},
-			{Method: "GET", Path: "/normalise", Handler: l.normaliseRoute},
-			{Method: "POST", Path: "/normalise", Handler: l.normaliseRoute},
+			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
+			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
+			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.previewNormalise)},
+			{Method: "POST", Path: "/normalise", Handler: plugin.Handle(l.applyNormalise)},
 		},
 	}, nil
 }

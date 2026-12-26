@@ -6,12 +6,11 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/queue"
@@ -138,25 +137,25 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	query := url.Values{}
+	var query plugin.UsageQuery
 	if args.Days > 0 {
-		query.Set("days", strconv.Itoa(args.Days))
+		query.Days = strconv.Itoa(args.Days)
 	}
 	if args.Account > 0 {
-		query.Set("owner", strconv.FormatInt(args.Account, 10))
+		query.Owner = strconv.FormatInt(args.Account, 10)
 	}
 	switch args.Action {
 	case "", "status":
 	case "usage":
-		return s.read(ctx, s.admin().Usage, a, "/?"+query.Encode(), nil)
+		return read(ctx, s.admin().Usage, a, query)
 	case "performance":
-		return s.read(ctx, s.admin().Performance, a, "/?"+query.Encode(), nil)
+		return read(ctx, s.admin().Performance, a, query.PeriodQuery)
 	case "connections":
-		list, err := s.read(ctx, s.admin().Connections, a, "/", nil)
+		list, err := read(ctx, s.admin().Connections, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
-		health, err := s.read(ctx, s.admin().ConnectionHealth, a, "/", nil)
+		health, err := read(ctx, s.admin().ConnectionHealth, a, plugin.None{})
 		return map[string]any{"connections": list, "health": health}, err
 	case "pause_service", "resume_service", "stop_service":
 		if args.Service != "image" && args.Service != "video" {
@@ -176,17 +175,17 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		if s.admin().Restart == nil {
 			return nil, plugin.ToolError{Message: "Studio can't restart itself here"}
 		}
-		return plugin.Invoke(ctx, s.admin().Restart, a, http.MethodPost, "/", nil, nil)
+		return s.admin().Restart(ctx, a, plugin.None{})
 	case "check_update":
 		if s.admin().CheckUpdate == nil {
 			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
 		}
-		return plugin.Invoke(ctx, s.admin().CheckUpdate, a, http.MethodPost, "/", nil, nil)
+		return s.admin().CheckUpdate(ctx, a, plugin.None{})
 	case "update":
 		if s.admin().ApplyUpdate == nil {
 			return nil, plugin.ToolError{Message: "Updates are only available for standalone binaries"}
 		}
-		return plugin.Invoke(ctx, s.admin().ApplyUpdate, a, http.MethodPost, "/", nil, nil)
+		return s.admin().ApplyUpdate(ctx, a, plugin.None{})
 	case "benchmarks", "run_benchmark", "stop_benchmark":
 		return s.benchmarks(ctx, a, args.Action, args.Suite, args.Model, args.Quick)
 	case "describe_gallery":
@@ -209,17 +208,17 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	services, err := s.read(ctx, s.admin().Status, a, "/", nil)
+	services, err := read(ctx, s.admin().Status, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
-	health, err := s.read(ctx, s.admin().Health, a, "/", nil)
+	health, err := read(ctx, s.admin().Health, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
 	status := map[string]any{"services": services, "health": health, "schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}
 	if s.admin().UpdateStatus != nil {
-		update, err := s.read(ctx, s.admin().UpdateStatus, a, "/", nil)
+		update, err := read(ctx, s.admin().UpdateStatus, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
@@ -264,7 +263,7 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
 	if s.admin().Settings != nil {
-		listed, err := plugin.Invoke(ctx, s.admin().Settings, a, http.MethodGet, "/", nil, nil)
+		listed, err := s.admin().Settings(ctx, a, plugin.None{})
 		if err != nil {
 			return nil, err
 		}
@@ -273,15 +272,15 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 	return out, nil
 }
 
-// read runs one of Studio's own read routes for a tool, answering nothing where the server built none.
-func (s services) read(ctx context.Context, h func(http.ResponseWriter, *http.Request, store.Account), a store.Account, path string, values map[string]string) (any, error) {
-	if h == nil {
+// read asks for one of Studio's own readings, answering nothing where the server built none.
+func read[In any](ctx context.Context, call plugin.Call[In, any], a store.Account, in In) (any, error) {
+	if call == nil {
 		return nil, nil
 	}
-	return plugin.Invoke(ctx, h, a, http.MethodGet, path, values, nil)
+	return call(ctx, a, in)
 }
 
-// admin is Studio's Administration routes, none where the server built none.
+// admin is Studio's Administration actions, none where the server built none.
 func (s services) admin() plugin.Admin {
 	if s.Admin == nil {
 		return plugin.Admin{}
@@ -289,24 +288,18 @@ func (s services) admin() plugin.Admin {
 	return *s.Admin
 }
 
-// shownSettings is the app settings Administration shows, as Invoke decoded them: a
-// plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
+// shownSettings is the app settings Administration shows, a plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
 // leaving out what needs a plugin that is off. Given keys, it keeps only those.
-func (s services) shownSettings(listed any, keys []string) []map[string]any {
-	rows, _ := listed.([]any)
-	out := []map[string]any{}
-	for _, raw := range rows {
-		row, _ := raw.(map[string]any)
-		key, _ := row["key"].(string)
-		needs, _ := row["needs"].(string)
-		required, _ := row["required"].(bool)
-		parts := strings.Split(key, ".")
+func (s services) shownSettings(listed []plugin.AppSetting, keys []string) []plugin.AppSetting {
+	out := []plugin.AppSetting{}
+	for _, row := range listed {
+		parts := strings.Split(row.Key, ".")
 		switch {
-		case keys != nil && !slices.Contains(keys, key):
+		case keys != nil && !slices.Contains(keys, row.Key):
 		case len(parts) == 3 && parts[0] == "plugins" && parts[2] == "enabled":
 			out = append(out, row)
-		case len(parts) > 1 && parts[0] == "plugins" && !s.enabled(parts[1]) && !required:
-		case needs != "" && !s.enabled(needs):
+		case len(parts) > 1 && parts[0] == "plugins" && !s.enabled(parts[1]) && !row.Required:
+		case row.Needs != "" && !s.enabled(row.Needs):
 		default:
 			out = append(out, row)
 		}
@@ -377,11 +370,11 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 
 // saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
-func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]map[string]any, error) {
+func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
 	if s.admin().SetSetting == nil {
 		return nil, plugin.ToolError{Message: "Studio's settings can't change here"}
 	}
-	listed, err := plugin.Invoke(ctx, s.admin().Settings, a, http.MethodGet, "/", nil, nil)
+	listed, err := s.admin().Settings(ctx, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
@@ -397,8 +390,7 @@ func (s services) saveApp(ctx context.Context, a store.Account, values map[strin
 		if len(s.shownSettings(listed, []string{key})) == 0 {
 			return nil, plugin.ToolError{Message: "No setting " + key + "; read settings for their keys"}
 		}
-		if listed, err = plugin.Invoke(ctx, s.admin().SetSetting, a, http.MethodPut, "/", map[string]string{"key": key},
-			map[string]json.RawMessage{"value": values[key]}); err != nil {
+		if listed, err = s.admin().SetSetting(ctx, a, plugin.SettingChange{Key: key, Value: values[key]}); err != nil {
 			return nil, err
 		}
 	}
@@ -416,14 +408,14 @@ func (s services) benchmarks(ctx context.Context, a store.Account, action, suite
 		if admin.RunBenchmark == nil {
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 		}
-		return plugin.Invoke(ctx, admin.RunBenchmark, a, http.MethodPost, "/", nil, map[string]any{"suite": suite, "model": model, "quick": quick})
+		return admin.RunBenchmark(ctx, a, benchmark.Run{Suite: store.Suite(suite), Model: model, Quick: quick})
 	case "stop_benchmark":
 		if admin.StopBenchmark == nil {
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 		}
-		return plugin.Invoke(ctx, admin.StopBenchmark, a, http.MethodDelete, "/", nil, nil)
+		return admin.StopBenchmark(ctx, a, plugin.None{})
 	}
-	return plugin.Invoke(ctx, admin.Benchmarks, a, http.MethodGet, "/?"+url.Values{"suite": {suite}, "model": {model}}.Encode(), nil, nil)
+	return admin.Benchmarks(ctx, a, plugin.BenchmarkQuery{Suite: suite, Model: model})
 }
 
 func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -436,5 +428,5 @@ func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json
 	if s.admin().DeleteBenchmark == nil {
 		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 	}
-	return plugin.Invoke(ctx, s.admin().DeleteBenchmark, a, http.MethodDelete, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
+	return s.admin().DeleteBenchmark(ctx, a, plugin.BenchmarkID{ID: args.ID})
 }

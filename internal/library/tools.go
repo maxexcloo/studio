@@ -5,11 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"maps"
-	"net/http"
-	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -99,18 +97,14 @@ func (l library) fleetTool(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	switch args.Action {
 	case "reload":
-		return plugin.Invoke(ctx, l.reloadRadiance, a, http.MethodPost, "/", nil, nil)
+		return l.reloadRadiance(ctx, a, plugin.None{})
 	case "lora_on", "lora_off":
-		method := http.MethodPost
-		if args.Action == "lora_off" {
-			method = http.MethodDelete
-		}
-		return plugin.Invoke(ctx, l.changeAdapter, a, method, "/", nil, map[string]string{"id": args.Name})
+		return l.setAdapter(ctx, a, args.Name, args.Action == "lora_on")
 	}
 	if args.Name == "" {
 		return nil, plugin.ToolError{Message: "Name the model or LoRA"}
 	}
-	return plugin.Invoke(ctx, l.modelAction, a, http.MethodPost, "/", map[string]string{"name": args.Name, "action": args.Action}, nil)
+	return l.modelAction(ctx, a, modelActionForm{args.Name, args.Action})
 }
 
 func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -131,19 +125,11 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	file := map[string]string{"directory": args.Directory, "name": args.Name}
+	file := namedFile{args.Directory, args.Name}
 	switch args.Action {
 	case "list":
-		listed, err := plugin.Invoke(ctx, l.files, a, http.MethodGet, "/", nil, nil)
+		listing, err := l.files(ctx, a, plugin.None{})
 		if err != nil {
-			return nil, err
-		}
-		encoded, err := json.Marshal(listed)
-		if err != nil {
-			return nil, err
-		}
-		var listing fileListing
-		if err := json.Unmarshal(encoded, &listing); err != nil {
 			return nil, err
 		}
 		// Every file would flood the reply, so only the ones asked for are listed.
@@ -158,39 +144,33 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 		listing.Files = files
 		return listing, nil
 	case "download":
-		return plugin.Invoke(ctx, l.addFile, a, http.MethodPost, "/", nil,
-			map[string]string{"url": args.URL, "directory": args.Directory, "name": args.Name, "sha256": args.SHA256})
+		return l.addFile(ctx, a, downloadForm{URL: args.URL, Directory: args.Directory, Name: args.Name, SHA256: args.SHA256})
 	case "cancel":
-		return plugin.Invoke(ctx, l.cancelDownload, a, http.MethodDelete, "/", map[string]string{"id": args.ID}, nil)
+		return l.cancelDownload(ctx, a, downloadID{args.ID})
 	case "remove":
-		return plugin.Invoke(ctx, l.removeFile, a, http.MethodDelete, "/", file, nil)
+		return l.removeFile(ctx, a, file)
 	case "rename":
-		return plugin.Invoke(ctx, l.renameFile, a, http.MethodPatch, "/", file, map[string]string{"name": args.NewName})
+		return l.renameFile(ctx, a, renameForm{file, args.NewName})
 	case "checksum":
-		return plugin.Invoke(ctx, l.checksum, a, http.MethodPost, "/", nil, map[string]string{"directory": args.Directory, "name": args.Name})
+		return l.checksum(ctx, a, folderFile{args.Directory, args.Name})
 	case "fleet":
-		return plugin.Invoke(ctx, l.fleet, a, http.MethodGet, "/", nil, nil)
+		return l.fleet(ctx, a, plugin.None{})
 	case "suggest_fleet":
-		return plugin.Invoke(ctx, l.suggestFleet, a, http.MethodGet, "/?path="+url.QueryEscape(args.Path), nil, nil)
+		return l.suggestFleet(ctx, a, filePath{args.Path})
 	case "set_fleet":
-		var change map[string]any
-		if len(args.Entry) > 0 {
-			if err := json.Unmarshal(args.Entry, &change); err != nil {
-				return nil, plugin.ToolError{Message: "Give the entry as an object"}
-			}
+		var change fleetChange
+		if err := plugin.Arguments(args.Entry, &change); err != nil {
+			return nil, err
 		}
-		if change == nil {
-			change = map[string]any{}
-		}
-		change["version"] = args.Version
-		return plugin.Invoke(ctx, l.setFleetModel, a, http.MethodPut, "/", map[string]string{"name": args.Name}, change)
+		change.Entry, change.Version = args.Name, args.Version
+		return l.setFleetModel(ctx, a, change)
 	case "remove_fleet":
-		return plugin.Invoke(ctx, l.removeFleetModel, a, http.MethodDelete, "/?version="+url.QueryEscape(args.Version), map[string]string{"name": args.Name}, nil)
+		return l.removeFleetModel(ctx, a, fleetRemoval{args.Name, args.Version})
 	case "radiance_config":
 		if args.Text == nil {
-			return plugin.Invoke(ctx, l.fleetConfig, a, http.MethodGet, "/", nil, nil)
+			return l.fleetConfig(ctx, a, plugin.None{})
 		}
-		return plugin.Invoke(ctx, l.saveFleetConfig, a, http.MethodPut, "/", nil, fleetConfigChange{Version: args.Version, Text: *args.Text})
+		return l.saveFleetConfig(ctx, a, fleetConfigChange{Version: args.Version, Text: *args.Text})
 	}
 	return nil, plugin.Choose([]string{"list", "download", "cancel", "remove", "rename", "checksum", "fleet", "suggest_fleet", "set_fleet", "remove_fleet", "radiance_config"})
 }
@@ -208,6 +188,8 @@ type recordArgs struct {
 	From        int64           `json:"from"`
 	Sources     []mergeEntry    `json:"sources"`
 }
+
+func (args recordArgs) ref() recordRef { return recordRef{collection{args.Kind}, args.ID} }
 
 // tool reads a record tool's arguments.
 func (l library) tool(call func(context.Context, store.Account, recordArgs) (any, error)) func(context.Context, store.Account, json.RawMessage) (any, error) {
@@ -230,7 +212,7 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	}
 	switch args.Action {
 	case "duplicates":
-		return plugin.Invoke(ctx, l.duplicates, a, http.MethodGet, "/", map[string]string{"kind": args.Kind}, nil)
+		return l.duplicates(ctx, a, collection{args.Kind})
 	case "unreviewed":
 		return unreviewed(ctx, l.Store, owner, args.Kind, a)
 	case "export":
@@ -240,31 +222,12 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	if args.ID == "" {
 		return entries(ctx, l.Store, owner, args.Kind, args.Query, "", a, 20)
 	}
-	values := map[string]string{"kind": args.Kind, "id": args.ID}
-	record, err := plugin.Invoke(ctx, l.item, a, http.MethodGet, "/", values, nil)
+	record, err := l.item(ctx, a, args.ref())
 	if err != nil {
 		return nil, err
 	}
-	history, err := plugin.Invoke(ctx, l.versions, a, http.MethodGet, "/", values, nil)
+	history, err := l.versions(ctx, a, historyQuery{recordRef: args.ref()})
 	return map[string]any{"record": record, "history": history}, err
-}
-
-// record reads, saves or deletes one Library record through its route, so tools share its checks.
-func (l library) record(ctx context.Context, a store.Account, kind string, args recordArgs) (any, error) {
-	values := map[string]string{"kind": kind, "id": args.ID}
-	if args.ID == "" {
-		return nil, plugin.ToolError{Message: "Name the record's ID"}
-	}
-	switch args.Action {
-	case "get":
-		return plugin.Invoke(ctx, l.item, a, http.MethodGet, "/", values, nil)
-	case "save":
-		return plugin.Invoke(ctx, l.item, a, http.MethodPut, "/", values, Entry{Name: args.Name, Description: args.Description,
-			Data: args.Data, Uncensored: args.Uncensored, Version: args.Version})
-	case "delete":
-		return plugin.Invoke(ctx, l.item, a, http.MethodDelete, fmt.Sprintf("/?version=%d", args.Version), values, nil)
-	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
@@ -272,21 +235,28 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 	case "patch":
 		return l.patch(ctx, a, args)
 	case "merge":
-		return plugin.Invoke(ctx, l.merge, a, http.MethodPost, "/", map[string]string{"kind": args.Kind},
-			map[string]any{"target": mergeEntry{ID: args.ID, Version: args.Version}, "sources": args.Sources})
+		return l.merge(ctx, a, mergeForm{collection{args.Kind}, mergeEntry{ID: args.ID, Version: args.Version}, args.Sources})
 	case "revert":
-		return plugin.Invoke(ctx, l.revert, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID},
-			map[string]int64{"version": args.Version, "from": args.From})
+		return l.revert(ctx, a, revertForm{args.ref(), args.Version, args.From})
 	case "restore_template":
-		return plugin.Invoke(ctx, l.restoreTemplate, a, http.MethodPost, "/", map[string]string{"id": args.ID}, map[string]int64{"version": args.Version})
+		return l.restoreTemplate(ctx, a, restoreForm{args.ID, args.Version})
 	case "normalise":
-		return plugin.Invoke(ctx, l.normaliseRoute, a, http.MethodPost, "/", nil, nil)
+		return l.applyNormalise(ctx, a, plugin.None{})
 	case "fill":
-		return plugin.Invoke(ctx, l.fill, a, http.MethodPost, "/", map[string]string{"id": args.ID}, nil)
+		return l.fill(ctx, a, loraID{args.ID})
 	case "review":
-		return plugin.Invoke(ctx, l.markReviewed, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID}, nil)
+		return l.markReviewed(ctx, a, args.ref())
+	case "save", "delete":
+		if args.ID == "" {
+			return nil, plugin.ToolError{Message: "Name the record's ID"}
+		}
+		if args.Action == "delete" {
+			return l.deleteItem(ctx, a, deletion{args.ref(), strconv.FormatInt(args.Version, 10)})
+		}
+		return l.saveItem(ctx, a, args.ref(), Entry{Name: args.Name, Description: args.Description,
+			Data: args.Data, Uncensored: args.Uncensored, Version: args.Version})
 	}
-	return l.record(ctx, a, args.Kind, args)
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 // exportPath is where a collection's export is served, before its kind.
@@ -295,17 +265,8 @@ const exportPath = "/api/library/export/"
 // patch merges changes into a record's data, as a JSON merge patch, and saves it at the version
 // read, answering with the saved record and what changed.
 func (l library) patch(ctx context.Context, a store.Account, args recordArgs) (any, error) {
-	values := map[string]string{"kind": args.Kind, "id": args.ID}
-	read, err := plugin.Invoke(ctx, l.item, a, http.MethodGet, "/", values, nil)
+	current, err := l.item(ctx, a, args.ref())
 	if err != nil {
-		return nil, err
-	}
-	encoded, err := json.Marshal(read)
-	if err != nil {
-		return nil, err
-	}
-	var current Entry
-	if err := json.Unmarshal(encoded, &current); err != nil {
 		return nil, err
 	}
 	var before, changes any
@@ -325,7 +286,7 @@ func (l library) patch(ctx context.Context, a store.Account, args recordArgs) (a
 	if err != nil {
 		return nil, err
 	}
-	saved, err := plugin.Invoke(ctx, l.item, a, http.MethodPut, "/", values, Entry{Name: cmp.Or(args.Name, current.Name),
+	saved, err := l.saveItem(ctx, a, args.ref(), Entry{Name: cmp.Or(args.Name, current.Name),
 		Description: cmp.Or(args.Description, current.Description), Data: data, Uncensored: current.Uncensored, Version: args.Version})
 	if err != nil {
 		return nil, err
@@ -397,7 +358,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "list":
 		return l.loraList(ctx, a, args.Model)
 	case "info":
-		return plugin.Invoke(ctx, l.adapterInfo, a, http.MethodGet, "/?model="+url.QueryEscape(args.Model)+"&id="+url.QueryEscape(args.Name), nil, nil)
+		return l.adapterInfo(ctx, a, loraQuery{ID: args.Name, Model: args.Model})
 	}
 	return nil, plugin.Choose([]string{"list", "info"})
 }
@@ -405,21 +366,8 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 // loraList is a model's LoRAs as the assistant chooses from them, without those no administrator
 // has reviewed: each one's name and the start of its description; info reads the rest.
 func (l library) loraList(ctx context.Context, a store.Account, model string) (any, error) {
-	result, err := plugin.Invoke(ctx, l.loras, a, http.MethodGet, "/?model="+url.QueryEscape(model), nil, nil)
+	list, err := l.loras(ctx, a, modelQuery{model})
 	if err != nil {
-		return nil, err
-	}
-	raw, err := json.Marshal(result)
-	if err != nil {
-		return nil, err
-	}
-	var list struct {
-		Data []struct {
-			ID       string
-			Metadata struct{ Studio struct{ Description string } }
-		}
-	}
-	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, err
 	}
 	k, err := LoadLoRAs(ctx, l.Store)
@@ -440,16 +388,19 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	}
 	out := make([]lora, 0, len(list.Data))
 	for _, d := range list.Data {
-		if unreviewed[d.ID] {
+		var id string
+		var metadata struct{ Studio struct{ Description string } }
+		_, _ = json.Unmarshal(d["id"], &id), json.Unmarshal(d["metadata"], &metadata)
+		if unreviewed[id] {
 			continue
 		}
-		description := []rune(d.Metadata.Studio.Description)
+		description := []rune(metadata.Studio.Description)
 		if len(description) > 160 {
 			description = append(description[:160], '…')
 		}
-		rec := k.Of(d.ID)
+		rec := k.Of(id)
 		out = append(out, lora{
-			Name:          d.ID,
+			Name:          id,
 			Description:   string(description),
 			Strength:      rec.Strength,
 			StrengthRange: rec.StrengthRange,
@@ -503,9 +454,9 @@ func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	switch args.Action {
 	case "search":
-		return plugin.Invoke(ctx, l.searchHub, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}, "kind": {args.Kind}}.Encode(), nil, nil)
+		return l.searchHub(ctx, a, hubQuery{args.Query, args.Kind})
 	case "files":
-		return plugin.Invoke(ctx, l.hubRepoFiles, a, http.MethodGet, "/?"+url.Values{"repo": {args.Repo}, "kind": {args.Kind}}.Encode(), nil, nil)
+		return l.hubRepoFiles(ctx, a, hubRepoQuery{args.Repo, args.Kind})
 	default:
 		return nil, plugin.Choose([]string{"search", "files"})
 	}
@@ -516,5 +467,5 @@ func (l library) installTool(ctx context.Context, a store.Account, raw json.RawM
 	if err := plugin.Arguments(raw, &form); err != nil {
 		return nil, err
 	}
-	return plugin.Invoke(ctx, l.install, a, http.MethodPost, "/", nil, form)
+	return l.install(ctx, a, form)
 }

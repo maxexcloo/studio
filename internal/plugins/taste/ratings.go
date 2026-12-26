@@ -24,6 +24,8 @@ func inserted(result sql.Result, err error) error {
 	return err
 }
 
+const notFound = "Taste item not found"
+
 func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
@@ -31,7 +33,7 @@ func respond(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, errProvider):
 		plugin.Problem(w, 502, "Radiance could not analyse your preferences")
 	default:
-		return plugin.Respond(w, err, "Taste item not found")
+		return plugin.Respond(w, err, notFound)
 	}
 	return false
 }

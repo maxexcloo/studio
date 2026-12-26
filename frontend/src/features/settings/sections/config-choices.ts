@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../../api/types.gen";
+import type { PluginAppSetting } from "../../../api/types.gen";
 import { chatQueries } from "../../../data/plugins/chat/queries";
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { byName } from "../../../lib/sort";
@@ -93,7 +93,7 @@ const zones = () =>
  * `models` holds the model settings' choices as model pickers list them; `unavailable` the keys whose
  * cloud models the gateway couldn't list.
  */
-export function useSettingChoices(list: () => HttpapiAppSetting[]) {
+export function useSettingChoices(list: () => PluginAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
   const embedders = useCloud(cloudQueries.embedders, { data: null });

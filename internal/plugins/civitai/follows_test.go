@@ -4,6 +4,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func TestFollowsKeepCreatorsPerAccount(t *testing.T) {
@@ -14,9 +16,9 @@ func TestFollowsKeepCreatorsPerAccount(t *testing.T) {
 		r := httptest.NewRequest(method, "/follows/name", nil)
 		r.SetPathValue("username", name)
 		if method == "PUT" {
-			f.s.follow(w, r, f.account)
+			plugin.Handle(f.s.follow)(w, r, f.account)
 		} else {
-			f.s.unfollow(w, r, f.account)
+			plugin.Handle(f.s.unfollow)(w, r, f.account)
 		}
 		return w
 	}

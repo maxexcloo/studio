@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"time"
 
@@ -158,9 +159,8 @@ type Traffic struct {
 
 // Installs lets Library install from a site's link without depending on its plugin.
 type Installs struct {
-	// Civitai installs what a Civitai page or download link names, answering as Library's install
-	// route does; its body is {"link": …}.
-	Civitai func(http.ResponseWriter, *http.Request, store.Account)
+	// Civitai installs what a Civitai page or download link names, for Library's install.
+	Civitai func(ctx context.Context, a store.Account, link *url.URL) (agent.Download, error)
 }
 
 // Posts lets core tools import a site's post from its link without depending on its plugin.
@@ -177,19 +177,6 @@ type Servers struct {
 	Tools func(ctx context.Context, a store.Account, ids []string) (tools map[string]Tool, away []string, err error)
 	// Allow lets Chat call the tool it offers by name among ids's servers without asking first.
 	Allow func(ctx context.Context, a store.Account, ids []string, name string) error
-}
-
-// Admin is Studio's own routes that core tools run in process through Invoke, so they answer as the
-// screens do: app settings, restart and benchmarks, Administration's monitoring and an account's work,
-// the Status button and Stats everyone sees, and the gallery's export. A route Studio doesn't serve stays nil: settings and
-// restart without a settings service, benchmarks without a runner.
-type Admin struct {
-	Settings, SetSetting, Restart                            func(http.ResponseWriter, *http.Request, store.Account)
-	UpdateStatus, CheckUpdate, ApplyUpdate                   func(http.ResponseWriter, *http.Request, store.Account)
-	Benchmarks, RunBenchmark, StopBenchmark, DeleteBenchmark func(http.ResponseWriter, *http.Request, store.Account)
-	Health, Usage, Performance, AccountWork                  func(http.ResponseWriter, *http.Request, store.Account)
-	Connections, ConnectionHealth                            func(http.ResponseWriter, *http.Request, store.Account)
-	Status, Stats, Export                                    func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 // Shares lets core tools link a run's results for people who aren't signed in.
@@ -295,13 +282,8 @@ type PickSide struct {
 type Library struct {
 	// Download starts a file download and tells administrators how it goes.
 	Download func(ctx context.Context, request agent.Request) (agent.Download, error)
-	// Install is Library's one way in for a model or LoRA, for Invoke: a Civitai page or link, or
-	// any other HTTPS file link, with its kind ("lora" or "model") where the link can't say. What
-	// lands is recorded Not Reviewed.
-	Install func(http.ResponseWriter, *http.Request, store.Account)
-	// List and Item are Library's routes for a collection (path value kind) and one record in it
-	// (kind and id), for Invoke; Export serves a collection's records as a file.
-	List, Item, Export func(http.ResponseWriter, *http.Request, store.Account)
+	// Export is Library's route that serves a collection's records (path value kind) as a file.
+	Export func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 type Contribution struct {

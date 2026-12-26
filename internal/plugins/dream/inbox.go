@@ -1,11 +1,11 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,16 +61,19 @@ func scanProposal(row interface{ Scan(...any) error }) (proposal, error) {
 	return p, err
 }
 
-func (s *service) inbox(w http.ResponseWriter, r *http.Request, a store.Account) {
-	status := r.URL.Query().Get("status")
-	if status == "" {
-		status = "pending"
-	}
+type inboxQuery struct {
+	Status string `json:"-" query:"status"`
+}
+
+type proposalList struct {
+	Proposals []proposal `json:"proposals"`
+}
+
+func (s *service) inbox(ctx context.Context, a store.Account, in inboxQuery) (proposalList, error) {
+	status := cmp.Or(in.Status, "pending")
 	if status != "pending" && status != "accepted" && status != "dismissed" {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid proposal status")
-		return
+		return proposalList{}, plugin.ToolError{Message: "Invalid proposal status"}
 	}
-	ctx := r.Context()
 	list := []proposal{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+proposalFields+` FROM dream_proposals
@@ -81,9 +84,7 @@ func (s *service) inbox(w http.ResponseWriter, r *http.Request, a store.Account)
 		list, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) { return scanProposal(rows) })
 		return err
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"proposals": list})
-	}
+	return proposalList{list}, err
 }
 
 // dropStale removes the account's waiting suggestions that can no longer be accepted: each holds
@@ -126,50 +127,43 @@ func addProposal(ctx context.Context, tx *sql.Tx, account int64, p proposal) (pr
 
 func validReason(reason string) bool { return utf8.RuneCountInString(reason) <= maxReason }
 
-func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
+type proposalForm struct {
+	named
+	Action string        `json:"action"`
+	Reason string        `json:"reason,omitempty"`
+	Draft  *projectInput `json:"draft,omitempty"`
+}
+
+func (s *service) decideProposal(ctx context.Context, a store.Account, in proposalForm) (proposal, error) {
+	if in.Action != "accept" && in.Action != "dismiss" || !validReason(in.Reason) || (in.Draft != nil && in.Action != "accept") {
+		return proposal{}, plugin.ToolError{Message: "Choose accept, with optional edits, or dismiss with a reason of up to 200 characters"}
 	}
-	var input struct {
-		Action string        `json:"action"`
-		Reason string        `json:"reason,omitempty"`
-		Draft  *projectInput `json:"draft,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if input.Action != "accept" && input.Action != "dismiss" || !validReason(input.Reason) || (input.Draft != nil && input.Action != "accept") {
-		plugin.Problem(w, http.StatusBadRequest, "Choose accept, with optional edits, or dismiss with a reason of up to 200 characters")
-		return
-	}
-	ctx := r.Context()
 	var p proposal
 	var applied *project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		p, err = scanProposal(tx.QueryRowContext(ctx, "SELECT "+proposalFields+" FROM dream_proposals WHERE account_id=? AND id=?", a.ID, id))
+		p, err = scanProposal(tx.QueryRowContext(ctx, "SELECT "+proposalFields+" FROM dream_proposals WHERE account_id=? AND id=?", a.ID, in.ID))
 		if err != nil {
 			return err
 		}
 		if p.Status != "pending" {
 			return errConflict
 		}
-		p.Status, p.Reason = "dismissed", strings.TrimSpace(input.Reason)
-		if input.Action == "accept" {
-			if input.Draft != nil {
-				input.Draft.Version = p.Draft.Version
-				p.Draft = *input.Draft
+		p.Status, p.Reason = "dismissed", strings.TrimSpace(in.Reason)
+		if in.Action == "accept" {
+			if in.Draft != nil {
+				in.Draft.Version = p.Draft.Version
+				p.Draft = *in.Draft
 			}
 			var projectID int64
 			if p.ProjectID != nil {
 				projectID = *p.ProjectID
 			}
 			// Writing the project drops its suggestions still waiting, which this one no longer is.
-			if _, err := tx.ExecContext(ctx, "UPDATE dream_proposals SET status='accepted' WHERE id=?", id); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_proposals SET status='accepted' WHERE id=?", in.ID); err != nil {
 				return err
 			}
-			stored, err := acceptProposal(ctx, tx, a.ID, projectID, p, input.Draft != nil)
+			stored, err := acceptProposal(ctx, tx, a.ID, projectID, p, in.Draft != nil)
 			if err != nil {
 				return err
 			}
@@ -184,62 +178,57 @@ func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store
 		}
 		body, _ := json.Marshal(p.Draft)
 		_, err = tx.ExecContext(ctx, `UPDATE dream_proposals SET status=?,reason=?,body=?,applied_id=?,applied_version=?,decided_at=?
-			WHERE id=?`, p.Status, p.Reason, string(body), p.AppliedID, p.appliedRev, time.Now().UnixMilli(), id)
+			WHERE id=?`, p.Status, p.Reason, string(body), p.AppliedID, p.appliedRev, time.Now().UnixMilli(), in.ID)
 		return err
 	})
 	if errors.Is(err, plugin.ErrToolArguments) {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a valid project with the edits")
-		return
+		return proposal{}, plugin.ToolError{Message: "Provide a valid project with the edits"}
 	}
-	if replyError(w, err) {
-		s.Publish(a.ID, "proposal", p)
-		if applied != nil {
-			s.Publish(a.ID, "project", map[string]any{"project": applied, "action": "saved"})
-			s.signal(a.ID)
-		}
-		plugin.JSON(w, http.StatusOK, p)
+	if err != nil {
+		return proposal{}, err
 	}
+	s.Publish(a.ID, "proposal", p)
+	if applied != nil {
+		s.Publish(a.ID, "project", map[string]any{"project": applied, "action": "saved"})
+		s.signal(a.ID)
+	}
+	return p, nil
+}
+
+type inboxReason struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+type dismissed struct {
+	Dismissed int64 `json:"dismissed"`
 }
 
 // clearInbox dismisses every pending proposal, snoozing each.
-func (s *service) clearInbox(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Reason string `json:"reason,omitempty"`
+func (s *service) clearInbox(ctx context.Context, a store.Account, in inboxReason) (dismissed, error) {
+	if !validReason(in.Reason) {
+		return dismissed{}, plugin.ToolError{Message: "Say why in at most 200 characters"}
 	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if !validReason(input.Reason) {
-		plugin.Problem(w, http.StatusBadRequest, "Say why in at most 200 characters")
-		return
-	}
-	ctx := r.Context()
 	var n int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `UPDATE dream_proposals SET status='dismissed',reason=?,decided_at=? WHERE account_id=? AND status='pending'`,
-			strings.TrimSpace(input.Reason), time.Now().UnixMilli(), a.ID)
+			strings.TrimSpace(in.Reason), time.Now().UnixMilli(), a.ID)
 		if err == nil {
 			n, err = result.RowsAffected()
 		}
 		return err
 	})
-	if replyError(w, err) {
+	if err == nil {
 		s.Publish(a.ID, "proposal", map[string]any{"cleared": n})
-		plugin.JSON(w, http.StatusOK, map[string]int64{"dismissed": n})
 	}
+	return dismissed{n}, err
 }
 
-func (s *service) undoProposal(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) undoProposal(ctx context.Context, a store.Account, in named) (proposal, error) {
 	var p proposal
 	var reverted *project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		p, err = scanProposal(tx.QueryRowContext(ctx, "SELECT "+proposalFields+" FROM dream_proposals WHERE account_id=? AND id=?", a.ID, id))
+		p, err = scanProposal(tx.QueryRowContext(ctx, "SELECT "+proposalFields+" FROM dream_proposals WHERE account_id=? AND id=?", a.ID, in.ID))
 		if err != nil {
 			return err
 		}
@@ -281,17 +270,18 @@ func (s *service) undoProposal(w http.ResponseWriter, r *http.Request, a store.A
 		p.Status, p.Reason, p.AppliedID, p.appliedRev = "pending", "", nil, nil
 		body, _ := json.Marshal(p.Draft)
 		_, err = tx.ExecContext(ctx, `UPDATE dream_proposals SET status='pending',reason='',body=?,applied_id=NULL,applied_version=NULL,decided_at=NULL
-			WHERE id=?`, string(body), id)
+			WHERE id=?`, string(body), in.ID)
 		return err
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "proposal", p)
-		if reverted != nil {
-			s.Publish(a.ID, "project", map[string]any{"project": reverted, "action": "restored"})
-			s.signal(a.ID)
-		}
-		plugin.JSON(w, http.StatusOK, p)
+	if err != nil {
+		return proposal{}, err
 	}
+	s.Publish(a.ID, "proposal", p)
+	if reverted != nil {
+		s.Publish(a.ID, "project", map[string]any{"project": reverted, "action": "restored"})
+		s.signal(a.ID)
+	}
+	return p, nil
 }
 
 // acceptProposal applies an accepted suggestion: a restore brings its archived project back, then

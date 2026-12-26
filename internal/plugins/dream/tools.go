@@ -6,8 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// The tools run Dream's own routes, so a chat and the app share every check.
+// The tools make the calls Dream's routes serve, so a chat and the app share every check.
 func (s *service) tools() map[string]plugin.Tool {
 	reasonTeach := ""
 	localTasteField := ""
@@ -147,25 +145,25 @@ func (s *service) dreamTool(actions ...string) func(context.Context, store.Accou
 
 func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
-		Action   string            `json:"action"`
-		Kind     string            `json:"kind"`
-		Source   string            `json:"source"`
-		Model    string            `json:"model"`
-		Project  int64             `json:"project"`
-		Sort     string            `json:"sort"`
-		Cursor   string            `json:"cursor"`
-		Card     int64             `json:"card"`
-		Winner   int64             `json:"winner"`
-		Ratings  map[int64]float64 `json:"ratings"`
-		Notes    string            `json:"notes"`
-		Proposal int64             `json:"proposal"`
-		Media    int64             `json:"media"`
-		Count    int               `json:"count"`
-		Reason   string            `json:"reason"`
-		Settings json.RawMessage   `json:"settings"`
-		Draft    json.RawMessage   `json:"draft"`
-		Alloc    json.RawMessage   `json:"allocation"`
-		Account  int64             `json:"account"`
+		Action   string                     `json:"action"`
+		Kind     string                     `json:"kind"`
+		Source   string                     `json:"source"`
+		Model    string                     `json:"model"`
+		Project  int64                      `json:"project"`
+		Sort     string                     `json:"sort"`
+		Cursor   string                     `json:"cursor"`
+		Card     int64                      `json:"card"`
+		Winner   int64                      `json:"winner"`
+		Ratings  map[int64]float64          `json:"ratings"`
+		Notes    string                     `json:"notes"`
+		Proposal int64                      `json:"proposal"`
+		Media    int64                      `json:"media"`
+		Count    int                        `json:"count"`
+		Reason   string                     `json:"reason"`
+		Settings map[string]json.RawMessage `json:"settings"`
+		Draft    *projectInput              `json:"draft"`
+		Alloc    allocation                 `json:"allocation"`
+		Account  int64                      `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -176,59 +174,59 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
 	}
-	card, proposal := map[string]string{"id": strconv.FormatInt(args.Card, 10)}, map[string]string{"id": strconv.FormatInt(args.Proposal, 10)}
-	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
-		return plugin.Invoke(ctx, s.access(handler), a, method, path, values, body)
-	}
+	card, proposal := named{args.Card}, named{args.Proposal}
 	switch args.Action {
 	case "status":
-		return call(s.state, http.MethodGet, "/", nil, nil)
+		return guard(s.state)(ctx, a, plugin.None{})
 	case "cards":
-		query := url.Values{"kind": {args.Kind}, "source": {args.Source}, "model": {args.Model}, "sort": {args.Sort}}
+		query := cardQuery{Kind: args.Kind, Source: args.Source, Model: args.Model, Sort: args.Sort}
 		if args.Project != 0 {
-			query.Set("project", strconv.FormatInt(args.Project, 10))
+			query.Project = strconv.FormatInt(args.Project, 10)
 		}
-		return call(s.cards, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		return guard(s.cards)(ctx, a, query)
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
-		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
+		return guard(s.verdict)(ctx, a, feedback{named: card, Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
 	case "more":
-		return call(s.more, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media})
+		return guard(s.more)(ctx, a, memberForm{card, args.Media})
 	case "variations":
-		return call(s.variations, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media, "count": int64(args.Count)})
+		return guard(s.variations)(ctx, a, variationsForm{memberForm{card, args.Media}, args.Count})
 	case "discards":
-		return call(s.past, http.MethodGet, "/?choice=discarded&kind="+cmp.Or(args.Kind, "image")+"&cursor="+url.QueryEscape(args.Cursor), nil, nil)
+		return guard(s.past)(ctx, a, pastQuery{Kind: cmp.Or(args.Kind, "image"), Choice: "discarded", Cursor: args.Cursor})
 	case "undo":
 		if args.Proposal != 0 {
-			return call(s.undoProposal, http.MethodDelete, "/", proposal, nil)
+			return guard(s.undoProposal)(ctx, a, proposal)
 		}
-		return call(s.undo, http.MethodDelete, "/", card, nil)
+		return guard(s.undo)(ctx, a, card)
 	case "notes":
-		return call(s.notes, http.MethodPut, "/", card, map[string]string{"text": args.Notes})
+		return guard(s.notes)(ctx, a, noteForm{card, args.Notes})
 	case "pause", "resume":
 		if args.Account != 0 && args.Account != a.ID {
-			return plugin.Invoke(ctx, s.ownerState, a, http.MethodPost, "/"+args.Action, map[string]string{"id": strconv.FormatInt(args.Account, 10)}, nil)
+			return s.setOwnerPaused(ctx, a, accountNamed{args.Account}, args.Action == "pause")
 		}
-		return call(s.pause, http.MethodPost, "/"+args.Action, nil, nil)
+		if args.Action == "pause" {
+			return guard(s.pause)(ctx, a, plugin.None{})
+		}
+		return guard(s.resume)(ctx, a, plugin.None{})
 	case "inbox":
-		return call(s.inbox, http.MethodGet, "/", nil, nil)
+		return guard(s.inbox)(ctx, a, inboxQuery{})
 	case "clear_inbox":
-		return call(s.clearInbox, http.MethodPost, "/", nil, map[string]string{"reason": args.Reason})
+		return guard(s.clearInbox)(ctx, a, inboxReason{args.Reason})
 	case "settings":
-		return call(s.configure, http.MethodPut, "/", nil, args.Settings)
+		return guard(s.configure)(ctx, a, args.Settings)
 	case "suggest":
-		return call(s.suggest, http.MethodPost, "/", nil, nil)
+		return guard(s.suggest)(ctx, a, plugin.None{})
 	case "allocation":
-		return call(s.setAllocation, http.MethodPut, "/", nil, args.Alloc)
+		return guard(s.setAllocation)(ctx, a, args.Alloc)
 	case "reset_limit":
-		return call(s.resetLimit, http.MethodPost, "/", nil, map[string]string{"kind": args.Kind})
+		return guard(s.resetLimit)(ctx, a, kindForm{args.Kind})
 	case "withdraw_failed":
-		return call(s.withdrawFailed, http.MethodPost, "/", nil, nil)
+		return guard(s.withdrawFailed)(ctx, a, plugin.None{})
 	case "keep_discard":
-		return call(s.acceptDiscard, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.Media, 10)}, nil)
+		return guard(s.acceptDiscard)(ctx, a, named{args.Media})
 	case "delete_discards":
-		return call(s.deleteDiscards, http.MethodDelete, "/", nil, nil)
+		return guard(s.deleteDiscards)(ctx, a, plugin.None{})
 	case "accept", "dismiss":
-		return call(s.decideProposal, http.MethodPut, "/", proposal, map[string]any{"action": args.Action, "reason": args.Reason, "draft": args.Draft})
+		return guard(s.decideProposal)(ctx, a, proposalForm{proposal, args.Action, args.Reason, args.Draft})
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
@@ -258,17 +256,14 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
 	}
-	id := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
-	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
-		return plugin.Invoke(ctx, s.access(handler), a, method, path, values, body)
-	}
+	id, sources := named{args.ID}, projectNamed{args.ID}
 	switch args.Action {
 	case "list":
-		return call(s.projects, http.MethodGet, "/?archived="+strconv.FormatBool(args.Archived), nil, nil)
+		return guard(s.projects)(ctx, a, projectsQuery{strconv.FormatBool(args.Archived)})
 	case "get":
-		return call(s.project, http.MethodGet, "/", id, nil)
+		return guard(s.project)(ctx, a, id)
 	case "results":
-		return call(s.projectResults, http.MethodGet, "/?cursor="+url.QueryEscape(args.Cursor), id, nil)
+		return guard(s.projectResults)(ctx, a, resultsQuery{id, cardQuery{Cursor: args.Cursor}})
 	case "create", "update":
 		if !a.Access.Features["dream"] {
 			return nil, store.FeatureError("dream")
@@ -299,15 +294,16 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		}
 		return saved, err
 	case "undo":
-		return call(s.undoProject, http.MethodPost, "/", id, nil)
+		return guard(s.undoProject)(ctx, a, id)
 	case "sources":
-		return call(s.projectSources, http.MethodGet, "/", id, nil)
+		return guard(s.projectSources)(ctx, a, sources)
 	case "add_source":
-		return call(s.addSource, http.MethodPost, "/", id, args.Source)
+		args.Source.projectNamed = sources
+		return guard(s.addSource)(ctx, a, args.Source)
 	case "remove_source":
-		return call(s.removeSource, http.MethodDelete, "/", map[string]string{"id": id["id"], "source": strconv.FormatInt(args.SourceID, 10)}, nil)
+		return guard(s.removeSource)(ctx, a, sourceNamed{sources, args.SourceID})
 	case "delete":
-		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
+		return guard(s.archiveProject)(ctx, a, id)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }

@@ -15,68 +15,76 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name := r.URL.Query().Get("id")
-	model := r.URL.Query().Get("model")
-	if name == "" || len(name) > 256 {
-		plugin.Problem(w, 400, "Choose an adapter")
-		return
-	}
-	ctx := r.Context()
-	if !l.canUseLoras(w, ctx, a, model) {
-		return
-	}
-	record, err := get(ctx, l.Store, 0, "loras", name)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		plugin.Respond(w, err, notFound)
-		return
-	}
-	var detail *Entry
-	if err == nil {
-		if record.Uncensored && !a.Access.Features["uncensoredModels"] {
-			plugin.Respond(w, sql.ErrNoRows, notFound)
-			return
-		}
-		detail = &record
-	}
-	names, err := l.Radiance.LoRANames(ctx, model)
-	if err != nil {
-		loraUpstream(w, err)
-		return
-	}
-	active := slices.Contains(names, name)
-	_, configured := l.adapterPaths[name]
-	plugin.JSON(w, 200, map[string]any{"id": name, "catalogue": detail, "available": active, "managed": configured})
+type loraQuery struct {
+	ID    string `json:"-" query:"id"`
+	Model string `json:"-" query:"model"`
 }
 
-func (l library) changeAdapter(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator || !a.Access.Features["loras"] {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+// loraInfo is a LoRA's Library record, where it has one, and whether a model can use it now.
+type loraInfo struct {
+	ID        string `json:"id"`
+	Catalogue *Entry `json:"catalogue"`
+	Available bool   `json:"available"`
+	Managed   bool   `json:"managed"`
+}
+
+func (l library) adapterInfo(ctx context.Context, a store.Account, in loraQuery) (loraInfo, error) {
+	if in.ID == "" || len(in.ID) > 256 {
+		return loraInfo{}, plugin.ToolError{Message: "Choose an adapter"}
 	}
-	var form struct {
-		ID string `json:"id"`
+	if err := l.canUseLoras(ctx, a, in.Model); err != nil {
+		return loraInfo{}, err
 	}
-	if !plugin.Decode(w, r, &form) {
-		return
+	out := loraInfo{ID: in.ID}
+	record, err := get(ctx, l.Store, 0, "loras", in.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return loraInfo{}, err
 	}
-	path, ok := l.adapterPaths[form.ID]
-	if !ok {
-		plugin.Problem(w, 404, "This adapter is not managed by Studio")
-		return
+	if err == nil {
+		if record.Uncensored && !a.Access.Features["uncensoredModels"] {
+			return loraInfo{}, plugin.Missing(sql.ErrNoRows, notFound)
+		}
+		out.Catalogue = &record
 	}
-	ctx := r.Context()
-	result, err := l.Radiance.SetAdapter(ctx, form.ID, path, r.Method == http.MethodPost)
+	names, err := l.Radiance.LoRANames(ctx, in.Model)
 	if err != nil {
-		plugin.Upstream(w, err)
-		return
+		return loraInfo{}, loraUpstream(err)
+	}
+	out.Available = slices.Contains(names, in.ID)
+	_, out.Managed = l.adapterPaths[in.ID]
+	return out, nil
+}
+
+type adapterForm struct {
+	ID string `json:"id"`
+}
+
+func (l library) loadAdapter(ctx context.Context, a store.Account, in adapterForm) (radiance.AdapterAction, error) {
+	return l.setAdapter(ctx, a, in.ID, true)
+}
+
+func (l library) unloadAdapter(ctx context.Context, a store.Account, in adapterForm) (radiance.AdapterAction, error) {
+	return l.setAdapter(ctx, a, in.ID, false)
+}
+
+func (l library) setAdapter(ctx context.Context, a store.Account, id string, load bool) (radiance.AdapterAction, error) {
+	if a.Role != store.Administrator || !a.Access.Features["loras"] {
+		return radiance.AdapterAction{}, store.ErrForbidden
+	}
+	path, ok := l.adapterPaths[id]
+	if !ok {
+		return radiance.AdapterAction{}, plugin.Refuse(http.StatusNotFound, "This adapter is not managed by Studio")
+	}
+	result, err := l.Radiance.SetAdapter(ctx, id, path, load)
+	if err != nil {
+		return result, plugin.UpstreamError(err)
 	}
 	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
 			l.Publish(id, "adapter.changed", result)
 		}
 	}
-	plugin.JSON(w, 200, result)
+	return result, nil
 }
 
 // withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the

@@ -1,8 +1,8 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -49,29 +49,15 @@ func Internal(w http.ResponseWriter, err error) {
 // and reports whether err is nil. A feature answers its own errors before calling it. A refused
 // request field is named as the body's field.
 func Respond(w http.ResponseWriter, err error, notFound string) bool {
-	status := http.StatusInternalServerError
-	switch {
-	case err == nil:
+	if err == nil {
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		Problem(w, http.StatusNotFound, notFound)
-		return false
-	case hasType[*radiance.HTTPError](err):
-		Upstream(w, err)
-		return false
-	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), hasType[ConflictError](err):
-		status = http.StatusConflict
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), hasType[store.FeatureError](err):
-		status = http.StatusForbidden
-	case queue.Refusal(err), errors.Is(err, ErrToolArguments), hasType[ToolError](err), hasType[InputError](err):
-		status = http.StatusBadRequest
-	case errors.Is(err, queue.ErrUpscaleUnavailable):
-		status = http.StatusServiceUnavailable
-	default:
+	}
+	status, message := answer(Missing(err, notFound))
+	if status == 0 {
 		Internal(w, err)
 		return false
 	}
-	body := map[string]string{"error": err.Error()}
+	body := map[string]string{"error": message}
 	if field, ok := errors.AsType[queue.FieldError](err); ok {
 		body["field"] = field.Field
 	}
@@ -79,87 +65,105 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 	return false
 }
 
+// answer is the status and words of an error Studio's features share, 0 for any other.
+func answer(err error) (int, string) {
+	status := 0
+	switch {
+	case hasType[ToolError](err):
+		refused, _ := errors.AsType[ToolError](err)
+		status = cmp.Or(refused.Status, http.StatusBadRequest)
+	case hasType[failure](err):
+		failed, _ := errors.AsType[failure](err)
+		return failed.status, failed.message
+	case hasType[*radiance.HTTPError](err):
+		return answer(UpstreamError(err))
+	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), hasType[ConflictError](err):
+		status = http.StatusConflict
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), hasType[store.FeatureError](err):
+		status = http.StatusForbidden
+	case queue.Refusal(err), errors.Is(err, ErrToolArguments), hasType[InputError](err):
+		status = http.StatusBadRequest
+	case errors.Is(err, queue.ErrUpscaleUnavailable):
+		status = http.StatusServiceUnavailable
+	default:
+		return 0, ""
+	}
+	return status, err.Error()
+}
+
 func hasType[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
 	return ok
 }
 
-// Upstream answers a failed Radiance call without leaking internal paths, addresses or credentials:
-// safe refusals (4xx) pass through as they stand, 503 while a model cannot be served yet, 424 when
-// Radiance cannot be reached at all (unlike the gateway's 502, 503 and 504, which the web client
-// retries as a Studio restart), and any other failure as 502.
-func Upstream(w http.ResponseWriter, err error) {
+// Upstream answers a failed Radiance call as UpstreamError names it.
+func Upstream(w http.ResponseWriter, err error) { Respond(w, UpstreamError(err), "") }
+
+// UpstreamError is a failed Radiance call's answer without its internal paths, addresses or
+// credentials: safe refusals (4xx) pass through as they stand, 503 while a model cannot be served
+// yet, 424 when Radiance cannot be reached at all (unlike the gateway's 502, 503 and 504, which the
+// web client retries as a Studio restart), and any other failure as 502.
+func UpstreamError(err error) error {
+	if err == nil {
+		return nil
+	}
 	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
 		status := http.StatusBadGateway
 		if response.Status >= 400 && response.Status < 500 || response.Status == http.StatusServiceUnavailable {
 			status = response.Status
 		}
 		if radiance.Refused(err) {
-			Problem(w, status, radiance.LoadRefusal)
-			return
+			return Refuse(status, radiance.LoadRefusal)
 		}
 		if reason := radiance.LoadFailure(response.Code); reason != "" {
-			Problem(w, status, reason)
-			return
+			return Refuse(status, reason)
 		}
 		safe := radiance.SafeMessage(response.Message)
 		if response.Status >= 500 || (response.Message != "" && safe == "") {
 			slog.Warn("Radiance request", "status", response.Status, "error", err)
 		}
 		switch {
+		case response.Status == http.StatusTooManyRequests:
+			return Refuse(status, cmp.Or(safe, "Radiance is busy right now"))
 		case response.Status >= 400 && response.Status < 500:
-			if safe == "" {
-				if response.Status == http.StatusTooManyRequests {
-					safe = "Radiance is busy right now"
-				} else {
-					safe = "Radiance refused the request"
-				}
-			}
-			Problem(w, response.Status, safe)
+			return Refuse(status, cmp.Or(safe, "Radiance refused the request"))
 		case response.Status == http.StatusServiceUnavailable:
-			if safe == "" {
-				safe = "Radiance is temporarily unavailable"
-			}
-			Problem(w, response.Status, safe)
-		default:
-			Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
+			return Refuse(status, cmp.Or(safe, "Radiance is temporarily unavailable"))
 		}
-		return
+		return Refuse(status, "Radiance could not complete the request")
 	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		Problem(w, http.StatusGatewayTimeout, "Radiance did not answer in time")
+		return Refuse(http.StatusGatewayTimeout, "Radiance did not answer in time")
 	case hasType[*net.OpError](err):
-		Problem(w, http.StatusFailedDependency, "Radiance isn't answering")
-	default:
-		slog.Warn("Radiance request", "error", err)
-		Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
+		return Refuse(http.StatusFailedDependency, "Radiance isn't answering")
 	}
+	slog.Warn("Radiance request", "error", err)
+	return Refuse(http.StatusBadGateway, "Radiance could not complete the request")
 }
 
-// Downloads answers whether an account may manage model files, answering the request itself
-// when it may not.
-func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
+// MayManageFiles refuses an account that may not manage model files.
+func (s Services) MayManageFiles(a store.Account) error {
 	switch {
 	case a.Role != store.Administrator:
-		Problem(w, http.StatusForbidden, "Administrator access required")
+		return Refuse(http.StatusForbidden, "Administrator access required")
 	case s.Agent == nil:
-		Problem(w, http.StatusServiceUnavailable, "Model downloads are unavailable")
-	default:
-		return true
+		return Refuse(http.StatusServiceUnavailable, "Model downloads are unavailable")
 	}
-	return false
+	return nil
 }
 
-// DownloadFailed answers a failed studio-agent call with its refusal (4xx) as it stands, and any
+// DownloadError is a failed studio-agent call's answer: its refusal (4xx) as it stands, and any
 // other failure, including a rejected Studio key, as 502.
-func DownloadFailed(w http.ResponseWriter, err error) {
+func DownloadError(err error) error {
+	if err == nil {
+		return nil
+	}
 	if refusal, ok := errors.AsType[*agent.Error](err); ok && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
-		Problem(w, refusal.Status, refusal.Message)
-		return
+		return Refuse(refusal.Status, refusal.Message)
 	}
 	slog.Warn("studio-agent request", "error", err)
-	Problem(w, http.StatusBadGateway, "Studio Agent could not complete the request")
+	return Refuse(http.StatusBadGateway, "Studio Agent could not complete the request")
 }
 
 // PathID reads a positive integer path value, answering 400 when it is not one.

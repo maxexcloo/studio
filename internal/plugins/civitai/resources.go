@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -40,23 +39,30 @@ type usedResource struct {
 	Description string `json:"description,omitempty"`
 }
 
+type resourceRefs struct {
+	Versions []string `json:"-" query:"version"`
+	Hashes   []string `json:"-" query:"hash"`
+}
+
+type resourceList struct {
+	Items []usedResource `json:"items"`
+}
+
 // resources names the model versions an image or video used, by version ID or file hash, four
 // lookups at a time. Those Civitai doesn't know, or the account may not see, are left out.
-func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ids, ok := parseIDs(r.URL.Query()["version"])
+func (s *service) resources(ctx context.Context, a store.Account, in resourceRefs) (resourceList, error) {
+	ids, ok := parseIDs(in.Versions)
 	if !ok {
-		plugin.Problem(w, 400, "Choose valid Civitai version IDs")
-		return
+		return resourceList{}, plugin.ToolError{Message: "Choose valid Civitai version IDs"}
 	}
 	refs := ids
 	paths := map[string]string{}
 	for _, id := range ids {
 		paths[id] = "/model-versions/" + id
 	}
-	for _, hash := range r.URL.Query()["hash"] {
+	for _, hash := range in.Hashes {
 		if !fileHash.MatchString(hash) {
-			plugin.Problem(w, 400, "Choose valid file hashes")
-			return
+			return resourceList{}, plugin.ToolError{Message: "Choose valid file hashes"}
 		}
 		if paths[hash] == "" {
 			refs = append(refs, hash)
@@ -66,10 +72,9 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 	if len(refs) > maxResources {
 		refs = refs[:maxResources]
 	}
-	found, err := s.lookUp(r.Context(), refs, paths)
+	found, err := s.lookUp(ctx, refs, paths)
 	if err != nil {
-		failed(w, err, "Could not name the models used")
-		return
+		return resourceList{}, failed(err, "Could not name the models used")
 	}
 	items, keys, versionIDs := []usedResource{}, []string{}, []int64{}
 	for i, v := range found {
@@ -85,15 +90,13 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key, Triggers: v.TrainedWords})
 	}
 	uncensored := a.Access.Features["uncensoredModels"]
-	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, uncensored)
+	imported, err := library.ImportedReferences(ctx, s.Store, keys, uncensored)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return resourceList{}, err
 	}
-	byVersion, err := library.ImportedVersions(r.Context(), s.Store, versionIDs, uncensored)
+	byVersion, err := library.ImportedVersions(ctx, s.Store, versionIDs, uncensored)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return resourceList{}, err
 	}
 	for i := range items {
 		if isLora(items[i].Type) && byVersion[items[i].VersionID] != "" {
@@ -106,8 +109,8 @@ func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Acco
 			items[i].LibraryID = ""
 		}
 	}
-	s.describe(r.Context(), items)
-	plugin.JSON(w, 200, map[string]any{"items": items})
+	s.describe(ctx, items)
+	return resourceList{items}, nil
 }
 
 // describe adds what each LoRA's page says of it, read together; without an answer they go without.

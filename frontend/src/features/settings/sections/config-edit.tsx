@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../../api/types.gen";
+import type { PluginAppSetting } from "../../../api/types.gen";
 import { collate } from "../../../lib/sort";
 import { useTextCredits } from "../../../queries/admin";
 import type { MediaModel } from "../../../queries/models";
@@ -46,7 +46,7 @@ export function modelGroups(models: MediaModel[], noQuota = false) {
 /** Edit for a text or list setting: Save stores the value and Use Default clears a stored one. */
 export function EditSetting(props: {
   open: boolean;
-  setting: HttpapiAppSetting;
+  setting: PluginAppSetting;
   label: string;
   choices?: Choice[];
   /** The choices as models, listed as model pickers list them. */

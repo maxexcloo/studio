@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../../api/types.gen";
+import type { PluginAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { matches } from "../../../lib/search";
@@ -71,7 +71,7 @@ const names = (key: string) => {
   return { group: blockGroup, label: title(parts.slice(1)) };
 };
 /** A value as text: what is set, else what Studio uses in its place. */
-const effective = (s: HttpapiAppSetting, agent: boolean) => {
+const effective = (s: PluginAppSetting, agent: boolean) => {
   const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : String(v));
   const set = Array.isArray(s.value) ? s.value.length > 0 : s.value != null && s.value !== "";
   if (set) return text(s.value);
@@ -105,12 +105,12 @@ const HOMES: Record<string, string> = {
   updates: "upkeep",
 };
 /** Whether a setting holds something: a number of 0 is none. */
-const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
+const filled = (s: PluginAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
 /** The page a setting shows on; Plugins keeps only the switches and what an off plugin can't start without. */
 function usePlace() {
   const me = useMe();
   const connections = useQuery(() => settingsQueries.connections());
-  return (s: HttpapiAppSetting) => {
+  return (s: PluginAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block === "plugins" && field === "enabled") return "plugins";
     if (block === "plugins" && !hasPlugin(me, plugin)) return s.required ? "plugins" : undefined;
@@ -158,7 +158,7 @@ export function Placed(props: {
 }
 
 function Settings(props: {
-  match: (s: HttpapiAppSetting) => boolean;
+  match: (s: PluginAppSetting) => boolean;
   section: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
@@ -172,7 +172,7 @@ function Settings(props: {
   const agent = () => !!settings.data?.find((s) => s.key === "agent.url")?.value;
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
-    const groupOf = (s: HttpapiAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
+    const groupOf = (s: PluginAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
     // Which plugins run leads, then the rest A–Z.
     const rank = (g: string) => (g === "Enabled" ? 0 : 1);
     return [
@@ -193,10 +193,10 @@ function Settings(props: {
   });
   const shown = useRevealed(groups, (g) => g.list);
   const isHeld = (key: string) => !!props.held && key in props.held.values;
-  const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
+  const on = (s: PluginAppSetting) => (s.value ?? s.default) === true;
   // What a plugin's switch waits for: while it is on, the plugins that need it; while it is off, the
   // plugins it needs, then the settings it can't start without, while none is set, and its key.
-  const waits = (s: HttpapiAppSetting) => {
+  const waits = (s: PluginAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block !== "plugins" || field !== "enabled") return undefined;
     const switches = (settings.data ?? []).filter((o) => /^plugins\.[^.]+\.enabled$/.test(o.key));
@@ -260,7 +260,7 @@ function Settings(props: {
 }
 
 function Setting(props: {
-  setting: HttpapiAppSetting;
+  setting: PluginAppSetting;
   choices?: Choice[];
   models?: MediaModel[];
   unavailable?: boolean;
@@ -269,7 +269,7 @@ function Setting(props: {
   /** What a plugin's switch waits for before it can change. */
   waits?: string;
   /** Takes a change in place of saving it. */
-  hold?: (value: HttpapiAppSetting["value"]) => void;
+  hold?: (value: PluginAppSetting["value"]) => void;
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
@@ -295,7 +295,7 @@ function Setting(props: {
     return home ? `/administration/${home}` : undefined;
   };
   // Number fields report their starting value as a change; only a different one saves.
-  const set = (value: HttpapiAppSetting["value"]) => {
+  const set = (value: PluginAppSetting["value"]) => {
     if (props.hold) props.hold(value);
     else if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
   };

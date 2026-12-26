@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -43,16 +44,16 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Migrations: files,
 		Events:     []string{"changed"},
 		Routes: []plugin.Route{
-			{Method: "POST", Path: "/comparisons", Handler: s.run},
-			{Method: "GET", Path: "/comparisons/{id}", Handler: s.detail},
-			{Method: "PATCH", Path: "/comparisons/{id}", Handler: s.edit},
-			{Method: "DELETE", Path: "/comparisons/{id}", Handler: s.archive},
-			{Method: "POST", Path: "/comparisons/{id}/restore", Handler: s.restore},
-			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: s.pick},
-			{Method: "POST", Path: "/comparisons/{id}/again", Handler: s.again},
-			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: s.recreate},
-			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},
-			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: s.retryVariant},
+			{Method: "POST", Path: "/comparisons", Handler: plugin.HandleStatus(http.StatusAccepted, s.run)},
+			{Method: "GET", Path: "/comparisons/{id}", Handler: plugin.Handle(s.detail)},
+			{Method: "PATCH", Path: "/comparisons/{id}", Handler: plugin.Handle(s.edit)},
+			{Method: "DELETE", Path: "/comparisons/{id}", Handler: plugin.Handle(s.archive)},
+			{Method: "POST", Path: "/comparisons/{id}/restore", Handler: plugin.Handle(s.restore)},
+			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: plugin.Handle(s.pick)},
+			{Method: "POST", Path: "/comparisons/{id}/again", Handler: plugin.HandleStatus(http.StatusAccepted, s.again)},
+			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: plugin.Handle(s.recreate)},
+			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: plugin.HandleStatus(http.StatusAccepted, s.variants)},
+			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, s.retryVariant)},
 		},
 		Tools:   s.tools(),
 		Compare: &plugin.Compare{Picks: picks},
@@ -76,6 +77,11 @@ func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.
 		}
 		return p, json.Unmarshal(sides, &p.Sides)
 	})
+}
+
+// named is a route's comparison.
+type named struct {
+	ID int64 `json:"-" path:"id" label:"comparison"`
 }
 
 const notFound = "Comparison or media not found"

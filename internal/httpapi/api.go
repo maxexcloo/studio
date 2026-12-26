@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"math"
@@ -54,25 +55,28 @@ type API struct {
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
 
-// Admin is the routes core tools run in process, as their screens' routes.
+// Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
-	run := func(h handler) func(http.ResponseWriter, *http.Request, store.Account) {
-		return func(w http.ResponseWriter, r *http.Request, account store.Account) {
-			h(w, r, auth.Session{Account: account})
-		}
-	}
-	admin := plugin.Admin{Health: run(a.diagnostics), Usage: run(a.usage), Performance: run(a.performance), Connections: run(a.connections), ConnectionHealth: run(a.connectionsHealth), AccountWork: run(a.accountWork),
-		Status: run(a.servicesStatus), Stats: run(a.stats), Export: run(a.export)}
+	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
+		Connections: untyped(a.connections), ConnectionHealth: untyped(a.connectionsHealth), AccountWork: untyped(a.accountWork),
+		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: func(w http.ResponseWriter, r *http.Request, account store.Account) {
+			a.export(w, r, auth.Session{Account: account})
+		}}
 	if a.Settings != nil {
-		admin.Settings, admin.SetSetting, admin.Restart = run(a.appSettings), run(a.appSettings), run(a.restart)
+		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
 	}
 	if a.Benchmarks != nil {
-		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = run(a.listBenchmarks), run(a.runBenchmark), run(a.stopBenchmark), run(a.deleteBenchmark)
+		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = untyped(a.listBenchmarks), untyped(a.runBenchmark), untyped(a.stopBenchmark), untyped(a.deleteBenchmark)
 	}
 	if a.Updater != nil {
-		admin.UpdateStatus, admin.CheckUpdate, admin.ApplyUpdate = run(a.updateStatus), run(a.checkUpdate), run(a.applyUpdate)
+		admin.UpdateStatus, admin.CheckUpdate, admin.ApplyUpdate = untyped(a.updateStatus), untyped(a.checkUpdate), untyped(a.applyUpdate)
 	}
 	return admin
+}
+
+// untyped is an action whose answer a tool passes on as it is.
+func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
+	return func(ctx context.Context, account store.Account, in In) (any, error) { return call(ctx, account, in) }
 }
 
 func (a API) Handler() http.Handler {
@@ -142,22 +146,22 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
 	if a.Settings != nil {
-		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
-		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
+		mux.HandleFunc("GET /api/admin/settings", a.account(plugin.Handle(a.appSettings)))
+		mux.HandleFunc("PUT /api/admin/settings/{key}", a.account(plugin.Handle(a.setAppSetting)))
 		mux.HandleFunc("GET /api/settings/export", a.authenticated(a.exportSettings))
-		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
+		mux.HandleFunc("POST /api/admin/restart", a.account(plugin.HandleStatus(http.StatusAccepted, a.restart)))
 		mux.HandleFunc("POST /api/admin/setup", a.authenticated(a.finishSetup))
 	}
-	mux.HandleFunc("GET /api/admin/update", a.authenticated(a.updateStatus))
-	mux.HandleFunc("POST /api/admin/update/check", a.authenticated(a.checkUpdate))
-	mux.HandleFunc("POST /api/admin/update", a.authenticated(a.applyUpdate))
+	mux.HandleFunc("GET /api/admin/update", a.account(plugin.Handle(a.updateStatus)))
+	mux.HandleFunc("POST /api/admin/update/check", a.account(plugin.Handle(a.checkUpdate)))
+	mux.HandleFunc("POST /api/admin/update", a.account(plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)))
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
 	mux.HandleFunc("GET /api/ready", a.ready)
-	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
-	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))
-	mux.HandleFunc("GET /api/usage-statistics", a.authenticated(a.usage))
-	mux.HandleFunc("GET /api/stats", a.authenticated(a.stats))
+	mux.HandleFunc("GET /api/diagnostics", a.account(plugin.Handle(a.diagnostics)))
+	mux.HandleFunc("GET /api/services/status", a.account(plugin.Handle(a.servicesStatus)))
+	mux.HandleFunc("GET /api/usage-statistics", a.account(plugin.Handle(a.usage)))
+	mux.HandleFunc("GET /api/stats", a.account(plugin.Handle(a.stats)))
 	mux.HandleFunc("POST /api/estimate", a.authenticated(a.estimate))
 	mux.HandleFunc("GET /api/queue", a.authenticated(a.queueState))
 	mux.HandleFunc("PUT /api/queue", a.authenticated(a.pauseQueue))
@@ -178,13 +182,13 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/services/{service}/resume", a.authenticated(a.resumeService))
 	mux.HandleFunc("POST /api/admin/services/{service}/stop", a.authenticated(a.stopService))
 	mux.HandleFunc("GET /api/admin/cards", a.authenticated(a.cards))
-	mux.HandleFunc("GET /api/admin/performance", a.authenticated(a.performance))
-	mux.HandleFunc("GET /api/admin/benchmarks", a.authenticated(a.listBenchmarks))
+	mux.HandleFunc("GET /api/admin/performance", a.account(plugin.Handle(a.performance)))
+	mux.HandleFunc("GET /api/admin/benchmarks", a.account(plugin.Handle(a.listBenchmarks)))
 	mux.HandleFunc("GET /api/admin/benchmarks/{id}", a.authenticated(a.benchmarkDetails))
 	mux.HandleFunc("POST /api/admin/benchmarks", a.authenticated(a.addBenchmark))
-	mux.HandleFunc("DELETE /api/admin/benchmarks/{id}", a.authenticated(a.deleteBenchmark))
-	mux.HandleFunc("POST /api/admin/benchmarks/run", a.authenticated(a.runBenchmark))
-	mux.HandleFunc("DELETE /api/admin/benchmarks/run", a.authenticated(a.stopBenchmark))
+	mux.HandleFunc("DELETE /api/admin/benchmarks/{id}", a.account(plugin.Handle(a.deleteBenchmark)))
+	mux.HandleFunc("POST /api/admin/benchmarks/run", a.account(plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)))
+	mux.HandleFunc("DELETE /api/admin/benchmarks/run", a.account(plugin.Handle(a.stopBenchmark)))
 	mux.HandleFunc("GET /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))
@@ -204,8 +208,8 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/reference-assets/upload", a.authenticated(a.uploadReference))
 	mux.HandleFunc("GET /api/reference-assets/{id}/file", a.authenticated(a.referenceFile))
 	mux.HandleFunc("GET /api/gallery/owners", a.authenticated(a.owners))
-	mux.HandleFunc("GET /api/admin/accounts/{id}/work", a.authenticated(a.accountWork))
-	mux.HandleFunc("PATCH /api/admin/accounts/{id}/work", a.authenticated(a.accountWork))
+	mux.HandleFunc("GET /api/admin/accounts/{id}/work", a.account(plugin.Handle(a.accountWork)))
+	mux.HandleFunc("PATCH /api/admin/accounts/{id}/work", a.account(plugin.Handle(a.setAccountWork)))
 	mux.HandleFunc("DELETE /api/admin/accounts/{id}/gallery", a.authenticated(a.deleteGallery))
 	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
 	mux.HandleFunc("GET /api/gallery/counts", a.authenticated(a.pageCounts))
@@ -213,8 +217,8 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/gallery/tags", a.authenticated(a.tags))
 	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("GET /api/admin/assistant", a.authenticated(a.assistantStatus))
-	mux.HandleFunc("GET /api/admin/connections", a.authenticated(a.connections))
-	mux.HandleFunc("GET /api/admin/connections/health", a.authenticated(a.connectionsHealth))
+	mux.HandleFunc("GET /api/admin/connections", a.account(plugin.Handle(a.connections)))
+	mux.HandleFunc("GET /api/admin/connections/health", a.account(plugin.Handle(a.connectionsHealth)))
 	mux.HandleFunc("POST /api/admin/radiance/test", a.authenticated(a.testRadiance))
 	mux.HandleFunc("GET /api/admin/radiance/history", a.authenticated(a.radianceHistory))
 	mux.HandleFunc(radianceProxyPrefix, a.authenticated(a.radianceRedirect))
@@ -342,6 +346,11 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 			})), session)
 		}
 	}
+}
+
+// account serves a route that needs only the session's account.
+func (a API) account(next func(http.ResponseWriter, *http.Request, store.Account)) http.HandlerFunc {
+	return a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) { next(w, r, session.Account) })
 }
 
 func (a API) logout(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package reddit
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -72,142 +73,179 @@ func thumbPath(raw string) string {
 	return link.Query().Get("path")
 }
 
-func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list := strings.TrimSpace(r.URL.Query().Get("list"))
+// place is a post, or a subreddit or user, and the collection it is saved to or leaves.
+type place struct {
+	Kind string `json:"-" path:"kind"`
+	ID   string `json:"-" path:"id"`
+	List string `json:"-" query:"list"`
+}
+
+const badList = "That collection name is too long"
+
+func (p *place) normalise() error {
+	p.List, p.ID = strings.TrimSpace(p.List), strings.ToLower(p.ID)
+	if len(p.List) > maxCollectionName {
+		return plugin.ToolError{Message: badList}
+	}
+	if (p.Kind == "post" && !postID.MatchString(p.ID)) ||
+		((p.Kind == "user" || p.Kind == "subreddit") && !community.MatchString(p.ID)) ||
+		(p.Kind != "post" && p.Kind != "user" && p.Kind != "subreddit") {
+		return plugin.ToolError{Message: "Choose a Reddit post, user or subreddit"}
+	}
+	return nil
+}
+
+type bookmarkQuery struct {
+	List string `json:"-" query:"list"`
+}
+
+type bookmarkPage struct {
+	Items []bookmark `json:"items"`
+}
+
+func (s *service) bookmarks(ctx context.Context, a store.Account, in bookmarkQuery) (bookmarkPage, error) {
+	list := strings.TrimSpace(in.List)
 	if len(list) > maxCollectionName {
-		plugin.Problem(w, 400, "That collection name is too long")
-		return
+		return bookmarkPage{}, plugin.ToolError{Message: badList}
 	}
-	ctx := r.Context()
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		items := []bookmark{}
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(ctx, `SELECT list,kind,id,saved_at,post FROM reddit_bookmarks
-				WHERE account_id=? AND (?='' OR list=?) ORDER BY saved_at DESC,list,kind,id`, a.ID, list, list)
-			if err != nil {
-				return err
-			}
-			items, err = store.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
-				var b bookmark
-				var saved string
-				err := rows.Scan(&b.List, &b.Kind, &b.ID, &b.SavedAt, &saved)
-				if err == nil && saved != "" {
-					err = json.Unmarshal([]byte(saved), &b.Post)
-				}
-				return b, err
-			})
-			return err
-		})
-		// Saved posts and subreddits that are blocked stay stored, unlisted.
-		items = slices.DeleteFunc(items, func(b bookmark) bool {
-			return (b.Kind == "subreddit" && s.hides(b.ID)) || (b.Post != nil && s.hides(b.Post.Subreddit))
-		})
-		posts := []post{}
-		for _, b := range items {
-			if b.Post != nil {
-				posts = append(posts, *b.Post)
-			}
-		}
-		if err == nil {
-			err = s.markImported(ctx, a, posts)
-		}
+	var items []bookmark
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT list,kind,id,saved_at,post FROM reddit_bookmarks
+			WHERE account_id=? AND (?='' OR list=?) ORDER BY saved_at DESC,list,kind,id`, a.ID, list, list)
 		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		plugin.JSON(w, 200, map[string]any{"items": items})
-		return
-	}
-	kind, id := r.PathValue("kind"), strings.ToLower(r.PathValue("id"))
-	if (kind == "post" && !postID.MatchString(id)) ||
-		((kind == "user" || kind == "subreddit") && !community.MatchString(id)) ||
-		(kind != "post" && kind != "user" && kind != "subreddit") {
-		plugin.Problem(w, 400, "Choose a Reddit post, user or subreddit")
-		return
-	}
-	action, snapshot, prompt := "saved", "", ""
-	if r.Method == http.MethodPut && r.ContentLength != 0 {
-		var input struct {
-			Post *post `json:"post,omitempty"`
-			// Prompt is what the post was made from, which teaches Taste.
-			Prompt string `json:"prompt,omitempty"`
-		}
-		if !plugin.Decode(w, r, &input) {
-			return
-		}
-		if input.Post != nil {
-			if kind != "post" || !input.Post.saved(id) {
-				plugin.Problem(w, 400, "Choose a Reddit post")
-				return
-			}
-			encoded, _ := json.Marshal(input.Post)
-			snapshot = string(encoded)
-		}
-		prompt = input.Prompt
-		if prompt == "" && input.Post != nil {
-			if input.Post.Metadata != nil && input.Post.Metadata.Prompt != "" {
-				prompt = input.Post.Metadata.Prompt
-			} else {
-				prompt = input.Post.Title
-			}
-		}
-	}
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if r.Method == http.MethodDelete {
-			action = "removed"
-			if kind == "post" && list != "" && list != likedList {
-				if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post' AND id=?", likedList, a.ID, list, id); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND (?='' OR list=?) AND kind=? AND id=?", a.ID, list, list, kind, id); err != nil || kind != "post" {
-				return err
-			}
-			// Out of one collection, a post is still liked.
-			var kept bool
-			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?)", a.ID, id).Scan(&kept); err != nil || kept {
-				return err
-			}
-			return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", kind, id, "", false)
-		}
-		if list == "" {
-			list = likedList
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
-			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, list, kind, id, time.Now().UnixMilli(), snapshot); err != nil || kind != "post" {
 			return err
 		}
-		return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", kind, id, prompt, true)
+		items, err = store.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
+			var b bookmark
+			var saved string
+			err := rows.Scan(&b.List, &b.Kind, &b.ID, &b.SavedAt, &saved)
+			if err == nil && saved != "" {
+				err = json.Unmarshal([]byte(saved), &b.Post)
+			}
+			return b, err
+		})
+		return err
 	})
 	if err != nil {
-		plugin.Internal(w, err)
+		return bookmarkPage{}, err
+	}
+	// Saved posts and subreddits that are blocked stay stored, unlisted.
+	items = slices.DeleteFunc(items, func(b bookmark) bool {
+		return (b.Kind == "subreddit" && s.hides(b.ID)) || (b.Post != nil && s.hides(b.Post.Subreddit))
+	})
+	posts := []post{}
+	for _, b := range items {
+		if b.Post != nil {
+			posts = append(posts, *b.Post)
+		}
+	}
+	return bookmarkPage{items}, s.markImported(ctx, a, posts)
+}
+
+type saveForm struct {
+	place
+	Post *post `json:"post,omitempty"`
+	// Prompt is what the post was made from, which teaches Taste.
+	Prompt string `json:"prompt,omitempty"`
+}
+
+// saveRoute serves save, whose body may be left out.
+func (s *service) saveRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var in saveForm
+	if r.ContentLength != 0 && !plugin.Decode(w, r, &in) {
 		return
 	}
-	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": action, "kind": kind, "id": id, "list": list})
-	if kind == "post" && s.Enabled("taste") && s.Taste.Judged != nil {
-		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	in.place = place{r.PathValue("kind"), r.PathValue("id"), r.URL.Query().Get("list")}
+	if _, err := s.save(r.Context(), a, in); plugin.Respond(w, err, "") {
+		w.WriteHeader(204)
 	}
-	w.WriteHeader(204)
+}
+
+// save likes a post or follows a subreddit or user.
+func (s *service) save(ctx context.Context, a store.Account, in saveForm) (plugin.None, error) {
+	if err := in.normalise(); err != nil {
+		return plugin.None{}, err
+	}
+	snapshot := ""
+	if in.Post != nil {
+		if in.Kind != "post" || !in.Post.saved(in.ID) {
+			return plugin.None{}, plugin.ToolError{Message: "Choose a Reddit post"}
+		}
+		encoded, _ := json.Marshal(in.Post)
+		snapshot = string(encoded)
+		if in.Prompt == "" {
+			in.Prompt = in.Post.Title
+			if in.Post.Metadata != nil && in.Post.Metadata.Prompt != "" {
+				in.Prompt = in.Post.Metadata.Prompt
+			}
+		}
+	}
+	in.List = cmp.Or(in.List, likedList)
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
+			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, in.List, in.Kind, in.ID, time.Now().UnixMilli(), snapshot); err != nil || in.Kind != "post" {
+			return err
+		}
+		return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", in.Kind, in.ID, in.Prompt, true)
+	})
+	if err == nil {
+		s.bookmarked(a.ID, "saved", in.place)
+	}
+	return plugin.None{}, err
+}
+
+// unsave unlikes a post or unfollows a subreddit or user; a post leaving one collection stays liked.
+func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin.None, error) {
+	if err := in.normalise(); err != nil {
+		return plugin.None{}, err
+	}
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if in.Kind == "post" && in.List != "" && in.List != likedList {
+			if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post' AND id=?", likedList, a.ID, in.List, in.ID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_bookmarks WHERE account_id=? AND (?='' OR list=?) AND kind=? AND id=?", a.ID, in.List, in.List, in.Kind, in.ID); err != nil || in.Kind != "post" {
+			return err
+		}
+		// Out of one collection, a post is still liked.
+		var kept bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?)", a.ID, in.ID).Scan(&kept); err != nil || kept {
+			return err
+		}
+		return plugin.Judge(ctx, tx, s.Services, a.ID, "reddit", in.Kind, in.ID, "", false)
+	})
+	if err == nil {
+		s.bookmarked(a.ID, "removed", in)
+	}
+	return plugin.None{}, err
+}
+
+func (s *service) bookmarked(account int64, action string, at place) {
+	s.Publish(account, "bookmark.changed", map[string]string{"action": action, "kind": at.Kind, "id": at.ID, "list": at.List})
+	if at.Kind == "post" && s.Enabled("taste") && s.Taste.Judged != nil {
+		s.PublishCore(account, "taste.changed", map[string]string{"action": "asks"})
+	}
+}
+
+type collection struct {
+	Name string `json:"-" path:"name"`
+}
+
+type collectionRename struct {
+	collection
+	To string `json:"name"`
 }
 
 // renameCollection moves a collection's posts to another name, joining the one that has it.
-func (s *service) renameCollection(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Name string `json:"name"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	from, to := r.PathValue("name"), strings.TrimSpace(input.Name)
+func (s *service) renameCollection(ctx context.Context, a store.Account, in collectionRename) (plugin.None, error) {
+	from, to := in.Name, strings.TrimSpace(in.To)
 	if strings.EqualFold(from, likedList) || strings.EqualFold(to, likedList) {
-		plugin.Problem(w, 400, "Liked cannot be renamed")
-		return
+		return plugin.None{}, plugin.ToolError{Message: "Liked cannot be renamed"}
 	}
 	if to == "" || len(to) > maxCollectionName {
-		plugin.Problem(w, 400, "Name the collection in up to 80 characters")
-		return
+		return plugin.None{}, plugin.ToolError{Message: "Name the collection in up to 80 characters"}
 	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if from == to {
 			return nil
@@ -219,21 +257,18 @@ func (s *service) renameCollection(w http.ResponseWriter, r *http.Request, a sto
 		return err
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return plugin.None{}, err
 	}
 	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": "renamed", "list": to})
-	w.WriteHeader(204)
+	return plugin.None{}, nil
 }
 
 // deleteCollection removes a collection, whose posts stay liked.
-func (s *service) deleteCollection(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name := r.PathValue("name")
+func (s *service) deleteCollection(ctx context.Context, a store.Account, in collection) (plugin.None, error) {
+	name := in.Name
 	if strings.EqualFold(name, likedList) {
-		plugin.Problem(w, 400, "Liked cannot be deleted")
-		return
+		return plugin.None{}, plugin.ToolError{Message: "Liked cannot be deleted"}
 	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post'", likedList, a.ID, name); err != nil {
 			return err
@@ -242,9 +277,8 @@ func (s *service) deleteCollection(w http.ResponseWriter, r *http.Request, a sto
 		return err
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return plugin.None{}, err
 	}
 	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": "removed", "list": name})
-	w.WriteHeader(204)
+	return plugin.None{}, nil
 }

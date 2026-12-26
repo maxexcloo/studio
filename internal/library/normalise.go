@@ -557,28 +557,34 @@ func (l library) normaliseOnce(ctx context.Context, c catalogue) {
 	slog.Info("Normalised metadata", "mapped", len(result.Mapped), "rows", rows, "orphaned", len(result.Orphaned))
 }
 
-// normaliseRoute previews (GET) or applies (POST) normalising metadata, for administrators.
-func (l library) normaliseRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) previewNormalise(ctx context.Context, a store.Account, _ plugin.None) (normalisation, error) {
+	return l.normaliseNow(ctx, a, false)
+}
+
+func (l library) applyNormalise(ctx context.Context, a store.Account, _ plugin.None) (normalisation, error) {
+	return l.normaliseNow(ctx, a, true)
+}
+
+// normaliseNow previews or applies normalising metadata, for administrators.
+func (l library) normaliseNow(ctx context.Context, a store.Account, apply bool) (normalisation, error) {
 	if a.Role != store.Administrator {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+		return normalisation{}, store.ErrForbidden
 	}
-	c, err := l.catalogue(r.Context())
+	c, err := l.catalogue(ctx)
 	if errors.Is(err, errNoCatalogue) {
-		plugin.Problem(w, http.StatusFailedDependency, "Radiance isn't answering")
-		return
+		return normalisation{}, plugin.Refuse(http.StatusFailedDependency, "Radiance isn't answering")
 	}
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return normalisation{}, plugin.Missing(err, notFound)
 	}
 	normalising.Lock()
-	result, err := l.normalise(r.Context(), c, r.Method == http.MethodPost)
+	result, err := l.normalise(ctx, c, apply)
 	normalising.Unlock()
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return normalisation{}, plugin.Missing(err, notFound)
 	}
 	if result.Applied && len(result.Mapped) > 0 {
-		l.refreshNames(r.Context())
+		l.refreshNames(ctx)
 	}
-	plugin.JSON(w, 200, result)
+	return result, nil
 }

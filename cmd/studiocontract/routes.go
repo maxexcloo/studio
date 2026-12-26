@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -169,8 +170,12 @@ func union(types map[string]bool) string {
 func (g *generator) handler(w *wireRoute, pkg *packages.Package, e ast.Expr) {
 	switch expr := e.(type) {
 	case *ast.CallExpr:
-		if len(expr.Args) == 1 && (name(expr.Fun) == "authenticated" || name(expr.Fun) == "access" || name(expr.Fun) == "HandlerFunc") {
+		if len(expr.Args) == 1 && (name(expr.Fun) == "authenticated" || name(expr.Fun) == "account" || name(expr.Fun) == "access" || name(expr.Fun) == "HandlerFunc") {
 			g.handler(w, pkg, expr.Args[0])
+			return
+		}
+		if fn := name(expr.Fun); fn == "Handle" || fn == "HandleStatus" {
+			g.typed(w, pkg.TypesInfo.TypeOf(expr.Args[len(expr.Args)-1]).Underlying().(*types.Signature))
 			return
 		}
 		g.method(w, function(pkg, expr.Fun))
@@ -179,6 +184,40 @@ func (g *generator) handler(w *wireRoute, pkg *packages.Package, e ast.Expr) {
 	default:
 		g.method(w, function(pkg, e))
 	}
+}
+
+// typed reads a plugin.Call's request and response from its signature.
+func (g *generator) typed(w *wireRoute, call *types.Signature) {
+	in, out := call.Params().At(2).Type(), call.Results().At(0).Type()
+	if body := g.addressed(w, in); body {
+		w.input[g.goType(in, true, true)] = true
+	}
+	if out.String() == module+"/internal/plugin.None" {
+		w.output["void"] = true
+		return
+	}
+	w.output[g.goType(out, false, true)] = true
+}
+
+// addressed notes the query fields of a call's input, reporting whether any other comes from the body.
+func (g *generator) addressed(w *wireRoute, in types.Type) (body bool) {
+	fields, ok := in.Underlying().(*types.Struct)
+	if !ok {
+		return true
+	}
+	for i := range fields.NumFields() {
+		tag := reflect.StructTag(fields.Tag(i))
+		if query := tag.Get("query"); query != "" {
+			w.query[query] = "string"
+			if _, many := fields.Field(i).Type().Underlying().(*types.Slice); many {
+				w.query[query] = "string | string[]"
+			}
+		}
+		if tag.Get("json") != "-" && (!fields.Field(i).Embedded() || g.addressed(w, fields.Field(i).Type())) {
+			body = true
+		}
+	}
+	return body
 }
 
 func (g *generator) method(w *wireRoute, fn *types.Func) {
@@ -341,7 +380,7 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "Problem", "Internal", "Respond", "Upstream", "DownloadFailed", "Downloads", "PathID", "respond", "upstream", "replyError", "adminResult", "jobResult":
+	case "lookup", "Problem", "Internal", "Respond", "Upstream", "PathID", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
 	case "Decode", "DecodeLimit":
 		var target ast.Expr

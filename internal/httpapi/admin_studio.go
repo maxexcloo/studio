@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -32,33 +33,26 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 }
 
 // accountWork is an account's own Settings › Models, which an administrator may set for them.
-func (a API) accountWork(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	account, ok := plugin.PathID(w, r, "id", "account")
-	if !ok {
-		return
+func (a API) accountWork(ctx context.Context, account store.Account, in plugin.AccountID) (store.WorkOverrides, error) {
+	work, err := a.DB.AccountWork(ctx, account.ID, in.ID)
+	return work, adminError(err)
+}
+
+type accountWorkForm struct {
+	plugin.AccountID
+	store.WorkOverrides
+}
+
+func (a API) setAccountWork(ctx context.Context, account store.Account, in accountWorkForm) (store.WorkOverrides, error) {
+	prefs, err := a.DB.PatchAccountWork(ctx, account.ID, in.ID, in.WorkOverrides)
+	if errors.Is(err, store.ErrPreferences) {
+		return store.WorkOverrides{}, plugin.ToolError{Message: err.Error()}
 	}
-	var work store.WorkOverrides
-	var err error
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		work, err = a.DB.AccountWork(r.Context(), session.Account.ID, account)
-	} else {
-		var form store.WorkOverrides
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		var prefs store.Preferences
-		if prefs, err = a.DB.PatchAccountWork(r.Context(), session.Account.ID, account, form); errors.Is(err, store.ErrPreferences) {
-			plugin.Problem(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		work = prefs.WorkOverrides
-		if err == nil {
-			a.Events.Publish(account, "preferences.changed", prefs)
-		}
+	if err != nil {
+		return store.WorkOverrides{}, adminError(err)
 	}
-	if adminResult(w, err) {
-		plugin.JSON(w, http.StatusOK, work)
-	}
+	a.Events.Publish(in.ID, "preferences.changed", prefs)
+	return prefs.WorkOverrides, nil
 }
 
 func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.Session) {

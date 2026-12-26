@@ -66,7 +66,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
 	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"GET", path}, {"POST", "/api/admin/benchmarks"},
 		{"DELETE", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
-		apitest.Request(t, f, route[0], route[1], "", nil, 403).Body.Close()
+		apitest.Request(t, f, route[0], route[1], "{}", nil, 403).Body.Close()
 	}
 }
 

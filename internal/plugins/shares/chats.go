@@ -30,9 +30,8 @@ type chatLink struct {
 }
 
 // chats lists the account's shared chats.
-func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var links []chatLink
+func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]chatLink, error) {
+	links := []chatLink{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if s.Chats.Conversations == nil {
 			return nil
@@ -66,14 +65,16 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 		}
 		return err
 	})
-	if plugin.Respond(w, err, chatNotFound) {
-		plugin.JSON(w, http.StatusOK, append([]chatLink{}, links...))
-	}
+	return links, plugin.Missing(err, chatNotFound)
+}
+
+type chatRef struct {
+	ID string `json:"-" path:"chat"`
 }
 
 // shareChat gives a chat its public link, or brings the link it has up to the chat as it shows now.
-func (s *service) shareChat(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx, link := r.Context(), chatLink{ChatID: r.PathValue("chat"), CreatedAt: time.Now().UnixMilli()}
+func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (chatLink, error) {
+	link := chatLink{ChatID: in.ID, CreatedAt: time.Now().UnixMilli()}
 	made := share{ID: rand.Text()}
 	token := rand.Text() + rand.Text()
 	if s.key != nil {
@@ -112,21 +113,20 @@ func (s *service) shareChat(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		return nil
 	})
-	if plugin.Respond(w, err, chatNotFound) {
+	if err == nil {
 		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": link.ChatID})
-		plugin.JSON(w, http.StatusCreated, link)
 	}
+	return link, plugin.Missing(err, chatNotFound)
 }
 
-func (s *service) revokeChat(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx, chat := r.Context(), r.PathValue("chat")
+func (s *service) revokeChat(ctx context.Context, a store.Account, in chatRef) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `DELETE FROM shares_chats WHERE chat_id=? AND account_id=? RETURNING chat_id`, chat, a.ID).Scan(&chat)
+		return tx.QueryRowContext(ctx, `DELETE FROM shares_chats WHERE chat_id=? AND account_id=? RETURNING chat_id`, in.ID, a.ID).Scan(&in.ID)
 	})
-	if plugin.Respond(w, err, chatNotFound) {
-		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": chat})
-		w.WriteHeader(http.StatusNoContent)
+	if err == nil {
+		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": in.ID})
 	}
+	return plugin.None{}, plugin.Missing(err, chatNotFound)
 }
 
 // chatDeleted removes a deleted chat's link.
@@ -152,14 +152,13 @@ func (s *service) chatDeleted(account int64, payload any) {
 }
 
 func (s *service) chatTool(ctx context.Context, a store.Account, action, chat string) (any, error) {
-	values := map[string]string{"chat": chat}
 	switch {
 	case action == "list":
-		return plugin.Invoke(ctx, s.chats, a, http.MethodGet, "/", nil, nil)
+		return s.chats(ctx, a, plugin.None{})
 	case action == "create" && chat != "":
-		return plugin.Invoke(ctx, s.shareChat, a, http.MethodPost, "/", values, nil)
+		return s.shareChat(ctx, a, chatRef{chat})
 	case action == "revoke" && chat != "":
-		return plugin.Invoke(ctx, s.revokeChat, a, http.MethodDelete, "/", values, nil)
+		return s.revokeChat(ctx, a, chatRef{chat})
 	case action == "create" || action == "revoke":
 		return nil, plugin.ToolError{Message: "Give id or chat"}
 	}

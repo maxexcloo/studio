@@ -81,7 +81,7 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 	r := httptest.NewRequestWithContext(ctx, "PUT", "/inbox/1/decision", strings.NewReader(`{"action":"accept"}`))
 	r.SetPathValue("id", fmt.Sprint(made.ID))
 	w := httptest.NewRecorder()
-	s.decideProposal(w, r, a)
+	plugin.Handle(s.decideProposal)(w, r, a)
 	var attached string
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT p.name FROM dream_chats d JOIN dream_projects p ON p.id=d.project_id WHERE d.chat_id='c1'`).Scan(&attached)

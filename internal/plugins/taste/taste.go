@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -113,21 +112,21 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Events: []string{"changed", "vectors", "refreshing"},
 		Tasks:  []func(context.Context){s.worker},
 		Routes: []plugin.Route{
-			{Method: "POST", Path: "/refresh", Handler: s.refresh},
+			{Method: "POST", Path: "/refresh", Handler: plugin.HandleStatus(http.StatusAccepted, s.refresh)},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
-			{Method: "GET", Path: "/profile", Handler: s.readProfile},
-			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
-			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
-			{Method: "DELETE", Path: "/asks/{id}", Handler: s.dismissAsk},
-			{Method: "PUT", Path: "/suggestions/{id}", Handler: s.decideSuggestion},
-			{Method: "DELETE", Path: "/suggestions/{id}", Handler: s.undoSuggestion},
+			{Method: "GET", Path: "/profile", Handler: plugin.Handle(s.readProfile)},
+			{Method: "PATCH", Path: "/profile", Handler: plugin.Handle(s.editProfile)},
+			{Method: "POST", Path: "/reset", Handler: plugin.Handle(s.resetLearnt)},
+			{Method: "DELETE", Path: "/asks/{id}", Handler: plugin.Handle(s.dismissAsk)},
+			{Method: "PUT", Path: "/suggestions/{id}", Handler: plugin.Handle(s.decideSuggestion)},
+			{Method: "DELETE", Path: "/suggestions/{id}", Handler: plugin.Handle(s.undoSuggestion)},
 			{Method: "POST", Path: "/notes", Handler: s.newNote},
 			{Method: "PATCH", Path: "/notes/{id}", Handler: s.editNote},
 			{Method: "DELETE", Path: "/notes/{id}", Handler: s.removeNote},
-			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
-			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},
-			{Method: "GET", Path: "/accounts/{id}/profile", Handler: s.ownerProfile},
-			{Method: "PATCH", Path: "/accounts/{id}/profile", Handler: s.ownerProfile},
+			{Method: "DELETE", Path: "/profile", Handler: plugin.Handle(s.clearProfile)},
+			{Method: "POST", Path: "/accounts/{id}/reset", Handler: plugin.Handle(s.resetOwner)},
+			{Method: "GET", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.readOwner)},
+			{Method: "PATCH", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.editOwner)},
 		},
 	}, nil
 }
@@ -155,9 +154,6 @@ func (s *service) dreamChanged(account int64, value any) {
 // Administration › Users does.
 const account = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
 
-// owner names the other account a tool call works on, for ownerProfile and resetOwner.
-func owner(id int64) map[string]string { return map[string]string{"id": strconv.FormatInt(id, 10)} }
-
 func (s *service) tasteTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
 	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 		var args struct {
@@ -168,9 +164,9 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 		}
 		switch {
 		case action == "refresh":
-			return plugin.Invoke(ctx, s.refresh, a, http.MethodPost, "/", nil, nil)
+			return s.refresh(ctx, a, plugin.None{})
 		case args.Account != 0 && args.Account != a.ID:
-			return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodGet, "/", owner(args.Account), nil)
+			return s.readOwner(ctx, a, ownerNamed{args.Account})
 		}
 		return s.profile(ctx, a.ID)
 	}
@@ -226,7 +222,7 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 			}
 			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's " + fields}
 		}
-		return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodPatch, "/", owner(edit.Account), edit.preferenceEdit)
+		return s.editOwner(ctx, a, ownerEdit{ownerNamed{edit.Account}, edit.preferenceEdit})
 	}
 	if edit.Note != nil {
 		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil || edit.Cast != nil {
@@ -238,7 +234,7 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 		}
 		return s.noteTool(ctx, a, *edit.Note)
 	}
-	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit.preferenceEdit)
+	return s.editProfile(ctx, a, edit.preferenceEdit)
 }
 
 func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -255,15 +251,15 @@ func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.
 		if args.Ask != 0 || args.Everything {
 			return nil, plugin.ToolError{Message: "Another account's reset forgets only what Studio learnt: leave out ask and everything"}
 		}
-		return plugin.Invoke(ctx, s.resetOwner, a, http.MethodPost, "/", owner(args.Account), nil)
+		return s.resetOwner(ctx, a, ownerNamed{args.Account})
 	case args.Ask != 0 && args.Everything:
 		return nil, plugin.ToolError{Message: "Give ask or everything, not both"}
 	case args.Ask != 0:
-		return plugin.Invoke(ctx, s.dismissAsk, a, http.MethodDelete, "/", map[string]string{"id": strconv.FormatInt(args.Ask, 10)}, nil)
+		return s.dismissAsk(ctx, a, askNamed{args.Ask})
 	case args.Everything:
-		return plugin.Invoke(ctx, s.clearProfile, a, http.MethodDelete, "/", nil, nil)
+		return s.clearProfile(ctx, a, plugin.None{})
 	}
-	return plugin.Invoke(ctx, s.resetLearnt, a, http.MethodPost, "/", nil, nil)
+	return s.resetLearnt(ctx, a, plugin.None{})
 }
 
 func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

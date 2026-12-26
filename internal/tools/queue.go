@@ -90,7 +90,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 		}
 		order = append(order, next{i + 1, job.ID, job.Kind, job.Model, job.Prompt})
 	}
-	services, err := s.read(ctx, s.admin().Status, a, "/", nil)
+	services, err := read(ctx, s.admin().Status, a, plugin.None{})
 	return map[string]any{"queue": state, "services": services, "jobs": jobs, "waiting": order}, err
 }
 

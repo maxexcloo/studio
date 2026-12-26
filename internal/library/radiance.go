@@ -31,8 +31,9 @@ type fleetFile struct {
 	Models  []fleetModel `json:"models"`
 }
 
-// fleetChange is an edit to one fleet entry at the file version the editor read.
+// fleetChange is an edit to one fleet entry, its route's, at the file version the editor read.
 type fleetChange struct {
+	Entry   string `json:"-" path:"name"`
 	Version string `json:"version"`
 	agent.FleetModel
 }
@@ -43,79 +44,70 @@ type fleetConfigChange struct {
 	Text    string `json:"text"`
 }
 
-func administrator(w http.ResponseWriter, a store.Account) bool {
+func administrator(a store.Account) error {
 	if a.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
-		return false
+		return plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
-	return true
+	return nil
+}
+
+type modelActionForm struct {
+	Name   string `json:"-" path:"name"`
+	Action string `json:"-" path:"action"`
 }
 
 // modelAction loads, parks, unloads, pins or unpins a model through Radiance's own admin API.
-func (l library) modelAction(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !administrator(w, a) {
-		return
+func (l library) modelAction(ctx context.Context, a store.Account, in modelActionForm) (plugin.None, error) {
+	if err := administrator(a); err != nil {
+		return plugin.None{}, err
 	}
-	action := r.PathValue("action")
-	if !slices.Contains([]string{"load", "park", "unload", "pin", "unpin"}, action) {
-		plugin.Problem(w, http.StatusNotFound, "Choose load, park, unload, pin or unpin")
-		return
+	if !slices.Contains([]string{"load", "park", "unload", "pin", "unpin"}, in.Action) {
+		return plugin.None{}, plugin.Refuse(http.StatusNotFound, "Choose load, park, unload, pin or unpin")
 	}
-	if err := l.Radiance.ModelAction(r.Context(), r.PathValue("name"), action); err != nil {
-		plugin.Upstream(w, err)
-		return
+	if err := l.Radiance.ModelAction(ctx, in.Name, in.Action); err != nil {
+		return plugin.None{}, plugin.UpstreamError(err)
 	}
-	l.fleetChanged(r.Context())
-	w.WriteHeader(http.StatusNoContent)
+	l.fleetChanged(ctx)
+	return plugin.None{}, nil
 }
 
 // reloadRadiance asks Radiance to re-read its fleet file; an invalid file is refused without
 // changing the running fleet.
-func (l library) reloadRadiance(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !administrator(w, a) {
-		return
+func (l library) reloadRadiance(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+	if err := administrator(a); err != nil {
+		return plugin.None{}, err
 	}
-	if err := l.Radiance.Reload(r.Context()); err != nil {
-		plugin.Upstream(w, err)
-		return
+	if err := l.Radiance.Reload(ctx); err != nil {
+		return plugin.None{}, plugin.UpstreamError(err)
 	}
-	l.fleetChanged(r.Context())
-	w.WriteHeader(http.StatusNoContent)
+	l.fleetChanged(ctx)
+	return plugin.None{}, nil
 }
 
 // fleetConfig reads the full text of Radiance's fleet file (radiance.yaml) and its version.
-func (l library) fleetConfig(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) fleetConfig(ctx context.Context, a store.Account, _ plugin.None) (agent.FleetConfig, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.FleetConfig{}, err
 	}
-	cfg, err := l.Agent.FleetConfig(r.Context())
-	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, http.StatusOK, cfg)
+	cfg, err := l.Agent.FleetConfig(ctx)
+	return cfg, plugin.DownloadError(err)
 }
 
 // saveFleetConfig validates a candidate radiance.yaml with studio-agent and Radiance before
 // writing it atomically and hot-reloading Radiance, restoring the previous file if reload fails.
-func (l library) saveFleetConfig(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var change fleetConfigChange
-	if !l.Downloads(w, a) || !plugin.DecodeLimit(w, r, &change, 1<<20) {
-		return
+func (l library) saveFleetConfig(ctx context.Context, a store.Account, change fleetConfigChange) (agent.FleetConfig, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.FleetConfig{}, err
 	}
-	ctx := r.Context()
 	if err := l.Agent.CheckFleetConfig(ctx, change.Version, change.Text); err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.FleetConfig{}, plugin.DownloadError(err)
 	}
 	if err := l.Radiance.CheckFleet(ctx, change.Text); err != nil {
-		plugin.Upstream(w, err)
-		return
+		return agent.FleetConfig{}, plugin.UpstreamError(err)
 	}
 	saved, err := l.Agent.SaveFleetConfig(ctx, change.Version, change.Text)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.FleetConfig{}, plugin.DownloadError(err)
 	}
 	// The request may end before Radiance answers; the file must not stay changed if it refuses.
 	ctx = context.WithoutCancel(ctx)
@@ -124,26 +116,24 @@ func (l library) saveFleetConfig(w http.ResponseWriter, r *http.Request, a store
 			slog.Error("Studio could not restore Radiance's fleet file after a refused reload", "error", restore)
 			err = errors.Join(err, restore)
 		}
-		plugin.Upstream(w, err)
-		return
+		return agent.FleetConfig{}, plugin.UpstreamError(err)
 	}
 	l.syncModels(ctx)
 	l.fleetChanged(ctx)
-	plugin.JSON(w, http.StatusOK, saved)
+	return saved, nil
 }
 
 // fleet lists the entries of Radiance's fleet file, each with its state in Radiance's fleet.
-func (l library) fleet(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) fleet(ctx context.Context, a store.Account, _ plugin.None) (fleetFile, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return fleetFile{}, err
 	}
-	f, err := l.Agent.Fleet(r.Context())
+	f, err := l.Agent.Fleet(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return fleetFile{}, plugin.DownloadError(err)
 	}
-	l.pruneModels(r.Context(), f)
-	plugin.JSON(w, http.StatusOK, l.withStates(r.Context(), f))
+	l.pruneModels(ctx, f)
+	return l.withStates(ctx, f), nil
 }
 
 func (l library) withStates(ctx context.Context, f agent.Fleet) fleetFile {
@@ -165,13 +155,12 @@ func (l library) withStates(ctx context.Context, f agent.Fleet) fleetFile {
 // setFleetModel adds or edits a fleet entry; removeFleetModel removes one. Each has Radiance check
 // the new file first where it can, then writes it and reloads, putting the old text back if
 // Radiance refuses it.
-func (l library) setFleetModel(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var change fleetChange
-	if !l.Downloads(w, a) || !plugin.Decode(w, r, &change) {
-		return
+func (l library) setFleetModel(ctx context.Context, a store.Account, change fleetChange) (fleetFile, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return fleetFile{}, err
 	}
-	change.Name = r.PathValue("name")
-	l.changeFleet(w, r,
+	change.Name = change.Entry
+	return l.changeFleet(ctx,
 		func(ctx context.Context) (string, error) {
 			return l.Agent.PreviewFleetModel(ctx, change.Version, change.FleetModel)
 		},
@@ -180,26 +169,33 @@ func (l library) setFleetModel(w http.ResponseWriter, r *http.Request, a store.A
 		})
 }
 
-func (l library) removeFleetModel(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
-	}
-	version, name := r.URL.Query().Get("version"), r.PathValue("name")
-	l.changeFleet(w, r,
-		func(ctx context.Context) (string, error) { return l.Agent.PreviewRemoveFleetModel(ctx, version, name) },
-		func(ctx context.Context) (agent.Fleet, error) { return l.Agent.RemoveFleetModel(ctx, version, name) })
+type fleetRemoval struct {
+	Name    string `json:"-" path:"name"`
+	Version string `json:"-" query:"version"`
 }
 
-func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview func(context.Context) (string, error), apply func(context.Context) (agent.Fleet, error)) {
-	f, upstream, err := l.applyFleet(r.Context(), preview, apply)
+func (l library) removeFleetModel(ctx context.Context, a store.Account, in fleetRemoval) (fleetFile, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return fleetFile{}, err
+	}
+	return l.changeFleet(ctx,
+		func(ctx context.Context) (string, error) {
+			return l.Agent.PreviewRemoveFleetModel(ctx, in.Version, in.Name)
+		},
+		func(ctx context.Context) (agent.Fleet, error) {
+			return l.Agent.RemoveFleetModel(ctx, in.Version, in.Name)
+		})
+}
+
+func (l library) changeFleet(ctx context.Context, preview func(context.Context) (string, error), apply func(context.Context) (agent.Fleet, error)) (fleetFile, error) {
+	f, upstream, err := l.applyFleet(ctx, preview, apply)
 	switch {
 	case upstream:
-		plugin.Upstream(w, err)
+		return fleetFile{}, plugin.UpstreamError(err)
 	case err != nil:
-		plugin.DownloadFailed(w, err)
-	default:
-		plugin.JSON(w, http.StatusOK, l.withStates(r.Context(), f))
+		return fleetFile{}, plugin.DownloadError(err)
 	}
+	return l.withStates(ctx, f), nil
 }
 
 // applyFleet has Radiance check a fleet file change, writes it and reloads, putting the old text

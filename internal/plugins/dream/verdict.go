@@ -19,6 +19,7 @@ import (
 // winner or rate. Members decides each result on its own: keep, like, dislike or pass (discard);
 // Reason says why a dislike or discard happened.
 type feedback struct {
+	named
 	Action   string            `json:"action"`
 	WinnerID int64             `json:"winnerId,omitempty"`
 	Ratings  map[int64]float64 `json:"ratings,omitempty"`
@@ -27,7 +28,7 @@ type feedback struct {
 	Reason   string            `json:"reason,omitempty"`
 }
 
-var errVerdict = errors.New("Invalid verdict for this Dream card")
+var errVerdict error = plugin.InputError("Invalid verdict for this Dream card")
 
 // Not My Taste and a plain Dislike (skip) dislike a result; Too Similar and Glitch discard it
 // without saying anything about taste.
@@ -152,29 +153,17 @@ func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, erro
 	return c, err
 }
 
-func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	var vote feedback
-	if !plugin.Decode(w, r, &vote) {
-		return
-	}
+func (s *service) verdict(ctx context.Context, a store.Account, in feedback) (plugin.None, error) {
 	var outcome decision
-	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		outcome, err = s.decide(r.Context(), tx, a.ID, id, vote)
+		outcome, err = s.decide(ctx, tx, a.ID, in.ID, in)
 		return err
 	})
-	if errors.Is(err, errVerdict) {
-		plugin.Problem(w, 400, err.Error())
-		return
+	if err == nil {
+		s.decided(a.ID, in.ID, in.Action, outcome)
 	}
-	if replyError(w, err) {
-		s.decided(a.ID, id, vote.Action, outcome)
-		w.WriteHeader(204)
-	}
+	return plugin.None{}, err
 }
 
 type decision struct {
@@ -388,17 +377,12 @@ func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64,
 	})
 }
 
-func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	var cancelled, removed, galleryRemoved []int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var rating *int64
 		var status string
-		if err := tx.QueryRowContext(ctx, "SELECT status,rating_id FROM dream_cards WHERE id=? AND account_id=?", id, a.ID).
+		if err := tx.QueryRowContext(ctx, "SELECT status,rating_id FROM dream_cards WHERE id=? AND account_id=?", in.ID, a.ID).
 			Scan(&status, &rating); err != nil {
 			return err
 		}
@@ -407,14 +391,14 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		var retired bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_members m JOIN media x ON x.id=m.media_id
-			WHERE m.card_id=? AND x.deleted_at IS NOT NULL)`, id).Scan(&retired); err != nil {
+			WHERE m.card_id=? AND x.deleted_at IS NOT NULL)`, in.ID).Scan(&retired); err != nil {
 			return err
 		}
 		if retired {
 			return errConflict
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT c.id,c.status,d.job_id FROM dream_cards c LEFT JOIN dream_jobs d ON c.id=d.card_id AND d.active=1
-			WHERE c.parent_card=? AND c.status!='withdrawn'`, id)
+			WHERE c.parent_card=? AND c.status!='withdrawn'`, in.ID)
 		if err != nil {
 			return err
 		}
@@ -447,15 +431,15 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 				return err
 			}
 		}
-		if err := s.restoreVerdicts(ctx, tx, a.ID, id); err != nil {
+		if err := s.restoreVerdicts(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
-		if err := s.Taste.Unpass(ctx, tx, a.ID, id); err != nil {
+		if err := s.Taste.Unpass(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
 			SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
-			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, id)
+			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
@@ -466,31 +450,32 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
 			"DELETE FROM dream_steers WHERE card_id=?",
 		} {
-			if _, err := tx.ExecContext(ctx, query, id); err != nil {
+			if _, err := tx.ExecContext(ctx, query, in.ID); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you',kept=1,undone_at=? WHERE id=?",
-			time.Now().UnixMilli(), id); err != nil {
+			time.Now().UnixMilli(), in.ID); err != nil {
 			return err
 		}
 		return nil
 	})
-	if replyError(w, err) {
-		for _, job := range cancelled {
-			// A job already saving its results can't stop; they are deleted once it finishes.
-			if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, queue.ErrFinishing) {
-				slog.Warn("Dream could not cancel a withdrawn card's job", "job", job, "error", err)
-			}
-		}
-		s.discardWithdrawn(s.Context, a.ID)
-		for _, child := range removed {
-			s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
-		}
-		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
-		s.signal(a.ID)
-		w.WriteHeader(204)
+	if err != nil {
+		return plugin.None{}, err
 	}
+	for _, job := range cancelled {
+		// A job already saving its results can't stop; they are deleted once it finishes.
+		if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, queue.ErrFinishing) {
+			slog.Warn("Dream could not cancel a withdrawn card's job", "job", job, "error", err)
+		}
+	}
+	s.discardWithdrawn(s.Context, a.ID)
+	for _, child := range removed {
+		s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
+	}
+	s.Publish(a.ID, "card", map[string]any{"id": in.ID, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
+	s.signal(a.ID)
+	return plugin.None{}, nil
 }
 
 // discardWithdrawn deletes the results of withdrawn cards' finished jobs, so work that
@@ -548,23 +533,17 @@ func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card
 	return err
 }
 
+type memberForm struct {
+	named
+	MediaID int64 `json:"mediaId,omitempty"`
+}
+
 // more keeps a single card's result (or names a kept member of a decided card) and steers the
 // next new image ideas toward it.
-func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	var input struct {
-		MediaID int64 `json:"mediaId,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	ctx := r.Context()
+func (s *service) more(ctx context.Context, a store.Account, in memberForm) (plugin.None, error) {
 	var outcome *decision
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		c, err := readCard(ctx, tx, a.ID, id)
+		c, err := readCard(ctx, tx, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
@@ -572,7 +551,7 @@ func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) 
 			if c.Members != 1 {
 				return errVerdict
 			}
-			kept, err := s.decide(ctx, tx, a.ID, id, feedback{Action: "keep"})
+			kept, err := s.decide(ctx, tx, a.ID, in.ID, feedback{Action: "keep"})
 			if err != nil {
 				return err
 			}
@@ -580,66 +559,58 @@ func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) 
 				return errConflict
 			}
 			outcome = &kept
-			input.MediaID = kept.kept[0]
+			in.MediaID = kept.kept[0]
 		}
 		var chosen string
-		if err := tx.QueryRowContext(ctx, `SELECT choice FROM dream_members WHERE card_id=? AND media_id=?`, id, input.MediaID).Scan(&chosen); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT choice FROM dream_members WHERE card_id=? AND media_id=?`, in.ID, in.MediaID).Scan(&chosen); err != nil {
 			return err
 		}
 		if chosen != "keep" && chosen != "like" {
 			return errVerdict
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_steers VALUES (?,?,?,?) ON CONFLICT(account_id)
-			DO UPDATE SET card_id=excluded.card_id,media_id=excluded.media_id,remaining=excluded.remaining`, a.ID, id, input.MediaID, steerCount)
+			DO UPDATE SET card_id=excluded.card_id,media_id=excluded.media_id,remaining=excluded.remaining`, a.ID, in.ID, in.MediaID, steerCount)
 		return err
 	})
 	if errors.Is(err, errVerdict) {
-		plugin.Problem(w, 409, "Choose a kept result, or rate the whole card first")
-		return
+		return plugin.None{}, plugin.Refuse(http.StatusConflict, "Choose a kept result, or rate the whole card first")
 	}
-	if replyError(w, err) {
-		if outcome != nil {
-			s.decided(a.ID, id, "keep", *outcome)
-		} else {
-			s.signal(a.ID)
-		}
-		w.WriteHeader(204)
+	if err != nil {
+		return plugin.None{}, err
 	}
+	if outcome != nil {
+		s.decided(a.ID, in.ID, "keep", *outcome)
+	} else {
+		s.signal(a.ID)
+	}
+	return plugin.None{}, nil
 }
 
 // steerCount is how many new image ideas More Like This steers.
 const steerCount = 2
 
+type variationsForm struct {
+	memberForm
+	Count int `json:"count"`
+}
+
 // variations keeps a result and queues new seeds of it as the account's own job, which joins the
 // gallery as it finishes.
-func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
+func (s *service) variations(ctx context.Context, a store.Account, in variationsForm) (store.Job, error) {
+	if in.Count < 1 || in.Count > 8 {
+		return store.Job{}, plugin.ToolError{Message: "Choose 1 to 8 variations"}
 	}
-	var input struct {
-		MediaID int64 `json:"mediaId,omitempty"`
-		Count   int   `json:"count"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if input.Count < 1 || input.Count > 8 {
-		plugin.Problem(w, 400, "Choose 1 to 8 variations")
-		return
-	}
-	ctx := r.Context()
 	var source store.Job
 	var ready bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		c, err := readCard(ctx, tx, a.ID, id)
+		c, err := readCard(ctx, tx, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
 		ready = c.Status == "ready"
 		if c.ProjectID != nil {
 			if p, err := getProject(ctx, tx, a.ID, *c.ProjectID); err == nil && !p.Archived {
-				input.Count = countWithin(input.Count, p.Constraints)
+				in.Count = countWithin(in.Count, p.Constraints)
 			} else if !errors.Is(err, sql.ErrNoRows) && err != nil {
 				return err
 			}
@@ -648,15 +619,15 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 			return errVerdict
 		}
 		if ready {
-			ids, err := resultIDs(ctx, tx, id, a.ID)
+			ids, err := resultIDs(ctx, tx, in.ID, a.ID)
 			if err != nil || len(ids) != 1 {
 				return errors.Join(err, errConflict)
 			}
-			input.MediaID = ids[0]
+			in.MediaID = ids[0]
 		}
 		var chosen string
 		if !ready {
-			if err := tx.QueryRowContext(ctx, "SELECT choice FROM dream_members WHERE card_id=? AND media_id=?", id, input.MediaID).Scan(&chosen); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT choice FROM dream_members WHERE card_id=? AND media_id=?", in.ID, in.MediaID).Scan(&chosen); err != nil {
 				return err
 			}
 			if chosen != "keep" && chosen != "like" {
@@ -666,7 +637,7 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 		var request, references, triggers []byte
 		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.provider,j.model,j.request,j.lora_triggers,j.enhance,(SELECT json_group_array(json_object('id',r.media_id,'role',r.role)
 			ORDER BY r.position) FROM job_references r WHERE r.job_id=j.id) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, id, input.MediaID, a.ID).
+			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, in.ID, in.MediaID, a.ID).
 			Scan(&source.Kind, &source.Provider, &source.Model, &request, &triggers, &source.Enhance, &references)
 		if err != nil {
 			return err
@@ -675,84 +646,78 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 		return errors.Join(json.Unmarshal(references, &source.References), json.Unmarshal(triggers, &source.LoRATriggers))
 	})
 	if errors.Is(err, errVerdict) {
-		plugin.Problem(w, 409, "Variations are for a single image card or a kept image")
-		return
+		return store.Job{}, plugin.Refuse(http.StatusConflict, "Variations are for a single image card or a kept image")
 	}
-	if !replyError(w, err) {
-		return
+	if err != nil {
+		return store.Job{}, err
 	}
 	var params map[string]json.RawMessage
-	if err := json.Unmarshal(source.Request, &params); !replyError(w, err) {
-		return
+	if err := json.Unmarshal(source.Request, &params); err != nil {
+		return store.Job{}, err
 	}
 	delete(params, "seed")
-	params["n"], _ = json.Marshal(input.Count)
+	params["n"], _ = json.Marshal(in.Count)
 	body, _ := json.Marshal(params)
 	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
-		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &input.MediaID, Action: "recreate"})
-	if !replyError(w, err) {
-		return
+		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &in.MediaID, Action: "recreate"})
+	if err != nil {
+		return store.Job{}, err
 	}
 	if ready {
 		var outcome decision
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			outcome, err = s.decide(ctx, tx, a.ID, id, feedback{Action: "keep"})
+			outcome, err = s.decide(ctx, tx, a.ID, in.ID, feedback{Action: "keep"})
 			return err
 		})
-		if errors.Is(err, errConflict) {
-			err = nil
-		} else if err == nil {
-			s.decided(a.ID, id, "keep", outcome)
-		}
-		if !replyError(w, err) {
-			return
+		if err == nil {
+			s.decided(a.ID, in.ID, "keep", outcome)
+		} else if !errors.Is(err, errConflict) {
+			return store.Job{}, err
 		}
 	}
-	plugin.JSON(w, http.StatusAccepted, job)
+	return job, nil
 }
 
 // acceptDiscard keeps a passed result after all, taking back any dislike its pass set.
-func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	var card int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
 		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
+			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, in.ID, a.ID).
 			Scan(&card, &previous)
 		if err != nil {
 			return err
 		}
 		if previous != nil {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,verdict,? FROM media WHERE id=?",
-				time.Now().UnixMilli(), id); err != nil {
+				time.Now().UnixMilli(), in.ID); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", *previous, id); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", *previous, in.ID); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", id, a.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", in.ID, a.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, id)
+		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, in.ID)
 		return err
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": true, "galleryAdded": []int64{id}})
-		w.WriteHeader(204)
+	if err == nil {
+		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": true, "galleryAdded": []int64{in.ID}})
 	}
+	return plugin.None{}, err
+}
+
+type deleted struct {
+	Deleted int `json:"deleted"`
 }
 
 // deleteDiscards removes every passed result and its files for good and tells each card's views its
 // results went. Their rows stay, hidden, so what Dream and Taste learnt from the passes lasts.
-func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
+func (s *service) deleteDiscards(ctx context.Context, a store.Account, _ plugin.None) (deleted, error) {
 	var ids []int64
 	cards := map[int64][]int64{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -773,17 +738,16 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 		}
 		return rows.Err()
 	})
-	if !replyError(w, err) {
-		return
+	if err != nil {
+		return deleted{}, err
 	}
 	for _, id := range ids {
 		if err := s.Media.Retire(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			replyError(w, err)
-			return
+			return deleted{}, err
 		}
 	}
 	for card, removed := range cards {
 		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": false, "galleryRemoved": removed})
 	}
-	plugin.JSON(w, http.StatusOK, map[string]int{"deleted": len(ids)})
+	return deleted{len(ids)}, nil
 }

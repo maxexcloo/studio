@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -30,13 +29,12 @@ func (s *service) checkDaily(ctx context.Context) {
 }
 
 // checkNow starts an update check for an administrator; the event says when it is done.
-func (s *service) checkNow(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) checkNow(_ context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
 	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+		return plugin.None{}, plugin.Refuse(403, "Administrator access required")
 	}
 	s.goTask(func() { s.checkUpdates(s.Context) })
-	w.WriteHeader(202)
+	return plugin.None{}, nil
 }
 
 func (s *service) checkUpdates(ctx context.Context) {

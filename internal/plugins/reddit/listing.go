@@ -290,11 +290,16 @@ func readFeed(body io.Reader) (listingPage, []comment, error) {
 	return page, comments, nil
 }
 
+type listingQuery struct {
+	Path  string `json:"-" query:"path"`
+	After string `json:"-" query:"after"`
+}
+
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
 // post (`after`), with the first picture of each post warming as a thumbnail. A user's profile
 // that lists nothing, as a hidden or suspended one does, answers with a search for their posts.
-func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Account) {
-	raw, after := r.URL.Query().Get("path"), r.URL.Query().Get("after")
+func (s *service) listing(ctx context.Context, a store.Account, in listingQuery) (listingPage, error) {
+	raw, after := in.Path, in.After
 	author, searched := "", false
 	if page, err := url.Parse(raw); err == nil {
 		if match := userRoute.FindStringSubmatch(strings.TrimSuffix(page.Path, "/")); match != nil {
@@ -305,15 +310,14 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if rest, ok := strings.CutPrefix(after, "search:"); ok && author != "" {
 		raw, after, searched = author, rest, true
 	}
-	page, status, problem := s.read(r.Context(), raw, after)
+	page, status, problem := s.read(ctx, raw, after)
 	if author != "" && !searched && after == "" && status != 400 && len(page.Items) == 0 {
-		if found, failed, _ := s.read(r.Context(), author, ""); failed == 0 && len(found.Items) > 0 {
+		if found, failed, _ := s.read(ctx, author, ""); failed == 0 && len(found.Items) > 0 {
 			page, status, searched = found, 0, true
 		}
 	}
 	if status != 0 {
-		plugin.Problem(w, status, problem)
-		return
+		return listingPage{}, plugin.Refuse(status, problem)
 	}
 	if searched {
 		page.Searched = true
@@ -327,12 +331,11 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 			stills = append(stills, shown[0].still)
 		}
 	}
-	if err := s.markImported(r.Context(), a, page.Items); err != nil {
-		plugin.Internal(w, err)
-		return
+	if err := s.markImported(ctx, a, page.Items); err != nil {
+		return listingPage{}, err
 	}
 	s.Media.WarmRemoteThumbs(s.Context, stills, s.fetchMedia)
-	plugin.JSON(w, 200, page)
+	return page, nil
 }
 
 // cloneListing copies Items and each post's Media slice so per-account markImported never mutates cached pages.
@@ -560,34 +563,37 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 // commentSorts are the orders Redlib's post page sorts comments in; best ("confidence") is its own.
 var commentSorts = map[string]bool{"": true, "confidence": true, "top": true, "new": true, "controversial": true, "old": true, "qa": true}
 
+type postQuery struct {
+	ID        string `json:"-" path:"id"`
+	Subreddit string `json:"-" query:"subreddit"`
+	Sort      string `json:"-" query:"sort"`
+}
+
+type postPage struct {
+	Post     *post     `json:"post"`
+	Comments []comment `json:"comments"`
+}
+
 // post answers one post, as a pasted link names it, with its comments: its own feed on Redlib
 // (`/r/<subreddit>/comments/<id>.rss`) and the page beside it, whose comments are threaded, best
 // first unless `sort` names another order.
-func (s *service) post(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, subreddit, sort := r.PathValue("id"), r.URL.Query().Get("subreddit"), r.URL.Query().Get("sort")
-	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
-		plugin.Problem(w, 400, "Choose a Reddit post")
-		return
+func (s *service) post(ctx context.Context, a store.Account, in postQuery) (postPage, error) {
+	if !postID.MatchString(in.ID) || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
+		return postPage{}, plugin.ToolError{Message: "Choose a Reddit post"}
 	}
-	if !commentSorts[sort] {
-		plugin.Problem(w, 400, "Choose how to sort the comments")
-		return
+	if !commentSorts[in.Sort] {
+		return postPage{}, plugin.ToolError{Message: "Choose how to sort the comments"}
 	}
-	shown, comments, err := s.fetchPost(r.Context(), id, subreddit, sort)
+	shown, comments, err := s.fetchPost(ctx, in.ID, in.Subreddit, in.Sort)
 	if err != nil {
-		plugin.Problem(w, 502, err.Error())
-		return
+		return postPage{}, plugin.Refuse(502, err.Error())
 	}
 	if shown != nil {
-		if err := s.markImported(r.Context(), a, []post{*shown}); err != nil {
-			plugin.Internal(w, err)
-			return
+		if err := s.markImported(ctx, a, []post{*shown}); err != nil {
+			return postPage{}, err
 		}
 	}
-	plugin.JSON(w, 200, struct {
-		Post     *post     `json:"post"`
-		Comments []comment `json:"comments"`
-	}{shown, comments})
+	return postPage{shown, comments}, nil
 }
 
 // fetchPost reads a post and its comments; the post is nil when its feed leaves it out.

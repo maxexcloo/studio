@@ -59,89 +59,119 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	plugin.JSON(w, 200, map[string]any{"items": items, "nextCursor": cursor})
 }
 
-func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := l.scope(kind, a)
-	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead && owner == 0 && a.Role != store.Administrator) {
-		plugin.Respond(w, store.ErrForbidden, notFound)
+// recordRef is a route's record: its collection and ID.
+type recordRef struct {
+	collection
+	ID string `json:"-" path:"id"`
+}
+
+// owner is who holds a record the account may read, or change where change is set.
+func (l library) owner(ctx context.Context, a store.Account, ref recordRef, change bool) (int64, error) {
+	owner, ok := l.scope(ref.Kind, a)
+	if !ok || change && owner == 0 && a.Role != store.Administrator {
+		return 0, store.ErrForbidden
+	}
+	if ref.Kind == modelKind {
+		return owner, plugin.Missing(l.Store.CheckModel(ctx, a, ref.ID), notFound)
+	}
+	return owner, nil
+}
+
+func (l library) item(ctx context.Context, a store.Account, ref recordRef) (Entry, error) {
+	owner, err := l.owner(ctx, a, ref, false)
+	if err != nil {
+		return Entry{}, err
+	}
+	e, err := get(ctx, l.Store, owner, ref.Kind, ref.ID)
+	if err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
+		err = sql.ErrNoRows
+	}
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
+	}
+	return e, nil
+}
+
+// putItem answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
+func (l library) putItem(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form Entry
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	ctx := r.Context()
-	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
-		return
+	saved, err := l.saveItem(r.Context(), a, recordRef{collection{r.PathValue("kind")}, r.PathValue("id")}, form)
+	if plugin.Respond(w, err, notFound) {
+		status := 200
+		if form.Version == 0 {
+			status = 201
+		}
+		plugin.JSON(w, status, saved)
 	}
-	switch r.Method {
-	case http.MethodGet, http.MethodHead:
-		e, err := get(ctx, l.Store, owner, kind, id)
-		if err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
-			err = sql.ErrNoRows
-		}
-		if plugin.Respond(w, err, notFound) {
-			plugin.JSON(w, 200, e)
-		}
-	case http.MethodPut:
-		var form Entry
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		form.Owner, form.Kind, form.ID = owner, kind, id
-		if form.Uncensored && !a.Access.Features["uncensoredModels"] {
-			plugin.Respond(w, store.FeatureError("uncensoredModels"), notFound)
-			return
-		}
-		if !plugin.Respond(w, validate(&form), notFound) {
-			return
-		}
-		var saved Entry
-		err := l.Store.Write(ctx, func(tx *sql.Tx) error {
-			var err error
-			saved, err = save(ctx, tx, form, a.ID)
-			return err
-		})
-		if plugin.Respond(w, err, notFound) {
-			l.changed(ctx, "item.saved", saved)
-			l.applyBase(ctx, saved)
-			status := 200
-			if form.Version == 0 {
-				status = 201
-			}
-			plugin.JSON(w, status, saved)
-		}
-	case http.MethodDelete:
-		version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
-		if err != nil || version <= 0 {
-			plugin.Problem(w, 400, "Provide the record version")
-			return
-		}
-		e := Entry{Owner: owner, Kind: kind, ID: id, Version: version}
-		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-			err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
-				AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				return errConflict
-			}
-			if err == nil && owner == 0 && kind == modelKind {
-				_, err = tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
-			}
-			return err
-		})
-		if !plugin.Respond(w, err, notFound) {
-			return
-		}
-		// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
-		if kind == "loras" && owner == 0 && l.Agent != nil {
-			err = l.dropFile(ctx, "loras", id+".safetensors")
-			if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
-				err = nil
-			}
-		}
-		l.changed(ctx, "item.deleted", e)
-		if err != nil {
-			plugin.DownloadFailed(w, err)
-			return
-		}
-		w.WriteHeader(204)
+}
+
+func (l library) saveItem(ctx context.Context, a store.Account, ref recordRef, form Entry) (Entry, error) {
+	owner, err := l.owner(ctx, a, ref, true)
+	if err != nil {
+		return Entry{}, err
 	}
+	form.Owner, form.Kind, form.ID = owner, ref.Kind, ref.ID
+	if form.Uncensored && !a.Access.Features["uncensoredModels"] {
+		return Entry{}, store.FeatureError("uncensoredModels")
+	}
+	if err := validate(&form); err != nil {
+		return Entry{}, err
+	}
+	var saved Entry
+	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		saved, err = save(ctx, tx, form, a.ID)
+		return err
+	})
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
+	}
+	l.changed(ctx, "item.saved", saved)
+	l.applyBase(ctx, saved)
+	return saved, nil
+}
+
+type deletion struct {
+	recordRef
+	Version string `json:"-" query:"version"`
+}
+
+func (l library) deleteItem(ctx context.Context, a store.Account, in deletion) (plugin.None, error) {
+	kind, id := in.Kind, in.ID
+	owner, err := l.owner(ctx, a, in.recordRef, true)
+	if err != nil {
+		return plugin.None{}, err
+	}
+	version, err := strconv.ParseInt(in.Version, 10, 64)
+	if err != nil || version <= 0 {
+		return plugin.None{}, plugin.ToolError{Message: "Provide the record version"}
+	}
+	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
+			AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errConflict
+		}
+		if err == nil && owner == 0 && kind == modelKind {
+			_, err = tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
+		}
+		return err
+	})
+	if err != nil {
+		return plugin.None{}, err
+	}
+	// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
+	if kind == "loras" && owner == 0 && l.Agent != nil {
+		err = l.dropFile(ctx, "loras", id+".safetensors")
+		if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
+			err = nil
+		}
+	}
+	l.changed(ctx, "item.deleted", Entry{Owner: owner, Kind: kind, ID: id, Version: version})
+	return plugin.None{}, plugin.DownloadError(err)
 }
 
 func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -196,51 +226,53 @@ func (l library) modelRecords(ctx context.Context) (map[string]Entry, error) {
 	return out, err
 }
 
-func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) {
-	model := r.URL.Query().Get("model")
-	if !l.canUseLoras(w, r.Context(), a, model) {
-		return
+type modelQuery struct {
+	Model string `json:"-" query:"model"`
+}
+
+// loraCards are Radiance's cards for a model's LoRAs, as it lists them.
+type loraCards struct {
+	Object string                       `json:"object"`
+	Data   []map[string]json.RawMessage `json:"data"`
+}
+
+func (l library) loras(ctx context.Context, a store.Account, in modelQuery) (loraCards, error) {
+	if err := l.canUseLoras(ctx, a, in.Model); err != nil {
+		return loraCards{}, err
 	}
-	result, err := l.Radiance.LoRAs(r.Context(), model)
+	result, err := l.Radiance.LoRAs(ctx, in.Model)
 	if err != nil {
-		loraUpstream(w, err)
-		return
+		return loraCards{}, loraUpstream(err)
 	}
-	var list struct {
-		Object string                       `json:"object"`
-		Data   []map[string]json.RawMessage `json:"data"`
+	var list loraCards
+	if err := json.Unmarshal(result, &list); err != nil {
+		return loraCards{}, err
 	}
-	if !plugin.Respond(w, json.Unmarshal(result, &list), notFound) {
-		return
-	}
-	restricted, err := RestrictedLoRAs(r.Context(), l.Store, a)
-	if !plugin.Respond(w, err, notFound) {
-		return
+	restricted, err := RestrictedLoRAs(ctx, l.Store, a)
+	if err != nil {
+		return loraCards{}, plugin.Missing(err, notFound)
 	}
 	list.Data = slices.DeleteFunc(list.Data, func(d map[string]json.RawMessage) bool {
 		var id string
 		_ = json.Unmarshal(d["id"], &id)
 		return restricted[id]
 	})
-	plugin.JSON(w, 200, list)
+	return list, nil
 }
 
-func loraUpstream(w http.ResponseWriter, err error) {
+func loraUpstream(err error) error {
 	if upstream, ok := errors.AsType[*radiance.HTTPError](err); ok && upstream.Status == http.StatusConflict {
-		plugin.Problem(w, http.StatusConflict, "LoRAs are not available for this model right now")
-		return
+		return plugin.Refuse(http.StatusConflict, "LoRAs are not available for this model right now")
 	}
-	plugin.Upstream(w, err)
+	return plugin.UpstreamError(err)
 }
 
-func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store.Account, model string) bool {
+func (l library) canUseLoras(ctx context.Context, a store.Account, model string) error {
 	if !a.Access.Features["loras"] {
-		plugin.Respond(w, store.FeatureError("loras"), notFound)
-		return false
+		return store.FeatureError("loras")
 	}
 	if model == "" {
-		plugin.Problem(w, 400, "Choose a model")
-		return false
+		return plugin.ToolError{Message: "Choose a model"}
 	}
-	return plugin.Respond(w, l.Store.CheckModel(ctx, a, model), notFound)
+	return plugin.Missing(l.Store.CheckModel(ctx, a, model), notFound)
 }
