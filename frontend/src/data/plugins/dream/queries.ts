@@ -9,6 +9,7 @@ export type DreamKind = "image" | "video";
 export type DeckView = {
   kind: DreamKind | "";
   aspect: string;
+  family: string;
   format: string;
   length: string;
   lora: string;
@@ -47,7 +48,19 @@ export const cardGone = new Set<number>();
 export const likeRateMinimum = 10;
 
 export const dreamQueries = {
-  cards: ({ kind, aspect, format, length, lora, source, model, project, sort, seed }: DeckView) =>
+  cards: ({
+    kind,
+    aspect,
+    family,
+    format,
+    length,
+    lora,
+    source,
+    model,
+    project,
+    sort,
+    seed,
+  }: DeckView) =>
     queryOptions({
       // A mixed deck keeps one seeded order until Mixed is chosen again.
       queryFn: () =>
@@ -55,6 +68,7 @@ export const dreamQueries = {
           query: {
             kind,
             aspect,
+            family,
             format,
             length,
             lora,
@@ -69,6 +83,7 @@ export const dreamQueries = {
         ...dreamKeys.cards,
         kind,
         aspect,
+        family,
         format,
         length,
         lora,

@@ -72,8 +72,12 @@ export function useModelNameOrId() {
 }
 /** A family's name as its models show it, else its ID as stored (a LoRA's family may have no model here). */
 export function useFamilyName() {
-  const models = useModels();
-  return (family: string) => models.data?.find((m) => m.family === family)?.familyName ?? family;
+  const models = useModels(),
+    cloud = useCloudModels();
+  return (family: string) =>
+    models.data?.find((m) => m.family === family)?.familyName ??
+    cloud.data?.find((m) => m.family === family)?.familyName ??
+    family;
 }
 /**
  * A model's or file's kind as people read it, wherever one is named. A card's capabilities are

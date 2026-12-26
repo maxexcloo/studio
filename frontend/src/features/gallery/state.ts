@@ -20,8 +20,8 @@ export type Scope = Kind | "discards";
 export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
 /** The kind whose gallery page is at `path`. */
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
-export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
-export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
+export type Facet = "model" | "family" | "lora" | "aspect" | "size" | "origin" | "tag";
+export const FACETS: Facet[] = ["model", "family", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "starred" | "shuffle";
 export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long" | "extended";
@@ -69,6 +69,7 @@ const fresh = (): Choices => ({
   columns: [2],
   similar: "similar",
   model: [],
+  family: [],
   lora: [],
   aspect: [],
   size: [],

@@ -22,11 +22,15 @@ type GalleryFilter struct {
 	Collection string   `json:"collection,omitempty"`
 	Kind       string   `json:"kind,omitempty"`
 	Models     []string `json:"models,omitempty"`
-	LoRAs      []string `json:"loras,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	Sizes      []string `json:"sizes,omitempty"`
-	Aspects    []string `json:"aspects,omitempty"`
-	Origins    []string `json:"origins,omitempty"`
+	Families   []string `json:"families,omitempty"`
+	// FamilyModels and FamilyPrefixes are resolved at runtime from Families before querying.
+	FamilyModels   []string `json:"-"`
+	FamilyPrefixes []string `json:"-"`
+	LoRAs          []string `json:"loras,omitempty"`
+	Tags           []string `json:"tags,omitempty"`
+	Sizes          []string `json:"sizes,omitempty"`
+	Aspects        []string `json:"aspects,omitempty"`
+	Origins        []string `json:"origins,omitempty"`
 	// Imported lists what the Imported view does, narrowed to Origins when it names some.
 	Imported bool `json:"imported,omitempty"`
 	// Uploads lists what the Uploads view does, narrowed to Origins when it names some.
@@ -355,9 +359,11 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 
 func shuffleKey(account int64, filter GalleryFilter) string {
 	key, _ := json.Marshal(struct {
-		Account int64
-		Filter  GalleryFilter
-	}{account, filter})
+		Account        int64
+		Filter         GalleryFilter
+		FamilyModels   []string
+		FamilyPrefixes []string
+	}{account, filter, filter.FamilyModels, filter.FamilyPrefixes})
 	return string(key)
 }
 
@@ -435,6 +441,22 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if len(filter.Models) > 0 {
 		where = append(where, resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
+	}
+	if len(filter.Families) > 0 {
+		model := resolved("model", "media.model")
+		var parts []string
+		if len(filter.FamilyModels) > 0 {
+			parts = append(parts, model+" IN ("+list(filter.FamilyModels)+")")
+		}
+		for _, prefix := range filter.FamilyPrefixes {
+			parts = append(parts, model+" = ? OR "+model+" LIKE ?")
+			args = append(args, prefix, prefix+"-%")
+		}
+		if len(parts) == 0 {
+			where = append(where, "0")
+		} else {
+			where = append(where, "("+strings.Join(parts, " OR ")+")")
+		}
 	}
 	if len(filter.LoRAs) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")

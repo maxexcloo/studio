@@ -16,6 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -26,8 +27,8 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 	return f.Valid(compare)
 }
 
-func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
-	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Verdict: values.Get("verdict"),
+func (a API) parseGallery(ctx context.Context, values url.Values) (store.GalleryFilter, error) {
+	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Families: values["family"], Verdict: values.Get("verdict"),
 		Search: values.Get("q"), Sort: values.Get("sort"), Seed: values.Get("seed"),
 		OriginRef: values.Get("origin-ref"), OriginRefPrefix: values.Get("origin-ref-prefix"), Review: values.Get("review"), Collection: values.Get("collection"),
 		LoRAs: values["lora"], Tags: values["tag"], Sizes: values["size"], Aspects: values["aspect"], Origins: values["origin"],
@@ -82,6 +83,9 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	if !a.filterValid(f) {
 		return f, errors.New("Invalid gallery filter")
 	}
+	if len(f.Families) > 0 {
+		library.LoadModelFamilies(ctx, a.Radiance, a.DB).Apply(&f)
+	}
 	return f, nil
 }
 
@@ -89,7 +93,7 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 // when similar finds nothing alike, which lists nothing rather than everything, and pending when
 // that is because its item has no vector yet.
 func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int64, query url.Values) (f store.GalleryFilter, empty, pending, ok bool) {
-	f, err := a.parseGallery(query)
+	f, err := a.parseGallery(ctx, query)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; shuffle sort needs a seed")
 		return f, false, false, false
@@ -323,7 +327,7 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	query := r.URL.Query()
 	sort := query.Get("sort")
 	query.Del("sort")
-	f, err := a.parseGallery(query)
+	f, err := a.parseGallery(r.Context(), query)
 	if err != nil || !store.ValidSetSort(sort) {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid set filter")
 		return

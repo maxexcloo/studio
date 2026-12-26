@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -24,7 +25,7 @@ func validReview(state string) bool {
 
 func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
-	filter, err := a.parseGallery(query)
+	filter, err := a.parseGallery(r.Context(), query)
 	zone, zoneErr := time.LoadLocation(cmp.Or(query.Get("timeZone"), "UTC"))
 	period := cmp.Or(query.Get("period"), "day")
 	if err != nil || zoneErr != nil || !store.ValidPeriod(period) || !store.ChronologicalSort(filter.Sort) {
@@ -51,13 +52,25 @@ func (a API) pageCounts(w http.ResponseWriter, r *http.Request, session auth.Ses
 }
 
 func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	filter, err := a.parseGallery(r.URL.Query())
+	filter, err := a.parseGallery(r.Context(), r.URL.Query())
 	if err != nil {
 		plugin.Problem(w, 400, "Invalid gallery filter")
 		return
 	}
 	owner := session.Account.ID
 	facets, err := a.DB.Facets(r.Context(), owner, filter)
+	if !lookup(w, err) {
+		return
+	}
+	familySource := facets.Models
+	if len(filter.Families) > 0 {
+		without := filter
+		without.Families, without.FamilyModels, without.FamilyPrefixes = nil, nil, nil
+		if wider, wErr := a.DB.Facets(r.Context(), owner, without); wErr == nil {
+			familySource = wider.Models
+		}
+	}
+	facets.Families = familyFacets(familySource, library.LoadModelFamilies(r.Context(), a.Radiance, a.DB))
 	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
@@ -73,14 +86,29 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 			}
 		}
 	}
-	if lookup(w, err) {
-		plugin.JSON(w, 200, facets)
+	plugin.JSON(w, 200, facets)
+}
+
+func familyFacets(models []store.FacetValue, families library.ModelFamilies) []store.FacetValue {
+	counts := map[string]int{}
+	for _, m := range models {
+		if fam := families.Family(m.Value); fam != "" {
+			counts[fam] += m.Count
+		}
 	}
+	out := make([]store.FacetValue, 0, len(counts))
+	for fam, n := range counts {
+		out = append(out, store.FacetValue{Value: fam, Count: n, Label: families.Label(fam)})
+	}
+	slices.SortFunc(out, func(a, b store.FacetValue) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
+	})
+	return out
 }
 
 // tags finds the tags a search names among the items a filter keeps, most used first.
 func (a API) tags(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	filter, err := a.parseGallery(r.URL.Query())
+	filter, err := a.parseGallery(r.Context(), r.URL.Query())
 	if err != nil {
 		plugin.Problem(w, 400, "Invalid gallery filter")
 		return

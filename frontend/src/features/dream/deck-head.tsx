@@ -11,10 +11,11 @@ import {
 } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useLoraTitles } from "../../queries/library";
-import { useCloudModels, useModelName, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyName, useModelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { FilterFacets, FilterPopup, type FilterFacet } from "../../ui/filter-popup";
 import { Menu } from "../../ui/menu";
+import { familyOrder } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { LENGTHS } from "../gallery/filters";
@@ -117,6 +118,7 @@ export function DeckFilters() {
   const models = useModels();
   const cloud = useCloudModels();
   const projects = useProjects();
+  const familyName = useFamilyName();
   const modelName = useModelName();
   const loraTitle = useLoraTitles();
   const named = (ids: string[]) =>
@@ -139,6 +141,18 @@ export function DeckFilters() {
           .map((a) => ({ value: a, label: ASPECTS[a] ?? a }))
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (aspect) => savePrefs({ aspect }),
+      });
+    // Names wait for the model lists, so no ID shows meanwhile.
+    const families =
+      models.isSuccess && cloud.isSuccess ? keep(f?.families ?? [], prefs.family) : [];
+    if (families.length > 1 || prefs.family)
+      list.push({
+        title: "Family",
+        value: prefs.family,
+        options: families
+          .map((id) => ({ value: id, label: familyName(id) }))
+          .sort((a, b) => familyOrder(a.label, b.label)),
+        onChange: (family) => savePrefs({ family }),
       });
     const formats = keep(f?.formats ?? [], prefs.format);
     if (formats.length > 1 || prefs.format)
@@ -218,6 +232,7 @@ export function DeckFilters() {
         onReset={() =>
           savePrefs({
             aspect: "",
+            family: "",
             format: "",
             length: "",
             lora: "",

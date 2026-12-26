@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -15,7 +16,17 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 	owner := session.Account.ID
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		views, err := a.DB.Views(r.Context(), owner)
+		var families *library.ModelFamilies
+		views, err := a.DB.Views(r.Context(), owner, func(f *store.GalleryFilter) {
+			if len(f.Families) == 0 {
+				return
+			}
+			if families == nil {
+				loaded := library.LoadModelFamilies(r.Context(), a.Radiance, a.DB)
+				families = &loaded
+			}
+			families.Apply(f)
+		})
 		if lookup(w, err) {
 			plugin.JSON(w, http.StatusOK, views)
 		}
@@ -55,6 +66,9 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 		}
 		view := store.View{ID: id, Name: form.Name, Filters: raw}
 		if err := a.DB.PutView(r.Context(), owner, view); lookup(w, err) {
+			if len(form.Filters.Families) > 0 {
+				library.LoadModelFamilies(r.Context(), a.Radiance, a.DB).Apply(&form.Filters)
+			}
 			if view.Count, err = a.DB.CountGallery(r.Context(), owner, form.Filters); !lookup(w, err) {
 				return
 			}

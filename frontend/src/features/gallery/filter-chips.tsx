@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { ios } from "../../lib/viewport";
 import { ready } from "../../queries/client";
-import { useModelNameOrId } from "../../queries/models";
+import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { runTitle, useThreadRuns } from "../../queries/runs";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -77,7 +77,8 @@ function ThreadChip(props: { kind: Kind }) {
 
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
-  const modelName = useModelNameOrId();
+  const modelName = useModelNameOrId(),
+    familyName = useFamilyName();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
   const facetChips = () =>
@@ -94,7 +95,13 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   // nothing names as words; until the facets load, a model reads as its list names it.
   const name = (f: Facet, v: string) =>
     facets.values(f).find((x) => x.value === v)?.label ??
-    (f === "model" ? modelName(v) : f === "origin" ? originName(v) : v);
+    (f === "model"
+      ? modelName(v)
+      : f === "family"
+        ? familyName(v)
+        : f === "origin"
+          ? originName(v)
+          : v);
   const any = () =>
     facetChips().length ||
     c().date ||

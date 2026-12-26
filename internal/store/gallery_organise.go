@@ -130,6 +130,7 @@ const TagLimit = 50
 // GalleryFacets lists what the filters can choose among the items a filter keeps, with counts.
 // Tags holds the most used and the chosen, and MoreTags says the gallery holds others.
 type GalleryFacets struct {
+	Families []FacetValue `json:"families"`
 	Models   []FacetValue `json:"models"`
 	LoRAs    []FacetValue `json:"loras"`
 	Tags     []FacetValue `json:"tags"`
@@ -151,7 +152,9 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	key, _ := json.Marshal(struct {
 		Account, Names int64
 		Filter         GalleryFilter
-	}{account, s.names.Load(), filter})
+		FamilyModels   []string
+		FamilyPrefixes []string
+	}{account, s.names.Load(), filter, filter.FamilyModels, filter.FamilyPrefixes})
 	// Days moves with the clock, which no revision follows.
 	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
@@ -240,7 +243,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	for _, id := range slices.Sorted(maps.Keys(GalleryAspects)) {
 		aspects.WriteString(" WHEN " + GalleryAspects[id] + " THEN '" + id + "'")
 	}
-	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
+	out := GalleryFacets{Families: []FacetValue{}, Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
 	labels := map[string]string{}
 	scan := func(db interface {

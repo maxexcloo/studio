@@ -6,7 +6,7 @@ import { sortedBy } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
-import { useModelName } from "../../queries/models";
+import { useFamilyName, useModelName } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import {
   useCollections,
@@ -120,6 +120,7 @@ export function DisplayMenu(props: { kind: Scope }) {
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
+    familyName = useFamilyName(),
     modelName = useModelName(),
     views = useViews(),
     collections = useCollections(),
@@ -163,6 +164,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const collection = () => ready(collections)?.find((x) => `collection:${x.id}` === c().view);
   const autoName = () =>
     [
+      ...c().family.map(familyName),
       ...c().model.map(modelName),
       ratingOf(c()) ? RATINGS[ratingOf(c()) as keyof typeof RATINGS] : "",
       c().date ? RANGES[c().date as keyof typeof RANGES].label : "",

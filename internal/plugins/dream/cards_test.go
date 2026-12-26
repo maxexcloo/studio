@@ -3,6 +3,7 @@ package dream
 import (
 	"database/sql"
 	"encoding/json"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -463,5 +465,81 @@ func TestSeededMixedDeckIsStableAndPutsUndoneCardFirst(t *testing.T) {
 	afterUndo := fetch("sort=mixed&seed=alpha")
 	if afterUndo[0] != target {
 		t.Fatalf("undone card %d should lead the deck, got %v", target, afterUndo)
+	}
+}
+
+func TestDeckFiltersAndFacetsByModelFamily(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			_, _ = io.WriteString(w, `{"object":"list","data":[
+				{"id":"flux-dev","state":"cold","metadata":{"brand":"Flux 2","family_name":"flux2"},"capabilities":{"image_generation":true}},
+				{"id":"sdxl-a","state":"cold","metadata":{"brand":"SDXL","family_name":"sdxl"},"capabilities":{"image_generation":true}}
+			]}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		add := func(prompt, model string) error {
+			var cardID, jobID int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,'single','image','ready',?,'x',0,'explore') RETURNING id`, a.ID, prompt).Scan(&cardID); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,prompt,request,status,created_at,updated_at)
+				VALUES (?,'image','radiance',?,?,'{}','done',0,0) RETURNING id`, a.ID, model, prompt).Scan(&jobID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_jobs(card_id,job_id,active) VALUES (?,?,1)`, cardID, jobID); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,job_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+				VALUES (?,?,'image','x',1024,1024,0,'image/png',?,?,0)`, a.ID, jobID, prompt, model)
+			return err
+		}
+		if err := add("flux reef", "flux-dev"); err != nil {
+			return err
+		}
+		if err := add("sdxl dune", "sdxl-a"); err != nil {
+			return err
+		}
+		return add("cloud wave", "grok-imagine-image-2.0")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture-key"), Taste: tasted(db, nil)}
+	fetch := func(query string) cardPage {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
+		}
+		var p cardPage
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	all := fetch("")
+	if all.Total != 3 || all.Facets == nil || !slices.Equal(all.Facets.Families, []string{"flux2", "grok-imagine", "sdxl"}) {
+		t.Fatalf("unexpected families facet: total=%d facets=%+v", all.Total, all.Facets)
+	}
+	if got := fetch("family=flux2"); got.Total != 1 || len(got.Cards) != 1 || got.Cards[0].Prompt != "flux reef" || got.Cards[0].Jobs[0].Family != "flux2" {
+		t.Fatalf("family=flux2: %+v", got)
+	}
+	if got := fetch("family=grok-imagine"); got.Total != 1 || len(got.Cards) != 1 || got.Cards[0].Prompt != "cloud wave" || got.Cards[0].Jobs[0].Family != "grok-imagine" {
+		t.Fatalf("family=grok-imagine: %+v", got)
+	}
+	if got := fetch("family=flux2&model=sdxl-a"); got.Total != 0 || len(got.Cards) != 0 {
+		t.Fatalf("family=flux2&model=sdxl-a: %+v", got)
+	}
+	if got := fetch("family=unknown"); got.Total != 0 || len(got.Cards) != 0 {
+		t.Fatalf("family=unknown: %+v", got)
 	}
 }

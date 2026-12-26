@@ -77,13 +77,26 @@ export function FacetValues(props: {
     () => (props.more ? settled() : ""),
   );
   const long = () => props.values.length > LONG;
-  // Studio labels a model or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
+  // Studio labels a model, family or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
   const name = (v: StoreFacetValue) =>
-    (v.label !== v.value && v.label) || (props.facet === "origin" ? originName(v.value) : v.value);
+    (v.label !== v.value && v.label) ||
+    (props.facet === "family"
+      ? familyName(v.value)
+      : props.facet === "origin"
+        ? originName(v.value)
+        : v.value);
   const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
-  /** Values in the order they read; sizes already come small to large. */
-  const ordered = (values: StoreFacetValue[]) =>
-    props.facet === "size" ? values : sortedBy(values, name);
+  /** Values in the order they read; sizes already come small to large, families put Other and Cloud last. */
+  const ordered = (values: StoreFacetValue[]) => {
+    if (props.facet === "size") return values;
+    if (props.facet === "family") {
+      const l = labels();
+      return [...values].sort((a, b) =>
+        familyOrder(l.get(a.value) ?? a.value, l.get(b.value) ?? b.value),
+      );
+    }
+    return sortedBy(values, name);
+  };
   const shown = createMemo(() => {
     const needle = q().toLowerCase(),
       l = labels();
@@ -132,7 +145,11 @@ export function FacetValues(props: {
   return (
     <div class="space-y-2">
       <Show when={long()}>
-        <SearchField label={`Search ${TITLES[props.facet]}s`} value={typed()} onChange={type} />
+        <SearchField
+          label={props.facet === "family" ? "Search Families" : `Search ${TITLES[props.facet]}s`}
+          value={typed()}
+          onChange={type}
+        />
       </Show>
       <Show when={q() && !shown().length && !(props.more && found.isPending)}>
         <Empty compact>No Matches</Empty>

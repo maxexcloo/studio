@@ -3,7 +3,7 @@ import { Match, Switch } from "solid-js";
 import { useDreamCount } from "../../queries/dream";
 import { Empty, LoadingState } from "../../ui/empty";
 import { KINDS } from "./deck-head";
-import { prefs } from "./state";
+import { activeFilters, prefs } from "./state";
 
 /** Ready cards Studio counts among those the deck shows, of its kind or both. */
 export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
@@ -15,7 +15,7 @@ export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
  */
 export function DeckEmpty() {
   const count = useDreamCount();
-  const filtered = () => !!(prefs.source || prefs.model || prefs.project);
+  const filtered = () => activeFilters(prefs) > 0;
   const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
   return (
     <Switch>
