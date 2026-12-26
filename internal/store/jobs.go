@@ -685,15 +685,25 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			ids = append(ids, results[i].ID)
 		}
 		// An upscale's copy joins the image's earlier ones as its latest; the copy of an image deleted
-		// while it ran is deleted too.
+		// or retired while it ran is deleted too.
 		if j.Kind == "upscale" && len(ids) == 1 {
-			if parent == nil {
+			drop := parent == nil
+			if !drop {
+				res, err := tx.ExecContext(ctx, "UPDATE media SET upscale_id = ? WHERE account_id = ? AND id = ? AND deleted_at IS NULL", ids[0], j.AccountID, *parent)
+				if err != nil {
+					return err
+				}
+				n, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				drop = n == 0
+			}
+			if drop {
 				if _, err := deleteMedia(ctx, tx, "id = ?", ids[0]); err != nil {
 					return err
 				}
 				ids = nil
-			} else if _, err := tx.ExecContext(ctx, "UPDATE media SET upscale_id = ? WHERE account_id = ? AND id = ?", ids[0], j.AccountID, *parent); err != nil {
-				return err
 			}
 		}
 		data, err := json.Marshal(ids)

@@ -40,6 +40,40 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 	}
 }
 
+func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "local", "Studio", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := Media{AccountID: a.ID, Kind: "image", Path: "orig.png", MIME: "image/png"}
+	if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &parent) }); err != nil {
+		t.Fatal(err)
+	}
+	var job int64
+	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at,started_at)
+		VALUES (?,'upscale','up','{}',?,'running',1000,1000,2000) RETURNING id`, a.ID, parent.ID).Scan(&job); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.RetireMedia(ctx, a.ID, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	results := []Media{{Kind: "image", Path: "up.png", MIME: "image/png"}}
+	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}, results); err != nil {
+		t.Fatal(err)
+	}
+	inUse, err := db.MediaPathInUse(ctx, "up.png")
+	if err != nil || inUse {
+		t.Fatalf("orphan upscale blob still marked in use: inUse=%v err=%v", inUse, err)
+	}
+}
+
 // databaseBefore makes a database migrated only up to the core migration named before, holding
 // the given statements.
 func databaseBefore(t *testing.T, before string, statements ...string) string {

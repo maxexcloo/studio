@@ -41,6 +41,10 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 	if _, err := db.AddReference(ctx, owner.ID, pinned); err != nil {
 		t.Fatal(err)
 	}
+	characterPic := add(Media{})
+	if _, err := db.SaveCharacter(ctx, owner.ID, Character{Name: "Hero", Face: characterPic}); err != nil {
+		t.Fatal(err)
+	}
 	parent := add(Media{})
 	add(Media{ParentID: &parent, Origin: "dream"})
 	add(Media{Origin: "dream"})
