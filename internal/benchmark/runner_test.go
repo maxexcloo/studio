@@ -197,11 +197,14 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 	}
 }
 
+func init() {
+	videoPoll = time.Millisecond
+}
+
 // A media test asks Radiance for an image or a video, measures it and keeps nothing; several run
 // in turn, each with its own row.
 func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 	t.Parallel()
-	videoPoll = time.Millisecond
 	server := httptest.NewServer(radiancefake.New())
 	t.Cleanup(server.Close)
 	db := database(t)
