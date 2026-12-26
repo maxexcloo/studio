@@ -597,3 +597,133 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 		t.Fatalf("resumed cut-off reply should end with continueNudge, got %+v", end)
 	}
 }
+
+// Chat mentions Civitai and Reddit in its system instruction only while those plugins are on.
+func TestChatInstructionMentionsCivitaiAndRedditOnlyWhenEnabled(t *testing.T) {
+	t.Parallel()
+	check := func(enabled ...string) string {
+		s := &service{Services: plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}}
+		return s.instruction()
+	}
+	none := strings.ToLower(check())
+	if strings.Contains(none, "civitai") || strings.Contains(none, "reddit") {
+		t.Fatalf("disabled plugins were mentioned in instruction: %q", none)
+	}
+	onlyCivitai := check("civitai")
+	if !strings.Contains(onlyCivitai, "civitai_look") || !strings.Contains(onlyCivitai, "civitai_install") || strings.Contains(strings.ToLower(onlyCivitai), "reddit") {
+		t.Fatalf("civitai-only instruction = %q", onlyCivitai)
+	}
+	onlyReddit := check("reddit")
+	if !strings.Contains(onlyReddit, "reddit_look") || !strings.Contains(onlyReddit, "reddit_save") || strings.Contains(strings.ToLower(onlyReddit), "civitai") {
+		t.Fatalf("reddit-only instruction = %q", onlyReddit)
+	}
+	both := check("civitai", "reddit")
+	if !strings.Contains(both, "civitai_look") || !strings.Contains(both, "reddit_look") {
+		t.Fatalf("both-enabled instruction = %q", both)
+	}
+}
+
+// civitai_install is offered in Chat to administrators only; check_updates runs immediately while
+// install waits for confirmation, and vision look tools are offered only to vision models.
+func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
+	t.Parallel()
+	installTool := plugin.Tool{
+		Title: "Install from Civitai", Admin: true, Mutates: true,
+		InputSchema: json.RawMessage(`{"type":"object"}`),
+		Asks: func(raw json.RawMessage) bool {
+			var args struct{ Action string }
+			return json.Unmarshal(raw, &args) == nil && args.Action == "install"
+		},
+	}
+	if !allowedTool("civitai_install", installTool, store.Account{Role: store.Administrator}) {
+		t.Fatal("civitai_install should be allowed in Chat for administrators")
+	}
+	if allowedTool("civitai_install", installTool, store.Account{Role: store.User}) {
+		t.Fatal("civitai_install should not be allowed in Chat for ordinary members")
+	}
+
+	var offeredBlind, offeredVision []string
+	var sawImage bool
+	turns := make(chan map[string]string, 8)
+	round := 0
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		round++
+		names := make([]string, 0, len(tools))
+		for _, tool := range tools {
+			names = append(names, tool.Function.Name)
+		}
+		if round == 1 {
+			offeredBlind = names
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{
+				ID: "chk", Type: "function", Function: radiance.ChatFunction{Name: "civitai_install", Arguments: `{"action":"check_updates"}`},
+			}}}, nil
+		}
+		if round == 2 {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{
+				ID: "inst", Type: "function", Function: radiance.ChatFunction{Name: "civitai_install", Arguments: `{"action":"install","version":42}`},
+			}}}, nil
+		}
+		if round == 3 {
+			offeredVision = names
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{
+				ID: "look", Type: "function", Function: radiance.ChatFunction{Name: "civitai_look", Arguments: `{"ids":[10]}`},
+			}}}, nil
+		}
+		for _, m := range messages {
+			if len(m.Images) > 0 && strings.HasPrefix(m.Images[0], "data:image/webp;base64,") {
+				sawImage = true
+			}
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Looks great."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	a.Role = store.Administrator
+	checked, installed := 0, 0
+	installTool.Call = func(_ context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+		var args struct{ Action string }
+		_ = json.Unmarshal(raw, &args)
+		if args.Action == "check_updates" {
+			checked++
+			return map[string]int{"updates": 1}, nil
+		}
+		installed++
+		return map[string]bool{"started": true}, nil
+	}
+	s.Tools = map[string]plugin.Tool{
+		"civitai_install": installTool,
+		"civitai_look": {
+			Title: "Look at Civitai Media", ReturnsImages: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+				return plugin.Images{
+					Value:  map[string]any{"items": []map[string]any{{"id": 10}}},
+					Images: []plugin.Image{{MIME: "image/webp", Data: []byte("webp-bytes")}},
+				}, nil
+			},
+		},
+	}
+
+	// Non-vision model: civitai_look is withheld, check_updates runs immediately, install is held.
+	say(t, s, a, turns, "Check updates and install version 42")
+	s.wg.Wait()
+	if slices.Contains(offeredBlind, "civitai_look") || !slices.Contains(offeredBlind, "civitai_install") {
+		t.Fatalf("blind model offered = %v", offeredBlind)
+	}
+	if checked != 1 || installed != 0 {
+		t.Fatalf("expected check_updates=1 install=0 (held), got %d %d", checked, installed)
+	}
+
+	// Vision model: civitai_look is offered and its returned WebP image reaches the next round.
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		m := radiance.Model{ID: "cloud/talker"}
+		m.Capabilities.Chat, m.Capabilities.Tools, m.Capabilities.ImageInput = true, true, true
+		return []radiance.Model{m}, nil
+	}
+	say(t, s, a, turns, "Look at Civitai image 10")
+	s.wg.Wait()
+	if !slices.Contains(offeredVision, "civitai_look") || !sawImage {
+		t.Fatalf("vision model offered=%v sawImage=%v", offeredVision, sawImage)
+	}
+}
