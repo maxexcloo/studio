@@ -131,6 +131,28 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 	return path, err
 }
 
+// RemoteThumbData returns the WebP bytes of the remote thumbnail for key, making it if needed,
+// refusing one larger than limit.
+func (f *Files) RemoteThumbData(ctx context.Context, key string, fetch func(context.Context) (io.ReadCloser, error), limit int64) ([]byte, error) {
+	path, err := f.WarmRemoteThumb(ctx, key, fetch)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, ErrLargeThumbnail
+	}
+	return data, nil
+}
+
 // makeRemoteThumb fetches a picture, or a video for its first frame, and writes its thumbnail.
 func (f *Files) makeRemoteThumb(ctx context.Context, dir, name string, fetch func(context.Context) (io.ReadCloser, error)) error {
 	body, err := fetch(ctx)

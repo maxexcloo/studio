@@ -422,7 +422,7 @@ func listed(m model) model {
 		Source: m.Source, Imported: m.Imported, Versions: []modelVersion{}}
 	if len(m.Versions) > 0 {
 		v := m.Versions[0]
-		tile.Versions = []modelVersion{{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, Imported: v.Imported, Images: v.Images[:min(len(v.Images), 1)]}}
+		tile.Versions = []modelVersion{{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, EarlyAccess: v.EarlyAccess, Imported: v.Imported, LibraryID: v.LibraryID, Images: v.Images[:min(len(v.Images), 1)]}}
 	}
 	return tile
 }

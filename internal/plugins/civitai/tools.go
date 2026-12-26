@@ -5,20 +5,30 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // toolPage is the most models or media a tool lists at once.
-const toolPage = 20
+const (
+	toolPage     = 20
+	maxLook      = 6
+	maxLookBytes = 2 << 20
+	lookTimeout  = 20 * time.Second
+)
 
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
@@ -51,12 +61,26 @@ func (s *service) tools() map[string]plugin.Tool {
 "path":{"type":"string","description":"save_page: the listing, /models, /images or /videos with its filters, such as /models?username=someone&types=lora."},
 "id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media."}`, `"action"`),
 			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, follow creators, save listings as pages, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
-		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, MCPOnly: true, Call: s.installTool, InputSchema: plugin.Schema(`
+		"civitai_look": {Title: "Look at Civitai Media", ReturnsImages: true, Call: s.lookTool, InputSchema: plugin.Schema(`
+"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":6,"description":"Up to six Civitai media IDs to look at."},
+"model":{"type":"integer","minimum":1,"description":"A Civitai model ID to inspect up to six of its top example media."},
+"version":{"type":"integer","minimum":1,"description":"A Civitai model version ID to inspect up to six of its top example media."}`, ""),
+			Description: "Look at up to six Civitai images or video previews (by media ids, or a model or version's top examples) alongside their prompts, models and LoRAs."},
+		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, Asks: asksInstall, Call: s.installTool, InputSchema: plugin.Schema(`
 "action":{"enum":["install","check_updates"],"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs."},
 "version":{"type":"integer","description":"install: the model version, from civitai's model action."},
 "replaces":{"type":"string","description":"install: the Library LoRA this version updates."}`, `"action"`),
 			Description: "Install a Civitai LoRA version into the Library, or check the Library's Civitai LoRAs for newer versions. Only when the user asks; never poll."},
 	}
+}
+
+// asksInstall holds Civitai LoRA installs in Chat until the administrator allows them; update
+// checks run without waiting.
+func asksInstall(raw json.RawMessage) bool {
+	var args struct {
+		Action string `json:"action"`
+	}
+	return json.Unmarshal(raw, &args) == nil && args.Action == "install"
 }
 
 // toolModel is a model as a tool lists it.
@@ -397,4 +421,226 @@ func (s *service) mediaPrompts(ctx context.Context, a store.Account, ids []int64
 // so Taste learns from it, or "" when Civitai doesn't say.
 func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
 	return s.mediaPrompts(ctx, a, []int64{id})[id]
+}
+
+// lookMedia is a Civitai image or video inspected with vision.
+type lookMedia struct {
+	ID        int64          `json:"id,omitempty"`
+	Kind      string         `json:"kind"`
+	Username  string         `json:"username,omitempty"`
+	BaseModel string         `json:"baseModel,omitempty"`
+	Model     string         `json:"model,omitempty"`
+	Prompt    string         `json:"prompt,omitempty"`
+	LoRAs     []lookResource `json:"loras,omitempty"`
+	Link      string         `json:"link,omitempty"`
+	MediaID   int64          `json:"mediaId,omitempty"`
+	Image     string         `json:"image,omitempty"`
+}
+
+type lookResource struct {
+	VersionID int64   `json:"versionId,omitempty"`
+	Name      string  `json:"name,omitempty"`
+	BaseModel string  `json:"baseModel,omitempty"`
+	Weight    float64 `json:"weight,omitempty"`
+}
+
+func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		IDs     []int64 `json:"ids"`
+		Model   int64   `json:"model"`
+		Version int64   `json:"version"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Model < 0 || args.Version < 0 {
+		return nil, plugin.ToolError{Message: "Choose a valid Civitai model or version ID"}
+	}
+	modes := 0
+	if len(args.IDs) > 0 {
+		modes++
+	}
+	if args.Model > 0 {
+		modes++
+	}
+	if args.Version > 0 {
+		modes++
+	}
+	if modes != 1 {
+		return nil, plugin.ToolError{Message: "Pass one of ids (up to six), model, or version"}
+	}
+	var items []item
+	switch {
+	case len(args.IDs) > 0:
+		seen := map[int64]bool{}
+		ids := make([]int64, 0, len(args.IDs))
+		rawIDs := make([]string, 0, len(args.IDs))
+		for _, id := range args.IDs {
+			if id <= 0 {
+				return nil, plugin.ToolError{Message: "Choose valid Civitai media IDs"}
+			}
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+				rawIDs = append(rawIDs, strconv.FormatInt(id, 10))
+			}
+		}
+		if len(ids) > maxLook {
+			return nil, plugin.ToolError{Message: "Choose one to six Civitai media IDs"}
+		}
+		query := url.Values{"ids": {strings.Join(rawIDs, ",")}}
+		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		byID := make(map[int64]item, len(page.Items))
+		for _, each := range page.Items {
+			byID[each.ID] = each
+		}
+		for _, id := range ids {
+			if each, ok := byID[id]; ok {
+				items = append(items, each)
+			}
+		}
+		if len(items) == 0 {
+			return nil, plugin.ToolError{Message: "Civitai media not found"}
+		}
+	case args.Model > 0:
+		query := url.Values{"modelId": {strconv.FormatInt(args.Model, 10)}, "limit": {strconv.Itoa(maxLook)}}
+		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		items = page.Items[:min(len(page.Items), maxLook)]
+		if len(items) == 0 {
+			m, err := plugin.InvokeAs[model](ctx, s.detail, a, http.MethodGet, "/", map[string]string{"id": strconv.FormatInt(args.Model, 10)}, nil)
+			if err != nil {
+				return nil, err
+			}
+			creator := ""
+			if m.Creator != nil {
+				creator = m.Creator.Username
+			}
+			for _, v := range m.Versions {
+				items = appendVersionImages(items, v.Images, creator, v.BaseModel, maxLook)
+				if len(items) >= maxLook {
+					break
+				}
+			}
+		}
+		if len(items) == 0 {
+			return nil, plugin.ToolError{Message: "No Civitai media found for that model"}
+		}
+	case args.Version > 0:
+		query := url.Values{"versionId": {strconv.FormatInt(args.Version, 10)}, "limit": {strconv.Itoa(maxLook)}}
+		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		items = page.Items[:min(len(page.Items), maxLook)]
+		if len(items) == 0 {
+			v, err := plugin.InvokeAs[versionDetail](ctx, func(w http.ResponseWriter, r *http.Request, a store.Account) {
+				if found, ok := s.loadVersion(w, r, a); ok {
+					plugin.JSON(w, 200, found)
+				}
+			}, a, http.MethodGet, "/", map[string]string{"id": strconv.FormatInt(args.Version, 10)}, nil)
+			if err != nil {
+				return nil, err
+			}
+			levels, _ := ratingLevels("", a)
+			allowed := slices.DeleteFunc(slices.Clone(v.Images), func(img versionImage) bool {
+				return levelBits(strings.Trim(string(img.NSFWLevel), `"`))&levels == 0
+			})
+			for k := range allowed {
+				if allowed[k].ID == 0 {
+					allowed[k].ID = imageID(allowed[k].URL)
+				}
+			}
+			items = appendVersionImages(items, allowed, "", v.BaseModel, maxLook)
+		}
+		if len(items) == 0 {
+			return nil, plugin.ToolError{Message: "No Civitai media found for that version"}
+		}
+	}
+
+	records := make([]lookMedia, len(items))
+	thumbs := make([][]byte, len(items))
+	var wg sync.WaitGroup
+	places := make(chan struct{}, 3)
+	for i, each := range items {
+		wg.Go(func() {
+			places <- struct{}{}
+			defer func() { <-places }()
+			shown := lookMedia{ID: each.ID, Kind: each.Kind, Username: each.Username, BaseModel: each.BaseModel, Link: each.Source, MediaID: each.MediaID}
+			if each.Generation != nil {
+				shown.Prompt = radiance.Truncate(each.Generation.Prompt, 500)
+				shown.Model = each.Generation.Model
+				if len(each.Generation.Resources) > 0 {
+					for _, r := range s.named(ctx, each.Generation.Resources) {
+						if isLora(r.Type) {
+							shown.LoRAs = append(shown.LoRAs, lookResource{VersionID: r.VersionID, Name: r.Name, BaseModel: r.BaseModel, Weight: r.Weight})
+						} else if shown.Model == "" && (strings.EqualFold(r.Type, "checkpoint") || strings.EqualFold(r.Type, "model")) && r.Name != "" {
+							shown.Model = r.Name
+							shown.BaseModel = cmp.Or(shown.BaseModel, r.BaseModel)
+						}
+					}
+				}
+			}
+			data, err := s.lookThumb(ctx, each.URL)
+			switch {
+			case errors.Is(err, media.ErrLargeThumbnail):
+				shown.Image = "too large to show"
+			case err != nil:
+				shown.Image = "unavailable"
+			default:
+				thumbs[i] = data
+			}
+			records[i] = shown
+		})
+	}
+	wg.Wait()
+
+	images := make([]plugin.Image, 0, len(items))
+	for _, data := range thumbs {
+		if len(data) > 0 {
+			images = append(images, plugin.Image{MIME: "image/webp", Data: data})
+		}
+	}
+	return plugin.Images{Value: map[string]any{"items": records}, Images: images}, nil
+}
+
+func appendVersionImages(items []item, images []versionImage, creator, baseModel string, limit int) []item {
+	for _, img := range images {
+		if len(items) >= limit {
+			break
+		}
+		link, err := url.Parse(img.URL)
+		if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil {
+			continue
+		}
+		kind := cmp.Or(strings.ToLower(img.Type), "image")
+		if kind != "image" && kind != "video" {
+			continue
+		}
+		source := ""
+		if img.ID > 0 {
+			source = fmt.Sprintf("https://civitai.com/images/%d", img.ID)
+		}
+		items = append(items, item{ID: img.ID, URL: link.String(), Kind: kind, Username: creator, BaseModel: baseModel, Source: source})
+	}
+	return items
+}
+
+// lookThumb fetches a safe resized WebP preview for a Civitai picture or video within a bounded
+// timeout and byte limit.
+func (s *service) lookThumb(ctx context.Context, src string) ([]byte, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, lookTimeout)
+	defer cancel()
+	fetch := func(ctx context.Context) (io.ReadCloser, error) {
+		return s.fetchPicture(ctx, src)
+	}
+	if strings.HasPrefix(src, imageHost) {
+		fetch = s.fetchRendition(src)
+	}
+	return s.Media.RemoteThumbData(fetchCtx, src, fetch, maxLookBytes)
 }
