@@ -22,7 +22,7 @@ type variation struct {
 }
 
 func (v variation) variants(provider func(kind, model string) store.Provider) ([]variantInput, error) {
-	if len(v.Values) < 2 || len(v.Values) > maxVariants || v.Axis == "strength" && v.LoRA == "" {
+	if len(v.Values) < 2 || v.Axis == "strength" && v.LoRA == "" {
 		return nil, errInput
 	}
 	if provider == nil {

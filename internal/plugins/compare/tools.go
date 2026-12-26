@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -48,10 +47,10 @@ func (s *service) tools() map[string]plugin.Tool {
 "vary":{"type":"object","additionalProperties":false,"description":"run: one base run that changes along one axis.","properties":{
 "axis":{"enum":["seed","prompt","size","model","strength"],"description":"What changes."},
 "base":`+variant+`,
-"values":{"type":"array","minItems":2,"maxItems":26,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
+"values":{"type":"array","minItems":2,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
-"variants":{"type":"array","minItems":1,"maxItems":26,"items":`+variant+`,"description":"run: two or more variants spelt out, instead of vary; add: the variants to add."},
-"media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
+"variants":{"type":"array","minItems":1,"items":`+variant+`,"description":"run: two or more variants spelt out, instead of vary; add: the variants to add."},
+"media":{"type":"array","items":{"type":"integer"},"minItems":2,"description":"run: compare these gallery images as they are, instead of making new ones."},
 "choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
 "winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
@@ -93,7 +92,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if len(args.Media) > 0 {
 			out, err := s.fromMedia(ctx, a, input)
 			if errors.Is(err, errInput) {
-				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
+				return nil, plugin.ToolError{Message: "Give 2 or more distinct gallery images, without variants, vary or source"}
 			}
 			return out, err
 		}
@@ -115,7 +114,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
-			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}
+			return nil, plugin.ToolError{Message: "Give a prompt and 2 or more variants of image or video models, or one axis to vary"}
 		}
 		if err != nil {
 			return nil, err
@@ -139,7 +138,8 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		var chosen []variantInput
 		for i, variant := range input.Variants {
-			if slices.ContainsFunc(args.Choices, func(c string) bool { return strings.EqualFold(strings.TrimSpace(c), string(rune('A'+i))) }) {
+			want := variantLetter(i)
+			if slices.ContainsFunc(args.Choices, func(c string) bool { return strings.EqualFold(strings.TrimSpace(c), want) }) {
 				chosen = append(chosen, variant)
 			}
 		}
@@ -161,10 +161,14 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		return plugin.Invoke(ctx, s.variants, a, http.MethodPost, "/", values, map[string]any{"variants": args.Variants})
 	case "retry":
-		if len(args.Choices) != 1 || len(strings.TrimSpace(args.Choices[0])) != 1 {
+		if len(args.Choices) != 1 {
 			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
 		}
-		values["position"] = strconv.Itoa(int(unicode.ToUpper(rune(strings.TrimSpace(args.Choices[0])[0])) - 'A'))
+		pos, ok := parseVariantLetter(args.Choices[0])
+		if !ok {
+			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
+		}
+		values["position"] = strconv.Itoa(pos)
 		return plugin.Invoke(ctx, s.retryVariant, a, http.MethodPost, "/", values, nil)
 	case "rename":
 		return plugin.Invoke(ctx, s.edit, a, http.MethodPatch, "/", values, map[string]string{"title": args.Title})

@@ -5,7 +5,7 @@ import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { iteratePath, listing as listingTrail, trail } from "../iterate/shown";
-import { indicator, leaving, page, setLeaving, type Page } from "./pages";
+import { dockBar, floatingChrome, indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */
 const EDGE = 24;
@@ -114,16 +114,50 @@ export function pageSwipe(
     }
   };
 
-  /** The indicator between the tabs of the two pages in view, stretching at either end. */
+  /** The indicator between the tabs and any shared dock/floating chrome animate 1:1 with the swipe. */
   const point = (x: number) => {
-    const bar = indicator.el;
-    if (!bar) return;
     const at = home - x / step,
       stop = Math.min(row.length - 1, Math.max(0, at)),
       from = rowTabs[Math.floor(stop)]!,
-      to = rowTabs[Math.ceil(stop)]!;
-    bar.style.transformOrigin = at < 0 ? "left" : "right";
-    bar.style.transform = `translateX(${(from + (to - from) * (stop % 1)) * 100}%) scaleX(${1 + STRETCH * Math.abs(at - stop)})`;
+      to = rowTabs[Math.ceil(stop)]!,
+      frac = stop % 1;
+    const bar = indicator.el;
+    if (bar) {
+      bar.style.transformOrigin = at < 0 ? "left" : "right";
+      bar.style.transform = `translateX(${(from + (to - from) * frac) * 100}%) scaleX(${1 + STRETCH * Math.abs(at - stop)})`;
+    }
+    const dock = dockBar.el;
+    if (dock && dockBar.wantedOn) {
+      const fromPage = row[Math.floor(stop)]!,
+        toPage = row[Math.ceil(stop)]!;
+      const a = dockBar.wantedOn(fromPage) ? 1 : 0,
+        b = dockBar.wantedOn(toPage) ? 1 : 0;
+      if (a !== b) {
+        const vis = a + (b - a) * frac;
+        const { style } = dock;
+        style.transition = "none";
+        style.visibility = vis > 0.01 ? "visible" : "hidden";
+        style.opacity = String(Math.round(vis * 1000) / 1000);
+        style.transform =
+          vis >= 0.999
+            ? ""
+            : `translate3d(0, ${Math.round((1 - vis) * 28 * 10) / 10}px, 0) scale(${(0.97 + 0.03 * vis).toFixed(4)})`;
+        style.pointerEvents = "none";
+      } else if (dock.style.transition === "none") {
+        dock.style.transition =
+          dock.style.visibility =
+          dock.style.opacity =
+          dock.style.transform =
+          dock.style.pointerEvents =
+            "";
+      }
+    }
+    const pill = floatingChrome.el;
+    if (pill) {
+      const fade = Math.max(0, 1 - Math.min(1, Math.abs(x / step) * 2));
+      pill.style.transition = "none";
+      pill.style.opacity = String(Math.round(fade * 1000) / 1000);
+    }
   };
   const place = (x: number) => {
     if (homeEl) shift(homeEl, x);
@@ -178,6 +212,19 @@ export function pageSwipe(
       const { style } = indicator.el;
       style.transform = `translateX(${pages().indexOf(page()) * 100}%)`;
       style.transformOrigin = style.transition = "";
+    }
+    if (dockBar.el) {
+      const { style } = dockBar.el;
+      style.transition =
+        style.visibility =
+        style.opacity =
+        style.transform =
+        style.pointerEvents =
+          "";
+    }
+    if (floatingChrome.el) {
+      const { style } = floatingChrome.el;
+      style.transition = style.opacity = style.transform = "";
     }
     active = false;
     setLeaving(undefined);

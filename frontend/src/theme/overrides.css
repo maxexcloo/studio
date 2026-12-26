@@ -201,6 +201,22 @@ html[data-scroll="page"] .page-view[data-peek] {
     height: auto;
   }
 }
+.composer-dock {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out),
+    visibility 0s linear 0s;
+  will-change: transform, opacity;
+}
+.composer-dock[data-dock-hidden] {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0) scale(0.97);
+  visibility: hidden;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out),
+    visibility 0s linear var(--duration-base);
+}
 html[data-scroll="page"] .composer-dock {
   position: fixed;
   bottom: var(--kb);

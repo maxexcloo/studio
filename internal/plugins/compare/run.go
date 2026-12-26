@@ -16,7 +16,36 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const maxVariants = 26
+// variantLetter names a 0-based variant position as A..Z, AA..AZ, BA...
+func variantLetter(i int) string {
+	var out []byte
+	for n := i + 1; n > 0; {
+		n--
+		out = append(out, byte('A'+n%26))
+		n /= 26
+	}
+	for l, r := 0, len(out)-1; l < r; l, r = l+1, r-1 {
+		out[l], out[r] = out[r], out[l]
+	}
+	return string(out)
+}
+
+// parseVariantLetter parses a variant letter (A..Z, AA..AZ, ...) back to its 0-based position.
+func parseVariantLetter(raw string) (int, bool) {
+	s := strings.ToUpper(strings.TrimSpace(raw))
+	if s == "" {
+		return 0, false
+	}
+	n := 0
+	for i := range len(s) {
+		c := s[i]
+		if c < 'A' || c > 'Z' {
+			return 0, false
+		}
+		n = n*26 + int(c-'A') + 1
+	}
+	return n - 1, true
+}
 
 // variantInput is one side of a comparison. Its settings hold a prompt only when it has its own.
 type variantInput struct {
@@ -60,7 +89,7 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
 	}
 }
 
-// fromMedia compares 2 to 26 of the account's images as they are. Each variant keeps its image's
+// fromMedia compares 2 or more of the account's images as they are. Each variant keeps its image's
 // model and settings, so Again generates them afresh. Without a prompt, the first image's names it.
 func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput) (submission, error) {
 	input.Title = strings.TrimSpace(input.Title)
@@ -68,7 +97,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		input.Title = "Comparison"
 	}
 	if len(input.Variants) > 0 || input.Vary != nil || input.SourceID != nil || len(input.MediaIDs) < 2 ||
-		len(input.MediaIDs) > maxVariants || !store.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
+		!store.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
 		return submission{}, errInput
 	}
 	items, err := s.Store.VisibleMedia(ctx, a.ID, input.MediaIDs)
@@ -201,9 +230,6 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 		if err != nil {
 			return err
 		}
-		if count+len(jobs) > maxVariants {
-			return errConflict
-		}
 		return insertVariants(ctx, tx, &out, count, asked, jobs, base.Variants)
 	})
 	if plugin.Respond(w, err, notFound) {
@@ -215,7 +241,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 // comparisonJobs are the variants' jobs and the inputs they asked for, with the shared prompt
 // where a variant has none of its own, which the variants keep to run again.
 func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
-	if len(input.Variants) == 0 || len(input.Variants) > maxVariants {
+	if len(input.Variants) == 0 {
 		return nil, nil, errInput
 	}
 	jobs := make([]store.Job, 0, len(input.Variants))

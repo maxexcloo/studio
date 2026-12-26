@@ -4,9 +4,6 @@ import type { MediaModel } from "../../queries/models";
 import type { Compare } from "./draft";
 import { stateOf } from "./profile";
 
-/** Studio compares at most this many variants at once. */
-export const maxVariants = 26;
-
 type Mix = { name: string; strength: number }[];
 
 /** Every combination of the compared LoRAs' strengths. */
@@ -46,7 +43,6 @@ export function compareProblem(c: Compare, p: MediaModel, all: MediaModel[]) {
   const n = variantCount(c);
   if (c.axis === "lora" && !c.loras?.length) return "Choose a LoRA to compare.";
   if (n < 2) return "Add at least two values to compare.";
-  if (n > maxVariants) return `Choose at most ${maxVariants} variants to compare.`;
   const models = c.axis === "model" ? all.filter((m) => c.values.includes(m.id)) : [p];
   for (const m of models) {
     const blocked = stateOf(m.state).blocked;

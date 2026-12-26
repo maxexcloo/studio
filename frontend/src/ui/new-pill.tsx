@@ -17,12 +17,14 @@ export function NewPill(props: {
   direction?: "up" | "down";
   /** Over a deck, whose card has a header of its own to stay clear of, below the chips on a phone. */
   deck?: boolean;
+  ref?: (el: HTMLElement) => void;
   onClick: () => void;
 }) {
   const down = () => props.direction === "down";
   return (
     <Show when={!scrolling()}>
       <Button
+        ref={props.ref}
         variant="tertiary"
         size="sm"
         onClick={() => props.onClick()}

@@ -43,6 +43,10 @@ export const [layerTitle, setLayerTitle] = createSignal<string>();
 /** The top bar's tab indicator, which follows the pages as they slide. */
 export const indicator: { el?: HTMLElement } = {};
 
+/** Shared floating dock & pill refs so page swipes animate them in/out 1:1 with the finger. */
+export const dockBar: { el?: HTMLElement; wantedOn?: (p: Page) => boolean } = {};
+export const floatingChrome: { el?: HTMLElement } = {};
+
 /**
  * The page a tap on another tab slides out, with its address and scroll as they were, until the
  * slide ends.

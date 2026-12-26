@@ -24,7 +24,16 @@ import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
-import { isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
+import {
+  floatingChrome,
+  isPage,
+  layerTitle,
+  page,
+  setPage,
+  setPagePlace,
+  TABS,
+  usePages,
+} from "./pages";
 import { pluginList } from "./plugins";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
@@ -228,7 +237,19 @@ function Shell(props: { children: JSX.Element }) {
         <div class="relative flex min-h-0 flex-1 flex-col">
           <PageStack />
           <Show when={awayNotice()}>
-            {(n) => <NewPill label={n().message} deck={onDeck()} onClick={n().show} />}
+            {(n) => (
+              <NewPill
+                ref={(el) => {
+                  floatingChrome.el = el;
+                  onCleanup(() => {
+                    if (floatingChrome.el === el) floatingChrome.el = undefined;
+                  });
+                }}
+                label={n().message}
+                deck={onDeck()}
+                onClick={n().show}
+              />
+            )}
           </Show>
           <Loading fallback={null}>
             <Dock />

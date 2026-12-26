@@ -43,6 +43,17 @@ export function distinct(labels: string[]) {
   return labels.map((l, i) => parts[i].filter((p) => !shared.includes(p)).join(" · ") || l);
 }
 
+/** Names a 0-based variant position as A..Z, AA..AZ, BA... */
+const letter = (i: number) => {
+  let out = "";
+  for (let n = i + 1; n > 0;) {
+    n--;
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26);
+  }
+  return out;
+};
+
 /** Variants that would share a name add their letter. */
 function names(
   c: CompareComparison,
@@ -57,9 +68,7 @@ function names(
     const titleOf = (id: string) => loraTitle(id) ?? v.media?.[0]?.loraNames?.[id];
     return (own[i] && loraLabel(own[i], titleOf)) || differ[i] || modelName(v.model) || "Variant";
   });
-  return all.map((n, i) =>
-    all.indexOf(n) === all.lastIndexOf(n) ? n : `${n} ${String.fromCharCode(65 + i)}`,
-  );
+  return all.map((n, i) => (all.indexOf(n) === all.lastIndexOf(n) ? n : `${n} ${letter(i)}`));
 }
 
 /** Each variant's results in order, or the variant alone while it has none. */
