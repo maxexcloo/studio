@@ -55,3 +55,33 @@ func TestGrokUsageHoldsUntilTheWeekResets(t *testing.T) {
 		t.Fatalf("a new week should release the hold: %+v", usage)
 	}
 }
+
+func TestGrokUsageKeepsMultiAccountHoldWhenCredentialsFail(t *testing.T) {
+	var failCreds atomic.Bool
+	management := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v8/management/credentials":
+			if failCreds.Load() {
+				http.Error(w, "down", 502)
+				return
+			}
+			fmt.Fprint(w, `{"files":[{"provider":"xai","auth_index":"a"},{"provider":"xai","auth_index":"b"}]}`)
+		case "/v8/management/requests/api-call":
+			fmt.Fprint(w, `{"status_code":200,"body":"{\"config\":{\"creditUsagePercent\":90,\"currentPeriod\":{\"end\":\"2999-01-01T00:00:00+00:00\"}}}"}`)
+		}
+	}))
+	defer management.Close()
+	t.Setenv("STUDIO_TEST_CLIPROXY_MULTI", "management")
+	g, err := newGrokUsage(&grokUsageSource{URL: management.URL, KeyEnv: "STUDIO_TEST_CLIPROXY_MULTI"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.held(t.Context()) {
+		t.Fatal("expected multi-account hold")
+	}
+	failCreds.Store(true)
+	g.refresh()
+	if !g.held(t.Context()) {
+		t.Fatal("transient /credentials failure dropped multi-account hold")
+	}
+}

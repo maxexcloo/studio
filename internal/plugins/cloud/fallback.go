@@ -54,8 +54,8 @@ func refusal(err error) string {
 	return ""
 }
 
-// userError maps raw upstream billing, quota, account or 502 gateway errors to neutral user-facing
-// messages without leaking provider billing URLs, logging the raw detail server-side at WARN.
+// userError maps raw upstream billing, quota, account, auth, gateway or internal errors to neutral
+// user-facing messages without leaking provider URLs, paths or credentials, logging raw detail at WARN.
 func userError(err error) error {
 	upstream, ok := errors.AsType[*remote.Error](err)
 	if !ok {
@@ -68,6 +68,18 @@ func userError(err error) error {
 	case upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504:
 		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
 		return errors.New(radiance.GatewayErrorMessage)
+	case upstream.Status == 401:
+		slog.Warn("Cloud provider authentication error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		return errors.New("The cloud provider refused Studio's credentials")
+	case upstream.Status >= 500:
+		slog.Warn("Cloud provider error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		return errors.New("The cloud provider could not complete this request")
+	case upstream.Status >= 400 && upstream.Status < 500:
+		if safe := radiance.SafeMessage(upstream.Message); safe != "" {
+			return errors.New("The provider refused this: " + radiance.Truncate(safe, 240))
+		}
+		slog.Warn("Cloud provider refusal", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		return errors.New("The cloud provider refused this request")
 	}
 	return err
 }

@@ -123,7 +123,14 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
 	gateway.Samples = db
-	gateway.ResolveModel = func(model string) string { return upstreamModel(listed.cached(), model) }
+	gateway.ResolveModel = func(model string) string {
+		if all := listed.cached(); len(all) > 0 {
+			return upstreamModel(all, model)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return resolve(ctx, model)
+	}
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
 	// on once; "" when ctx doesn't allow it or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {

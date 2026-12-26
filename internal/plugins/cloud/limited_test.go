@@ -35,6 +35,18 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	if refusal(gw502) != "quota" || userError(gw502).Error() != radiance.BillingErrorMessage {
 		t.Fatalf("502 billing error not handled: refusal=%q err=%q", refusal(gw502), userError(gw502))
 	}
+	auth401 := &remote.Error{Status: 401, Message: "invalid key sk-secret12345 at https://gw.example.test"}
+	if got := userError(auth401).Error(); strings.Contains(got, "sk-secret") || strings.Contains(got, "gw.example.test") {
+		t.Fatalf("401 error leaked: %q", got)
+	}
+	err500 := &remote.Error{Status: 500, Message: "dial tcp 10.0.0.5:8080: refused"}
+	if got := userError(err500).Error(); strings.Contains(got, "10.0.0.5") {
+		t.Fatalf("500 error leaked: %q", got)
+	}
+	refusal400 := &remote.Error{Status: 400, Message: "see https://internal.example.test/docs"}
+	if got := userError(refusal400).Error(); strings.Contains(got, "internal.example.test") {
+		t.Fatalf("400 URL leaked: %q", got)
+	}
 
 	var deletes atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,5 +74,8 @@ func TestPollErrorPreservesReasonAndSanitisesBilling(t *testing.T) {
 	}
 	if got := pollError("expired", nil).Error(); got != "cloud video ended with status expired" {
 		t.Fatalf("fallback status lost: %q", got)
+	}
+	if got := pollError("failed", json.RawMessage(`{"message":"upstream 10.0.0.5:8080 failed at https://internal.example.test"}`)).Error(); got != "cloud video ended with status failed" {
+		t.Fatalf("internal poll error leaked: %q", got)
 	}
 }
