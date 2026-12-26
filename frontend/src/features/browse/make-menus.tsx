@@ -49,17 +49,36 @@ function chosen(
   real: () => Promise<MenuItem[]>,
   path: string[] = [],
 ): MenuItem[] {
+  let busy = false;
   return rows.map((row): MenuItem => {
     const at = [...path, row.label];
-    const run = () =>
-      void real().then(
-        (own) => {
-          let found: MenuItem | undefined;
-          for (const label of at) found = (found?.items ?? own).find((r) => r.label === label);
-          if (found && !found.disabled) found.onSelect?.();
-        },
-        (e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't import"),
-      );
+    const run = () => {
+      if (busy) return;
+      busy = true;
+      const id = toast.loading("Importing…");
+      void real()
+        .then(
+          (own) => {
+            toast.dismiss(id);
+            const find = (labels: string[]) => {
+              let found: MenuItem | undefined;
+              for (const label of labels)
+                found = (found?.items ?? own).find((r) => r.label === label);
+              return found;
+            };
+            let found = find(at);
+            // If the imported file carried its own prompt (e.g. PNG metadata or an OP comment),
+            // Recreate With AI gives way to Recreate in Composer with that prompt ready to run.
+            if (!found && at[0] === "Recreate With AI") found = find(["Recreate in Composer"]);
+            if (found && !found.disabled) found.onSelect?.();
+            else toast("That action isn't available for this item.");
+          },
+          (e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't import", { id }),
+        )
+        .finally(() => {
+          busy = false;
+        });
+    };
     return {
       ...row,
       ...(row.items && { items: chosen(row.items, real, at) }),

@@ -25,8 +25,9 @@ type EditInput struct {
 }
 
 type editResult struct {
-	Prompt string      `json:"prompt"`
-	Jobs   []store.Job `json:"jobs"`
+	Prompt  string      `json:"prompt"`
+	Prompts []string    `json:"prompts,omitempty"`
+	Jobs    []store.Job `json:"jobs"`
 }
 
 // Edit rewrites the item's prompt through the prompt assistant, then queues the change. When the
@@ -79,9 +80,19 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return editResult{}, err
 	}
 	draft, err := s.assist(ctx, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
-		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode)})
+		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode), Variants: input.Count})
 	if err != nil {
 		return editResult{}, err
+	}
+	if len(draft.Variations) > 0 {
+		reuse := queue.Reuse{Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff}
+		if input.Mode == "edit" {
+			reuse.Reference = true
+		} else {
+			reuse.SameSeed = true
+		}
+		jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
+		return editResult{Prompt: draft.Variations[0], Prompts: draft.Variations, Jobs: jobs}, err
 	}
 	var prompt string
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {

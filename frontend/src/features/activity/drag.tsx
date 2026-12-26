@@ -1,13 +1,24 @@
-import { GripVertical } from "lucide";
-import { createSignal } from "solid-js";
+import { ArrowDown, ArrowUp, GripVertical } from "lucide";
+import { createSignal, Show } from "solid-js";
 
 import { reorder } from "../../lib/drag";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
 /** A movable row's place among the movable rows, for its `data-order`, and its handle. */
 export type Drag = {
   at: () => number;
   grip: (el: HTMLElement) => void;
+};
+
+/** Click/tap move actions for a waiting group, run, or job. */
+export type MoveActions = {
+  canUp: boolean;
+  canDown: boolean;
+  onUp: () => void;
+  onDown: () => void;
+  onFront?: () => void;
+  onBack?: () => void;
 };
 
 /**
@@ -61,6 +72,32 @@ export function createReorder(
   };
   return { drag, order, reset: () => setOrder(undefined) };
 }
+
+/** Up/Down click buttons for moving a waiting group, set, or job. */
+export const MoveButtons = (props: { label: string; move?: MoveActions }) => (
+  <Show when={props.move && (props.move.canUp || props.move.canDown)}>
+    <div class="flex shrink-0 items-center">
+      <Button
+        size="sm"
+        variant="ghost"
+        label={`Move ${props.label} Up`}
+        disabled={!props.move!.canUp}
+        onClick={() => props.move!.onUp()}
+      >
+        <Icon of={ArrowUp} />
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        label={`Move ${props.label} Down`}
+        disabled={!props.move!.canDown}
+        onClick={() => props.move!.onDown()}
+      >
+        <Icon of={ArrowDown} />
+      </Button>
+    </div>
+  </Show>
+);
 
 /** The drag handle; focused, ↑ and ↓ move the row a place. */
 export const Grip = (props: { drag: Drag }) => (

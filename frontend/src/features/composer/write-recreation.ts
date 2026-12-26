@@ -1,6 +1,7 @@
-// Recreate With AI: for an image Studio has no prompt for, the assistant describes it and writes a
-// prompt for the image model. Studio writes it in the background; its `chat.recreation` event
-// brings it, so this watches the answer rather than polling.
+// Recreate With AI: for an image or video Studio has no prompt for, the assistant describes it
+// (from sampled keyframes for a video) and writes a prompt for the chosen model. Studio writes it
+// in the background; its `chat.recreation` event brings it, so this watches the answer rather than
+// polling.
 import { QueryObserver } from "@tanstack/solid-query";
 
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
@@ -10,7 +11,7 @@ import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { composer, stageRecreation } from "./draft";
+import { composer, referenceOf, stageRecreation } from "./draft";
 import { useOpenComposer } from "./over";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
@@ -36,9 +37,9 @@ async function recreation(id: number, model: string) {
 }
 
 /**
- * Writes an image's recreation for the model the composer's image draft would run, and opens the
- * composer on it, with the image as a reference when `image`. Stop stops waiting for it, and a
- * failure offers `instead` beside why.
+ * Writes an image's or video's recreation for the model the composer's draft would run, and opens
+ * the composer on it, with the item (or a video's opening frame) as a reference when `reference`.
+ * Stop stops waiting for it, and a failure offers `instead` beside why.
  */
 export function useRecreateWithAI() {
   const openComposer = useOpenComposer();
@@ -46,13 +47,23 @@ export function useRecreateWithAI() {
   const work = useWorkDefaults();
   const models = useMediaModels();
   // The model the composer would run: the draft's, else Studio's default, else the first ready.
-  const model = () =>
-    composer.image.model || work.data?.imageModel || firstReady(models.list("image"))?.id;
+  const model = (kind: "image" | "video" = "image") =>
+    kind === "video"
+      ? composer.video.model || work.data?.videoModel || firstReady(models.list("video"))?.id
+      : composer.image.model || work.data?.imageModel || firstReady(models.list("image"))?.id;
   return {
-    /** Whether Studio writes recreations for this account: Chat on, the prompt assistant allowed and a model to write for. */
-    available: () =>
-      hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!model(),
-    run: (m: StoreMedia, image: boolean, instead?: { label: string; onClick: () => void }) => {
+    /** Whether Studio writes recreations for this account and kind: Chat on, the prompt assistant allowed and a model to write for. */
+    available: (kind: "image" | "video" = "image") =>
+      hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!model(kind),
+    run: (
+      m: StoreMedia,
+      reference: boolean,
+      instead?: { label: string; onClick: () => void },
+      targetKind?: "image" | "video",
+    ) => {
+      const kind: "image" | "video" = targetKind ?? (m.kind === "video" ? "video" : "image");
+      const target = model(kind);
+      if (!target) return;
       let cancelled = false;
       const toastId = toast.loading("Writing a prompt…", {
         action: {
@@ -63,10 +74,15 @@ export function useRecreateWithAI() {
           },
         },
       });
-      recreation(m.id, model()!).then(
-        (written) => {
+      const frame = reference
+        ? m.kind === "video"
+          ? referenceOf(m, 0)
+          : Promise.resolve(m.id)
+        : Promise.resolve(undefined);
+      Promise.all([recreation(m.id, target), frame]).then(
+        ([written, refId]) => {
           if (cancelled) return;
-          stageRecreation(m.id, written, image);
+          stageRecreation(m, written, refId, kind);
           toast.dismiss(toastId);
           openComposer();
         },

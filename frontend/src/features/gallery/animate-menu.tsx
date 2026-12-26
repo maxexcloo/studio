@@ -80,7 +80,10 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
       ? reviewPrompt({
           kind: "video",
           write: () => motionPrompt(m, extra),
-          run: (prompt) => animatePrompt(m, prompt),
+          run: async (result) => {
+            const list = Array.isArray(result) ? result : [result];
+            for (const prompt of list) await animatePrompt(m, prompt);
+          },
           settings: () => settings(m),
         })
       : void animateWith([m], extra);

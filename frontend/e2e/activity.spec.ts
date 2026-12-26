@@ -224,6 +224,62 @@ test.describe(() => {
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moved).toEqual({ ids: [2], position: 0 });
   });
+
+  test("Waiting separates Images, Videos and Dream and lets groups, sets and jobs move by clicking @shared", async ({
+    page,
+  }) => {
+    const job = (
+      id: number,
+      groupId: number,
+      line: number,
+      kind = "image",
+      origin = "composer",
+    ) => ({
+      createdAt: id,
+      groupId,
+      id,
+      kind,
+      line,
+      model: kind === "video" ? "fixture-video" : "fixture-image",
+      origin,
+      progress: 0,
+      prompt: `Job ${id}`,
+      title: `Job ${id}`,
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "queued",
+      updatedAt: id,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            job(10, 100, 1, "image"),
+            job(11, 100, 2, "image"),
+            job(20, 200, 3, "video"),
+            job(30, 300, 4, "image", "dream"),
+          ],
+        },
+      }),
+    );
+    const moves: unknown[] = [];
+    await page.route("**/api/queue/position", (route) => {
+      moves.push(route.request().postDataJSON());
+      return route.fulfill({ json: [] });
+    });
+    const queue = await openActivity(page);
+    await expect(queue.getByText(/^Images\s*2$/)).toBeVisible();
+    await expect(queue.getByText(/^Videos\s*1$/)).toBeVisible();
+    await expect(queue.getByText(/^Dream\s*1$/)).toBeVisible();
+    // Moving the Videos group up places its waiting job ahead of Images.
+    await queue.getByRole("button", { name: "Move Videos Up", exact: true }).click();
+    await expect.poll(() => moves.at(-1)).toEqual({ ids: [20], position: 0 });
+    // Inside the 2-image set, moving the second image up reorders it ahead of the first.
+    await queue.getByRole("button", { name: "Move Job Up", exact: true }).nth(1).click();
+    await expect.poll(() => moves.at(-1)).toEqual({ ids: [11], position: 0 });
+  });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({
       createdAt: id,

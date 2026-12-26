@@ -1,23 +1,33 @@
-import { ChevronDown, Pause, Play, RotateCw, Square, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import {
+  ArrowDownToLine,
+  ArrowUpToLine,
+  ChevronDown,
+  Pause,
+  Play,
+  RotateCw,
+  Square,
+  X,
+} from "lucide";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
   useGroupCancelWaiting,
   useGroupClearFailed,
   useGroupRetryFailed,
   useGroupStop,
+  useMove,
   usePauseGroup,
 } from "../../queries/jobs";
 import { useModelName } from "../../queries/models";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
-import { Menu, MoreButton } from "../../ui/menu";
+import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
 import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { Grip, type Drag } from "./drag";
-import { runTitle, type Entry } from "./model";
+import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "./drag";
+import { placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { useSpeedItem } from "./speed";
 
@@ -28,13 +38,15 @@ export function RunGroup(props: {
   rows: number;
   ctx: RowContext;
   drag?: Drag;
+  move?: MoveActions;
 }) {
   const speed = useSpeedItem();
   const pause = usePauseGroup(),
     stop = useGroupStop(),
     cancelWaiting = useGroupCancelWaiting(),
     retry = useGroupRetryFailed(),
-    clear = useGroupClearFailed();
+    clear = useGroupClearFailed(),
+    move = useMove();
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
   // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
@@ -71,6 +83,135 @@ export function RunGroup(props: {
   );
   const [open, setOpen] = createSignal(true);
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
+  // Waiting jobs inside a multi-job set can also be reordered individually by click or drag.
+  const waitingIds = createMemo(
+    () => props.entry.jobs.filter((j) => j.status === "queued").map((j) => String(j.id)),
+    { equals: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]) },
+  );
+  const canReorderChildren = () => props.entry.section === "Waiting" && waitingIds().length > 1;
+  const moveChild = (order: string[], movedId: string) => {
+    const at = order.indexOf(movedId);
+    const idNum = Number(movedId);
+    const below = order[at + 1];
+    const above = order[at - 1];
+    const target = below ? { before: [Number(below)] } : { after: [Number(above)] };
+    return move.mutate(placedBlock(props.ctx.line, [idNum], target));
+  };
+  const childReorder = createReorder(
+    waitingIds,
+    () => true,
+    (order, movedId) => void moveChild(order, movedId).catch(childReorder.reset),
+  );
+  createEffect(waitingIds, () => childReorder.reset());
+  const shownJobs = createMemo(() => {
+    const list = props.entry.jobs.slice(0, props.rows);
+    const order = childReorder.order();
+    if (!order || !canReorderChildren()) return list;
+    const byId = new Map(list.map((j) => [String(j.id), j]));
+    const next = order.map((k) => byId.get(k)).filter((j): j is (typeof list)[number] => !!j);
+    const rest = list.filter((j) => !order.includes(String(j.id)));
+    return [...next, ...rest];
+  });
+  const childMove = (jobId: number): MoveActions | undefined => {
+    if (!canReorderChildren()) return undefined;
+    const at = waitingIds().indexOf(String(jobId));
+    if (at < 0) return undefined;
+    const swap = (delta: number | "front" | "back") => {
+      const current = waitingIds();
+      const idx = current.indexOf(String(jobId));
+      if (idx < 0) return;
+      const to = delta === "front" ? 0 : delta === "back" ? current.length - 1 : idx + delta;
+      if (to < 0 || to >= current.length || to === idx) return;
+      const next = [...current];
+      next.splice(to, 0, ...next.splice(idx, 1));
+      void moveChild(next, String(jobId)).catch(() => {});
+    };
+    return {
+      canUp: at > 0,
+      canDown: at < waitingIds().length - 1,
+      onUp: () => swap(-1),
+      onDown: () => swap(1),
+      onFront: () => swap("front"),
+      onBack: () => swap("back"),
+    };
+  };
+  const moveMenuItems = (): MenuItem[] => [
+    ...(props.move?.onFront && props.move.canUp
+      ? [
+          {
+            label: "Move to Front",
+            icon: <Icon of={ArrowUpToLine} />,
+            onSelect: props.move.onFront,
+          },
+        ]
+      : []),
+    ...(props.move?.onBack && props.move.canDown
+      ? [
+          {
+            label: "Move to Back",
+            icon: <Icon of={ArrowDownToLine} />,
+            onSelect: props.move.onBack,
+          },
+        ]
+      : []),
+  ];
+  const menuItems = (): MenuItem[] => {
+    const moveRows = moveMenuItems();
+    if (props.entry.dream) return moveRows;
+    return [
+      ...moveRows,
+      {
+        label: held() ? "Resume Run" : "Pause Run",
+        description: pauseRun(held()),
+        divider: moveRows.length > 0,
+        icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
+        onSelect: () => pause.mutate({ group: id(), paused: !held() }),
+      },
+      ...speed(props.entry.jobs),
+      {
+        label: "Clear Failed",
+        icon: <Icon of={X} />,
+        divider: true,
+        disabled: !has("failed"),
+        onSelect: () => clear.mutate(id()),
+      },
+      {
+        label: "Retry Failed",
+        icon: <Icon of={RotateCw} />,
+        disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
+        onSelect: () => retry.mutate(id()),
+      },
+      {
+        label: "Stop Waiting",
+        description: "Stops what hasn't started.",
+        icon: <Icon of={Square} class="fill-current" />,
+        danger: true,
+        divider: true,
+        disabled: !has("queued"),
+        onSelect: () =>
+          confirmAction({
+            title: "Stop Waiting",
+            action: "Stop Waiting",
+            body: "This run's waiting generations won't start. What's running carries on.",
+            danger: true,
+            run: () => cancelWaiting.mutate(id()),
+          }),
+      },
+      {
+        label: "Stop Run",
+        icon: <Icon of={Square} class="fill-current" />,
+        danger: true,
+        onSelect: () =>
+          confirmAction({
+            title: "Stop Run",
+            action: "Stop Run",
+            body: "This run's waiting and running generations stop. Results already saving are kept.",
+            danger: true,
+            run: () => stop.mutate(id()),
+          }),
+      },
+    ];
+  };
   return (
     <div data-order={props.drag?.at()}>
       <div class="flex min-h-11 items-center gap-2 py-2">
@@ -106,70 +247,32 @@ export function RunGroup(props: {
           </Show>
         </div>
         <div class="flex shrink-0 items-center">
+          <MoveButtons label="Run" move={props.move} />
           <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-          <Show when={!props.entry.dream}>
+          <Show when={menuItems().length}>
             <Menu
               label="More"
               trigger={(p) => <MoreButton {...p} size="sm" />}
-              items={[
-                {
-                  label: held() ? "Resume Run" : "Pause Run",
-                  description: pauseRun(held()),
-                  icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
-                  onSelect: () => pause.mutate({ group: id(), paused: !held() }),
-                },
-                ...speed(props.entry.jobs),
-                {
-                  label: "Clear Failed",
-                  icon: <Icon of={X} />,
-                  divider: true,
-                  disabled: !has("failed"),
-                  onSelect: () => clear.mutate(id()),
-                },
-                {
-                  label: "Retry Failed",
-                  icon: <Icon of={RotateCw} />,
-                  disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
-                  onSelect: () => retry.mutate(id()),
-                },
-                {
-                  label: "Stop Waiting",
-                  description: "Stops what hasn't started.",
-                  icon: <Icon of={Square} class="fill-current" />,
-                  danger: true,
-                  divider: true,
-                  disabled: !has("queued"),
-                  onSelect: () =>
-                    confirmAction({
-                      title: "Stop Waiting",
-                      action: "Stop Waiting",
-                      body: "This run's waiting generations won't start. What's running carries on.",
-                      danger: true,
-                      run: () => cancelWaiting.mutate(id()),
-                    }),
-                },
-                {
-                  label: "Stop Run",
-                  icon: <Icon of={Square} class="fill-current" />,
-                  danger: true,
-                  onSelect: () =>
-                    confirmAction({
-                      title: "Stop Run",
-                      action: "Stop Run",
-                      body: "This run's waiting and running generations stop. Results already saving are kept.",
-                      danger: true,
-                      run: () => stop.mutate(id()),
-                    }),
-                },
-              ]}
+              items={menuItems()}
             />
           </Show>
         </div>
       </div>
       <Reveal when={open()}>
-        <div class="divide-y divide-separator border-t border-separator">
-          <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
-            {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
+        <div
+          data-reorder={canReorderChildren() ? "" : undefined}
+          class="divide-y divide-separator border-t border-separator"
+        >
+          <For each={shownJobs()} keyed={(j) => j.id}>
+            {(job) => (
+              <JobRow
+                job={job()}
+                ctx={props.ctx}
+                run={props.entry}
+                drag={canReorderChildren() ? childReorder.drag(String(job().id)) : undefined}
+                move={childMove(job().id)}
+              />
+            )}
           </For>
         </div>
       </Reveal>

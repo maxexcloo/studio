@@ -402,18 +402,41 @@ export function addReference(id: number) {
   touch();
 }
 
-/** An image's AI-written recreation as the image draft, for review; the image itself joins when `image`. */
-export const stageRecreation = (id: number, r: ChatRecreation, image: boolean) =>
+/** An image's or video's AI-written recreation as its draft, for review; `refId` joins as reference or start frame. */
+export const stageRecreation = (
+  m: StoreMedia,
+  r: ChatRecreation,
+  refId?: number,
+  target: "image" | "video" = m.kind === "video" ? "video" : "image",
+) => {
+  const loras = (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true }));
+  if (target === "video") {
+    replaceDraft("video", {
+      ...fresh("video"),
+      prompt: r.prompt ?? "",
+      negative: r.negative ?? "",
+      model: r.model,
+      aspect: aspectOf(m) ?? fresh("video").aspect,
+      seconds: r.seconds ? Math.round(r.seconds) : 0,
+      loras,
+      references: refId ? [refId] : [],
+      videoMode: "frames",
+      parentId: m.id,
+    });
+    return;
+  }
   replaceDraft("image", {
     ...fresh("image"),
     prompt: r.prompt ?? "",
     negative: r.negative ?? "",
     model: r.model,
     size: r.size ?? "",
-    loras: (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-    references: image ? [id] : [],
-    parentId: id,
+    aspect: aspectOf(m) ?? fresh("image").aspect,
+    loras,
+    references: refId ? [refId] : [],
+    parentId: m.id,
   });
+};
 
 /** The picture a reference takes from an item: an image as it is, a video as its frame at `at`, or its last. */
 export async function referenceOf(m: StoreMedia, at = Infinity) {
