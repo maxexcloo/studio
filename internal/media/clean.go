@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -42,7 +41,7 @@ func (f *Files) Clean(ctx context.Context, item store.Media) (io.ReadSeekCloser,
 	if err := f.makeDisplay(ctx, item, cleanSuffix, true); err != nil {
 		return nil, "", err
 	}
-	copied, err := os.Open(f.derivedPath(item.Path, cleanSuffix))
+	copied, err := f.dir.Open(item.Path + cleanSuffix)
 	if err != nil {
 		return nil, "", err
 	}

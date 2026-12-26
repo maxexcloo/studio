@@ -98,14 +98,15 @@ type Updater struct {
 	onChange     func(Status)
 	onRestart    func()
 
-	mu         sync.Mutex
-	status     Status
-	currentTag string
-	etag       string
-	assetURL   string
-	sumsURL    string
-	busy       bool
-	wake       chan struct{}
+	mu          sync.Mutex
+	status      Status
+	currentTag  string
+	etag        string
+	assetURL    string
+	sumsURL     string
+	lastChecked time.Time
+	busy        bool
+	wake        chan struct{}
 }
 
 // InContainer reports whether Studio appears to be running inside a container.
@@ -350,6 +351,8 @@ func CompareVersions(a, b string) int {
 // IsNewer reports whether latest is strictly newer than current. Both must be valid release tags;
 // dev builds (empty current) never return true.
 func IsNewer(current, latest string) bool {
+	current = strings.TrimPrefix(strings.TrimSpace(current), "v")
+	latest = strings.TrimPrefix(strings.TrimSpace(latest), "v")
 	if _, ok := parseParts(current); !ok {
 		return false
 	}
@@ -407,7 +410,7 @@ type releaseAsset struct {
 // Check queries GitHub Releases for the latest Studio release.
 func (u *Updater) Check(ctx context.Context) (Status, error) {
 	u.mu.Lock()
-	if u.busy {
+	if u.busy || u.status.State == StateRestarting {
 		s := u.status
 		u.mu.Unlock()
 		return s, ErrBusy
@@ -450,9 +453,11 @@ func (u *Updater) checkLocked(ctx context.Context, etag string) (Status, error) 
 	}
 	defer res.Body.Close()
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	checkedAt := time.Now()
+	now := checkedAt.UTC().Format(time.RFC3339)
 	if res.StatusCode == http.StatusNotModified {
 		u.mu.Lock()
+		u.lastChecked = checkedAt
 		u.status.State = StateIdle
 		u.status.CheckedAt = now
 		u.status.Error = ""
@@ -488,6 +493,7 @@ func (u *Updater) checkLocked(ctx context.Context, etag string) (Status, error) 
 	u.etag = res.Header.Get("ETag")
 	u.assetURL = assetURL
 	u.sumsURL = sumsURL
+	u.lastChecked = checkedAt
 	u.status.Latest = latest
 	u.status.ReleaseURL = rel.HTMLURL
 	u.status.Available = IsNewer(u.currentTag, latest)
@@ -497,6 +503,12 @@ func (u *Updater) checkLocked(ctx context.Context, etag string) (Status, error) 
 	snap := u.status
 	u.mu.Unlock()
 	u.notify(snap)
+	if snap.Available && snap.Mode == ModeAuto {
+		select {
+		case u.wake <- struct{}{}:
+		default:
+		}
+	}
 	return snap, nil
 }
 
@@ -514,7 +526,7 @@ func (u *Updater) fail(err error) (Status, error) {
 // OnRestart once the new binary is verified and in place.
 func (u *Updater) StartApply(ctx context.Context) (Status, error) {
 	u.mu.Lock()
-	if u.busy {
+	if u.busy || u.status.State == StateRestarting {
 		s := u.status
 		u.mu.Unlock()
 		return s, ErrBusy
@@ -566,7 +578,7 @@ func (u *Updater) StartApply(ctx context.Context) (Status, error) {
 // When force is true, dev builds and already-matching versions may still be replaced (for CLI use).
 func (u *Updater) Apply(ctx context.Context, force bool) (Status, error) {
 	u.mu.Lock()
-	if u.busy {
+	if u.busy || u.status.State == StateRestarting {
 		s := u.status
 		u.mu.Unlock()
 		return s, ErrBusy
@@ -712,7 +724,11 @@ func (u *Updater) downloadBinary(ctx context.Context, assetURL string, expectedS
 		return "", fmt.Errorf("couldn't download update (HTTP %d)", res.StatusCode)
 	}
 	dir := filepath.Dir(u.exePath)
-	tmp, err := os.CreateTemp(dir, ".studio-update-*")
+	pattern := ".studio-update-*"
+	if u.goos == "windows" {
+		pattern = ".studio-update-*.exe"
+	}
+	tmp, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", fmt.Errorf("couldn't stage update in %s: %w", dir, err)
 	}
@@ -802,12 +818,18 @@ func (u *Updater) Run(ctx context.Context) {
 			timer.Stop()
 		}
 	}
-	var lastChecked time.Time
+	// On Windows, startup CleanupOld can race with the previous process exiting.
+	CleanupOld(u.exePath)
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		status := u.Status()
+		u.mu.Lock()
+		status, lastChecked := u.status, u.lastChecked
+		u.mu.Unlock()
+		if status.State == StateRestarting {
+			return
+		}
 		if status.Mode == ModeOff {
 			select {
 			case <-ctx.Done():
@@ -821,10 +843,16 @@ func (u *Updater) Run(ctx context.Context) {
 				if !errors.Is(err, ErrBusy) && ctx.Err() == nil {
 					slog.Warn("Studio update check failed", "error", err)
 				}
+				u.mu.Lock()
+				u.lastChecked = time.Now()
+				lastChecked = u.lastChecked
+				u.mu.Unlock()
 			} else {
 				status = snap
+				u.mu.Lock()
+				lastChecked = u.lastChecked
+				u.mu.Unlock()
 			}
-			lastChecked = time.Now()
 		}
 		if status.Mode == ModeAuto && status.Available && !status.Dev {
 			if u.isIdle == nil || u.isIdle() {

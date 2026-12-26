@@ -28,6 +28,9 @@ func TestVersionParsingAndComparison(t *testing.T) {
 	if !IsNewer("2026.12.26.7564", "2026.12.26.7600") {
 		t.Error("expected newer run number")
 	}
+	if !IsNewer("v2026.12.26.7564", "v2026.12.26.7600") {
+		t.Error("expected v-prefixed versions to compare")
+	}
 	if !IsNewer("2026.9.26.7564", "2026.12.1.100") {
 		t.Error("expected numeric month comparison (12 > 9)")
 	}
@@ -161,6 +164,12 @@ func TestCheckETagAndApply(t *testing.T) {
 	}
 	if string(got) != string(newBinary) {
 		t.Fatalf("binary was not replaced: got %q", got)
+	}
+	if _, err := u.Check(context.Background()); !errors.Is(err, ErrBusy) {
+		t.Fatalf("Check while restarting = %v, want ErrBusy", err)
+	}
+	if _, err := u.StartApply(context.Background()); !errors.Is(err, ErrBusy) {
+		t.Fatalf("StartApply while restarting = %v, want ErrBusy", err)
 	}
 }
 

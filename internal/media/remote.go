@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -192,6 +193,9 @@ func pruneRemote(dir string) {
 	}
 	files := make([]made, 0, len(entries))
 	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
 		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
 			files = append(files, made{entry.Name(), info.ModTime()})
 		}

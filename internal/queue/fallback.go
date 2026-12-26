@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -40,8 +41,11 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	// defaults, then the closest working model.
 	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
 	models = append(models, q.Nearest(ctx, local.Kind, "")...)
+	q.mu.Lock()
+	paused := maps.Clone(q.paused)
+	q.mu.Unlock()
 	for _, model := range models {
-		if model == "" {
+		if model == "" || !paused[model].IsZero() {
 			continue
 		}
 		local.Model = model
@@ -117,6 +121,9 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	if r.run.job.Status == "cancelling" {
+		return false, context.Canceled
+	}
 	q.sample(r.run, errFellBack)
 	moved := r.run.job
 	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.EnhanceAddOns, moved.Fallback = local.Kind, local.Provider, local.Model,
