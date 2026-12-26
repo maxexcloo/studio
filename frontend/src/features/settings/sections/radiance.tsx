@@ -172,15 +172,17 @@ export default function Radiance() {
           </Button>
         }
         primary={
-          <a
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
             href="/admin/radiance/"
             target="_blank"
             rel="noopener noreferrer"
-            class="button button--secondary button--sm"
           >
             Dashboard
             <Icon of={ExternalLink} class="size-3.5 opacity-70" />
-          </a>
+          </Button>
         }
       />
       <Show
