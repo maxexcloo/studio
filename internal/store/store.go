@@ -227,5 +227,10 @@ func transact(ctx context.Context, db *sql.DB, options *sql.TxOptions, use func(
 	if err := use(tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	err = tx.Commit()
+	// A cancelled transaction rolls itself back, and Commit then reports that instead of the cancellation.
+	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
