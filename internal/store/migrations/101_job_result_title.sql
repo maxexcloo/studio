@@ -1,1 +1,0 @@
-ALTER TABLE jobs ADD COLUMN result_title TEXT NOT NULL DEFAULT '';

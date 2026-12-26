@@ -2,10 +2,12 @@ package testsqlite
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -115,4 +117,20 @@ func openFrom(ctx context.Context, path string, bytes func() ([]byte, error)) (*
 		}
 	}
 	return store.Open(ctx, path)
+}
+
+// MigrationsBefore is a migration set's steps, history included, before the named one.
+func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
+	t.Helper()
+	steps, err := store.Migrations(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := fstest.MapFS{}
+	for _, step := range steps {
+		if step.Name < before {
+			set[step.Name] = &fstest.MapFile{Data: []byte(step.SQL)}
+		}
+	}
+	return set
 }

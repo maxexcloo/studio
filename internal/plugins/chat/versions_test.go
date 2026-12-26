@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"testing/fstest"
 
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -22,15 +21,7 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 	}
 	t.Cleanup(db.Close)
 	migrations, _ := fs.Sub(embedded, "migrations")
-	earlier := fstest.MapFS{}
-	names, _ := fs.Glob(migrations, "*.sql")
-	for _, name := range names {
-		if name < "012" {
-			data, _ := fs.ReadFile(migrations, name)
-			earlier[name] = &fstest.MapFile{Data: data}
-		}
-	}
-	if err := db.MigratePlugin(ctx, "chat", earlier); err != nil {
+	if err := db.MigratePlugin(ctx, "chat", testsqlite.MigrationsBefore(t, migrations, "012")); err != nil {
 		t.Fatal(err)
 	}
 	var account int64

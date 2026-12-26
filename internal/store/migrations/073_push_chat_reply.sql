@@ -1,1 +1,0 @@
-ALTER TABLE push_preferences ADD COLUMN chat_reply INTEGER NOT NULL DEFAULT 1;

@@ -2,11 +2,8 @@ package store
 
 import (
 	"database/sql"
-	"io/fs"
-	"path"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
 )
 
 func TestCompletedJobRecordsItsResults(t *testing.T) {
@@ -80,14 +77,6 @@ func databaseBefore(t *testing.T, before string, statements ...string) string {
 	t.Helper()
 	ctx := t.Context()
 	file := filepath.Join(t.TempDir(), "studio.sqlite")
-	earlier := fstest.MapFS{}
-	core, _ := fs.Glob(migrations, "migrations/*.sql")
-	for _, name := range core {
-		if path.Base(name) < before {
-			data, _ := fs.ReadFile(migrations, name)
-			earlier[name] = &fstest.MapFile{Data: data}
-		}
-	}
 	raw, err := sql.Open("sqlite", file)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +89,7 @@ func databaseBefore(t *testing.T, before string, statements ...string) string {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE schema_migrations (scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))"); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigrations(ctx, tx, "", earlier, "migrations/*.sql"); err != nil {
+	if err := applyMigrations(ctx, tx, "", migrationsBefore(t, migrations, before)); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range statements {

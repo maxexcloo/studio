@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"path/filepath"
@@ -19,7 +20,9 @@ import (
 )
 
 //go:embed migrations/*.sql
-var migrations embed.FS
+var embedded embed.FS
+
+var migrations, _ = fs.Sub(embedded, "migrations")
 
 type Store struct {
 	read, write *sql.DB
@@ -138,7 +141,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
 			return err
 		}
-		return applyMigrations(ctx, tx, "", migrations, "migrations/*.sql")
+		return applyMigrations(ctx, tx, "", migrations)
 	})
 }
 

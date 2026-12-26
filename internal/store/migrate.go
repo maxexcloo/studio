@@ -6,38 +6,75 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// checkMigrationNames requires each file to start with a numeric prefix that is unique
+// checkMigrationNames requires each name to start with a numeric prefix that is unique
 // and strictly increasing in name order, so every database applies the same sequence.
-func checkMigrationNames(names []string) error {
+func checkMigrationNames(steps []Migration) error {
 	last := -1
-	for _, name := range names {
-		prefix, _, ok := strings.Cut(path.Base(name), "_")
+	for _, step := range steps {
+		prefix, _, ok := strings.Cut(step.Name, "_")
 		n, err := strconv.Atoi(prefix)
 		if !ok || err != nil {
-			return fmt.Errorf("migration %s: expected a numeric prefix such as 001_", name)
+			return fmt.Errorf("migration %s: expected a numeric prefix such as 001_", step.Name)
 		}
 		if n <= last {
-			return fmt.Errorf("migration %s: its number must be higher than every earlier migration's", name)
+			return fmt.Errorf("migration %s: its number must be higher than every earlier migration's", step.Name)
 		}
 		last = n
 	}
 	return nil
 }
 
-// applyMigrations runs, in name order, the files of one migration set that the database
-// has not recorded.
-func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS, pattern string) error {
-	files, err := fs.Glob(source, pattern)
-	if err != nil {
-		return err
+// Migration is one step of a migration set.
+type Migration struct{ Name, SQL string }
+
+// history lists the steps folded into a set's history.sql, each under a line naming it.
+func history(source fs.FS) ([]Migration, error) {
+	folded, err := fs.ReadFile(source, "history.sql")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	if err := checkMigrationNames(files); err != nil {
+	var steps []Migration
+	for _, part := range strings.Split("\n"+string(folded), "\n-- migration: ")[1:] {
+		name, query, _ := strings.Cut(part, "\n")
+		steps = append(steps, Migration{name, query})
+	}
+	return steps, err
+}
+
+// Migrations lists a set's steps in name order: its history, then the numbered files added since.
+func Migrations(source fs.FS) ([]Migration, error) {
+	steps, err := history(source)
+	if err != nil {
+		return nil, err
+	}
+	files, err := fs.Glob(source, "*.sql")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range files {
+		if name == "baseline.sql" || name == "history.sql" {
+			continue
+		}
+		query, err := fs.ReadFile(source, name)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, Migration{name, string(query)})
+	}
+	return steps, checkMigrationNames(steps)
+}
+
+// applyMigrations runs, in name order, the steps of one migration set that the database has not
+// recorded. A database with none of them starts from baseline.sql, the schema history.sql leaves,
+// and records that history as applied.
+func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS) error {
+	steps, err := Migrations(source)
+	if err != nil {
 		return err
 	}
 	applied := map[string]bool{}
@@ -60,9 +97,30 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 		_, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (?,?,?)", scope, name, time.Now().UnixMilli())
 		return err
 	}
+	if len(applied) == 0 {
+		folded, err := history(source)
+		if err != nil {
+			return err
+		}
+		if len(folded) > 0 {
+			baseline, err := fs.ReadFile(source, "baseline.sql")
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, string(baseline)); err != nil {
+				return fmt.Errorf("%s baseline: %w", label(scope), err)
+			}
+		}
+		for _, step := range folded {
+			if err := record(step.Name); err != nil {
+				return err
+			}
+			applied[step.Name] = true
+		}
+	}
 	known, latest := 0, -1
-	for i, name := range files {
-		if applied[path.Base(name)] {
+	for i, step := range steps {
+		if applied[step.Name] {
 			known++
 			latest = i
 		}
@@ -70,22 +128,17 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 	if known != len(applied) {
 		return fmt.Errorf("%s has migrations this Studio binary does not know", label(scope))
 	}
-	for i, name := range files {
-		base := path.Base(name)
-		if applied[base] {
+	for i, step := range steps {
+		if applied[step.Name] {
 			continue
 		}
 		if i < latest {
-			return fmt.Errorf("%s migration %s sorts before the applied %s; renumber it after the latest", label(scope), base, path.Base(files[latest]))
+			return fmt.Errorf("%s migration %s sorts before the applied %s; renumber it after the latest", label(scope), step.Name, steps[latest].Name)
 		}
-		query, err := fs.ReadFile(source, name)
-		if err != nil {
-			return err
+		if _, err := tx.ExecContext(ctx, step.SQL); err != nil {
+			return fmt.Errorf("%s migration %s: %w", label(scope), step.Name, err)
 		}
-		if _, err := tx.ExecContext(ctx, string(query)); err != nil {
-			return fmt.Errorf("%s migration %s: %w", label(scope), base, err)
-		}
-		if err := record(base); err != nil {
+		if err := record(step.Name); err != nil {
 			return err
 		}
 	}

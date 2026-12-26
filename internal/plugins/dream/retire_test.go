@@ -2,7 +2,10 @@ package dream
 
 import (
 	"database/sql"
+	"io/fs"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Waiting cards made on a broken MOSS record before its fix, or at 8 steps on a MOSS model trained
@@ -13,7 +16,12 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	db, a := dreamStore(t)
 	const fixed = 1797408000000
 	cards := map[string]int64{}
-	err := db.Write(ctx, func(tx *sql.Tx) error {
+	migrations, _ := fs.Sub(schema, "migrations")
+	steps, err := store.Migrations(migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Write(ctx, func(tx *sql.Tx) error {
 		for name, made := range map[string]struct {
 			model, status, request string
 			at                     int64
@@ -43,13 +51,11 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 			}
 			cards[name] = id
 		}
-		for _, name := range []string{"020_retire_moss_glitches.sql", "021_retire_moss_eight_steps.sql"} {
-			migration, err := schema.ReadFile("migrations/" + name)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, string(migration)); err != nil {
-				return err
+		for _, step := range steps {
+			if step.Name == "020_retire_moss_glitches.sql" || step.Name == "021_retire_moss_eight_steps.sql" {
+				if _, err := tx.ExecContext(ctx, step.SQL); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

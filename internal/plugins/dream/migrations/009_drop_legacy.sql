@@ -1,1 +1,0 @@
--- Dream no longer shows or counts the previous app's imported history.

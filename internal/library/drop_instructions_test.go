@@ -2,10 +2,8 @@ package library
 
 import (
 	"database/sql"
-	"io/fs"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
 
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -18,15 +16,7 @@ func TestInstructionRecordsAreDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	before := fstest.MapFS{}
-	names, _ := fs.Glob(migrations(), "*.sql")
-	for _, name := range names {
-		if name < "010" {
-			body, _ := fs.ReadFile(migrations(), name)
-			before[name] = &fstest.MapFile{Data: body}
-		}
-	}
-	if err := db.MigratePlugin(ctx, "library", before); err != nil {
+	if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations(), "010")); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
