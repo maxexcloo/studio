@@ -11,8 +11,9 @@ import (
 )
 
 type fixturePlugin struct {
-	Model string `yaml:"model" doc:"A model." example:"model" app:"true"`
-	Key   string `yaml:"api-key-env" doc:"A key." example:"STUDIO_FIXTURE_API_KEY"`
+	Model string   `yaml:"model" doc:"A model." example:"model" app:"true"`
+	Hosts []string `yaml:"hosts" doc:"Allowed hosts." example:"[a.example.org]" app:"true"`
+	Key   string   `yaml:"api-key-env" doc:"A key." example:"STUDIO_FIXTURE_API_KEY"`
 }
 
 func file(t *testing.T, yaml string) config.File {
@@ -336,5 +337,129 @@ func TestResolveEnforcesMinMaxBounds(t *testing.T) {
 	}
 	if _, err := file(t, "generation: { retry-attempts: 0, retry-delay-seconds: 3600 }\n").Resolve(settings, nil); err != nil {
 		t.Fatalf("in-bounds Resolve failed: %v", err)
+	}
+}
+
+func TestPrecedenceEnvOverFileOverAppOverDefault(t *testing.T) {
+	f := file(t, `
+assistant: { model: from-file }
+background: { captions: false }
+plugins:
+  fixture: { enabled: false, model: file-model, hosts: [file.example.org] }
+`)
+	settings := config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}})
+	stored := map[string]json.RawMessage{
+		"assistant.model":       json.RawMessage(`"from-app"`),
+		"models.vision":         json.RawMessage(`"app-vision"`),
+		"plugins.fixture.model": json.RawMessage(`"app-model"`),
+	}
+	t.Setenv("STUDIO_SERVER_PORT", "9090")
+	t.Setenv("STUDIO_ASSISTANT_MODEL", "from-env")
+	t.Setenv("STUDIO_BACKGROUND_CAPTIONS", "true")
+	t.Setenv("STUDIO_PLUGINS_FIXTURE_ENABLED", "true")
+	t.Setenv("STUDIO_PLUGINS_FIXTURE_HOSTS", " a.example.org , b.example.org , ")
+	t.Setenv("STUDIO_RADIANCE_API_KEY_ENV", "CUSTOM_RADIANCE_KEY")
+	t.Setenv("CUSTOM_RADIANCE_KEY", "custom-secret")
+
+	if got := config.EnvVar("plugins.fixture.hosts"); got != "STUDIO_PLUGINS_FIXTURE_HOSTS" {
+		t.Fatalf("EnvVar = %q, want STUDIO_PLUGINS_FIXTURE_HOSTS", got)
+	}
+	if !config.HasEnv("server.port") || config.HasEnv("models.vision") {
+		t.Fatal("HasEnv did not reflect environment state")
+	}
+
+	c, err := f.Resolve(settings, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.Port != 9090 {
+		t.Errorf("server.port = %d, want 9090 (env > file)", c.Server.Port)
+	}
+	if c.Assistant.Model != "from-env" {
+		t.Errorf("assistant.model = %q, want from-env (env > file > app)", c.Assistant.Model)
+	}
+	if !c.Background.Captions {
+		t.Error("background.captions = false, want true (env > file)")
+	}
+	if c.Radiance.APIKeyEnv != "CUSTOM_RADIANCE_KEY" || c.Radiance.APIKey != "custom-secret" {
+		t.Errorf("radiance key env=%q val=%q, want CUSTOM_RADIANCE_KEY / custom-secret", c.Radiance.APIKeyEnv, c.Radiance.APIKey)
+	}
+	if c.Models.Vision != "app-vision" {
+		t.Errorf("models.vision = %q, want app-vision (app > default)", c.Models.Vision)
+	}
+	if c.Background.MaxPerMinute != 12 {
+		t.Errorf("background.max-per-minute = %d, want 12 (default)", c.Background.MaxPerMinute)
+	}
+	p := c.Plugins["fixture"]
+	if !p.Enabled {
+		t.Error("plugins.fixture.enabled = false, want true (env > file)")
+	}
+	if p.Settings["model"] != "file-model" {
+		t.Errorf("plugins.fixture.model = %v, want file-model (file > app)", p.Settings["model"])
+	}
+	hosts, _ := p.Settings["hosts"].([]any)
+	if len(hosts) != 2 || hosts[0] != "a.example.org" || hosts[1] != "b.example.org" {
+		t.Errorf("plugins.fixture.hosts = %#v, want [a.example.org b.example.org]", p.Settings["hosts"])
+	}
+
+	values := f.Values(settings, stored)
+	for key, want := range map[string]string{
+		"server.port":               "env",
+		"assistant.model":           "env",
+		"background.captions":       "env",
+		"plugins.fixture.enabled":   "env",
+		"plugins.fixture.hosts":     "env",
+		"radiance.api-key-env":      "env",
+		"plugins.fixture.model":     "file",
+		"models.vision":             "app",
+		"background.max-per-minute": "default",
+	} {
+		if got := values[key].Source; got != want {
+			t.Errorf("%s source = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestEnvVarParseErrors(t *testing.T) {
+	settings := config.Settings(nil)
+	for _, tc := range []struct {
+		name, env, value, want string
+	}{
+		{"invalid int", "STUDIO_SERVER_PORT", "not-a-port", "STUDIO_SERVER_PORT: invalid integer"},
+		{"int above max", "STUDIO_SERVER_PORT", "70000", "STUDIO_SERVER_PORT: expected at most 65535"},
+		{"int below min", "STUDIO_GENERATION_RETRY_DELAY_SECONDS", "0", "STUDIO_GENERATION_RETRY_DELAY_SECONDS: expected at least 1"},
+		{"invalid bool", "STUDIO_BACKGROUND_CAPTIONS", "maybe", "STUDIO_BACKGROUND_CAPTIONS: invalid boolean"},
+		{"raw secret in -env", "STUDIO_RADIANCE_API_KEY_ENV", "sk-secret", "STUDIO_RADIANCE_API_KEY_ENV"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.env, tc.value)
+			f, _ := config.Read("")
+			if _, err := f.Resolve(settings, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Resolve with %s=%q got %v, want error containing %q", tc.env, tc.value, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestZeroConfigSQLitePersistsStartupSettingsAndEnvDataDir(t *testing.T) {
+	t.Setenv("STUDIO_DATA_DIR", "/custom/data")
+	f, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := map[string]json.RawMessage{
+		"server.host":            json.RawMessage(`"0.0.0.0"`),
+		"server.port":            json.RawMessage(`9191`),
+		"auth.mode":              json.RawMessage(`"local"`),
+		"benchmarks.betterbench": json.RawMessage(`"http://bench:9000"`),
+		"data-dir":               json.RawMessage(`"/ignored"`),
+	}
+	c, err := f.Resolve(config.Settings(nil), stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.Host != "0.0.0.0" || c.Server.Port != 9191 || c.Auth.Mode != "local" ||
+		c.Benchmarks.BetterBench != "http://bench:9000" || c.DataDir != "/custom/data" {
+		t.Errorf("unexpected resolved config: %+v", c)
 	}
 }

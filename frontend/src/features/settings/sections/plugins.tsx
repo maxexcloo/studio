@@ -274,7 +274,15 @@ function Setting(props: {
   const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
-  const locked = () => s().source === "file" && !s().writable;
+  const envLocked = () => s().source === "env";
+  const fileLocked = () => s().source === "file" && !s().writable;
+  const locked = () => envLocked() || fileLocked();
+  const lockReason = () =>
+    envLocked()
+      ? `Set by ${s().envVar}`
+      : fileLocked()
+        ? "Set in read-only studio.yaml"
+        : undefined;
   const waitingEnv = () => extractEnvVar(s().waiting);
   const missingEnv = () => (!s().waiting ? extractEnvVar(s().missing) : undefined);
   // A running plugin's switch links to the page holding its settings.
@@ -379,7 +387,7 @@ function Setting(props: {
     return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
   };
   return (
-    <Locked why={locked() ? "Set in read-only studio.yaml" : undefined}>
+    <Locked why={lockReason()}>
       <Show
         when={s().kind === "switch"}
         fallback={

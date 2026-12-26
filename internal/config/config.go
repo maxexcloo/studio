@@ -214,14 +214,30 @@ func (f File) Has(key string) bool {
 	return ok
 }
 
-// Values is each setting's value and where it comes from: the file, the app's stored values
-// (JSON by key) or the setting's default, which for the name of a variable holding a key is
-// Variable's while that one is set. Settings set nowhere are left out.
+// Values is each setting's value and where it comes from, in precedence order:
+// environment variable (STUDIO_<KEY>), config file (studio.yaml), in-app stored values (SQLite),
+// or the setting's default (which for -env keys is Variable while that secret variable is set).
+// Settings set nowhere are left out.
 func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[string]Value {
+	values, _ := f.values(settings, stored)
+	return values
+}
+
+func (f File) values(settings []Setting, stored map[string]json.RawMessage) (map[string]Value, error) {
 	tree := f.snapshot()
 	noFile := f.Path() == ""
 	values := map[string]Value{}
+	var firstErr error
 	for _, s := range settings {
+		if v, ok, err := parseEnv(s); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		} else if ok {
+			values[s.Key] = Value{v, "env"}
+			continue
+		}
 		allowStored := s.App || (noFile && s.Editable() && s.Key != "data-dir")
 		if v, ok := lookup(tree, s.Key); ok {
 			values[s.Key] = Value{v, "file"}
@@ -244,7 +260,7 @@ func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[
 			values[s.Key] = Value{false, "default"}
 		}
 	}
-	return values
+	return values, firstErr
 }
 
 // Kept is each app setting the file sets whose stored value differs, as the JSON to store, so
@@ -262,14 +278,15 @@ func (f File) Kept(settings []Setting, stored map[string]json.RawMessage) map[st
 	return kept
 }
 
-// Value is a setting's value and its source: file, app or default.
+// Value is a setting's value and its source: env, file, app or default.
 type Value struct {
 	Value  any    `json:"value"`
 	Source string `json:"source"`
 }
 
-// Resolve is the configuration the file and the stored app settings make together, the file
-// winning, with each required secret read from its environment variable.
+// Resolve is the configuration that environment variables, the file, stored app settings and
+// defaults make together (in that precedence order), with each required secret read from its
+// environment variable.
 func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Config, error) {
 	return f.resolve(settings, stored, "")
 }
@@ -284,7 +301,10 @@ func (f File) ResolveEdit(settings []Setting, stored map[string]json.RawMessage,
 func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, editingKey string) (Config, error) {
 	var c Config
 	tree := f.snapshot()
-	values := f.Values(settings, stored)
+	values, err := f.values(settings, stored)
+	if err != nil {
+		return c, err
+	}
 	for key, v := range values {
 		if v.Source != "file" && !strings.HasSuffix(key, "-env") {
 			assign(tree, key, v.Value)
@@ -295,7 +315,7 @@ func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, edi
 		if v.Source == "file" || !strings.HasSuffix(key, "-env") {
 			continue
 		}
-		if v.Source == "app" && !isOptionalBlock(key) {
+		if (v.Source == "env" || v.Source == "app") && !isOptionalBlock(key) {
 			assign(tree, key, v.Value)
 			continue
 		}

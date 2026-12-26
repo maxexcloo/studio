@@ -25,6 +25,7 @@ type appSetting struct {
 	Key      string
 	Value    any
 	Source   string
+	EnvVar   string
 	Options  string
 	Writable bool
 	Restart  bool
@@ -287,4 +288,75 @@ func indexString(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+func TestEnvVarLocksSettingAndExposesEnvVar(t *testing.T) {
+	t.Setenv("STUDIO_MODELS_VISION", "env-vision")
+	t.Setenv("STUDIO_SERVER_PORT", "9191")
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "studio.yaml")
+	if err := os.WriteFile(path, []byte("server:\n  port: 8787\nmodels:\n  vision: file-vision\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config, string) error { return nil }}
+	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
+	server := httptest.NewServer(api.Handler())
+	defer server.Close()
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
+
+	got := apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 200))
+	find := func(items []appSetting, key string) appSetting {
+		for _, s := range items {
+			if s.Key == key {
+				return s
+			}
+		}
+		t.Fatalf("missing setting %s", key)
+		return appSetting{}
+	}
+	if s := find(got, "models.vision"); s.Source != "env" || s.Value != "env-vision" || s.EnvVar != "STUDIO_MODELS_VISION" {
+		t.Fatalf("models.vision = %+v, want source=env value=env-vision envVar=STUDIO_MODELS_VISION", s)
+	}
+	if s := find(got, "server.port"); s.Source != "env" || s.Value != float64(9191) || s.EnvVar != "STUDIO_SERVER_PORT" {
+		t.Fatalf("server.port = %+v, want source=env value=9191 envVar=STUDIO_SERVER_PORT", s)
+	}
+	if s := find(got, "models.embedding"); s.EnvVar != "STUDIO_MODELS_EMBEDDING" {
+		t.Fatalf("models.embedding envVar = %q, want STUDIO_MODELS_EMBEDDING", s.EnvVar)
+	}
+
+	// Environment overrides cannot be edited even when studio.yaml is writable.
+	type problem struct{ Error string }
+	p1 := apitest.ReadJSON[problem](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409))
+	if !contains(p1.Error, "STUDIO_MODELS_VISION") {
+		t.Errorf("409 error = %q, want STUDIO_MODELS_VISION", p1.Error)
+	}
+	p2 := apitest.ReadJSON[problem](t, apitest.Request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":8080}`, nil, 409))
+	if !contains(p2.Error, "STUDIO_SERVER_PORT") {
+		t.Errorf("409 error = %q, want STUDIO_SERVER_PORT", p2.Error)
+	}
+
+	// Non-env settings write cleanly to studio.yaml and reset cleanly from both YAML and SQLite.
+	if err := db.SaveSetting(t.Context(), 1, "models.embedding", "stale-db", nil); err != nil {
+		t.Fatal(err)
+	}
+	apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"from-ui"}`, nil, 200).Body.Close()
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":null}`, nil, 200))
+	if s := find(got, "models.embedding"); s.Source != "" || s.Value != nil {
+		t.Fatalf("cleared models.embedding = %+v, want unset", s)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -79,6 +80,65 @@ func Settings(plugins map[string]PluginType) []Setting {
 func Variable(key string) string {
 	name := strings.TrimSuffix(strings.TrimPrefix(key, "plugins."), "-env")
 	return "STUDIO_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(name))
+}
+
+// EnvVar is the environment variable that overrides any scalar/list setting directly:
+// STUDIO_ plus its full dotted key uppercased with dots and hyphens as underscores
+// (e.g. server.port -> STUDIO_SERVER_PORT, plugins.cloud.enabled -> STUDIO_PLUGINS_CLOUD_ENABLED,
+// radiance.api-key-env -> STUDIO_RADIANCE_API_KEY_ENV).
+func EnvVar(key string) string {
+	return "STUDIO_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(key))
+}
+
+// HasEnv reports whether key is set via its STUDIO_* environment variable.
+func HasEnv(key string) bool {
+	return strings.TrimSpace(os.Getenv(EnvVar(key))) != ""
+}
+
+// parseEnv reads and parses s from its STUDIO_* environment variable when set and non-blank.
+func parseEnv(s Setting) (any, bool, error) {
+	if !s.Editable() {
+		return nil, false, nil
+	}
+	name := EnvVar(s.Key)
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return nil, false, nil
+	}
+	switch s.Kind {
+	case "text":
+		if strings.HasSuffix(s.Key, "-env") && !ValidEnvName(raw) {
+			return nil, false, fmt.Errorf("%s: provide an environment variable name such as %s", name, Variable(s.Key))
+		}
+		return raw, true, nil
+	case "number":
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: invalid integer", name)
+		}
+		if s.Min != nil && n < *s.Min {
+			return nil, false, fmt.Errorf("%s: expected at least %d", name, *s.Min)
+		}
+		if s.Max != nil && n > *s.Max {
+			return nil, false, fmt.Errorf("%s: expected at most %d", name, *s.Max)
+		}
+		return n, true, nil
+	case "switch":
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: invalid boolean", name)
+		}
+		return b, true, nil
+	case "list":
+		items := []string{}
+		for part := range strings.SplitSeq(raw, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				items = append(items, trimmed)
+			}
+		}
+		return items, true, nil
+	}
+	return nil, false, nil
 }
 
 // Editable reports whether a setting's kind can be edited in the web app (text, number, switch or list).

@@ -121,13 +121,13 @@ A new Studio opens its 5-step guided setup (**Set Up Studio**) for its first adm
 4. **Choose Plugins:** enables or disables compiled-in plugins and shows any required setting or environment variable an off plugin needs. Changing plugins restarts Studio automatically (taking a few seconds).
 5. **Make a First Picture:** runs a sample or custom prompt and takes you to Images to watch it generate.
 
-Reopen the wizard any time from **Administration › Upkeep › Set Up Studio**. Settings defined in `studio.yaml` appear locked.
+Reopen the wizard any time from **Administration › Upkeep › Set Up Studio**. Studio loads settings in strict order — **environment variables (`STUDIO_<KEY>`) › `studio.yaml` › in-app settings › defaults** — so values set by environment variables or a read-only `studio.yaml` appear locked, while a writable `studio.yaml` updates in place.
 
-A few items always live outside the app because they control startup or hold secrets:
+A few items always live outside the app because they hold secrets or external services:
 
 - Radiance itself (with at least one image model) and `ffmpeg`.
-- Network binding, HTTPS `server.public-url` and sign-in mode in `studio.yaml` whenever other devices access Studio.
-- Secret keys in environment variables (never in YAML): `STUDIO_RADIANCE_API_KEY`, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, `STUDIO_MCP_SIGNING_KEY`, `STUDIO_SHARES_SIGNING_KEY` and others listed in [`configuration.md`](configuration.md#environment-variables). Generate signing keys with `openssl rand -hex 32`.
+- `data-dir` (set via `STUDIO_DATA_DIR` or `studio.yaml`) and reverse-proxy HTTPS when other devices access Studio.
+- Secret keys in environment variables (never in YAML or SQLite): `STUDIO_RADIANCE_API_KEY`, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, `STUDIO_MCP_SIGNING_KEY`, `STUDIO_SHARES_SIGNING_KEY` and others listed in [`configuration.md`](configuration.md#environment-variables). Generate signing keys with `openssl rand -hex 32`.
 - A [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled if you turn on the Reddit plugin.
 
 ## Accounts & Single Sign-On

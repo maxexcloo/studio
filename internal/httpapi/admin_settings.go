@@ -39,7 +39,8 @@ type Settings struct {
 	probe radianceProbe
 }
 
-// appSetting is a setting with its value and source (file, app or default; empty while unset).
+// appSetting is a setting with its value and source (env, file, app or default; empty while unset).
+// EnvVar is the STUDIO_* environment variable that overrides this setting.
 // Writable says studio.yaml on disk can be updated in-app rather than locking file values.
 // Restart marks a value that differs from the one Studio runs with until it restarts.
 // Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
@@ -49,6 +50,7 @@ type Settings struct {
 type appSetting struct {
 	config.Setting
 	config.Value
+	EnvVar    string `json:"envVar"`
 	Writable  bool   `json:"writable,omitempty"`
 	Restart   bool   `json:"restart"`
 	Effective string `json:"effective,omitempty"`
@@ -78,6 +80,10 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		i := indexSetting(app, key)
 		if i < 0 {
 			plugin.Problem(w, http.StatusNotFound, "Setting not found")
+			return
+		}
+		if config.HasEnv(key) {
+			plugin.Problem(w, http.StatusConflict, "Set by "+config.EnvVar(key))
 			return
 		}
 		if s.File.Has(key) && !fileWritable {
@@ -192,13 +198,14 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		out[i] = appSetting{
 			Setting:  setting,
 			Value:    v,
+			EnvVar:   config.EnvVar(setting.Key),
 			Writable: fileWritable,
 			Restart:  !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value),
 		}
 		id, isSwitch := strings.CutSuffix(strings.TrimPrefix(setting.Key, "plugins."), ".enabled")
 		if isSwitch && v.Value == true {
 			out[i].Waiting = s.Waiting[id]
-		} else if isSwitch && (v.Source != "file" || fileWritable) {
+		} else if isSwitch && v.Source != "env" && (v.Source != "file" || fileWritable) {
 			out[i].Missing = s.missing(stored, setting.Key)
 		}
 		if v.Source != "" {

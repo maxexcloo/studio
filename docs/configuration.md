@@ -1,14 +1,24 @@
 # Configuration
 
-Studio runs with sensible defaults and no configuration file. Pass `--config studio.yaml` to fix startup settings or override defaults; [`config/studio.example.yaml`](../config/studio.example.yaml) is generated directly from the codebase and lists every key.
+Studio runs with sensible defaults and no configuration file. Pass `--config studio.yaml` to use a YAML file; [`config/studio.example.yaml`](../config/studio.example.yaml) is generated directly from the codebase and lists every key.
 
-- **In the app:** administrators can edit any setting marked **App** in Administration (or toggle plugins in Administration › Plugins). A setting present in `studio.yaml` overrides the database; when `studio.yaml` is writable on disk (not a read-only mount such as a Kubernetes ConfigMap), administrators can also edit file-backed settings directly in-app while preserving comments. Most changes apply after restarting Studio; `radiance.gpu-use` and `assistant.away-model` apply live.
-- **Secrets:** never written to YAML. Each comes from [its environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key can rename.
+## Precedence
+
+Every scalar and list setting resolves in the same four-tier order (highest to lowest):
+
+1. **Environment variables (`STUDIO_<KEY>`):** replace dots and hyphens in the dotted key with underscores and prefix `STUDIO_` — for example `STUDIO_SERVER_PORT`, `STUDIO_RADIANCE_URL`, `STUDIO_PLUGINS_CLOUD_ENABLED`, or comma-separated lists like `STUDIO_PLUGINS_CLOUD_MEDIA_HOSTS=a.example.org,b.example.org`. Always overrides file and in-app values, and shows locked in Administration.
+2. **Config file (`studio.yaml`):** overrides in-app settings and defaults. When `studio.yaml` is writable on disk (not a read-only mount such as a Kubernetes ConfigMap), editing any setting in Administration writes directly back to `studio.yaml` while preserving comments, and resetting clears it from both `studio.yaml` and SQLite. When `studio.yaml` is read-only, keys set in the file stay locked and only **App** keys left unset can be edited in SQLite.
+3. **In-app settings (SQLite):** changes made in Administration or Set Up Studio when no writable `studio.yaml` is used (or for unset **App** keys alongside a read-only `studio.yaml`). Without `--config`, every setting except `data-dir` can be configured in-app and persists across restarts.
+4. **Defaults:** built-in defaults defined on each setting.
+
+- **Live vs restart:** `radiance.gpu-use` and `assistant.away-model` apply immediately; other changes apply after restarting Studio.
+- **Secrets:** never written to YAML or SQLite. Each comes from [its secret environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key (or `STUDIO_*_ENV`) can rename.
 - **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Models › More** also offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**.
-- **Validation:** run `studio --config studio.yaml --check` to validate your YAML and stored settings without starting the server. Errors name the exact key to fix.
+- **Validation:** run `studio --config studio.yaml --check` to validate environment variables, YAML and stored settings without starting the server. Errors name the exact key or environment variable to fix.
 - **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
 - **Connection Health:** **Administration › Connections** tests Radiance, `studio-agent` and every enabled plugin's upstream service live and reports any error.
 
+- [Precedence](#precedence)
 - [Server & Storage](#server--storage)
 - [Authentication](#authentication)
 - [Radiance & Models](#radiance--models)
@@ -225,7 +235,9 @@ Reads Reddit through a [Redlib](https://github.com/redlib-org/redlib) instance w
 
 ## Environment Variables
 
-Secrets reach Studio through environment variables alone. Each `-env` key defaults to `STUDIO_` plus its path without `plugins.` and `-env`; set that variable and restart Studio with no line needed in `studio.yaml`. Naming a different variable in `studio.yaml` overrides the default and makes that variable required.
+Any scalar or list setting can be set with `STUDIO_` plus its full dotted key uppercased with dots and hyphens replaced by underscores (such as `STUDIO_SERVER_PORT=9090`, `STUDIO_DATA_DIR=/data`, `STUDIO_RADIANCE_URL=http://radiance:8000`, `STUDIO_PLUGINS_CLOUD_ENABLED=true`, or `STUDIO_PLUGINS_CLOUD_MEDIA_HOSTS=a.example.org,b.example.org`). Environment variables take highest precedence over `studio.yaml`, in-app settings and defaults.
+
+Secrets reach Studio through environment variables alone. Each `-env` key defaults to `STUDIO_` plus its path without `plugins.` and `-env`; set that variable and restart Studio with no line needed in `studio.yaml`. Naming a different variable in `studio.yaml` or via `STUDIO_<KEY>_ENV` overrides the default and makes that variable required.
 
 While an enabled plugin's required key variable is unset, Studio starts with that plugin off and Administration › Plugins shows which variable it is waiting for. Any other explicitly named `-env` variable that is unset prevents Studio from starting. Studio never logs or displays secret values — only variable names.
 

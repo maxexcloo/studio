@@ -46,13 +46,20 @@ const SIGN_IN_OPTIONS = [
   { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider" },
 ];
 
+const lockReason = (s?: HttpapiAppSetting) => {
+  if (!s) return undefined;
+  if (s.source === "env") return `Set by ${s.envVar}`;
+  if (s.source === "file" && !s.writable) return "Set in read-only studio.yaml";
+  return undefined;
+};
+
 /** Inline text editor inside a setup row: shows text + Edit, expands to input + Save/Cancel. */
 function EditableRow(props: {
   label: string;
   hint?: string;
   value: string;
   placeholder?: string;
-  locked?: boolean;
+  locked?: string;
   pending?: boolean;
   error?: string;
   onSave: (next: string) => Promise<void>;
@@ -76,7 +83,7 @@ function EditableRow(props: {
     }
   };
   return (
-    <Locked why={props.locked ? "Set in read-only studio.yaml" : undefined}>
+    <Locked why={props.locked}>
       <Row label={props.label} hint={props.hint} stack>
         <Show
           when={editing()}
@@ -137,7 +144,11 @@ export function AccountStep(props: StepProps) {
     settings.data?.find((s) => s.key === key);
   const canEdit = (key: string) => {
     const s = find(key);
-    return !!s && !(s.source === "file" && !s.writable);
+    return !!s && !lockReason(s);
+  };
+  const lockedNote = (key: string) => {
+    const s = find(key);
+    return s?.source === "env" ? `Set by ${s.envVar}.` : "Configured in studio.yaml.";
   };
   const stringVal = (key: string, fallback = "") => {
     const v = find(key)?.value;
@@ -186,17 +197,13 @@ export function AccountStep(props: StepProps) {
       </Group>
 
       <Group title="Access & Sign-In">
-        <Locked
-          why={
-            !canEdit("auth.mode") && find("auth.mode") ? "Set in read-only studio.yaml" : undefined
-          }
-        >
+        <Locked why={lockReason(find("auth.mode"))}>
           <Row
             label="Sign-In"
             hint={
               canEdit("auth.mode")
                 ? `${signIn()[1]}${find("auth.mode")?.restart ? " Applies once Studio restarts." : ""}`
-                : `${signIn()[1]} Configured in studio.yaml.`
+                : `${signIn()[1]} ${lockedNote("auth.mode")}`
             }
             stack
           >
@@ -220,24 +227,24 @@ export function AccountStep(props: StepProps) {
           hint={
             canEdit("server.public-url")
               ? `Origin browsers and MCP clients use to reach Studio.${find("server.public-url")?.restart ? " Applies once Studio restarts." : ""}`
-              : "Origin browsers and MCP clients use. Configured in studio.yaml."
+              : `Origin browsers and MCP clients use. ${lockedNote("server.public-url")}`
           }
           value={publicUrl()}
           placeholder="https://studio.example.org"
-          locked={!canEdit("server.public-url")}
+          locked={lockReason(find("server.public-url"))}
           pending={save.isPending}
           onSave={(v) => saveSetting("server.public-url", v)}
         />
       </Group>
 
-      <Show when={mode() === "oidc" && canEdit("auth.issuer")}>
+      <Show when={mode() === "oidc" && !!find("auth.issuer")}>
         <Group title="Single Sign-On">
           <EditableRow
             label="Issuer"
             hint="Your OpenID Connect provider URL."
             value={stringVal("auth.issuer")}
             placeholder="https://login.example.org"
-            locked={!canEdit("auth.issuer")}
+            locked={lockReason(find("auth.issuer"))}
             pending={save.isPending}
             onSave={(v) => saveSetting("auth.issuer", v)}
           />
@@ -246,7 +253,7 @@ export function AccountStep(props: StepProps) {
             hint="Studio's OIDC client identifier."
             value={stringVal("auth.client-id")}
             placeholder="studio"
-            locked={!canEdit("auth.client-id")}
+            locked={lockReason(find("auth.client-id"))}
             pending={save.isPending}
             onSave={(v) => saveSetting("auth.client-id", v)}
           />
@@ -255,7 +262,7 @@ export function AccountStep(props: StepProps) {
             hint="Environment variable holding the OIDC client secret."
             value={stringVal("auth.client-secret-env")}
             placeholder="STUDIO_AUTH_CLIENT_SECRET"
-            locked={!canEdit("auth.client-secret-env")}
+            locked={lockReason(find("auth.client-secret-env"))}
             pending={save.isPending}
             onSave={(v) => saveSetting("auth.client-secret-env", v)}
           />
@@ -264,7 +271,7 @@ export function AccountStep(props: StepProps) {
             hint="OIDC group whose members become administrators on sign-in."
             value={stringVal("auth.admin-group")}
             placeholder="administrators"
-            locked={!canEdit("auth.admin-group")}
+            locked={lockReason(find("auth.admin-group"))}
             pending={save.isPending}
             onSave={(v) => saveSetting("auth.admin-group", v)}
           />
