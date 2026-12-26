@@ -13,15 +13,27 @@ import (
 )
 
 func adminResult(w http.ResponseWriter, err error) bool {
+	return plugin.Respond(w, adminError(err), "")
+}
+
+// adminError words the errors Administration's actions share.
+func adminError(err error) error {
 	switch {
 	case errors.Is(err, store.ErrForbidden):
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
+		return plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	case errors.Is(err, store.ErrAccountConflict):
-		plugin.Problem(w, http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
-	default:
-		return lookup(w, err)
+		return plugin.Refuse(http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
 	}
-	return false
+	return plugin.Missing(err, "Item not found")
+}
+
+// administrators refuses an account that isn't an administrator.
+func administrators(account store.Account) error {
+	if account.Role != store.Administrator {
+		return adminError(store.ErrForbidden)
+	}
+	return nil
+
 }
 
 func (a API) notifyAccess(r *http.Request, kind string, account int64, group string) {

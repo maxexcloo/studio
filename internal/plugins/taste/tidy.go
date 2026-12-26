@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -680,8 +679,4 @@ func askPhrases(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]st
 		return nil, err
 	}
 	return store.Collect(rows, func(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) })
-}
-
-func suggestionKey(id int64) map[string]string {
-	return map[string]string{"id": strconv.FormatInt(id, 10)}
 }

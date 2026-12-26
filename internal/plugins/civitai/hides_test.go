@@ -14,13 +14,18 @@ func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 	f := newSyncFixture(t)
 	f.s.Enabled = func(string) bool { return false }
 	f.s.PublishCore = f.s.Publish
-	f.s.hiding = plugin.Hides{Services: f.s.Services, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"}}
+	f.s.hiding = plugin.Hides{Services: f.s.Services, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
+		Changed: func(int64, plugin.HideChange) {}}
 	call := func(method, kind, key, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(method, "/hides", bytes.NewBufferString(body))
 		r.SetPathValue("kind", kind)
 		r.SetPathValue("key", key)
-		f.s.changeHide(w, r, f.account)
+		if method == "PUT" {
+			plugin.Handle(f.s.hiding.Hide)(w, r, f.account)
+		} else {
+			plugin.Handle(f.s.hiding.Unhide)(w, r, f.account)
+		}
 		return w
 	}
 	if w := call("PUT", "creator", "wren", `{"name":"wren"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"key":"wren"`) {

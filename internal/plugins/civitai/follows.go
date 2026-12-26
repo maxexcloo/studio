@@ -1,9 +1,8 @@
 package civitai
 
 import (
+	"context"
 	"database/sql"
-	"errors"
-	"net/http"
 	"regexp"
 	"time"
 
@@ -13,81 +12,62 @@ import (
 
 const maxFollows = 100
 
-var (
-	creatorName       = regexp.MustCompile(`^[\w.-]{1,64}$`)
-	errTooManyFollows = errors.New("Too many creators")
-)
+var creatorName = regexp.MustCompile(`^[\w.-]{1,64}$`)
+
+type followList struct {
+	Items []string `json:"items"`
+}
 
 // listFollows answers the creators an account follows, A–Z. Studio keeps them itself: Civitai's
 // public API has no follow of its own.
-func (s *service) listFollows(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	items := []string{}
+func (s *service) listFollows(ctx context.Context, a store.Account, _ plugin.None) (followList, error) {
+	var list followList
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT username FROM civitai_follows
 			WHERE account_id=? ORDER BY username`, a.ID)
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
+		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var name string
 			err := rows.Scan(&name)
 			return name, err
 		})
 		return err
 	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, map[string]any{"items": items})
+	return list, err
 }
 
-func (s *service) follow(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name := r.PathValue("username")
-	if !creatorName.MatchString(name) {
-		plugin.Problem(w, 400, "Name a Civitai creator")
-		return
+func (s *service) follow(ctx context.Context, a store.Account, in creatorRef) (followList, error) {
+	if !creatorName.MatchString(in.Username) {
+		return followList{}, plugin.ToolError{Message: "Name a Civitai creator"}
 	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var others int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM civitai_follows WHERE account_id=? AND username<>?", a.ID, name).Scan(&others); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM civitai_follows WHERE account_id=? AND username<>?", a.ID, in.Username).Scan(&others); err != nil {
 			return err
 		}
 		if others >= maxFollows {
-			return errTooManyFollows
+			return plugin.InputError("Follow at most 100 creators")
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO civitai_follows VALUES (?,?,?) ON CONFLICT DO NOTHING", a.ID, name, time.Now().UnixMilli())
+		_, err := tx.ExecContext(ctx, "INSERT INTO civitai_follows VALUES (?,?,?) ON CONFLICT DO NOTHING", a.ID, in.Username, time.Now().UnixMilli())
 		return err
 	})
-	if errors.Is(err, errTooManyFollows) {
-		plugin.Problem(w, 400, "Follow at most 100 creators")
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return followList{}, err
 	}
-	s.Publish(a.ID, "follows.changed", map[string]string{"action": "followed", "username": name})
-	s.listFollows(w, r, a)
+	s.Publish(a.ID, "follows.changed", map[string]string{"action": "followed", "username": in.Username})
+	return s.listFollows(ctx, a, plugin.None{})
 }
 
-func (s *service) unfollow(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	name := r.PathValue("username")
+func (s *service) unfollow(ctx context.Context, a store.Account, in creatorRef) (followList, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_follows WHERE account_id=? AND username=?", a.ID, name)
+		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_follows WHERE account_id=? AND username=?", a.ID, in.Username)
 		return err
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return followList{}, err
 	}
-	s.Publish(a.ID, "follows.changed", map[string]string{"action": "unfollowed", "username": name})
-	s.listFollows(w, r, a)
-}
-
-func (s *service) changeHide(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.hiding.ChangeHandler(w, r, a, func(change plugin.HideChange) { s.Publish(a.ID, "hides.changed", change) })
+	s.Publish(a.ID, "follows.changed", map[string]string{"action": "unfollowed", "username": in.Username})
+	return s.listFollows(ctx, a, plugin.None{})
 }

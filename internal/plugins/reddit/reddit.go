@@ -134,31 +134,32 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
 		files:        &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost},
 		listingCache: map[string]cachedListing{}, metaSem: make(chan struct{}, 4), metaCache: map[string]*media.AIMetadata{}}
-	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"}}
+	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"},
+		Changed: func(account int64, change plugin.HideChange) { deps.Publish(account, "hides.changed", change) }}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",
 		Settings: []string{"plugins.reddit.redlib-url", "plugins.reddit.redlib-link-url"}, Health: s.health}},
 		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
-			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
-			{Method: "GET", Path: "/listing", Handler: s.listing},
+			{Method: "GET", Path: "/feeds", Handler: plugin.Handle(s.listFeeds)}, {Method: "PUT", Path: "/feeds", Handler: plugin.Handle(s.saveFeeds)},
+			{Method: "GET", Path: "/listing", Handler: plugin.Handle(s.listing)},
 			{Method: "GET", Path: "/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/share", Handler: s.share},
 			{Method: "GET", Path: "/site", Handler: s.site},
 			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
-			{Method: "GET", Path: "/subreddits", Handler: s.subreddits},
+			{Method: "GET", Path: "/subreddits", Handler: s.subredditsRoute},
 			{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
-			{Method: "GET", Path: "/posts/{id}", Handler: s.post},
-			{Method: "GET", Path: "/users/{name}/comments", Handler: s.userComments},
-			{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
-			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
-			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
-			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
-			{Method: "PUT", Path: "/collections/{name}", Handler: s.renameCollection},
-			{Method: "DELETE", Path: "/collections/{name}", Handler: s.deleteCollection},
-			{Method: "GET", Path: "/hides", Handler: s.hiding.ListHandler},
-			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
-			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "GET", Path: "/posts/{id}", Handler: plugin.Handle(s.post)},
+			{Method: "GET", Path: "/users/{name}/comments", Handler: plugin.Handle(s.userComments)},
+			{Method: "POST", Path: "/posts/{id}/import", Handler: plugin.HandleStatus(201, s.importMedia)},
+			{Method: "GET", Path: "/bookmarks", Handler: plugin.Handle(s.bookmarks)},
+			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.saveRoute},
+			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: plugin.Handle(s.unsave)},
+			{Method: "PUT", Path: "/collections/{name}", Handler: plugin.Handle(s.renameCollection)},
+			{Method: "DELETE", Path: "/collections/{name}", Handler: plugin.Handle(s.deleteCollection)},
+			{Method: "GET", Path: "/hides", Handler: plugin.Handle(s.hiding.Listing)},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Hide)},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
 		}}, nil
 }
 
@@ -178,40 +179,32 @@ func (s *service) site(w http.ResponseWriter, _ *http.Request, _ store.Account) 
 	}{s.link})
 }
 
+type importForm struct {
+	ID        string `json:"-" path:"id"`
+	Index     int    `json:"index"`
+	Subreddit string `json:"subreddit"`
+}
+
 // importMedia saves one image or video of a post, as Redlib shows the post now.
-func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id := r.PathValue("id")
-	var input struct {
-		Index     int    `json:"index"`
-		Subreddit string `json:"subreddit"`
+func (s *service) importMedia(ctx context.Context, a store.Account, in importForm) (store.Media, error) {
+	if !postID.MatchString(in.ID) || in.Index < 0 || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
+		return store.Media{}, plugin.ToolError{Message: "Choose one of the post's images or videos"}
 	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if !postID.MatchString(id) || input.Index < 0 || (input.Subreddit != "" && !community.MatchString(input.Subreddit)) {
-		plugin.Problem(w, 400, "Choose one of the post's images or videos")
-		return
-	}
-	shown, _, err := s.fetchPost(r.Context(), id, input.Subreddit, "")
+	shown, _, err := s.fetchPost(ctx, in.ID, in.Subreddit, "")
 	if err == nil && shown == nil {
 		err = media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
 	}
-	if err == nil && input.Index >= len(shown.Media) {
+	if err == nil && in.Index >= len(shown.Media) {
 		err = media.ImportError{Status: 400, Message: "Choose one of the post's images or videos"}
 	}
 	var item store.Media
 	if err == nil {
-		item, err = s.ingest(r.Context(), a, *shown, input.Index, shown.Media[input.Index])
+		item, err = s.ingest(ctx, a, *shown, in.Index, shown.Media[in.Index])
 	}
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		plugin.Problem(w, refused.Status, refused.Message)
-		return
+		err = plugin.Refuse(refused.Status, refused.Message)
 	}
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 201, item)
+	return item, err
 }
 
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.

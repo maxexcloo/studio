@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"database/sql"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -41,28 +40,55 @@ type Hides struct {
 	Services
 	Source, Table string
 	Kinds         []string
+	// Changed publishes a hide or unhide as the plugin's own event.
+	Changed func(account int64, change HideChange)
 }
 
-// List is what account hid, newest first.
-func (h Hides) List(ctx context.Context, account int64) ([]Hidden, error) {
-	items := []Hidden{}
+// HideKey names what an account hides.
+type HideKey struct {
+	Kind string `json:"-" path:"kind"`
+	Key  string `json:"-" path:"key"`
+}
+
+type HideForm struct {
+	HideKey
+	Hide
+}
+
+type HiddenList struct {
+	Items []Hidden `json:"items"`
+}
+
+// Listing answers what the account hid from Source's listings, newest first.
+func (h Hides) Listing(ctx context.Context, a store.Account, _ None) (HiddenList, error) {
+	var list HiddenList
 	err := h.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind,key,name,thumbnail,hidden_at FROM "+h.Table+
-			" WHERE account_id=? ORDER BY hidden_at DESC,kind,key", account)
+			" WHERE account_id=? ORDER BY hidden_at DESC,kind,key", a.ID)
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (v Hidden, err error) {
+		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (v Hidden, err error) {
 			return v, rows.Scan(&v.Kind, &v.Key, &v.Name, &v.Thumbnail, &v.HiddenAt)
 		})
 		return err
 	})
-	return items, err
+	return list, err
 }
 
-// Change hides what kind and key name, or with no hide unhides it, reporting what changed and
-// whether it taught Taste. Unhiding an item takes back what hiding it taught.
-func (h Hides) Change(ctx context.Context, account int64, kind, key string, hide *Hide) (HideChange, bool, error) {
+// Hide hides something, naming it.
+func (h Hides) Hide(ctx context.Context, a store.Account, in HideForm) (HiddenList, error) {
+	return h.change(ctx, a, in.HideKey, &in.Hide)
+}
+
+func (h Hides) Unhide(ctx context.Context, a store.Account, in HideKey) (HiddenList, error) {
+	return h.change(ctx, a, in, nil)
+}
+
+// change hides what in names, or with no hide unhides it. Unhiding an item takes back what hiding
+// it taught.
+func (h Hides) change(ctx context.Context, a store.Account, in HideKey, hide *Hide) (HiddenList, error) {
+	kind, key := in.Kind, in.Key
 	change := HideChange{Action: "unhidden", Kind: kind, Key: key}
 	if hide != nil {
 		change.Action = "hidden"
@@ -70,56 +96,32 @@ func (h Hides) Change(ctx context.Context, account int64, kind, key string, hide
 	}
 	if !slices.Contains(h.Kinds, kind) || key == "" || len(key) > 200 ||
 		(hide != nil && (hide.Name == "" || len(hide.Name) > 300 || len(hide.Thumbnail) > 2000)) {
-		return change, false, InputError("Name what to hide")
+		return HiddenList{}, InputError("Name what to hide")
 	}
 	taught := kind == h.Kinds[0] && h.Enabled("taste") && h.Taste.Judged != nil
 	from := judgedSource(h.Source, kind, key)
 	err := h.Store.Write(ctx, func(tx *sql.Tx) error {
 		if hide == nil {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+h.Table+" WHERE account_id=? AND kind=? AND key=?", account, kind, key); err != nil || !taught {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+h.Table+" WHERE account_id=? AND kind=? AND key=?", a.ID, kind, key); err != nil || !taught {
 				return err
 			}
-			return h.Taste.Unjudged(ctx, tx, account, from)
+			return h.Taste.Unjudged(ctx, tx, a.ID, from)
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO "+h.Table+"(account_id,kind,key,name,thumbnail,hidden_at) VALUES (?,?,?,?,?,?)"+
 			" ON CONFLICT DO UPDATE SET name=excluded.name,thumbnail=excluded.thumbnail",
-			account, kind, key, hide.Name, hide.Thumbnail, time.Now().UnixMilli()); err != nil || !taught || hide.Prompt == "" {
+			a.ID, kind, key, hide.Name, hide.Thumbnail, time.Now().UnixMilli()); err != nil || !taught || hide.Prompt == "" {
 			return err
 		}
-		return h.Taste.Judged(ctx, tx, account, from, hide.Prompt, false)
+		return h.Taste.Judged(ctx, tx, a.ID, from, hide.Prompt, false)
 	})
-	return change, taught && (hide == nil || hide.Prompt != "") && err == nil, err
-}
-
-// ListHandler answers what the account hid from its listings, newest first.
-func (h Hides) ListHandler(w http.ResponseWriter, r *http.Request, a store.Account) {
-	items, err := h.List(r.Context(), a.ID)
 	if err != nil {
-		Internal(w, err)
-		return
+		return HiddenList{}, err
 	}
-	JSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
-// ChangeHandler hides something with PUT, naming it, and unhides it with DELETE.
-func (h Hides) ChangeHandler(w http.ResponseWriter, r *http.Request, a store.Account, publish func(HideChange)) {
-	var input Hide
-	var hide *Hide
-	if r.Method == http.MethodPut {
-		if !Decode(w, r, &input) {
-			return
-		}
-		hide = &input
-	}
-	change, taught, err := h.Change(r.Context(), a.ID, r.PathValue("kind"), r.PathValue("key"), hide)
-	if !Respond(w, err, "") {
-		return
-	}
-	publish(change)
-	if taught {
+	h.Changed(a.ID, change)
+	if taught && (hide == nil || hide.Prompt != "") {
 		h.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
 	}
-	h.ListHandler(w, r, a)
+	return h.Listing(ctx, a, None{})
 }
 
 func judgedSource(source, kind, key string) string {

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api, StudioError } from "../api/client";
 import type {
-  HttpapiAppSetting,
+  PluginAppSetting,
   StorePreferences,
   StorePreferencesInput,
   StudioResponse,
@@ -177,7 +177,7 @@ export const useResetPreferences = () =>
   }));
 export const useSaveSetting = () => {
   const save = useMutation(() => ({
-    mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
+    mutationFn: ({ key, value }: { key: string; value: PluginAppSetting["value"] }) =>
       api.request("PUT /api/admin/settings/{key}", {
         params: { key },
         body: { value },
@@ -191,7 +191,7 @@ export const useSaveSetting = () => {
     mutate: optimistic(
       save,
       ({ key, value }) =>
-        patchCached<HttpapiAppSetting[] | null>(
+        patchCached<PluginAppSetting[] | null>(
           settingsKeys.configuration,
           (list) =>
             list?.map((s) =>

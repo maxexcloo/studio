@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"path"
@@ -204,28 +205,27 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
+type filePath struct {
+	Path string `json:"-" query:"path"`
+}
+
 // suggestFleet answers the fleet entry Studio would give a model file in Radiance's models folder,
 // for Add to Radiance… to start from and an administrator to copy.
-func (l library) suggestFleet(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !administrator(w, a) || !l.Downloads(w, a) {
-		return
+func (l library) suggestFleet(ctx context.Context, a store.Account, in filePath) (suggestedEntry, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return suggestedEntry{}, err
 	}
-	ctx := r.Context()
 	listing, err := l.Agent.List(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return suggestedEntry{}, plugin.DownloadError(err)
 	}
-	want := r.URL.Query().Get("path")
-	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == want })
+	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == in.Path })
 	if i < 0 {
-		plugin.Problem(w, http.StatusNotFound, "Choose a file in the models folder")
-		return
+		return suggestedEntry{}, plugin.Refuse(http.StatusNotFound, "Choose a file in the models folder")
 	}
 	entries, err := l.Agent.Fleet(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return suggestedEntry{}, plugin.DownloadError(err)
 	}
 	live, err := l.Radiance.FleetLoad(ctx)
 	if err != nil {
@@ -235,5 +235,5 @@ func (l library) suggestFleet(w http.ResponseWriter, r *http.Request, a store.Ac
 	if sizing, err := l.Agent.Sizing(ctx, modelKind, listing.Files[i].Name); err == nil && sizing.WeightBytes > 0 {
 		info = &sizing
 	}
-	plugin.JSON(w, http.StatusOK, suggestFleetEntry(listing.Files[i], info, entries, live))
+	return suggestFleetEntry(listing.Files[i], info, entries, live), nil
 }

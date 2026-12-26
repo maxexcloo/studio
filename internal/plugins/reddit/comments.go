@@ -1,7 +1,7 @@
 package reddit
 
 import (
-	"net/http"
+	"context"
 	"net/url"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -11,40 +11,46 @@ import (
 // userSorts are the orders Redlib lists a user's comments in.
 var userSorts = map[string]bool{"": true, "hot": true, "new": true, "top": true, "controversial": true}
 
+type commentsQuery struct {
+	Name  string `json:"-" path:"name"`
+	Sort  string `json:"-" query:"sort"`
+	After string `json:"-" query:"after"`
+}
+
+type commentPage struct {
+	Items []comment `json:"items"`
+	Next  string    `json:"next,omitempty"`
+}
+
 // userComments answers a page of a user's comments from Redlib's page of them, each with the post it
 // answers, newest first unless `sort` names another order; `after` pages on.
-func (s *service) userComments(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name, q := r.PathValue("name"), r.URL.Query()
-	if !community.MatchString(name) || !userSorts[q.Get("sort")] || (q.Get("after") != "" && !afterID.MatchString(q.Get("after"))) {
-		plugin.Problem(w, 400, "Choose a Reddit user")
-		return
+func (s *service) userComments(ctx context.Context, _ store.Account, in commentsQuery) (commentPage, error) {
+	if !community.MatchString(in.Name) || !userSorts[in.Sort] || (in.After != "" && !afterID.MatchString(in.After)) {
+		return commentPage{}, plugin.ToolError{Message: "Choose a Reddit user"}
 	}
 	query := url.Values{}
-	for _, key := range []string{"sort", "after"} {
-		if q.Get(key) != "" {
-			query.Set(key, q.Get(key))
-		}
+	if in.Sort != "" {
+		query.Set("sort", in.Sort)
 	}
-	path := "/user/" + name + "/comments"
+	if in.After != "" {
+		query.Set("after", in.After)
+	}
+	path := "/user/" + in.Name + "/comments"
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	page, err := s.fetchPage(r.Context(), path)
+	page, err := s.fetchPage(ctx, path)
 	if err != nil {
-		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
-		return
+		return commentPage{}, plugin.Refuse(502, "Reddit didn't answer; try again shortly")
 	}
 	items := []comment{}
 	for _, c := range page.comments {
 		if c.Post == nil || s.hides(c.Post.Subreddit) {
 			continue
 		}
-		c.Author = name
+		c.Author = in.Name
 		c.Metadata = promptIn(c.Body)
 		items = append(items, c)
 	}
-	plugin.JSON(w, 200, struct {
-		Items []comment `json:"items"`
-		Next  string    `json:"next,omitempty"`
-	}{items, page.next})
+	return commentPage{items, page.next}, nil
 }

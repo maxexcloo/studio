@@ -4,9 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
-	"net/url"
-	"slices"
 	"strconv"
 	"time"
 
@@ -73,74 +70,49 @@ func (s *service) commentKey(ctx context.Context, account int64) (string, error)
 	return string(key), err
 }
 
+type commentFilters struct {
+	Kind   string `json:"-" query:"kind"`
+	ID     string `json:"-" query:"id"`
+	Cursor string `json:"-" query:"cursor"`
+}
+
 // comments lists a model's, image's or video's comments, read-only. With no key to ask with, or
 // where Civitai turns the request down, there are none to show.
-func (s *service) comments(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind := commentKinds[r.URL.Query().Get("kind")]
-	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+func (s *service) comments(ctx context.Context, a store.Account, in commentFilters) (commentPage, error) {
+	kind := commentKinds[in.Kind]
+	id, err := strconv.ParseInt(in.ID, 10, 64)
 	if kind == "" || err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai model, image or video")
-		return
+		return commentPage{}, plugin.ToolError{Message: "Choose a Civitai model, image or video"}
 	}
 	if !a.Access.Features["uncensoredModels"] {
-		switch kind {
-		case "model":
-			var m model
-			if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
-				if notFound(err) {
-					plugin.Problem(w, 404, "Civitai model not found")
-				} else {
-					failed(w, err, "Could not load the Civitai model")
-				}
-				return
-			}
-			if m.ID != id || m.NSFW {
-				plugin.Problem(w, 404, "Civitai model not found")
-				return
-			}
-		case "image":
-			items, err := s.readMedia(r.Context(), url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, safeLevels)
-			if err != nil {
-				if notFound(err) {
-					plugin.Problem(w, 404, "Civitai media not found")
-				} else {
-					failed(w, err, "Could not load Civitai media")
-				}
-				return
-			}
-			if !slices.ContainsFunc(items.Items, func(record item) bool { return record.ID == id }) {
-				plugin.Problem(w, 404, "Civitai media not found")
-				return
-			}
+		if kind == "model" {
+			_, err = s.load(ctx, a, id)
+		} else {
+			_, err = s.findMedia(ctx, a, id)
+		}
+		if err != nil {
+			return commentPage{}, err
 		}
 	}
 	page := commentPage{Items: []comment{}}
-	key, err := s.commentKey(r.Context(), a.ID)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	if key == "" {
-		plugin.JSON(w, 200, page)
-		return
+	key, err := s.commentKey(ctx, a.ID)
+	if err != nil || key == "" {
+		return page, err
 	}
 	civitai, err := s.collections(key)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return page, err
 	}
 	input := map[string]any{"entityType": kind, "entityId": id, "sort": "Newest"}
-	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
-		input["cursor"] = cursor
+	if in.Cursor != "" {
+		input["cursor"] = in.Cursor
 	}
 	var reply section
-	if err := civitai.call(r.Context(), "GET", "commentv3.getSection", input, &reply); err != nil {
+	if err := civitai.call(ctx, "GET", "commentv3.getSection", input, &reply); err != nil {
 		if refused(err) {
-			plugin.JSON(w, 200, page)
-			return
+			return page, nil
 		}
-		plugin.Problem(w, 502, "Civitai didn't send its comments")
-		return
+		return page, plugin.Refuse(502, "Civitai didn't send its comments")
 	}
 	byID := map[int64]int{}
 	for i, c := range reply.Comments {
@@ -167,5 +139,5 @@ func (s *service) comments(w http.ResponseWriter, r *http.Request, a store.Accou
 		add(id, 0)
 	}
 	page.Cursor = reply.NextCursor
-	plugin.JSON(w, 200, page)
+	return page, nil
 }

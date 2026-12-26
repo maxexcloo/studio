@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"math"
 	"net/http"
@@ -43,13 +44,12 @@ type serviceDiagnostic struct {
 
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
 // and, with the Cloud plugin, its daily usage.
-func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx := r.Context()
-	load, err := a.DB.QueueLoad(ctx, session.Account.ID)
-	if !lookup(w, err) {
-		return
+func (a API) servicesStatus(ctx context.Context, account store.Account, _ plugin.None) ([]serviceDiagnostic, error) {
+	load, err := a.DB.QueueLoad(ctx, account.ID)
+	if err != nil {
+		return nil, err
 	}
-	models, err := a.Radiance.Catalogue(ctx, a.DB, session.Account)
+	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	rows := []serviceDiagnostic{{ID: "images"}, {ID: "videos"}, {ID: "text"}, {ID: "cloud", State: "disabled"}}
 	for _, model := range models {
 		for i, serves := range []bool{model.Capabilities.Image, model.Capabilities.Video, model.Capabilities.Chat} {
@@ -87,16 +87,16 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 		}
 	}
 	holds, err := a.DB.ServiceHolds(ctx)
-	if !lookup(w, err) {
-		return
+	if err != nil {
+		return nil, err
 	}
 	for i := range rows {
 		rows[i].Paused = slices.Contains(holds, serviceKinds[rows[i].ID])
 	}
-	if _, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
+	if _, ok := a.Plugins["cloud"]; ok && account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"
 	}
-	plugin.JSON(w, 200, rows)
+	return rows, nil
 }
 
 // radianceDiagnostic says whether Radiance answered and which build it runs; an administrator's
@@ -115,13 +115,19 @@ type fleetDiagnostic struct {
 	Waiting  int    `json:"waiting,omitempty"`
 }
 
-func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx := r.Context()
-	state, err := a.DB.QueueState(ctx, session.Account.ID)
-	if !lookup(w, err) {
-		return
+type health struct {
+	Queue     store.QueueState   `json:"queue"`
+	Plugins   []string           `json:"plugins"`
+	Radiance  radianceDiagnostic `json:"radiance"`
+	HeapBytes uint64             `json:"heapBytes,omitempty"`
+}
+
+func (a API) diagnostics(ctx context.Context, account store.Account, _ plugin.None) (health, error) {
+	state, err := a.DB.QueueState(ctx, account.ID)
+	if err != nil {
+		return health{}, err
 	}
-	admin := session.Account.Role == store.Administrator
+	admin := account.Role == store.Administrator
 	var heap uint64
 	if admin {
 		var stats runtime.MemStats
@@ -140,52 +146,41 @@ func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Se
 			}
 		}
 	}
-	plugin.JSON(w, 200, struct {
-		Queue     store.QueueState   `json:"queue"`
-		Plugins   []string           `json:"plugins"`
-		Radiance  radianceDiagnostic `json:"radiance"`
-		HeapBytes uint64             `json:"heapBytes,omitempty"`
-	}{state, a.pluginNames, engine, heap})
+	return health{state, a.pluginNames, engine, heap}, nil
 }
 
-func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session) {
+func (a API) usage(ctx context.Context, account store.Account, in plugin.UsageQuery) ([]store.UsageRecord, error) {
 	days := 30
-	if raw := r.URL.Query().Get("days"); raw != "" {
+	if in.Days != "" {
 		var err error
-		days, err = strconv.Atoi(raw)
+		days, err = strconv.Atoi(in.Days)
 		if err != nil || days < 1 || days > 90 {
-			plugin.Problem(w, 400, "Choose a usage period from 1 to 90 days")
-			return
+			return nil, plugin.ToolError{Message: "Choose a usage period from 1 to 90 days"}
 		}
 	}
-	owner, ok := usageOwner(w, r, session)
-	if !ok {
-		return
+	owner, err := usageOwner(account, in.Owner)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := a.DB.Usage(r.Context(), owner, days)
-	if lookup(w, err) {
-		nameOf := radiance.ModelNamer(r.Context(), a.DB)
-		for i := range rows {
-			rows[i].ModelName = nameOf(rows[i].Model)
-		}
-		plugin.JSON(w, 200, rows)
+	rows, err := a.DB.Usage(ctx, owner, days)
+	nameOf := radiance.ModelNamer(ctx, a.DB)
+	for i := range rows {
+		rows[i].ModelName = nameOf(rows[i].Model)
 	}
+	return rows, err
 }
 
 // stats answers what the account has made, its days counted in the browser's time zone.
-func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	zone, err := time.LoadLocation(cmp.Or(r.URL.Query().Get("timeZone"), "UTC"))
+func (a API) stats(ctx context.Context, account store.Account, in plugin.StatsQuery) (store.AccountStats, error) {
+	zone, err := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	if err != nil {
-		plugin.Problem(w, 400, "Choose a time zone")
-		return
+		return store.AccountStats{}, plugin.ToolError{Message: "Choose a time zone"}
 	}
-	stats, err := a.DB.Stats(r.Context(), session.Account.ID, zone)
-	if lookup(w, err) {
-		if stats.Model != "" {
-			stats.ModelName = radiance.NameOfModel(r.Context(), a.DB, stats.Model)
-		}
-		plugin.JSON(w, 200, stats)
+	stats, err := a.DB.Stats(ctx, account.ID, zone)
+	if err == nil && stats.Model != "" {
+		stats.ModelName = radiance.NameOfModel(ctx, a.DB, stats.Model)
 	}
+	return stats, err
 }
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -230,22 +225,20 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 
 // usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no
 // owner named, every account's (0).
-func usageOwner(w http.ResponseWriter, r *http.Request, session auth.Session) (int64, bool) {
-	owner := session.Account.ID
-	if session.Account.Role == store.Administrator {
+func usageOwner(account store.Account, named string) (int64, error) {
+	owner := account.ID
+	if account.Role == store.Administrator {
 		owner = 0
 	}
-	if raw := r.URL.Query().Get("owner"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			plugin.Problem(w, 400, "Invalid usage owner")
-			return 0, false
+	if named != "" {
+		id, err := positive(named)
+		if err != nil {
+			return 0, plugin.ToolError{Message: "Invalid usage owner"}
 		}
-		if id != session.Account.ID && session.Account.Role != store.Administrator {
-			plugin.Problem(w, 403, "Administrator access required")
-			return 0, false
+		if id != account.ID && account.Role != store.Administrator {
+			return 0, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 		}
 		owner = id
 	}
-	return owner, true
+	return owner, nil
 }

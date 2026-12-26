@@ -164,25 +164,21 @@ func markCustomised(items []Entry) {
 	}
 }
 
+type restoreForm struct {
+	ID      string `json:"-" path:"id"`
+	Version int64  `json:"version"`
+}
+
 // restoreTemplate saves a built-in template's wording as its record's next version, or recreates a
 // deleted one at version 0; whether it is enabled stays.
-func (l library) restoreTemplate(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) restoreTemplate(ctx context.Context, a store.Account, in restoreForm) (Entry, error) {
 	if a.Role != store.Administrator {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+		return Entry{}, store.ErrForbidden
 	}
-	original, ok := builtIn(r.PathValue("id"))
+	original, ok := builtIn(in.ID)
 	if !ok {
-		plugin.Problem(w, http.StatusNotFound, "Choose a built-in template")
-		return
+		return Entry{}, plugin.Refuse(http.StatusNotFound, "Choose a built-in template")
 	}
-	var form struct {
-		Version int64 `json:"version"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	ctx := r.Context()
 	var restored Entry
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 		record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", original.ID))
@@ -192,15 +188,15 @@ func (l library) restoreTemplate(w http.ResponseWriter, r *http.Request, a store
 		if err != nil {
 			return err
 		}
-		if record.Version != form.Version {
+		if record.Version != in.Version {
 			return errConflict
 		}
 		restored, err = save(ctx, tx, withWording(record, original), a.ID)
 		return err
 	})
-	if plugin.Respond(w, err, notFound) {
-		l.changed(ctx, "item.saved", restored)
-		markCustomised([]Entry{restored})
-		plugin.JSON(w, http.StatusOK, restored)
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
 	}
+	l.changed(ctx, "item.saved", restored)
+	return restored, nil
 }

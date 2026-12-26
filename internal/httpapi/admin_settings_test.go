@@ -132,7 +132,7 @@ models: { vision: from-file }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows := changed.(map[string]any)["app"].([]map[string]any); len(rows) != 1 || rows[0]["source"] != "app" {
+	if rows := changed.(map[string]any)["app"].([]plugin.AppSetting); len(rows) != 1 || rows[0].Source != "app" {
 		t.Errorf("set_settings answered %v", rows)
 	}
 

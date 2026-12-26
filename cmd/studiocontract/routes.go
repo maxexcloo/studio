@@ -170,7 +170,7 @@ func union(types map[string]bool) string {
 func (g *generator) handler(w *wireRoute, pkg *packages.Package, e ast.Expr) {
 	switch expr := e.(type) {
 	case *ast.CallExpr:
-		if len(expr.Args) == 1 && (name(expr.Fun) == "authenticated" || name(expr.Fun) == "access" || name(expr.Fun) == "HandlerFunc") {
+		if len(expr.Args) == 1 && (name(expr.Fun) == "authenticated" || name(expr.Fun) == "account" || name(expr.Fun) == "access" || name(expr.Fun) == "HandlerFunc") {
 			g.handler(w, pkg, expr.Args[0])
 			return
 		}
@@ -380,7 +380,7 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "Problem", "Internal", "Respond", "Upstream", "DownloadFailed", "Downloads", "PathID", "respond", "upstream", "replyError", "adminResult", "jobResult":
+	case "lookup", "Problem", "Internal", "Respond", "Upstream", "PathID", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
 	case "Decode", "DecodeLimit":
 		var target ast.Expr

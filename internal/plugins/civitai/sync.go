@@ -99,13 +99,8 @@ func (s *service) syncStatus(ctx context.Context, account int64) (syncStatus, er
 }
 
 // sync answers the account's link to Civitai.
-func (s *service) sync(w http.ResponseWriter, r *http.Request, a store.Account) {
-	status, err := s.syncStatus(r.Context(), a.ID)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, status)
+func (s *service) sync(ctx context.Context, a store.Account, _ plugin.None) (syncStatus, error) {
+	return s.syncStatus(ctx, a.ID)
 }
 
 // connect keeps the account's Civitai API key, once Civitai says whose it is, and syncs.
@@ -199,18 +194,16 @@ func (s *service) disconnect(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // syncNow starts a sync for a connected account; the event says when it is done.
-func (s *service) syncNow(w http.ResponseWriter, r *http.Request, a store.Account) {
-	status, err := s.syncStatus(r.Context(), a.ID)
+func (s *service) syncNow(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+	status, err := s.syncStatus(ctx, a.ID)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return plugin.None{}, err
 	}
 	if status.Username == "" {
-		plugin.Problem(w, 409, "Connect a Civitai account first")
-		return
+		return plugin.None{}, plugin.ConflictError("Connect a Civitai account first")
 	}
 	s.goTask(func() { s.syncAccount(s.Context, a.ID) })
-	w.WriteHeader(202)
+	return plugin.None{}, nil
 }
 
 // syncHourly syncs every connected account five minutes after Studio starts and hourly after.

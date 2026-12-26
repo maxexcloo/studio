@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -336,18 +335,17 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 	return len(jobs) > 0, nil
 }
 
+type askNamed struct {
+	ID int64 `json:"-" path:"id" label:"pattern"`
+}
+
 // dismissAsk removes a learnt pattern for good.
-func (s *service) dismissAsk(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "pattern")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) dismissAsk(ctx context.Context, a store.Account, in askNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var kind, key string
 		if err := tx.QueryRowContext(ctx, `SELECT a.kind,coalesce(al.into_key,a.key) FROM taste_asks a
 			LEFT JOIN taste_ask_aliases al ON al.account_id=a.account_id AND al.kind=a.kind AND al.key=a.key
-			WHERE a.id=? AND a.account_id=?`, id, a.ID).Scan(&kind, &key); err != nil {
+			WHERE a.id=? AND a.account_id=?`, in.ID, a.ID).Scan(&kind, &key); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_dismissed VALUES (?,?,?) ON CONFLICT DO NOTHING", a.ID, kind, key); err != nil {
@@ -357,8 +355,8 @@ func (s *service) dismissAsk(w http.ResponseWriter, r *http.Request, a store.Acc
 			OR key IN (SELECT key FROM taste_ask_aliases WHERE account_id=?1 AND kind=?2 AND into_key=?3))`, a.ID, kind, key)
 		return err
 	})
-	if respond(w, err) {
+	if err == nil {
 		s.Publish(a.ID, "changed", map[string]string{"action": "asks"})
-		w.WriteHeader(204)
 	}
+	return plugin.None{}, plugin.Missing(err, notFound)
 }

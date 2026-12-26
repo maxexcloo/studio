@@ -321,11 +321,17 @@ func enabledProject(ctx context.Context, tx *sql.Tx, account int64) (project, er
 	return best, rows.Err()
 }
 
-func (s *service) projects(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list, err := s.listProjects(r.Context(), a.ID, r.URL.Query().Get("archived") == "true")
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"projects": list})
-	}
+type projectsQuery struct {
+	Archived string `json:"-" query:"archived"`
+}
+
+type projectList struct {
+	Projects []project `json:"projects"`
+}
+
+func (s *service) projects(ctx context.Context, a store.Account, in projectsQuery) (projectList, error) {
+	list, err := s.listProjects(ctx, a.ID, in.Archived == "true")
+	return projectList{list}, err
 }
 
 func (s *service) listProjects(ctx context.Context, account int64, archived bool) ([]project, error) {
@@ -345,16 +351,11 @@ func (s *service) listProjects(ctx context.Context, account int64, archived bool
 	return list, err
 }
 
-func (s *service) project(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) project(ctx context.Context, a store.Account, in named) (project, error) {
 	var target project
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if target, err = getProject(ctx, tx, a.ID, id); err != nil {
+		if target, err = getProject(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
 		list := []project{target}
@@ -362,9 +363,7 @@ func (s *service) project(w http.ResponseWriter, r *http.Request, a store.Accoun
 		target = list[0]
 		return err
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, target)
-	}
+	return target, err
 }
 
 func (s *service) createProject(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -489,20 +488,15 @@ func rememberProject(ctx context.Context, tx *sql.Tx, current project, by change
 	return err
 }
 
-func (s *service) archiveProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) archiveProject(ctx context.Context, a store.Account, in named) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return archiveProject(ctx, tx, a.ID, id, change{by: "you"})
+		return archiveProject(ctx, tx, a.ID, in.ID, change{by: "you"})
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "project", map[string]any{"id": id, "action": "archived"})
+	if err == nil {
+		s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "archived"})
 		s.signal(a.ID)
-		w.WriteHeader(http.StatusNoContent)
 	}
+	return plugin.None{}, err
 }
 
 func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by change) error {
@@ -522,23 +516,18 @@ func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by chang
 	return dropStale(ctx, tx, account)
 }
 
-func (s *service) undoProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) undoProject(ctx context.Context, a store.Account, in named) (project, error) {
 	var updated project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		updated, err = revertProject(ctx, tx, a.ID, id)
+		updated, err = revertProject(ctx, tx, a.ID, in.ID)
 		return err
 	})
-	if replyError(w, err) {
+	if err == nil {
 		s.Publish(a.ID, "project", map[string]any{"project": updated, "action": "restored"})
 		s.signal(a.ID)
-		plugin.JSON(w, http.StatusOK, updated)
 	}
+	return updated, err
 }
 
 // revertProject undoes a project's latest change still standing. The change stays in its history

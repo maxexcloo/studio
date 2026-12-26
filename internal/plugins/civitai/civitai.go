@@ -194,7 +194,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}
-	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"}}
+	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
+		Changed: func(account int64, change plugin.HideChange) { deps.Publish(account, "hides.changed", change) }}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -206,33 +207,33 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			Settings: []string{"plugins.civitai.url"},
 			Health:   func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) }}},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
-			{Method: "GET", Path: "/media", Handler: s.browse},
-			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
-			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
+			{Method: "GET", Path: "/models", Handler: plugin.Handle(s.models)}, {Method: "GET", Path: "/models/{id}", Handler: plugin.Handle(s.detail)},
+			{Method: "GET", Path: "/media", Handler: plugin.Handle(s.browse)},
+			{Method: "POST", Path: "/media/{id}/import", Handler: plugin.HandleStatus(201, s.importMedia)},
+			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadataRoute},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
-			{Method: "GET", Path: "/enums", Handler: s.enums},
-			{Method: "GET", Path: "/resources", Handler: s.resources},
-			{Method: "GET", Path: "/comments", Handler: s.comments},
-			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
-			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
-			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
-			{Method: "POST", Path: "/bookmarks", Handler: s.changeBookmarks},
-			{Method: "POST", Path: "/lists", Handler: s.saveList},
-			{Method: "PUT", Path: "/lists/{id}", Handler: s.saveList},
-			{Method: "DELETE", Path: "/lists/{id}", Handler: s.deleteList},
-			{Method: "GET", Path: "/sync", Handler: s.sync}, {Method: "PUT", Path: "/sync", Handler: s.connect},
-			{Method: "POST", Path: "/sync", Handler: s.syncNow}, {Method: "DELETE", Path: "/sync", Handler: s.disconnect},
-			{Method: "GET", Path: "/pages", Handler: s.listPages},
-			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
-			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},
-			{Method: "GET", Path: "/creators/{username}", Handler: s.creator},
-			{Method: "GET", Path: "/follows", Handler: s.listFollows},
-			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
-			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},
-			{Method: "GET", Path: "/hides", Handler: s.hiding.ListHandler},
-			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
-			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "GET", Path: "/enums", Handler: plugin.Handle(s.enums)},
+			{Method: "GET", Path: "/resources", Handler: plugin.Handle(s.resources)},
+			{Method: "GET", Path: "/comments", Handler: plugin.Handle(s.comments)},
+			{Method: "POST", Path: "/model-versions/{id}/install", Handler: plugin.HandleStatus(202, s.install)},
+			{Method: "POST", Path: "/updates/check", Handler: plugin.HandleStatus(202, s.checkNow)},
+			{Method: "GET", Path: "/bookmarks", Handler: plugin.Handle(s.bookmarks)},
+			{Method: "POST", Path: "/bookmarks", Handler: plugin.Handle(s.changeBookmarks)},
+			{Method: "POST", Path: "/lists", Handler: plugin.Handle(s.createList)},
+			{Method: "PUT", Path: "/lists/{id}", Handler: plugin.Handle(s.renameList)},
+			{Method: "DELETE", Path: "/lists/{id}", Handler: plugin.Handle(s.deleteList)},
+			{Method: "GET", Path: "/sync", Handler: plugin.Handle(s.sync)}, {Method: "PUT", Path: "/sync", Handler: s.connect},
+			{Method: "POST", Path: "/sync", Handler: plugin.HandleStatus(202, s.syncNow)}, {Method: "DELETE", Path: "/sync", Handler: s.disconnect},
+			{Method: "GET", Path: "/pages", Handler: plugin.Handle(s.listPages)},
+			{Method: "PUT", Path: "/pages/{id}", Handler: plugin.Handle(s.savePage)},
+			{Method: "DELETE", Path: "/pages/{id}", Handler: plugin.Handle(s.deletePage)},
+			{Method: "GET", Path: "/creators/{username}", Handler: plugin.Handle(s.creator)},
+			{Method: "GET", Path: "/follows", Handler: plugin.Handle(s.listFollows)},
+			{Method: "PUT", Path: "/follows/{username}", Handler: plugin.Handle(s.follow)},
+			{Method: "DELETE", Path: "/follows/{username}", Handler: plugin.Handle(s.unfollow)},
+			{Method: "GET", Path: "/hides", Handler: plugin.Handle(s.hiding.Listing)},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Hide)},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
 		},
 	}, nil
 }
@@ -261,28 +262,40 @@ func ratingLevels(raw string, a store.Account) (int, bool) {
 	return n & allowed, true
 }
 
-// listing reads the filters, sort and page models and media share, asking for limit items a page
-// or fewer where the request asks for fewer.
-func listing(r *http.Request, limit int) url.Values {
-	q := r.URL.Query()
-	if fewer, err := strconv.Atoi(q.Get("limit")); err == nil && fewer > 0 && fewer < limit {
+// filters are the filters, sort and page models and media share.
+type filters struct {
+	IDs        []string `json:"-" query:"ids"`
+	BaseModels []string `json:"-" query:"baseModel"`
+	Rating     string   `json:"-" query:"rating"`
+	Limit      string   `json:"-" query:"limit"`
+	Page       string   `json:"-" query:"page"`
+	Cursor     string   `json:"-" query:"cursor"`
+	Sort       string   `json:"-" query:"sort"`
+	Period     string   `json:"-" query:"period"`
+	Username   string   `json:"-" query:"username"`
+	Tag        string   `json:"-" query:"tag"`
+}
+
+// listing asks Civitai for limit items a page, or fewer where the filters ask for fewer.
+func (f filters) listing(limit int) url.Values {
+	if fewer, err := strconv.Atoi(f.Limit); err == nil && fewer > 0 && fewer < limit {
 		limit = fewer
 	}
 	page := 1
-	if v, err := strconv.Atoi(q.Get("page")); err == nil && v > 0 && v <= 1000 {
+	if v, err := strconv.Atoi(f.Page); err == nil && v > 0 && v <= 1000 {
 		page = v
 	}
 	values := url.Values{"limit": {strconv.Itoa(limit)}, "page": {strconv.Itoa(page)}}
-	if cursor := q.Get("cursor"); cursor != "" && len(cursor) <= 512 {
-		values.Set("cursor", cursor)
+	if f.Cursor != "" && len(f.Cursor) <= 512 {
+		values.Set("cursor", f.Cursor)
 		values.Del("page")
 	}
-	for _, name := range []string{"sort", "period", "username", "tag"} {
-		if value := q.Get(name); value != "" {
+	for name, value := range map[string]string{"sort": f.Sort, "period": f.Period, "username": f.Username, "tag": f.Tag} {
+		if value != "" {
 			values.Set(name, value)
 		}
 	}
-	for _, base := range q["baseModel"] {
+	for _, base := range f.BaseModels {
 		values.Add("baseModels", base)
 	}
 	return values
@@ -319,11 +332,22 @@ func parseIDs(raw []string) ([]string, bool) {
 	return ids, true
 }
 
-func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
+type modelFilters struct {
+	filters
+	Kinds []string `json:"-" query:"kind"`
+	Query string   `json:"-" query:"q"`
+}
+
+type modelPage struct {
+	Items   []model `json:"items"`
+	HasNext bool    `json:"hasNext"`
+	Next    string  `json:"nextCursor"`
+}
+
+func (s *service) models(ctx context.Context, a store.Account, in modelFilters) (modelPage, error) {
+	levels, ok := ratingLevels(in.Rating, a)
 	if !ok {
-		plugin.Problem(w, 400, "Choose rating levels your account can see")
-		return
+		return modelPage{}, plugin.ToolError{Message: "Choose rating levels your account can see"}
 	}
 	// Civitai filters models by a mature switch only, where true includes mature models beside
 	// the rest; finer levels apply to their media and version images.
@@ -332,47 +356,41 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	mature := levels&safeLevels == 0
 	rated := func(m model) bool { return m.NSFW && allow || !m.NSFW && !mature }
 	var types []string
-	for _, kind := range r.URL.Query()["kind"] {
+	for _, kind := range in.Kinds {
 		if modelTypes[kind] == "" {
-			plugin.Problem(w, 400, "Choose a kind of Civitai model")
-			return
+			return modelPage{}, plugin.ToolError{Message: "Choose a kind of Civitai model"}
 		}
 		types = append(types, modelTypes[kind])
 	}
-	var items []model
-	var hasNext bool
-	var nextCursor string
-	if rawIDs := r.URL.Query()["ids"]; len(rawIDs) > 0 {
-		ids, valid := parseIDs(rawIDs)
+	out := modelPage{Items: []model{}}
+	if len(in.IDs) > 0 {
+		ids, valid := parseIDs(in.IDs)
 		if !valid {
-			plugin.Problem(w, 400, "Choose valid Civitai model IDs")
-			return
+			return modelPage{}, plugin.ToolError{Message: "Choose valid Civitai model IDs"}
 		}
 		// The kinds and base models asked for narrow them, as for what is installed heading a listing.
 		filters := url.Values{"nsfw": {strconv.FormatBool(allow)}}
 		if len(types) > 0 {
 			filters["types"] = types
 		}
-		if bases := r.URL.Query()["baseModel"]; len(bases) > 0 {
-			filters["baseModels"] = bases
+		if len(in.BaseModels) > 0 {
+			filters["baseModels"] = in.BaseModels
 		}
-		records, err := s.getByIDs(r.Context(), "/models", filters, ids)
+		records, err := s.getByIDs(ctx, "/models", filters, ids)
 		if err != nil {
-			failed(w, err, "Could not load the Civitai models")
-			return
+			return modelPage{}, failed(err, "Could not load the Civitai models")
 		}
-		items = []model{}
 		for _, record := range records {
 			var m model
 			if json.Unmarshal(record, &m) == nil && rated(m) {
-				items = append(items, m)
+				out.Items = append(out.Items, m)
 			}
 		}
 	} else {
-		query := listing(r, 40)
-		if q := r.URL.Query().Get("q"); q != "" {
+		query := in.listing(40)
+		if in.Query != "" {
 			// Civitai pages a search by cursor only.
-			query.Set("query", q)
+			query.Set("query", in.Query)
 			query.Del("page")
 		}
 		if len(types) > 0 {
@@ -383,27 +401,24 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			Items    []model
 			Metadata struct{ NextPage, NextCursor string }
 		}
-		if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil && !notFound(err) {
-			failed(w, err, "Could not search Civitai")
-			return
+		if err := s.get(ctx, "/models?"+query.Encode(), &list); err != nil && !notFound(err) {
+			return modelPage{}, failed(err, "Could not search Civitai")
 		}
-		items = []model{}
 		for _, m := range list.Items {
 			if rated(m) {
-				items = append(items, m)
+				out.Items = append(out.Items, m)
 			}
 		}
-		hasNext = list.Metadata.NextPage != "" || list.Metadata.NextCursor != ""
-		nextCursor = list.Metadata.NextCursor
+		out.HasNext = list.Metadata.NextPage != "" || list.Metadata.NextCursor != ""
+		out.Next = list.Metadata.NextCursor
 	}
-	if err := s.annotate(r.Context(), a, items, levels); err != nil {
-		plugin.Internal(w, err)
-		return
+	if err := s.annotate(ctx, a, out.Items, levels); err != nil {
+		return modelPage{}, err
 	}
 	covers := []string{}
-	for i := range items {
-		items[i] = listed(items[i])
-		for _, version := range items[i].Versions {
+	for i := range out.Items {
+		out.Items[i] = listed(out.Items[i])
+		for _, version := range out.Items[i].Versions {
 			for _, cover := range version.Images {
 				if strings.HasPrefix(cover.URL, imageHost) {
 					covers = append(covers, cover.URL)
@@ -412,7 +427,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 	}
 	s.Media.WarmRemoteThumbs(s.Context, covers, s.fetchRendition)
-	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": hasNext, "nextCursor": nextCursor})
+	return out, nil
 }
 
 // listed keeps what a listing tile shows: the latest version's base model and first image. The
@@ -427,39 +442,46 @@ func listed(m model) model {
 	return tile
 }
 
-func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) (model, bool) {
+func (s *service) load(ctx context.Context, a store.Account, id int64) (model, error) {
 	var m model
-	id, ok := plugin.PathID(w, r, "id", "Civitai model")
-	if !ok {
-		return m, false
+	if err := checkID(id, "Civitai model"); err != nil {
+		return m, err
 	}
-	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
-		if notFound(err) {
-			plugin.Problem(w, 404, "Civitai model not found")
-		} else {
-			failed(w, err, "Could not load the Civitai model")
-		}
-		return m, false
+	if err := s.get(ctx, "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
+		return m, unread(err, "Civitai model not found", "Could not load the Civitai model")
 	}
 	if m.ID != id || (m.NSFW && !a.Access.Features["uncensoredModels"]) {
-		plugin.Problem(w, 404, "Civitai model not found")
-		return m, false
+		return m, plugin.Refuse(404, "Civitai model not found")
 	}
-	return m, true
+	return m, nil
 }
 
-// failed reports an upstream failure, telling the account when Civitai is limiting requests or
+// checkID refuses an ID a tool was given that a route's path wouldn't take.
+func checkID(id int64, label string) error {
+	if id < 1 {
+		return plugin.ToolError{Message: "Invalid " + label + " ID"}
+	}
+	return nil
+}
+
+// failed is an upstream failure's answer, telling the account when Civitai is limiting requests or
 // refused the API key.
-func failed(w http.ResponseWriter, err error, message string) {
+func failed(err error, message string) error {
 	if errors.Is(err, errBusy) {
-		plugin.Problem(w, 503, err.Error())
-		return
+		return plugin.Refuse(503, err.Error())
 	}
 	if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == 401 || upstream.Status == 403) {
-		plugin.Problem(w, 502, "Civitai refused the request; check the Civitai API key")
-		return
+		return plugin.Refuse(502, "Civitai refused the request; check the Civitai API key")
 	}
-	plugin.Problem(w, 502, message)
+	return plugin.Refuse(502, message)
+}
+
+// unread is failed for one record, which Civitai may not have.
+func unread(err error, missing, message string) error {
+	if notFound(err) {
+		return plugin.Refuse(404, missing)
+	}
+	return failed(err, message)
 }
 
 // notFound is Civitai's 404, which for a listing's creator means nothing matches.
@@ -468,15 +490,18 @@ func notFound(err error) bool {
 	return ok && upstream.Status == 404
 }
 
+type baseModels struct {
+	BaseModels []string `json:"baseModels"`
+}
+
 // enums lists Civitai's base models for the browse filters.
-func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) enums(ctx context.Context, _ store.Account, _ plugin.None) (baseModels, error) {
 	var reply struct {
 		Active []string `json:"ActiveBaseModel"`
 		All    []string `json:"BaseModel"`
 	}
-	if err := s.get(r.Context(), "/enums", &reply); err != nil {
-		failed(w, err, "Could not load Civitai's base models")
-		return
+	if err := s.get(ctx, "/enums", &reply); err != nil {
+		return baseModels{}, failed(err, "Could not load Civitai's base models")
 	}
 	bases := reply.Active
 	if len(bases) == 0 {
@@ -485,19 +510,24 @@ func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account)
 	if bases == nil {
 		bases = []string{}
 	}
-	plugin.JSON(w, 200, map[string][]string{"baseModels": bases})
+	return baseModels{bases}, nil
 }
 
-func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if m, ok := s.load(w, r, a); ok {
-		m.Description = markdown(m.Description)
-		items := []model{m}
-		levels, _ := ratingLevels("", a)
-		if err := s.annotate(r.Context(), a, items, levels); err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		items[0].Licence = licence(m)
-		plugin.JSON(w, 200, items[0])
+type modelRef struct {
+	ID int64 `json:"-" path:"id" label:"Civitai model"`
+}
+
+func (s *service) detail(ctx context.Context, a store.Account, in modelRef) (model, error) {
+	m, err := s.load(ctx, a, in.ID)
+	if err != nil {
+		return model{}, err
 	}
+	m.Description = markdown(m.Description)
+	items := []model{m}
+	levels, _ := ratingLevels("", a)
+	if err := s.annotate(ctx, a, items, levels); err != nil {
+		return model{}, err
+	}
+	items[0].Licence = licence(m)
+	return items[0], nil
 }

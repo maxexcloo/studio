@@ -105,7 +105,6 @@ export const useRedditUnsave = () =>
         api.request("DELETE /api/plugins/reddit/bookmarks/{kind}/{id}", {
           params: { kind: v.kind, id: v.id },
           query: v.list ? { list: v.list } : {},
-          body: {},
         }),
       onSettled: refreshBookmarks,
     })),

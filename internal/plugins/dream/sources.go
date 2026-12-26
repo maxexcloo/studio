@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -40,6 +39,7 @@ type source struct {
 }
 
 type sourceInput struct {
+	projectNamed
 	Kind    string  `json:"kind"`
 	Site    string  `json:"site"`
 	Title   string  `json:"title,omitempty"`
@@ -65,19 +65,23 @@ func (f *sourceInput) valid() bool {
 		(items && len(f.Media) > 0 && f.Name == "" || (f.Kind == "lora" || f.Kind == "model") && len(f.Media) == 0)
 }
 
-func (s *service) projectSources(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "project")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+// projectNamed is the project whose sources a route works on.
+type projectNamed struct {
+	ID int64 `json:"-" path:"id" label:"project"`
+}
+
+type sourceList struct {
+	Sources []source `json:"sources"`
+}
+
+func (s *service) projectSources(ctx context.Context, a store.Account, in projectNamed) (sourceList, error) {
 	var list []source
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if _, err := getProject(ctx, tx, a.ID, id); err != nil {
+		if _, err := getProject(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,kind,site,title,link,media,name,picture,note,created_at
-			FROM dream_project_sources WHERE account_id=? AND project_id=? ORDER BY id DESC`, a.ID, id)
+			FROM dream_project_sources WHERE account_id=? AND project_id=? ORDER BY id DESC`, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
@@ -92,48 +96,35 @@ func (s *service) projectSources(w http.ResponseWriter, r *http.Request, a store
 		})
 		return err
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"sources": list})
-	}
+	return sourceList{list}, err
 }
 
 // addSource adds a source to a project: imported items are what its ideas start from, a LoRA joins
 // its preferred LoRAs (and its allowed ones where it names some), and a model its allowed models
 // where it names some.
-func (s *service) addSource(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "project")
-	if !ok {
-		return
+func (s *service) addSource(ctx context.Context, a store.Account, in sourceInput) (source, error) {
+	if !in.valid() || (in.Site != "gallery" && s.Enabled != nil && !s.Enabled(in.Site)) {
+		return source{}, plugin.ToolError{Message: "Give a source's kind, where it came from, and its items or its LoRA or model"}
 	}
-	var input sourceInput
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if !input.valid() || (input.Site != "gallery" && s.Enabled != nil && !s.Enabled(input.Site)) {
-		plugin.Problem(w, http.StatusBadRequest, "Give a source's kind, where it came from, and its items or its LoRA or model")
-		return
-	}
-	ctx := r.Context()
-	if len(input.Media) > 0 {
-		if _, err := s.Store.VisibleMedia(ctx, a.ID, input.Media); err != nil {
-			plugin.Respond(w, err, "Item not found")
-			return
+	if len(in.Media) > 0 {
+		if _, err := s.Store.VisibleMedia(ctx, a.ID, in.Media); err != nil {
+			return source{}, plugin.Missing(err, "Item not found")
 		}
 	}
 	var saved source
 	var changed *project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		p, err := getProject(ctx, tx, a.ID, id)
+		p, err := getProject(ctx, tx, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
 		if p.Archived {
 			return errConflict
 		}
-		note, next := sourceNote(p, input)
+		note, next := sourceNote(p, in)
 		if next != nil {
-			by := change{by: "you", why: "Added " + strings.TrimSpace(input.Title+" from "+siteName[input.Site])}
-			updated, err := writeProject(ctx, tx, a.ID, id, *next, by)
+			by := change{by: "you", why: "Added " + strings.TrimSpace(in.Title+" from "+siteName[in.Site])}
+			updated, err := writeProject(ctx, tx, a.ID, in.ID, *next, by)
 			if err != nil {
 				return err
 			}
@@ -144,26 +135,26 @@ func (s *service) addSource(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		waiting := false
 		if !p.TryOff {
-			if waiting, err = tryAdded(ctx, tx, a.ID, p, input); err != nil {
+			if waiting, err = tryAdded(ctx, tx, a.ID, p, in); err != nil {
 				return err
 			}
 		}
-		media, _ := json.Marshal(cmpMedia(input.Media))
-		saved = source{Kind: input.Kind, Site: input.Site, Title: input.Title, Link: input.Link, Media: cmpMedia(input.Media),
-			Name: input.Name, Picture: input.Picture, Note: note, CreatedAt: time.Now().UnixMilli()}
+		media, _ := json.Marshal(cmpMedia(in.Media))
+		saved = source{Kind: in.Kind, Site: in.Site, Title: in.Title, Link: in.Link, Media: cmpMedia(in.Media),
+			Name: in.Name, Picture: in.Picture, Note: note, CreatedAt: time.Now().UnixMilli()}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_project_sources(account_id,project_id,kind,site,title,link,media,name,picture,note,created_at,waiting)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, a.ID, id, input.Kind, input.Site, input.Title, input.Link, string(media),
-			input.Name, input.Picture, note, saved.CreatedAt, waiting).Scan(&saved.ID)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, a.ID, in.ID, in.Kind, in.Site, in.Title, in.Link, string(media),
+			in.Name, in.Picture, note, saved.CreatedAt, waiting).Scan(&saved.ID)
 	})
-	if !replyError(w, err) {
-		return
+	if err != nil {
+		return source{}, err
 	}
 	if changed != nil {
 		s.Publish(a.ID, "project", map[string]any{"project": changed, "action": "saved"})
 	}
-	s.Publish(a.ID, "project", map[string]any{"id": id, "action": "sources"})
+	s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "sources"})
 	s.signal(a.ID)
-	plugin.JSON(w, http.StatusCreated, saved)
+	return saved, nil
 }
 
 var siteName = map[string]string{"gallery": "the gallery", "civitai": "Civitai", "reddit": "Reddit"}
@@ -330,18 +321,14 @@ func (s *service) tryLanded(ctx context.Context, account int64) error {
 	})
 }
 
-func (s *service) removeSource(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "project")
-	if !ok {
-		return
-	}
-	src, ok := plugin.PathID(w, r, "source", "source")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+type sourceNamed struct {
+	projectNamed
+	SourceID int64 `json:"-" path:"source" label:"source"`
+}
+
+func (s *service) removeSource(ctx context.Context, a store.Account, in sourceNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "DELETE FROM dream_project_sources WHERE account_id=? AND project_id=? AND id=?", a.ID, id, src)
+		res, err := tx.ExecContext(ctx, "DELETE FROM dream_project_sources WHERE account_id=? AND project_id=? AND id=?", a.ID, in.ID, in.SourceID)
 		if err != nil {
 			return err
 		}
@@ -350,10 +337,10 @@ func (s *service) removeSource(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		return nil
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "project", map[string]any{"id": id, "action": "sources"})
-		w.WriteHeader(http.StatusNoContent)
+	if err == nil {
+		s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "sources"})
 	}
+	return plugin.None{}, err
 }
 
 // sourceLines are what a project's newest sources show, for the writer: each title and the prompt

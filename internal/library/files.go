@@ -84,31 +84,28 @@ func (l library) titled(ctx context.Context, downloads []agent.Download) []title
 
 // downloads lists only the downloads in flight, for Activity, without matching each file to the
 // fleet and Library as files does.
-func (l library) downloads(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) downloads(ctx context.Context, a store.Account, _ plugin.None) (downloadListing, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return downloadListing{}, err
 	}
-	listing, err := l.Agent.List(r.Context())
+	listing, err := l.Agent.List(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return downloadListing{}, plugin.DownloadError(err)
 	}
-	plugin.JSON(w, 200, downloadListing{Downloads: l.titled(r.Context(), listing.Downloads)})
+	return downloadListing{Downloads: l.titled(ctx, listing.Downloads)}, nil
 }
 
 // files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
 // its Library record names, else the kind of the card Studio last saw, and its card's family.
-func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fileListing, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return fileListing{}, err
 	}
-	ctx := r.Context()
 	listing, err := l.Agent.List(ctx)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return fileListing{}, plugin.DownloadError(err)
 	}
 	fleet, err := l.Radiance.FleetLoad(ctx)
 	if err != nil {
@@ -138,8 +135,8 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		loaded = nil
 	}
 	known, err := l.Store.ModelCapabilities(ctx)
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return fileListing{}, err
 	}
 	type record struct{ kind, family string }
 	records := map[string]record{}
@@ -160,8 +157,8 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		return rows.Err()
 	})
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err != nil {
+		return fileListing{}, err
 	}
 	out := fileListing{Files: make([]listedFile, len(listing.Files)), Downloads: listing.Downloads, Disks: listing.Disks}
 	for n, file := range listing.Files {
@@ -191,52 +188,47 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 			out.Files[n].Family = families[id]
 		}
 	}
-	plugin.JSON(w, 200, out)
+	return out, nil
+}
+
+type downloadForm struct {
+	URL       string `json:"url"`
+	Directory string `json:"directory"`
+	Name      string `json:"name,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
 }
 
 // addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
 // the next request that names it, so a finished download is usable without a restart.
-func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		URL       string `json:"url"`
-		Directory string `json:"directory"`
-		Name      string `json:"name,omitempty"`
-		SHA256    string `json:"sha256,omitempty"`
+func (l library) addFile(ctx context.Context, a store.Account, in downloadForm) (agent.Download, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.Download{}, err
 	}
-	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
-		return
-	}
-	link, err := url.Parse(form.URL)
-	if err != nil || len(form.URL) > MaxLink {
-		plugin.Problem(w, 400, "Give an HTTPS download link")
-		return
+	link, err := url.Parse(in.URL)
+	if err != nil || len(in.URL) > MaxLink {
+		return agent.Download{}, plugin.ToolError{Message: "Give an HTTPS download link"}
 	}
 	// A Hugging Face page link names the same file as its download link.
 	if strings.EqualFold(link.Hostname(), "huggingface.co") {
 		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
 	}
 	// A link that doesn't end in a file's name, such as Civitai's, leaves the agent to ask its source.
-	if form.Name == "" && path.Ext(link.Path) != "" {
-		form.Name = path.Base(link.Path)
+	if in.Name == "" && path.Ext(link.Path) != "" {
+		in.Name = path.Base(link.Path)
 	}
-	d, err := l.download(r.Context(), agent.Request{URL: link.String(), Directory: form.Directory, Name: form.Name, SHA256: form.SHA256})
-	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, 202, d)
+	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: in.Directory, Name: in.Name, SHA256: in.SHA256})
+	return d, plugin.DownloadError(err)
 }
 
 // uploadFile streams a file from the browser onto Radiance's disks, which may take far longer
 // than the server's usual read deadline.
 func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
+	if !plugin.Respond(w, l.MayManageFiles(a), "") {
 		return
 	}
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	file, err := l.Agent.Upload(r.Context(), r.PathValue("directory"), r.PathValue("name"), r.Body)
-	if err != nil {
-		plugin.DownloadFailed(w, err)
+	if !plugin.Respond(w, plugin.DownloadError(err), "") {
 		return
 	}
 	switch file.Directory {
@@ -248,16 +240,23 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 	plugin.JSON(w, 201, file)
 }
 
-func (l library) removeFile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+// namedFile is a route's file: the folder and name it is under.
+type namedFile struct {
+	Directory string `json:"-" path:"directory"`
+	File      string `json:"-" path:"name"`
+}
+
+// folderFile is a file by its folder and name.
+type folderFile struct {
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
+}
+
+func (l library) removeFile(ctx context.Context, a store.Account, in namedFile) (folderFile, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return folderFile{}, err
 	}
-	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := l.dropFile(r.Context(), directory, name); err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, 200, map[string]string{"directory": directory, "name": name})
+	return folderFile{in.Directory, in.File}, plugin.DownloadError(l.dropFile(ctx, in.Directory, in.File))
 }
 
 // dropFile removes a file beside Radiance and tells every administrator it went.
@@ -265,25 +264,31 @@ func (l library) dropFile(ctx context.Context, directory, name string) error {
 	if err := l.Agent.Remove(ctx, directory, name); err != nil {
 		return err
 	}
-	removed := map[string]string{"directory": directory, "name": name}
-	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "file.removed", removed)
-	}
+	l.fileRemoved(ctx, directory, name)
 	return nil
 }
 
+func (l library) fileRemoved(ctx context.Context, directory, name string) {
+	for _, id := range l.administrators(ctx) {
+		l.Publish(id, "file.removed", folderFile{directory, name})
+	}
+}
+
+type downloadID struct {
+	ID string `json:"-" path:"id"`
+}
+
 // cancelDownload stops a download in flight, or clears a finished one from the list.
-func (l library) cancelDownload(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) cancelDownload(ctx context.Context, a store.Account, in downloadID) (agent.Download, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.Download{}, err
 	}
-	d, err := l.Agent.Cancel(r.Context(), r.PathValue("id"))
+	d, err := l.Agent.Cancel(ctx, in.ID)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.Download{}, plugin.DownloadError(err)
 	}
-	l.announce(r.Context(), d)
-	plugin.JSON(w, 200, d)
+	l.announce(ctx, d)
+	return d, nil
 }
 
 // download starts a download and follows it, telling administrators how it goes.
@@ -348,52 +353,46 @@ func (l library) administrators(ctx context.Context) []int64 {
 	return ids
 }
 
+type renameForm struct {
+	namedFile
+	Name string `json:"name"`
+}
+
 // renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and
 // record and a model's fleet entries move with it.
-func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		Name string `json:"name"`
+func (l library) renameFile(ctx context.Context, a store.Account, in renameForm) (agent.File, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.File{}, err
 	}
-	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
-		return
-	}
-	directory, name := r.PathValue("directory"), r.PathValue("name")
-	file, err := l.Agent.Rename(r.Context(), directory, name, form.Name)
+	file, err := l.Agent.Rename(ctx, in.Directory, in.File, in.Name)
 	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
+		return agent.File{}, plugin.DownloadError(err)
 	}
-	if directory == "loras" {
-		if err := l.moveLora(r.Context(), strings.TrimSuffix(name, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
+	if in.Directory == "loras" {
+		if err := l.moveLora(ctx, strings.TrimSuffix(in.File, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
 			slog.Error("move a renamed LoRA's record", "error", err)
 		}
 	}
-	for _, id := range l.administrators(r.Context()) {
-		l.Publish(id, "file.removed", map[string]string{"directory": directory, "name": name})
-	}
+	l.fileRemoved(ctx, in.Directory, in.File)
 	// The agent repointed the model's fleet entries, which Radiance reads again.
-	if directory == "models" {
-		if err := l.Radiance.Reload(context.WithoutCancel(r.Context())); err != nil {
+	if in.Directory == "models" {
+		if err := l.Radiance.Reload(context.WithoutCancel(ctx)); err != nil {
 			slog.Error("Radiance did not reload its fleet file after a model file moved", "error", err)
 		}
-		l.fleetChanged(r.Context())
+		l.fleetChanged(ctx)
 	}
-	plugin.JSON(w, 200, file)
+	return file, nil
+}
+
+type checksum struct {
+	SHA256 string `json:"sha256"`
 }
 
 // checksum reads a file through for its SHA-256, to compare with the one its source publishes.
-func (l library) checksum(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		Directory string `json:"directory"`
-		Name      string `json:"name"`
+func (l library) checksum(ctx context.Context, a store.Account, in folderFile) (checksum, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return checksum{}, err
 	}
-	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
-		return
-	}
-	sum, err := l.Agent.Checksum(r.Context(), form.Directory, form.Name)
-	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, 200, map[string]string{"sha256": sum})
+	sum, err := l.Agent.Checksum(ctx, in.Directory, in.Name)
+	return checksum{sum}, plugin.DownloadError(err)
 }

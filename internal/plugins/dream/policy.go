@@ -77,46 +77,36 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 
 func validLimit(n int) bool { return n >= 0 && n <= 10_000 }
 
-func (s *service) setAllocation(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var value allocation
-	if !plugin.Decode(w, r, &value) {
-		return
+func (s *service) setAllocation(ctx context.Context, a store.Account, in allocation) (allocation, error) {
+	if (in.ImageLimit != nil && !validLimit(*in.ImageLimit)) || (in.VideoLimit != nil && !validLimit(*in.VideoLimit)) {
+		return allocation{}, plugin.ToolError{Message: "Dream allocations must be between zero and 10,000"}
 	}
-	if (value.ImageLimit != nil && !validLimit(*value.ImageLimit)) || (value.VideoLimit != nil && !validLimit(*value.VideoLimit)) {
-		plugin.Problem(w, http.StatusBadRequest, "Dream allocations must be between zero and 10,000")
-		return
-	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_allocations VALUES (?,?,?) ON CONFLICT(account_id)
-			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit`, a.ID, value.ImageLimit, value.VideoLimit)
+			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit`, a.ID, in.ImageLimit, in.VideoLimit)
 		return err
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "quota", map[string]any{"allocation": value})
+	if err == nil {
+		s.Publish(a.ID, "quota", map[string]any{"allocation": in})
 		s.signal(a.ID)
-		plugin.JSON(w, http.StatusOK, value)
 	}
+	return in, err
 }
 
-func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Kind string `json:"kind"`
+type kindForm struct {
+	Kind string `json:"kind"`
+}
+
+func (s *service) resetLimit(ctx context.Context, a store.Account, in kindForm) (quota, error) {
+	if in.Kind != "image" && in.Kind != "video" {
+		return quota{}, plugin.ToolError{Message: "Choose image or video"}
 	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if input.Kind != "image" && input.Kind != "video" {
-		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
-		return
-	}
-	ctx := r.Context()
 	now := time.Now()
 	start, end := localDay(now)
 	var q quota
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		q, err = s.allowance(ctx, tx, a.ID, input.Kind, now)
+		q, err = s.allowance(ctx, tx, a.ID, in.Kind, now)
 		if err != nil {
 			return err
 		}
@@ -127,19 +117,18 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 			SELECT ?1,?2,?3,max(j.id) FROM jobs j JOIN dream_jobs d ON d.job_id=j.id WHERE j.account_id=?1
 			AND j.kind=?3 AND j.created_at>=?4 AND j.created_at<?5
 			ON CONFLICT(account_id,day,kind) DO UPDATE SET last_job_id=excluded.last_job_id`,
-			a.ID, start.Unix()/86400, input.Kind, start.UnixMilli(), end.UnixMilli())
+			a.ID, start.Unix()/86400, in.Kind, start.UnixMilli(), end.UnixMilli())
 		if err == nil {
 			q.Used = 0
 		}
 		return err
 	})
 	if errors.Is(err, errConflict) {
-		plugin.Problem(w, http.StatusConflict, "Reach your allocation before resetting it. The administrator’s daily ceiling still applies.")
-		return
+		return quota{}, plugin.Refuse(http.StatusConflict, "Reach your allocation before resetting it. The administrator’s daily ceiling still applies.")
 	}
-	if replyError(w, err) {
-		s.Publish(a.ID, "quota", map[string]any{"kind": input.Kind, "quota": q})
+	if err == nil {
+		s.Publish(a.ID, "quota", map[string]any{"kind": in.Kind, "quota": q})
 		s.signal(a.ID)
-		plugin.JSON(w, http.StatusOK, q)
 	}
+	return q, err
 }

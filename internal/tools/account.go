@@ -10,7 +10,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -132,7 +131,7 @@ func (s services) preferences(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	stats, err := s.read(ctx, s.admin().Stats, a, "/", nil)
+	stats, err := read(ctx, s.admin().Stats, a, plugin.StatsQuery{})
 	return map[string]any{"preferences": shown, "access": a.Access, "role": a.Role, "stats": stats}, err
 }
 
@@ -243,7 +242,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if args.Account <= 0 {
 			return nil, invalid("give work an account from list")
 		}
-		return s.read(ctx, s.admin().AccountWork, a, "/", map[string]string{"id": strconv.FormatInt(args.Account, 10)})
+		return read(ctx, s.admin().AccountWork, a, plugin.AccountID{ID: args.Account})
 	case "set_work":
 		if args.Account <= 0 || args.Work == nil {
 			return nil, invalid("give set_work an account and work")

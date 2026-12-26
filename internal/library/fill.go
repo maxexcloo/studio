@@ -300,26 +300,24 @@ func splitWords(phrase string) []string {
 	return words
 }
 
+type loraID struct {
+	ID string `json:"-" path:"id"`
+}
+
 // fill answers a LoRA record with its empty fields filled in, without saving it.
-func (l library) fill(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) fill(ctx context.Context, a store.Account, in loraID) (Filled, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return Filled{}, err
 	}
-	id := r.PathValue("id")
-	e, err := get(r.Context(), l.Store, 0, "loras", id)
+	e, err := get(ctx, l.Store, 0, "loras", in.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		e, err = Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, nil
+		e, err = Entry{Kind: "loras", ID: in.ID, Name: radiance.ModelName(in.ID), Data: json.RawMessage("{}")}, nil
 	}
 	if err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the LoRA")
-		return
+		return Filled{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the LoRA")
 	}
-	filled, err := l.fillLora(context.WithValue(r.Context(), waitingKey{}, true), e)
-	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, http.StatusOK, filled)
+	filled, err := l.fillLora(context.WithValue(ctx, waitingKey{}, true), e)
+	return filled, plugin.DownloadError(err)
 }
 
 // recordNewLora saves a record for a LoRA file that arrived without one, filled in from its

@@ -1,9 +1,7 @@
 package library
 
 import (
-	"bytes"
-	"encoding/json"
-	"io"
+	"context"
 	"net/http"
 	"net/url"
 	"path"
@@ -26,31 +24,23 @@ type installForm struct {
 // metadata and checksum; any other HTTPS file link, such as a Hugging Face file's, into the folder
 // its kind names. A LoRA that lands is recorded Not Reviewed and filled in from its file; a model
 // joins Radiance, Not Reviewed too, if Radiance can serve it.
-func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form installForm
-	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
-		return
+func (l library) install(ctx context.Context, a store.Account, in installForm) (agent.Download, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return agent.Download{}, err
 	}
-	link, err := url.Parse(strings.TrimSpace(form.Link))
-	if err != nil || link.Scheme != "https" || link.Host == "" || len(form.Link) > MaxLink {
-		plugin.Problem(w, 400, "Give an HTTPS link to a model or LoRA")
-		return
+	link, err := url.Parse(strings.TrimSpace(in.Link))
+	if err != nil || link.Scheme != "https" || link.Host == "" || len(in.Link) > MaxLink {
+		return agent.Download{}, plugin.ToolError{Message: "Give an HTTPS link to a model or LoRA"}
 	}
 	if host := strings.TrimPrefix(strings.ToLower(link.Hostname()), "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {
 		if l.Installs == nil || l.Installs.Civitai == nil {
-			plugin.Problem(w, 422, "Turn on the Civitai plugin to install from Civitai")
-			return
+			return agent.Download{}, plugin.Refuse(http.StatusUnprocessableEntity, "Turn on the Civitai plugin to install from Civitai")
 		}
-		body, _ := json.Marshal(map[string]string{"link": link.String()})
-		forwarded := r.Clone(r.Context())
-		forwarded.Body = io.NopCloser(bytes.NewReader(body))
-		l.Installs.Civitai(w, forwarded, a)
-		return
+		return l.Installs.Civitai(ctx, a, link)
 	}
-	directory := map[string]string{"lora": "loras", "model": "models"}[form.Kind]
+	directory := map[string]string{"lora": "loras", "model": "models"}[in.Kind]
 	if directory == "" {
-		plugin.Problem(w, 400, "Say whether it is a LoRA or a model")
-		return
+		return agent.Download{}, plugin.ToolError{Message: "Say whether it is a LoRA or a model"}
 	}
 	// A Hugging Face page link names the same file as its download link.
 	if strings.EqualFold(link.Hostname(), "huggingface.co") {
@@ -60,10 +50,6 @@ func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account
 	if path.Ext(link.Path) != "" {
 		name = path.Base(link.Path)
 	}
-	d, err := l.download(r.Context(), agent.Request{URL: link.String(), Directory: directory, Name: name})
-	if err != nil {
-		plugin.DownloadFailed(w, err)
-		return
-	}
-	plugin.JSON(w, 202, d)
+	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: directory, Name: name})
+	return d, plugin.DownloadError(err)
 }

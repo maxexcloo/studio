@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../api/types.gen";
+import type { PluginAppSetting } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { useSaveWorkDefaults } from "../../queries/admin";
 import { noop, reportError } from "../../queries/client";
@@ -47,7 +47,7 @@ const SIGN_IN_OPTIONS = [
   { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider." },
 ];
 
-const lockReason = (s?: HttpapiAppSetting) => {
+const lockReason = (s?: PluginAppSetting) => {
   if (!s) return undefined;
   if (s.source === "env") return `Set by ${s.envVar}`;
   if (s.source === "file" && !s.writable) return "Set in read-only studio.yaml";
@@ -141,7 +141,7 @@ export function AccountStep(props: StepProps) {
   const rename = useRenameMe();
   const save = useSaveSetting();
 
-  const find = (key: string): HttpapiAppSetting | undefined =>
+  const find = (key: string): PluginAppSetting | undefined =>
     settings.data?.find((s) => s.key === key);
   const canEdit = (key: string) => {
     const s = find(key);

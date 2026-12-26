@@ -1,11 +1,11 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
@@ -224,10 +224,12 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 			t.Errorf("%s schema leaked %q while its feature was off", name, needle)
 		}
 	}
-	noop := func(http.ResponseWriter, *http.Request, store.Account) {}
 	full := Studio(plugin.Services{
 		Enabled: func(string) bool { return true },
-		Admin:   &plugin.Admin{Benchmarks: noop, CheckUpdate: noop},
+		Admin: &plugin.Admin{
+			Benchmarks:  func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil },
+			CheckUpdate: func(context.Context, store.Account, plugin.None) (any, error) { return nil, nil },
+		},
 	})
 	if !strings.Contains(full["maintenance"].Description, "update") {
 		t.Errorf("maintenance description omitted updates when updater is available: %q", full["maintenance"].Description)

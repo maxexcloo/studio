@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +17,7 @@ import (
 )
 
 // errStale is a suggestion whose entries have changed since it was made.
-var errStale = errors.New("That suggestion no longer applies")
+var errStale error = plugin.ConflictError("That suggestion no longer applies")
 
 // aliasRead is how many requested phrases one look compares by meaning.
 const aliasRead = 300
@@ -312,25 +311,24 @@ type decision struct {
 	Phrase string `json:"phrase,omitempty"`
 }
 
+type suggestionNamed struct {
+	ID int64 `json:"-" path:"id" label:"suggestion"`
+}
+
+type suggestionForm struct {
+	suggestionNamed
+	decision
+}
+
 // decideSuggestion accepts or refuses a waiting suggestion; accepting one whose entries changed
 // since removes it instead.
-func (s *service) decideSuggestion(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "suggestion")
-	if !ok {
-		return
+func (s *service) decideSuggestion(ctx context.Context, a store.Account, in suggestionForm) (Suggestion, error) {
+	if in.Action != "accept" && in.Action != "refuse" {
+		return Suggestion{}, plugin.ToolError{Message: "Accept or refuse a suggestion"}
 	}
-	var d decision
-	if !plugin.Decode(w, r, &d) {
-		return
-	}
-	if d.Action != "accept" && d.Action != "refuse" {
-		plugin.Problem(w, 400, "Accept or refuse a suggestion")
-		return
-	}
-	ctx := r.Context()
 	var out Suggestion
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		found, err := readSuggestions(ctx, tx, a.ID, "id=? AND status='pending'", id)
+		found, err := readSuggestions(ctx, tx, a.ID, "id=? AND status='pending'", in.ID)
 		if err != nil {
 			return err
 		}
@@ -339,7 +337,7 @@ func (s *service) decideSuggestion(w http.ResponseWriter, r *http.Request, a sto
 		}
 		out = found[0]
 		status := "refused"
-		if d.Action == "accept" {
+		if in.Action == "accept" {
 			status = "accepted"
 			p, asks, err := effective(ctx, tx, a.ID)
 			if err != nil {
@@ -348,10 +346,9 @@ func (s *service) decideSuggestion(w http.ResponseWriter, r *http.Request, a sto
 			if !applies(p, asks, out.Change) {
 				return errStale
 			}
-			if phrase := strings.Join(strings.Fields(d.Phrase), " "); phrase != "" {
+			if phrase := strings.Join(strings.Fields(in.Phrase), " "); phrase != "" {
 				if !edited(&out.Change, phrase) {
-					plugin.Problem(w, 400, "That suggestion adds no word to edit")
-					return errHandled
+					return plugin.ToolError{Message: "That suggestion adds no word to edit"}
 				}
 			}
 			if err := change(ctx, tx, a.ID, out.Change, false); err != nil {
@@ -363,23 +360,18 @@ func (s *service) decideSuggestion(w http.ResponseWriter, r *http.Request, a sto
 			return err
 		}
 		out.Status = status
-		_, err = tx.ExecContext(ctx, "UPDATE taste_suggestions SET status=?,change=?,decided_at=? WHERE id=?", status, string(raw), time.Now().UnixMilli(), id)
+		_, err = tx.ExecContext(ctx, "UPDATE taste_suggestions SET status=?,change=?,decided_at=? WHERE id=?", status, string(raw), time.Now().UnixMilli(), in.ID)
 		return err
 	})
 	if errors.Is(err, errStale) {
-		s.dropSuggestion(ctx, a.ID, id)
-		plugin.Problem(w, http.StatusConflict, errStale.Error())
-		return
+		s.dropSuggestion(ctx, a.ID, in.ID)
 	}
-	if errors.Is(err, errHandled) || !respond(w, err) {
-		return
+	if err != nil {
+		return Suggestion{}, plugin.Missing(err, notFound)
 	}
 	s.Publish(a.ID, "changed", map[string]string{"action": "suggestions"})
-	plugin.JSON(w, 200, out)
+	return out, nil
 }
-
-// errHandled is a failure its handler has already answered.
-var errHandled = errors.New("answered")
 
 // edited replaces the word or tag a change adds with phrase, reporting whether it adds one.
 func edited(c *Change, phrase string) bool {
@@ -405,15 +397,10 @@ func (s *service) dropSuggestion(ctx context.Context, account, id int64) {
 }
 
 // undoSuggestion takes back an accepted or refused suggestion, which waits again.
-func (s *service) undoSuggestion(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "suggestion")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+func (s *service) undoSuggestion(ctx context.Context, a store.Account, in suggestionNamed) (Suggestion, error) {
 	var out Suggestion
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		found, err := readSuggestions(ctx, tx, a.ID, "id=? AND status<>'pending'", id)
+		found, err := readSuggestions(ctx, tx, a.ID, "id=? AND status<>'pending'", in.ID)
 		if err != nil {
 			return err
 		}
@@ -427,13 +414,13 @@ func (s *service) undoSuggestion(w http.ResponseWriter, r *http.Request, a store
 			}
 		}
 		out.Status = "pending"
-		_, err = tx.ExecContext(ctx, "UPDATE taste_suggestions SET status='pending',decided_at=NULL WHERE id=?", id)
+		_, err = tx.ExecContext(ctx, "UPDATE taste_suggestions SET status='pending',decided_at=NULL WHERE id=?", in.ID)
 		return err
 	})
-	if respond(w, err) {
+	if err == nil {
 		s.Publish(a.ID, "changed", map[string]string{"action": "suggestions"})
-		plugin.JSON(w, 200, out)
 	}
+	return out, plugin.Missing(err, notFound)
 }
 
 func (s *service) tidyTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -445,8 +432,9 @@ func (s *service) tidyTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	suggestion := suggestionNamed{args.Suggestion}
 	if args.Action == "undo" {
-		return plugin.Invoke(ctx, s.undoSuggestion, a, http.MethodDelete, "/", suggestionKey(args.Suggestion), nil)
+		return s.undoSuggestion(ctx, a, suggestion)
 	}
-	return plugin.Invoke(ctx, s.decideSuggestion, a, http.MethodPut, "/", suggestionKey(args.Suggestion), decision{Action: args.Action, Phrase: args.Phrase})
+	return s.decideSuggestion(ctx, a, suggestionForm{suggestion, decision{args.Action, args.Phrase}})
 }

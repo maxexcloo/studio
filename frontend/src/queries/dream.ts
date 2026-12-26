@@ -8,7 +8,7 @@ import type {
   DreamAllocationInput,
   DreamCard,
   DreamFeedbackInput,
-  DreamPersonalInput,
+  DreamPersonal,
 } from "../api/types.gen";
 import {
   cardSeen,
@@ -181,7 +181,7 @@ export const useWithdrawFailed = () =>
   }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
-    mutationFn: (patch: Partial<DreamPersonalInput>) =>
+    mutationFn: (patch: Partial<DreamPersonal>) =>
       api.request("PUT /api/plugins/dream/settings", { body: patch }),
   }));
 export const useSaveAllocation = () =>

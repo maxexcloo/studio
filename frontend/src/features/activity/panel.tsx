@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { Cpu, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../api/types.gen";
+import type { PluginAppSetting } from "../../api/types.gen";
 import { settingsQueries } from "../../data/core";
 import { GPU_USES } from "../../lib/speed";
 import {
@@ -321,7 +321,7 @@ export function Actions() {
   }));
   const save = useSaveSetting();
   // Set by an environment variable or read-only studio.yaml, it shows but can't change here.
-  const gpuItem = (s: HttpapiAppSetting) =>
+  const gpuItem = (s: PluginAppSetting) =>
     choice(
       "GPU Use",
       <Icon of={Cpu} />,

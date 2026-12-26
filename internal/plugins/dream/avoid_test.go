@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -159,7 +160,7 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
 	r.SetPathValue("id", fmt.Sprint(last))
 	w := httptest.NewRecorder()
-	s.undo(w, r, a)
+	plugin.Handle(s.undo)(w, r, a)
 	if got := suggested(); w.Code != 204 || len(got) != 0 {
 		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
 	}

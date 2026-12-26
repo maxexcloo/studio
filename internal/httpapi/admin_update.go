@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -25,56 +24,46 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 	}
 }
 
-func (a API) updateStatus(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
-		return
+// standalone refuses an account that isn't an administrator, and an update where Studio can't make one.
+func (a API) standalone(account store.Account) error {
+	if err := administrators(account); err != nil {
+		return err
 	}
 	if a.Updater == nil {
-		plugin.Problem(w, http.StatusNotFound, "Updates are only available for standalone binaries")
-		return
+		return plugin.Refuse(http.StatusNotFound, "Updates are only available for standalone binaries")
 	}
-	plugin.JSON(w, http.StatusOK, a.Updater.Status())
+	return nil
 }
 
-func (a API) checkUpdate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
-		return
+func updateError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, updater.ErrBusy), errors.Is(err, updater.ErrDevBuild), errors.Is(err, updater.ErrUpToDate):
+		return plugin.Refuse(http.StatusConflict, err.Error())
 	}
-	if a.Updater == nil {
-		plugin.Problem(w, http.StatusNotFound, "Updates are only available for standalone binaries")
-		return
-	}
-	status, err := a.Updater.Check(r.Context())
-	if errors.Is(err, updater.ErrBusy) {
-		plugin.Problem(w, http.StatusConflict, err.Error())
-		return
-	}
-	if err != nil {
-		plugin.Problem(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	plugin.JSON(w, http.StatusOK, status)
+	return plugin.Refuse(http.StatusBadGateway, err.Error())
 }
 
-func (a API) applyUpdate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
-		return
+func (a API) updateStatus(_ context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+	if err := a.standalone(account); err != nil {
+		return updater.Status{}, err
 	}
-	if a.Updater == nil {
-		plugin.Problem(w, http.StatusNotFound, "Updates are only available for standalone binaries")
-		return
+	return a.Updater.Status(), nil
+}
+
+func (a API) checkUpdate(ctx context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+	if err := a.standalone(account); err != nil {
+		return updater.Status{}, err
 	}
-	status, err := a.Updater.StartApply(context.WithoutCancel(r.Context()))
-	if errors.Is(err, updater.ErrBusy) || errors.Is(err, updater.ErrDevBuild) || errors.Is(err, updater.ErrUpToDate) {
-		plugin.Problem(w, http.StatusConflict, err.Error())
-		return
+	status, err := a.Updater.Check(ctx)
+	return status, updateError(err)
+}
+
+func (a API) applyUpdate(ctx context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+	if err := a.standalone(account); err != nil {
+		return updater.Status{}, err
 	}
-	if err != nil {
-		plugin.Problem(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	plugin.JSON(w, http.StatusAccepted, status)
+	status, err := a.Updater.StartApply(context.WithoutCancel(ctx))
+	return status, updateError(err)
 }

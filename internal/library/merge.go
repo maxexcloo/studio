@@ -1,11 +1,11 @@
 package library
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -13,16 +13,18 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind := r.PathValue("kind")
-	owner, ok := l.scope(kind, a)
-	if !ok || kind != modelKind {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+// collection is a route's kind of record.
+type collection struct {
+	Kind string `json:"-" path:"kind"`
+}
+
+func (l library) duplicates(ctx context.Context, a store.Account, in collection) (map[string][]Entry, error) {
+	if in.Kind != modelKind {
+		return nil, store.ErrForbidden
 	}
-	rows, err := allVisible(r.Context(), l.Store, owner, kind, a)
-	if !plugin.Respond(w, err, notFound) {
-		return
+	rows, err := allVisible(ctx, l.Store, 0, in.Kind, a)
+	if err != nil {
+		return nil, err
 	}
 	groups := map[string][]Entry{}
 	for _, r := range rows {
@@ -34,7 +36,7 @@ func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Acco
 			delete(groups, name)
 		}
 	}
-	plugin.JSON(w, 200, groups)
+	return groups, nil
 }
 
 type mergeEntry struct {
@@ -42,32 +44,27 @@ type mergeEntry struct {
 	Version int64  `json:"version"`
 }
 
-func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind := r.PathValue("kind")
+type mergeForm struct {
+	collection
+	Target  mergeEntry   `json:"target"`
+	Sources []mergeEntry `json:"sources"`
+}
+
+func (l library) merge(ctx context.Context, a store.Account, form mergeForm) (Entry, error) {
+	kind := form.Kind
 	if a.Role != store.Administrator || kind != modelKind {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
-	}
-	var form struct {
-		Target  mergeEntry   `json:"target"`
-		Sources []mergeEntry `json:"sources"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
+		return Entry{}, store.ErrForbidden
 	}
 	seen := map[string]bool{form.Target.ID: true}
 	if form.Target.ID == "" || form.Target.Version <= 0 || len(form.Sources) == 0 || len(form.Sources) > 20 {
-		plugin.Respond(w, errInvalid, notFound)
-		return
+		return Entry{}, errInvalid
 	}
 	for _, source := range form.Sources {
 		if source.ID == "" || source.Version <= 0 || seen[source.ID] {
-			plugin.Respond(w, errInvalid, notFound)
-			return
+			return Entry{}, errInvalid
 		}
 		seen[source.ID] = true
 	}
-	ctx := r.Context()
 	var saved Entry
 	removed := []Entry{}
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -139,11 +136,12 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		return nil
 	})
-	if plugin.Respond(w, err, notFound) {
-		l.changed(ctx, "item.saved", saved)
-		for _, r := range removed {
-			l.changed(ctx, "item.deleted", r)
-		}
-		plugin.JSON(w, 200, saved)
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
 	}
+	l.changed(ctx, "item.saved", saved)
+	for _, r := range removed {
+		l.changed(ctx, "item.deleted", r)
+	}
+	return saved, nil
 }

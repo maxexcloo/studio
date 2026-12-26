@@ -4,12 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -136,7 +134,7 @@ func TestNarrowEntriesGeneraliseAndAskedPhrasesJoinBySense(t *testing.T) {
 	if len(waiting) != 1 || waiting[0].Kind != "generalise" || waiting[0].Why != "Replaces “red wool coat”, “long green coat” and “trench coat”." {
 		t.Fatalf("suggestions = %+v", waiting)
 	}
-	if _, err := plugin.Invoke(ctx, s.decideSuggestion, a, http.MethodPut, "/", suggestionKey(waiting[0].ID), decision{Action: "accept", Phrase: "long coats of any colour"}); err != nil {
+	if _, err := s.decideSuggestion(ctx, a, suggestionForm{suggestionNamed{waiting[0].ID}, decision{Action: "accept", Phrase: "long coats of any colour"}}); err != nil {
 		t.Fatal(err)
 	}
 	p, err := s.profile(ctx, a.ID)

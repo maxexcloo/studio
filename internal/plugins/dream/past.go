@@ -1,8 +1,8 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
-	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -22,22 +22,28 @@ type pastResult struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+type pastQuery struct {
+	Kind   string `json:"-" query:"kind"`
+	Choice string `json:"-" query:"choice"`
+	Cursor string `json:"-" query:"cursor"`
+}
+
+type pastPage struct {
+	Results    []pastResult `json:"results"`
+	NextCursor string       `json:"nextCursor"`
+}
+
 // past is Dream › Past: decided results of one kind or of both, newest first, all, kept (kept or
 // liked) or discarded.
-func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := r.URL.Query()
-	kind, choice := query.Get("kind"), query.Get("choice")
-	if kind != "" && kind != "image" && kind != "video" {
-		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
-		return
+func (s *service) past(ctx context.Context, a store.Account, in pastQuery) (pastPage, error) {
+	if in.Kind != "" && in.Kind != "image" && in.Kind != "video" {
+		return pastPage{}, plugin.ToolError{Message: "Choose image or video"}
 	}
-	if choice != "" && choice != "kept" && choice != "discarded" {
-		plugin.Problem(w, http.StatusBadRequest, "Choose kept or discarded")
-		return
+	if in.Choice != "" && in.Choice != "kept" && in.Choice != "discarded" {
+		return pastPage{}, plugin.ToolError{Message: "Choose kept or discarded"}
 	}
 	const limit = 50
 	results := []pastResult{}
-	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt,reason) AS (
 			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt,iif(c.decided_by='dream' AND m.choice='pass',c.pass_reason,'')
@@ -47,7 +53,7 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		SELECT p.key,p.media,x.kind,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden,p.reason
 		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND (?2='' OR x.kind=?2) AND x.deleted_at IS NULL
 		WHERE (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
-		ORDER BY p.key DESC LIMIT ?5`, a.ID, kind, choice, query.Get("cursor"), limit+1)
+		ORDER BY p.key DESC LIMIT ?5`, a.ID, in.Kind, in.Choice, in.Cursor, limit+1)
 		if err != nil {
 			return err
 		}
@@ -58,12 +64,9 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		})
 		return err
 	})
-	if replyError(w, err) {
-		var next string
-		if len(results) > limit {
-			results = results[:limit]
-			next = results[limit-1].Key
-		}
-		plugin.JSON(w, http.StatusOK, map[string]any{"results": results, "nextCursor": next})
+	out := pastPage{Results: results}
+	if len(results) > limit {
+		out.Results, out.NextCursor = results[:limit], results[limit-1].Key
 	}
+	return out, err
 }

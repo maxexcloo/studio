@@ -60,9 +60,9 @@ func TestMergeAndRestoreSuggestionsUndo(t *testing.T) {
 		r.SetPathValue("id", fmt.Sprint(id))
 		w := httptest.NewRecorder()
 		if method == "PUT" {
-			s.decideProposal(w, r, a)
+			plugin.Handle(s.decideProposal)(w, r, a)
 		} else {
-			s.undoProposal(w, r, a)
+			plugin.Handle(s.undoProposal)(w, r, a)
 		}
 		if w.Code != 200 {
 			t.Fatalf("%s %d: %d %s", method, id, w.Code, w.Body)

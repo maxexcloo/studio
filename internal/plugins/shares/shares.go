@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -90,9 +89,9 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."}
 	events := []string{"created", "revoked"}
 	routes := []plugin.Route{
-		{Method: "GET", Path: "/media/{id}", Handler: s.shares},
-		{Method: "POST", Path: "/media/{id}", Handler: s.shares},
-		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: s.shares},
+		{Method: "GET", Path: "/media/{id}", Handler: plugin.Handle(s.list)},
+		{Method: "POST", Path: "/media/{id}", Handler: plugin.HandleStatus(http.StatusCreated, s.create)},
+		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: plugin.Handle(s.revoke)},
 	}
 	mounts := []plugin.Mount{
 		{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
@@ -111,9 +110,9 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		events = append([]string{"chat.changed"}, events...)
 		observe = map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted}
 		routes = append([]plugin.Route{
-			{Method: "GET", Path: "/chats", Handler: s.chats},
-			{Method: "POST", Path: "/chats/{chat}", Handler: s.shareChat},
-			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.revokeChat},
+			{Method: "GET", Path: "/chats", Handler: plugin.Handle(s.chats)},
+			{Method: "POST", Path: "/chats/{chat}", Handler: plugin.HandleStatus(http.StatusCreated, s.shareChat)},
+			{Method: "DELETE", Path: "/chats/{chat}", Handler: plugin.Handle(s.revokeChat)},
 		}, routes...)
 		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)})
 	}
@@ -143,66 +142,72 @@ type listed struct {
 	URL string `json:"url,omitempty"`
 }
 
-func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account) {
-	item, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	switch r.Method {
-	case http.MethodGet, http.MethodHead:
-		var links []listed
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			var owned bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media WHERE id=? AND account_id=?)`, item, a.ID).Scan(&owned); err != nil || !owned {
-				return cmp.Or(err, sql.ErrNoRows)
-			}
-			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt,token_hash FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
-			if err != nil {
-				return err
-			}
-			links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
-				var link listed
-				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt, &link.hash)
-				link.URL = s.signed(link.share)
-				return link, err
-			})
+// itemRef is the gallery item a route's links open.
+type itemRef struct {
+	ID int64 `json:"-" path:"id" label:"media"`
+}
+
+type linkRef struct {
+	itemRef
+	Share string `json:"-" path:"share"`
+}
+
+type newLink struct {
+	share
+	URL string `json:"url"`
+}
+
+func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]listed, error) {
+	var links []listed
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var owned bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media WHERE id=? AND account_id=?)`, in.ID, a.ID).Scan(&owned); err != nil || !owned {
+			return cmp.Or(err, sql.ErrNoRows)
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt,token_hash FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, in.ID)
+		if err != nil {
 			return err
+		}
+		links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
+			var link listed
+			err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt, &link.hash)
+			link.URL = s.signed(link.share)
+			return link, err
 		})
-		if plugin.Respond(w, err, notFound) {
-			plugin.JSON(w, http.StatusOK, links)
-		}
-	case http.MethodPost:
-		link := share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
-		token := rand.Text() + rand.Text()
-		if s.key != nil {
-			link.salt = rand.Text()
-			token = s.token(link)
-		}
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT ?,?,?,?,?
-				WHERE EXISTS (SELECT 1 FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL AND hidden=0 AND EXISTS
-				(SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)) RETURNING id`,
-				link.ID, store.TokenHash(token), item, link.CreatedAt, link.salt, a.ID, item).Scan(&link.ID)
-		})
-		if plugin.Respond(w, err, notFound) {
-			s.Publish(a.ID, "created", map[string]any{"id": link.ID, "mediaId": item})
-			plugin.JSON(w, http.StatusCreated, struct {
-				share
-				URL string `json:"url"`
-			}{link, s.url(token)})
-		}
-	case http.MethodDelete:
-		id := r.PathValue("share")
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `DELETE FROM media_shares WHERE id=? AND
-				media_id=(SELECT id FROM media WHERE id=? AND account_id=?) RETURNING id`, id, item, a.ID).Scan(&id)
-		})
-		if plugin.Respond(w, err, notFound) {
-			s.Publish(a.ID, "revoked", map[string]any{"id": id, "mediaId": item})
-			w.WriteHeader(http.StatusNoContent)
-		}
+		return err
+	})
+	return links, plugin.Missing(err, notFound)
+}
+
+func (s *service) create(ctx context.Context, a store.Account, in itemRef) (newLink, error) {
+	link := share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
+	token := rand.Text() + rand.Text()
+	if s.key != nil {
+		link.salt = rand.Text()
+		token = s.token(link)
 	}
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT ?,?,?,?,?
+			WHERE EXISTS (SELECT 1 FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL AND hidden=0 AND EXISTS
+			(SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)) RETURNING id`,
+			link.ID, store.TokenHash(token), in.ID, link.CreatedAt, link.salt, a.ID, in.ID).Scan(&link.ID)
+	})
+	if err != nil {
+		return newLink{}, plugin.Missing(err, notFound)
+	}
+	s.Publish(a.ID, "created", map[string]any{"id": link.ID, "mediaId": in.ID})
+	return newLink{link, s.url(token)}, nil
+}
+
+func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plugin.None, error) {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `DELETE FROM media_shares WHERE id=? AND
+			media_id=(SELECT id FROM media WHERE id=? AND account_id=?) RETURNING id`, in.Share, in.ID, a.ID).Scan(&in.Share)
+	})
+	if err == nil {
+		s.Publish(a.ID, "revoked", map[string]any{"id": in.Share, "mediaId": in.ID})
+	}
+	return plugin.None{}, plugin.Missing(err, notFound)
 }
 
 func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -218,14 +223,14 @@ func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMe
 	if args.Chat != "" || args.ID == 0 && s.Enabled("chat") {
 		return s.chatTool(ctx, a, args.Action, args.Chat)
 	}
-	values := map[string]string{"id": strconv.FormatInt(args.ID, 10), "share": args.Share}
+	item := itemRef{args.ID}
 	switch args.Action {
 	case "list":
-		return plugin.Invoke(ctx, s.shares, a, http.MethodGet, "/", values, nil)
+		return s.list(ctx, a, item)
 	case "create":
-		return plugin.Invoke(ctx, s.shares, a, http.MethodPost, "/", values, nil)
+		return s.create(ctx, a, item)
 	case "revoke":
-		return plugin.Invoke(ctx, s.shares, a, http.MethodDelete, "/", values, nil)
+		return s.revoke(ctx, a, linkRef{item, args.Share})
 	}
 	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }

@@ -8,10 +8,8 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -200,57 +198,71 @@ func (p personal) within(rules settings) personal {
 	return p
 }
 
-func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var state accountState
-	var images, videos quota
-	var counts deckCounts
-	var allocated allocation
-	var today map[string]split
+// limits are the administrator's limits a person's settings keep within.
+type limits struct {
+	ImageLimit  int `json:"imageLimit"`
+	VideoLimit  int `json:"videoLimit"`
+	UnseenLimit int `json:"unseenLimit"`
+}
+
+// stateView is Dream's status as its screens and tools show it.
+type stateView struct {
+	accountState
+	Locked     []string         `json:"locked"`
+	Limits     limits           `json:"limits"`
+	Ready      int              `json:"ready"`
+	Pending    int              `json:"pending"`
+	Counts     deckCounts       `json:"counts"`
+	Allocation allocation       `json:"allocation"`
+	LastVisit  *int64           `json:"lastVisit"`
+	Image      quota            `json:"image"`
+	Video      quota            `json:"video"`
+	ResetsAt   time.Time        `json:"resetsAt"`
+	Today      map[string]split `json:"today"`
+	Cloud      *cloudStatus     `json:"cloud"`
+}
+
+func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (stateView, error) {
 	rules := s.settings
-	var lastVisit *int64
-	var cloudToday int
 	now := time.Now()
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		ctx := r.Context()
+	start, tomorrow := localDay(now)
+	out := stateView{Locked: []string{}, Limits: limits{rules.ImageLimit, rules.VideoLimit, rules.UnseenLimit}, ResetsAt: tomorrow}
+	var cloudToday int
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if state, err = s.readState(ctx, tx, a); err != nil {
+		if out.accountState, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
-		if images, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
+		if out.Image, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
 			return err
 		}
-		if videos, err = s.allowance(ctx, tx, a.ID, "video", now); err != nil {
+		if out.Video, err = s.allowance(ctx, tx, a.ID, "video", now); err != nil {
 			return err
 		}
-		if counts, err = s.deck(ctx, tx, a.ID); err != nil {
+		if out.Counts, err = s.deck(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
+		if out.Allocation, err = readAllocation(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		if today, err = madeToday(ctx, tx, a.ID, now); err != nil {
+		if out.Today, err = madeToday(ctx, tx, a.ID, now); err != nil {
 			return err
 		}
-		start, end := localDay(now)
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+todaysJobs+` AND j.provider='cloud'`, a.ID, nil, start.UnixMilli(), end.UnixMilli()).
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+todaysJobs+` AND j.provider='cloud'`, a.ID, nil, start.UnixMilli(), tomorrow.UnixMilli()).
 			Scan(&cloudToday); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
+		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&out.LastVisit)
 	})
-	if replyError(w, err) {
-		locked := []string{}
-		if rules.Override == "off" {
-			locked = append(locked, "paused")
-		}
-		_, tomorrow := localDay(now)
-		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error, "resumesAt": state.ResumesAt,
-			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state),
-			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit},
-			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
-			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
-			"resetsAt": tomorrow, "today": today, "cloud": s.cloudStatusOf(r.Context(), state, cloudToday)})
+	if err != nil {
+		return stateView{}, err
 	}
+	if rules.Override == "off" {
+		out.Locked = append(out.Locked, "paused")
+	}
+	out.Ready, out.Pending = out.Counts.Image.Ready+out.Counts.Video.Ready, out.Counts.Image.Pending+out.Counts.Video.Pending
+	out.Cloud = s.cloudStatusOf(ctx, out.accountState, cloudToday)
+	return out, nil
 }
 
 // cloudStatus is what Dream made in the cloud today and, while it keeps to local models, when the
@@ -312,18 +324,9 @@ func madeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (m
 	return out, rows.Err()
 }
 
-// invalid is a settings change Dream refuses, with the reason shown to the person.
-type invalid string
-
-func (e invalid) Error() string { return string(e) }
-
 // configure applies a partial settings change over the account's current settings.
-func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var patch map[string]json.RawMessage
-	if !plugin.Decode(w, r, &patch) {
-		return
-	}
-	s.change(w, r, a, func(tx *sql.Tx, state *accountState) error {
+func (s *service) configure(ctx context.Context, a store.Account, patch map[string]json.RawMessage) (accountState, error) {
+	return s.change(ctx, a, func(tx *sql.Tx, state *accountState) error {
 		rules := s.settings
 		current, err := json.Marshal(state.Settings)
 		if err != nil {
@@ -339,64 +342,89 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		decoder.DisallowUnknownFields()
 		var next personal
 		if decoder.Decode(&next) != nil {
-			return invalid("Choose one of the offered Dream settings")
+			return plugin.InputError("Choose one of the offered Dream settings")
 		}
 		// A saved Pause After Unseen above a since-lowered limit stays saved; the limit applies when read.
 		for key, n := range map[string]int{"pauseAfterUnseenImages": next.PauseAfterUnseenImages, "pauseAfterUnseenVideos": next.PauseAfterUnseenVideos} {
 			if _, ok := patch[key]; ok && !validUnseen(n, rules) {
-				return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
+				return plugin.InputError("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 			}
 		}
 		if _, ok := patch["neverPause"]; ok && next.NeverPause && a.Role != store.Administrator {
-			return invalid("Only administrators can turn off Dream's pause")
+			return plugin.InputError("Only administrators can turn off Dream's pause")
 		}
 		if problem := s.validSettings(next, *state, patch); problem != "" {
-			return invalid(problem)
+			return plugin.InputError(problem)
 		}
 		state.Settings = next
 		return nil
 	})
 }
 
-func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.change(w, r, a, func(_ *sql.Tx, state *accountState) error {
-		state.own = strings.HasSuffix(r.URL.Path, "/pause")
+func (s *service) pause(ctx context.Context, a store.Account, _ plugin.None) (accountState, error) {
+	return s.setPaused(ctx, a, true)
+}
+
+func (s *service) resume(ctx context.Context, a store.Account, _ plugin.None) (accountState, error) {
+	return s.setPaused(ctx, a, false)
+}
+
+func (s *service) setPaused(ctx context.Context, a store.Account, paused bool) (accountState, error) {
+	return s.change(ctx, a, func(_ *sql.Tx, state *accountState) error {
+		state.own = paused
 		return nil
 	})
 }
 
-// ownerState is an administrator's read of, pause of or resume of another account's Dream
-// (Administration › Users); an account's new Dream starts paused.
-func (s *service) ownerState(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
-	}
-	id, ok := plugin.PathID(w, r, "id", "account")
-	if !ok {
-		return
-	}
-	owner, err := s.Store.EnabledAccount(r.Context(), id)
-	if !replyError(w, err) {
-		return
-	}
-	if r.Method == http.MethodGet {
-		var paused bool
-		err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-			state, err := s.readState(r.Context(), tx, owner)
-			paused = state.Paused
-			return err
-		})
-		if replyError(w, err) {
-			plugin.JSON(w, 200, map[string]bool{"paused": paused})
-		}
-		return
-	}
-	s.pause(w, r, owner)
+// accountNamed is another account an administrator works on (Administration › Users).
+type accountNamed struct {
+	ID int64 `json:"-" path:"id" label:"account"`
 }
 
-func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account, edit func(*sql.Tx, *accountState) error) {
-	ctx := r.Context()
+func (s *service) owner(ctx context.Context, a store.Account, in accountNamed) (store.Account, error) {
+	if a.Role != store.Administrator {
+		return store.Account{}, store.ErrForbidden
+	}
+	owner, err := s.Store.EnabledAccount(ctx, in.ID)
+	return owner, plugin.Missing(err, notFound)
+}
+
+type pausedState struct {
+	Paused bool `json:"paused"`
+}
+
+// ownerState reads whether another account's Dream is paused; an account's new Dream starts paused.
+func (s *service) ownerState(ctx context.Context, a store.Account, in accountNamed) (pausedState, error) {
+	owner, err := s.owner(ctx, a, in)
+	if err != nil {
+		return pausedState{}, err
+	}
+	var state accountState
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		state, err = s.readState(ctx, tx, owner)
+		return err
+	})
+	return pausedState{state.Paused}, plugin.Missing(err, notFound)
+}
+
+func (s *service) pauseOwner(ctx context.Context, a store.Account, in accountNamed) (accountState, error) {
+	return s.setOwnerPaused(ctx, a, in, true)
+}
+
+func (s *service) resumeOwner(ctx context.Context, a store.Account, in accountNamed) (accountState, error) {
+	return s.setOwnerPaused(ctx, a, in, false)
+}
+
+func (s *service) setOwnerPaused(ctx context.Context, a store.Account, in accountNamed, paused bool) (accountState, error) {
+	owner, err := s.owner(ctx, a, in)
+	if err != nil {
+		return accountState{}, err
+	}
+	state, err := s.setPaused(ctx, owner, paused)
+	return state, plugin.Missing(err, notFound)
+}
+
+func (s *service) change(ctx context.Context, a store.Account, edit func(*sql.Tx, *accountState) error) (accountState, error) {
 	var state accountState
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -422,20 +450,17 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 			error='',resumes_at=0,version=version+1`, a.ID, state.own, state.Status, string(settings))
 		return err
 	})
-	if refused, ok := errors.AsType[invalid](err); ok {
-		plugin.Problem(w, 400, refused.Error())
-		return
+	if err != nil {
+		return accountState{}, err
 	}
-	if replyError(w, err) {
-		if state.off || state.Paused {
-			if err := s.stopWaiting(s.Context, a.ID); err != nil {
-				slog.Warn("Dream could not cancel its waiting jobs", "error", err)
-			}
+	if state.off || state.Paused {
+		if err := s.stopWaiting(s.Context, a.ID); err != nil {
+			slog.Warn("Dream could not cancel its waiting jobs", "error", err)
 		}
-		s.Publish(a.ID, "state", state)
-		s.signal(a.ID)
-		plugin.JSON(w, 200, state)
 	}
+	s.Publish(a.ID, "state", state)
+	s.signal(a.ID)
+	return state, nil
 }
 
 // stopWaiting cancels the jobs of the generating cards Studio has sent no job of yet, and puts

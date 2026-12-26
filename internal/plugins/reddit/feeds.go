@@ -1,9 +1,9 @@
 package reddit
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,34 +47,45 @@ func (f *feed) normalise() bool {
 		(len(f.Subreddits) > 0) != (f.User != "") && (f.User == "" || community.MatchString(f.User))
 }
 
-func (s *service) listFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list, err := s.readFeeds(r, a)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, map[string]any{"items": list})
+type feedList struct {
+	Items []feed `json:"items"`
+}
+
+func (s *service) listFeeds(ctx context.Context, a store.Account, _ plugin.None) (feedList, error) {
+	var list feedList
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,subreddits,user FROM reddit_feeds
+			WHERE account_id=? ORDER BY position,name COLLATE NOCASE,id`, a.ID)
+		if err != nil {
+			return err
+		}
+		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (feed, error) {
+			var f feed
+			var names string
+			if err := rows.Scan(&f.ID, &f.Name, &names, &f.User); err != nil {
+				return f, err
+			}
+			return f, json.Unmarshal([]byte(names), &f.Subreddits)
+		})
+		return err
+	})
+	return list, err
+}
+
+type feedsForm struct {
+	Feeds []feed `json:"feeds"`
 }
 
 // saveFeeds replaces the account's feeds with the ones given, in their order, so a move saves at once.
-func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Feeds []feed `json:"feeds"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
+func (s *service) saveFeeds(ctx context.Context, a store.Account, input feedsForm) (feedList, error) {
 	if len(input.Feeds) > maxFeeds {
-		plugin.Problem(w, 400, "Keep at most 100 feeds")
-		return
+		return feedList{}, plugin.ToolError{Message: "Keep at most 100 feeds"}
 	}
 	for i := range input.Feeds {
 		if !input.Feeds[i].normalise() || slices.ContainsFunc(input.Feeds[:i], func(f feed) bool { return f.ID == input.Feeds[i].ID }) {
-			plugin.Problem(w, 400, "Name each feed once and give it up to 100 subreddits or one user")
-			return
+			return feedList{}, plugin.ToolError{Message: "Name each feed once and give it up to 100 subreddits or one user"}
 		}
 	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_feeds WHERE account_id=?", a.ID); err != nil {
 			return err
@@ -89,38 +100,8 @@ func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Acco
 		return nil
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return feedList{}, err
 	}
 	s.Publish(a.ID, "feeds.changed", map[string]string{"action": "saved"})
-	s.listFeeds(w, r, a)
-}
-
-func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
-	ctx := r.Context()
-	list := []feed{}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,subreddits,user FROM reddit_feeds
-			WHERE account_id=? ORDER BY position,name COLLATE NOCASE,id`, a.ID)
-		if err != nil {
-			return err
-		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (feed, error) {
-			var f feed
-			var names string
-			if err := rows.Scan(&f.ID, &f.Name, &names, &f.User); err != nil {
-				return f, err
-			}
-			if err := json.Unmarshal([]byte(names), &f.Subreddits); err != nil {
-				return f, err
-			}
-			return f, nil
-		})
-		return err
-	})
-	return list, err
-}
-
-func (s *service) changeHide(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.hiding.ChangeHandler(w, r, a, func(change plugin.HideChange) { s.Publish(a.ID, "hides.changed", change) })
+	return s.listFeeds(ctx, a, plugin.None{})
 }

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"path"
@@ -54,19 +55,24 @@ var (
 	refused  = []string{".ckpt", ".pt", ".pth", ".bin", ".onnx"}
 )
 
+type hubQuery struct {
+	Query string `json:"-" query:"q"`
+	Kind  string `json:"-" query:"kind"`
+}
+
 // searchHub finds Hugging Face repositories holding weights, LoRAs by their tag, most downloaded
 // first.
-func (l library) searchHub(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) searchHub(ctx context.Context, a store.Account, in hubQuery) (hubSearch, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return hubSearch{}, err
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	out := hubSearch{Repos: []hubRepo{}}
+	q := strings.TrimSpace(in.Query)
 	if q == "" {
-		plugin.JSON(w, 200, hubSearch{Repos: []hubRepo{}})
-		return
+		return out, nil
 	}
 	query := url.Values{"search": {q}, "sort": {"downloads"}, "limit": {"12"}, "full": {"true"}}
-	if r.URL.Query().Get("kind") == "lora" {
+	if in.Kind == "lora" {
 		query.Set("filter", "lora")
 	}
 	var found []struct {
@@ -76,11 +82,9 @@ func (l library) searchHub(w http.ResponseWriter, r *http.Request, a store.Accou
 		Gated     any          `json:"gated"`
 		Siblings  []hubSibling `json:"siblings"`
 	}
-	if err := l.hub.JSON(r.Context(), http.MethodGet, "/api/models?"+query.Encode(), nil, &found); err != nil {
-		plugin.Problem(w, 502, "Hugging Face didn't answer the search. Try again shortly")
-		return
+	if err := l.hub.JSON(ctx, http.MethodGet, "/api/models?"+query.Encode(), nil, &found); err != nil {
+		return hubSearch{}, plugin.Refuse(http.StatusBadGateway, "Hugging Face didn't answer the search. Try again shortly")
 	}
-	out := hubSearch{Repos: []hubRepo{}}
 	for _, m := range found {
 		// A repository of weights Radiance can't load still shows, to say why before a download.
 		if !slices.ContainsFunc(m.Siblings, func(s hubSibling) bool {
@@ -105,36 +109,38 @@ func (l library) searchHub(w http.ResponseWriter, r *http.Request, a store.Accou
 		}
 		out.Repos = append(out.Repos, repo)
 	}
-	plugin.JSON(w, 200, out)
+	return out, nil
+}
+
+type hubRepoQuery struct {
+	Repo string `json:"-" query:"repo"`
+	Kind string `json:"-" query:"kind"`
 }
 
 // hubRepoFiles lists the files of weights in a repository with their sizes, those Radiance can't
 // load saying why.
-func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !l.Downloads(w, a) {
-		return
+func (l library) hubRepoFiles(ctx context.Context, a store.Account, in hubRepoQuery) (hubFiles, error) {
+	if err := l.MayManageFiles(a); err != nil {
+		return hubFiles{}, err
 	}
-	repo := r.URL.Query().Get("repo")
-	owner, name, ok := strings.Cut(repo, "/")
+	owner, name, ok := strings.Cut(in.Repo, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") ||
 		owner == "." || owner == ".." || name == "." || name == ".." {
-		plugin.Problem(w, 400, "Name a Hugging Face repository as owner/name")
-		return
+		return hubFiles{}, plugin.ToolError{Message: "Name a Hugging Face repository as owner/name"}
 	}
 	var tree []struct {
 		Type string `json:"type"`
 		Path string `json:"path"`
 		Size int64  `json:"size"`
 	}
-	if err := l.hub.JSON(r.Context(), http.MethodGet, "/api/models/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/tree/main?recursive=true", nil, &tree); err != nil {
-		plugin.Problem(w, 502, "Hugging Face didn't list that repository's files. Try again shortly")
-		return
+	if err := l.hub.JSON(ctx, http.MethodGet, "/api/models/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/tree/main?recursive=true", nil, &tree); err != nil {
+		return hubFiles{}, plugin.Refuse(http.StatusBadGateway, "Hugging Face didn't list that repository's files. Try again shortly")
 	}
 	// A model file's cards follow from what each holds, as Add to Radiance works them out.
 	var card int64
 	var cards int
-	if r.URL.Query().Get("kind") == "model" && l.Radiance != nil {
-		if live, err := l.Radiance.FleetLoad(r.Context()); err == nil {
+	if in.Kind == "model" && l.Radiance != nil {
+		if live, err := l.Radiance.FleetLoad(ctx); err == nil {
 			card, cards = cardMemory(live), len(live.Cards)
 		}
 	}
@@ -144,7 +150,7 @@ func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Ac
 		if f.Type != "file" || !slices.Contains(loadable, ext) && !slices.Contains(refused, ext) {
 			continue
 		}
-		file := hubFile{Name: f.Path, Size: f.Size, Link: hubLink(repo, f.Path)}
+		file := hubFile{Name: f.Path, Size: f.Size, Link: hubLink(in.Repo, f.Path)}
 		if !slices.Contains(loadable, ext) {
 			file.Refused = "Radiance loads .safetensors, .gguf and .rad files, not " + ext
 		} else if card > 0 {
@@ -155,7 +161,7 @@ func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Ac
 		}
 		files = append(files, file)
 	}
-	plugin.JSON(w, 200, hubFiles{Files: files})
+	return hubFiles{Files: files}, nil
 }
 
 // hubLink is a repository file's download link.

@@ -4,14 +4,12 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -41,24 +39,30 @@ type connectionHealth struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+type connections struct {
+	Data []connection `json:"data"`
+}
+
+type connectionsHealth struct {
+	Data []connectionHealth `json:"data"`
+}
+
 // connections lists the outside services Studio and its running plugins reach, A–Z by name.
-func (a API) connections(w http.ResponseWriter, _ *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+func (a API) connections(_ context.Context, account store.Account, _ plugin.None) (connections, error) {
+	if err := administrators(account); err != nil {
+		return connections{}, err
 	}
-	plugin.JSON(w, 200, map[string]any{"data": a.connectionList()})
+	return connections{a.connectionList()}, nil
 }
 
 // connectionsHealth asks every connection, at once, whether it answers.
-func (a API) connectionsHealth(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+func (a API) connectionsHealth(ctx context.Context, account store.Account, _ plugin.None) (connectionsHealth, error) {
+	if err := administrators(account); err != nil {
+		return connectionsHealth{}, err
 	}
 	list := a.connectionList()
 	health := make([]connectionHealth, len(list))
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
 	for i, c := range list {
@@ -70,7 +74,7 @@ func (a API) connectionsHealth(w http.ResponseWriter, r *http.Request, session a
 		})
 	}
 	wg.Wait()
-	plugin.JSON(w, 200, map[string]any{"data": health})
+	return connectionsHealth{health}, nil
 }
 
 func (a API) connectionList() []connection {

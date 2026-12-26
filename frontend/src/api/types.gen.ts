@@ -105,7 +105,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "directory": string; "name": string; };
+    response: LibraryFolderFile;
     transport: "json";
   };
   "DELETE /api/library/fleet/models/{name}": {
@@ -128,7 +128,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "id": string; };
+    request: LibraryAdapterFormInput;
     response: RadianceAdapterAction;
     transport: "json";
   };
@@ -169,7 +169,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<string> | null; };
+    response: CivitaiFollowList;
     transport: "json";
   };
   "DELETE /api/plugins/civitai/hides/{kind}/{key}": {
@@ -177,7 +177,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<PluginHidden> | null; };
+    response: PluginHiddenList;
     transport: "json";
   };
   "DELETE /api/plugins/civitai/lists/{id}": {
@@ -233,7 +233,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "deleted": number; };
+    response: DreamDeleted;
     transport: "json";
   };
   "DELETE /api/plugins/dream/inbox/{id}/decision": {
@@ -288,7 +288,7 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
-    request: { "post"?: RedditPostInput | null; "prompt"?: string; };
+    request: void;
     response: void;
     transport: "json";
   };
@@ -305,7 +305,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<PluginHidden> | null; };
+    response: PluginHiddenList;
     transport: "json";
   };
   "DELETE /api/plugins/shares/chats/{chat}": {
@@ -465,7 +465,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<HttpapiConnection> | null; };
+    response: HttpapiConnections;
     transport: "json";
   };
   "GET /api/admin/connections/health": {
@@ -473,7 +473,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<HttpapiConnectionHealth> | null; };
+    response: HttpapiConnectionsHealth;
     transport: "json";
   };
   "GET /api/admin/gallery/descriptions": {
@@ -521,7 +521,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<HttpapiAppSetting> | null;
+    response: Array<PluginAppSetting> | null;
     transport: "json";
   };
   "GET /api/admin/update": {
@@ -577,7 +577,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; "radiance": HttpapiRadianceDiagnostic; };
+    response: HttpapiHealth;
     transport: "json";
   };
   "GET /api/events": {
@@ -777,7 +777,7 @@ export interface StudioRoutes {
     query: { "model"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
+    response: LibraryLoraCards;
     transport: "json";
   };
   "GET /api/library/loras/info": {
@@ -785,7 +785,7 @@ export interface StudioRoutes {
     query: { "id"?: string; "model"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
+    response: LibraryLoraInfo;
     transport: "json";
   };
   "GET /api/library/loras/usage": {
@@ -825,7 +825,7 @@ export interface StudioRoutes {
     query: { "before"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "before": number; "versions": Array<LibraryEntryVersion> | null; };
+    response: LibraryHistory;
     transport: "json";
   };
   "GET /api/me": {
@@ -1001,7 +1001,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<CivitaiBookmark> | null; "lists": Array<CivitaiBookmarkList> | null; };
+    response: CivitaiBookmarkPage;
     transport: "json";
   };
   "GET /api/plugins/civitai/comments": {
@@ -1025,7 +1025,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "baseModels": Array<string> | null; };
+    response: CivitaiBaseModels;
     transport: "json";
   };
   "GET /api/plugins/civitai/follows": {
@@ -1033,7 +1033,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<string> | null; };
+    response: CivitaiFollowList;
     transport: "json";
   };
   "GET /api/plugins/civitai/hides": {
@@ -1041,7 +1041,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<PluginHidden> | null; };
+    response: PluginHiddenList;
     transport: "json";
   };
   "GET /api/plugins/civitai/media": {
@@ -1057,7 +1057,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "metadata": MediaAIMetadata | null; };
+    response: CivitaiMediaMetadata;
     transport: "json";
   };
   "GET /api/plugins/civitai/models": {
@@ -1065,7 +1065,7 @@ export interface StudioRoutes {
     query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "limit"?: string; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };
+    response: CivitaiModelPage;
     transport: "json";
   };
   "GET /api/plugins/civitai/models/{id}": {
@@ -1081,7 +1081,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<CivitaiSavedPage> | null; };
+    response: CivitaiPageList;
     transport: "json";
   };
   "GET /api/plugins/civitai/resources": {
@@ -1089,7 +1089,7 @@ export interface StudioRoutes {
     query: { "hash"?: string | string[]; "version"?: string | string[]; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<CivitaiUsedResource> | null; };
+    response: CivitaiResourceList;
     transport: "json";
   };
   "GET /api/plugins/civitai/sync": {
@@ -1153,7 +1153,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "paused": boolean; };
+    response: DreamPausedState;
     transport: "json";
   };
   "GET /api/plugins/dream/cards": {
@@ -1185,7 +1185,7 @@ export interface StudioRoutes {
     query: { "status"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "proposals": Array<DreamProposal> | null; };
+    response: DreamProposalList;
     transport: "json";
   };
   "GET /api/plugins/dream/like-rates": {
@@ -1201,7 +1201,7 @@ export interface StudioRoutes {
     query: { "choice"?: string; "cursor"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "nextCursor": string; "results": Array<DreamPastResult> | null; };
+    response: DreamPastPage;
     transport: "json";
   };
   "GET /api/plugins/dream/projects": {
@@ -1209,7 +1209,7 @@ export interface StudioRoutes {
     query: { "archived"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "projects": Array<DreamProject> | null; };
+    response: DreamProjectList;
     transport: "json";
   };
   "GET /api/plugins/dream/projects/{id}": {
@@ -1241,7 +1241,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "sources": Array<DreamSource> | null; };
+    response: DreamSourceList;
     transport: "json";
   };
   "GET /api/plugins/dream/quality": {
@@ -1257,7 +1257,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+    response: DreamStateView;
     transport: "json";
   };
   "GET /api/plugins/mcp/servers": {
@@ -1321,7 +1321,7 @@ export interface StudioRoutes {
     query: { "list"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<RedditBookmark> | null; };
+    response: RedditBookmarkPage;
     transport: "json";
   };
   "GET /api/plugins/reddit/feeds": {
@@ -1329,7 +1329,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<RedditFeed> | null; };
+    response: RedditFeedList;
     transport: "json";
   };
   "GET /api/plugins/reddit/file/{path...}": {
@@ -1345,7 +1345,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<PluginHidden> | null; };
+    response: PluginHiddenList;
     transport: "json";
   };
   "GET /api/plugins/reddit/listing": {
@@ -1369,7 +1369,7 @@ export interface StudioRoutes {
     query: { "sort"?: string; "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
+    response: RedditPostPage;
     transport: "json";
   };
   "GET /api/plugins/reddit/share": {
@@ -1393,7 +1393,7 @@ export interface StudioRoutes {
     query: { "q"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<RedditSubredditInfo> | null; };
+    response: RedditSubredditList;
     transport: "json";
   };
   "GET /api/plugins/reddit/subreddits/{name}/status": {
@@ -1417,7 +1417,7 @@ export interface StudioRoutes {
     query: { "after"?: string; "sort"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<RedditComment> | null; "next"?: string; };
+    response: RedditCommentPage;
     transport: "json";
   };
   "GET /api/plugins/shares/chats": {
@@ -1656,7 +1656,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: StoreWorkOverridesInput;
+    request: HttpapiAccountWorkFormInput;
     response: StoreWorkOverrides;
     transport: "json";
   };
@@ -1664,7 +1664,7 @@ export interface StudioRoutes {
     params: { "directory": string; "name": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "name": string; };
+    request: LibraryRenameFormInput;
     response: AgentFile;
     transport: "json";
   };
@@ -1704,7 +1704,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: TastePreferenceEditInput;
+    request: TasteOwnerEditInput;
     response: TasteProfile;
     transport: "json";
   };
@@ -1952,15 +1952,15 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "directory": string; "name": string; };
-    response: { "sha256": string; };
+    request: LibraryFolderFileInput;
+    response: LibraryChecksum;
     transport: "json";
   };
   "POST /api/library/files": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+    request: LibraryDownloadFormInput;
     response: AgentDownload;
     transport: "json";
   };
@@ -1984,7 +1984,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "id": string; };
+    request: LibraryAdapterFormInput;
     response: RadianceAdapterAction;
     transport: "json";
   };
@@ -1992,7 +1992,7 @@ export interface StudioRoutes {
     params: { "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
+    request: LibraryMergeFormInput;
     response: LibraryEntry;
     transport: "json";
   };
@@ -2032,7 +2032,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "version": number; };
+    request: LibraryRestoreFormInput;
     response: LibraryEntry;
     transport: "json";
   };
@@ -2232,7 +2232,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "add"?: number; "from"?: number; "items": Array<CivitaiBookmarkEditInput> | null; "remove"?: boolean; };
+    request: CivitaiBookmarkChangeInput;
     response: void;
     transport: "json";
   };
@@ -2240,7 +2240,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "name": string; };
+    request: CivitaiListFormInput;
     response: CivitaiBookmarkList;
     transport: "json";
   };
@@ -2336,7 +2336,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "mediaId"?: number; };
+    request: DreamMemberFormInput;
     response: void;
     transport: "json";
   };
@@ -2344,7 +2344,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "count": number; "mediaId"?: number; };
+    request: DreamVariationsFormInput;
     response: StoreJob;
     transport: "json";
   };
@@ -2361,15 +2361,15 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "withdrawn": number; };
+    response: DreamWithdrawn;
     transport: "json";
   };
   "POST /api/plugins/dream/inbox/clear": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "reason"?: string; };
-    response: { "dismissed": number; };
+    request: DreamInboxReasonInput;
+    response: DreamDismissed;
     transport: "json";
   };
   "POST /api/plugins/dream/inbox/suggest": {
@@ -2377,7 +2377,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "proposals": Array<DreamProposal> | null; };
+    response: DreamProposalList;
     transport: "json";
   };
   "POST /api/plugins/dream/pause": {
@@ -2416,7 +2416,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; };
+    request: DreamKindFormInput;
     response: DreamQuota;
     transport: "json";
   };
@@ -2480,7 +2480,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "index": number; "subreddit": string; };
+    request: RedditImportFormInput;
     response: StoreMedia;
     transport: "json";
   };
@@ -2497,7 +2497,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "createdAt": number; "id": string; "url": string; };
+    response: SharesNewLink;
     transport: "json";
   };
   "POST /api/plugins/taste/accounts/{id}/reset": {
@@ -2688,8 +2688,8 @@ export interface StudioRoutes {
     params: { "key": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "value": JSONValue; };
-    response: Array<HttpapiAppSetting> | null;
+    request: PluginSettingChangeInput;
+    response: Array<PluginAppSetting> | null;
     transport: "json";
   };
   "PUT /api/admin/work": {
@@ -2825,22 +2825,22 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<string> | null; };
+    response: CivitaiFollowList;
     transport: "json";
   };
   "PUT /api/plugins/civitai/hides/{kind}/{key}": {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: PluginHideInput;
-    response: { "items": Array<PluginHidden> | null; };
+    request: PluginHideFormInput;
+    response: PluginHiddenList;
     transport: "json";
   };
   "PUT /api/plugins/civitai/lists/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "name": string; };
+    request: CivitaiListRenameInput;
     response: CivitaiBookmarkList;
     transport: "json";
   };
@@ -2848,8 +2848,8 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "name": string; "path": string; };
-    response: { "items": Array<CivitaiSavedPage> | null; };
+    request: CivitaiPageFormInput;
+    response: CivitaiPageList;
     transport: "json";
   };
   "PUT /api/plugins/civitai/sync": {
@@ -2880,7 +2880,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "text": string; };
+    request: DreamNoteFormInput;
     response: void;
     transport: "json";
   };
@@ -2904,7 +2904,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action": string; "draft"?: DreamProjectInputInput | null; "reason"?: string; };
+    request: DreamProposalFormInput;
     response: DreamProposal;
     transport: "json";
   };
@@ -2920,7 +2920,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: DreamPersonalInput | Record<string, JSONValue> | null;
+    request: Record<string, JSONValue> | null;
     response: DreamAccountState;
     transport: "json";
   };
@@ -2968,7 +2968,7 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
-    request: { "post"?: RedditPostInput | null; "prompt"?: string; };
+    request: RedditSaveFormInput;
     response: void;
     transport: "json";
   };
@@ -2976,7 +2976,7 @@ export interface StudioRoutes {
     params: { "name": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "name": string; };
+    request: RedditCollectionRenameInput;
     response: void;
     transport: "json";
   };
@@ -2984,23 +2984,23 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "feeds": Array<RedditFeedInput> | null; };
-    response: { "items": Array<RedditFeed> | null; };
+    request: RedditFeedsFormInput;
+    response: RedditFeedList;
     transport: "json";
   };
   "PUT /api/plugins/reddit/hides/{kind}/{key}": {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: PluginHideInput;
-    response: { "items": Array<PluginHidden> | null; };
+    request: PluginHideFormInput;
+    response: PluginHiddenList;
     transport: "json";
   };
   "PUT /api/plugins/taste/suggestions/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: TasteDecisionInput;
+    request: TasteSuggestionFormInput;
     response: TasteSuggestion;
     transport: "json";
   };
@@ -3078,7 +3078,7 @@ export interface StudioEventMap {
   "job.step": QueueStep;
   "library.adapter.changed": RadianceAdapterAction;
   "library.download": LibraryTitledDownload;
-  "library.file.removed": { "directory": string; "name": string; };
+  "library.file.removed": LibraryFolderFile;
   "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
@@ -3302,11 +3302,17 @@ export type ChatTrailStepWritten = { "change"?: string; "error"?: string; "jobId
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 
+export type CivitaiBaseModels = { "baseModels": Array<string> | null; };
+
 export type CivitaiBookmark = { "id": number; "kind": string; "lists": Array<number> | null; "note"?: string; "savedAt": number; };
+
+export type CivitaiBookmarkChangeInput = { "add"?: number; "from"?: number; "items": Array<CivitaiBookmarkEditInput> | null; "remove"?: boolean; };
 
 export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null | null; "note"?: string | null; "prompt"?: string; };
 
 export type CivitaiBookmarkList = { "id": number; "name": string; };
+
+export type CivitaiBookmarkPage = { "items": Array<CivitaiBookmark> | null; "lists": Array<CivitaiBookmarkList> | null; };
 
 export type CivitaiComment = { "author": string; "body": string; "created": number; "depth": number; "likes"?: number; };
 
@@ -3316,9 +3322,17 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiCreatorInfo = { "image"?: string; "modelCount": number; "username": string; };
 
+export type CivitaiFollowList = { "items": Array<string> | null; };
+
 export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "settings"?: Array<CivitaiSetting>; "steps"?: string; "tool"?: string; };
 
 export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
+
+export type CivitaiListFormInput = { "name": string; };
+
+export type CivitaiListRenameInput = { "name": string; };
+
+export type CivitaiMediaMetadata = { "metadata": MediaAIMetadata | null; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 
@@ -3330,11 +3344,19 @@ export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives
 
 export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: string; }; "id": number; "install"?: boolean; "metadata": { "format"?: string; }; "name": string; "pickleScanResult"?: string; "primary"?: boolean; "sizeKB": number; "type": string; "virusScanResult"?: string; };
 
+export type CivitaiModelPage = { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };
+
 export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": number; };
 
 export type CivitaiModelVersion = { "availability"?: string; "baseModel": string; "earlyAccess"?: boolean; "earlyAccessDeadline"?: string; "earlyAccessEndsAt"?: string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
+export type CivitaiPageFormInput = { "name": string; "path": string; };
+
+export type CivitaiPageList = { "items": Array<CivitaiSavedPage> | null; };
+
 export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "name"?: string; "type"?: string; "version"?: string; "versionId"?: number; "weight"?: number; };
+
+export type CivitaiResourceList = { "items": Array<CivitaiUsedResource> | null; };
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 
@@ -3412,21 +3434,37 @@ export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount
 
 export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
+export type DreamDeleted = { "deleted": number; };
+
+export type DreamDismissed = { "dismissed": number; };
+
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "reasons"?: Record<string, string> | null; "winnerId"?: number; };
+
+export type DreamInboxReasonInput = { "reason"?: string; };
 
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
+export type DreamKindFormInput = { "kind": string; };
+
 export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
+
+export type DreamLimits = { "imageLimit": number; "unseenLimit": number; "videoLimit": number; };
+
+export type DreamMemberFormInput = { "mediaId"?: number; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
 export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "faults": Array<string> | null; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "placement": number; "sharpness": number; };
 
+export type DreamNoteFormInput = { "text": string; };
+
+export type DreamPastPage = { "nextCursor": string; "results": Array<DreamPastResult> | null; };
+
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; "reason"?: string; };
 
-export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPausedState = { "paused": boolean; };
 
-export type DreamPersonalInput = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3436,9 +3474,15 @@ export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief
 
 export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "tryOff"?: boolean; "version"?: number; };
 
+export type DreamProjectList = { "projects": Array<DreamProject> | null; };
+
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "examples"?: Array<string>; "id": number; "kind": string; "mergeId"?: number; "projectId"?: number; "reason"?: string; "scope"?: string; "status": string; "title": string; "why"?: string; };
+
+export type DreamProposalFormInput = { "action": string; "draft"?: DreamProjectInputInput | null; "reason"?: string; };
+
+export type DreamProposalList = { "proposals": Array<DreamProposal> | null; };
 
 export type DreamQualityFinding = { "better": string; "gap": number; "of": number; "others": number; };
 
@@ -3454,15 +3498,23 @@ export type DreamSource = { "createdAt": number; "id": number; "kind": string; "
 
 export type DreamSourceInputInput = { "kind": string; "link"?: string; "media"?: Array<number> | null; "name"?: string; "picture"?: string; "site": string; "title"?: string; };
 
+export type DreamSourceList = { "sources": Array<DreamSource> | null; };
+
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
 export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 
 export type DreamSplit = { "comparison": number; "existing": number; "new": number; };
 
+export type DreamStateView = { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": DreamLimits; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+
+export type DreamVariationsFormInput = { "count": number; "mediaId"?: number; };
+
+export type DreamWithdrawn = { "withdrawn": number; };
+
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "nextRun"?: string; "refusal"?: string; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "envVar": string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; "writable"?: boolean; };
+export type HttpapiAccountWorkFormInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 
@@ -3474,6 +3526,10 @@ export type HttpapiConnection = { "id": string; "key"?: string; "name": string; 
 
 export type HttpapiConnectionHealth = { "detail"?: string; "healthy": boolean; "id": string; };
 
+export type HttpapiConnections = { "data": Array<HttpapiConnection> | null; };
+
+export type HttpapiConnectionsHealth = { "data": Array<HttpapiConnectionHealth> | null; };
+
 export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
 export type HttpapiFleetDiagnostic = { "id": string; "inFlight"?: number; "state": string; "waiting"?: number; };
@@ -3481,6 +3537,8 @@ export type HttpapiFleetDiagnostic = { "id": string; "inFlight"?: number; "state
 export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: number; "model": string; "modelName": string; "parkSeconds"?: number; "prefillTps"?: number; "restoreSeconds"?: number; "state": string; };
 
 export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<PluginTraffic> | null; };
+
+export type HttpapiHealth = { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; "radiance": HttpapiRadianceDiagnostic; };
 
 export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
@@ -3508,6 +3566,12 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
+export type LibraryAdapterFormInput = { "id": string; };
+
+export type LibraryChecksum = { "sha256": string; };
+
+export type LibraryDownloadFormInput = { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+
 export type LibraryDownloadListing = { "downloads": Array<LibraryTitledDownload> | null; };
 
 export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "unloadable"?: boolean; "version": number; };
@@ -3528,6 +3592,12 @@ export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "ver
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
+export type LibraryFolderFile = { "directory": string; "name": string; };
+
+export type LibraryFolderFileInput = { "directory": string; "name": string; };
+
+export type LibraryHistory = { "before": number; "versions": Array<LibraryEntryVersion> | null; };
+
 export type LibraryHubFile = { "cards"?: number; "link": string; "name": string; "refused"?: string; "size": number; };
 
 export type LibraryHubFiles = { "files": Array<LibraryHubFile> | null; };
@@ -3544,13 +3614,23 @@ export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "
 
 export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
+export type LibraryLoraCards = { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
+
+export type LibraryLoraInfo = { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
+
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
+export type LibraryMergeFormInput = { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
+
 export type LibraryNormalisation = { "applied": boolean; "mapped": Array<LibraryRemap> | null; "orphaned": Array<LibraryRemap> | null; };
 
 export type LibraryRemap = { "from": string; "kind": string; "rows": number; "to"?: string; };
+
+export type LibraryRenameFormInput = { "name": string; };
+
+export type LibraryRestoreFormInput = { "version": number; };
 
 export type LibraryReview = { "at": number; "by": string; "changed"?: boolean; };
 
@@ -3584,11 +3664,17 @@ export type MediaAIResourceInput = { "hash"?: string; "name": string; "type": st
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 
+export type PluginAppSetting = { "default"?: JSONValue; "description": string; "effective"?: string; "envVar": string; "key": string; "kind": string; "max"?: number; "min"?: number; "missing"?: string; "needs"?: string; "options"?: string; "required"?: boolean; "requires"?: Array<string>; "restart": boolean; "source": string; "value": JSONValue; "waiting"?: string; "writable"?: boolean; };
+
 export type PluginHidden = { "hiddenAt": number; "key": string; "kind": string; "name": string; "thumbnail"?: string; };
+
+export type PluginHiddenList = { "items": Array<PluginHidden> | null; };
 
 export type PluginHideChange = { "action": string; "key": string; "kind": string; };
 
-export type PluginHideInput = { "name": string; "prompt"?: string; "thumbnail"?: string; };
+export type PluginHideFormInput = { "name": string; "prompt"?: string; "thumbnail"?: string; };
+
+export type PluginSettingChangeInput = { "value": JSONValue; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
@@ -3642,13 +3728,25 @@ export type RadianceFleetCard = { "card": number; "free_bytes": number; "total_b
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 
+export type RedditBookmarkPage = { "items": Array<RedditBookmark> | null; };
+
+export type RedditCollectionRenameInput = { "name": string; };
+
 export type RedditComment = { "author": string; "body": string; "created": number; "depth": number; "metadata"?: MediaAIMetadata; "op"?: boolean; "post"?: RedditCommentedPost; "score"?: number; };
+
+export type RedditCommentPage = { "items": Array<RedditComment> | null; "next"?: string; };
 
 export type RedditCommentedPost = { "id": string; "subreddit": string; "title": string; };
 
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
+
+export type RedditFeedList = { "items": Array<RedditFeed> | null; };
+
+export type RedditFeedsFormInput = { "feeds": Array<RedditFeedInput> | null; };
+
+export type RedditImportFormInput = { "index": number; "subreddit": string; };
 
 export type RedditListingPage = { "about"?: RedditSubredditInfo; "items": Array<RedditPost> | null; "next": string; "searched"?: boolean; };
 
@@ -3660,11 +3758,19 @@ export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: n
 
 export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
 
+export type RedditPostPage = { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
+
+export type RedditSaveFormInput = { "post"?: RedditPostInput | null; "prompt"?: string; };
+
 export type RedditSubredditInfo = { "description": string; "icon"?: string; "karma"?: number; "members": number; "name": string; };
+
+export type RedditSubredditList = { "items": Array<RedditSubredditInfo> | null; };
 
 export type SharesChatLink = { "chatId": string; "createdAt": number; "title": string; "url"?: string; };
 
 export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
+
+export type SharesNewLink = { "createdAt": number; "id": string; "url": string; };
 
 export type SharesSharedChat = { "messages": Array<SharesSharedMessage> | null; "title": string; };
 
@@ -3804,8 +3910,6 @@ export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": strin
 
 export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StoreWorkOverridesInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
-
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
@@ -3814,13 +3918,13 @@ export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase"
 
 export type TasteChange = { "dislikes": TasteSideChange; "forget"?: Array<TastePattern>; "likes": TasteSideChange; };
 
-export type TasteDecisionInput = { "action": string; "phrase"?: string; };
-
 export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 
 export type TasteNoteEditInput = { "text": string; };
+
+export type TasteOwnerEditInput = { "areas"?: Array<string> | null | null; "cast"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
 export type TastePattern = { "key": string; "kind": string; "phrase": string; };
 
@@ -3845,6 +3949,8 @@ export type TasteSideChange = { "add"?: Array<TasteRef>; "remove"?: Array<TasteR
 export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
 
 export type TasteSuggestion = { "change": TasteChange; "createdAt": number; "id": number; "kind": string; "preview": number; "status": string; "title": string; "why": string; };
+
+export type TasteSuggestionFormInput = { "action": string; "phrase"?: string; };
 
 export type TasteTrait = { "kind": string; "modelName"?: string; "name": string; "score": number; };
 

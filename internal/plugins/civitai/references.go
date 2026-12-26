@@ -2,9 +2,7 @@ package civitai
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"path"
 	"slices"
 	"strconv"
@@ -19,7 +17,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -197,24 +194,17 @@ type versionDetail struct {
 	} `json:"model"`
 }
 
-func (s *service) loadVersion(w http.ResponseWriter, r *http.Request, a store.Account) (versionDetail, bool) {
+func (s *service) loadVersion(ctx context.Context, a store.Account, id int64) (versionDetail, error) {
 	var v versionDetail
-	id, ok := plugin.PathID(w, r, "id", "Civitai version")
-	if !ok {
-		return v, false
+	if err := checkID(id, "Civitai version"); err != nil {
+		return v, err
 	}
-	if err := s.get(r.Context(), "/model-versions/"+strconv.FormatInt(id, 10), &v); err != nil {
-		if upstream, ok := errors.AsType[*remote.Error](err); ok && upstream.Status == 404 {
-			plugin.Problem(w, 404, "Civitai version not found")
-		} else {
-			failed(w, err, "Could not load Civitai version")
-		}
-		return v, false
+	if err := s.get(ctx, "/model-versions/"+strconv.FormatInt(id, 10), &v); err != nil {
+		return v, unread(err, "Civitai version not found", "Could not load Civitai version")
 	}
 	allowed := v.Model.NSFW != nil && !*v.Model.NSFW
 	if v.ID != id || v.ModelID <= 0 || (!allowed && !a.Access.Features["uncensoredModels"]) {
-		plugin.Problem(w, 404, "Civitai version not found")
-		return v, false
+		return v, plugin.Refuse(404, "Civitai version not found")
 	}
-	return v, true
+	return v, nil
 }

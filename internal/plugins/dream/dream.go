@@ -20,8 +20,10 @@ import (
 //go:embed migrations/*.sql
 var schema embed.FS
 
-var errConflict = errors.New("The Dream card or settings changed")
-var errNameTaken = errors.New("Another project already has that name")
+const notFound = "Dream card or account not found"
+
+var errConflict error = plugin.ConflictError("The Dream card or settings changed")
+var errNameTaken error = plugin.ConflictError("Another project already has that name")
 var errQuota = errors.New("Dream daily limit reached")
 
 type Plugin struct{}
@@ -132,52 +134,53 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Observe: map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted, "job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
 			"media.marked": s.observeMark, "media.embedded": func(account int64, _ any) { s.signal(account) }, "settings.work": func(account int64, _ any) { s.signal(account) }},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
+			{Method: "GET", Path: "/state", Handler: plugin.Handle(guard(s.state))},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
 			{Method: "GET", Path: "/like-rates", Handler: s.access(s.likeRates)},
 			{Method: "GET", Path: "/quality", Handler: s.qualityOf},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
-			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
-			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
-			{Method: "PUT", Path: "/cards/{id}/notes", Handler: s.access(s.notes)},
-			{Method: "GET", Path: "/projects", Handler: s.access(s.projects)},
+			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},
+			{Method: "POST", Path: "/reset-limit", Handler: plugin.Handle(guard(s.resetLimit))},
+			{Method: "PUT", Path: "/cards/{id}/notes", Handler: plugin.Handle(guard(s.notes))},
+			{Method: "GET", Path: "/projects", Handler: plugin.Handle(guard(s.projects))},
 			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},
-			{Method: "GET", Path: "/projects/{id}", Handler: s.access(s.project)},
+			{Method: "GET", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.project))},
 			{Method: "PUT", Path: "/projects/{id}", Handler: s.access(s.editProject)},
 			{Method: "GET", Path: "/projects/{id}/changes", Handler: s.access(s.projectChanges)},
-			{Method: "DELETE", Path: "/projects/{id}", Handler: s.access(s.archiveProject)},
-			{Method: "POST", Path: "/projects/{id}/undo", Handler: s.access(s.undoProject)},
-			{Method: "GET", Path: "/projects/{id}/results", Handler: s.access(s.projectResults)},
-			{Method: "GET", Path: "/projects/{id}/sources", Handler: s.access(s.projectSources)},
-			{Method: "POST", Path: "/projects/{id}/sources", Handler: s.access(s.addSource)},
-			{Method: "DELETE", Path: "/projects/{id}/sources/{source}", Handler: s.access(s.removeSource)},
+			{Method: "DELETE", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.archiveProject))},
+			{Method: "POST", Path: "/projects/{id}/undo", Handler: plugin.Handle(guard(s.undoProject))},
+			{Method: "GET", Path: "/projects/{id}/results", Handler: plugin.Handle(guard(s.projectResults))},
+			{Method: "GET", Path: "/projects/{id}/sources", Handler: plugin.Handle(guard(s.projectSources))},
+			{Method: "POST", Path: "/projects/{id}/sources", Handler: plugin.HandleStatus(http.StatusCreated, guard(s.addSource))},
+			{Method: "DELETE", Path: "/projects/{id}/sources/{source}", Handler: plugin.Handle(guard(s.removeSource))},
 			{Method: "GET", Path: "/chats", Handler: s.access(s.chats)},
 			{Method: "PUT", Path: "/chats/{chat}", Handler: s.access(s.attachChat)},
 			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.access(s.detachChat)},
-			{Method: "GET", Path: "/inbox", Handler: s.access(s.inbox)},
-			{Method: "POST", Path: "/inbox/clear", Handler: s.access(s.clearInbox)},
-			{Method: "POST", Path: "/inbox/suggest", Handler: s.access(s.suggest)},
-			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: s.access(s.decideProposal)},
-			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
-			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
-			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
-			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
-			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
-			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},
-			{Method: "GET", Path: "/accounts/{id}/state", Handler: s.ownerState},
-			{Method: "POST", Path: "/accounts/{id}/pause", Handler: s.ownerState},
-			{Method: "POST", Path: "/accounts/{id}/resume", Handler: s.ownerState},
-			{Method: "PUT", Path: "/cards/{id}/verdict", Handler: s.access(s.verdict)},
-			{Method: "DELETE", Path: "/cards/{id}/verdict", Handler: s.access(s.undo)},
-			{Method: "POST", Path: "/cards/{id}/more", Handler: s.access(s.more)},
-			{Method: "POST", Path: "/cards/{id}/variations", Handler: s.access(s.variations)},
-			{Method: "DELETE", Path: "/discarded", Handler: s.access(s.deleteDiscards)},
-			{Method: "POST", Path: "/failed/withdraw", Handler: s.access(s.withdrawFailed)},
-			{Method: "POST", Path: "/discarded/{id}/accept", Handler: s.access(s.acceptDiscard)},
+			{Method: "GET", Path: "/inbox", Handler: plugin.Handle(guard(s.inbox))},
+			{Method: "POST", Path: "/inbox/clear", Handler: plugin.Handle(guard(s.clearInbox))},
+			{Method: "POST", Path: "/inbox/suggest", Handler: plugin.Handle(guard(s.suggest))},
+			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: plugin.Handle(guard(s.decideProposal))},
+			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: plugin.Handle(guard(s.undoProposal))},
+			{Method: "PUT", Path: "/settings", Handler: plugin.Handle(guard(s.configure))},
+			{Method: "GET", Path: "/cards", Handler: plugin.Handle(guard(s.cards))},
+			{Method: "GET", Path: "/past", Handler: plugin.Handle(guard(s.past))},
+			{Method: "POST", Path: "/pause", Handler: plugin.Handle(guard(s.pause))},
+			{Method: "POST", Path: "/resume", Handler: plugin.Handle(guard(s.resume))},
+			{Method: "GET", Path: "/accounts/{id}/state", Handler: plugin.Handle(s.ownerState)},
+			{Method: "POST", Path: "/accounts/{id}/pause", Handler: plugin.Handle(s.pauseOwner)},
+			{Method: "POST", Path: "/accounts/{id}/resume", Handler: plugin.Handle(s.resumeOwner)},
+			{Method: "PUT", Path: "/cards/{id}/verdict", Handler: plugin.Handle(guard(s.verdict))},
+			{Method: "DELETE", Path: "/cards/{id}/verdict", Handler: plugin.Handle(guard(s.undo))},
+			{Method: "POST", Path: "/cards/{id}/more", Handler: plugin.Handle(guard(s.more))},
+			{Method: "POST", Path: "/cards/{id}/variations", Handler: plugin.HandleStatus(http.StatusAccepted, guard(s.variations))},
+			{Method: "DELETE", Path: "/discarded", Handler: plugin.Handle(guard(s.deleteDiscards))},
+			{Method: "POST", Path: "/failed/withdraw", Handler: plugin.Handle(guard(s.withdrawFailed))},
+			{Method: "POST", Path: "/discarded/{id}/accept", Handler: plugin.Handle(guard(s.acceptDiscard))},
 		},
 	}, nil
 }
 
+// access refuses a route to an account without Dream.
 func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.Account)) func(http.ResponseWriter, *http.Request, store.Account) {
 	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if !a.Access.Features["dream"] {
@@ -188,18 +191,24 @@ func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.
 	}
 }
 
-func replyError(w http.ResponseWriter, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, errConflict), errors.Is(err, errNameTaken):
-		plugin.Problem(w, 409, err.Error())
-	case errors.Is(err, errQuota):
-		plugin.Problem(w, 429, err.Error())
-	default:
-		return plugin.Respond(w, err, "Dream card or account not found")
+// guard is access for a call, which a tool makes as its route does. It names the record a call says
+// is missing.
+func guard[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, Out] {
+	return func(ctx context.Context, a store.Account, in In) (Out, error) {
+		if !a.Access.Features["dream"] {
+			var none Out
+			return none, store.FeatureError("dream")
+		}
+		out, err := call(ctx, a, in)
+		return out, plugin.Missing(err, notFound)
 	}
-	return false
+}
+
+func replyError(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, notFound) }
+
+// named is a route's card, project, suggestion or discarded result.
+type named struct {
+	ID int64 `json:"-" path:"id" label:"card"`
 }
 
 // jobFinished wakes Dream when a job ends: Dream's own for that account, or any non-Dream job,

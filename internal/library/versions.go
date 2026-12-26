@@ -28,28 +28,32 @@ func scanVersion(row interface{ Scan(...any) error }) (entryVersion, error) {
 	return v, err
 }
 
-func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := l.scope(kind, a)
-	if !ok {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
-	}
-	ctx := r.Context()
-	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
-		return
+type historyQuery struct {
+	recordRef
+	Before string `json:"-" query:"before"`
+}
+
+// history is a page of a record's versions, newest first, and the cursor of the next, 0 on the last.
+type history struct {
+	Versions []entryVersion `json:"versions"`
+	Before   int64          `json:"before"`
+}
+
+func (l library) versions(ctx context.Context, a store.Account, in historyQuery) (history, error) {
+	kind, id := in.Kind, in.ID
+	owner, err := l.owner(ctx, a, in.recordRef, false)
+	if err != nil {
+		return history{}, err
 	}
 	before := int64(0)
-	if text := r.URL.Query().Get("before"); text != "" {
-		var err error
-		before, err = strconv.ParseInt(text, 10, 64)
+	if in.Before != "" {
+		before, err = strconv.ParseInt(in.Before, 10, 64)
 		if err != nil || before < 1 {
-			plugin.Problem(w, 400, "Choose a version cursor")
-			return
+			return history{}, plugin.ToolError{Message: "Choose a version cursor"}
 		}
 	}
 	result := []entryVersion{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		// A record marked uncensored hides the versions saved before it was.
 		var hidden bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_items WHERE owner_id=? AND kind=? AND id=? AND uncensored=1 AND NOT ?)`,
@@ -65,45 +69,37 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) { return scanVersion(rows) })
 		return err
 	})
-	if !plugin.Respond(w, err, notFound) {
-		return
+	if err == nil && before == 0 && len(result) == 0 {
+		err = sql.ErrNoRows
 	}
-	if before == 0 && len(result) == 0 {
-		plugin.Respond(w, sql.ErrNoRows, notFound)
-		return
+	if err != nil {
+		return history{}, plugin.Missing(err, notFound)
 	}
 	var next int64
 	if len(result) > 100 {
 		result = result[:100]
 		next = result[99].Version
 	}
-	plugin.JSON(w, 200, map[string]any{"versions": result, "before": next})
+	return history{Versions: result, Before: next}, nil
 }
 
-func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := l.scope(kind, a)
-	if !ok || (owner == 0 && a.Role != store.Administrator) {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
-	}
-	ctx := r.Context()
-	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
-		return
-	}
-	var form struct {
-		Version int64 `json:"version"`
-		From    int64 `json:"from"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
+type revertForm struct {
+	recordRef
+	Version int64 `json:"version"`
+	From    int64 `json:"from"`
+}
+
+func (l library) revert(ctx context.Context, a store.Account, form revertForm) (Entry, error) {
+	kind, id := form.Kind, form.ID
+	owner, err := l.owner(ctx, a, form.recordRef, true)
+	if err != nil {
+		return Entry{}, err
 	}
 	if form.From < 1 || form.Version < 0 || form.Version == form.From {
-		plugin.Problem(w, 400, "Choose a previous version and the current version")
-		return
+		return Entry{}, plugin.ToolError{Message: "Choose a previous version and the current version"}
 	}
 	var restored Entry
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
 		record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+` FROM library_item_versions
 			WHERE owner_id=? AND kind=? AND id=? AND version=? AND (uncensored=0 OR ?)`,
 			owner, kind, id, form.From, a.Access.Features["uncensoredModels"]))
@@ -123,11 +119,12 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 		restored, err = save(ctx, tx, record, a.ID)
 		return err
 	})
-	if plugin.Respond(w, err, notFound) {
-		l.changed(ctx, "item.saved", restored)
-		l.applyBase(ctx, restored)
-		plugin.JSON(w, 200, restored)
+	if err != nil {
+		return Entry{}, plugin.Missing(err, notFound)
 	}
+	l.changed(ctx, "item.saved", restored)
+	l.applyBase(ctx, restored)
+	return restored, nil
 }
 
 func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account) {

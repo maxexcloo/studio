@@ -3,6 +3,7 @@ package dream
 import (
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -43,7 +45,7 @@ func TestSourcesJoinTheProject(t *testing.T) {
 		r := httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader(body))
 		r.SetPathValue("id", id)
 		w := httptest.NewRecorder()
-		s.addSource(w, r, a)
+		plugin.HandleStatus(http.StatusCreated, s.addSource)(w, r, a)
 		var out source
 		if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
 			t.Fatalf("add %s: %d %s", body, w.Code, w.Body)
@@ -104,7 +106,7 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	r.SetPathValue("id", id)
 	r.SetPathValue("source", strconv.FormatInt(lora.ID, 10))
 	w := httptest.NewRecorder()
-	s.removeSource(w, r, a)
+	plugin.Handle(s.removeSource)(w, r, a)
 	if w.Code != 204 {
 		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}
@@ -132,7 +134,7 @@ func TestSourcesWaitWithTryingOff(t *testing.T) {
 	r := httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader(`{"kind":"lora","site":"civitai","title":"Coral","name":"coral-v2"}`))
 	r.SetPathValue("id", strconv.FormatInt(p.ID, 10))
 	w := httptest.NewRecorder()
-	s.addSource(w, r, a)
+	plugin.HandleStatus(http.StatusCreated, s.addSource)(w, r, a)
 	var cards int
 	_ = db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_cards WHERE project_id=?", p.ID).Scan(&cards)

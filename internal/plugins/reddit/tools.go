@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"sync"
 	"time"
 
@@ -114,7 +112,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	switch args.Action {
 	case "listing":
-		page, err := plugin.InvokeAs[listingPage](ctx, s.listing, a, http.MethodGet, "/?"+url.Values{"path": {args.Path}, "after": {args.After}}.Encode(), nil, nil)
+		page, err := s.listing(ctx, a, listingQuery{args.Path, args.After})
 		if err != nil {
 			return nil, err
 		}
@@ -124,10 +122,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "next": page.Next}, nil
 	case "post":
-		shown, err := plugin.InvokeAs[struct {
-			Post     *post
-			Comments []comment
-		}](ctx, s.post, a, http.MethodGet, "/?"+url.Values{"subreddit": {args.Subreddit}, "sort": {args.Sort}}.Encode(), map[string]string{"id": args.ID}, nil)
+		shown, err := s.post(ctx, a, postQuery{args.ID, args.Subreddit, args.Sort})
 		if err != nil {
 			return nil, err
 		}
@@ -140,10 +135,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"post": shortPost(*shown.Post, 3000), "comments": comments}, nil
 	case "comments":
-		page, err := plugin.InvokeAs[struct {
-			Items []comment
-			Next  string
-		}](ctx, s.userComments, a, http.MethodGet, "/?"+url.Values{"after": {args.After}}.Encode(), map[string]string{"name": args.User}, nil)
+		page, err := s.userComments(ctx, a, commentsQuery{Name: args.User, After: args.After})
 		if err != nil {
 			return nil, err
 		}
@@ -152,13 +144,13 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": page.Items, "next": page.Next}, nil
 	case "subreddits":
-		return plugin.Invoke(ctx, s.subreddits, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}}.Encode(), nil, nil)
+		return s.subreddits(ctx, args.Query)
 	case "feeds":
-		return plugin.Invoke(ctx, s.listFeeds, a, http.MethodGet, "/", nil, nil)
+		return s.listFeeds(ctx, a, plugin.None{})
 	case "hidden":
-		return plugin.Invoke(ctx, s.hiding.ListHandler, a, http.MethodGet, "/", nil, nil)
+		return s.hiding.Listing(ctx, a, plugin.None{})
 	case "liked":
-		saved, err := plugin.InvokeAs[struct{ Items []bookmark }](ctx, s.bookmarks, a, http.MethodGet, "/?"+url.Values{"list": {args.List}}.Encode(), nil, nil)
+		saved, err := s.bookmarks(ctx, a, bookmarkQuery{args.List})
 		if err != nil {
 			return nil, err
 		}
@@ -199,8 +191,8 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	collection := "/?" + url.Values{"list": {args.List}}.Encode()
-	liked, place := map[string]string{"kind": "post", "id": args.ID}, map[string]string{"kind": args.Kind, "id": args.ID}
+	liked, followed := place{"post", args.ID, args.List}, place{Kind: args.Kind, ID: args.ID}
+	hidden, list := plugin.HideKey{Kind: args.Kind, Key: args.ID}, collection{args.List}
 	switch args.Action {
 	case "like":
 		// A liked post keeps what it showed, as the screens keep it, so it lists without asking Reddit.
@@ -208,41 +200,32 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		body := map[string]any{"post": shown}
-		if shown.Metadata != nil && shown.Metadata.Prompt != "" {
-			body["prompt"] = shown.Metadata.Prompt
-		}
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodPut, collection, liked, body)
+		return s.save(ctx, a, saveForm{place: liked, Post: shown})
 	case "unlike":
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, collection, liked, nil)
+		return s.unsave(ctx, a, liked)
 	case "follow":
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodPut, "/", place, nil)
+		return s.save(ctx, a, saveForm{place: followed})
 	case "unfollow":
-		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, "/", place, nil)
+		return s.unsave(ctx, a, followed)
 	case "hide":
-		hidden := map[string]string{"kind": args.Kind, "key": args.ID}
 		body := plugin.Hide{Name: cmp.Or(args.Name, args.ID)}
 		if args.Kind == "post" {
 			if shown, err := s.findPost(ctx, args.ID, args.Subreddit); err == nil && shown.Metadata != nil {
 				body.Prompt = shown.Metadata.Prompt
 			}
 		}
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, body)
+		return s.hiding.Hide(ctx, a, plugin.HideForm{HideKey: hidden, Hide: body})
 	case "unhide":
-		return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", map[string]string{"kind": args.Kind, "key": args.ID}, nil)
+		return s.hiding.Unhide(ctx, a, hidden)
 	case "rename_collection":
-		return plugin.Invoke(ctx, s.renameCollection, a, http.MethodPut, "/", map[string]string{"name": args.List}, map[string]string{"name": args.Name})
+		return s.renameCollection(ctx, a, collectionRename{list, args.Name})
 	case "delete_collection":
-		return plugin.Invoke(ctx, s.deleteCollection, a, http.MethodDelete, "/", map[string]string{"name": args.List}, nil)
+		return s.deleteCollection(ctx, a, list)
 	case "save_feeds":
-		if args.Feeds == nil {
-			args.Feeds = []feed{}
-		}
-		return plugin.Invoke(ctx, s.saveFeeds, a, http.MethodPut, "/", nil, map[string]any{"feeds": args.Feeds})
+		return s.saveFeeds(ctx, a, feedsForm{args.Feeds})
 	case "import":
 		if args.Index != nil {
-			return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": args.ID},
-				map[string]any{"index": *args.Index, "subreddit": args.Subreddit})
+			return s.importMedia(ctx, a, importForm{args.ID, *args.Index, args.Subreddit})
 		}
 		return s.importWholePost(ctx, a, args.ID, args.Subreddit)
 	}
@@ -258,8 +241,7 @@ func (s *service) importWholePost(ctx context.Context, a store.Account, id, subr
 		return nil, plugin.ToolError{Message: "That Reddit post has no images or videos"}
 	}
 	if len(shown.Media) == 1 {
-		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": id},
-			map[string]any{"index": 0, "subreddit": subreddit})
+		return s.importMedia(ctx, a, importForm{ID: id, Subreddit: subreddit})
 	}
 	items := make([]store.Media, 0, len(shown.Media))
 	var failed error

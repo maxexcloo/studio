@@ -43,7 +43,10 @@ func HandleStatus[In, Out any](status int, call Call[In, Out]) func(http.Respons
 			return
 		}
 		if _, none := any(out).(None); none {
-			w.WriteHeader(http.StatusNoContent)
+			if status == http.StatusOK {
+				status = http.StatusNoContent
+			}
+			w.WriteHeader(status)
 			return
 		}
 		JSON(w, status, out)

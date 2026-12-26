@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
@@ -39,7 +40,7 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	s.deleteDiscards(w, httptest.NewRequestWithContext(ctx, "POST", "/discards/delete", nil), a)
+	plugin.Handle(s.deleteDiscards)(w, httptest.NewRequestWithContext(ctx, "POST", "/discards/delete", nil), a)
 	if w.Code != 200 || w.Body.String() != "{\"deleted\":1}\n" {
 		t.Fatalf("Delete Discards: %d %s", w.Code, w.Body.String())
 	}
@@ -60,7 +61,7 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 	undoW := httptest.NewRecorder()
 	undoR := httptest.NewRequestWithContext(ctx, "POST", "/cards/"+strconv.FormatInt(card, 10)+"/undo", nil)
 	undoR.SetPathValue("id", strconv.FormatInt(card, 10))
-	s.undo(undoW, undoR, a)
+	plugin.Handle(s.undo)(undoW, undoR, a)
 	if undoW.Code != 409 {
 		t.Errorf("undoing a card whose discards were deleted should conflict, got %d: %s", undoW.Code, undoW.Body.String())
 	}

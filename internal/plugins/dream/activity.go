@@ -103,30 +103,23 @@ func (s *service) visit(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
-func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
+type noteForm struct {
+	named
+	Text string `json:"text"`
+}
+
+func (s *service) notes(ctx context.Context, a store.Account, in noteForm) (plugin.None, error) {
+	if len(in.Text) > 16<<10 {
+		return plugin.None{}, plugin.ToolError{Message: "Dream notes are limited to 16 KiB"}
 	}
-	var input struct {
-		Text string `json:"text"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if len(input.Text) > 16<<10 {
-		plugin.Problem(w, http.StatusBadRequest, "Dream notes are limited to 16 KiB")
-		return
-	}
-	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET notes=? WHERE id=? AND account_id=? AND status!='withdrawn'
-			RETURNING id`, input.Text, id, a.ID).Scan(&id)
+			RETURNING id`, in.Text, in.ID, a.ID).Scan(&in.ID)
 	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "card", map[string]any{"id": id, "notes": input.Text})
-		w.WriteHeader(http.StatusNoContent)
+	if err == nil {
+		s.Publish(a.ID, "card", map[string]any{"id": in.ID, "notes": in.Text})
 	}
+	return plugin.None{}, err
 }
 
 // likeRate is how many of a model's, LoRA's or caption tag's liked and passed results were liked.
@@ -225,9 +218,12 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
+type withdrawn struct {
+	Withdrawn int `json:"withdrawn"`
+}
+
 // withdrawFailed takes every failed card out of the deck rather than retrying it.
-func (s *service) withdrawFailed(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
+func (s *service) withdrawFailed(ctx context.Context, a store.Account, _ plugin.None) (withdrawn, error) {
 	var ids []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM dream_cards WHERE account_id=? AND status='failed'", a.ID)
@@ -240,7 +236,5 @@ func (s *service) withdrawFailed(w http.ResponseWriter, r *http.Request, a store
 	if err == nil {
 		err = s.withdraw(ctx, a.ID, "failed", ids)
 	}
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]int{"withdrawn": len(ids)})
-	}
+	return withdrawn{len(ids)}, err
 }

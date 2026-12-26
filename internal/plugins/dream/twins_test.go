@@ -106,7 +106,7 @@ func TestDreamHoldsBackNearTwins(t *testing.T) {
 
 	// It waits in Discards with its reason, and Undo brings it back for good.
 	w := httptest.NewRecorder()
-	s.past(w, httptest.NewRequestWithContext(ctx, "GET", "/past?choice=discarded", nil), a)
+	plugin.Handle(s.past)(w, httptest.NewRequestWithContext(ctx, "GET", "/past?choice=discarded", nil), a)
 	if page := decoded[struct{ Results []pastResult }](t, w); len(page.Results) != screenSamples+1 || page.Results[0].Reason != "similar" || !page.Results[0].Hidden || page.Results[1].Reason != "" {
 		t.Errorf("Discards should hold the near-twin and say why: %s", w.Body)
 	}
@@ -114,7 +114,7 @@ func TestDreamHoldsBackNearTwins(t *testing.T) {
 	r.SetPathValue("id", strconv.FormatInt(twin, 10))
 	s.Context = ctx
 	w = httptest.NewRecorder()
-	s.undo(w, r, a)
+	plugin.Handle(s.undo)(w, r, a)
 	// Studio restarting forgets what it has measured.
 	s.unique = screenedCards{}
 	hold()

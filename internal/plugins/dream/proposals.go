@@ -129,34 +129,28 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 
 // suggest runs the account's proposal batch now, as Suggest Now does, within the Inbox's limits,
 // and answers the proposals it made.
-func (s *service) suggest(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (proposalList, error) {
 	if _, busy := s.batching.LoadOrStore(a.ID, struct{}{}); busy {
-		plugin.Problem(w, http.StatusConflict, "Dream is already making suggestions")
-		return
+		return proposalList{}, plugin.Refuse(http.StatusConflict, "Dream is already making suggestions")
 	}
 	defer s.batching.Delete(a.ID)
-	ctx := r.Context()
 	var pending, today int
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		pending, today, err = proposalCounts(ctx, tx, a.ID)
 		return err
 	})
-	if !replyError(w, err) {
-		return
+	if err != nil {
+		return proposalList{}, err
 	}
 	if pending >= pendingLimit {
-		plugin.Problem(w, http.StatusConflict, fmt.Sprintf("The Inbox already holds %d proposals; accept or dismiss some first", pendingLimit))
-		return
+		return proposalList{}, plugin.Refuse(http.StatusConflict, fmt.Sprintf("The Inbox already holds %d proposals; accept or dismiss some first", pendingLimit))
 	}
 	if today >= dailyLimit {
-		plugin.Problem(w, http.StatusTooManyRequests, fmt.Sprintf("Dream made its %d suggestions for today", dailyLimit))
-		return
+		return proposalList{}, plugin.Refuse(http.StatusTooManyRequests, fmt.Sprintf("Dream made its %d suggestions for today", dailyLimit))
 	}
 	made, err := s.proposeBatch(ctx, a)
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"proposals": made})
-	}
+	return proposalList{made}, err
 }
 
 // proposalCounts answers the account's pending proposals and those Dream made today.
