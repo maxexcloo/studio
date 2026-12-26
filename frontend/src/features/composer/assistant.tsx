@@ -65,7 +65,7 @@ function Tools() {
       input("ask-change", { ...ask, ...(mode() && { mode: mode() }) }),
       close,
       (out) => {
-        applyPatch(out.patch ?? {});
+        applyPatch(out.patch ?? {}, { review: review.first() || gen.reasons().length > 0 });
         // With Review Prompt off the change runs at once.
         if (!review.first()) {
           setBusy("");

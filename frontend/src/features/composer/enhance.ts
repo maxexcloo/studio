@@ -124,7 +124,7 @@ export function useEnhanceReview(model: () => { id: string; negative: boolean } 
         ),
       );
       if (!out?.text) return !out;
-      propose(out.text.trim(), undefined, true, out.negative?.trim());
+      propose(out.text.trim(), { enhanced: true, negative: out.negative?.trim() });
       return true;
     } finally {
       setBusy("");

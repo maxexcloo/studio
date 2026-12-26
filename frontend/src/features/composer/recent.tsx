@@ -116,7 +116,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
   const use = (text: string) =>
     props.field === "negative"
       ? updateDraft({ negative: text })
-      : text !== draft().prompt && propose(text, "From Recent");
+      : text !== draft().prompt && propose(text, { summary: "From Recent", review: false });
   const modelName = useModelName();
   const earlier = () =>
     props.field === "prompt"

@@ -136,6 +136,11 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
 	}
+	if !strings.Contains(r.system, "After writing or queueing prompts, briefly review them") ||
+		!strings.Contains(r.system, "loras or suggest_loras") ||
+		!strings.Contains(r.system, "1 to 3 concrete, optional next tweaks") {
+		t.Fatalf("the assistant was not told to review prompts and suggest LoRAs or tweaks: %q", r.system)
+	}
 }
 
 // A chat whose saved model is no longer offered asks for another, and moves to the one the next
