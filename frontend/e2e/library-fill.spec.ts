@@ -1,4 +1,5 @@
 import { expect, open, test } from "./fixtures";
+import { openFilters, pickFilter } from "./helpers";
 
 test("Fill Details shows its progress and saves only the LoRAs kept @shared", async ({ page }) => {
   await page.route("**/api/settings/deployment", async (route) => {
@@ -56,4 +57,37 @@ test("Fill Details shows its progress and saves only the LoRAs kept @shared", as
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved).toEqual(["harbour-ink"]);
   await expect(dialog).toBeHidden();
+});
+
+test("LoRAs filters installed, available and outdated @shared", async ({ page }) => {
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({
+      json: {
+        items: (
+          [
+            ["installed-lora", "Installed LoRA", true, false],
+            ["available-lora", "Available LoRA", false, false],
+            ["outdated-lora", "Outdated LoRA", true, true],
+          ] as const
+        ).map(([id, name, installed, outdated]) => ({
+          id,
+          kind: "loras",
+          name,
+          description: "",
+          installed,
+          outdated,
+          uncensored: false,
+          version: 1,
+          data: { kind: "image" },
+        })),
+      },
+    }),
+  );
+  await open(page, "/administration/loras");
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Status", "Available");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Remove Available", exact: true })).toBeVisible();
+  await expect(page.getByText("Available LoRA", { exact: true })).toBeVisible();
+  await expect(page.getByText("Installed LoRA", { exact: true })).toHaveCount(0);
 });
