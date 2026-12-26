@@ -76,7 +76,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts in this set, as data: " + string(data)
 	}
-	variations, err := writeAs(ctx, s, a, input.Model, written(instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
+	variations, err := writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
 		if !slices.ContainsFunc(reply.Prompts, func(prompt string) bool { return strings.TrimSpace(prompt) != "" }) {
 			return `Your reply held no "prompts".`
 		}

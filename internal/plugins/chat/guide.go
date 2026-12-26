@@ -50,7 +50,7 @@ func (s *service) draftGuideTool(ctx context.Context, a store.Account, body json
 	instruction := prompts.Lines("Draft a prompting guide for the "+capabilities.Kind+" generation model named below: direct rules a prompt writer follows so the model renders prompts well, covering structure, order, length, what to name and what to leave out, in at most 120 words. Follow the notes where they say how the model is prompted; without them keep to what holds for its family, and state nothing you can't support. Add a short comma-separated negative prompt only when the notes show the model takes one; otherwise leave it empty.",
 		prompts.JSON(`{"text": "<the guide>", "negative": "<the negative prompt, or empty>"}`), prompts.Data("the notes"))
 	text := "Model: " + args.GenerationModel + "\nFamily: " + kin[0] + "\nNotes: " + args.Notes
-	draft, err := writeAs(ctx, s, a, writer, written(instruction, text), func(reply *struct{ Text, Negative string }) string {
+	draft, err := writeAs(ctx, s, a, writer, written(a, instruction, text), func(reply *struct{ Text, Negative string }) string {
 		if reply.Text = strings.TrimSpace(reply.Text); reply.Text == "" {
 			return `Your reply had no "text".`
 		}

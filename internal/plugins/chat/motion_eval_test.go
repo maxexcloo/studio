@@ -114,7 +114,7 @@ func TestMotionEval(t *testing.T) {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		reply := chat(nextStepsInstruction(item, "", true, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
+		reply := chat(nextStepsInstruction(item, "", true, false, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
 		if err := radiance.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}

@@ -3556,7 +3556,7 @@ export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "c
 
 export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; "why": Array<string> | null; };
 
-export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "unreviewed"?: boolean; "video"?: string; };
+export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "uncensored"?: boolean; "unreviewed"?: boolean; "video"?: string; };
 
 export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
 
