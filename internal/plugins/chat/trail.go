@@ -175,8 +175,28 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants}
+	for _, lora := range input.Job.Request.LoRAs {
+		ask.LoRAs = append(ask.LoRAs, lora.Name)
+	}
+	for _, ref := range input.Job.Request.References {
+		ask.ReferenceIDs = append(ask.ReferenceIDs, ref.ID)
+	}
 	if !input.Vary {
 		ask.Action, ask.Mode = "ask-change", actionRecreate
+		settings := map[string]json.RawMessage{}
+		if input.Job.Request.Negative != "" {
+			settings["negative_prompt"] = asText(input.Job.Request.Negative)
+		}
+		if input.Job.Request.Seed != nil {
+			raw, _ := json.Marshal(*input.Job.Request.Seed)
+			settings["seed"] = raw
+		}
+		if input.Job.Request.Sampler != "" {
+			settings["sampler"] = asText(input.Job.Request.Sampler)
+		}
+		if len(settings) > 0 {
+			ask.Settings = settings
+		}
 	}
 	draft, err := s.assist(ctx, a, ask)
 	if err != nil {

@@ -26,7 +26,7 @@ var rewriteInstruction = prompts.Lines(`Some of the person's visual generation p
 	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
-	prompts.AmericanEnglish, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+	prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
 // refersBack are the 0-based positions of a generate call's prompts that refer to another prompt
 // or an earlier turn.

@@ -271,8 +271,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	cards := map[string]queue.Capabilities{}
 	var entries []modelEntry
-	named := slices.ContainsFunc(args.Models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
-	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || named {
+	local := slices.ContainsFunc(models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
+	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || local {
 		var err error
 		entries, err = s.catalogue(ctx, a, args.Kind)
 		if err != nil {
@@ -286,6 +286,15 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		if err := s.served(ctx, a, entries, args.Kind, models); err != nil {
 			return nil, err
+		}
+	}
+	if s.Cloud != nil && s.Cloud.Generation != nil {
+		for _, model := range models {
+			if _, ok := cards[model]; !ok {
+				if card, ok := s.Cloud.Generation(model); ok {
+					cards[model] = card
+				}
+			}
 		}
 	}
 	count := max(1, args.Count)
@@ -1282,8 +1291,21 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 	if edit {
 		kind = "image"
 	}
+	switchedCloud := false
 	if chosen != "" && (radiance.CloudModel(chosen) || queue.ReusedProvider(kind, chosen) == store.ProviderCloud) {
-		return chosen, false, nil
+		cloudAllowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
+			(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
+		if cloudAllowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {
+			if strings.HasSuffix(chosen, "-uncensored") {
+				cloudAllowed = false
+			} else if restricted, err := s.Store.RestrictedModel(ctx, chosen); err != nil || restricted {
+				cloudAllowed = false
+			}
+		}
+		if cloudAllowed {
+			return chosen, false, nil
+		}
+		chosen, switchedCloud = "", kind != "chat"
 	}
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
@@ -1360,7 +1382,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 		return "", false, err
 	}
 	if model, ok := firstFit(fits, proven); ok {
-		return model, false, nil
+		return model, switchedCloud, nil
 	}
 	return "", false, plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
 }

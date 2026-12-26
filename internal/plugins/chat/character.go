@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -40,7 +41,12 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, input ass
 		if images, err = s.ImageURLs(ctx, a.ID, ids); err != nil {
 			return assistantDraft{}, err
 		}
-		text = append(text, "Pictures of them are attached.")
+		if len(images) == 0 && words == "" {
+			return assistantDraft{}, sql.ErrNoRows
+		}
+		if len(images) > 0 {
+			text = append(text, "Pictures of them are attached.")
+		}
 	default:
 		item, err := s.Store.Media(ctx, a.ID, ids[0])
 		if err != nil {

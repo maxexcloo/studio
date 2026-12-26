@@ -221,10 +221,18 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if hold {
 		parts = []string{held}
 	}
-	// "fixture:cut <text>" streams the text, then closes the stream before it finishes.
+	// "fixture:cut <text>" streams the text, then closes the stream before it finishes. When Chat
+	// automatically continues a cut-off reply, cut the continuation too so tests still see the failure.
 	cut, ended := strings.CutPrefix(content, "fixture:cut ")
 	if ended {
 		parts = []string{cut}
+	} else if strings.HasPrefix(content, "Your last reply was cut off.") && len(input.Messages) >= 3 {
+		var prev string
+		if input.Messages[len(input.Messages)-3].Role == "user" &&
+			json.Unmarshal(input.Messages[len(input.Messages)-3].Content, &prev) == nil &&
+			strings.HasPrefix(prev, "fixture:cut ") {
+			parts, ended = nil, true
+		}
 	}
 	// "fixture:think <text>" streams the text as reasoning, as Radiance spells it both ways, then
 	// holds the reply open before any answer.

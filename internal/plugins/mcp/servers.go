@@ -111,6 +111,10 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 		plugin.Problem(w, 400, "Provide a server name and address")
 		return
 	}
+	if toolPrefix(saved.Name) == "__" {
+		plugin.Problem(w, 400, "Provide a server name with letters or numbers")
+		return
+	}
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
 		plugin.Problem(w, 400, "Provide the server's HTTP or HTTPS address")
 		return

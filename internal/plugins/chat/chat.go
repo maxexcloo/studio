@@ -443,8 +443,11 @@ func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
 		return false
 	}
-	if name == "rewrite_prompt" || name == "suggest_prompt" || name == "suggest_negative" || name == "suggest_loras" {
+	switch name {
+	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "edit", "more_like_this":
 		return a.Access.Features["promptAssistant"]
+	case "suggest_loras":
+		return a.Access.Features["promptAssistant"] && a.Access.Features["loras"]
 	}
 	return true
 }
@@ -502,17 +505,21 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		return "", err
 	}
 	work = work.For(prefs)
+	a, err := s.Store.EnabledAccount(ctx, account)
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	var models []radiance.Model
-	for _, picked := range []struct{ kind, id string }{{"Images", work.ImageModel}, {"Videos", work.VideoModel}} {
+	for _, picked := range []struct{ kind, id, label string }{{"image", work.ImageModel, "Images"}, {"video", work.VideoModel, "Videos"}} {
 		if picked.id == "" {
 			continue
 		}
-		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
-		a, err := s.Store.EnabledAccount(ctx, account)
-		if err != nil {
-			return "", err
+		if queue.ReusedProvider(picked.kind, picked.id) == store.ProviderCloud &&
+			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
+			continue
 		}
+		out.WriteString("\n" + picked.label + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		if models == nil {
 			if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
 				slog.Warn("Chat could not look up the prompting guides", "error", err)
@@ -536,7 +543,7 @@ const sampledTaste = 12
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
-	if !s.Enabled("taste") || s.Taste == nil {
+	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
 		return "", nil
 	}
 	steering, err := s.Taste.Steering(ctx, account, area)
@@ -544,7 +551,7 @@ func (s *service) taste(ctx context.Context, account int64, area string) (string
 		return "", err
 	}
 	lines := steering.Sampled(seeded(), sampledTaste).Lines()
-	if area == "chats" && steering.On {
+	if area == "chats" && steering.On && s.Taste.Notes != nil {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			notes, err := s.Taste.Notes(ctx, tx, account, 5)
 			for _, n := range notes {

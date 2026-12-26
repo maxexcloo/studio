@@ -41,7 +41,8 @@ func (s *service) work(ctx context.Context, account int64, c Conversation) (stri
 		waiting, gone int
 	}
 	groups := map[string]*group{}
-	for _, j := range newest {
+	for _, id := range slices.Sorted(maps.Keys(newest)) {
+		j := newest[id]
 		title := j.SetTitle
 		if title == "" {
 			title = untitled(j)
@@ -50,9 +51,6 @@ func (s *service) work(ctx context.Context, account int64, c Conversation) (stri
 		if g == nil {
 			g = &group{title: title, model: radiance.ModelName(j.Model), first: j.ID}
 			groups[title] = g
-		}
-		if j.ID < g.first {
-			g.first, g.model = j.ID, radiance.ModelName(j.Model)
 		}
 		switch j.Status {
 		case "done":
@@ -69,7 +67,7 @@ func (s *service) work(ctx context.Context, account int64, c Conversation) (stri
 	}
 	ordered := slices.SortedFunc(maps.Values(groups), func(a, b *group) int { return cmp.Compare(a.first, b.first) })
 	var b strings.Builder
-	b.WriteString("Where the work this chat queued stands now, oldest first, as data. Results are numbered by gallery item ID, in the order shown. When something failed since your last reply, say so in a line and offer the sensible next step.\n")
+	b.WriteString("\nWhere the work this chat queued stands now, oldest first, as data. Results are numbered by gallery item ID, in the order shown. When something failed since your last reply, say so in a line and offer the sensible next step.\n")
 	for _, g := range ordered {
 		b.WriteString("- " + g.title + " (" + g.model + "):")
 		if len(g.items) > 0 {

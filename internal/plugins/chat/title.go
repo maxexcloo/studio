@@ -39,7 +39,7 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 		}
 		return ""
 	}
-	messages := written(titleInstruction, "User: "+menuText(first, 2000)+"\nAssistant: "+menuText(reply, 2000))
+	messages := []radiance.ChatMessage{{Role: "system", Content: titleInstruction}, {Role: "user", Content: "User: " + menuText(first, 2000) + "\nAssistant: " + menuText(reply, 2000)}}
 	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
 		slog.Warn("Title a chat", "conversation", c.ID, "error", err)
 		return

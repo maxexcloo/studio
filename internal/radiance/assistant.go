@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"slices"
@@ -19,11 +20,15 @@ import (
 // A provider's limit rests until the reset it names, when it names one.
 const cloudRest = 5 * time.Minute
 
-// A blip, the gateway unreachable or restarting, is asked again once after blipWait and then rests
-// only blipRest.
+// A blip (500/502/503/504, network/EOF drop or short 429) is retried up to maxBlipRetries times
+// with short backoff before falling back to Radiance and resting for blipRest or cloudRest.
 var blipWait = 3 * time.Second
 
-const blipRest = 30 * time.Second
+const (
+	blipRest        = 30 * time.Second
+	maxBlipRetries  = 2
+	shortRetryAfter = 15 * time.Second
+)
 
 // CloudWait is how long a cloud ask may take before the cloud model counts as out: long enough
 // for a slow reply, since only failures should send work to Radiance.
@@ -162,7 +167,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 // ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
 // use: a cloud model the gateway says reads images, or a Radiance one among models.
 func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
-	if CloudModel(a.Model) && a.CloudModels != nil {
+	if CloudModel(a.Model) && a.CloudChat != nil && a.CloudModels != nil {
 		if listed, err := a.CloudModels(ctx); err == nil && slices.ContainsFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }) {
 			return true
 		}
@@ -175,20 +180,28 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
-	if !CloudModel(model) || resting {
+	if !CloudModel(model) || a.CloudChat == nil || resting {
 		return "", false, nil
 	}
 	noteWriterModel(ctx, model)
 	reply, err = a.cloudChat(ctx, model, messages)
-	rest, out := cloudOut(err)
-	if out && rest == blipRest {
-		select {
-		case <-ctx.Done():
-		case <-time.After(blipWait):
-			reply, err = a.cloudChat(ctx, model, messages)
-			rest, out = cloudOut(err)
+	for attempt := 0; err != nil && ctx.Err() == nil && attempt < maxBlipRetries; attempt++ {
+		wait, retry := blipRetry(err, attempt)
+		if !retry {
+			break
 		}
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return "", false, ctx.Err()
+			case <-timer.C:
+			}
+		}
+		reply, err = a.cloudChat(ctx, model, messages)
 	}
+	rest, out := cloudOut(err)
 	if err != nil && ctx.Err() != nil {
 		// The caller's own time ran out, which says nothing about the cloud model.
 		return "", false, ctx.Err()
@@ -228,7 +241,7 @@ func (a *Assistant) cloudChat(ctx context.Context, model string, messages []Chat
 func (a *Assistant) CloudOut() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return !CloudModel(a.Model) || time.Now().Before(a.until[a.Model])
+	return !CloudModel(a.Model) || a.CloudChat == nil || time.Now().Before(a.until[a.Model])
 }
 
 // Local names the Radiance model to answer with. A Radiance away model answers background work
@@ -307,9 +320,34 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	return "", false
 }
 
+// blipRetry reports whether a cloud error is a transient blip worth retrying immediately, and how
+// long to wait before the next attempt: 500/502/503/504, network/EOF drops, and short 429s.
+func blipRetry(err error, attempt int) (time.Duration, bool) {
+	backoff := time.Duration(attempt+1) * blipWait
+	if status, ok := errors.AsType[*remote.Error](err); ok {
+		if IsBillingError(status.Status, status.Message, status.Detail) {
+			return 0, false
+		}
+		switch {
+		case status.Status == 500 || status.Status == 502 || status.Status == 503 || status.Status == 504:
+			return max(backoff, min(status.RetryAfter, shortRetryAfter)), true
+		case status.Status == 429 && status.RetryAfter > 0 && status.RetryAfter <= shortRetryAfter:
+			return status.RetryAfter, true
+		}
+		return 0, false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return backoff, true
+	}
+	if _, network := errors.AsType[net.Error](err); network && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return backoff, true
+	}
+	return 0, false
+}
+
 // cloudOut reports whether a cloud failure is an outage rather than a configuration error, and how
-// long to rest the model: blipRest for a gateway that can't be reached or is restarting, else until
-// the provider's named reset or cloudRest.
+// long to rest the model: blipRest for a gateway that can't be reached, dropped or is restarting,
+// else until the provider's named reset or cloudRest.
 func cloudOut(err error) (time.Duration, bool) {
 	if status, ok := errors.AsType[*remote.Error](err); ok {
 		switch {
@@ -323,6 +361,9 @@ func cloudOut(err error) (time.Duration, bool) {
 	// A reply slower than CloudWait is a slow model rather than a blip.
 	if errors.Is(err, context.DeadlineExceeded) {
 		return cloudRest, true
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return blipRest, true
 	}
 	if _, network := errors.AsType[net.Error](err); !errors.Is(err, context.Canceled) && network {
 		return blipRest, true

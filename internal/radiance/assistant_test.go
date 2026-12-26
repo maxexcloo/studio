@@ -2,6 +2,8 @@ package radiance
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net"
 	"syscall"
 	"testing"
@@ -13,6 +15,9 @@ import (
 // A text model's outage leaves the cloud model that reads images asked, which reads them in its
 // place while a person is here.
 func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
+	wait := blipWait
+	blipWait = 0
+	t.Cleanup(func() { blipWait = wait })
 	text, vision := Model{ID: "cloud/text"}, Model{ID: "cloud/vision"}
 	vision.Capabilities.ImageInput = true
 	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{text, vision}, nil },
@@ -51,7 +56,7 @@ func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 	}
 	restFor := func(err error) time.Duration {
 		t.Helper()
-		failures = []error{err, err}
+		failures = []error{err, err, err}
 		if _, ok, _ := a.AskCloud(t.Context(), nil); ok {
 			t.Fatal("the model should be out")
 		}
@@ -67,6 +72,64 @@ func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 	}
 	if rest := restFor(&remote.Error{Status: 429}); rest < cloudRest-time.Second {
 		t.Fatalf("a limit without a reset should rest cloudRest, rested %v", rest)
+	}
+}
+
+// 500, wrapped EOF/ErrUnexpectedEOF and short 429s retry up to twice before falling back; 401/400
+// and long 429s do not retry.
+func TestCloudRetries500EOFAndShort429(t *testing.T) {
+	wait := blipWait
+	blipWait = 0
+	t.Cleanup(func() { blipWait = wait })
+	for name, errs := range map[string][]error{
+		"http500":        {&remote.Error{Status: 500}, &remote.Error{Status: 500}},
+		"wrapped_eof":    {fmt.Errorf("read: %w", io.EOF)},
+		"unexpected_eof": {fmt.Errorf("stream: %w", io.ErrUnexpectedEOF), io.ErrUnexpectedEOF},
+		"short_429":      {&remote.Error{Status: 429, RetryAfter: time.Millisecond}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remaining := append([]error(nil), errs...)
+			calls := 0
+			a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
+				calls++
+				if len(remaining) > 0 {
+					err := remaining[0]
+					remaining = remaining[1:]
+					return "", err
+				}
+				return "ok", nil
+			}}
+			if reply, ok, err := a.AskCloud(t.Context(), nil); !ok || err != nil || reply != "ok" || calls != len(errs)+1 {
+				t.Fatalf("got reply=%q ok=%v err=%v calls=%d, want %d", reply, ok, err, calls, len(errs)+1)
+			}
+		})
+	}
+	// Wrapped EOF exhausting retries rests briefly and falls back.
+	calls := 0
+	a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
+		calls++
+		return "", fmt.Errorf("read: %w", io.EOF)
+	}}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || calls != maxBlipRetries+1 || !a.CloudOut() {
+		t.Fatalf("exhausted EOF: ok=%v err=%v calls=%d out=%v", ok, err, calls, a.CloudOut())
+	}
+	// Long 429 does not retry and rests for RetryAfter.
+	calls = 0
+	a = &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
+		calls++
+		return "", &remote.Error{Status: 429, RetryAfter: time.Minute}
+	}}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || calls != 1 {
+		t.Fatalf("long 429 should not retry: ok=%v err=%v calls=%d", ok, err, calls)
+	}
+	// 401 returns immediately without retrying.
+	calls = 0
+	a = &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
+		calls++
+		return "", &remote.Error{Status: 401}
+	}}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err == nil || calls != 1 {
+		t.Fatalf("401 should fail immediately: ok=%v err=%v calls=%d", ok, err, calls)
 	}
 }
 
@@ -144,5 +207,19 @@ func TestCloudAskOutOfItsCallersTimeRestsNothing(t *testing.T) {
 	defer cancel()
 	if _, ok, err := a.AskCloud(ctx, nil); ok || err == nil || a.CloudOut() {
 		t.Fatalf("a caller out of time should rest nothing: %v %v out=%v", ok, err, a.CloudOut())
+	}
+}
+
+// A cloud model configured without a chat gateway falls back cleanly instead of panicking.
+func TestCloudModelWithoutGatewayFallsBack(t *testing.T) {
+	a := &Assistant{Model: "cloud/text"}
+	if !a.CloudOut() {
+		t.Fatal("CloudOut should be true without CloudChat")
+	}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil {
+		t.Fatalf("AskCloud without CloudChat: ok=%v err=%v", ok, err)
+	}
+	if a.ReadsImages(t.Context(), nil) {
+		t.Fatal("ReadsImages should be false without CloudChat")
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -726,4 +728,143 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 	if !slices.Contains(offeredVision, "civitai_look") || !sawImage {
 		t.Fatalf("vision model offered=%v sawImage=%v", offeredVision, sawImage)
 	}
+}
+
+// Transient cloud gateway errors retry with visible status before succeeding, non-retryable 400/401
+// fail immediately, cancellation stops retry cleanly, and a mid-stream drop continues once.
+func TestChatRetriesTransientFailures(t *testing.T) {
+	savedDelays := RetryDelays
+	RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { RetryDelays = savedDelays })
+
+	t.Run("transient_then_succeeds", func(t *testing.T) {
+		var mu sync.Mutex
+		var waited []string
+		turns := make(chan map[string]string, 8)
+		calls := 0
+		errs := []error{
+			&radiance.HTTPError{Status: 502, Upstream: "Cloud gateway"},
+			io.ErrUnexpectedEOF,
+		}
+		s, a := testChat(t, func(_ context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+			calls++
+			if calls <= len(errs) {
+				return radiance.ChatMessage{}, errs[calls-1]
+			}
+			if delta != nil {
+				delta("Recovered.")
+			}
+			return radiance.ChatMessage{Role: "assistant", Content: "Recovered."}, nil
+		}, func(kind string, value any) {
+			switch kind {
+			case "turn":
+				turns <- value.(map[string]string)
+			case "conversation.changed":
+				if w := value.(Conversation).Waiting; w != "" {
+					mu.Lock()
+					waited = append(waited, w)
+					mu.Unlock()
+				}
+			}
+		})
+		end := say(t, s, a, turns, "Hello")
+		s.wg.Wait()
+		if end["status"] != "idle" || calls != 3 {
+			t.Fatalf("status=%v calls=%d, want idle after 3 calls", end, calls)
+		}
+		mu.Lock()
+		gotWaited := slices.Clone(waited)
+		mu.Unlock()
+		if !slices.ContainsFunc(gotWaited, func(w string) bool { return strings.HasPrefix(w, "Retrying ") }) {
+			t.Fatalf("expected Retrying status line, got %v", gotWaited)
+		}
+	})
+
+	t.Run("non_retryable_fails_immediately", func(t *testing.T) {
+		for _, status := range []int{400, 401} {
+			calls := 0
+			turns := make(chan map[string]string, 8)
+			s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+				calls++
+				return radiance.ChatMessage{}, &radiance.HTTPError{Status: status, Upstream: "Cloud gateway", Message: "bad"}
+			}, func(kind string, value any) {
+				if kind == "turn" {
+					turns <- value.(map[string]string)
+				}
+			})
+			end := say(t, s, a, turns, "Hi")
+			s.wg.Wait()
+			if end["status"] != "failed" || calls != 1 {
+				t.Fatalf("HTTP %d: status=%v calls=%d, want failed after 1 call", status, end, calls)
+			}
+		}
+	})
+
+	t.Run("mid_stream_drop_continues_once", func(t *testing.T) {
+		calls := 0
+		var lastPrompts []string
+		turns := make(chan map[string]string, 8)
+		s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+			calls++
+			lastPrompts = append(lastPrompts, messages[len(messages)-1].Content)
+			if calls == 1 {
+				delta("First half")
+				return radiance.ChatMessage{}, radiance.ErrEnded
+			}
+			delta(" second half.")
+			return radiance.ChatMessage{Role: "assistant", Content: " second half."}, nil
+		}, func(kind string, value any) {
+			if kind == "turn" {
+				turns <- value.(map[string]string)
+			}
+		})
+		end := say(t, s, a, turns, "Write a sentence")
+		s.wg.Wait()
+		if end["status"] != "idle" || calls != 2 || lastPrompts[1] != continueNudge {
+			t.Fatalf("status=%v calls=%d prompts=%q", end, calls, lastPrompts)
+		}
+	})
+
+	t.Run("stop_cancels_retry_sleep", func(t *testing.T) {
+		RetryDelays = []time.Duration{5 * time.Second}
+		defer func() { RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond} }()
+		retrying := make(chan struct{}, 1)
+		turns := make(chan map[string]string, 8)
+		calls := 0
+		s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+			calls++
+			return radiance.ChatMessage{}, &radiance.HTTPError{Status: 503, Upstream: "Cloud gateway"}
+		}, func(kind string, value any) {
+			switch kind {
+			case "turn":
+				turns <- value.(map[string]string)
+			case "conversation.changed":
+				if strings.HasPrefix(value.(Conversation).Waiting, "Retrying ") {
+					select {
+					case retrying <- struct{}{}:
+					default:
+					}
+				}
+			}
+		})
+		ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+			return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hello"}}}, nil
+		}
+		if _, err := s.begin(t.Context(), a, "c", "", nil, ask); err != nil {
+			t.Fatal(err)
+		}
+		<-retrying
+		s.mu.Lock()
+		cancel := s.running["c"]
+		s.mu.Unlock()
+		cancel(errStopped)
+		var end map[string]string
+		for end["status"] != "stopped" && end["status"] != "failed" && end["status"] != "idle" {
+			end = <-turns
+		}
+		s.wg.Wait()
+		if end["status"] != "stopped" || calls != 1 {
+			t.Fatalf("stopped during retry: status=%v calls=%d", end, calls)
+		}
+	})
 }

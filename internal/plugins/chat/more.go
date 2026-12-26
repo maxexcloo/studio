@@ -67,7 +67,11 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 			}
 		}
 	}
-	instruction := fmt.Sprintf(moreInstruction, input.Count)
+	steering, err := s.taste(ctx, a.ID, "writing")
+	if err != nil {
+		return nil, err
+	}
+	instruction := fmt.Sprintf(moreInstruction, input.Count) + steering
 	if len(earlier) > 0 {
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts in this set, as data: " + string(data)

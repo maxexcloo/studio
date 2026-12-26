@@ -182,7 +182,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 		}
 		origin = parent
 	}
-	if s.Enabled("dream") {
+	if s.Enabled("dream") && s.Dream != nil && s.Dream.Origin != nil {
 		parts = append(parts, s.Dream.Origin(ctx, account, item, origin)...)
 	}
 	switch {

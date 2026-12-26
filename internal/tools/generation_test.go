@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
@@ -213,6 +214,7 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 	}
 	for name, needle := range map[string]string{
 		"set_preferences": "enhance",
+		"set_settings":    "textModel",
 		"generate":        "enhance_add_ons",
 		"reuse":           "enhance",
 		"control_queue":   "run_locally",
@@ -221,6 +223,17 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 		if strings.Contains(string(bare[name].InputSchema), needle) {
 			t.Errorf("%s schema leaked %q while its feature was off", name, needle)
 		}
+	}
+	noop := func(http.ResponseWriter, *http.Request, store.Account) {}
+	full := Studio(plugin.Services{
+		Enabled: func(string) bool { return true },
+		Admin:   &plugin.Admin{Benchmarks: noop, CheckUpdate: noop},
+	})
+	if !strings.Contains(full["maintenance"].Description, "update") {
+		t.Errorf("maintenance description omitted updates when updater is available: %q", full["maintenance"].Description)
+	}
+	if !full["delete_benchmark"].MCPOnly || !full["delete_benchmark"].Destructive {
+		t.Errorf("delete_benchmark should be destructive and MCP-only: %+v", full["delete_benchmark"])
 	}
 	if strings.Contains(bare["models"].Description, "cloud") || strings.Contains(string(bare["maintenance"].InputSchema), "cloud") {
 		t.Error("schemas mentioned cloud while the cloud plugin was off")

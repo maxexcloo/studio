@@ -8,18 +8,22 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -600,6 +604,93 @@ const continueNudge = "Your last reply was cut off. Continue from where it stopp
 // maxRounds bounds the model-and-tool rounds in one reply.
 const maxRounds = 24
 
+// RetryDelays are the pauses before retrying a transient Chat reply failure before any text has
+// streamed (up to three tries), respecting Retry-After up to maxRetryDelay.
+var RetryDelays = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
+
+const maxRetryDelay = 30 * time.Second
+
+func retryDelay(attempt int, retryAfter time.Duration) time.Duration {
+	var base time.Duration
+	if attempt >= 0 && attempt < len(RetryDelays) {
+		base = RetryDelays[attempt]
+	}
+	if retryAfter > 0 {
+		return min(max(base, retryAfter), maxRetryDelay)
+	}
+	return base
+}
+
+// transientChatError reports whether err is a transient gateway, server or network blip worth
+// retrying automatically: HTTP 429/500/502/503/504, network/EOF drops, early stream endings and
+// per-request timeouts; never user cancellation, billing/quota limits, permanent load failures,
+// 400/401/403/404 or content/moderation refusals.
+func transientChatError(ctx context.Context, err error) (time.Duration, bool) {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, errStopped) {
+		return 0, false
+	}
+	if _, held := errors.AsType[queue.HeldError](err); held {
+		return 0, false
+	}
+	if e, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		if e.Withheld || radiance.IsBillingError(e.Status, e.Message, e.Code) ||
+			(e.Upstream == "" && radiance.LoadFailure(e.Code) != "") ||
+			radiance.ContentError(e.Status, e.Message) {
+			return 0, false
+		}
+		if e.Status == http.StatusTooManyRequests || e.Status == http.StatusInternalServerError ||
+			e.Status == http.StatusBadGateway || e.Status == http.StatusServiceUnavailable ||
+			e.Status == http.StatusGatewayTimeout {
+			return e.RetryAfter, true
+		}
+		return 0, false
+	}
+	if e, ok := errors.AsType[*remote.Error](err); ok {
+		if radiance.IsBillingError(e.Status, e.Message, e.Detail) || radiance.ContentError(e.Status, e.Message) {
+			return 0, false
+		}
+		if e.Status == http.StatusTooManyRequests || e.Status == http.StatusInternalServerError ||
+			e.Status == http.StatusBadGateway || e.Status == http.StatusServiceUnavailable ||
+			e.Status == http.StatusGatewayTimeout {
+			return e.RetryAfter, true
+		}
+		return 0, false
+	}
+	if e, ok := errors.AsType[*radiance.StreamError](err); ok {
+		if e.Upstream == "" || radiance.IsBillingError(0, e.Message, e.Code) ||
+			radiance.ContentError(0, e.Message) || tooLong.MatchString(e.Message) {
+			return 0, false
+		}
+		return 0, true
+	}
+	if errors.Is(err, radiance.ErrEnded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		radiance.Lost(err) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, true
+	}
+	return 0, false
+}
+
+func (s *service) displayModelName(ctx context.Context, id string) string {
+	if radiance.CloudModel(id) {
+		return radiance.CloudModelName(id)
+	}
+	return s.modelName(ctx, id)
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return context.Cause(ctx)
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-timer.C:
+		return nil
+	}
+}
+
 // lastRound tells a model that calls tools that the last round offers none, so it answers rather
 // than saying it has no tool.
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
@@ -728,7 +819,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	limit, refitted := model.MaxModelLen, false
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
-	called, nudged, blank := false, false, false
+	called, nudged, blank, continued := false, false, false, false
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
 	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
 		if len(records[i].Calls) > 0 {
@@ -850,77 +941,131 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.wait(account, c.ID, "Summarising earlier messages")
 			summary, summaryTo = s.summarise(ctx, account, c, records, start, summary, summaryTo)
 			s.wait(account, c.ID, "")
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 		}
 		history := prompt(start)
 		if from := records[start].ID; from != contextFrom {
 			contextFrom = from
 			s.markContext(ctx, account, c.ID, from)
 		}
-		deltas := batchDeltas(func(text string) {
-			s.stream(account, c, "delta", text)
-		})
-		thinking := batchDeltas(func(text string) {
-			s.stream(account, c, "thinking", text)
-		})
-		var written strings.Builder
-		started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
-		var begun atomic.Bool
-		piece := func() {
-			if first.IsZero() {
-				first = time.Now()
-				begun.Store(true)
-				s.wait(account, c.ID, "")
-			}
-			pieces++
-		}
-		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-		asked := ctx
-		if c.Thinking != "" && model.Capabilities.Reasoning {
-			asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
-		}
-		asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
-			reasoned = true
-			piece()
-			thinking.add(text)
-		}), radiance.Uncapped)
-		write := func(text string) {
-			piece()
-			if reasoned && firstAnswer.IsZero() {
-				firstAnswer = time.Now()
-			}
-			written.WriteString(text)
-			deltas.add(text)
-		}
 		var reply radiance.ChatMessage
-		if radiance.CloudModel(c.Model) {
-			// A cloud reply with nothing to show after a while says what it waits for.
-			slow := time.AfterFunc(10*time.Second, func() {
-				if !begun.Load() {
-					s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model))
-				}
+		var stats *Stats
+		var written strings.Builder
+		var begun atomic.Bool
+		for attempt := 0; ; attempt++ {
+			deltas := batchDeltas(func(text string) {
+				s.stream(account, c, "delta", text)
 			})
-			reply, err = s.chat(asked, c.Model, history, offered, write)
-			slow.Stop()
-			s.wait(account, c.ID, "")
-		} else {
-			reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
-			open = open || err == nil
+			thinking := batchDeltas(func(text string) {
+				s.stream(account, c, "thinking", text)
+			})
+			written.Reset()
+			begun.Store(false)
+			started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
+			piece := func() {
+				if first.IsZero() {
+					first = time.Now()
+					begun.Store(true)
+					s.wait(account, c.ID, "")
+				}
+				pieces++
+			}
+			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
+			asked := ctx
+			if c.Thinking != "" && model.Capabilities.Reasoning {
+				asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+			}
+			asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+				reasoned = true
+				piece()
+				thinking.add(text)
+			}), radiance.Uncapped)
+			write := func(text string) {
+				piece()
+				if reasoned && firstAnswer.IsZero() {
+					firstAnswer = time.Now()
+				}
+				written.WriteString(text)
+				deltas.add(text)
+			}
+			if radiance.CloudModel(c.Model) {
+				// A cloud reply with nothing to show after a while says what it waits for.
+				done := make(chan struct{})
+				var slow sync.WaitGroup
+				slow.Go(func() {
+					timer := time.NewTimer(10 * time.Second)
+					defer timer.Stop()
+					select {
+					case <-done:
+					case <-timer.C:
+						if !begun.Load() {
+							s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model))
+						}
+					}
+				})
+				reply, err = s.chat(asked, c.Model, history, offered, write)
+				close(done)
+				slow.Wait()
+				s.wait(account, c.ID, "")
+			} else {
+				reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
+				open = open || err == nil
+			}
+			thinking.close()
+			deltas.close()
+			// Dropped before the reply is saved, so a thread never reads it beside its saved message.
+			s.mu.Lock()
+			delete(s.drafts, c.ID)
+			s.mu.Unlock()
+			stats = &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
+			if !first.IsZero() {
+				stats.FirstTokenMS = first.Sub(started).Milliseconds()
+			}
+			if !firstAnswer.IsZero() {
+				stats.FirstAnswerMS = firstAnswer.Sub(started).Milliseconds()
+			}
+			if err == nil || written.Len() > 0 || continued || attempt >= len(RetryDelays) {
+				break
+			}
+			retryAfter, transient := transientChatError(ctx, err)
+			if !transient {
+				break
+			}
+			delay := retryDelay(attempt, retryAfter)
+			name := s.displayModelName(ctx, c.Model)
+			slog.Warn("Chat reply failed transiently; retrying", "conversation", c.ID, "model", c.Model, "attempt", attempt+1, "delay", delay, "error", err)
+			s.wait(account, c.ID, "Retrying "+name+"…")
+			if waitErr := sleepCtx(ctx, delay); waitErr != nil {
+				s.wait(account, c.ID, "")
+				return nil, waitErr
+			}
+			held = time.Now()
 		}
-		thinking.close()
-		deltas.close()
-		// Dropped before the reply is saved, so a thread never reads it beside its saved message.
-		s.mu.Lock()
-		delete(s.drafts, c.ID)
-		s.mu.Unlock()
-		stats := &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
-		if !first.IsZero() {
-			stats.FirstTokenMS = first.Sub(started).Milliseconds()
-		}
-		if !firstAnswer.IsZero() {
-			stats.FirstAnswerMS = firstAnswer.Sub(started).Milliseconds()
-		}
-		// A stopped or broken reply keeps the text written so far.
+		// A stopped or broken reply keeps the text written so far; a transient mid-stream drop
+		// saves what arrived and continues once automatically instead of stopping mid-sentence.
 		if err != nil && written.Len() > 0 {
+			if !continued && round+1 < maxRounds {
+				if retryAfter, transient := transientChatError(ctx, err); transient {
+					continued = true
+					partial := Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}
+					if saveErr := s.save(ctx, account, c, &records, partial); saveErr != nil {
+						return nil, saveErr
+					}
+					records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
+					delay := retryDelay(0, retryAfter)
+					name := s.displayModelName(ctx, c.Model)
+					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", c.ID, "model", c.Model, "delay", delay, "error", err)
+					s.wait(account, c.ID, "Retrying "+name+"…")
+					if waitErr := sleepCtx(ctx, delay); waitErr != nil {
+						s.wait(account, c.ID, "")
+						return nil, waitErr
+					}
+					s.wait(account, c.ID, "")
+					continue
+				}
+			}
 			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
 		}
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !refitted && limit > 0 && ok && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
@@ -1021,6 +1166,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					// so and writes them itself.
 					if args, unwritten = s.writeScenes(ctx, a, c, args, own.Scenes); unwritten == nil {
 						args = s.checked(ctx, a, c, args, before, request, own.Repeat)
+						if ctx.Err() != nil {
+							return nil, ctx.Err()
+						}
 					} else if ctx.Err() != nil {
 						return nil, ctx.Err()
 					} else {
@@ -1073,6 +1221,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if same := repeats(before, string(args)); !repeat && len(same) > 0 {
 		if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
 			args = fresh
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
 		}
@@ -1082,6 +1232,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if skeletal := skeleton(before, string(args), request+"\n"+c.Instructions); !repeat && c.Variety != "low" && len(skeletal) > 0 {
 		if fresh, err := s.rewriteSkeleton(ctx, a, c.Model, args, skeletal); err == nil {
 			args = fresh
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
 		}
@@ -1091,6 +1243,8 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	if leaning := refersBack(string(args)); len(leaning) > 0 {
 		if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
 			args = whole
+		} else if ctx.Err() != nil {
+			return args
 		} else {
 			slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
 		}
@@ -1098,7 +1252,7 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 	// A run the model left unnamed gets its title and notes from the request.
 	if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
 		args = named
-	} else {
+	} else if ctx.Err() == nil {
 		slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
 	}
 	return args

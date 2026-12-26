@@ -44,7 +44,7 @@ func (s *service) result(ctx context.Context, v any) (any, error) {
 }
 
 // appLink matches Studio's own gallery and viewer paths, which a client opens on the public URL.
-var appLink = regexp.MustCompile(`^/(images|videos)(/[0-9]+)?$`)
+var appLink = regexp.MustCompile(`^/(images|videos|audio)(/[0-9]+)?$`)
 
 func (s *service) rewrite(p principal, value any) any {
 	switch v := value.(type) {

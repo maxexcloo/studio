@@ -35,7 +35,7 @@ func TestChatWorkNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	note, err := s.work(t.Context(), a.ID, c)
-	if err != nil || !strings.Contains(note, "1 still queued") || !strings.Contains(note, "1 failed (Out of memory)") || strings.Contains(note, "Model refused") {
+	if err != nil || !strings.HasPrefix(note, "\n") || !strings.Contains(note, "1 still queued") || !strings.Contains(note, "1 failed (Out of memory)") || strings.Contains(note, "Model refused") {
 		t.Fatalf("note %q, %v", note, err)
 	}
 }
