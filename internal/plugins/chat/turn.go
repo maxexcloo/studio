@@ -747,7 +747,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	steering, err := s.taste(ctx, account, "chats")
+	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -792,8 +792,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	// What changes from turn to turn comes last, so the rest stays cached.
-	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + varied + models + steering + work}
+	// Keep the system prompt deterministic across turns so Radiance and cloud prefix caches hit,
+	// with live job status last.
+	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + models + steering + varied + work}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering
@@ -831,6 +832,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 	}
 	found := map[string]bool{}
+	countedStart := -1
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -925,15 +927,26 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return history
 		}
 		held := time.Now()
-		start, err := fit(records, limit, func(start int) (int, error) {
-			if radiance.CloudModel(c.Model) {
-				return estimateTokens(prompt(start), offered)
+		var start int
+		if round > 0 && countedStart == 0 && !radiance.CloudModel(c.Model) && limit > 0 {
+			if est, estErr := estimateTokens(prompt(0), offered); estErr == nil && est*3/2 <= contextRoom(limit) {
+				start = 0
+			} else {
+				countedStart = -1
 			}
-			return s.inputTokens(ctx, account, c, open, held, prompt(start), offered)
-		})
-		if err != nil {
-			s.wait(account, c.ID, "")
-			return nil, err
+		}
+		if round == 0 || countedStart != 0 || radiance.CloudModel(c.Model) || limit <= 0 {
+			start, err = fit(records, limit, func(start int) (int, error) {
+				if radiance.CloudModel(c.Model) {
+					return estimateTokens(prompt(start), offered)
+				}
+				return s.inputTokens(ctx, account, c, open, held, prompt(start), offered)
+			})
+			if err != nil {
+				s.wait(account, c.ID, "")
+				return nil, err
+			}
+			countedStart = start
 		}
 		// Messages left out for the first time are summarised, once a turn, so the model keeps their gist.
 		if start > 0 && records[start].ID > summaryTo && !summarised {
@@ -1069,7 +1082,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
 		}
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !refitted && limit > 0 && ok && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
-			refitted, limit = true, limit/2
+			refitted, limit, countedStart = true, limit/2, -1
 			continue
 		}
 		if err != nil {

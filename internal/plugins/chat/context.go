@@ -8,6 +8,11 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
+// contextRoom is the token budget left for prompt+history after reserving room for the reply.
+func contextRoom(limit int) int {
+	return limit - min(limit/4, 8192)
+}
+
 // fit returns where in messages, oldest first, a turn should start so they fit a model's context
 // of limit tokens with room left for the reply. It drops whole turns, from a saved user message,
 // oldest first, and always keeps the newest; a limit of 0 (unknown) keeps all. count returns the
@@ -26,16 +31,33 @@ func fit(messages []Message, limit int, count func(start int) (int, error)) (int
 		return 0, nil
 	}
 	// The reply runs uncapped, so a quarter of the context, up to 8,192 tokens, stays free for it.
-	room := limit - min(limit/4, 8192)
-	// Later starts send fewer tokens, so the earliest that fits is found by halving.
-	low, high := 0, len(cuts)-1
-	for low < high {
-		middle := (low + high) / 2
-		tokens, err := count(cuts[middle])
+	room := contextRoom(limit)
+	// Most conversations fit whole; probing the start first avoids log2(turns) round trips.
+	fits := func(start int) (bool, error) {
+		tokens, err := count(start)
 		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && (!ok || refused.Status != http.StatusBadRequest) {
+			return false, err
+		}
+		return err == nil && tokens <= room, nil
+	}
+	if len(cuts) == 1 {
+		if _, err := fits(cuts[0]); err != nil {
 			return 0, err
 		}
-		if err == nil && tokens <= room {
+		return cuts[0], nil
+	}
+	if ok, err := fits(cuts[0]); err != nil || ok {
+		return cuts[0], err
+	}
+	// Later starts send fewer tokens, so the earliest that fits is found by halving.
+	low, high := 1, len(cuts)-1
+	for low < high {
+		middle := (low + high) / 2
+		ok, err := fits(cuts[middle])
+		if err != nil {
+			return 0, err
+		}
+		if ok {
 			high = middle
 		} else {
 			low = middle + 1

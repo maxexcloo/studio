@@ -155,7 +155,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	var text string
 	if err == nil {
 		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(ctx, s.Models.Vision, qualityCheck(trimPrompt(prompt)), []string{image})
+			text, err = s.Radiance.Vision(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt)), []string{image})
 			return err
 		})
 	}

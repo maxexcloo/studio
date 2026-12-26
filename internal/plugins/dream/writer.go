@@ -1376,6 +1376,17 @@ func (s *service) replyWithTemperature(ctx context.Context, a store.Account, mod
 	ctx = radiance.WithJob(ctx, "dream")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithTemperature(radiance.WithMaxTokens(radiance.WithBackground(ctx), writerTokens), temp)
+	// When unattended and an away model is set, let it write first so Dream saves cloud spend and
+	// matches writesRun's local batching; fall back to WriterModel if it fails or is unavailable.
+	if awayModel, away := s.awayWriter(ctx); away && awayModel != "" {
+		reply, err := s.assistantReply(ctx, models, messages)
+		if err == nil {
+			return reply, nil
+		}
+		if !errors.Is(err, errNoWriter) {
+			slog.Warn("Dream's away model failed; trying writer model", "model", awayModel, "error", err)
+		}
+	}
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
 		asked := ctx

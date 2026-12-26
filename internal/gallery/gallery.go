@@ -332,7 +332,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	}
 	var reply string
 	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(ctx), 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
 		return err

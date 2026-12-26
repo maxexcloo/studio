@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"slices"
@@ -543,6 +544,12 @@ const sampledTaste = 12
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
+	return s.tasteSeeded(ctx, account, area, seeded())
+}
+
+// tasteSeeded samples Taste with rng so callers like Chat turns can keep a stable system prompt
+// prefix across turns for KV and cloud prompt caching.
+func (s *service) tasteSeeded(ctx context.Context, account int64, area string, rng *rand.Rand) (string, error) {
 	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
 		return "", nil
 	}
@@ -550,7 +557,7 @@ func (s *service) taste(ctx context.Context, account int64, area string) (string
 	if err != nil {
 		return "", err
 	}
-	lines := steering.Sampled(seeded(), sampledTaste).Lines()
+	lines := steering.Sampled(rng, sampledTaste).Lines()
 	if area == "chats" && steering.On && s.Taste.Notes != nil {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			notes, err := s.Taste.Notes(ctx, tx, account, 5)

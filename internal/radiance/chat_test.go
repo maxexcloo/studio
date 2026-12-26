@@ -122,3 +122,31 @@ func TestChatCollectsParallelToolCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestVisionReplyPlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
+	var body map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"vis","state":"resident","capabilities":{"chat":true,"image":true,"grammar":true}}]}`)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"{}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	client := New(upstream.URL, "")
+	if _, err := client.VisionReply(WithJSONObject(t.Context()), "vis", "Check image", []string{"data:image/png;base64,AA=="}, 200); err != nil {
+		t.Fatal(err)
+	}
+	msgs := body["messages"].([]any)
+	parts := msgs[0].(map[string]any)["content"].([]any)
+	if len(parts) != 2 || parts[0].(map[string]any)["type"] != "image_url" || parts[1].(map[string]any)["type"] != "text" {
+		t.Fatalf("expected image_url before text, got %+v", parts)
+	}
+	rf, _ := body["response_format"].(map[string]any)
+	if rf["type"] != "json_object" {
+		t.Fatalf("expected response_format json_object, got %+v", body["response_format"])
+	}
+}
