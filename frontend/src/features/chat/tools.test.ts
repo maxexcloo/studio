@@ -20,6 +20,23 @@ describe("toolLinks", () => {
     ]);
     expect(toolLinks("characters", '[{"id":2,"name":"Ada"}]')).toEqual([]);
   });
+  it("opens Civitai models and inspected Reddit posts", () => {
+    expect(
+      toolLinks("civitai", '{"id":42,"name":"Harbour Style","type":"LORA","versions":[]}'),
+    ).toEqual([{ label: "Harbour Style", href: "/browse/civitai/models/42" }]);
+    expect(toolLinks("civitai", '{"items":[{"id":1,"name":"A","type":"LORA"}]}')).toEqual([
+      { label: "A", href: "/browse/civitai/models/1" },
+    ]);
+    expect(
+      toolLinks(
+        "reddit_look",
+        '{"posts":[{"id":"abc123","title":"Coastal Light","subreddit":"pics"}]}',
+      ),
+    ).toEqual([{ label: "Coastal Light", href: "/browse/reddit/r/pics/comments/abc123" }]);
+    expect(toolLinks("reddit", '{"post":{"id":"xyz","title":"Dawn","subreddit":"art"}}')).toEqual([
+      { label: "Dawn", href: "/browse/reddit/r/art/comments/xyz" },
+    ]);
+  });
   it("opens nothing for a failure or another tool", () => {
     expect(toolLinks("variants", '{"error":"No"}')).toEqual([]);
     expect(toolLinks("search", '{"id":7}')).toEqual([]);

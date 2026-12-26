@@ -3,6 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { openLink } from "../browse/open";
 import { toolLinks } from "./tools";
 
 /** A call's records as buttons that open them. */
@@ -13,16 +14,30 @@ export function Links(props: { name: string; result?: string }) {
     toolLinks(props.name, props.result).filter(
       (l) =>
         (!l.href.startsWith("/compare/") || hasPlugin(me, "compare")) &&
-        (!l.href.startsWith("/dream-settings/") || hasPlugin(me, "dream")),
+        (!l.href.startsWith("/dream-settings/") || hasPlugin(me, "dream")) &&
+        (!l.href.startsWith("/browse/civitai/") || hasPlugin(me, "civitai")) &&
+        (!l.href.startsWith("/browse/reddit/") || hasPlugin(me, "reddit")),
     ),
   );
+  const open = (href: string) => {
+    if (href.startsWith("/browse/civitai/"))
+      return openLink("civitai", href.slice("/browse/civitai".length));
+    if (href.startsWith("/browse/reddit/"))
+      return openLink("reddit", href.slice("/browse/reddit".length));
+    navigate(href);
+  };
   return (
     <Show when={links().length}>
       <div class="flex flex-wrap gap-1.5">
         <For each={links()} keyed={(l) => l.href}>
           {(link) => (
-            <Button size="sm" variant="secondary" onClick={() => navigate(link().href)}>
-              {link().label}
+            <Button
+              size="sm"
+              variant="secondary"
+              class="max-w-full"
+              onClick={() => open(link().href)}
+            >
+              <span class="truncate">{link().label}</span>
             </Button>
           )}
         </For>
