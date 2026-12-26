@@ -18,6 +18,7 @@ export const settingsKeys = {
   connections: ["settings", "connections"],
   connectionHealth: ["settings", "connectionHealth"],
   sessions: ["settings", "sessions"],
+  update: ["settings", "update"],
   usage: ["settings", "usage"],
 } as const;
 
@@ -103,6 +104,12 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/sessions"),
       queryKey: settingsKeys.sessions,
+    }),
+  /** Standalone binary update status; fetched only when the deployment supports self-updates. */
+  update: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/update"),
+      queryKey: settingsKeys.update,
     }),
   /** What the account has made, its days counted in this browser's time zone; read again with usage. */
   stats: () =>

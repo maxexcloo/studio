@@ -65,6 +65,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "models.paused":
       client.setQueryData(settingsKeys.pausedModels, event.payload.models);
       break;
+    case "update.changed":
+      client.setQueryData(settingsKeys.update, event.payload);
+      break;
     case "job.partial":
       addPreview(client, event.payload);
       break;

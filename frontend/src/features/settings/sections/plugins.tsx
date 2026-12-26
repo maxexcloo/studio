@@ -102,6 +102,7 @@ const HOMES: Record<string, string> = {
   reddit: "connections",
   server: "upkeep",
   shares: "connections",
+  updates: "upkeep",
 };
 /** Whether a setting holds something: a number of 0 is none. */
 const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);

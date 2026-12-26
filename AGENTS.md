@@ -18,7 +18,7 @@
 
 ## Delivery
 
-- CI builds (`.github/workflows/studio.yaml`) and publishes (`release.yaml`) the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Do not add a website, native app, installer, self-updater or release signing.
+- CI builds (`.github/workflows/studio.yaml`) and publishes (`release.yaml`) the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Standalone binaries support configurable self-updates from GitHub Releases (`updates.mode`, `studio update`); containers never self-update. Do not add a website, native app, installer or release signing.
 - PRs merge once `Verified` passes (checks, Go tests and the browser specs of the parts they change, in every browser project). Pushes to `main` run every browser spec and add the race-enabled Go tests; fix a failure there before anything else, as nothing releases until `main` passes. They also run the image builds and the screen tour, and leave an untagged candidate image. Nothing releases on a schedule: dispatching `Release` on `main` tags the newest passed candidate at or after the commit without rebuilding or retesting, waiting for its push run if it hasn't finished, publishes the binaries, and opens and merges `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`). If that push run failed, rerun its failed jobs first.
 - Releases are pre-approved: agents may dispatch `Release` on `main` for merged work without asking. Roll back by reverting on `main`.
 

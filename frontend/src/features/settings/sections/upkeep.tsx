@@ -2,10 +2,18 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 
 import { api } from "../../../api/client";
-import type { GalleryStatus } from "../../../api/types.gen";
+import type { GalleryStatus, UpdaterStatus } from "../../../api/types.gen";
 import { timeLabel } from "../../../lib/format";
 import { follow } from "../../../lib/link";
-import { useCatchUp, useRestart, useUpkeep } from "../../../queries/admin";
+import {
+  useApplyUpdate,
+  useCatchUp,
+  useCheckUpdate,
+  useRestart,
+  useUpdateStatus,
+  useUpkeep,
+} from "../../../queries/admin";
+import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
@@ -18,13 +26,138 @@ const left = (u: GalleryStatus) =>
   Math.max(u.captionsOn ? u.captions : 0, u.vectorsOn ? u.vectors : 0) + u.failed;
 const n = (v: number) => v.toLocaleString("en-AU");
 
+const updateBusy = (s?: UpdaterStatus) =>
+  s?.state === "checking" ||
+  s?.state === "downloading" ||
+  s?.state === "installing" ||
+  s?.state === "restarting";
+
+const updateHint = (s?: UpdaterStatus) => {
+  if (!s) return "Checks GitHub Releases for a newer standalone binary.";
+  switch (s.state) {
+    case "checking":
+      return "Checking GitHub Releases…";
+    case "downloading":
+      return "Downloading and verifying release…";
+    case "installing":
+      return "Verifying and replacing binary…";
+    case "restarting":
+      return "Restarting Studio with the new release…";
+    case "error":
+      return s.error ? (s.error.endsWith(".") ? s.error : `${s.error}.`) : "Update check failed.";
+  }
+  if (s.available && s.latest) return `Studio ${s.latest} is ready to install.`;
+  if (s.dev)
+    return s.latest
+      ? `Running a development build · Latest release ${s.latest}.`
+      : "Running a development build.";
+  if (s.checkedAt) return `Up to date (${s.current}).`;
+  return "Checks GitHub Releases for a newer standalone binary.";
+};
+
 /** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, metadata left naming what is gone, and the setup steps and Restart Studio. */
 export default function Upkeep() {
   const navigate = useNavigate();
+  const deployment = useDeployment();
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
   const restart = useRestart();
+  const updatesOn = () => !!deployment.data?.updates;
+  const updateStatus = useUpdateStatus(updatesOn);
+  const checkUpdate = useCheckUpdate();
+  const applyUpdate = useApplyUpdate();
   const [restarting, setRestarting] = createSignal(false);
+  const [updating, setUpdating] = createSignal(false);
+  const trail = () => ({
+    Server: () => (
+      <>
+        <Row
+          label="Export Settings"
+          hint="Downloads current settings as a YAML file, without secrets."
+        >
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
+            href={api.url("GET /api/settings/export")}
+            download
+          >
+            Export
+          </Button>
+        </Row>
+        <Row label="Restart Studio" hint="Applies changed settings.">
+          <Button
+            size="sm"
+            variant="secondary"
+            pending={restart.isPending}
+            onClick={() => setRestarting(true)}
+          >
+            Restart
+          </Button>
+        </Row>
+        <Row
+          label="Set Up Studio"
+          hint="Opens the setup steps again: account, Radiance, models and plugins."
+        >
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
+            href="/setup"
+            onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
+          >
+            Open
+          </Button>
+        </Row>
+      </>
+    ),
+    ...(updatesOn()
+      ? {
+          Updates: () => {
+            const s = () => updateStatus.data;
+            const busy = () => updateBusy(s()) || checkUpdate.isPending || applyUpdate.isPending;
+            return (
+              <>
+                <Row label="Check for Updates" hint={updateHint(s())}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label="Check for Updates"
+                    pending={checkUpdate.isPending || s()?.state === "checking"}
+                    disabled={busy()}
+                    onClick={() => checkUpdate.mutate()}
+                  >
+                    Check
+                  </Button>
+                </Row>
+                <Show when={s()?.available && !s()?.dev}>
+                  <Row
+                    label="Install Update"
+                    hint={`Installs Studio ${s()!.latest} and restarts Studio.`}
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label="Install Update"
+                      pending={
+                        applyUpdate.isPending ||
+                        s()?.state === "downloading" ||
+                        s()?.state === "installing" ||
+                        s()?.state === "restarting"
+                      }
+                      disabled={busy()}
+                      onClick={() => setUpdating(true)}
+                    >
+                      Update
+                    </Button>
+                  </Row>
+                </Show>
+              </>
+            );
+          },
+        }
+      : {}),
+  });
   return (
     <>
       <Show when={upkeep.data}>
@@ -77,53 +210,7 @@ export default function Upkeep() {
           </Group>
         )}
       </Show>
-      <Placed
-        section="upkeep"
-        trail={{
-          Server: () => (
-            <>
-              <Row
-                label="Export Settings"
-                hint="Downloads current settings as a YAML file, without secrets."
-              >
-                <Button
-                  as="a"
-                  size="sm"
-                  variant="secondary"
-                  href={api.url("GET /api/settings/export")}
-                  download
-                >
-                  Export
-                </Button>
-              </Row>
-              <Row label="Restart Studio" hint="Applies changed settings.">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  pending={restart.isPending}
-                  onClick={() => setRestarting(true)}
-                >
-                  Restart
-                </Button>
-              </Row>
-              <Row
-                label="Set Up Studio"
-                hint="Opens the setup steps again: account, Radiance, models and plugins."
-              >
-                <Button
-                  as="a"
-                  size="sm"
-                  variant="secondary"
-                  href="/setup"
-                  onClick={(e: MouseEvent) => follow(e, () => navigate("/setup"))}
-                >
-                  Open
-                </Button>
-              </Row>
-            </>
-          ),
-        }}
-      />
+      <Placed section="upkeep" trail={trail()} />
       <Metadata />
       <Confirm
         open={restarting()}
@@ -133,6 +220,16 @@ export default function Upkeep() {
         onConfirm={() => restart.mutate()}
       >
         Studio is back in a few seconds with the changed settings. Unfinished work then resumes.
+      </Confirm>
+      <Confirm
+        open={updating()}
+        onOpenChange={setUpdating}
+        title="Update Studio"
+        action="Update"
+        onConfirm={() => applyUpdate.mutate()}
+      >
+        Studio downloads Studio {updateStatus.data?.latest}, verifies its SHA-256 checksum, replaces
+        the binary and restarts. Unfinished work then resumes.
       </Confirm>
     </>
   );

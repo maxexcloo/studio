@@ -185,6 +185,7 @@ type Servers struct {
 // restart without a settings service, benchmarks without a runner.
 type Admin struct {
 	Settings, SetSetting, Restart                            func(http.ResponseWriter, *http.Request, store.Account)
+	UpdateStatus, CheckUpdate, ApplyUpdate                   func(http.ResponseWriter, *http.Request, store.Account)
 	Benchmarks, RunBenchmark, StopBenchmark, DeleteBenchmark func(http.ResponseWriter, *http.Request, store.Account)
 	Health, Usage, Performance, AccountWork                  func(http.ResponseWriter, *http.Request, store.Account)
 	Connections, ConnectionHealth                            func(http.ResponseWriter, *http.Request, store.Account)

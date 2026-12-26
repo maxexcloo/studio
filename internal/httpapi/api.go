@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/updater"
 )
 
 type API struct {
@@ -44,7 +45,9 @@ type API struct {
 	Settings *Settings
 	Version  string
 	// Benchmarks is nil where Studio can't run them, as in tests.
-	Benchmarks  *benchmark.Runner
+	Benchmarks *benchmark.Runner
+	// Updater is non-nil only when Studio runs as a writable standalone binary.
+	Updater     *updater.Updater
 	pluginNames []string
 }
 
@@ -64,6 +67,9 @@ func (a API) Admin() plugin.Admin {
 	}
 	if a.Benchmarks != nil {
 		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = run(a.listBenchmarks), run(a.runBenchmark), run(a.stopBenchmark), run(a.deleteBenchmark)
+	}
+	if a.Updater != nil {
+		admin.UpdateStatus, admin.CheckUpdate, admin.ApplyUpdate = run(a.updateStatus), run(a.checkUpdate), run(a.applyUpdate)
 	}
 	return admin
 }
@@ -141,6 +147,9 @@ func (a API) Handler() http.Handler {
 		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
 		mux.HandleFunc("POST /api/admin/setup", a.authenticated(a.finishSetup))
 	}
+	mux.HandleFunc("GET /api/admin/update", a.authenticated(a.updateStatus))
+	mux.HandleFunc("POST /api/admin/update/check", a.authenticated(a.checkUpdate))
+	mux.HandleFunc("POST /api/admin/update", a.authenticated(a.applyUpdate))
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
 	mux.HandleFunc("GET /api/ready", a.ready)

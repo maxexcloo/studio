@@ -75,6 +75,11 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	s := a.Settings
 	fileWritable := s.File.Writable()
 	app := s.File.EditableSettings(s.List)
+	if a.Updater == nil {
+		app = slices.DeleteFunc(slices.Clone(app), func(setting config.Setting) bool {
+			return strings.HasPrefix(setting.Key, "updates.")
+		})
+	}
 	if r.Method == http.MethodPut {
 		key := r.PathValue("key")
 		i := indexSetting(app, key)

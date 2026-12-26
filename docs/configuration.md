@@ -11,7 +11,7 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 3. **In-app settings (SQLite):** changes made in Administration or Set Up Studio when no writable `studio.yaml` is used (or for unset **App** keys alongside a read-only `studio.yaml`). Without `--config`, every setting except `data-dir` can be configured in-app and persists across restarts.
 4. **Defaults:** built-in defaults defined on each setting.
 
-- **Live vs restart:** `radiance.gpu-use` and `assistant.away-model` apply immediately; other changes apply after restarting Studio.
+- **Live vs restart:** `radiance.gpu-use`, `assistant.away-model` and `updates.mode` apply immediately; other changes apply after restarting Studio.
 - **Secrets:** never written to YAML or SQLite. Each comes from [its secret environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key (or `STUDIO_*_ENV`) can rename.
 - **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Models › More** also offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**.
 - **Validation:** run `studio --config studio.yaml --check` to validate environment variables, YAML and stored settings without starting the server. Errors name the exact key or environment variable to fix.
@@ -30,12 +30,13 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 
 ## Server & Storage
 
-| Setting             | Default                   | App | Purpose                                                                                     |
-| ------------------- | ------------------------- | --- | ------------------------------------------------------------------------------------------- |
-| `server.host`       | `127.0.0.1`               | No  | Interface to bind; use `0.0.0.0` for other devices. Single-user mode answers loopback only. |
-| `server.port`       | `8787`                    | No  | TCP port Studio listens on (`1`–`65535`).                                                   |
-| `server.public-url` | `http://localhost:<port>` | No  | Origin browsers and MCP clients use; must be `https://…` for OIDC and Web Push.             |
-| `data-dir`          | `data`                    | No  | Folder holding `studio.sqlite`, media and generated keys (`/data` in container images).     |
+| Setting             | Default                   | App        | Purpose                                                                                                                                                                         |
+| ------------------- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server.host`       | `127.0.0.1`               | No         | Interface to bind; use `0.0.0.0` for other devices. Single-user mode answers loopback only.                                                                                     |
+| `server.port`       | `8787`                    | No         | TCP port Studio listens on (`1`–`65535`).                                                                                                                                       |
+| `server.public-url` | `http://localhost:<port>` | No         | Origin browsers and MCP clients use; must be `https://…` for OIDC and Web Push.                                                                                                 |
+| `data-dir`          | `data`                    | No         | Folder holding `studio.sqlite`, media and generated keys (`/data` in container images).                                                                                         |
+| `updates.mode`      | `check`                   | Yes (live) | Standalone binaries only (ignored in containers): `off`, `check` (check periodically and update on demand) or `auto` (download, verify SHA-256, replace and restart when idle). |
 
 ## Authentication
 
