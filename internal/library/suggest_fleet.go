@@ -116,16 +116,50 @@ func commonest(values []string) string {
 	return best
 }
 
+// fleetModelID derives a valid Radiance fleet model ID (^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)
+// from a model file's name, keeping already-valid stems unchanged.
+func fleetModelID(name string) string {
+	stem := strings.TrimSuffix(path.Base(name), path.Ext(name))
+	var b strings.Builder
+	dash := false
+	for _, r := range stem {
+		switch {
+		case r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-':
+			b.WriteRune(r)
+			dash = false
+		default:
+			if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	id := strings.Trim(b.String(), "._-")
+	if len(id) > 128 {
+		id = strings.TrimRight(id[:128], "._-")
+	}
+	if id == "" {
+		return "model"
+	}
+	return id
+}
+
 // suggestFleetEntry works out a fleet entry for a model file: named by its stem, on as many cards
 // as its estimated memory needs, with the LoRA folder and slots most of the fleet's entries share.
 func suggestFleetEntry(file agent.File, info *agent.ModelSizing, entries agent.Fleet, live radiance.Fleet) suggestedEntry {
-	entry := agent.FleetModel{Name: strings.TrimSuffix(path.Base(file.Name), path.Ext(file.Name)), Model: file.Path, TP: 1}
+	entry := agent.FleetModel{Name: fleetModelID(file.Name), Model: file.Path, TP: 1}
 	var why []string
 	if card := cardMemory(live); card > 0 && (file.Size > 0 || (info != nil && info.WeightBytes > 0)) {
 		need, basis := estimateMemory(file.Size, info)
-		entry.TP = min(max(int((need+card-1)/card), 1), len(live.Cards))
-		why = append(why, fmt.Sprintf("%s; each card holds about %s, so it takes %s.",
-			basis, gigabytes(card), plural(entry.TP, "card")))
+		needed := max(int((need+card-1)/card), 1)
+		entry.TP = min(needed, len(live.Cards))
+		if needed > len(live.Cards) {
+			why = append(why, fmt.Sprintf("%s; each card holds about %s, so it needs %s (more than the %s Radiance has).",
+				basis, gigabytes(card), plural(needed, "card"), plural(len(live.Cards), "card")))
+		} else {
+			why = append(why, fmt.Sprintf("%s; each card holds about %s, so it takes %s.",
+				basis, gigabytes(card), plural(entry.TP, "card")))
+		}
 	} else {
 		why = append(why, "Radiance didn't report its cards, so it starts on one.")
 	}

@@ -87,7 +87,7 @@ func readSafetensorsSizing(r io.Reader) ModelSizing {
 		var tensor struct {
 			Offsets [2]int64 `json:"data_offsets"`
 		}
-		if json.Unmarshal(entry, &tensor) == nil && tensor.Offsets[1] >= tensor.Offsets[0] {
+		if json.Unmarshal(entry, &tensor) == nil && tensor.Offsets[0] >= 0 && tensor.Offsets[1] >= tensor.Offsets[0] {
 			out.WeightBytes += tensor.Offsets[1] - tensor.Offsets[0]
 		}
 	}
@@ -98,10 +98,11 @@ func readSafetensorsSizing(r io.Reader) ModelSizing {
 }
 
 const (
-	ggufMagic       = "GGUF"
-	maxGGUFEntries  = 1_000_000
-	maxGGUFKeyBytes = 64 << 10
-	maxGGUFArrayCap = 512
+	ggufMagic        = "GGUF"
+	maxGGUFEntries   = 1_000_000
+	maxGGUFKeyBytes  = 64 << 10
+	maxGGUFArrayCap  = 512
+	maxGGUFNestDepth = 8
 )
 
 // GGUF metadata value type tags.
@@ -188,7 +189,7 @@ func readGGUFSizing(r io.Reader, fileSize int64) ModelSizing {
 				arraysKV[key] = arr
 			}
 		default:
-			if err := skipGGUFValue(br, typ); err != nil {
+			if err := skipGGUFValue(br, typ, 0); err != nil {
 				return ModelSizing{}
 			}
 		}
@@ -229,9 +230,14 @@ func readGGUFSizing(r io.Reader, fileSize int64) ModelSizing {
 	if arch == "" {
 		return out
 	}
-	layers := int(intsKV[arch+".block_count"])
-	out.Layers = layers
-	out.ContextLength = int(intsKV[arch+".context_length"])
+	layers := 0
+	if n := intsKV[arch+".block_count"]; n > 0 {
+		layers = int(n)
+		out.Layers = layers
+	}
+	if ctxLen := intsKV[arch+".context_length"]; ctxLen > 0 {
+		out.ContextLength = int(ctxLen)
+	}
 
 	embed := intsKV[arch+".embedding_length"]
 	heads := intsKV[arch+".attention.head_count"]
@@ -341,7 +347,7 @@ func readGGUFIntArray(r io.Reader) ([]int64, error) {
 		return nil, err
 	}
 	if !isGGUFInt(elemType) || count > maxGGUFArrayCap {
-		return nil, skipGGUFArrayBody(r, elemType, count)
+		return nil, skipGGUFArrayBody(r, elemType, count, 1)
 	}
 	out := make([]int64, count)
 	for i := range out {
@@ -395,7 +401,10 @@ func ggufFixedSize(typ uint32) int64 {
 	}
 }
 
-func skipGGUFValue(r io.Reader, typ uint32) error {
+func skipGGUFValue(r io.Reader, typ uint32, depth int) error {
+	if depth > maxGGUFNestDepth {
+		return io.ErrUnexpectedEOF
+	}
 	if size := ggufFixedSize(typ); size > 0 {
 		return skipBytes(r, size)
 	}
@@ -411,14 +420,14 @@ func skipGGUFValue(r io.Reader, typ uint32) error {
 		if err := binary.Read(r, binary.LittleEndian, &count); err != nil {
 			return err
 		}
-		return skipGGUFArrayBody(r, elemType, count)
+		return skipGGUFArrayBody(r, elemType, count, depth+1)
 	default:
 		return io.ErrUnexpectedEOF
 	}
 }
 
-func skipGGUFArrayBody(r io.Reader, elemType uint32, count uint64) error {
-	if count > maxHeader {
+func skipGGUFArrayBody(r io.Reader, elemType uint32, count uint64, depth int) error {
+	if depth > maxGGUFNestDepth || count > maxHeader {
 		return io.ErrUnexpectedEOF
 	}
 	if size := ggufFixedSize(elemType); size > 0 {
@@ -429,7 +438,7 @@ func skipGGUFArrayBody(r io.Reader, elemType uint32, count uint64) error {
 		return skipBytes(r, int64(total))
 	}
 	for range count {
-		if err := skipGGUFValue(r, elemType); err != nil {
+		if err := skipGGUFValue(r, elemType, depth); err != nil {
 			return err
 		}
 	}

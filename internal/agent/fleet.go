@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -424,7 +425,7 @@ func (s *Server) putFleetModel(w http.ResponseWriter, r *http.Request) {
 			if entry.Kind != yaml.MappingNode || entry.Decode(&current) != nil {
 				return http.StatusUnprocessableEntity, errors.New("the fleet entry can't be read")
 			}
-			if m.Model != "" && m.Model != current.Model || m.TP != 0 && m.TP != current.TP || len(m.Pool) > 0 {
+			if m.Model != "" && m.Model != current.Model || m.TP != 0 && m.TP != current.TP || len(m.Pool) > 0 && !slices.Equal(m.Pool, current.Pool) {
 				return http.StatusBadRequest, errors.New("an entry's model, tp and pool stay as they are")
 			}
 		} else {
@@ -479,11 +480,18 @@ func (f *fleet) repoint(name, to string) error {
 		return err
 	}
 	moved := false
-	for i := 1; i < len(models.Content); i += 2 {
-		model := value(models.Content[i], "model")
-		if model != nil && (model.Value == filepath.Join(f.models, name) || strings.HasSuffix(model.Value, "/"+name)) {
+	repointValue := func(model *yaml.Node) {
+		if model != nil && model.Kind == yaml.ScalarNode && (model.Value == filepath.Join(f.models, name) || strings.HasSuffix(model.Value, "/"+name)) {
 			model.Value = strings.TrimSuffix(model.Value, name) + to
 			moved = true
+		}
+	}
+	for i := 1; i < len(models.Content); i += 2 {
+		repointValue(value(models.Content[i], "model"))
+		if variants := value(models.Content[i], "variants"); variants != nil && variants.Kind == yaml.MappingNode {
+			for j := 1; j < len(variants.Content); j += 2 {
+				repointValue(value(variants.Content[j], "model"))
+			}
 		}
 	}
 	if !moved {
@@ -519,7 +527,12 @@ func (s *Server) restoreFleet(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusInternalServerError, "Could not read the fleet file")
 		return
 	}
-	if match := strings.Trim(r.Header.Get("If-Match"), `"`); match != version(raw) {
+	match := strings.Trim(r.Header.Get("If-Match"), `"`)
+	switch {
+	case match == "":
+		problem(w, http.StatusPreconditionRequired, "Name the fleet file's version in If-Match")
+		return
+	case match != version(raw):
 		problem(w, http.StatusPreconditionFailed, "The fleet file changed; reload it and try again")
 		return
 	}

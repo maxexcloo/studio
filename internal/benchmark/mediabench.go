@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -229,6 +230,9 @@ func stills(ctx context.Context, video bool, made output) ([]string, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.webp"))
 	if err != nil {
 		return nil, err
+	}
+	if len(paths) == 0 {
+		return nil, errors.New("ffmpeg extracted no frames")
 	}
 	var images []string
 	for _, path := range paths {

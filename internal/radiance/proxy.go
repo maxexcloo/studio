@@ -1,6 +1,8 @@
 package radiance
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -48,6 +50,9 @@ func (c *Client) Proxy(prefix string) http.Handler {
 			pr.Out.Header.Del("Origin")
 			pr.Out.Header.Del("Referer")
 			pr.Out.Header.Del("Authorization")
+			pr.Out.Header.Del("Proxy-Authorization")
+			pr.Out.Header.Del("Forwarded")
+			pr.Out.Header.Del("X-Real-Ip")
 			pr.Out.Header.Del("X-Forwarded-For")
 			pr.Out.Header.Del("X-Forwarded-Host")
 			pr.Out.Header.Del("X-Forwarded-Proto")
@@ -59,18 +64,56 @@ func (c *Client) Proxy(prefix string) http.Handler {
 			res.Header.Del("Set-Cookie")
 			res.Header.Del("WWW-Authenticate")
 			res.Header.Set("Cache-Control", "no-store")
-			if loc := res.Header.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
-				if basePrefix != "" && !strings.HasPrefix(loc, basePrefix+"/") && loc != basePrefix {
-					res.Header.Set("Location", basePrefix+loc)
-				}
+			if loc := res.Header.Get("Location"); loc != "" {
+				res.Header.Set("Location", rewriteProxyLocation(loc, target, basePrefix, basePath))
 			}
 			return nil
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, context.Canceled) || r.Context().Err() != nil {
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte(`{"error":"Radiance did not answer"}`))
 		},
 	}
+}
+
+func rewriteProxyLocation(loc string, target *url.URL, basePrefix, basePath string) string {
+	if loc == "" || basePrefix == "" {
+		return loc
+	}
+	var rest string
+	if strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
+		rest = loc
+	} else {
+		u, err := url.Parse(loc)
+		if err != nil || !strings.EqualFold(u.Scheme, target.Scheme) || !strings.EqualFold(u.Host, target.Host) {
+			return loc
+		}
+		rest = u.EscapedPath()
+		if rest == "" {
+			rest = "/"
+		}
+		if u.RawQuery != "" {
+			rest += "?" + u.RawQuery
+		}
+		if u.Fragment != "" {
+			rest += "#" + u.Fragment
+		}
+	}
+	if basePath != "" {
+		if rest == basePath || strings.HasPrefix(rest, basePath+"/") || strings.HasPrefix(rest, basePath+"?") || strings.HasPrefix(rest, basePath+"#") {
+			rest = strings.TrimPrefix(rest, basePath)
+			if rest == "" || rest[0] != '/' {
+				rest = "/" + rest
+			}
+		}
+	}
+	if strings.HasPrefix(rest, basePrefix+"/") || rest == basePrefix {
+		return rest
+	}
+	return basePrefix + rest
 }

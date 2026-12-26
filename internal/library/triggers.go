@@ -114,7 +114,11 @@ func triggersOf(record json.RawMessage, strength float64) ([]string, error) {
 // saysTrigger reports whether text says a trigger, ignoring case and spacing, as whole words
 // where the trigger starts or ends with one.
 func saysTrigger(text, trigger string) bool {
+	trigger = strings.TrimSpace(trigger)
 	parts := strings.Fields(trigger)
+	if len(parts) == 0 {
+		return false
+	}
 	for i, part := range parts {
 		parts[i] = regexp.QuoteMeta(part)
 	}

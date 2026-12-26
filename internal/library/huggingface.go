@@ -116,7 +116,8 @@ func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	repo := r.URL.Query().Get("repo")
 	owner, name, ok := strings.Cut(repo, "/")
-	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") ||
+		owner == "." || owner == ".." || name == "." || name == ".." {
 		plugin.Problem(w, 400, "Name a Hugging Face repository as owner/name")
 		return
 	}

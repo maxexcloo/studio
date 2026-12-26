@@ -41,7 +41,7 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	queued := false
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
-			WHERE NOT (`+finished+`) AND (j.value=?1 OR j.value LIKE ?1||':%'))`, from).Scan(&queued)
+			WHERE NOT (`+finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
 	})
 	if err != nil {
 		return err

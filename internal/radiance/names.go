@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -31,7 +32,8 @@ func ModelName(id string) string {
 		case len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter):
 			out = append(out, strings.ToUpper(word))
 		default:
-			out = append(out, strings.ToUpper(word[:1])+word[1:])
+			r, size := utf8.DecodeRuneInString(word)
+			out = append(out, string(unicode.ToUpper(r))+word[size:])
 		}
 	}
 	return strings.Join(out, " ")

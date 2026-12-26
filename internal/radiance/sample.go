@@ -74,9 +74,10 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 	if t.loaded {
 		// Radiance's own prompt time starts once the model is open, so the rest was the load.
 		waited := s.TTFT
-		s.TTFT = time.Duration(t.server.PromptMs * float64(time.Millisecond))
-		if s.TTFT > 0 && s.TTFT < waited {
-			s.Load = waited - s.TTFT
+		prompt := time.Duration(t.server.PromptMs * float64(time.Millisecond))
+		if prompt > 0 && prompt < waited {
+			s.TTFT = prompt
+			s.Load = waited - prompt
 			s.Duration -= s.Load
 			if s.FirstAnswer > s.Load {
 				s.FirstAnswer -= s.Load

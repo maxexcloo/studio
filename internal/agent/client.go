@@ -219,9 +219,15 @@ func (c *Client) Upload(ctx context.Context, directory, name string, body io.Rea
 
 // Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
 func (c *Client) Checksum(ctx context.Context, directory, name string) (string, error) {
+	payload, err := json.Marshal(struct {
+		Directory string `json:"directory"`
+		Name      string `json:"name"`
+	}{directory, name})
+	if err != nil {
+		return "", err
+	}
 	var out struct{ SHA256 string }
-	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "", "application/json",
-		strings.NewReader(fmt.Sprintf(`{"directory":%q,"name":%q}`, directory, name)))
+	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "", "application/json", bytes.NewReader(payload))
 	if err != nil {
 		return "", err
 	}

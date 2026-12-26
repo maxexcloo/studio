@@ -252,7 +252,7 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 		slog.Warn("Studio could not read Radiance's fleet file to add a model", "file", name, "error", err)
 		return
 	}
-	id := strings.TrimSuffix(path.Base(name), path.Ext(name))
+	id := fleetModelID(name)
 	if referenced(f)[filepath.Clean(file)] != "" || slices.ContainsFunc(f.Models, func(m agent.FleetModel) bool {
 		return m.Name == id || strings.HasSuffix(m.Model, "/"+path.Base(name))
 	}) {

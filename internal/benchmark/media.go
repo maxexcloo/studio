@@ -110,6 +110,8 @@ func (r *Runner) video(ctx context.Context, request map[string]json.RawMessage) 
 			return made, err
 		case "failed":
 			return output{}, fmt.Errorf("Radiance video failed: %s", video.Error.Message)
+		case "cancelled", "canceled":
+			return output{}, errors.New("Radiance video was cancelled")
 		}
 		select {
 		case <-ctx.Done():

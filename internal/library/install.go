@@ -36,7 +36,7 @@ func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, "Give an HTTPS link to a model or LoRA")
 		return
 	}
-	if host := strings.TrimPrefix(link.Host, "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {
+	if host := strings.TrimPrefix(strings.ToLower(link.Hostname()), "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {
 		if l.Installs == nil || l.Installs.Civitai == nil {
 			plugin.Problem(w, 422, "Turn on the Civitai plugin to install from Civitai")
 			return
@@ -53,7 +53,7 @@ func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	// A Hugging Face page link names the same file as its download link.
-	if strings.EqualFold(link.Host, "huggingface.co") {
+	if strings.EqualFold(link.Hostname(), "huggingface.co") {
 		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
 	}
 	name := ""

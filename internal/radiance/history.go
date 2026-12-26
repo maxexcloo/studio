@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
 )
@@ -75,7 +76,7 @@ type HistoryHost struct {
 // only samples newer than since (Unix epoch seconds).
 func (c *Client) History(ctx context.Context, since float64) (History, error) {
 	path := "/history"
-	if since > 0 {
+	if since > 0 && !math.IsInf(since, 0) {
 		path += "?since=" + strconv.FormatFloat(since, 'f', 3, 64)
 	}
 	var history History
