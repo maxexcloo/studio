@@ -30,6 +30,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"CREATE INDEX media_trash ON media(deleted_at) WHERE deleted_at IS NOT NULL",
 		"DROP TABLE characters",
 		"ALTER TABLE model_samples DROP COLUMN cached_tokens",
+		"ALTER TABLE model_samples DROP COLUMN first_answer_ms",
 		"DROP TABLE media_search_vocab",
 		"ALTER TABLE sets DROP COLUMN pinned",
 		"ALTER TABLE sets DROP COLUMN notes",

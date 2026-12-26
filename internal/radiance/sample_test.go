@@ -51,7 +51,37 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 	}
 	if talker.Model != "talker" || talker.Provider != store.ProviderRadiance || talker.PrefillTPS == nil || *talker.PrefillTPS != 900 ||
 		*talker.DecodeTPS != 60 || talker.PromptTokens != 12 || talker.OutputTokens != 3 || talker.TTFTMs == nil ||
-		talker.Kind != "chat" {
+		talker.FirstAnswerMs != nil || talker.Kind != "chat" {
 		t.Errorf("Radiance sample: %+v", talker)
+	}
+}
+
+func TestChatRecordsFirstAnswerAfterReasoning(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, _ := w.(http.Flusher)
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hmm\"}}]}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\n"+
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	client := New(server.URL, "")
+	client.Samples = db
+	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	db.KeepSamples(ctx)
+	got, err := db.Performance(t.Context(), 30)
+	if err != nil || len(got) != 1 || got[0].TTFTMs == nil || got[0].FirstAnswerMs == nil || *got[0].FirstAnswerMs < *got[0].TTFTMs {
+		t.Fatalf("reasoning sample: %+v %v", got, err)
 	}
 }

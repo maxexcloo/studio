@@ -863,7 +863,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.stream(account, c, "thinking", text)
 		})
 		var written strings.Builder
-		started, first, pieces := time.Now(), time.Time{}, 0
+		started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
 		var begun atomic.Bool
 		piece := func() {
 			if first.IsZero() {
@@ -879,11 +879,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 		}
 		asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+			reasoned = true
 			piece()
 			thinking.add(text)
 		}), radiance.Uncapped)
 		write := func(text string) {
 			piece()
+			if reasoned && firstAnswer.IsZero() {
+				firstAnswer = time.Now()
+			}
 			written.WriteString(text)
 			deltas.add(text)
 		}
@@ -911,6 +915,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		stats := &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
 		if !first.IsZero() {
 			stats.FirstTokenMS = first.Sub(started).Milliseconds()
+		}
+		if !firstAnswer.IsZero() {
+			stats.FirstAnswerMS = firstAnswer.Sub(started).Milliseconds()
 		}
 		// A stopped or broken reply keeps the text written so far.
 		if err != nil && written.Len() > 0 {

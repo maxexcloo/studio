@@ -19,8 +19,9 @@ type ModelSample struct {
 	Kind string
 	// Duration leaves out Load, the wait for the model to load, where that is known.
 	Duration, Load time.Duration
-	// TTFT is the time to a streamed reply's first token.
-	TTFT                       time.Duration
+	// TTFT is the time to a streamed reply's first token, and FirstAnswer to its first visible
+	// answer token when reasoning preceded it.
+	TTFT, FirstAnswer          time.Duration
 	PromptTokens, OutputTokens int
 	// CachedTokens are the prompt tokens a provider's prefix cache held.
 	CachedTokens int
@@ -79,9 +80,9 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		for _, m := range batch {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO model_samples
-				(model,provider,kind,duration_ms,ttft_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
-				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
-				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), m.PromptTokens, m.OutputTokens, m.CachedTokens,
+				(model,provider,kind,duration_ms,ttft_ms,first_answer_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
+				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
+				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), ms(m.FirstAnswer), m.PromptTokens, m.OutputTokens, m.CachedTokens,
 				m.PrefillTPS, m.DecodeTPS, ms(m.Load), m.Succeeded, m.At.UnixMilli()); err != nil {
 				return err
 			}
@@ -114,21 +115,22 @@ type ModelPerformance struct {
 	Kind      string   `json:"kind"`
 	Samples   int      `json:"samples"`
 	// ErrorRate is the share of samples that failed, from 0 to 1.
-	ErrorRate    float64  `json:"errorRate"`
-	MedianMs     *float64 `json:"medianMs,omitempty"`
-	P95Ms        *float64 `json:"p95Ms,omitempty"`
-	TTFTMs       *float64 `json:"ttftMs,omitempty"`
-	LoadMs       *float64 `json:"loadMs,omitempty"`
-	PrefillTPS   *float64 `json:"prefillTps,omitempty"`
-	DecodeTPS    *float64 `json:"decodeTps,omitempty"`
-	PromptTokens int64    `json:"promptTokens"`
-	OutputTokens int64    `json:"outputTokens"`
-	CachedTokens int64    `json:"cachedTokens"`
+	ErrorRate     float64  `json:"errorRate"`
+	MedianMs      *float64 `json:"medianMs,omitempty"`
+	P95Ms         *float64 `json:"p95Ms,omitempty"`
+	TTFTMs        *float64 `json:"ttftMs,omitempty"`
+	FirstAnswerMs *float64 `json:"firstAnswerMs,omitempty"`
+	LoadMs        *float64 `json:"loadMs,omitempty"`
+	PrefillTPS    *float64 `json:"prefillTps,omitempty"`
+	DecodeTPS     *float64 `json:"decodeTps,omitempty"`
+	PromptTokens  int64    `json:"promptTokens"`
+	OutputTokens  int64    `json:"outputTokens"`
+	CachedTokens  int64    `json:"cachedTokens"`
 }
 
 // Performance averages the last days' samples by model and kind.
 func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,load_ms,prefill_tps,decode_tps,
+	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
 		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0) FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -138,8 +140,8 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	type key struct{ model, kind string }
 	type group struct {
 		ModelPerformance
-		failed                                   int
-		durations, ttfts, loads, prefill, decode []float64
+		failed                                                 int
+		durations, ttfts, firstAnswers, loads, prefill, decode []float64
 	}
 	groups := map[key]*group{}
 	for rows.Next() {
@@ -147,9 +149,9 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		var provider Provider
 		var succeeded bool
 		var duration float64
-		var ttft, load, prefill, decode sql.NullFloat64
+		var ttft, firstAnswer, load, prefill, decode sql.NullFloat64
 		var prompt, output, cached int64
-		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output, &cached); err != nil {
+		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &firstAnswer, &load, &prefill, &decode, &prompt, &output, &cached); err != nil {
 			return nil, err
 		}
 		g := groups[k]
@@ -169,7 +171,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		for _, m := range []struct {
 			value sql.NullFloat64
 			into  *[]float64
-		}{{ttft, &g.ttfts}, {load, &g.loads}, {prefill, &g.prefill}, {decode, &g.decode}} {
+		}{{ttft, &g.ttfts}, {firstAnswer, &g.firstAnswers}, {load, &g.loads}, {prefill, &g.prefill}, {decode, &g.decode}} {
 			if m.value.Valid {
 				*m.into = append(*m.into, m.value.Float64)
 			}
@@ -183,7 +185,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		p := g.ModelPerformance
 		p.ErrorRate = float64(g.failed) / float64(p.Samples)
 		p.MedianMs, p.P95Ms = Percentile(g.durations, 50), Percentile(g.durations, 95)
-		p.TTFTMs, p.LoadMs, p.PrefillTPS, p.DecodeTPS = Mean(g.ttfts), Mean(g.loads), Mean(g.prefill), Mean(g.decode)
+		p.TTFTMs, p.FirstAnswerMs, p.LoadMs, p.PrefillTPS, p.DecodeTPS = Mean(g.ttfts), Mean(g.firstAnswers), Mean(g.loads), Mean(g.prefill), Mean(g.decode)
 		out = append(out, p)
 	}
 	slices.SortFunc(out, func(a, b ModelPerformance) int {

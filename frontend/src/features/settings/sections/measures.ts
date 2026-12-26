@@ -70,6 +70,7 @@ export const averages = (m: StoreModelPerformance): Stat[] => [
   seconds("Median", m.medianMs),
   seconds("Slow", m.p95Ms),
   seconds("First Token", m.ttftMs),
+  seconds("First Answer", m.firstAnswerMs),
   shown("Decode", m.decodeTps, "tok/s"),
   shown("Prefill", m.prefillTps, "tok/s"),
   seconds("Load", m.loadMs),
