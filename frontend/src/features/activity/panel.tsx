@@ -186,7 +186,7 @@ export default function QueuePanel(props: { close: () => void }) {
   const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
   const entryMove = (e: Entry): MoveActions | undefined => {
     if (!movable(e)) return undefined;
-    const peersOf = () => ids().filter((id) => entryOf(id).dream === e.dream);
+    const peersOf = () => ids().filter((id) => entryOf(id).bucket === e.bucket);
     const at = peersOf().indexOf(e.id);
     if (at < 0 || peersOf().length <= 1) return undefined;
     const moveTo = (delta: number | "front" | "back") => {

@@ -253,7 +253,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if cloud {
-			return s.Cloud.Chat(ctx, input.Model, messages)
+			return radiance.RetryCloudChat(ctx, s.Cloud.Chat, input.Model, messages)
 		}
 		// A local model answers without reasoning first and in a JSON object where its card offers
 		// them; one the catalogue can't list now answers as it is.

@@ -1,6 +1,7 @@
 import { Plus, Upload } from "lucide";
 import { Show } from "solid-js";
 
+import { useFacets } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
@@ -81,13 +82,27 @@ export function PickerBar(props: {
     Number(props.filters.source !== "characters" && props.filters.verdict !== fresh.verdict);
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
   const media = () => props.filters.source !== "characters";
+  const galleryFacets = useFacets(
+    () => ({
+      origin: props.filters.source === "uploads" ? "upload" : undefined,
+      kind: props.filters.source === "gallery" ? props.filters.kind : undefined,
+      q: props.q || undefined,
+    }),
+    media,
+  );
+  const ratingOptions = () => {
+    const available = galleryFacets.data?.ratings;
+    if (!available) return RATING_OPTIONS;
+    const present = new Set(available.map((r) => r.value));
+    return RATING_OPTIONS.filter((o) => o.value === props.filters.verdict || present.has(o.value));
+  };
   const facets = (): FilterFacet[] => [
-    ...(media()
+    ...(media() && ratingOptions().length > 0
       ? [
           {
             title: "Rating",
             value: props.filters.verdict,
-            options: RATING_OPTIONS,
+            options: ratingOptions(),
             onChange: (verdict: string) => set({ verdict }),
           },
         ]
