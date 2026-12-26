@@ -8,6 +8,19 @@ test("Upkeep's Preview says what it found on its own row @shared", async ({ page
   await expect(preview).toBeInViewport();
 });
 
+test("Upkeep's Export Settings links to the YAML export without secrets @shared", async ({
+  page,
+  request,
+}) => {
+  await open(page, "/administration/upkeep");
+  const link = page.getByRole("link", { name: "Export", exact: true });
+  await expect(link).toHaveAttribute("href", "/api/settings/export");
+  const res = await request.get("/api/settings/export");
+  expect(res.status()).toBe(200);
+  const body = await res.text();
+  expect(body).toContain("# Exported from Studio.");
+});
+
 test("A run that fails says so: in desktop's corner, in a phone's header", async ({ page }) => {
   await page.route("**/api/library/normalise", (route) =>
     route.fulfill({ status: 500, json: { error: "Couldn't read the catalogue." } }),
