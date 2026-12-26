@@ -26,20 +26,23 @@ import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { pauseAll } from "./about";
-import { createReorder } from "./drag";
+import { createReorder, MoveButtons, type MoveActions } from "./drag";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {
   entries,
+  groupSections,
   linePositions,
   movable,
   ownFirst,
+  placedBlock,
   placedRun,
   useNow,
   waitSeconds,
   wantedJob,
+  type BucketGroup,
   type Entry,
-  type Section,
+  type SectionGroup,
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { Transfers } from "./transfers";
@@ -175,28 +178,64 @@ export default function QueuePanel(props: { close: () => void }) {
     };
     return () => cancelAnimationFrame(frame);
   });
-  // A box for each section, its runs and jobs in the list's order: a run under a quiet row saying what
-  // it is, a job of its own naming who asked on its detail line.
-  const sections = createMemo(() => {
-    if (!ready()) return [];
-    const out: {
-      section: Section;
-      jobs: number;
-      blocks: { entry: Entry; rows: number }[];
-    }[] = [];
-    let left = shown();
-    for (const e of rows().slice(0, listed())) {
-      if (left <= 0) break;
-      let last = out.at(-1);
-      if (last?.section !== e.section)
-        out.push((last = { section: e.section, jobs: 0, blocks: [] }));
-      last.blocks.push({ entry: e, rows: left });
-      last.jobs += e.jobs.length;
-      left -= e.jobs.length;
-    }
-    return out;
-  });
+  // Group entries by status (Running, Waiting, Failed), and inside each section separate
+  // generation types (Images, Videos, Audio, Upscales) and Dream.
+  const sections = createMemo(() =>
+    ready() ? groupSections(rows().slice(0, listed()), shown()) : [],
+  );
   const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
+  const entryMove = (e: Entry): MoveActions | undefined => {
+    if (!movable(e)) return undefined;
+    const peersOf = () => ids().filter((id) => entryOf(id).dream === e.dream);
+    const at = peersOf().indexOf(e.id);
+    if (at < 0 || peersOf().length <= 1) return undefined;
+    const moveTo = (delta: number | "front" | "back") => {
+      const current = peersOf();
+      const idx = current.indexOf(e.id);
+      if (idx < 0) return;
+      const targetIndex =
+        delta === "front" ? 0 : delta === "back" ? current.length - 1 : idx + delta;
+      if (targetIndex < 0 || targetIndex >= current.length || targetIndex === idx) return;
+      const target = entryOf(current[targetIndex]!);
+      const targetIds = target.jobs.filter((j) => j.status === "queued").map((j) => j.id);
+      const movingIds = e.jobs.filter((j) => j.status === "queued").map((j) => j.id);
+      const placement = placedBlock(
+        line(),
+        movingIds,
+        targetIndex < idx ? { before: targetIds } : { after: targetIds },
+      );
+      void move.mutate(placement).catch(() => {});
+    };
+    return {
+      canUp: at > 0,
+      canDown: at < peersOf().length - 1,
+      onUp: () => moveTo(-1),
+      onDown: () => moveTo(1),
+      onFront: () => moveTo("front"),
+      onBack: () => moveTo("back"),
+    };
+  };
+  const bucketMove = (sec: SectionGroup, bucket: BucketGroup): MoveActions | undefined => {
+    if (sec.section !== "Waiting" || bucket.dream) return undefined;
+    const movableBuckets = sec.buckets.filter((b) => !b.dream && b.waitingIds.length > 0);
+    const at = movableBuckets.findIndex((b) => b.bucket === bucket.bucket);
+    if (at < 0 || movableBuckets.length <= 1) return undefined;
+    const swap = (targetIndex: number) => {
+      const target = movableBuckets[targetIndex]!;
+      const placement = placedBlock(
+        line(),
+        bucket.waitingIds.slice(0, 100),
+        targetIndex < at ? { before: target.waitingIds } : { after: target.waitingIds },
+      );
+      void move.mutate(placement).catch(() => {});
+    };
+    return {
+      canUp: at > 0,
+      canDown: at < movableBuckets.length - 1,
+      onUp: () => at > 0 && swap(at - 1),
+      onDown: () => at < movableBuckets.length - 1 && swap(at + 1),
+    };
+  };
   return (
     <>
       <Notices close={props.close} />
@@ -216,22 +255,51 @@ export default function QueuePanel(props: { close: () => void }) {
               {(s) => (
                 <div role="listitem">
                   <Group title={s().section} note={s().jobs}>
-                    <For each={s().blocks} keyed={(b) => b.entry.id}>
-                      {(b) => (
-                        <Show
-                          when={b().entry.total > 1}
-                          fallback={
-                            <JobRow job={b().entry.jobs[0]!} ctx={ctx} drag={drag(b().entry)} />
-                          }
-                        >
-                          <RunGroup
-                            entry={b().entry}
-                            rows={b().rows}
-                            ctx={ctx}
-                            drag={drag(b().entry)}
-                          />
-                        </Show>
-                      )}
+                    <For each={s().buckets} keyed={(b) => b.bucket}>
+                      {(bucket) => {
+                        const showHead = () => s().buckets.length > 1 || bucket().dream;
+                        const bMove = () => bucketMove(s(), bucket());
+                        return (
+                          <div class={showHead() ? "py-1 first:pt-0 last:pb-0" : undefined}>
+                            <Show when={showHead()}>
+                              <div class="flex min-h-8 items-center justify-between gap-2 border-b border-separator/60 py-1">
+                                <span class="text-xs font-medium tracking-wide text-muted uppercase">
+                                  {bucket().label}
+                                  <span class="ml-1.5 font-normal tabular-nums">
+                                    {bucket().jobs}
+                                  </span>
+                                </span>
+                                <MoveButtons label={bucket().label} move={bMove()} />
+                              </div>
+                            </Show>
+                            <div class="divide-y divide-separator">
+                              <For each={bucket().blocks} keyed={(b) => b.entry.id}>
+                                {(b) => (
+                                  <Show
+                                    when={b().entry.total > 1}
+                                    fallback={
+                                      <JobRow
+                                        job={b().entry.jobs[0]!}
+                                        ctx={ctx}
+                                        drag={drag(b().entry)}
+                                        move={entryMove(b().entry)}
+                                      />
+                                    }
+                                  >
+                                    <RunGroup
+                                      entry={b().entry}
+                                      rows={b().rows}
+                                      ctx={ctx}
+                                      drag={drag(b().entry)}
+                                      move={entryMove(b().entry)}
+                                    />
+                                  </Show>
+                                )}
+                              </For>
+                            </div>
+                          </div>
+                        );
+                      }}
                     </For>
                   </Group>
                 </div>

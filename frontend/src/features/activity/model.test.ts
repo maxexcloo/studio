@@ -2,9 +2,12 @@ import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
 import {
+  bucketOf,
   entries,
   failure,
+  groupSections,
   linePositions,
+  placedBlock,
   placedRun,
   runJobTitle,
   runs,
@@ -244,4 +247,34 @@ test("placedRun places a dragged run before the next waiting row rather than aft
   expect(placedRun(reordered, waiting, base[2]!.id)).toEqual({ ids: [3], position: 0 });
   // Dragging run 20 below run 30 places it before run 10's tail job (position 1).
   expect(placedRun(reordered, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
+});
+
+test("groupSections separates Images, Videos, Upscales, Audio and Dream within each status section", () => {
+  const jobs = [
+    job(1, 10, "queued", { kind: "image", line: 1 }),
+    job(2, 20, "queued", { kind: "video", line: 2 }),
+    job(3, 30, "queued", { kind: "image", action: "upscale", line: 3 }),
+    job(4, 40, "queued", { kind: "image", origin: "dream", line: 4 }),
+    job(5, 50, "queued", { kind: "image", line: 5 }),
+  ];
+  expect(bucketOf(jobs[2]!)).toBe("upscale");
+  expect(bucketOf(jobs[3]!)).toBe("dream");
+  const [waitingSec] = groupSections(entries(jobs), Infinity);
+  expect(waitingSec!.section).toBe("Waiting");
+  expect(waitingSec!.buckets.map((b) => [b.label, b.waitingIds])).toEqual([
+    ["Images", [1, 5]],
+    ["Videos", [2]],
+    ["Upscales", [3]],
+    ["Dream", [4]],
+  ]);
+  // Moving the Videos bucket ahead of Images places job 2 at position 0.
+  expect(placedBlock(linePositions(jobs), [2], { before: [1, 5] })).toEqual({
+    ids: [2],
+    position: 0,
+  });
+  // Moving job 5 ahead of job 1 inside Images places job 5 at position 0.
+  expect(placedBlock(linePositions(jobs), [5], { before: [1] })).toEqual({
+    ids: [5],
+    position: 0,
+  });
 });

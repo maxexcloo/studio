@@ -30,27 +30,30 @@ export const queueChange = (
     .catch((e: Error) => void toast.error(e.message));
 
 /**
- * The prompt the assistant proposes for a change to an item, recreated on its own model or edited
- * on `generationModel`; the caller shows a failure.
+ * The prompt (or list of distinct prompts when the user asks for several) the assistant proposes
+ * for a change to an item, recreated on its own model or edited on `generationModel`.
  */
 export async function proposeChange(
   m: StoreMedia,
   ask: ChangeAsk,
   writer: string,
   context?: string,
-  edit?: { generationModel?: string },
-) {
+  edit?: { generationModel?: string; variants?: number },
+): Promise<string | string[]> {
   const out = await askAssistant({
     action: "ask-change",
     context,
     mediaId: m.id,
     model: writer,
-    generationModel: edit ? edit.generationModel : m.model,
-    mode: edit ? "edit" : "recreate",
+    generationModel: edit?.generationModel ? edit.generationModel : m.model,
+    mode: edit?.generationModel ? "edit" : "recreate",
     prompt: m.prompt,
+    ...(edit?.variants && edit.variants > 1 ? { variants: edit.variants } : {}),
     ...("template" in ask ? { templateId: ask.template } : ask),
   });
-  const next = out.patch?.prompt;
+  const variations = (out.variations ?? []).map((p) => p.trim()).filter(Boolean);
+  if (variations.length > 1) return variations;
+  const next = variations[0] ?? out.patch?.prompt;
   if (typeof next !== "string" || !next.trim() || next.trim() === m.prompt.trim())
     throw new Error("That change doesn't alter what the " + m.kind + " shows.");
   return next;

@@ -7,8 +7,8 @@ import type { MenuItem } from "../../ui/menu";
 export type Review = {
   /** What Run makes, for its failure. */
   kind: string;
-  write: () => Promise<string>;
-  run: (prompt: string) => Promise<unknown>;
+  write: () => Promise<string | string[]>;
+  run: (prompt: string | string[]) => Promise<unknown>;
   /** The menu's settings the run goes with (`choice` rows), to check or change before Run. */
   settings: () => MenuItem[];
 };

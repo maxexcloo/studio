@@ -1,5 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import {
+  ArrowDownToLine,
+  ArrowUpToLine,
   AudioLines,
   CircleAlert,
   Film,
@@ -34,7 +36,7 @@ import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { pauseRun } from "./about";
-import { Grip, type Drag } from "./drag";
+import { Grip, MoveButtons, type Drag, type MoveActions } from "./drag";
 import {
   failure,
   heading,
@@ -114,7 +116,13 @@ function Lead(props: { job: StoreJob; place?: number }) {
  * failure, and once opened what was sent and the error as reported. In a run it is titled by what
  * tells it from the run's other jobs.
  */
-export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
+export function JobRow(props: {
+  job: StoreJob;
+  ctx: RowContext;
+  run?: Entry;
+  drag?: Drag;
+  move?: MoveActions;
+}) {
   const models = useModels(),
     named = useModelName();
   const previews = usePreviews(() => props.job.id);
@@ -196,10 +204,32 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     queued()
       ? [
           ...editItem(),
+          ...(props.move?.onFront && props.move.canUp
+            ? [
+                {
+                  label: "Move to Front",
+                  icon: <Icon of={ArrowUpToLine} />,
+                  divider: editItem().length > 0,
+                  onSelect: props.move.onFront,
+                },
+              ]
+            : []),
+          ...(props.move?.onBack && props.move.canDown
+            ? [
+                {
+                  label: "Move to Back",
+                  icon: <Icon of={ArrowDownToLine} />,
+                  onSelect: props.move.onBack,
+                },
+              ]
+            : []),
           {
             // A job of its own is no run.
             label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
-            divider: editItem().length > 0,
+            divider:
+              editItem().length > 0 ||
+              !!(props.move?.onFront && props.move.canUp) ||
+              !!(props.move?.onBack && props.move.canDown),
             description: pauseRun(held()),
             icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
@@ -241,7 +271,12 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       fallback={
         <Show
           when={failed()}
-          fallback={<Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>}
+          fallback={
+            <div class="flex shrink-0 items-center">
+              <MoveButtons label="Job" move={props.move} />
+              <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
+            </div>
+          }
         >
           <Show when={job().retryable}>
             <Button size="sm" variant="ghost" label="Retry" onClick={() => retry.mutate(job().id)}>

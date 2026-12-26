@@ -26,5 +26,6 @@ var Cards = CharacterCards{
 		{"body", "Full-length picture of one person standing upright facing the camera, arms relaxed at the sides, the whole body from the top of the head to the shoes in frame with space above and below." + cardLight},
 		{"angle", "Waist-up portrait of one person turned to a three-quarter view, the head and shoulders angled away from the camera, neutral expression, the far cheek and the line of the nose clearly visible." + cardLight},
 		{"expressions", "Character expression sheet of one person: a neat two-by-two grid of head-and-shoulders portraits facing the camera, smiling at top left, laughing at top right, serious at bottom left and surprised at bottom right." + cardLight},
+		{"scene", "Medium environmental portrait of one person standing naturally in soft daylight outdoors on a quiet city street, relaxed natural posture, candid documentary photography, sharp focus."},
 	},
 }

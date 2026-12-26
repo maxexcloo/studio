@@ -3266,7 +3266,7 @@ export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
-export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; };
+export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; };
 
 export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
 

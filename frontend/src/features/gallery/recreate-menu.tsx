@@ -116,7 +116,7 @@ export function useRecreateMenu(ctx: {
           title: "Custom Change",
           label: "Change",
           action: "Recreate",
-          placeholder: "Make it night, keep the framing",
+          placeholder: "Make it night, keep the framing — or list several changes/prompts",
           long: true,
           enter: true,
           run: (change) => ctx.change(m, { change }),

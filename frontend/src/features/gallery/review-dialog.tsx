@@ -1,10 +1,12 @@
 // The Review Prompt dialog, loaded when first opened.
 import { useMutation } from "@tanstack/solid-query";
+import { Plus, X } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
@@ -43,20 +45,23 @@ export default function ReviewDialog(props: {
   open: boolean;
   onClose: () => void;
 }) {
-  const [prompt, setPrompt] = createSignal("");
+  const [prompts, setPrompts] = createSignal<string[]>([""]);
   const writer = useMutation(() => ({
     mutationFn: () => props.review.write(),
     meta: { inlineError: true },
-    onSuccess: (text: string) => setPrompt(text),
+    onSuccess: (result: string | string[]) => {
+      const list = (Array.isArray(result) ? result : [result]).filter((p) => p.trim());
+      setPrompts(list.length ? list : [""]);
+    },
   }));
   const queue = useMutation(() => ({
-    mutationFn: (text: string) => props.review.run(text),
+    mutationFn: (list: string[]) => props.review.run(list.length === 1 ? list[0]! : list),
     meta: { inlineError: true },
     onSuccess: () => props.onClose(),
   }));
   const write = () => {
     queue.reset();
-    setPrompt("");
+    setPrompts([""]);
     writer.mutate();
   };
   // Each opening writes afresh.
@@ -66,15 +71,25 @@ export default function ReviewDialog(props: {
       if (o) write();
     },
   );
+  const readyPrompts = () =>
+    prompts()
+      .map((p) => p.trim())
+      .filter(Boolean);
+  const updateAt = (index: number, value: string) =>
+    setPrompts((all) => all.map((p, i) => (i === index ? value : p)));
+  const removeAt = (index: number) =>
+    setPrompts((all) => (all.length > 1 ? all.filter((_, i) => i !== index) : all));
+  const addPrompt = () => setPrompts((all) => [...all, ""]);
   const run = (e: Event) => {
     e.preventDefault();
-    if (prompt().trim() && !writer.isPending && !queue.isPending) queue.mutate(prompt().trim());
+    const list = readyPrompts();
+    if (list.length && !writer.isPending && !queue.isPending) queue.mutate(list);
   };
   return (
     <Sheet
       open={props.open}
       onOpenChange={(o) => !o && props.onClose()}
-      title="Review Prompt"
+      title={prompts().length > 1 ? `Review Prompts (${prompts().length})` : "Review Prompt"}
       placement="right"
       tall={!desktop()}
       footer={
@@ -91,16 +106,20 @@ export default function ReviewDialog(props: {
           <Button
             type="submit"
             form="review-prompt"
-            disabled={!prompt().trim() || writer.isPending || queue.isPending}
+            disabled={!readyPrompts().length || writer.isPending || queue.isPending}
           >
-            Run
+            {readyPrompts().length > 1 ? `Run ${readyPrompts().length}` : "Run"}
           </Button>
         </DialogFooter>
       }
     >
       {/* A phone's sheet is full height, which the prompt takes rather than leaving it bare. */}
       <form id="review-prompt" onSubmit={run} class="flex min-h-full flex-col gap-4">
-        <p class="text-sm text-muted">Edit the assistant's prompt before it runs.</p>
+        <p class="text-sm text-muted">
+          {prompts().length > 1
+            ? "Edit or remove prompts before queueing each one."
+            : "Edit the assistant's prompt before it runs."}
+        </p>
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
         <Failure
           title={
@@ -109,23 +128,63 @@ export default function ReviewDialog(props: {
           error={queue.error}
         />
         {/* The field stays while the prompt is written, so the dialog keeps its size. */}
-        <div class="relative flex flex-1">
-          <TextArea
-            hideLabel
-            label="Prompt"
-            class="flex-1"
-            value={prompt()}
-            onChange={setPrompt}
-            readOnly={writer.isPending}
-            rows={3}
-            // Desktop types straight into the prompt; phones keep the keyboard down until a tap.
-            ref={(el) => desktop() && requestAnimationFrame(() => el.focus())}
-          />
-          <Show when={writer.isPending}>
-            <LoadingState label="Writing Prompt…" class="absolute inset-0" />
-          </Show>
-        </div>
-        <Show when={props.review.settings().length}>
+        <Show
+          when={prompts().length > 1}
+          fallback={
+            <div class="relative flex flex-1">
+              <TextArea
+                hideLabel
+                label="Prompt"
+                class="flex-1"
+                value={prompts()[0] ?? ""}
+                onChange={(v) => updateAt(0, v)}
+                readOnly={writer.isPending}
+                rows={3}
+                // Desktop types straight into the prompt; phones keep the keyboard down until a tap.
+                ref={(el) => desktop() && requestAnimationFrame(() => el.focus())}
+              />
+              <Show when={writer.isPending}>
+                <LoadingState label="Writing Prompt…" class="absolute inset-0" />
+              </Show>
+            </div>
+          }
+        >
+          <div class="space-y-3">
+            <For each={prompts()} keyed={false}>
+              {(text, i) => (
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-muted">Prompt {i + 1}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      label={`Remove Prompt ${i + 1}`}
+                      onClick={() => removeAt(i)}
+                    >
+                      <Icon of={X} />
+                    </Button>
+                  </div>
+                  <TextArea
+                    hideLabel
+                    label={`Prompt ${i + 1}`}
+                    value={text()}
+                    onChange={(v) => updateAt(i, v)}
+                    rows={3}
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={!writer.isPending}>
+          <div>
+            <Button variant="ghost" size="sm" onClick={addPrompt}>
+              <Icon of={Plus} />
+              Add Prompt
+            </Button>
+          </div>
+        </Show>
+        <Show when={props.review.settings().length && prompts().length === 1}>
           <div class="grid grid-cols-2 gap-4">
             <For each={props.review.settings()} keyed={false}>
               {(item) => <Setting item={item()} />}

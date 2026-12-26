@@ -22,19 +22,19 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await wizard.getByRole("button", { name: "Next", exact: true }).click();
 
-  // The picture it started from is the face; the rest but Scene are made from it.
+  // The picture it started from is the face; the remaining 4 slots (including Scene) are made from it.
   const pictures = wizard.getByRole("group", { name: "Pictures", exact: true });
   await expect(pictures.locator("img")).toHaveCount(1);
   await wizard.getByRole("button", { name: "Make All", exact: true }).click();
   const create = wizard.getByRole("button", { name: "Create", exact: true });
   await expect(wizard.getByRole("button", { name: "Make All", exact: true })).toBeHidden();
   await expect(create).toBeEnabled();
-  await expect(pictures.locator("img")).toHaveCount(4);
+  await expect(pictures.locator("img")).toHaveCount(5);
 
   // One is dropped, and nothing is saved until Create.
   await pictures.getByRole("button", { name: "Expressions", exact: true }).click();
   await pick(page, "Remove");
-  await expect(pictures.locator("img")).toHaveCount(3);
+  await expect(pictures.locator("img")).toHaveCount(4);
   const saved = async () =>
     ((await (await request.get("/api/characters")).json()) as Record<string, unknown>[]).find(
       (c) => c.name === name,
@@ -54,7 +54,7 @@ test("New Character writes and pictures a person from one upload", async ({ page
   await edit.getByRole("button", { name: "Make", exact: true }).click();
   await expect(
     edit.getByRole("group", { name: "Pictures", exact: true }).locator("img"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   expect((await saved())!.expressions).toBeTruthy();
