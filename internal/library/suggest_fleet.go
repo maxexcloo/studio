@@ -16,9 +16,15 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// headroom is how much more than its file a model holds on its cards once loaded, for its
-// activations and working memory.
-const headroom = 1.2
+// headroom is how much more than its file a model holds on its cards once loaded, when its header
+// does not reveal tensor weights or KV cache geometry.
+const (
+	headroom          = 1.2
+	defaultKVContext  = 16384
+	ggufWeightMargin  = 1.05
+	safetensorsMargin = 1.15
+	runtimeOverhead   = 512 << 20
+)
 
 // suggestedEntry is a fleet entry worked out for a model file, the lines of YAML it is in the fleet
 // file, and why it is so.
@@ -28,11 +34,23 @@ type suggestedEntry struct {
 	Why   []string         `json:"why"`
 }
 
-// cardMemory is what one of the fleet's cards holds in all, on average: what is free on each and
-// what its resident models hold. Zero where Radiance reports no cards.
+// cardMemory is what one of the fleet's cards holds in all, on average: Radiance's reported
+// total_bytes where present, else what is free on each plus what its resident models hold. Zero
+// where Radiance reports no cards.
 func cardMemory(live radiance.Fleet) int64 {
 	if len(live.Cards) == 0 {
 		return 0
+	}
+	var reported int64
+	reportedCards := 0
+	for _, c := range live.Cards {
+		if c.TotalBytes > 0 {
+			reported += c.TotalBytes
+			reportedCards++
+		}
+	}
+	if reportedCards == len(live.Cards) {
+		return reported / int64(reportedCards)
 	}
 	var total int64
 	for _, c := range live.Cards {
@@ -44,6 +62,43 @@ func cardMemory(live radiance.Fleet) int64 {
 		}
 	}
 	return total / int64(len(live.Cards))
+}
+
+// estimateMemory works out how much VRAM a model needs loaded from its header where readable,
+// falling back to the flat headroom multiplier on its file size.
+func estimateMemory(fileSize int64, info *agent.ModelSizing) (need int64, basis string) {
+	if info != nil && info.WeightBytes > 0 {
+		if info.KVBytesPerToken > 0 {
+			ctx := defaultKVContext
+			if info.ContextLength > 0 && info.ContextLength < ctx {
+				ctx = info.ContextLength
+			}
+			kv := info.KVBytesPerToken * int64(ctx)
+			need = int64(float64(info.WeightBytes)*ggufWeightMargin) + kv + runtimeOverhead
+			label := "GGUF"
+			if info.Architecture != "" {
+				label = info.Architecture + " GGUF"
+			}
+			return need, fmt.Sprintf("Its %s holds %s of weights and about %s of KV cache at %s context (%s loaded)",
+				label, gigabytes(info.WeightBytes), gigabytes(kv), contextLabel(ctx), gigabytes(need))
+		}
+		need = max(int64(float64(info.WeightBytes)*safetensorsMargin), info.WeightBytes+runtimeOverhead)
+		label := info.Format
+		if info.Architecture != "" {
+			label = info.Architecture
+		}
+		return need, fmt.Sprintf("Its %s weights are %s, so it needs about %s loaded",
+			label, gigabytes(info.WeightBytes), gigabytes(need))
+	}
+	need = int64(float64(fileSize) * headroom)
+	return need, fmt.Sprintf("Its file is %s, so it needs about %s loaded", gigabytes(fileSize), gigabytes(need))
+}
+
+func contextLabel(tokens int) string {
+	if tokens >= 1024 && tokens%1024 == 0 {
+		return fmt.Sprintf("%dk", tokens/1024)
+	}
+	return strconv.Itoa(tokens)
 }
 
 // commonest is the value most of values share, the first of them on a tie; "" for none.
@@ -62,15 +117,15 @@ func commonest(values []string) string {
 }
 
 // suggestFleetEntry works out a fleet entry for a model file: named by its stem, on as many cards
-// as its size needs, with the LoRA folder and slots most of the fleet's entries share.
-func suggestFleetEntry(file agent.File, entries agent.Fleet, live radiance.Fleet) suggestedEntry {
+// as its estimated memory needs, with the LoRA folder and slots most of the fleet's entries share.
+func suggestFleetEntry(file agent.File, info *agent.ModelSizing, entries agent.Fleet, live radiance.Fleet) suggestedEntry {
 	entry := agent.FleetModel{Name: strings.TrimSuffix(path.Base(file.Name), path.Ext(file.Name)), Model: file.Path, TP: 1}
 	var why []string
-	if card := cardMemory(live); card > 0 && file.Size > 0 {
-		need := int64(float64(file.Size) * headroom)
-		entry.TP = min(int((need+card-1)/card), len(live.Cards))
-		why = append(why, fmt.Sprintf("Its file is %s, so it needs about %s loaded; each card holds about %s, so it takes %s.",
-			gigabytes(file.Size), gigabytes(need), gigabytes(card), plural(entry.TP, "card")))
+	if card := cardMemory(live); card > 0 && (file.Size > 0 || (info != nil && info.WeightBytes > 0)) {
+		need, basis := estimateMemory(file.Size, info)
+		entry.TP = min(max(int((need+card-1)/card), 1), len(live.Cards))
+		why = append(why, fmt.Sprintf("%s; each card holds about %s, so it takes %s.",
+			basis, gigabytes(card), plural(entry.TP, "card")))
 	} else {
 		why = append(why, "Radiance didn't report its cards, so it starts on one.")
 	}
@@ -142,5 +197,9 @@ func (l library) suggestFleet(w http.ResponseWriter, r *http.Request, a store.Ac
 	if err != nil {
 		live = radiance.Fleet{}
 	}
-	plugin.JSON(w, http.StatusOK, suggestFleetEntry(listing.Files[i], entries, live))
+	var info *agent.ModelSizing
+	if sizing, err := l.Agent.Sizing(ctx, modelKind, listing.Files[i].Name); err == nil && sizing.WeightBytes > 0 {
+		info = &sizing
+	}
+	plugin.JSON(w, http.StatusOK, suggestFleetEntry(listing.Files[i], info, entries, live))
 }

@@ -236,6 +236,12 @@ func (c *Client) Header(ctx context.Context, directory, name string) (map[string
 	return metadata, c.do(ctx, http.MethodGet, "/v1/headers/"+url.PathEscape(directory)+"/"+escapeName(name), nil, &metadata)
 }
 
+// Sizing reads a GGUF or safetensors model file's header for its weight size and KV geometry.
+func (c *Client) Sizing(ctx context.Context, directory, name string) (ModelSizing, error) {
+	var sizing ModelSizing
+	return sizing, c.do(ctx, http.MethodGet, "/v1/sizing/"+url.PathEscape(directory)+"/"+escapeName(name), nil, &sizing)
+}
+
 // PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
 func (c *Client) PatchLoRAMetadata(ctx context.Context, name string, patch map[string]any) (map[string]any, error) {
 	var merged map[string]any
