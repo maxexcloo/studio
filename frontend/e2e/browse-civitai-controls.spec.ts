@@ -46,7 +46,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
 });
 
-test("A phone's toolbar is the gallery's: the place, search, Sort and Filters, then View, Refresh and Select", async ({
+test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, View, Refresh and Select", async ({
   page,
 }) => {
   test.skip(!isPhone(page), "Desktop's toolbar has the room for its gap");
@@ -61,8 +61,8 @@ test("A phone's toolbar is the gallery's: the place, search, Sort and Filters, t
   const order = [
     await x(/^Places: /),
     await x("Search Models"),
-    await x(/^Sort: /),
     await x("Filters"),
+    await x(/^Sort: /),
     await x("View"),
     await x("Refresh"),
     await x("Select"),

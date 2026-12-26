@@ -349,7 +349,13 @@ func TestDeckFacetsAndFiltersCoverFormatAspectLengthAndLora(t *testing.T) {
 		if err := add("set", "video", "long wave", "h3", "motion", 1024, 1024, 15); err != nil {
 			return err
 		}
-		return add("single", "video", "short wave", "h3", "", 1280, 720, 4)
+		if err := add("single", "video", "medium wave", "h3", "", 1280, 720, 8.04); err != nil {
+			return err
+		}
+		if err := add("single", "video", "extended wave", "h3", "", 1280, 720, 22); err != nil {
+			return err
+		}
+		return add("single", "video", "short wave", "h3", "", 1280, 720, 5.04)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -369,7 +375,7 @@ func TestDeckFacetsAndFiltersCoverFormatAspectLengthAndLora(t *testing.T) {
 		return p
 	}
 	all := fetch("")
-	if all.Total != 4 || all.Facets == nil {
+	if all.Total != 6 || all.Facets == nil {
 		t.Fatalf("total=%d facets=%+v", all.Total, all.Facets)
 	}
 	if !slices.Equal(all.Facets.Aspects, []string{"landscape", "portrait", "square"}) ||
@@ -386,10 +392,76 @@ func TestDeckFacetsAndFiltersCoverFormatAspectLengthAndLora(t *testing.T) {
 	if got := fetch("lora=ink"); got.Total != 1 || got.Cards[0].Prompt != "wide reef" {
 		t.Fatalf("lora=ink: %+v", got)
 	}
+	if got := fetch("length=short"); got.Total != 1 || got.Cards[0].Prompt != "short wave" {
+		t.Fatalf("length=short: %+v", got)
+	}
+	if got := fetch("length=medium"); got.Total != 1 || got.Cards[0].Prompt != "medium wave" {
+		t.Fatalf("length=medium: %+v", got)
+	}
 	if got := fetch("length=long"); got.Total != 1 || got.Cards[0].Prompt != "long wave" {
 		t.Fatalf("length=long: %+v", got)
 	}
-	if got := fetch("length=short"); got.Total != 1 || got.Cards[0].Prompt != "short wave" {
-		t.Fatalf("length=short: %+v", got)
+	if got := fetch("length=extended"); got.Total != 1 || got.Cards[0].Prompt != "extended wave" {
+		t.Fatalf("length=extended: %+v", got)
+	}
+}
+
+func TestSeededMixedDeckIsStableAndPutsUndoneCardFirst(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var ids []int64
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := range 25 {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,'single','image','ready',?,'x',?,'explore') RETURNING id`, a.ID, "card", i).Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	fetch := func(query string) []int64 {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
+		}
+		var p cardPage
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		out := make([]int64, len(p.Cards))
+		for i, c := range p.Cards {
+			out[i] = c.ID
+		}
+		return out
+	}
+	first := fetch("sort=mixed&seed=alpha")
+	again := fetch("sort=mixed&seed=alpha")
+	other := fetch("sort=mixed&seed=beta")
+	if !slices.Equal(first, again) {
+		t.Fatalf("same seed should return the same order: %v vs %v", first, again)
+	}
+	if slices.Equal(first, other) {
+		t.Fatalf("different seeds should vary the order: %v", first)
+	}
+	// Marking a card undone puts it right back on top regardless of the seeded order.
+	target := first[len(first)-1]
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_cards SET undone_at=1000 WHERE id=?", target)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	afterUndo := fetch("sort=mixed&seed=alpha")
+	if afterUndo[0] != target {
+		t.Fatalf("undone card %d should lead the deck, got %v", target, afterUndo)
 	}
 }

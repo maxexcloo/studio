@@ -140,3 +140,28 @@ test("a square layout carried on from the last matches one made whole", () => {
   const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
   expect(whole(at(cells.length, at(10)))).toEqual(whole(at(cells.length)));
 });
+
+test("releasing holds after odd arrivals above the view closes the seam gap cleanly", () => {
+  const cells = day(0, 12);
+  const before = layout(cells.slice(3), 390, 2, 28);
+  // Three items arrive above a 2-column viewport: the seam holds old tiles in place while scrolled down.
+  const held = layout(cells, 390, 2, 28, new Map(), false, before, undefined, 600);
+  expect(held.resume.holds.size).toBe(1);
+  const oldFirst = cells[3]!.item.id;
+  const arrivedThird = cells[2]!.item.id;
+  // While held, the old first tile sits below the 3rd arrived tile in lane 0, leaving lane 1 open beside it.
+  expect(held.tops.get(oldFirst)!).toBeGreaterThan(held.tops.get(arrivedThird)!);
+  // Releasing holds (hold = 0, as when scrolling back up to the seam or top) closes the gap completely.
+  const released = layout(cells, 390, 2, 28, new Map(), false, held, undefined, 0);
+  expect(released.resume.holds.size).toBe(0);
+  expect(released.tops.get(oldFirst)).toBe(released.tops.get(arrivedThird));
+  expect(released.tops).toEqual(layout(cells, 390, 2, 28).tops);
+});
+
+test("arrivals in a newer day create no hold on the day below", () => {
+  const older = day(1, 6);
+  const newer = day(0, 3);
+  const before = layout(older, 390, 2, 28);
+  const after = layout([...newer, ...older], 390, 2, 28, new Map(), false, before, undefined, 400);
+  expect(after.resume.holds.size).toBe(0);
+});

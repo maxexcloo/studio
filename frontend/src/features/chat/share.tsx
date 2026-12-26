@@ -39,13 +39,24 @@ const save = async (chat: string) => {
 function share(chat: string) {
   const url = save(chat);
   const text = url.then((u) => new Blob([u], { type: "text/plain" }));
-  void Promise.resolve()
-    .then(() => navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]))
-    .then(
-      () => toast.success("Public link copied."),
-      () =>
-        url.then(() => toast.error("The link is made. Copy it from the chat's menu."), reportError),
-    );
+  let writing: Promise<void>;
+  try {
+    writing = navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+  } catch (error) {
+    writing = Promise.reject(error);
+  }
+  void writing.then(
+    () => toast.success("Public link copied."),
+    () =>
+      url.then(
+        (u) =>
+          navigator.clipboard.writeText(u).then(
+            () => toast.success("Public link copied."),
+            () => toast.error("The link is made. Copy it from the chat's menu."),
+          ),
+        reportError,
+      ),
+  );
 }
 
 /**
@@ -56,14 +67,14 @@ export function shareRows(c: ChatConversation): MenuItem[] {
   if (!hasPlugin(useMe(), "shares")) return [];
   const links = ready(useChatLinks());
   const link = links?.find((l) => l.chatId === c.id);
-  const replying = c.status === "running";
+  const noCommitted = c.status === "running" && !c.preview;
   if (!link)
     return [
       {
         label: "Share…",
         description: "Makes a page anyone can read.",
         icon: <Icon of={Share} />,
-        disabled: replying || !links,
+        disabled: noCommitted || !links,
         onSelect: () =>
           confirmAction({
             title: "Share Chat",
@@ -88,7 +99,7 @@ export function shareRows(c: ChatConversation): MenuItem[] {
       label: "Update Link",
       description: "Adds what came since.",
       icon: <Icon of={RefreshCw} />,
-      disabled: replying,
+      disabled: noCommitted,
       onSelect: () =>
         void save(c.id).then(() => toast.success("Public link updated."), reportError),
     },

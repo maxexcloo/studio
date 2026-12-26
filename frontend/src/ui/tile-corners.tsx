@@ -87,13 +87,13 @@ export const TileHead = (props: {
     <span
       class={[
         "flex h-6 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-hidden",
-        reveal(props.shown),
+        props.shown === "never" ? undefined : reveal(props.shown),
       ]}
     >
-      {props.badges}
+      <Show when={props.shown !== "never"}>{props.badges}</Show>
     </span>
     <Show when={props.more}>
-      <span class={["flex gap-1", reveal(props.actions)]}>{props.more}</span>
+      <span class={["ml-auto flex shrink-0 gap-1", reveal(props.actions)]}>{props.more}</span>
     </Show>
   </div>
 );
@@ -146,7 +146,7 @@ export function TileFoot(props: {
           </Show>
         </span>
       </span>
-      <span class="relative flex shrink-0 flex-col items-end gap-1">{props.buttons}</span>
+      <span class="relative ml-auto flex shrink-0 flex-col items-end gap-1">{props.buttons}</span>
     </div>
   );
 }

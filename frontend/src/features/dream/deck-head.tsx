@@ -27,6 +27,7 @@ import {
   popJudged,
   prefs,
   pushJudged,
+  randomSeed,
   revivedShown,
   reviveLater,
   savePrefs,
@@ -108,7 +109,7 @@ const SOURCES: Record<string, string> = {
   projects: "Projects",
 };
 
-const LENGTH_ORDER = ["short", "medium", "long"] as const;
+const LENGTH_ORDER = ["short", "medium", "long", "extended"] as const;
 
 /** The deck's Filters, A–Z by section, among the traits its ready cards actually have. */
 export function DeckFilters() {
@@ -240,12 +241,12 @@ const SORTS: SortChoice<DeckView["sort"]>[][] = [
   ],
 ];
 
-/** The deck's order: mixed, or by when Dream made each card. */
+/** The deck's order: mixed (rotated each time Mixed is chosen), or by when Dream made each card. */
 export const DeckSort = () => (
   <SortMenu
     groups={SORTS}
     value={prefs.sort}
-    onChange={(sort) => savePrefs({ sort })}
+    onChange={(sort) => savePrefs(sort === "mixed" ? { sort, seed: randomSeed() } : { sort })}
     fallback="mixed"
   />
 );

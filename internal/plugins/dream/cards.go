@@ -1,8 +1,11 @@
 package dream
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -123,11 +126,11 @@ func groupOf(source string) string {
 }
 
 // deckFilter narrows the deck: by kind, aspect, format, video length, LoRA, source, model and
-// project, oldest first or mixed if asked.
+// project, oldest first or mixed (optionally seeded) if asked.
 type deckFilter struct {
-	kind, aspect, format, length, lora, source, model string
-	project                                           int64
-	oldest, mixed                                     bool
+	kind, aspect, format, length, lora, source, model, seed string
+	project                                                 int64
+	oldest, mixed                                           bool
 }
 
 var cardFormats = []string{"single", "pair", "set"}
@@ -139,9 +142,10 @@ var cardAspects = map[string]string{
 }
 
 var cardLengths = map[string]string{
-	"short":  "m.duration > 0 AND m.duration <= 5",
-	"medium": "m.duration > 5 AND m.duration <= 10",
-	"long":   "m.duration > 10",
+	"short":    "m.duration > 0 AND m.duration <= 6.5",
+	"medium":   "m.duration > 6.5 AND m.duration <= 11",
+	"long":     "m.duration > 11 AND m.duration <= 19",
+	"extended": "m.duration > 19",
 }
 
 func aspectOf(width, height int) string {
@@ -161,13 +165,16 @@ func lengthOf(kind string, duration float64) string {
 	if kind != "video" || duration <= 0 {
 		return ""
 	}
-	if duration <= 5 {
+	if duration <= 6.5 {
 		return "short"
 	}
-	if duration <= 10 {
+	if duration <= 11 {
 		return "medium"
 	}
-	return "long"
+	if duration <= 19 {
+		return "long"
+	}
+	return "extended"
 }
 
 // mixedPool is how many of the newest ready cards a mixed deck is drawn from.
@@ -221,6 +228,39 @@ func interleave[T any](a, b []T, key func(T) string) []T {
 	return out
 }
 
+// mixSeed derives an affine permutation modulo the prime 4294967311, matching store.Gallery's Shuffle.
+func mixSeed(seed string) (uint64, uint64) {
+	sum := sha256.Sum256([]byte(seed))
+	return 1 + uint64(binary.BigEndian.Uint32(sum[:4]))%4294967310, uint64(binary.BigEndian.Uint32(sum[4:8]))
+}
+
+// pickSeeded orders pool deterministically by seed, then takes up to n cards keeping consecutive
+// cards unlike each other where another remains.
+func pickSeeded(pool []mixedCandidate, n int, seed string, key func(mixedCandidate) string) []mixedCandidate {
+	a, b := mixSeed(seed)
+	hash := func(id int64) uint64 { return (uint64(id)*a + b) % 4294967311 }
+	ordered := slices.Clone(pool)
+	slices.SortFunc(ordered, func(x, y mixedCandidate) int {
+		if d := cmp.Compare(hash(x.id), hash(y.id)); d != 0 {
+			return d
+		}
+		return cmp.Compare(x.id, y.id)
+	})
+	out := make([]mixedCandidate, 0, min(n, len(ordered)))
+	for len(ordered) > 0 && len(out) < n {
+		i := 0
+		if len(out) > 0 {
+			last := key(out[len(out)-1])
+			if j := slices.IndexFunc(ordered, func(c mixedCandidate) bool { return key(c) != last }); j >= 0 {
+				i = j
+			}
+		}
+		out = append(out, ordered[i])
+		ordered = slices.Delete(ordered, i, i+1)
+	}
+	return out
+}
+
 // apart counts only actual comparisons apart from the feed's other ready cards, against
 // comparisonUnseen, so multi-result love pairs and series sets never starve comparisons.
 const apart = `(c.source='comparison')`
@@ -253,6 +293,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		lora:    query.Get("lora"),
 		source:  query.Get("source"),
 		model:   query.Get("model"),
+		seed:    query.Get("seed"),
 		project: projectID,
 		oldest:  view == "active" && sort == "oldest",
 		mixed:   view == "active" && (sort == "" || sort == "mixed"),
@@ -270,7 +311,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	if _, ok := cardLengths[f.length]; f.length != "" && !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Choose short, medium or long")
+		plugin.Problem(w, http.StatusBadRequest, "Choose short, medium, long or extended")
 		return
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
@@ -305,12 +346,36 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 				return err
 			}
 		}
-		if f.mixed {
+		var undone []card
+		if view == "active" {
+			if undone, err = readUndoneCards(r.Context(), tx, a.ID, f, cursor, limit); err != nil {
+				return err
+			}
+		}
+		if len(undone) >= limit {
+			out.Cards = undone[:limit]
+		} else if f.mixed {
 			if out.Cards, err = readMixedCards(r.Context(), tx, a.ID, view, f, cursor, limit); err != nil {
 				return err
 			}
 		} else if out.Cards, err = readCards(r.Context(), tx, a.ID, view, f, cursor, limit+1); err != nil {
 			return err
+		}
+		if len(undone) > 0 && len(undone) < limit {
+			seen := make(map[int64]bool, len(undone))
+			for _, c := range undone {
+				seen[c.ID] = true
+			}
+			merged := slices.Clone(undone)
+			for _, c := range out.Cards {
+				if !seen[c.ID] {
+					merged = append(merged, c)
+					if len(merged) >= limit {
+						break
+					}
+				}
+			}
+			out.Cards = merged
 		}
 		if view == "active" {
 			if out.Total, err = countCards(r.Context(), tx, a.ID, view, f, cursor); err != nil {
@@ -514,6 +579,16 @@ func collectCards(rows *sql.Rows) ([]card, error) {
 	})
 }
 
+func readUndoneCards(ctx context.Context, tx *sql.Tx, account int64, f deckFilter, cursor int64, limit int) ([]card, error) {
+	where, args := cardsWhereSQL(account, "active", f, cursor)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, cardColumns+where+` AND c.undone_at IS NOT NULL ORDER BY c.undone_at DESC, c.id DESC LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return collectCards(rows)
+}
+
 func readCards(ctx context.Context, tx *sql.Tx, account int64, view string, f deckFilter, cursor int64, limit int) ([]card, error) {
 	clause, args := cardsFilterSQL(account, view, f, cursor)
 	args = append(args, limit)
@@ -547,9 +622,15 @@ func readMixedCards(ctx context.Context, tx *sql.Tx, account int64, view string,
 	if err != nil || len(pool) == 0 {
 		return []card{}, err
 	}
-	picked := pickMixed(pool, limit, func(c mixedCandidate) string {
+	key := func(c mixedCandidate) string {
 		return c.kind + "|" + groupOf(c.source) + "|" + c.model
-	})
+	}
+	var picked []mixedCandidate
+	if f.seed != "" {
+		picked = pickSeeded(pool, limit, f.seed, key)
+	} else {
+		picked = pickMixed(pool, limit, key)
+	}
 	ids := make([]int64, len(picked))
 	for i, c := range picked {
 		ids[i] = c.id

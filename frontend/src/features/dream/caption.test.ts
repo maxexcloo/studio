@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { plainPrompt, sideLabel, titleOf } from "./caption";
+import type { StoreMedia } from "../../api/types.gen";
+import { dateTime } from "../../lib/format";
+import { mediaCaption, mediaLoraNames, plainPrompt, sideLabel, titleOf } from "./caption";
 
 describe("plainPrompt", () => {
   it("shows H3's description without its markup", () => {
@@ -46,5 +48,49 @@ describe("sideLabel", () => {
 
   it("keeps other labels", () => {
     expect(sideLabel("cfg", "Guidance 4", name)).toBe("Guidance 4");
+  });
+});
+
+describe("card captions", () => {
+  const createdAt = new Date(2026, 4, 10, 13, 20).getTime();
+  const when = dateTime(createdAt);
+  const loraTitle = (id: string) => ({ glow: "Soft Glow" })[id];
+  const media = (patch: Partial<StoreMedia> = {}): StoreMedia =>
+    ({
+      id: 10,
+      kind: "image",
+      model: "flux-2",
+      modelName: "Flux 2",
+      createdAt,
+      duration: 0,
+      settings: {},
+      loraNames: null,
+      ...patch,
+    }) as StoreMedia;
+
+  it("formats model, active LoRAs, duration and time while skipping unnamed LoRA IDs", () => {
+    const clip = media({
+      kind: "video",
+      model: "wan-2",
+      duration: 8.04,
+      settings: {
+        loras: [
+          { name: "glow", strength: 0.7 },
+          { name: "raw_id.safetensors", strength: 1 },
+        ],
+      },
+      loraNames: { "raw_id.safetensors": "raw_id.safetensors" },
+    });
+    expect(mediaLoraNames(clip, loraTitle)).toEqual(["Soft Glow"]);
+    expect(mediaCaption(clip, "Wan 2.2", loraTitle)).toBe(`Wan 2.2 · Soft Glow · 0:08 · ${when}`);
+  });
+
+  it("omits duration on images and falls back to card createdAt when media has none", () => {
+    const img = media({
+      createdAt: 0,
+      settings: { loras: [{ name: "grain", strength: 0.5 }] },
+      loraNames: { grain: "Film Grain" },
+    });
+    expect(mediaCaption(img, "Flux 2", loraTitle, createdAt)).toBe(`Flux 2 · Film Grain · ${when}`);
   });
 });

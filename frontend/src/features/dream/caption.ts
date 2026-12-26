@@ -1,3 +1,7 @@
+import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
+import { dateTime, duration } from "../../lib/format";
+
 /** H3's description section, which holds what the clip shows; its other sections are sound. */
 const DESCRIPTION = /integrated_multimodal_description:\s*([\s\S]*?)(?:\n\s*\n|\n[a-z_]+:|$)/;
 
@@ -37,3 +41,30 @@ export function sideLabel(axis: string | undefined, label: string, name: (id: st
   const [, lead, id] = /^(With|Without) (.+)$/.exec(label) ?? [];
   return id ? `${lead} ${name(id)}` : label.split(" + ").map(name).join(" + ");
 }
+
+/** The Library names of any LoRAs `media` used, skipping unnamed raw IDs. */
+export const mediaLoraNames = (
+  media?: StoreMedia,
+  loraTitle?: (id: string) => string | undefined,
+) =>
+  (media?.settings?.loras ?? [])
+    .map((l) => named(l.name, loraTitle?.(l.name), media?.loraNames?.[l.name]))
+    .filter((name): name is string => !!name);
+
+/** Consistent metadata line for a deck card: model, LoRAs, clip length, and when it was made. */
+export const mediaCaption = (
+  media: StoreMedia | undefined,
+  model: string | undefined,
+  loraTitle?: (id: string) => string | undefined,
+  createdAt?: number,
+) => {
+  const time = media?.createdAt || createdAt || 0;
+  return [
+    model,
+    ...mediaLoraNames(media, loraTitle),
+    media?.duration ? duration(media.duration) : "",
+    time > 0 ? dateTime(time) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};

@@ -58,8 +58,17 @@ const drags = matchMedia("(pointer: fine)").matches;
  */
 export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
   const model = models?.get(m.model);
-  if (m.kind !== "audio")
-    return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
+  if (m.kind !== "audio") {
+    const loras = (m.settings?.loras ?? [])
+      .map((l) => named(l.name, m.loraNames?.[l.name]))
+      .filter((name): name is string => !!name);
+    return (
+      <>
+        <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />
+        {loras.length ? ` · ${loras.join(" · ")}` : ""}
+      </>
+    );
+  }
   if (!models) return "\u00a0";
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }

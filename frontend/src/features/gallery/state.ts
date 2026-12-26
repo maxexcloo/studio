@@ -24,7 +24,7 @@ export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
 export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "starred" | "shuffle";
 export type DateRange = "" | "today" | "week" | "month" | "year";
-export type Length = "any" | "short" | "medium" | "long";
+export type Length = "any" | "short" | "medium" | "long" | "extended";
 
 export type Choices = Record<Facet, string[]> & {
   /** One of `VIEWS` (`link.ts`), or collection:<id>. */

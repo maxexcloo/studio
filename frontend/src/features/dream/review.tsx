@@ -4,11 +4,12 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
+import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
 import { plainModelName } from "../viewer/facts";
-import { titleOf } from "./caption";
+import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
@@ -29,12 +30,13 @@ export function Review(props: {
   onLow?: () => void;
 }) {
   const me = useMe();
+  const loraTitle = useLoraTitles();
   const menus = useDeckMenus();
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
     title: m.title || titleOf(m.prompt),
-    caption: isAdmin(me) ? m.modelName : plainModelName(m.modelName),
+    caption: mediaCaption(m, isAdmin(me) ? m.modelName : plainModelName(m.modelName), loraTitle),
     media: m,
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
