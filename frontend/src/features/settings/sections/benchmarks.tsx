@@ -1,11 +1,12 @@
-import { Gauge, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { Download, Gauge, Info, X } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { BenchmarkEntry, StoreBenchmark, StoreSuite } from "../../../api/types.gen";
 import { dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { desktop } from "../../../lib/viewport";
 import {
+  useBenchmarkDetails,
   useBenchmarks,
   useDeleteBenchmark,
   useRunBenchmark,
@@ -14,13 +15,15 @@ import {
 import { useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
+import { DetailSection } from "../../../ui/detail-section";
 import { chooseMany } from "../../../ui/dialogs";
+import { ErrorMessage } from "../../../ui/error-message";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { byFamily } from "../../../ui/menu-items";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
-import { StatTable, type StatRow } from "../../../ui/stat-table";
+import { Stats, StatTable, type StatRow } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { benchmarkResult, benchmarkRun } from "./measures";
 
@@ -70,7 +73,19 @@ export function useResultSuites() {
     );
 }
 
-/** A benchmark's results that `keep` leaves, sorted by `sort`, each with Delete. */
+/** Downloads a benchmark result (its raw tool payload when present, else Studio's record) as JSON. */
+function downloadBenchmark(b: StoreBenchmark, payload: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${b.suite}-${b.model.replace(/[^\w.-]+/g, "-")}-${b.id}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** A benchmark's results that `keep` leaves, sorted by `sort`, each with Details and Delete. */
 export function BenchmarkResults(props: {
   suite: ResultSuite;
   keep: (model: string, name: string) => boolean;
@@ -79,6 +94,8 @@ export function BenchmarkResults(props: {
   const benchmarks = useBenchmarks();
   const remove = useDeleteBenchmark();
   const [deleting, setDeleting] = createSignal<StoreBenchmark>();
+  const [viewing, setViewing] = createSignal<StoreBenchmark>();
+  const shown = createMemo((prev?: StoreBenchmark) => viewing() ?? prev);
   const of = () =>
     (benchmarks.data?.results ?? []).filter(
       (b) => b.suite === props.suite && props.keep(b.model, b.modelName),
@@ -91,15 +108,20 @@ export function BenchmarkResults(props: {
         flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
         stats: benchmarkResult(b),
         trailing: (
-          <Button
-            size="sm"
-            variant="ghost"
-            label="Delete Result"
-            disabled={remove.isPending}
-            onClick={() => setDeleting(b)}
-          >
-            <Icon of={X} />
-          </Button>
+          <div class="flex items-center justify-end gap-0.5">
+            <Button size="sm" variant="ghost" label="Details" onClick={() => setViewing(b)}>
+              <Icon of={Info} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Delete Result"
+              disabled={remove.isPending}
+              onClick={() => setDeleting(b)}
+            >
+              <Icon of={X} />
+            </Button>
+          </div>
         ),
       })),
     );
@@ -118,6 +140,15 @@ export function BenchmarkResults(props: {
           rows={table().rows}
         />
       </Group>
+      <Show when={shown()}>
+        {(b) => (
+          <BenchmarkDetailModal
+            open={!!viewing()}
+            benchmark={b()}
+            onClose={() => setViewing(undefined)}
+          />
+        )}
+      </Show>
       <Confirm
         open={!!deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
@@ -129,6 +160,83 @@ export function BenchmarkResults(props: {
         <p>The result and its details are removed.</p>
       </Confirm>
     </>
+  );
+}
+
+/** Shows a stored benchmark run's metrics, tasks and raw tool payload, with JSON export. */
+function BenchmarkDetailModal(props: {
+  open: boolean;
+  benchmark: StoreBenchmark;
+  onClose: () => void;
+}) {
+  const detail = useBenchmarkDetails(() => (props.open ? props.benchmark.id : undefined));
+  const payload = createMemo(() => detail.data?.details ?? detail.data ?? props.benchmark);
+  const pretty = createMemo(() =>
+    detail.data?.details !== undefined ? JSON.stringify(detail.data.details, null, 2) : "",
+  );
+  const meta = () =>
+    [
+      SUITES[props.benchmark.suite],
+      props.benchmark.provider === "cloud" ? "Cloud" : "Radiance",
+      props.benchmark.reasoning
+        ? `Reasoning ${props.benchmark.reasoning === "on" ? "On" : "Off"}`
+        : props.benchmark.setup,
+      props.benchmark.version && `Version ${props.benchmark.version}`,
+      dateTime(props.benchmark.ranAt),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <Modal
+      open={props.open}
+      onOpenChange={(open) => !open && props.onClose()}
+      title={props.benchmark.modelName}
+      size="xl"
+      footer={
+        <DialogFooter
+          leading={
+            <Button
+              variant="secondary"
+              disabled={detail.isPending}
+              onClick={() => downloadBenchmark(props.benchmark, payload())}
+            >
+              <Icon of={Download} />
+              Export JSON
+            </Button>
+          }
+        >
+          <Button onClick={() => props.onClose()}>Done</Button>
+        </DialogFooter>
+      }
+    >
+      <div class="space-y-3">
+        <p class="text-xs text-muted">{meta()}</p>
+        <DetailSection title="Summary">
+          <Stats stats={benchmarkResult(props.benchmark)} />
+        </DetailSection>
+        <Show when={detail.isError}>
+          <ErrorMessage boxed>
+            Could not load benchmark details.{" "}
+            <button
+              type="button"
+              class="cursor-pointer underline"
+              onClick={() => void detail.refetch()}
+            >
+              Try Again
+            </button>
+          </ErrorMessage>
+        </Show>
+        <Show when={pretty()}>
+          {(json) => (
+            <DetailSection title="Raw Results" copy={{ text: json(), label: "Copy JSON" }}>
+              <pre class="max-h-96 overflow-auto rounded-lg bg-default p-3 font-mono text-xs leading-relaxed select-text">
+                {json()}
+              </pre>
+            </DetailSection>
+          )}
+        </Show>
+      </div>
+    </Modal>
   );
 }
 

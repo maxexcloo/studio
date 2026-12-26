@@ -20,6 +20,7 @@ import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
 import { Toolbar } from "../../../ui/toolbar";
@@ -204,15 +205,77 @@ export default function Workers() {
           )}
         </For>
         <Show when={cards.data?.length}>
-          <Row label="GPU Memory">
-            <div class="flex flex-col items-end text-sm text-muted tabular-nums">
+          <Row
+            label="GPU Memory"
+            hint={
+              (cards.data?.[0]?.waiting ?? 0) > 0
+                ? `${count(cards.data![0]!.waiting!, "request")} waiting for memory.`
+                : undefined
+            }
+          >
+            <div class="flex flex-col items-end gap-2 text-sm text-muted tabular-nums">
               <For each={cards.data!} keyed={(c) => c.card}>
-                {(c) => (
-                  <span>
-                    {cards.data!.length > 1 && `Card ${c().card} · `}
-                    {gib(c().freeBytes / 2 ** 30)} Free
-                  </span>
-                )}
+                {(c) => {
+                  const total = () => c().totalBytes ?? 0;
+                  const used = () => Math.max(0, total() - c().freeBytes);
+                  const pct = () => (total() > 0 ? Math.round((used() / total()) * 100) : 0);
+                  const waiting = () => c().waiting ?? 0;
+                  const tone = () => {
+                    if (total() > 0 && pct() >= 95) return "danger" as const;
+                    if (c().freeBytes <= 0 && waiting() > 0) return "danger" as const;
+                    if ((total() > 0 && pct() >= 85) || waiting() > 0) return "warning" as const;
+                    return "default" as const;
+                  };
+                  const cue = () => {
+                    if (c().freeBytes <= 0 && waiting() > 0) return "Stalled";
+                    if (total() > 0 && pct() >= 95) return "Full";
+                    if (total() > 0 && pct() >= 85) return "Tight";
+                    return "";
+                  };
+                  const cardName = () =>
+                    cards.data!.length > 1 ? `Card ${c().card}` : "GPU Memory";
+                  return (
+                    <Show
+                      when={total() > 0}
+                      fallback={
+                        <span>
+                          {cards.data!.length > 1 && `Card ${c().card} · `}
+                          {gib(c().freeBytes / 2 ** 30)} Free
+                          <Show when={cue()}>
+                            {(label) => (
+                              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
+                                {" "}
+                                · {label()}
+                              </span>
+                            )}
+                          </Show>
+                        </span>
+                      }
+                    >
+                      <div class="flex flex-col items-end gap-1">
+                        <span>
+                          {cards.data!.length > 1 && `Card ${c().card} · `}
+                          {gib(used() / 2 ** 30)} / {gib(total() / 2 ** 30)} ({pct()}%)
+                          <Show when={cue()}>
+                            {(label) => (
+                              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
+                                {" "}
+                                · {label()}
+                              </span>
+                            )}
+                          </Show>
+                        </span>
+                        <Meter
+                          label={`${cardName()} Used`}
+                          value={used()}
+                          max={total()}
+                          tone={tone()}
+                          class="w-40 max-w-full"
+                        />
+                      </div>
+                    </Show>
+                  );
+                }}
               </For>
             </div>
           </Row>

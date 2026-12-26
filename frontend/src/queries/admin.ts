@@ -230,6 +230,11 @@ export const useBenchmarks = () =>
         ? 5_000
         : false,
   }));
+export const useBenchmarkDetails = (id: () => number | undefined) =>
+  useQuery(() => ({
+    ...settingsQueries.benchmarkDetails(id() ?? 0),
+    enabled: id() !== undefined,
+  }));
 const rereadBenchmarks = () => queryClient.invalidateQueries({ queryKey: settingsKeys.benchmarks });
 export const useRunBenchmark = () =>
   useMutation(() => ({

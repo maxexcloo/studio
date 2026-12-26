@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"testing"
 	"time"
@@ -45,7 +47,12 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		t.Fatalf("listed: %+v", listed)
 	}
 	path := fmt.Sprintf("/api/admin/benchmarks/%d", speed[0].ID)
+	detail := apitest.ReadJSON[store.BenchmarkDetails](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	if detail.ID != speed[0].ID || detail.Model != speed[0].Model || len(detail.Details) == 0 {
+		t.Fatalf("benchmark details: %+v", detail)
+	}
 	apitest.Request(t, f, "DELETE", path, "", nil, 204).Body.Close()
+	apitest.Request(t, f, "GET", path, "", nil, 404).Body.Close()
 	apitest.Request(t, f, "DELETE", path, "", nil, 404).Body.Close()
 	apitest.Request(t, f, "POST", "/api/admin/benchmarks/run", `{"suite":"betterbench","model":"talker","quick":true}`, nil, 409).Body.Close()
 
@@ -57,7 +64,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		t.Fatalf("cards with Radiance away: %+v", got)
 	}
 	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
-	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"POST", "/api/admin/benchmarks"},
+	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"GET", path}, {"POST", "/api/admin/benchmarks"},
 		{"DELETE", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
 		apitest.Request(t, f, route[0], route[1], "", nil, 403).Body.Close()
 	}
@@ -80,5 +87,26 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 	results, err := f.DB.Benchmarks(t.Context(), "", "chat")
 	if status := runner.Status(); err != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
+	}
+}
+
+func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/admin/fleet" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"version":"1.0","models":[{"id":"qwen","state":"waiting","waiting":2,"waiting_for":"accelerator"},`+
+			`{"id":"qwen:lora","adapter":true,"state":"waiting","waiting":2}],`+
+			`"cards":[{"card":0,"free_bytes":2147483648,"total_bytes":34359738368},{"card":1,"free_bytes":17179869184}]}`)
+	}))
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	got := apitest.ReadJSON[[]httpapi.Card](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200))
+	if len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 || got[0].Waiting != 2 ||
+		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 || got[1].Waiting != 2 {
+		t.Fatalf("cards: %+v", got)
 	}
 }
