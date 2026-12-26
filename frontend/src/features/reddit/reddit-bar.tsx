@@ -14,6 +14,7 @@ import { Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
+import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/reddit";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -318,18 +319,19 @@ export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; coun
     >
       <Segmented
         label="Search In"
+        class="min-w-0 shrink"
         value={listing().everywhere ? "all" : "here"}
         onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
         options={[
           {
             value: "here",
             label: (
-              <span class="block max-w-24 truncate md:max-w-48">
+              <span class="block max-w-14 truncate md:max-w-48">
                 {placeLabel(spot().place, props.reddit.places())}
               </span>
             ),
           },
-          { value: "all", label: "All of Reddit" },
+          { value: "all", label: desktop() ? "All of Reddit" : "All", title: "All of Reddit" },
         ]}
       />
     </Show>

@@ -125,7 +125,15 @@ export function Frame(props: {
       if (fingers === 0) pinching = false;
     }
   };
-  const view = () => props.display?.() ?? [];
+  const view = (): MenuItem[] => {
+    const items = props.display?.() ?? [];
+    // On phones, Review sits in View's Layout section so the toolbar keeps its 6-button budget.
+    if (desktop() || !props.onReview) return items;
+    const toggle = props.onReview;
+    const row: MenuItem = { label: "Review", checked: false, onSelect: () => toggle() };
+    const next = items.findIndex((item, i) => i > 0 && item.section);
+    return next >= 0 ? [...items.slice(0, next), row, ...items.slice(next)] : [...items, row];
+  };
   return (
     <>
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
@@ -179,7 +187,11 @@ export function Frame(props: {
                       )}
                     />
                   </Show>
-                  <Show when={props.onReview}>
+                  <Show
+                    when={
+                      props.onReview && (desktop() || props.reviewing) ? props.onReview : undefined
+                    }
+                  >
                     {(toggle) => (
                       <Button
                         variant="ghost"
