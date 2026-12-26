@@ -20,18 +20,11 @@ import (
 // A provider's limit rests until the reset it names, when it names one.
 const cloudRest = 5 * time.Minute
 
-// A blip (500/502/503/504, network/EOF drop or short 429) is retried up to maxBlipRetries times
-// with short backoff before falling back to Radiance and resting for blipRest or cloudRest.
-var blipWait = 3 * time.Second
+// blipRest is how long it stays there after a gateway that dropped, can't be reached or is restarting.
+const blipRest = 30 * time.Second
 
-const (
-	blipRest        = 30 * time.Second
-	maxBlipRetries  = 2
-	shortRetryAfter = 15 * time.Second
-)
-
-// CloudWait is how long a cloud ask may take before the cloud model counts as out: long enough
-// for a slow reply, since only failures should send work to Radiance.
+// CloudWait is how long a cloud ask, its retries included, may take before the cloud model counts
+// as out: long enough for a slow reply, since only failures should send work to Radiance.
 var CloudWait = 45 * time.Second
 
 // Assistant chooses the chat model that writes next steps and outlines results and reads images:
@@ -40,8 +33,9 @@ var CloudWait = 45 * time.Second
 type Assistant struct {
 	Model string
 	Away  string
-	// CloudChat answers a cloud model through the Cloud plugin's chat gateway, and CloudModels
-	// lists the gateway's models with whether each reads images; nil without the gateway.
+	// CloudChat answers a cloud model through the Cloud plugin's chat gateway, which retries blips
+	// itself, and CloudModels lists the gateway's models with whether each reads images; nil without
+	// the gateway.
 	CloudChat   func(ctx context.Context, model string, messages []ChatMessage) (string, error)
 	CloudModels func(ctx context.Context) ([]Model, error)
 	// Unattended reports whether nothing but Dream is running or queued, so nobody is here.
@@ -185,22 +179,6 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 	}
 	noteWriterModel(ctx, model)
 	reply, err = a.cloudChat(ctx, model, messages)
-	for attempt := 0; err != nil && ctx.Err() == nil && attempt < maxBlipRetries; attempt++ {
-		wait, retry := blipRetry(err, attempt)
-		if !retry {
-			break
-		}
-		if wait > 0 {
-			timer := time.NewTimer(wait)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return "", false, ctx.Err()
-			case <-timer.C:
-			}
-		}
-		reply, err = a.cloudChat(ctx, model, messages)
-	}
 	rest, out := cloudOut(err)
 	if err != nil && ctx.Err() != nil {
 		// The caller's own time ran out, which says nothing about the cloud model.
@@ -227,29 +205,6 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 		return "", false, nil
 	}
 	return "", false, err
-}
-
-// RetryCloudChat calls chat with the same short transient-blip retries Assistant uses, for callers
-// that pick an explicit cloud model outside Assistant's own default model.
-func RetryCloudChat(ctx context.Context, chat func(context.Context, string, []ChatMessage) (string, error), model string, messages []ChatMessage) (string, error) {
-	reply, err := chat(ctx, model, messages)
-	for attempt := 0; err != nil && ctx.Err() == nil && attempt < maxBlipRetries; attempt++ {
-		wait, retry := blipRetry(err, attempt)
-		if !retry {
-			break
-		}
-		if wait > 0 {
-			timer := time.NewTimer(wait)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return "", ctx.Err()
-			case <-timer.C:
-			}
-		}
-		reply, err = chat(ctx, model, messages)
-	}
-	return reply, err
 }
 
 func (a *Assistant) cloudChat(ctx context.Context, model string, messages []ChatMessage) (string, error) {
@@ -341,31 +296,6 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 		}
 	}
 	return "", false
-}
-
-// blipRetry reports whether a cloud error is a transient blip worth retrying immediately, and how
-// long to wait before the next attempt: 500/502/503/504, network/EOF drops, and short 429s.
-func blipRetry(err error, attempt int) (time.Duration, bool) {
-	backoff := time.Duration(attempt+1) * blipWait
-	if status, ok := errors.AsType[*remote.Error](err); ok {
-		if IsBillingError(status.Status, status.Message, status.Detail) {
-			return 0, false
-		}
-		switch {
-		case status.Status == 500 || status.Status == 502 || status.Status == 503 || status.Status == 504:
-			return max(backoff, min(status.RetryAfter, shortRetryAfter)), true
-		case status.Status == 429 && status.RetryAfter > 0 && status.RetryAfter <= shortRetryAfter:
-			return status.RetryAfter, true
-		}
-		return 0, false
-	}
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return backoff, true
-	}
-	if _, network := errors.AsType[net.Error](err); network && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-		return backoff, true
-	}
-	return 0, false
 }
 
 // cloudOut reports whether a cloud failure is an outage rather than a configuration error, and how

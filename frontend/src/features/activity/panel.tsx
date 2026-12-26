@@ -34,9 +34,8 @@ import {
   groupSections,
   linePositions,
   movable,
-  ownFirst,
+  movableIds,
   placedBlock,
-  placedRun,
   useNow,
   waitSeconds,
   wantedJob,
@@ -105,26 +104,36 @@ export default function QueuePanel(props: { close: () => void }) {
   const move = useMove();
   const base = createMemo(() => (ready() ? entries(jobs.data ?? [], state.data?.done) : []));
   // Progress leaves the movable rows as they are, so a drag in hand survives it.
-  const ids = createMemo(
-    () =>
-      base()
-        .filter(movable)
-        .map((e) => e.id),
-    {
-      equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
-    },
-  );
+  const ids = createMemo(() => movableIds(base()), {
+    equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+  });
   const entryOf = (id: string) => base().find((e) => e.id === id)!;
   /** Every row with the movable ones in `order`, in their own slots; the rest stay put. */
   const arranged = (order: string[]) => {
     const next = [...order];
     return base().map((e) => (movable(e) ? entryOf(next.shift()!) : e));
   };
-  const placed = (ids: string[], id: string) => placedRun(arranged(ids), line(), id);
+  /** The rows of `e`'s bucket within `order`, the only ones it moves among. */
+  const peersOf = (e: Entry, order = ids()) =>
+    order.filter((id) => entryOf(id).bucket === e.bucket);
+  const waitingIn = (e: Entry) => e.jobs.filter((j) => j.status === "queued").map((j) => j.id);
+  /** Moves a row to the place `to` in its bucket. */
+  const moveTo = async (e: Entry, to: number) => {
+    const peers = peersOf(e),
+      at = peers.indexOf(e.id);
+    if (at < 0 || to < 0 || to >= peers.length || to === at) return;
+    const target = waitingIn(entryOf(peers[to]!));
+    await move.mutate(
+      placedBlock(line(), waitingIn(e), to < at ? { before: target } : { after: target }),
+    );
+  };
   const reorder = createReorder(
     ids,
-    (ids) => ownFirst(ids.map(entryOf)),
-    (ids, id) => move.mutate(placed(ids, id)).catch(reorder.reset),
+    (order) => order.every((id, i) => entryOf(id).bucket === entryOf(ids()[i]!).bucket),
+    (order, id) => {
+      const e = entryOf(id);
+      void moveTo(e, peersOf(e, order).indexOf(id)).catch(reorder.reset);
+    },
   );
   createEffect(ids, () => reorder.reset());
   const rows = createMemo(() => {
@@ -186,33 +195,18 @@ export default function QueuePanel(props: { close: () => void }) {
   const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
   const entryMove = (e: Entry): MoveActions | undefined => {
     if (!movable(e)) return undefined;
-    const peersOf = () => ids().filter((id) => entryOf(id).bucket === e.bucket);
-    const at = peersOf().indexOf(e.id);
-    if (at < 0 || peersOf().length <= 1) return undefined;
-    const moveTo = (delta: number | "front" | "back") => {
-      const current = peersOf();
-      const idx = current.indexOf(e.id);
-      if (idx < 0) return;
-      const targetIndex =
-        delta === "front" ? 0 : delta === "back" ? current.length - 1 : idx + delta;
-      if (targetIndex < 0 || targetIndex >= current.length || targetIndex === idx) return;
-      const target = entryOf(current[targetIndex]!);
-      const targetIds = target.jobs.filter((j) => j.status === "queued").map((j) => j.id);
-      const movingIds = e.jobs.filter((j) => j.status === "queued").map((j) => j.id);
-      const placement = placedBlock(
-        line(),
-        movingIds,
-        targetIndex < idx ? { before: targetIds } : { after: targetIds },
-      );
-      void move.mutate(placement).catch(() => {});
-    };
+    const peers = peersOf(e),
+      at = peers.indexOf(e.id),
+      last = peers.length - 1;
+    if (at < 0 || last < 1) return undefined;
+    const go = (to: number) => void moveTo(e, to).catch(() => {});
     return {
       canUp: at > 0,
-      canDown: at < peersOf().length - 1,
-      onUp: () => moveTo(-1),
-      onDown: () => moveTo(1),
-      onFront: () => moveTo("front"),
-      onBack: () => moveTo("back"),
+      canDown: at < last,
+      onUp: () => go(at - 1),
+      onDown: () => go(at + 1),
+      onFront: () => go(0),
+      onBack: () => go(last),
     };
   };
   const bucketMove = (sec: SectionGroup, bucket: BucketGroup): MoveActions | undefined => {
@@ -224,7 +218,7 @@ export default function QueuePanel(props: { close: () => void }) {
       const target = movableBuckets[targetIndex]!;
       const placement = placedBlock(
         line(),
-        bucket.waitingIds.slice(0, 100),
+        bucket.waitingIds,
         targetIndex < at ? { before: target.waitingIds } : { after: target.waitingIds },
       );
       void move.mutate(placement).catch(() => {});

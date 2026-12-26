@@ -17,16 +17,25 @@ import (
 
 var transientBackoff = []time.Duration{time.Second, 3 * time.Second}
 
+// shortRetryAfter is the longest a provider may ask to be left alone for the call to wait it out.
+const shortRetryAfter = 15 * time.Second
+
 // retryTransient retries a gateway or download call on transient network/5xx/short-429 blips.
 func retryTransient[T any](ctx context.Context, fn func() (T, error)) (T, error) {
+	return retry(ctx, transientDelay, fn)
+}
+
+// retry calls fn again while delayOf gives its error a wait, up to once for each of transientBackoff.
+func retry[T any](ctx context.Context, delayOf func(error, time.Duration) (time.Duration, bool), fn func() (T, error)) (T, error) {
 	var zero T
 	for attempt := 0; ; attempt++ {
 		val, err := fn()
 		if err == nil || attempt >= len(transientBackoff) || ctx.Err() != nil {
 			return val, err
 		}
-		delay, ok := transientDelay(err, transientBackoff[attempt])
-		if !ok {
+		delay, ok := delayOf(err, transientBackoff[attempt])
+		// A wait past the caller's own time returns what failed rather than running that time out.
+		if deadline, set := ctx.Deadline(); !ok || set && time.Until(deadline) <= delay {
 			return zero, err
 		}
 		timer := time.NewTimer(delay)
@@ -39,19 +48,28 @@ func retryTransient[T any](ctx context.Context, fn func() (T, error)) (T, error)
 	}
 }
 
+// chatDelay is transientDelay for a short reply, which a Radiance model can write instead: a limit
+// that names no reset isn't asked again.
+func chatDelay(err error, fallback time.Duration) (time.Duration, bool) {
+	if failed, ok := errors.AsType[*remote.Error](err); ok && failed.Status == 429 && failed.RetryAfter == 0 {
+		return 0, false
+	}
+	return transientDelay(err, fallback)
+}
+
 func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return 0, false
 	}
 	if failed, ok := errors.AsType[*remote.Error](err); ok {
-		if radiance.IsBillingError(failed.Status, failed.Message, "") || radiance.ContentError(failed.Status, failed.Message) {
+		if radiance.IsBillingError(failed.Status, failed.Message, failed.Detail) || radiance.ContentError(failed.Status, failed.Message) {
 			return 0, false
 		}
-		if failed.Status == 429 && failed.RetryAfter <= 15*time.Second {
+		if failed.Status == 429 && failed.RetryAfter <= shortRetryAfter {
 			return max(fallback, failed.RetryAfter), true
 		}
 		if failed.Status >= 500 && failed.Status <= 504 {
-			return fallback, true
+			return max(fallback, min(failed.RetryAfter, shortRetryAfter)), true
 		}
 		return 0, false
 	}

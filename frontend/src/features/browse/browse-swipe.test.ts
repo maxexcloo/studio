@@ -116,6 +116,10 @@ class MockElement {
     });
   }
 
+  listening(type: string) {
+    return this.listeners.get(type)?.length ?? 0;
+  }
+
   dispatch(type: string, event: Record<string, unknown>) {
     // Bubble from target up to root, matching real DOM touch event dispatch.
     for (const node of ancestors(this)) {
@@ -152,7 +156,8 @@ vi.stubGlobal("cancelAnimationFrame", () => {
   frames = [];
 });
 
-const { adjacentStep, browseSwipe, dragOffset, EDGE } = await import("./browse-swipe");
+const { adjacentStep, browseSwipe, dragOffset } = await import("./browse-swipe");
+const { EDGE } = await import("../../lib/page-pan");
 
 function flushFrames(stepMs = 200, max = 30) {
   for (let i = 0; i < max && frames.length; i++) {
@@ -451,6 +456,29 @@ describe("browseSwipe", () => {
     });
     swipeOn(nonOverflowing, 4600);
     expect(onChange).toHaveBeenCalledExactlyOnceWith("videos");
+    ctrl.destroy();
+  });
+
+  it("stays armed for the next swipe after a scroll whose tile has left the page, or that the system took", () => {
+    const pane = new MockElement({ clientWidth: 390 });
+    const ctrl = browseSwipe(pane as unknown as HTMLElement, () => ({
+      value: "images",
+      options: civitai,
+      onChange: () => {},
+    }));
+    expect(pane.listening("touchmove")).toBe(1);
+    const tile = new MockElement({ parent: pane });
+    tile.dispatch("touchstart", touchEvent(tile, [{ x: 200, y: 200 }], 1000));
+    tile.dispatch("touchmove", touchEvent(tile, [{ x: 200, y: 260 }], 1020));
+    expect(pane.listening("touchmove")).toBe(0);
+    tile.parentElement = null;
+    tile.dispatch("touchend", touchEvent(tile, [], 1040));
+    expect(pane.listening("touchmove")).toBe(1);
+
+    const other = new MockElement({ parent: pane });
+    other.dispatch("touchstart", touchEvent(other, [{ x: 200, y: 200 }], 2000));
+    other.dispatch("touchcancel", touchEvent(other, [], 2020));
+    expect(pane.listening("touchmove")).toBe(1);
     ctrl.destroy();
   });
 

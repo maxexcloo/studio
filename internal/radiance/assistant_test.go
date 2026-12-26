@@ -15,9 +15,7 @@ import (
 // A text model's outage leaves the cloud model that reads images asked, which reads them in its
 // place while a person is here.
 func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
-	wait := blipWait
-	blipWait = 0
-	t.Cleanup(func() { blipWait = wait })
+	t.Parallel()
 	text, vision := Model{ID: "cloud/text"}, Model{ID: "cloud/vision"}
 	vision.Capabilities.ImageInput = true
 	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{text, vision}, nil },
@@ -35,34 +33,27 @@ func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
 	}
 }
 
-// A gateway blip is asked again once and rests briefly; a provider's limit rests until its reset.
+// A gateway blip rests briefly; a provider's limit rests until its reset.
 func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
-	wait := blipWait
-	blipWait = 0
-	t.Cleanup(func() { blipWait = wait })
-	var calls int
-	failures := []error{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}
+	t.Parallel()
+	var failure error
 	a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
-		calls++
-		if len(failures) > 0 {
-			err := failures[0]
-			failures = failures[1:]
-			return "", err
-		}
-		return "fine", nil
+		return "", failure
 	}}
-	if reply, ok, err := a.AskCloud(t.Context(), nil); !ok || err != nil || reply != "fine" || calls != 2 {
-		t.Fatalf("a refused connection should be asked again: %q %v %v after %d calls", reply, ok, err, calls)
-	}
 	restFor := func(err error) time.Duration {
 		t.Helper()
-		failures = []error{err, err, err}
+		failure = err
 		if _, ok, _ := a.AskCloud(t.Context(), nil); ok {
 			t.Fatal("the model should be out")
 		}
 		rest := time.Until(a.until["cloud/text"])
 		delete(a.until, "cloud/text")
 		return rest
+	}
+	for _, blip := range []error{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, fmt.Errorf("read: %w", io.EOF)} {
+		if rest := restFor(blip); rest > blipRest || rest < blipRest-time.Second {
+			t.Fatalf("%v rested %v", blip, rest)
+		}
 	}
 	if rest := restFor(&remote.Error{Status: 503}); rest > blipRest || rest < blipRest-time.Second {
 		t.Fatalf("a restarting gateway rested %v", rest)
@@ -73,63 +64,9 @@ func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 	if rest := restFor(&remote.Error{Status: 429}); rest < cloudRest-time.Second {
 		t.Fatalf("a limit without a reset should rest cloudRest, rested %v", rest)
 	}
-}
-
-// 500, wrapped EOF/ErrUnexpectedEOF and short 429s retry up to twice before falling back; 401/400
-// and long 429s do not retry.
-func TestCloudRetries500EOFAndShort429(t *testing.T) {
-	wait := blipWait
-	blipWait = 0
-	t.Cleanup(func() { blipWait = wait })
-	for name, errs := range map[string][]error{
-		"http500":        {&remote.Error{Status: 500}, &remote.Error{Status: 500}},
-		"wrapped_eof":    {fmt.Errorf("read: %w", io.EOF)},
-		"unexpected_eof": {fmt.Errorf("stream: %w", io.ErrUnexpectedEOF), io.ErrUnexpectedEOF},
-		"short_429":      {&remote.Error{Status: 429, RetryAfter: time.Millisecond}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			remaining := append([]error(nil), errs...)
-			calls := 0
-			a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
-				calls++
-				if len(remaining) > 0 {
-					err := remaining[0]
-					remaining = remaining[1:]
-					return "", err
-				}
-				return "ok", nil
-			}}
-			if reply, ok, err := a.AskCloud(t.Context(), nil); !ok || err != nil || reply != "ok" || calls != len(errs)+1 {
-				t.Fatalf("got reply=%q ok=%v err=%v calls=%d, want %d", reply, ok, err, calls, len(errs)+1)
-			}
-		})
-	}
-	// Wrapped EOF exhausting retries rests briefly and falls back.
-	calls := 0
-	a := &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
-		calls++
-		return "", fmt.Errorf("read: %w", io.EOF)
-	}}
-	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || calls != maxBlipRetries+1 || !a.CloudOut() {
-		t.Fatalf("exhausted EOF: ok=%v err=%v calls=%d out=%v", ok, err, calls, a.CloudOut())
-	}
-	// Long 429 does not retry and rests for RetryAfter.
-	calls = 0
-	a = &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
-		calls++
-		return "", &remote.Error{Status: 429, RetryAfter: time.Minute}
-	}}
-	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || calls != 1 {
-		t.Fatalf("long 429 should not retry: ok=%v err=%v calls=%d", ok, err, calls)
-	}
-	// 401 returns immediately without retrying.
-	calls = 0
-	a = &Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []ChatMessage) (string, error) {
-		calls++
-		return "", &remote.Error{Status: 401}
-	}}
-	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err == nil || calls != 1 {
-		t.Fatalf("401 should fail immediately: ok=%v err=%v calls=%d", ok, err, calls)
+	failure = &remote.Error{Status: 401}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err == nil || a.CloudOut() {
+		t.Fatalf("a rejected key should fail without resting: %v %v", ok, err)
 	}
 }
 

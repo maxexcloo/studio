@@ -86,7 +86,7 @@ export function ExternalViewer(props: {
   /** The bar's actions for the item at `index`, by name. */
   actions?: (index: number) => ExternalAction[];
   /** What a browsed item offers in their place: its first part by name, then Like, Dislike and ⋯. */
-  offer?: (index: number) => Offer;
+  offer?: (index: number) => Offer | undefined;
   details?: (index: number) => JSX.Element;
   /** What Details chooses about the item, pinned under them while they scroll. */
   detailActions?: (index: number) => JSX.Element;

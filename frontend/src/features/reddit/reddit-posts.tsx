@@ -1,35 +1,21 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
-import { scrollerOf } from "../browse/frame";
+import { createPlaced, Masonry } from "../browse/masonry";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf, shapeVersion } from "./reddit-cards";
 import { cameBack, flush, path, prefs, spot } from "./reddit-state";
 
-const GAP = 8;
 const FEED_GAP = 16;
-/** Height of a virtualised masonry band in pixels. */
-const BAND = 400;
-const MAX_WARMED = 500;
 const MAX_MEASURED = 2000;
-const warmed = new Set<string>();
 /** Measured Feed card heights by post ID and width bucket, kept across Back navigations. */
 const measured = new Map<string, number>();
 const measureKey = (id: string, width: number) =>
   `${id}:${Math.round(Math.min(width || 672, 672))}`;
-
-function warm(thumbnails: (string | undefined)[]) {
-  for (const src of thumbnails) {
-    if (!src || warmed.has(src)) continue;
-    if (warmed.size >= MAX_WARMED) warmed.delete(warmed.values().next().value!);
-    warmed.add(src);
-    new Image().src = src;
-  }
-}
 
 const tileRatio = (p: RedditPost, square: boolean) => {
   if (square) return 1;
@@ -68,86 +54,8 @@ export function Posts(props: {
     },
   );
 
-  const [box, setBox] = createSignal<{ width: number; top: number }>(
-    { width: 0, top: 0 },
-    { equals: (a, b) => a.width === b.width && a.top === b.top, ownedWrite: true },
-  );
-  const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
-
-  const measureBox = () => {
-    if (!frame) return;
-    const at = scrollerOf(frame);
-    if (!at) return;
-    setScroller(at);
-    setBox({
-      width: frame.clientWidth,
-      top:
-        frame.getBoundingClientRect().top +
-        at.scrollTop -
-        (at === document.scrollingElement ? 0 : at.getBoundingClientRect().top),
-    });
-  };
-  onSettled(measureBox);
-
-  // Virtualised Masonry & Grid in 400 px bands (same proven pattern as Civitai's Masonry).
-  const grid = createMemo(() => {
-    if (prefs.display === "feed") return { bands: [], height: 0, count: 0 };
-    shapeVersion();
-    const { width } = box();
-    const columns = columnsOn(prefs.columns);
-    const square = prefs.display === "grid";
-    const gap = flush() ? 0 : GAP;
-    const lane = (width - gap * (columns - 1)) / columns;
-    const edge = (at: number) => (gap ? at * (lane + gap) : Math.round(at * lane));
-    const lanes = Array<number>(columns).fill(0);
-    const bands: {
-      post: RedditPost;
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    }[][] = [];
-    if (width > 0) {
-      for (const post of props.posts) {
-        const top = Math.min(...lanes);
-        const at = lanes.indexOf(top);
-        const height = Math.max(80, Math.round(lane / tileRatio(post, square)));
-        const band = Math.floor(top / BAND);
-        while (bands.length <= band) bands.push([]);
-        const left = edge(at);
-        const tileWidth = gap ? lane : edge(at + 1) - left;
-        bands[band]!.push({ post, left, top: top - band * BAND, width: tileWidth, height });
-        lanes[at] = top + height + gap;
-      }
-    }
-    const height = Math.max(0, Math.max(...lanes) - gap);
-    return { bands, height, count: Math.ceil(height / BAND) };
-  });
-
-  const gridRows = createVirtualizer(scroller, () => ({
-    sizes:
-      prefs.display === "feed"
-        ? []
-        : Array.from({ length: grid().count }, (_, i) => Math.min(BAND, grid().height - i * BAND)),
-    scrollMargin: box().top,
-  }));
-
-  // Warm thumbnails three screens ahead of the current scroll band.
-  const lastBand = createMemo(() => gridRows.items().at(-1)?.index);
-  createEffect(
-    () => ({ last: lastBand(), bands: grid().bands }),
-    ({ last, bands }) => {
-      if (last === undefined || prefs.display === "feed") return;
-      const ahead = bands.slice(last + 1, last + 1 + Math.ceil((3 * innerHeight) / BAND));
-      warm(
-        ahead.flatMap((band) =>
-          band.map((tile) => tile.post.media?.[0]?.thumbnail || tile.post.preview),
-        ),
-      );
-    },
-  );
+  const placed = createPlaced();
+  const { box, scroller } = placed;
 
   // Virtualised Feed with per-post measured heights so offscreen PostCards & videos unmount cleanly.
   const [measureTick, setMeasureTick] = createSignal(0, { ownedWrite: true });
@@ -226,16 +134,7 @@ export function Posts(props: {
       <div
         ref={(el: HTMLElement) => {
           frame = el;
-          const watch = new ResizeObserver(measureBox);
-          watch.observe(el);
-          const raf = requestAnimationFrame(() => {
-            const around = el.closest("[data-browse-scroller]");
-            if (around) watch.observe(around);
-          });
-          onCleanup(() => {
-            cancelAnimationFrame(raf);
-            watch.disconnect();
-          });
+          placed.ref(el);
           el.addEventListener(
             "click",
             (e) => (keys = { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey }),
@@ -254,36 +153,20 @@ export function Posts(props: {
         <Show
           when={prefs.display === "feed"}
           fallback={
-            <div class="relative shrink-0" style={{ height: `${grid().height}px` }}>
-              <For each={gridRows.items()} keyed={(r) => r.index}>
-                {(row) => (
-                  <div
-                    class="absolute inset-x-0 top-0"
-                    style={{ transform: `translateY(${row().index * BAND}px)` }}
-                  >
-                    <For each={grid().bands[row().index] ?? []} keyed={(t) => t.post.id}>
-                      {(tile) => (
-                        <div
-                          class="absolute"
-                          style={{
-                            left: `${tile().left}px`,
-                            top: `${tile().top}px`,
-                            width: `${tile().width}px`,
-                            height: `${tile().height}px`,
-                          }}
-                        >
-                          <PostTile
-                            {...card(() => tile().post)}
-                            square={prefs.display === "grid"}
-                            fill
-                          />
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                )}
-              </For>
-            </div>
+            <Masonry
+              items={props.posts}
+              keyOf={(p) => p.id}
+              placed={placed}
+              columns={columnsOn(prefs.columns)}
+              flush={flush()}
+              height={(p, lane) => {
+                shapeVersion();
+                return Math.max(80, lane / tileRatio(p, prefs.display === "grid"));
+              }}
+              thumbnail={(p) => p.media?.[0]?.thumbnail || p.preview}
+            >
+              {(p) => <PostTile {...card(p)} square={prefs.display === "grid"} fill />}
+            </Masonry>
           }
         >
           <div class="relative mx-auto w-full max-w-2xl" style={{ height: `${feedTotal()}px` }}>

@@ -21,6 +21,7 @@ import { MEDIA_CONTROL, VideoControls } from "../../ui/video-controls";
 import { BarAction } from "./bar-action";
 import { firstPart, reviewMoreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
+import { warmImages } from "./warm";
 
 type Action = "like" | "dislike" | "skip";
 const VERDICTS: Record<Fling, Action> = { right: "skip", left: "dislike", down: "like" };
@@ -63,21 +64,6 @@ const Light = (props: { to: Fling; class: string }) => (
     ]}
   />
 );
-
-/** Keeps ahead-of-stack image cards decoding in the background while the deck rests. */
-const MAX_WARMED_REVIEW = 500;
-const warmedUrls = new Set<string>();
-function warmBrowseImages(cards: readonly BrowseCard[]) {
-  for (const card of cards) {
-    if (card.kind !== "image" || !card.url || warmedUrls.has(card.url)) continue;
-    if (warmedUrls.size >= MAX_WARMED_REVIEW) warmedUrls.delete(warmedUrls.values().next().value!);
-    warmedUrls.add(card.url);
-    const img = new Image();
-    img.fetchPriority = "low";
-    img.decoding = "async";
-    img.src = card.url;
-  }
-}
 
 /** A video on a Browse Review card, sharing mute and play-while-seen with Dream and the viewer. */
 function BrowseClip(props: {
@@ -375,7 +361,11 @@ export function BrowseReview<T extends BrowseCard>(props: {
       if (!warmed) return [];
       return cards().slice(DEPTH, DEPTH + 6);
     },
-    (ahead) => warmBrowseImages(ahead),
+    (ahead) =>
+      warmImages(
+        ahead.map((c) => (c.kind === "image" ? c.url : undefined)),
+        true,
+      ),
   );
 
   const zoom = () => {

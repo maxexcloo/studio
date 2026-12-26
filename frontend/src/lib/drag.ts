@@ -172,6 +172,7 @@ const hasTouch = () =>
 export function pan(el: HTMLElement, h: PanHandlers) {
   let press: AbortController | undefined,
     sentinel: AbortController | undefined,
+    back: AbortController | undefined,
     taken = false,
     x0 = 0,
     y0 = 0,
@@ -189,15 +190,18 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     sentinel?.abort();
     sentinel = undefined;
   };
-  const rearmAfterTouch = () => {
+  /** Re-arms once the finger on `target` lifts, which only `target` hears once a render has taken it off the page. */
+  const rearmAfterTouch = (target: EventTarget) => {
     disarm();
-    const back = new AbortController();
+    back?.abort();
+    back = new AbortController();
+    const { signal } = back;
     const restore = () => {
-      back.abort();
+      back?.abort();
       arm();
     };
-    el.addEventListener("touchend", restore, { passive: true, signal: back.signal });
-    el.addEventListener("touchcancel", restore, { passive: true, signal: back.signal });
+    target.addEventListener("touchend", restore, { passive: true, signal });
+    target.addEventListener("touchcancel", restore, { passive: true, signal });
   };
   const clearFrame = () => {
     if (!frame) return;
@@ -214,13 +218,17 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     taken = false;
     return was;
   };
+  /** The finger has gone, so the sentinel stays armed for the next. */
+  const lost = () => {
+    if (stop()) h.cancel();
+  };
   const drop = () => {
     if (!press) return;
-    const was = stop();
-    if (was) h.cancel();
+    const target = startTarget!;
+    if (stop()) h.cancel();
     // Release the non-passive sentinel for the rest of a rejected vertical scroll so subsequent
     // touchmove frames stay off the main thread, then re-arm once the finger lifts.
-    else rearmAfterTouch();
+    else rearmAfterTouch(target);
   };
   const move = (e: TouchEvent) => {
     if (e.touches.length !== 1) return drop();
@@ -260,7 +268,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     "touchstart",
     (e) => {
       if (e.touches.length !== 1) return drop();
-      drop();
+      lost();
       const start = h.start(e);
       if (!start) return;
       const t = e.touches[0]!;
@@ -276,7 +284,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       const target = e.target!;
       target.addEventListener("touchmove", move as EventListener, { signal, passive: false });
       target.addEventListener("touchend", end as EventListener, { signal, passive: false });
-      target.addEventListener("touchcancel", drop, { signal });
+      target.addEventListener("touchcancel", lost, { signal });
     },
     { passive: true },
   );

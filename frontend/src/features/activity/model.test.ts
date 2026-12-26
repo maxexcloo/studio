@@ -7,8 +7,8 @@ import {
   failure,
   groupSections,
   linePositions,
+  movableIds,
   placedBlock,
-  placedRun,
   runJobTitle,
   runs,
   runState,
@@ -232,21 +232,20 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
 });
 
-test("placedRun places a dragged run before the next waiting row rather than after a running run's tail", () => {
-  // Run 10 has a running job (1) and a waiting job (5) at the back of the line; runs 20 and 30 wait in between.
+test("movableIds lists waiting rows as their buckets show them", () => {
   const jobs = [
     job(1, 10, "running"),
-    job(2, 20, "queued", { line: 1 }),
-    job(3, 30, "queued", { line: 2 }),
-    job(5, 10, "queued", { line: 3 }),
+    job(2, 20, "queued", { kind: "image", line: 1 }),
+    job(3, 30, "queued", { kind: "video", line: 2 }),
+    job(4, 40, "queued", { kind: "image", line: 3 }),
+    job(5, 50, "queued", { origin: "dream", line: 4 }),
   ];
-  const base = entries(jobs);
-  const waiting = linePositions(jobs);
-  // base: [Running 10, Waiting 20, Waiting 30, Waiting 10]. Dragging run 30 above run 20 places it at position 0.
-  const reordered = [base[0]!, base[2]!, base[1]!, base[3]!];
-  expect(placedRun(reordered, waiting, base[2]!.id)).toEqual({ ids: [3], position: 0 });
-  // Dragging run 20 below run 30 places it before run 10's tail job (position 1).
-  expect(placedRun(reordered, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
+  expect(movableIds(entries(jobs))).toEqual([
+    "Waiting 20",
+    "Waiting 40",
+    "Waiting 30",
+    "Waiting 50",
+  ]);
 });
 
 test("groupSections separates Images, Videos, Upscales, Audio and Dream within each status section", () => {

@@ -38,7 +38,7 @@ import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { found, matches, NoMatches, searchedSoFar, useScan } from "./civitai-find";
 import { useFollowing } from "./civitai-following";
-import { Masonry } from "./civitai-grid";
+import { Grid } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
@@ -398,7 +398,7 @@ export default function Civitai() {
         {/* Each listing has its own grid, which opens at the place it was left. */}
         <Show when={place()} keyed>
           {(at) => (
-            <Masonry items={entries()} place={at} height={height} thumbnail={thumbnail}>
+            <Grid items={entries()} place={at} height={height} thumbnail={thumbnail}>
               {(e) => (
                 <Show
                   when={view.display === "feed"}
@@ -428,7 +428,7 @@ export default function Civitai() {
                   />
                 </Show>
               )}
-            </Masonry>
+            </Grid>
           )}
         </Show>
       </ContextMenu>

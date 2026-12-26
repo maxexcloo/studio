@@ -115,47 +115,37 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		if err != nil {
 			return nil, nil, err
 		}
+		runs := []Reuse{r}
 		if len(r.Prompts) > 0 {
-			made := 0
+			runs = nil
 			for _, p := range r.Prompts {
-				p = strings.TrimSpace(p)
-				if p == "" {
+				if p = strings.TrimSpace(p); p == "" {
 					continue
 				}
 				each := r
-				each.Prompt, each.Prompts = &p, nil
-				if each.Count <= 0 {
-					each.Count = 1
-				}
-				job, err := ReuseJob(item, each)
-				if errors.Is(err, ErrInvalidJob) {
-					continue
-				}
-				if err != nil {
-					return nil, nil, err
-				}
+				each.Prompt, each.Prompts, each.Count = &p, nil, max(1, r.Count)
+				runs = append(runs, each)
+			}
+		}
+		before := len(jobs)
+		for _, run := range runs {
+			job, err := ReuseJob(item, run)
+			if errors.Is(err, ErrInvalidJob) {
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			repeat := 1
+			if job.Route() != "image" {
+				repeat = max(1, run.Count)
+			}
+			for range repeat {
 				jobs = append(jobs, job)
-				made++
 			}
-			if made == 0 {
-				skipped = append(skipped, id)
-			}
-			continue
 		}
-		job, err := ReuseJob(item, r)
-		if errors.Is(err, ErrInvalidJob) {
+		if len(jobs) == before {
 			skipped = append(skipped, id)
-			continue
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		repeat := 1
-		if job.Route() != "image" {
-			repeat = max(1, r.Count)
-		}
-		for range repeat {
-			jobs = append(jobs, job)
 		}
 	}
 	if len(jobs) == 0 {
