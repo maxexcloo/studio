@@ -9,7 +9,6 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -20,7 +19,6 @@ import (
 // vision model score what it made, or scores nothing without one.
 func TestMediaBenchMeasuresAndScores(t *testing.T) {
 	t.Parallel()
-	videoPoll = time.Millisecond
 	fake := radiancefake.New()
 	var made atomic.Int64
 	mux := http.NewServeMux()

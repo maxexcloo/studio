@@ -29,6 +29,7 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,5 +159,23 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	vectors, err := client.Embed(ctx, radiancefake.EmbedModel, []string{"a flowering gum", "a flowering gum", "rail tunnel"})
 	if err != nil || len(vectors) != 3 || !slices.Equal(vectors[0], vectors[1]) || slices.Equal(vectors[0], vectors[2]) {
 		t.Fatalf("embeddings: %+v %v", vectors, err)
+	}
+}
+
+func TestWithSamplesUsesSampleVideoDimensionsAndDuration(t *testing.T) {
+	server := httptest.NewServer(radiancefake.WithSamples(os.DirFS("../../frontend/e2e/samples")))
+	defer server.Close()
+	client := radiance.New(server.URL, "local-fixture")
+	ctx := t.Context()
+
+	video, err := client.StartVideo(ctx, map[string]json.RawMessage{
+		"model":  json.RawMessage(strconv.Quote(radiancefake.VideoModel)),
+		"prompt": json.RawMessage(`"Lenticular clouds drifting over a range"`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if video.Size != "480x270" || video.Seconds != "3" {
+		t.Fatalf("sample video metadata = size %q seconds %q, want 480x270 and 3", video.Size, video.Seconds)
 	}
 }

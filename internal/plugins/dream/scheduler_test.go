@@ -619,3 +619,73 @@ func TestDreamShowsWhenItResumes(t *testing.T) {
 		t.Fatalf("a wait with no known end should show no time: %d %v", resumes(), err)
 	}
 }
+
+func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	addPending := func() (id int64) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,provider,source)
+				VALUES (?,'single','video','pending','draft prompt','r',0,'radiance','explore') RETURNING id`, a.ID).Scan(&id)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	cardState := func(id int64) (status, errMsg string, attempts int) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT status,error,attempts FROM dream_cards WHERE id=?`, id).Scan(&status, &errMsg, &attempts)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return status, errMsg, attempts
+	}
+	var published []string
+	s := service{
+		Store: db,
+		Publish: func(_ int64, event string, payload any) error {
+			if m, ok := payload.(map[string]any); ok {
+				published = append(published, event+":"+m["status"].(string))
+			}
+			return nil
+		},
+		scheduler: newScheduler(),
+	}
+
+	// Permanent admission refusals withdraw immediately without retrying or failing the card.
+	refusedCard := addPending()
+	refusal := queue.FieldError{Field: "request.prompt", Err: errors.Join(queue.ErrInvalidJob, errors.New("refused by admission guard"))}
+	if err := s.admissionFailed(ctx, a.ID, refusedCard, refusal); err != nil {
+		t.Fatalf("permanent admission refusal returned error %v, want nil", err)
+	}
+	if status, errMsg, attempts := cardState(refusedCard); status != "withdrawn" || errMsg != "" || attempts != 0 {
+		t.Fatalf("refused card = (%q, %q, attempts=%d), want (withdrawn, \"\", 0)", status, errMsg, attempts)
+	}
+	if !slices.Contains(published, "card:withdrawn") {
+		t.Fatalf("expected card:withdrawn event, got %v", published)
+	}
+	if _, _, ready := s.scheduler.ready(nil); !ready {
+		t.Fatal("expected Dream to signal the account immediately after withdrawing a refused card")
+	}
+
+	// Transient admission errors retry up to admissionAttempts before failing the card.
+	transientCard := addPending()
+	transient := errors.New("database is locked")
+	for i := 1; i < admissionAttempts; i++ {
+		if err := s.admissionFailed(ctx, a.ID, transientCard, transient); !errors.Is(err, transient) {
+			t.Fatalf("attempt %d returned %v, want transient error", i, err)
+		}
+		if status, _, attempts := cardState(transientCard); status != "pending" || attempts != i {
+			t.Fatalf("attempt %d card = (%q, attempts=%d), want (pending, %d)", i, status, attempts, i)
+		}
+	}
+	if err := s.admissionFailed(ctx, a.ID, transientCard, transient); err != nil {
+		t.Fatalf("final transient attempt returned %v, want nil after failing card", err)
+	}
+	if status, errMsg, attempts := cardState(transientCard); status != "failed" || attempts != admissionAttempts || errMsg == "" {
+		t.Fatalf("final transient card = (%q, %q, attempts=%d), want failed after %d attempts", status, errMsg, attempts, admissionAttempts)
+	}
+}

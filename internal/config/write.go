@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -195,8 +196,10 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 			if err := tmp.Sync(); err != nil {
 				return err
 			}
-			if err := tmp.Chmod(mode); err != nil {
-				return err
+			if runtime.GOOS != "windows" {
+				if err := tmp.Chmod(mode); err != nil {
+					return err
+				}
 			}
 			return tmp.Close()
 		}()

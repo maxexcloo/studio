@@ -94,10 +94,22 @@ func (a API) connectionList() []connection {
 		return name
 	}
 	if a.Radiance != nil {
-		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url", "radiance.api-key-env"},
+		settings := []string{"radiance.url", "radiance.api-key-env"}
+		if a.Radiance.TextURL() == "" {
+			settings = append(settings, "radiance.text-url", "radiance.text-api-key-env")
+		}
+		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: settings,
 			Key: env("radiance.api-key-env"), Health: a.Radiance.Reach})
 		if len(list) > 0 && list[0].Key == "" {
 			list[0].Variable = config.Variable("radiance.api-key-env")
+		}
+		if textURL := a.Radiance.TextURL(); textURL != "" {
+			add("", 2, plugin.Connection{Name: "Radiance", URL: textURL, Uses: "Text & Embedding Server",
+				Settings: []string{"radiance.text-url", "radiance.text-api-key-env"},
+				Key:      env("radiance.text-api-key-env"), Health: a.Radiance.ReachText})
+			if last := &list[len(list)-1]; last.Key == "" {
+				last.Variable = config.Variable("radiance.text-api-key-env")
+			}
 		}
 	}
 	if a.Agent != nil {

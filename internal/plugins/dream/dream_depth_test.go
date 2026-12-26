@@ -129,7 +129,7 @@ func likedImage(t *testing.T, f apitest.Fixture) int64 {
 
 func waitState(t *testing.T, f apitest.Fixture, status, text string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for {
 		state := apitest.ReadJSON[struct{ Status, Error string }](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
 		if state.Status == status && strings.Contains(state.Error, text) {

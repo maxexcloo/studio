@@ -24,11 +24,16 @@ import (
 
 type Client struct {
 	url, key string
+	// keyEnv names the environment variable Probe suggests when this server requires a key.
+	keyEnv string
 	// withheld is whether Studio has a key this client doesn't send, its host not the configured one.
 	withheld bool
 	// upstream labels errors from this client ("Radiance" when empty, "Cloud gateway" for Bifrost).
 	upstream string
-	http     *http.Client
+	// text is an optional separate OpenAI-compatible server for local text, vision and embedding
+	// requests; nil when one Radiance server handles all models.
+	text *Client
+	http *http.Client
 	// patient waits for response headers as long as the request's context allows, for calls that
 	// Radiance answers only once it has loaded the model.
 	patient *http.Client
@@ -90,8 +95,39 @@ func NewGateway(origin, key string) *Client {
 	return c
 }
 
+// WithTextServer routes local text, vision and embedding requests to a separate OpenAI-compatible
+// server (such as a second Radiance instance, llama.cpp or vLLM) while keeping media generation
+// on c. An empty origin clears the separate server.
+func (c *Client) WithTextServer(origin, key string) *Client {
+	origin = strings.TrimSpace(origin)
+	if origin == "" {
+		c.text = nil
+		return c
+	}
+	t := New(origin, key)
+	t.keyEnv = "STUDIO_RADIANCE_TEXT_API_KEY"
+	c.text = t
+	return c
+}
+
 // URL is the address this client reaches.
 func (c *Client) URL() string { return c.url }
+
+// TextURL is the separate local text server's address, or "" when unset.
+func (c *Client) TextURL() string {
+	if c.text == nil {
+		return ""
+	}
+	return c.text.url
+}
+
+// ReachText checks whether the separate local text server answers /v1/models, or nil when unset.
+func (c *Client) ReachText(ctx context.Context) error {
+	if c.text == nil {
+		return nil
+	}
+	return c.text.Reach(ctx)
+}
 
 // Health asks Radiance for its models, past the cache, so it says whether Radiance answers now.
 func (c *Client) Health(ctx context.Context) error {

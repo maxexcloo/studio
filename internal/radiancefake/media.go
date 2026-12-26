@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -271,8 +273,16 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 			Size: size, Seed: seed, order: v.next, fail: prompt == "fixture:fail",
 			content: mp4,
 		}
-		if clip := sample(v.samples, prompt, ".mp4"); clip != nil {
-			job.content = clip
+		if !upscaler {
+			if clip := sample(v.samples, prompt, ".mp4"); clip != nil {
+				job.content = clip
+				if w, h, sec := mp4Meta(clip); w > 0 && h > 0 {
+					job.Size = fmt.Sprintf("%dx%d", w, h)
+					if sec > 0 {
+						job.Seconds = strconv.Itoa(sec)
+					}
+				}
+			}
 		}
 		v.jobs[job.ID] = job
 		v.mu.Unlock()
@@ -365,4 +375,65 @@ func release(w http.ResponseWriter, r *http.Request) {
 	default:
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mp4Meta reads video dimensions and whole-second duration from an MP4's moov/mvhd and trak/tkhd boxes.
+func mp4Meta(data []byte) (width, height, seconds int) {
+	var walk func([]byte)
+	walk = func(b []byte) {
+		for len(b) >= 8 {
+			size := int(binary.BigEndian.Uint32(b[0:4]))
+			kind := string(b[4:8])
+			head := 8
+			if size == 1 {
+				if len(b) < 16 {
+					return
+				}
+				size = int(binary.BigEndian.Uint64(b[8:16]))
+				head = 16
+			} else if size == 0 {
+				size = len(b)
+			}
+			if size < head || size > len(b) {
+				return
+			}
+			payload := b[head:size]
+			switch kind {
+			case "moov", "trak":
+				walk(payload)
+			case "mvhd":
+				if len(payload) >= 20 && payload[0] == 0 {
+					scale := binary.BigEndian.Uint32(payload[12:16])
+					dur := binary.BigEndian.Uint32(payload[16:20])
+					if scale > 0 {
+						seconds = max(1, int(math.Round(float64(dur)/float64(scale))))
+					}
+				} else if len(payload) >= 32 && payload[0] == 1 {
+					scale := binary.BigEndian.Uint32(payload[20:24])
+					dur := binary.BigEndian.Uint64(payload[24:32])
+					if scale > 0 {
+						seconds = max(1, int(math.Round(float64(dur)/float64(scale))))
+					}
+				}
+			case "tkhd":
+				var off int
+				switch {
+				case len(payload) >= 84 && payload[0] == 0:
+					off = 76
+				case len(payload) >= 96 && payload[0] == 1:
+					off = 88
+				}
+				if off > 0 {
+					w := int(binary.BigEndian.Uint32(payload[off:off+4]) >> 16)
+					h := int(binary.BigEndian.Uint32(payload[off+4:off+8]) >> 16)
+					if w > 0 && h > 0 {
+						width, height = w, h
+					}
+				}
+			}
+			b = b[size:]
+		}
+	}
+	walk(data)
+	return width, height, seconds
 }

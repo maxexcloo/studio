@@ -9,6 +9,7 @@ Step-by-step installation, deployment, upgrades, backups and integrations for St
 - [Docker Compose](#docker-compose)
 - [Kubernetes](#kubernetes)
 - [First Visit](#first-visit)
+- [Separate Text & Media Servers](#separate-text--media-servers)
 - [Accounts & Single Sign-On](#accounts--single-sign-on)
 - [Reverse Proxy & HTTPS](#reverse-proxy--https)
 - [studio-agent](#studio-agent)
@@ -129,6 +130,18 @@ A few items always live outside the app because they hold secrets or external se
 - `data-dir` (set via `STUDIO_DATA_DIR` or `studio.yaml`) and reverse-proxy HTTPS when other devices access Studio.
 - Secret keys in environment variables (never in YAML or SQLite): `STUDIO_RADIANCE_API_KEY`, `STUDIO_CIVITAI_API_KEY`, `STUDIO_CLOUD_API_KEY`, `STUDIO_MCP_SIGNING_KEY`, `STUDIO_SHARES_SIGNING_KEY` and others listed in [`configuration.md`](configuration.md#environment-variables). Generate signing keys with `openssl rand -hex 32`.
 - A [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled if you turn on the Reddit plugin.
+
+## Separate Text & Media Servers
+
+If you run text/embedding models on a separate GPU or host from your image and video models (such as a second Radiance instance, llama.cpp or vLLM), set `radiance.text-url` in `studio.yaml` (or **Administration › Connections › Text Server Address**) — and `STUDIO_RADIANCE_TEXT_API_KEY` if that server requires a key:
+
+```yaml
+radiance:
+  url: http://media-host:8000
+  text-url: http://text-host:8001
+```
+
+Studio keeps image, video, audio and upscale generation on `radiance.url`, routes chat, vision and local embedding requests to `radiance.text-url`, merges both servers' models and tests both connections in **Administration › Connections**. If you prefer a hosted OpenAI-compatible text gateway without enabling cloud image or video models, enable `plugins.cloud` with only `plugins.cloud.chat.url` and `STUDIO_CLOUD_CHAT_API_KEY` set (leaving `plugins.cloud.url` unset).
 
 ## Accounts & Single Sign-On
 

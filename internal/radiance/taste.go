@@ -55,8 +55,12 @@ func (c *Client) embed(ctx context.Context, model string, input any, count int) 
 			Embedding []float64
 		}
 	}
+	target := c
+	if c.text != nil {
+		target = c.text
+	}
 	t := timing{start: time.Now()}
-	err = c.json(ctx, http.MethodPost, "/v1/embeddings", payload, &result)
+	err = target.json(ctx, http.MethodPost, "/v1/embeddings", payload, &result)
 	t.prompt = result.Usage.PromptTokens
 	c.sample(ctx, model, "embed", t, err)
 	if err != nil {
@@ -86,9 +90,12 @@ func (c *Client) Vision(ctx context.Context, model, instruction string, images [
 
 // VisionReply reads images with a vision chat model, replying in at most tokens.
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error) {
-	asked, done, err := c.turn(ctx, model)
-	if err != nil {
-		return "", err
+	asked, done := model, func() {}
+	if c.text == nil {
+		var err error
+		if asked, done, err = c.turn(ctx, model); err != nil {
+			return "", err
+		}
 	}
 	defer done()
 	content := []map[string]any{{"type": "text", "text": instruction}}

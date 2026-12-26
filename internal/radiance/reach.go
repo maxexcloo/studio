@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -40,7 +41,7 @@ func (c *Client) Probe(ctx context.Context) (int, error) {
 		if c.key != "" {
 			return 0, errors.New("Radiance refused Studio's key. Check the environment variable holding it.")
 		}
-		return 0, errors.New("Radiance asks for a key. Put it in the environment variable STUDIO_RADIANCE_API_KEY and restart Studio.")
+		return 0, fmt.Errorf("Radiance asks for a key. Put it in the environment variable %s and restart Studio.", cmp.Or(c.keyEnv, "STUDIO_RADIANCE_API_KEY"))
 	case answered && response.Status >= http.StatusInternalServerError:
 		return 0, fmt.Errorf("%s answers with an error (HTTP %d).", c.url, response.Status)
 	case errors.Is(err, context.DeadlineExceeded), failed && network.Timeout():

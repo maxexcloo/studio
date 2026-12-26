@@ -1078,9 +1078,28 @@ func (s *service) failCard(ctx context.Context, account, id int64, message strin
 // admissionAttempts is how often Dream tries to admit a card before failing it.
 const admissionAttempts = 3
 
-// admissionFailed counts a refused admission against its card, failing the card after
-// admissionAttempts; until then the scheduler retries with backoff.
+// admissionRefused reports whether an admission error is a permanent refusal of the card's request
+// (such as an invalid prompt, admission guard refusal or disallowed access) rather than a
+// transient store, network, model-availability or provider error.
+func admissionRefused(err error) bool {
+	_, feature := errors.AsType[store.FeatureError](err)
+	return errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) ||
+		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
+		errors.Is(err, radiance.ErrRefused) || feature
+}
+
+// admissionFailed counts a failed admission against its card, failing the card after
+// admissionAttempts; until then the scheduler retries with backoff. Permanent refusals withdraw
+// the pending card immediately so Dream moves on to a fresh idea without cluttering the menu.
 func (s *service) admissionFailed(ctx context.Context, account, id int64, cause error) error {
+	if admissionRefused(cause) {
+		if err := s.withdraw(ctx, account, "pending", []int64{id}); err != nil {
+			return err
+		}
+		slog.Warn("Dream withdrew card refused by admission guard", "account", account, "card", id, "error", cause)
+		s.signal(account)
+		return nil
+	}
 	var attempts int
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1 WHERE id=? AND account_id=? RETURNING attempts`, id, account).Scan(&attempts)

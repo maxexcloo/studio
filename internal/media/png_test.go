@@ -28,6 +28,7 @@ func TestPNGTurnsAPhotoUprightAndShrinksIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	a, err := db.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)

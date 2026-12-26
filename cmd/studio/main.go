@@ -173,13 +173,14 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err != nil {
 		return err
 	}
+	defer files.Close()
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
 	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)
 	if err != nil {
 		return err
 	}
-	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
+	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
 	client.Fits, client.Samples = db, db
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
@@ -244,7 +245,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
-	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
+	textURL, textKey := cfg.Radiance.URL, cfg.Radiance.APIKey
+	if cfg.Radiance.TextURL != "" {
+		textURL, textKey = cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey
+	}
+	benchmarks := benchmark.NewRunner(ctx, db, client, textURL, textKey,
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	benchmarks.Vision = cfg.Models.Vision
 	api := httpapi.API{

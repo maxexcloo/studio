@@ -29,6 +29,7 @@ func TestRemoteThumbIsMadeOnceAndKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	release := make(chan struct{})
 	files.remoteThumbnail = func(_ context.Context, input, output string) error {
 		<-release
