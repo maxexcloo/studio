@@ -38,18 +38,18 @@ var (
 	}}
 	// Actions are what the subject is caught doing, so a writer left to itself doesn't stand everyone
 	// still looking at the camera.
-	// Expressions are a face and a small gesture with it, each readable at a glance.
+	// Expressions are a face and a small gesture with it, balanced across neutral, quiet, intense
+	// and restrained warm registers.
 	Expressions = Axis{"expression", []string{
-		"a wide, delighted grin with crinkled eyes", "a teasing half-smile with one eyebrow raised", "lips pressed together, holding back a laugh",
-		"a startled look, one hand flying to the chest", "a dreamy, faraway look, chin resting on a hand", "an open-mouthed laugh, head thrown back",
-		"a mock-offended frown, arms folded", "a shy smile, glancing down and tucking hair behind an ear", "a confident look, chin slightly raised",
-		"a playful pout, cheek puffed out", "wide-eyed wonder at something just seen", "a satisfied, private little smile",
-		"a sleepy, heavy-lidded look mid-yawn", "a conspiratorial grin, finger to the lips", "a flustered blush, hand half covering the mouth",
-		"a determined look, jaw set", "an amused smirk at a private joke", "a warm, open smile, as if greeting a friend",
-		"a surprised laugh caught mid-breath", "a thoughtful look, biting the end of a pen", "a cheeky wink",
-		"a soft, tender look at something held", "an exasperated eye-roll with a smile", "a bright, beaming smile, both hands raised",
-		"a curious head tilt, eyes narrowed with interest", "a relieved exhale, eyes briefly closed", "a calm, steady look",
-		"a sheepish grin after a small mistake", "a proud smile, showing something off", "a pensive look out of a window",
+		"a calm, unsmiling gaze", "a neutral, relaxed face at rest", "a quiet, absorbed look of concentration",
+		"a cool, guarded expression", "a tired, heavy-lidded stillness", "a serious, steady look",
+		"a slightly parted-lip pause mid-thought", "a distant, unreadable expression", "a tense, watchful look",
+		"a composed, poised expression", "a wistful, subdued look", "a candid, caught-off-guard neutrality",
+		"a pensive look out of a window", "a determined look, jaw set", "a curious head tilt, eyes narrowed with interest",
+		"a relieved exhale, eyes briefly closed", "a sleepy, heavy-lidded look", "a startled look, caught off guard",
+		"a dreamy, faraway look, chin resting on a hand", "a thoughtful look, brow lightly knitted", "a confident look, chin slightly raised",
+		"a soft, tender look at something held", "a quiet, private half-smile", "a brief amused glance",
+		"eyes crinkled in an unforced laugh", "a warm, relaxed expression", "a wry smirk", "a subtle satisfied look",
 	}}
 	// Gazes are where a person looks, which decides how the picture meets whoever sees it.
 	Gazes = Axis{"gaze", []string{
@@ -88,8 +88,8 @@ var (
 		"a two-color palette", "muted, faded analog tones", "a saturated complementary color pair", "monochrome with one accent color",
 	}}
 	Moods = Axis{"mood", []string{
-		"quiet and tender", "playful and chaotic", "tense, about to happen", "joyful and loud", "melancholy and still",
-		"eerie and uncanny", "triumphant", "cozy and intimate", "dreamlike", "gritty and urgent",
+		"quiet and tender", "warm and unguarded", "tense, about to happen", "restrained and still", "melancholy and still",
+		"eerie and uncanny", "quietly resolved", "cozy and intimate", "dreamlike", "gritty and urgent",
 	}}
 	Compositions = Axis{"composition", []string{
 		"a wide view that sets the subject in its surroundings", "a close-up", "an overhead view", "a low angle looking up",
