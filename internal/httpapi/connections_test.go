@@ -118,3 +118,56 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 		t.Fatalf("plugins that are off were asked: %v, %d requests", listed.Data, asked.Load())
 	}
 }
+
+func TestConnectionsIncludesSeparateTextServer(t *testing.T) {
+	t.Parallel()
+	var textDown atomic.Bool
+	mediaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[]}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mediaServer.Close()
+	textServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if textDown.Load() {
+			http.Error(w, "down", 503)
+			return
+		}
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"qwen"}]}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer textServer.Close()
+
+	f := apitest.PluginStudio(t, mediaServer.URL, map[string]plugin.Plugin{}, map[string]config.Plugin{}, func(s *plugin.Services) {
+		s.Radiance.WithTextServer(textServer.URL, "")
+	})
+	type conn struct {
+		ID, Name, URL, Uses, Variable string
+	}
+	listed := apitest.ReadJSON[struct{ Data []conn }](t, apitest.Request(t, f, "GET", "/api/admin/connections", "", nil, 200))
+	if len(listed.Data) != 2 {
+		t.Fatalf("expected 2 Radiance connections, got %+v", listed.Data)
+	}
+	if listed.Data[1].Name != "Radiance" || listed.Data[1].Uses != "Text & Embedding Server" || listed.Data[1].URL != textServer.URL || listed.Data[1].Variable != "STUDIO_RADIANCE_TEXT_API_KEY" {
+		t.Fatalf("text server connection = %+v", listed.Data[1])
+	}
+	type healthRow struct {
+		ID      string
+		Healthy bool
+		Detail  string
+	}
+	up := apitest.ReadJSON[struct{ Data []healthRow }](t, apitest.Request(t, f, "GET", "/api/admin/connections/health", "", nil, 200))
+	if len(up.Data) != 2 || !up.Data[0].Healthy || !up.Data[1].Healthy {
+		t.Fatalf("healthy connections = %+v", up.Data)
+	}
+	textDown.Store(true)
+	degraded := apitest.ReadJSON[struct{ Data []healthRow }](t, apitest.Request(t, f, "GET", "/api/admin/connections/health", "", nil, 200))
+	if !degraded.Data[0].Healthy || degraded.Data[1].Healthy || degraded.Data[1].Detail == "" {
+		t.Fatalf("with text server down, health = %+v", degraded.Data)
+	}
+}

@@ -53,6 +53,10 @@
 #   url: http://localhost:8000
 #   # Environment variable holding Radiance's API key.
 #   api-key-env: STUDIO_RADIANCE_API_KEY
+#   # Optional separate OpenAI-compatible server for local text and embeddings. (app)
+#   text-url: http://localhost:8001
+#   # Environment variable holding the local text server's API key.
+#   text-api-key-env: STUDIO_RADIANCE_TEXT_API_KEY
 #   # How models share Radiance's cards. (app)
 #   gpu-use: automatic
 
@@ -201,7 +205,7 @@
 #       management-key-env: STUDIO_CLOUD_GROK_USAGE_MANAGEMENT_KEY
 #     # Optional OpenAI-compatible gateway for cloud text and embeddings.
 #     chat:
-#       # OpenAI-compatible gateway for cloud text and embeddings.
+#       # OpenAI-compatible gateway for cloud text and embeddings. (app)
 #       url: https://text-gateway.example.org
 #       # Environment variable holding the text gateway API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY

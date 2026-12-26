@@ -81,9 +81,12 @@ func Wire(messages []ChatMessage) []any {
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	noteWriterModel(ctx, model)
-	asked, done, err := c.turn(ctx, model)
-	if err != nil {
-		return ChatMessage{}, err
+	asked, done := model, func() {}
+	if c.text == nil {
+		var err error
+		if asked, done, err = c.turn(ctx, model); err != nil {
+			return ChatMessage{}, err
+		}
 	}
 	defer done()
 	limit := cmp.Or(MaxTokens(ctx), 4096)
@@ -171,7 +174,11 @@ func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatM
 	var counted struct {
 		InputTokens int `json:"input_tokens"`
 	}
-	err = c.json(context.WithValue(ctx, patientKey{}, true), http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
+	target := c
+	if c.text != nil {
+		target = c.text
+	}
+	err = target.json(context.WithValue(ctx, patientKey{}, true), http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
 	return counted.InputTokens, err
 }
 
@@ -368,7 +375,11 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 	}
 	loading := Loading(ctx)
 	thinking, _ := ctx.Value(thinkingKey{}).(func(string))
-	body, err := c.request(ctx, http.MethodPost, "/v1/chat/completions", payload)
+	target := c
+	if c.text != nil {
+		target = c.text
+	}
+	body, err := target.request(ctx, http.MethodPost, "/v1/chat/completions", payload)
 	if err != nil {
 		return reply, silent(err)
 	}

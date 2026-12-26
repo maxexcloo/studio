@@ -288,3 +288,70 @@ func TestGatewayMetricsRefusesCrossHostRedirect(t *testing.T) {
 		t.Fatal("expected cross-host redirect to be refused")
 	}
 }
+
+func TestChatOnlyCloudModeWithoutMediaURL(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[
+				{"id":"gpt-4o","context_length":128000,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+				{"id":"clip-embed","architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]}}
+			]}`)
+		case "/v1/chat/completions":
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"chat-only ok"}}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gateway.Close()
+
+	// Neither url nor chat.url fails cleanly.
+	if _, err := (Plugin{}).Configure(plugin.Services{}, map[string]any{}); err == nil {
+		t.Fatal("expected Configure without url or chat.url to fail")
+	}
+
+	// Chat-only mode needs only chat.url and its key, without url or STUDIO_CLOUD_API_KEY.
+	t.Setenv("STUDIO_CLOUD_API_KEY", "")
+	t.Setenv("STUDIO_TEST_CHAT_ONLY_KEY", "chat-secret")
+	part, err := (Plugin{}).Configure(plugin.Services{}, map[string]any{
+		"chat": map[string]any{
+			"url":         gateway.URL,
+			"api-key-env": "STUDIO_TEST_CHAT_ONLY_KEY",
+		},
+	})
+	if err != nil {
+		t.Fatalf("chat-only Configure failed: %v", err)
+	}
+	if len(part.Jobs) != 0 {
+		t.Fatalf("chat-only mode registered media jobs: %v", part.Jobs)
+	}
+	if len(part.Connections) != 1 || part.Connections[0].Uses != "Text & Embedding Gateway" {
+		t.Fatalf("chat-only connections = %+v, want only Text & Embedding Gateway", part.Connections)
+	}
+	if err := part.Connections[0].Health(t.Context()); err != nil {
+		t.Fatalf("chat-only health check failed: %v", err)
+	}
+	if part.Cloud.GenerationModels != nil || part.Cloud.Generation != nil {
+		t.Fatal("chat-only mode should leave media Generation hooks nil")
+	}
+	models, err := part.Cloud.Models(t.Context())
+	if err != nil || len(models) != 1 || models[0].ID != "cloud/gpt-4o" {
+		t.Fatalf("chat-only models = %+v %v", models, err)
+	}
+	reply, err := part.Cloud.Chat(t.Context(), "cloud/gpt-4o", nil)
+	if err != nil || reply != "chat-only ok" {
+		t.Fatalf("chat-only Chat = %q %v", reply, err)
+	}
+	// GET /models returns an empty list rather than panicking when no media gateway is configured.
+	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
+	for _, r := range part.Routes {
+		if r.Path == "/models" {
+			modelsHandler = r.Handler
+		}
+	}
+	w := httptest.NewRecorder()
+	modelsHandler(w, httptest.NewRequest("GET", "/models", nil), store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}})
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"data":[]}` {
+		t.Fatalf("chat-only GET /models = %d %s, want 200 {\"data\":[]}", w.Code, w.Body.String())
+	}
+}

@@ -21,7 +21,7 @@ import (
 // Gateways that list cloud/ aliases (such as Bifrost) use those aliases; standard OpenAI-compatible
 // gateways without cloud/ aliases have their chat and embedding models exposed under cloud/<id>.
 type chatGateway struct {
-	URL    string `yaml:"url" doc:"OpenAI-compatible gateway for cloud text and embeddings." example:"https://text-gateway.example.org"`
+	URL    string `yaml:"url" doc:"OpenAI-compatible gateway for cloud text and embeddings." example:"https://text-gateway.example.org" app:"true" required:"true"`
 	KeyEnv string `yaml:"api-key-env" doc:"Environment variable holding the text gateway API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
 	// Metrics are Bifrost's, for Administration › Performance.
 	MetricsURL      string `yaml:"metrics-url" doc:"Bifrost Prometheus metrics URL for Performance stats." example:"https://text-gateway.example.org/metrics"`
@@ -50,6 +50,9 @@ func upstreamModel(all []radiance.Model, model string) string {
 
 // cloud returns how Studio writes and chats through the gateway, plus its health check.
 func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context) error, error) {
+	if _, err := remote.New(g.URL, "", 90*time.Second); err != nil {
+		return nil, nil, fmt.Errorf("chat.url: %w", err)
+	}
 	key, err := plugin.Env("chat.api-key-env", g.KeyEnv)
 	if err != nil {
 		return nil, nil, err

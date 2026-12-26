@@ -77,13 +77,45 @@ func (f Fleet) Fits(id string) bool {
 }
 
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from
-// /admin/fleet, which Studio's key reads as an operator.
+// /admin/fleet, which Studio's key reads as an operator. When a separate text server is configured,
+// its fleet models are merged in (falling back to /v1/models when the text server does not expose
+// /admin/fleet), while Cards stays the media server's accelerators.
 func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var fleet Fleet
 	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
-	return fleet, err
+	if err != nil || c.text == nil {
+		return fleet, err
+	}
+	seen := make(map[string]bool, len(fleet.Models))
+	for _, m := range fleet.Models {
+		seen[m.ID] = true
+	}
+	var textFleet Fleet
+	if textErr := c.text.json(ctx, "GET", "/admin/fleet", nil, &textFleet); textErr == nil {
+		for _, m := range textFleet.Models {
+			if !seen[m.ID] {
+				fleet.Models = append(fleet.Models, m)
+				seen[m.ID] = true
+			}
+		}
+		return fleet, nil
+	}
+	var listed struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if listErr := c.text.json(ctx, http.MethodGet, "/v1/models", nil, &listed); listErr == nil {
+		for _, m := range listed.Data {
+			if m.ID != "" && !seen[m.ID] {
+				fleet.Models = append(fleet.Models, FleetModel{ID: m.ID, State: "resident"})
+				seen[m.ID] = true
+			}
+		}
+	}
+	return fleet, nil
 }
 
 // Version reads the build Radiance runs from its fleet: a fleet's /version belongs to one model and
@@ -101,6 +133,11 @@ type ModelStats struct {
 
 func (c *Client) Stats(ctx context.Context, model string) (ModelStats, error) {
 	var stats ModelStats
+	if c.text != nil {
+		if err := c.text.json(ctx, http.MethodGet, "/stats?model="+url.QueryEscape(model), nil, &stats); err == nil {
+			return stats, nil
+		}
+	}
 	err := c.json(ctx, http.MethodGet, "/stats?model="+url.QueryEscape(model), nil, &stats)
 	return stats, err
 }
@@ -108,13 +145,19 @@ func (c *Client) Stats(ctx context.Context, model string) (ModelStats, error) {
 // ModelAction asks Radiance's fleet to load, park, unload, pin or unpin a model. A load answers
 // once Radiance has started it; /admin/fleet shows when it is resident.
 func (c *Client) ModelAction(ctx context.Context, name, action string) error {
+	target := c
+	if c.text != nil {
+		if fleet, err := c.text.FleetLoad(ctx); err == nil && slices.ContainsFunc(fleet.Models, func(m FleetModel) bool { return m.ID == name }) {
+			target = c.text
+		}
+	}
 	path := "/admin/models/" + url.PathEscape(name) + "/" + url.PathEscape(action)
 	if action == "load" {
 		path += "?wait=0"
 	}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 5*time.Minute)
 	defer cancel()
-	body, err := c.request(ctx, http.MethodPost, path, []byte("{}"))
+	body, err := target.request(ctx, http.MethodPost, path, []byte("{}"))
 	if err == nil {
 		body.Close()
 		c.InvalidateModels()

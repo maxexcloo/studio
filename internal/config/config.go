@@ -59,9 +59,12 @@ type Auth struct {
 }
 
 type Radiance struct {
-	URL       string `yaml:"url" hint:"-" doc:"Radiance's address." default:"http://localhost:8000" app:"true"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"Environment variable holding Radiance's API key." example:"STUDIO_RADIANCE_API_KEY"`
-	APIKey    string `yaml:"-"`
+	URL           string `yaml:"url" hint:"-" doc:"Radiance's address." default:"http://localhost:8000" app:"true"`
+	APIKeyEnv     string `yaml:"api-key-env" doc:"Environment variable holding Radiance's API key." example:"STUDIO_RADIANCE_API_KEY"`
+	APIKey        string `yaml:"-"`
+	TextURL       string `yaml:"text-url" doc:"Optional separate OpenAI-compatible server for local text and embeddings." example:"http://localhost:8001" app:"true"`
+	TextAPIKeyEnv string `yaml:"text-api-key-env" doc:"Environment variable holding the local text server's API key." example:"STUDIO_RADIANCE_TEXT_API_KEY"`
+	TextAPIKey    string `yaml:"-"`
 	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
 	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How models share Radiance's cards." default:"automatic" app:"true" live:"true"`
 }
@@ -487,6 +490,9 @@ func (c *Config) validate(editingKey string) error {
 	var err error
 	if c.Radiance.APIKeyEnv != "" && editingKey != "radiance.api-key-env" {
 		c.Radiance.APIKey, err = secret("radiance.api-key-env", c.Radiance.APIKeyEnv)
+	}
+	if err == nil && c.Radiance.TextAPIKeyEnv != "" && editingKey != "radiance.text-api-key-env" {
+		c.Radiance.TextAPIKey, err = secret("radiance.text-api-key-env", c.Radiance.TextAPIKeyEnv)
 	}
 	if err == nil && c.Auth.Mode == "oidc" && !strings.HasPrefix(editingKey, "auth.") {
 		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)

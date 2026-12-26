@@ -44,6 +44,8 @@ const LABELS: Record<string, string> = {
   "plugins.cloud.grok-usage.url": "Grok Quota API URL",
   "plugins.cloud.url": "Media Gateway URL",
   "radiance.api-key-env": "API Key Variable",
+  "radiance.text-api-key-env": "Text Server Key Variable",
+  "radiance.text-url": "Text Server Address",
   "radiance.url": "Address",
   "server.public-url": "Public Address",
 };

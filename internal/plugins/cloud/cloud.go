@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -69,22 +70,37 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if _, err := remote.New(cfg.URL, "", 90*time.Second); err != nil {
-		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
+	hasMedia := strings.TrimSpace(cfg.URL) != ""
+	hasChat := cfg.Chat != nil && strings.TrimSpace(cfg.Chat.URL) != ""
+	if !hasMedia && !hasChat {
+		if cfg.Chat != nil {
+			if _, err := remote.New(cfg.Chat.URL, "", 90*time.Second); err != nil {
+				return plugin.Contribution{}, fmt.Errorf("chat.url: %w", err)
+			}
+		}
+		return plugin.Contribution{}, fmt.Errorf("url: %w", errors.New("set a media gateway URL or chat gateway URL"))
 	}
-	key, err := plugin.Env("api-key-env", cfg.KeyEnv)
-	if err != nil {
-		return plugin.Contribution{}, err
-	}
-	client, err := remote.New(cfg.URL, key, 90*time.Second)
-	if err != nil {
-		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
-	}
-	// Large cloud video downloads (up to 128 MiB) must not be cut off by the 90s API client timeout;
-	// each download is bounded by its own request context instead.
-	download, err := remote.New(cfg.URL, key, 0)
-	if err != nil {
-		return plugin.Contribution{}, err
+	var client, download *remote.Client
+	var listed *gatewayModels
+	if hasMedia {
+		if _, err := remote.New(cfg.URL, "", 90*time.Second); err != nil {
+			return plugin.Contribution{}, fmt.Errorf("url: %w", err)
+		}
+		key, err := plugin.Env("api-key-env", cfg.KeyEnv)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		client, err = remote.New(cfg.URL, key, 90*time.Second)
+		if err != nil {
+			return plugin.Contribution{}, fmt.Errorf("url: %w", err)
+		}
+		// Large cloud video downloads (up to 128 MiB) must not be cut off by the 90s API client timeout;
+		// each download is bounded by its own request context instead.
+		download, err = remote.New(cfg.URL, key, 0)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		listed = &gatewayModels{client: client}
 	}
 	grok, err := newGrokUsage(cfg.GrokUsage)
 	if err != nil {
@@ -102,34 +118,38 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 	}
 	c := &cloud{db: deps.Store, client: client, download: download, hosts: cfg.Hosts,
-		grok: grok, listed: &gatewayModels{client: client}}
-	shared.Generation = func(id string) (queue.Capabilities, bool) {
-		if kind, ok := c.knownKind(id); ok {
-			return capabilities(kind, id), true
-		}
-		return queue.Capabilities{}, false
-	}
-	shared.GenerationModels = func(ctx context.Context) ([]string, error) {
-		listed, err := c.listed.list(ctx)
-		ids := []string{}
-		for _, m := range listed {
-			if mediaKind(m) != "" {
-				ids = append(ids, m.ID)
+		grok: grok, listed: listed, embedders: shared.Embedders}
+	var connections []plugin.Connection
+	var jobs map[string]queue.Provider
+	if hasMedia {
+		shared.Generation = func(id string) (queue.Capabilities, bool) {
+			if kind, ok := c.knownKind(id); ok {
+				return capabilities(kind, id), true
 			}
+			return queue.Capabilities{}, false
 		}
-		return ids, err
+		shared.GenerationModels = func(ctx context.Context) ([]string, error) {
+			listed, err := c.listed.list(ctx)
+			ids := []string{}
+			for _, m := range listed {
+				if mediaKind(m) != "" {
+					ids = append(ids, m.ID)
+				}
+			}
+			return ids, err
+		}
+		shared.Quota = grok.quota
+		jobs = map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}}
+		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway (Images & Videos)",
+			Settings: []string{"plugins.cloud.url", "plugins.cloud.api-key-env"}, Key: cfg.KeyEnv, Health: c.listed.health})
 	}
-	shared.Quota = grok.quota
-	migrations, _ := fs.Sub(migration, "migrations")
-	connections := []plugin.Connection{{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway (Images & Videos)",
-		Settings: []string{"plugins.cloud.url", "plugins.cloud.api-key-env"}, Key: cfg.KeyEnv, Health: c.listed.health}}
 	if text != nil {
 		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.Chat.URL, Uses: "Text & Embedding Gateway",
 			Settings: []string{"plugins.cloud.chat.url", "plugins.cloud.chat.api-key-env"}, Key: cfg.Chat.KeyEnv, Health: text})
 	}
-	c.embedders = shared.Embedders
+	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
-		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
+		Jobs: jobs,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},
 			{Method: "GET", Path: "/embedding-models", Handler: c.embeddingModels},
@@ -224,6 +244,10 @@ func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", 
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")
+		return
+	}
+	if c.listed == nil {
+		plugin.JSON(w, 200, map[string]any{"data": []generationModel{}})
 		return
 	}
 	listed, err := c.listed.list(r.Context())
