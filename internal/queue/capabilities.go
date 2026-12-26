@@ -196,7 +196,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
+			Samplers: videoSamplers(m), Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m),
@@ -230,6 +230,25 @@ func requestDefault(m radiance.Model, key string) float64 {
 	var value float64
 	_ = json.Unmarshal(m.RequestDefaults[key], &value)
 	return value
+}
+
+// videoSamplers puts Radiance's request_defaults sampler first when it is among the card's
+// samplers, so the first entry matches what Radiance runs when a request omits sampler.
+func videoSamplers(m radiance.Model) []string {
+	samplers := m.Capabilities.VideoSamplers
+	var def string
+	if _ = json.Unmarshal(m.RequestDefaults["sampler"], &def); def == "" || len(samplers) < 2 {
+		return samplers
+	}
+	i := slices.Index(samplers, def)
+	if i <= 0 {
+		return samplers
+	}
+	out := make([]string, 0, len(samplers))
+	out = append(out, def)
+	out = append(out, samplers[:i]...)
+	out = append(out, samplers[i+1:]...)
+	return out
 }
 
 // takesLoRAs says whether a model offers LoRAs: one whose card names the adapter bases it takes,

@@ -118,6 +118,17 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 	if c := queue.ModelCapabilities(m); c.DefaultSteps != 50 || c.Guidance != 3 {
 		t.Errorf("without request_defaults: %d steps, guidance %g", c.DefaultSteps, c.Guidance)
 	}
+
+	// A video model's request_defaults sampler leads its samplers list so Studio treats it as default.
+	var v radiance.Model
+	videoCard := `{"id":"h3","request_defaults":{"num_inference_steps":28,"sampler":"res_multistep"},
+		"capabilities":{"video_generation":true,"video_default_steps":50,"video_samplers":["euler","res_multistep"]}}`
+	if err := json.Unmarshal([]byte(videoCard), &v); err != nil {
+		t.Fatal(err)
+	}
+	if vc := queue.ModelCapabilities(v); vc.DefaultSteps != 28 || fmt.Sprint(vc.Samplers) != "[res_multistep euler]" {
+		t.Errorf("video defaults: steps=%d samplers=%v", vc.DefaultSteps, vc.Samplers)
+	}
 }
 
 func TestALibrarySizeWinsOverTheCards(t *testing.T) {
