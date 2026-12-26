@@ -736,7 +736,7 @@ func (s *service) instruction() string {
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
-const tasteHolds = " Once they ask you to go by their taste, it holds for the rest of the chat: read it again with taste when its result is no longer in view, and keep what they dislike out of every prompt, a drawn choice included, unless a request in this chat asks for that very thing. A later request for a new style, such as more realism or everyday scenes, changes the scene and treatment and leaves the rest of their taste standing."
+const tasteHolds = " Once they ask you to go by their taste, it holds for the rest of the chat: read it again with taste when its result is no longer in view, and keep what they dislike out of every prompt, a drawn choice included, unless a request in this chat asks for that very thing. When Taste lists words to never include, Studio checks prompts literally word-for-word, so keep those words completely out of every prompt—never negate them and avoid unrelated homonyms (such as drinking glasses when 'glasses' is excluded, or machine buttons when 'buttons' is excluded). A later request for a new style, such as more realism or everyday scenes, changes the scene and treatment and leaves the rest of their taste standing."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish

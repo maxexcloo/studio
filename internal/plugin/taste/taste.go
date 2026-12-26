@@ -331,10 +331,10 @@ func Key(phrase string) string { return strings.Join(stems(phrase), " ") }
 // part splits text into words, as stems does, and the punctuation between them.
 var part = regexp.MustCompile(`[\p{L}\p{N}]+|[,.!?;:()"\n]`)
 
-var negations = map[string]bool{"no": true, "not": true, "without": true, "never": true, "avoid": true, "avoiding": true}
+var negations = map[string]bool{"no": true, "not": true, "without": true, "never": true, "avoid": true, "avoiding": true, "zero": true, "nor": true}
 
 // Mentions reports whether text names phrase as whole words, ignoring case, plurals and mentions
-// that say to leave it out: "cat" matches "two black cats" but not "category" or "no cats".
+// that say to leave it out: "cat" matches "two black cats" but not "category", "no cats" or "cat-free".
 func Mentions(text, phrase string) bool {
 	want := stems(phrase)
 	if len(want) == 0 {
@@ -342,19 +342,26 @@ func Mentions(text, phrase string) bool {
 	}
 	have := stemmed(part.FindAllString(strings.ToLower(text), -1))
 	for i := 0; i+len(want) <= len(have); i++ {
-		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) {
+		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) && !trailingFree(have[i+len(want):]) {
 			return true
 		}
 	}
 	return false
 }
 
+// trailingFree reports whether the phrase is immediately followed by "free" (as in "laundry-free"
+// or "denim-free", which part splits into ["laundry", "free"]).
+func trailingFree(after []string) bool {
+	return len(after) > 0 && after[0] == "free"
+}
+
 // negated reports whether the few words before a mention, within its clause, leave it out, as in
-// "without shiny buttons" or "free of denim" but not "no hats, buttons" or "no hats with buttons".
+// "without shiny buttons", "free of denim" or "free from laundry" but not "no hats, buttons" or
+// "no hats with buttons".
 func negated(before []string) bool {
 	for i := len(before) - 1; i >= max(0, len(before)-3); i-- {
 		w := before[i]
-		if negations[w] || w == "of" && i > 0 && before[i-1] == "free" {
+		if negations[w] || (w == "of" || w == "from") && i > 0 && before[i-1] == "free" {
 			return true
 		}
 		if !IsWord(w) || w == "and" || w == "but" || w == "with" {

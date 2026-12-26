@@ -120,6 +120,113 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
+// Recreate With AI also recreates a video without a prompt (such as an imported Reddit or Civitai
+// clip): it describes the clip from sampled frames, writes a prompt for the chosen video model,
+// clamps the duration to the model's limits, caches it, and rejects image models.
+func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var described, wrote int
+	var instruction string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			data, _ := io.ReadAll(r.Body)
+			var body map[string]any
+			_ = json.Unmarshal(data, &body)
+			messages := body["messages"].([]any)
+			mu.Lock()
+			if bytes.Contains(data, []byte(`"image_url"`)) {
+				described++
+			} else {
+				wrote++
+				instruction = messages[0].(map[string]any)["content"].(string)
+				last := messages[len(messages)-1].(map[string]any)
+				last["content"] = `fixture:reply {"prompt":"A gull glides past weathered pier pilings as waves roll in."}`
+				data, _ = json.Marshal(body)
+			}
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	// Ingest a tiny real WebM clip as an imported Reddit video with no prompt.
+	const tinyWebM = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAPREU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggE0TbuMU6uEHFO7a1OsggO77AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAeQAAAAAAABZUrmvZrgEAAAAAAABQ14EBc8WI4o2ZzNcKub6cgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JKwggFouoICgJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn+nNzn2PAgGfImUWjh0VOQ09ERVJEh4xMYXZmNjMuMS4xMDJzc9VjwItjxYjijZnM1wq5vmfIoEWjh0VOQ09ERVJEh5NMYXZjNjMuMS4xMDIgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC40MDAwMDAwMDAAH0O2dUIC54EAo0HGgQAAgBA0AJ0BKmgBgAIARwiFhYiFhIgCAgJ1qgP4AgaGhajD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TnD2TlwAP77aJf/PTNeYP8nP/25H+3I/25H/7bCAKO0gQDIAJEFAAUQsAAYABhYL/QX+gYGC/0DAAiABAeHP1uLxNHgzFRRGHP1uLxNHgzFRREAABxTu2uRu4+zgQC3iveBAfGCAbPwgQM="
+	raw, err := base64.StdEncoding.DecodeString(tinyWebM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported, err := f.Files.Ingest(t.Context(), "", media.Input{
+		Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/webm", Origin: "reddit", Width: 360, Height: 640, Duration: 6.2, Title: "Harbour gull"},
+		Body:   io.NopCloser(bytes.NewReader(raw)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A video cannot be recreated on a chat model.
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
+
+	events := apitest.Stream(t, f, "")
+	path := fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.VideoModel)
+	apitest.Request(t, f, "GET", path, "", nil, 202).Body.Close()
+	var out struct {
+		MediaID int64
+		Model   string
+		Prompt  string
+		Seconds float64
+		Error   string
+	}
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.MediaID != imported.ID || out.Model != radiancefake.VideoModel || out.Prompt != "A gull glides past weathered pier pilings as waves roll in." || out.Error != "" {
+		t.Fatalf("video recreation: %+v", out)
+	}
+	if out.Seconds < 1 || out.Seconds > 11 {
+		t.Fatalf("expected clamped duration within fixture video range, got %v", out.Seconds)
+	}
+	mu.Lock()
+	d, w, instr := described, wrote, instruction
+	mu.Unlock()
+	if d != 1 || w != 1 || !strings.Contains(instr, "video model "+radiancefake.VideoModel) {
+		t.Fatalf("described=%d wrote=%d instruction=%q", d, w, instr)
+	}
+	again := apitest.ReadJSON[struct {
+		MediaID int64
+		Model   string
+		Prompt  string
+		Seconds float64
+	}](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	if again.Prompt != out.Prompt || again.Seconds != out.Seconds {
+		t.Fatalf("cached video recreation mismatch: %+v vs %+v", again, out)
+	}
+	// A video can also recreate its opening frame first on an image model, reusing the cached description.
+	imgPath := fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.ImageModel)
+	apitest.Request(t, f, "GET", imgPath, "", nil, 202).Body.Close()
+	var imgOut struct {
+		MediaID int64
+		Model   string
+		Prompt  string
+		Size    string
+		Seconds float64
+		Error   string
+	}
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &imgOut); err != nil {
+		t.Fatal(err)
+	}
+	if imgOut.Model != radiancefake.ImageModel || imgOut.Prompt == "" || imgOut.Size == "" || imgOut.Seconds != 0 || imgOut.Error != "" {
+		t.Fatalf("opening-frame image recreation: %+v", imgOut)
+	}
+	mu.Lock()
+	d, w, instr = described, wrote, instruction
+	mu.Unlock()
+	if d != 1 || w != 2 || !strings.Contains(instr, "opening frame of a video clip") {
+		t.Fatalf("opening-frame call should reuse description: described=%d wrote=%d instruction=%q", d, w, instr)
+	}
+}
+
 // A cloud model that reads images reads the image through the Cloud plugin's chat gateway, as
 // content parts, in place of Radiance's, while assistant.model can't read it.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {

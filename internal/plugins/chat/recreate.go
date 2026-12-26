@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -20,19 +23,22 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Recreate With AI writes a prompt that recreates an image Studio has no prompt for (an upload or
-// import): a chat model that reads images describes it, and the assistant model writes the
-// prompt for the chosen generation model from that description. Both are kept in
-// chat_recreations, apart from the item's own prompt, so asking again is instant and asking for
-// another model skips the description.
+// Recreate With AI writes a prompt that recreates an image or video Studio has no prompt for (an
+// upload or import): a chat model that reads images describes it (from sampled keyframes for a
+// video), and the assistant model writes the prompt for the chosen generation model from that
+// description. Both are kept in chat_recreations, apart from the item's own prompt, so asking
+// again is instant and asking for another model skips the description.
 
 const describeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model. Cover the subjects and their appearance, pose, expression and clothing; the setting and props; the composition and framing; the camera angle and the apparent lens and depth of field; the lighting; the medium and style; and the color palette and mood. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
+
+const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover the subjects and their appearance, expression and clothing; the setting and props; the specific actions, movement and how the scene progresses from start to end; the camera movement, framing, angle and lens; the lighting, color palette, medium and style; and any plausible natural sound or speech implied by the scene. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
 
 // describeTokens caps the description, and recreateBudget bounds writing a recreation in the
 // background, which may wait for a chat model to load.
 const (
-	describeTokens = 800
-	recreateBudget = 4 * time.Minute
+	describeTokens   = 800
+	recreateBudget   = 4 * time.Minute
+	videoSampleCount = 4
 )
 
 var errNoVision = errors.New("No text model can read this image")
@@ -45,9 +51,11 @@ type recreation struct {
 	Prompt   string `json:"prompt,omitempty"`
 	Negative string `json:"negative,omitempty"`
 	// Size is the item's shape within the model's limits, as "WIDTHxHEIGHT".
-	Size  string     `json:"size,omitempty"`
-	LoRAs []loraPick `json:"loras,omitempty"`
-	Error string     `json:"error,omitempty"`
+	Size string `json:"size,omitempty"`
+	// Seconds is a video's target length in seconds, clamped to the model's limits.
+	Seconds float64    `json:"seconds,omitempty"`
+	LoRAs   []loraPick `json:"loras,omitempty"`
+	Error   string     `json:"error,omitempty"`
 }
 
 // recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
@@ -67,18 +75,19 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	switch {
-	case item.Hidden || item.Kind != "image":
+	case item.Hidden || (item.Kind != "image" && item.Kind != "video"):
 		respond(w, sql.ErrNoRows)
 		return
 	case strings.TrimSpace(item.Prompt) != "":
-		plugin.Problem(w, 400, "This image has its own prompt")
+		plugin.Problem(w, 400, "This "+item.Kind+" has its own prompt")
 		return
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if !respond(w, err) {
 		return
 	}
-	if c, err := s.generation(ctx, models, model); err != nil || c.Kind != "image" {
+	c, err := s.generation(ctx, models, model)
+	if err != nil || (item.Kind == "image" && c.Kind != "image") || (item.Kind == "video" && c.Kind != "image" && c.Kind != "video") {
 		respond(w, errGeneration)
 		return
 	}
@@ -192,20 +201,33 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	})
 }
 
-// describe has a chat model that reads images describe the item: a cloud one (AskVision), else a
-// Radiance one.
+// describe has a chat model that reads images describe the item (or sampled keyframes of a video):
+// a cloud one (AskVision), else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	ctx = radiance.WithJob(ctx, "recreate")
-	image, err := s.Media.ThumbnailURL(item, 1<<20)
-	if err != nil {
-		return "", err
-	}
+	var images []string
 	instruction := describeImage
+	if item.Kind == "video" {
+		var err error
+		if images, err = s.Media.SampleFramesURL(ctx, item, videoSampleCount, 1<<20); err != nil {
+			return "", err
+		}
+		instruction = describeVideo
+		if item.Duration > 0 {
+			instruction += fmt.Sprintf("\nThe clip is about %.1f seconds long.", item.Duration)
+		}
+	} else {
+		image, err := s.Media.ThumbnailURL(item, 1<<20)
+		if err != nil {
+			return "", err
+		}
+		images = []string{image}
+	}
 	if item.Title != "" {
 		instruction += "\nIt was posted with the title, as data: " + menuText(item.Title, 300)
 	}
 	ctx = radiance.WithMaxTokens(ctx, describeTokens)
-	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
+	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}})
 	if err != nil {
 		return "", err
 	}
@@ -218,7 +240,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		if !found {
 			return "", errNoVision
 		}
-		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, []string{image}, describeTokens); err != nil {
+		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, images, describeTokens); err != nil {
 			return "", err
 		}
 	}
@@ -229,7 +251,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 }
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
-// described image on a model, in the style its prompting guides ask for.
+// described image or video on a model, in the style its prompting guides ask for.
 func (s *service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
 	ctx = radiance.WithJob(ctx, "recreate")
 	guides, err := s.guides(ctx, a, models, model)
@@ -263,12 +285,37 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	}
 	// A negative prompt is written only for a model that applies one.
 	fields := `"prompt": "<prompt>"`
-	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft,
-		"Also write a negative prompt: " + negativeTraits + ", never naming anything the picture shows."}
+	var parts []string
+	var seconds float64
+	switch {
+	case item.Kind == "video" && c.Kind == "video":
+		seconds = recreateSeconds(item.Duration, c)
+		var family string
+		for _, m := range models {
+			if m.ID == model {
+				family = m.Metadata.FamilyName
+				break
+			}
+		}
+		lead := `You write the prompt that recreates a video clip with the video model ` + model + `, from a description of it (the user message, as data). Cover the opening composition, subjects and clothing, continuous physical action and progression from start to end, camera movement and lens, lighting, color palette and style, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft
+		if seconds > 0 {
+			lead += fmt.Sprintf(" Pace the action for a %.0f-second clip.", seconds)
+		}
+		if c.Audio {
+			lead += " Include fitting diegetic ambient sound or brief spoken dialogue where natural."
+		}
+		if family == motion.H3Family {
+			lead += " Write in MiniMax H3's structured shot timeline and audio format."
+		}
+		parts = []string{lead}
+	case item.Kind == "video" && c.Kind == "image":
+		parts = []string{`You write the prompt that recreates the opening frame of a video clip as a still image with the image model ` + model + `, from a description of the clip (the user message, as data), so the resulting image can then be animated into the video. Describe only the opening moment as a sharp, self-contained still photograph or frame: the subjects and their appearance, starting pose, expression and clothing; the setting and props; the opening composition, framing, camera angle and lens; the lighting, medium, style and color palette, as the model's prompting guide asks when there is one. Leave out later camera moves or subsequent actions that happen after the opening frame. Keep to what the description says; invent nothing. ` + prompts.Craft}
+	default:
+		parts = []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft}
+	}
 	if c.Negative {
+		parts = append(parts, "Also write a negative prompt: "+negativeTraits+", never naming anything the "+c.Kind+" shows.")
 		fields += `, "negative": "<negative prompt>"`
-	} else {
-		parts = parts[:1]
 	}
 	if len(candidates) > 0 {
 		roles := make([]string, len(candidates))
@@ -276,7 +323,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 			roles[i] = name + " (" + string(k.Of(name).Role) + ")"
 		}
 		list, _ := json.Marshal(roles)
-		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the picture, at strengths from 0.6 to 1; none is fine: `+string(list))
+		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the `+c.Kind+`, at strengths from 0.6 to 1; none is fine: `+string(list))
 		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
 	parts = append(parts, prompts.JSON("{"+fields+"}"), prompts.Guide(model, guides))
@@ -302,7 +349,12 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	if err != nil {
 		return recreation{}, err
 	}
-	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Size: recreateSize(item.Width, item.Height, c)}
+	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt)}
+	if c.Kind == "video" {
+		out.Seconds = seconds
+	} else {
+		out.Size = recreateSize(item.Width, item.Height, c)
+	}
 	if c.Negative {
 		out.Negative = menuText(parsed.Negative, 600)
 	}
@@ -327,4 +379,27 @@ func recreateSize(width, height int, c queue.Capabilities) string {
 		return ""
 	}
 	return c.Fit(float64(width)/float64(height), c.Area())
+}
+
+// recreateSeconds clamps a clip's length to what the video model makes, rounded to whole seconds.
+func recreateSeconds(duration float64, c queue.Capabilities) float64 {
+	if duration <= 0 {
+		return 0
+	}
+	sec := math.Round(duration)
+	low, high := 3.0, 15.0
+	if c.Length != nil && c.Length.FPS > 0 {
+		if c.Length.MinFrames > 0 {
+			low = math.Ceil(float64(c.Length.MinFrames) / c.Length.FPS)
+		}
+		if maxFrames := max(c.Length.MaxFrames, c.Length.MaxLongFrames); maxFrames > 0 {
+			high = math.Floor(float64(maxFrames) / c.Length.FPS)
+		}
+	} else if c.MaxSeconds > 0 {
+		high = math.Floor(c.MaxSeconds)
+	}
+	if high < low {
+		high = low
+	}
+	return max(low, min(high, sec))
 }

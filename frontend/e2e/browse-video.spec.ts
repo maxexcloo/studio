@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test } from "./fixtures";
+import { pick } from "./helpers";
 import {
   browser,
   civitaiPictures,
@@ -97,4 +98,60 @@ test("A double tap on a video's left third skips it back, on a phone", async ({
   await page.touchscreen.tap(box.x + box.width / 6, box.y + box.height / 3);
   await expect(page.getByText("−5 s", { exact: true })).toBeVisible();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
+});
+
+test("Recreate With AI recreates a browsed video with a video model @shared", async ({ page }) => {
+  await clipPost(page);
+  await page.route("**/api/plugins/reddit/posts/heron1/import", (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        id: 99123,
+        kind: "video",
+        width: 1280,
+        height: 720,
+        duration: 6,
+        mime: "video/webm",
+        prompt: "",
+        model: "",
+        modelName: "",
+        settings: {},
+        title: "A heron at dawn",
+        notes: "",
+        caption: "",
+        origin: "reddit",
+        verdict: "neutral",
+        review: "pending",
+        createdAt: Date.now(),
+        tags: null,
+        loraNames: null,
+      },
+    }),
+  );
+  let requestedModel = "";
+  await page.route("**/api/plugins/chat/recreate/*", async (route) => {
+    const url = new URL(route.request().url());
+    requestedModel = url.searchParams.get("model") ?? "";
+    return route.fulfill({
+      json: {
+        mediaId: Number(url.pathname.split("/").at(-1)),
+        model: requestedModel,
+        prompt: "A heron takes off from calm water at dawn as mist drifts past.",
+        seconds: 6,
+      },
+    });
+  });
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=heron1]");
+  await card.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Recreate");
+  await pick(page, "Recreate With AI");
+  await expect(page.getByRole("menuitem", { name: "Recreate Image First" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Prompt & Start Frame" })).toBeVisible();
+  await pick(page, "Video Prompt Only");
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "A heron takes off from calm water at dawn as mist drifts past.",
+  );
+  expect(requestedModel).toBe("fixture-video");
 });

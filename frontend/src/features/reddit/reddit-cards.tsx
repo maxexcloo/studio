@@ -290,8 +290,11 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
   const [busy, setBusy] = createSignal(false);
   const take = async () => {
     setBusy(true);
-    await props.reddit.importAll(props.post);
-    setBusy(false);
+    try {
+      await props.reddit.importAll(props.post);
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <article

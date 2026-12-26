@@ -63,3 +63,36 @@ func (f *Files) LastFrameURL(ctx context.Context, item store.Media, limit int) (
 	}
 	return webpURL(data), nil
 }
+
+// SampleFramesURL reads up to count evenly-spaced frames from a video as WebP data URLs, falling
+// back to its thumbnail when the clip has no duration or frame extraction fails.
+func (f *Files) SampleFramesURL(ctx context.Context, item store.Media, count, limit int) ([]string, error) {
+	if item.Kind == "video" && count > 1 && item.Duration > 0 {
+		n := count
+		if item.Duration <= 1.5 {
+			n = 2
+		}
+		var frames []string
+		for i := range n {
+			sec := -1.0
+			if i == 0 {
+				sec = 0
+			} else if i < n-1 {
+				sec = item.Duration * float64(i) / float64(n-1)
+			}
+			data, err := f.Frame(ctx, item, sec)
+			if err != nil || len(data) == 0 || len(data) > limit {
+				continue
+			}
+			frames = append(frames, webpURL(data))
+		}
+		if len(frames) > 0 {
+			return frames, nil
+		}
+	}
+	thumb, err := f.ThumbnailURL(item, int64(limit))
+	if err != nil {
+		return nil, err
+	}
+	return []string{thumb}, nil
+}

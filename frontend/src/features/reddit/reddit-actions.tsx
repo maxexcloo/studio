@@ -208,12 +208,14 @@ export function useReddit() {
     const id = imported(p, 0);
     if (id) void queryClient.fetchQuery(queries.item(id)).then((item) => showRun(item, p.title));
   };
-  const failed = (e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't import");
+  const failed = (e: unknown, id?: string | number) =>
+    toast.error(e instanceof Error ? e.message : "Couldn't import", id ? { id } : undefined);
   /** Says what arrived; a post of several, named by `run`, opens as its run. */
-  const done = (what: string, items: StoreMedia[], run?: string) => {
+  const done = (what: string, items: StoreMedia[], run?: string, id?: string | number) => {
     const last = items.at(-1);
     const videos = items.length > 0 && items.every((m) => m.kind === "video");
     toast.success(`Imported ${what} to ${videos ? "Videos" : "Images"}`, {
+      ...(id && { id }),
       action:
         last &&
         (run !== undefined && items.length > 1
@@ -221,8 +223,13 @@ export function useReddit() {
           : { label: "View", onClick: () => view(last.id, last.kind) }),
     });
   };
-  const importOne = (p: RedditPost, index: number) =>
-    take(p, index).then((item) => done("1", [item]), failed);
+  const importOne = (p: RedditPost, index: number) => {
+    const id = toast.loading("Importing…");
+    return take(p, index).then(
+      (item) => done("1", [item], undefined, id),
+      (e: unknown) => failed(e, id),
+    );
+  };
   const takeAll = (p: RedditPost) => Promise.all((p.media ?? []).map((_, i) => take(p, i)));
   /** A whole post, each picture on its own, so one that fails doesn't hide those that arrived. */
   const importAll = async (p: RedditPost) => {
@@ -340,8 +347,11 @@ export function useReddit() {
   const [busy, setBusy] = createSignal(false);
   const guard = (run: () => Promise<unknown>) => async () => {
     setBusy(true);
-    await run();
-    setBusy(false);
+    try {
+      await run();
+    } finally {
+      setBusy(false);
+    }
   };
   const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });
   /** A post as Dislike hides it. */
