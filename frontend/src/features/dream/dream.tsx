@@ -100,17 +100,13 @@ export default function Dream() {
         <Toolbar
           placed
           noun="Dream"
-          start={
-            <>
-              <KindMenu />
-              <DeckUndo run={lastJudged() && undoLast} />
-            </>
-          }
+          start={<KindMenu />}
           filters={
             <Loading>
               <DeckFilters />
             </Loading>
           }
+          after={<DeckUndo run={lastJudged() && undoLast} />}
           sort={<DeckSort />}
           tools={
             <Loading>

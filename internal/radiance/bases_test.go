@@ -27,6 +27,7 @@ func TestBaseSuitsMatchesModernFamiliesWithoutConflatingVersions(t *testing.T) {
 		{"LTXV2", "LTX-2"},
 		{"LTX-Video", "LTXV"},
 		{"MiniMax H3", "H3"},
+		{"MiniMax H3 Image", "MiniMax H3 Image"},
 		{"FastH3", "MiniMax H3"},
 		{"H3", "FastH3"},
 		{"HiDream", "HiDream-I1"},
@@ -60,6 +61,7 @@ func TestBaseSuitsMatchesModernFamiliesWithoutConflatingVersions(t *testing.T) {
 		{"Wan Video 2.2 T2V", "Wan 2.1"},
 		{"LTXV 2", "LTX-Video"},
 		{"LTX-Video", "LTX-2"},
+		{"MiniMax H3", "MiniMax H3 Image"},
 	}
 	for _, pair := range no {
 		if BaseSuits(pair[0], pair[1]) {

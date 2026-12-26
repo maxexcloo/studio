@@ -182,7 +182,7 @@ export function Lineage(props: { item: StoreMedia }) {
   };
   const many = () => (view()?.length ?? 0) > 1;
   return (
-    <Section title={many() ? `Versions · ${view()!.length}` : "Origin"}>
+    <Section card title={many() ? `Versions · ${view()!.length}` : "Origin"}>
       <Show when={many()}>
         <Thumbs
           nodes={view()!}
@@ -202,9 +202,11 @@ export function Lineage(props: { item: StoreMedia }) {
           </For>
         </div>
       </Show>
-      <OriginRows item={props.item} />
-      <MadeFrom item={props.item} />
-      <UsedIn item={props.item} />
+      <div class="divide-y divide-separator/40">
+        <OriginRows item={props.item} />
+        <MadeFrom item={props.item} />
+        <UsedIn item={props.item} />
+      </div>
     </Section>
   );
 }

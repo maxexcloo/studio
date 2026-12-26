@@ -18,20 +18,22 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 		}
 	}
 	modern := map[string]string{
-		"Flux 2":     "flux2",
-		"Z-Image":    "z_image",
-		"Wan 2.1":    "wan21",
-		"LTX-2":      "ltx2",
-		"Qwen-Image": "qwen_image",
-		"MiniMax H3": "minimax_h3",
+		"Flux 2":           "flux2",
+		"Z-Image":          "z_image",
+		"Wan 2.1":          "wan21",
+		"LTX-2":            "ltx2",
+		"Qwen-Image":       "qwen_image",
+		"MiniMax H3":       "minimax_h3",
+		"MiniMax H3 Image": "minimax_h3_image",
 	}
 	for header, want := range map[string]string{
-		"flux2-dev/lora":   "Flux 2",
-		"zimage_turbo":     "Z-Image",
-		"wan2.1_t2v_14b":   "Wan 2.1",
-		"ltxv2_lora":       "LTX-2",
-		"qwen_image_v1":    "Qwen-Image",
-		"minimax_h3_style": "MiniMax H3",
+		"flux2-dev/lora":         "Flux 2",
+		"zimage_turbo":           "Z-Image",
+		"wan2.1_t2v_14b":         "Wan 2.1",
+		"ltxv2_lora":             "LTX-2",
+		"qwen_image_v1":          "Qwen-Image",
+		"minimax_h3_style":       "MiniMax H3",
+		"minimax_h3_image_style": "MiniMax H3 Image",
 	} {
 		if got := headerBase(map[string]string{"modelspec.architecture": header}, modern); got != want {
 			t.Errorf("modern %s: %q, want %q", header, got, want)

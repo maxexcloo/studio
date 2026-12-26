@@ -59,14 +59,6 @@ export function OriginRows(props: { item: StoreMedia }) {
         {(id) => (
           <Row dense label="Run">
             <span class="flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                label="Run Title & Notes"
-                onClick={() => openRename(props.item, true)}
-              >
-                <Icon of={PenLine} />
-              </Button>
               <DetailLink
                 href={GALLERIES[kind()]}
                 onClick={(e: MouseEvent) =>
@@ -82,15 +74,24 @@ export function OriginRows(props: { item: StoreMedia }) {
               >
                 {props.item.origin === "chat" ? "Results From This Run" : "Show Run"}
               </DetailLink>
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Run Title & Notes"
+                class="-mr-2 opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                onClick={() => openRename(props.item, true)}
+              >
+                <Icon of={PenLine} />
+              </Button>
             </span>
           </Row>
         )}
       </Show>
       {/* What whoever made the run called it and said it was for. */}
       <Show when={props.item.setTitle || props.item.setNotes}>
-        <div class="space-y-0.5 py-1 text-sm">
+        <div class="space-y-0.5 py-1.5 text-xs">
           <Show when={props.item.setTitle}>
-            <p class="font-medium">{props.item.setTitle}</p>
+            <p class="font-medium text-foreground">{props.item.setTitle}</p>
           </Show>
           <Show when={props.item.setNotes}>
             <LongText of={props.item.id} class="whitespace-pre-line text-muted">

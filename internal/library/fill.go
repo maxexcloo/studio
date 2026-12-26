@@ -51,6 +51,7 @@ var headerBases = []struct {
 	{[]string{"ltxv", "2"}, "LTX-2"},
 	{[]string{"ltxv2"}, "LTX-2"},
 	{[]string{"ltx"}, "LTX-Video"},
+	{[]string{"minimax", "h3", "image"}, "MiniMax H3 Image"},
 	{[]string{"minimax", "h3"}, "MiniMax H3"},
 	{[]string{"fasth3"}, "MiniMax H3"},
 	{[]string{"z", "image"}, "Z-Image"},

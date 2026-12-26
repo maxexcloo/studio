@@ -52,7 +52,7 @@ export function useLoraFacts() {
  * The LoRAs something was made with, in every Details: each one's name and strength, then what it is,
  * its description and its trigger words.
  */
-export function LoraSection(props: { title?: string; items: LoraFact[] }) {
+export function LoraSection(props: { title?: string; items: LoraFact[]; card?: boolean }) {
   const title = () => props.title ?? (props.items.length > 1 ? "LoRAs" : "LoRA");
   const text = () =>
     props.items
@@ -60,53 +60,72 @@ export function LoraSection(props: { title?: string; items: LoraFact[] }) {
       .join("\n");
   return (
     <Show when={props.items.length}>
-      <DetailSection title={title()} copy={{ text: text(), label: `Copy ${title()}` }}>
-        <ul class="space-y-3 pb-1">
+      <DetailSection
+        card={props.card}
+        title={title()}
+        copy={{ text: text(), label: `Copy ${title()}` }}
+      >
+        <ul class="divide-y divide-separator/40">
           <For each={props.items} keyed={(l) => l.name}>
-            {(l) => (
-              <li class="text-sm">
-                <div class="flex items-center justify-between gap-4">
-                  <span class="min-w-0 truncate">
-                    <Show
-                      when={l().how === "stored" ? undefined : (l().how as FactLink | undefined)}
-                      fallback={l().how === "stored" ? <NameOrId id={l().name} /> : l().name}
-                    >
-                      {(link) => (
-                        <DetailLink
-                          href={link().href}
-                          title={link().title}
-                          onClick={(e: MouseEvent) => follow(e, link().open)}
-                        >
-                          {l().name}
-                        </DetailLink>
-                      )}
-                    </Show>
-                  </span>
-                  <Show when={l().strength !== undefined}>
-                    <span class="shrink-0 tabular-nums" title="Strength">
-                      {l().strength}
+            {(l) => {
+              const about = () => l().about?.filter(Boolean).join(" · ");
+              return (
+                <li class="space-y-1 py-2 text-sm first:pt-0 last:pb-0">
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="min-w-0 truncate font-medium">
+                      <Show
+                        when={l().how === "stored" ? undefined : (l().how as FactLink | undefined)}
+                        fallback={l().how === "stored" ? <NameOrId id={l().name} /> : l().name}
+                      >
+                        {(link) => (
+                          <DetailLink
+                            href={link().href}
+                            title={link().title}
+                            onClick={(e: MouseEvent) => follow(e, link().open)}
+                          >
+                            {l().name}
+                          </DetailLink>
+                        )}
+                      </Show>
                     </span>
+                    <Show when={l().strength !== undefined}>
+                      <span
+                        class="shrink-0 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted tabular-nums"
+                        title="Strength"
+                      >
+                        {l().strength}
+                      </span>
+                    </Show>
+                  </div>
+                  <Show when={about() || l().record}>
+                    <div class="flex items-center justify-between gap-3 text-xs text-muted">
+                      <span class="min-w-0 truncate">{about()}</span>
+                      <Show when={l().record}>
+                        {(record) => (
+                          <span class="shrink-0 text-foreground/80">
+                            <DetailLink href={record()}>Library Record</DetailLink>
+                          </span>
+                        )}
+                      </Show>
+                    </div>
                   </Show>
-                </div>
-                <Show when={l().about?.filter(Boolean).join(" · ")}>
-                  {(about) => <p class="text-muted">{about()}</p>}
-                </Show>
-                <Show when={l().description}>
-                  <p class="line-clamp-2 text-muted" title={l().description}>
-                    {l().description}
-                  </p>
-                </Show>
-                <Show when={l().triggers?.length}>
-                  <p class="wrap-anywhere text-muted">
-                    <span class="text-foreground">Trigger Words: </span>
-                    {l().triggers!.join(", ")}
-                  </p>
-                </Show>
-                <Show when={l().record}>
-                  {(record) => <DetailLink href={record()}>Library Record</DetailLink>}
-                </Show>
-              </li>
-            )}
+                  <Show when={l().description}>
+                    <p
+                      class="line-clamp-2 text-xs leading-relaxed text-muted"
+                      title={l().description}
+                    >
+                      {l().description}
+                    </p>
+                  </Show>
+                  <Show when={l().triggers?.length}>
+                    <p class="text-xs wrap-anywhere text-muted">
+                      <span class="text-foreground/80">Trigger Words: </span>
+                      {l().triggers!.join(", ")}
+                    </p>
+                  </Show>
+                </li>
+              );
+            }}
           </For>
         </ul>
       </DetailSection>

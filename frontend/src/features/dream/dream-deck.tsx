@@ -63,8 +63,15 @@ type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 export function DreamDeck() {
   const cards = useCards(() => prefs);
   // The cards on screen, which keep their places as others arrive and stay until they are judged.
+  // Changing sort or reshuffling Mixed drops the pinned cards so the new order takes effect at once.
   let showing: DreamCard[] = [];
+  let order = "";
   const shown = createMemo(() => {
+    const nextOrder = `${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
+    if (nextOrder !== order) {
+      showing = [];
+      order = nextOrder;
+    }
     const dealt = deal(
       cards.isSuccess ? cards.data : [],
       revivedShown(),
@@ -72,7 +79,7 @@ export function DreamDeck() {
       prefs.sort,
       cardGone,
     ).filter((c) => !isOff(c.id));
-    showing = dealt.slice(0, DEPTH);
+    if (cards.isSuccess) showing = dealt.slice(0, DEPTH);
     return dealt;
   });
   const entries = createMemo(() =>

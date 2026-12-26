@@ -148,8 +148,20 @@ function Body(props: { item: StoreMedia }) {
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
     ),
   ];
+  const sentDiffers = () => {
+    const sent = p().sent?.trim();
+    return Boolean((sent && sent !== props.item.prompt.trim()) || p().sentNegative);
+  };
+  const fileSummary = () => {
+    const map = new Map(output().filter(([, v]) => v));
+    return [map.get("Dimensions"), map.get("File Size"), map.get("Type")]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  const timing = () => timingRows(full());
+  const timingSummary = () => timing().find(([label]) => label === "Total")?.[1];
   return (
-    <div class="divide-y divide-separator select-text">
+    <div class="space-y-3 select-text">
       <TitleSection
         title={props.item.title}
         actions={
@@ -157,7 +169,7 @@ function Body(props: { item: StoreMedia }) {
             size="sm"
             variant="ghost"
             label="Title & Notes"
-            class={["mt-1 md:mt-1.5", { "-mr-2": !props.item.title }]}
+            class={["mt-0.5 md:mt-1", { "-mr-2": !props.item.title }]}
             onClick={() => openRename(props.item)}
           >
             <Icon of={PenLine} />
@@ -165,20 +177,30 @@ function Body(props: { item: StoreMedia }) {
         }
       >
         <Show when={props.item.notes}>
-          <div class="flex items-start justify-between gap-2">
-            <LongText of={props.item.id} class="whitespace-pre-line text-muted">
+          <div class="mt-1 flex items-start justify-between gap-2">
+            <LongText of={props.item.id} class="whitespace-pre-line text-foreground/90">
               {props.item.notes}
             </LongText>
-            <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
+            <CopyButton
+              text={props.item.notes}
+              label="Copy Notes"
+              class="-my-1 -mr-2 opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            />
           </div>
         </Show>
         <Show when={props.item.caption}>
-          <LongText of={props.item.id} class="mt-2 text-muted">
+          <Show when={props.item.notes}>
+            <p class="mt-2.5 text-xs font-semibold text-muted">Caption</p>
+          </Show>
+          <LongText
+            of={props.item.id}
+            class={props.item.notes ? "mt-0.5 text-muted" : "mt-1.5 text-muted"}
+          >
             {props.item.caption}
           </LongText>
         </Show>
         <Show when={props.item.tags?.length}>
-          <div class="mt-2">
+          <div class="mt-2.5">
             <TagList
               items={props.item.tags!.toSorted(collate)}
               of={props.item.id}
@@ -195,10 +217,13 @@ function Body(props: { item: StoreMedia }) {
       </TitleSection>
       {/* A sound's words are on its stage. */}
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
-        <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
+        <PromptSection card prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
-      <Show when={p().sent || p().sentNegative}>
+      <Show when={sentDiffers()}>
         <Section
+          card
+          collapsible
+          defaultOpen={false}
           title="Sent Prompt"
           copy={{ text: p().sent || props.item.prompt, label: "Copy Sent Prompt" }}
         >
@@ -212,13 +237,17 @@ function Body(props: { item: StoreMedia }) {
         </Section>
       </Show>
       <Show when={props.item.model}>
-        <FactSection title="Generation" rows={generation()} />
+        <FactSection card title="Generation" rows={generation()} />
       </Show>
-      <LoraSection items={loras()} />
+      <LoraSection card items={loras()} />
       <Show when={admin() ? embedded() : undefined}>
         {(e) => (
           <>
             <FactSection
+              card
+              collapsible
+              defaultOpen={false}
+              summary={[e().tool, e().model].filter(Boolean).join(" · ") || undefined}
               title="Embedded Metadata"
               rows={[
                 ["Guidance", e().guidance],
@@ -231,6 +260,7 @@ function Body(props: { item: StoreMedia }) {
               ]}
             />
             <LoraSection
+              card
               title="Made With"
               items={(e().resources ?? [])
                 .filter((r) => r.name)
@@ -245,9 +275,24 @@ function Body(props: { item: StoreMedia }) {
         )}
       </Show>
       <Lineage item={props.item} />
-      <FactSection title="File" rows={output()} />
+      <FactSection
+        card
+        collapsible
+        defaultOpen
+        summary={fileSummary() || undefined}
+        title="File"
+        rows={output()}
+      />
       <Show when={admin()}>
-        <FactSection title="Timing" rows={timingRows(full())} keep />
+        <FactSection
+          card
+          collapsible
+          defaultOpen={false}
+          summary={timingSummary()}
+          title="Timing"
+          rows={timing()}
+          keep
+        />
       </Show>
     </div>
   );
