@@ -29,6 +29,7 @@ rm -rf .studio-ci/release
 mkdir -p .studio-ci/release
 build() {
   CGO_ENABLED=0 GOOS="$1" GOARCH="$2" go build -trimpath -ldflags="-s -w -X 'main.version=${VERSION:-dev}'" -o ".studio-ci/release/studio-$3" ./cmd/studio
+  CGO_ENABLED=0 GOOS="$1" GOARCH="$2" go build -trimpath -ldflags="-s -w -X 'main.version=${VERSION:-dev}'" -o ".studio-ci/release/studio-agent-$3" ./cmd/studio-agent
 }
 build darwin amd64 Darwin-x86_64
 build darwin arm64 Darwin-arm64

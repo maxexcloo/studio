@@ -285,11 +285,15 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	var upd *updater.Updater
 	if exePath != "" {
+		idleFor := time.Duration(pace.IdleMinutes) * time.Minute
+		if idleFor <= 0 {
+			idleFor = 5 * time.Minute
+		}
 		upd = updater.Detect(updater.Options{
 			ExecutablePath: exePath,
 			Version:        version,
 			Mode:           cfg.Updates.Mode,
-			IsIdle:         func() bool { return len(jobs.Running()) == 0 },
+			IsIdle:         func() bool { return len(jobs.Running()) == 0 && background.IdleFor(idleFor) },
 			OnChange:       func(s updater.Status) { api.PublishUpdate(ctx, s) },
 			OnRestart:      onUpdateRestart,
 		})

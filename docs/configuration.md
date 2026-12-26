@@ -30,13 +30,13 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 
 ## Server & Storage
 
-| Setting             | Default                   | App        | Purpose                                                                                                                                                                         |
-| ------------------- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `server.host`       | `127.0.0.1`               | No         | Interface to bind; use `0.0.0.0` for other devices. Single-user mode answers loopback only.                                                                                     |
-| `server.port`       | `8787`                    | No         | TCP port Studio listens on (`1`–`65535`).                                                                                                                                       |
-| `server.public-url` | `http://localhost:<port>` | No         | Origin browsers and MCP clients use; must be `https://…` for OIDC and Web Push.                                                                                                 |
-| `data-dir`          | `data`                    | No         | Folder holding `studio.sqlite`, media and generated keys (`/data` in container images).                                                                                         |
-| `updates.mode`      | `check`                   | Yes (live) | Standalone binaries only (ignored in containers): `off`, `check` (check periodically and update on demand) or `auto` (download, verify SHA-256, replace and restart when idle). |
+| Setting             | Default                   | App        | Purpose                                                                                                                                                                                              |
+| ------------------- | ------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server.host`       | `127.0.0.1`               | No         | Interface to bind; use `0.0.0.0` for other devices. Single-user mode answers loopback only.                                                                                                          |
+| `server.port`       | `8787`                    | No         | TCP port Studio listens on (`1`–`65535`).                                                                                                                                                            |
+| `server.public-url` | `http://localhost:<port>` | No         | Origin browsers and MCP clients use; must be `https://…` for OIDC and Web Push.                                                                                                                      |
+| `data-dir`          | `data`                    | No         | Folder holding `studio.sqlite`, media and generated keys (`/data` in container images).                                                                                                              |
+| `updates.mode`      | `check`                   | Yes (live) | Standalone binaries only (ignored in containers): `off`, `check` (check periodically and update on demand) or `auto` (download, verify SHA-256, replace and restart when idle with no running jobs). |
 
 ## Authentication
 

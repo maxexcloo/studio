@@ -210,7 +210,7 @@ jobs:
         id: agent
         run: |
           inputs="$({
-            git rev-parse HEAD:cmd/studio-agent HEAD:internal/agent
+            git rev-parse HEAD:cmd/studio-agent HEAD:internal/agent HEAD:internal/updater
             go list -deps -f '{{with .Module}}{{.Path}}@{{.Version}}{{end}}' ./cmd/studio-agent | sort -u
             grep -E '^(go|toolchain) ' go.mod
             sed -n '/ AS agent-build$/,/^ENTRYPOINT/p' Dockerfile

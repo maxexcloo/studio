@@ -60,6 +60,12 @@ func TestAssetName(t *testing.T) {
 	if _, ok := AssetName("freebsd", "amd64"); ok {
 		t.Error("expected unsupported platform to return false")
 	}
+	if got, ok := AssetNameFor("studio-agent", "linux", "arm64"); !ok || got != "studio-agent-Linux-aarch64" {
+		t.Errorf("AssetNameFor(studio-agent, linux, arm64) = (%q, %v)", got, ok)
+	}
+	if got, ok := AssetNameFor("studio-agent", "windows", "amd64"); !ok || got != "studio-agent-Windows-x86_64.exe" {
+		t.Errorf("AssetNameFor(studio-agent, windows, amd64) = (%q, %v)", got, ok)
+	}
 }
 
 func TestInContainerEnv(t *testing.T) {

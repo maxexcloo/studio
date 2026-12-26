@@ -417,8 +417,9 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		Password bool `json:"password"`
 		// Setup opens the setup steps, for the first administrator of a new Studio.
 		Setup   bool   `json:"setup"`
+		Updates bool   `json:"updates,omitempty"`
 		Version string `json:"version"`
-	}{session.Account, a.pluginNames, password, setup, a.Version})
+	}{session.Account, a.pluginNames, password, setup, session.Account.Role == store.Administrator && a.Updater != nil, a.Version})
 }
 
 func (a API) updateMe(w http.ResponseWriter, r *http.Request, session auth.Session) {

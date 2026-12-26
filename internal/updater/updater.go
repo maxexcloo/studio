@@ -64,6 +64,8 @@ type Status struct {
 
 // Options configures an Updater instance.
 type Options struct {
+	// Binary is the release binary prefix ("studio" or "studio-agent"); defaults to "studio".
+	Binary         string
 	ExecutablePath string
 	Version        string
 	Mode           string
@@ -119,19 +121,28 @@ func InContainer() bool {
 	return false
 }
 
-// AssetName returns the GitHub Release asset name for a Go OS and architecture pair.
+// AssetName returns the GitHub Release asset name for Studio on a Go OS and architecture pair.
 func AssetName(goos, goarch string) (string, bool) {
+	return AssetNameFor("studio", goos, goarch)
+}
+
+// AssetNameFor returns the GitHub Release asset name for binary ("studio" or "studio-agent") on
+// a Go OS and architecture pair.
+func AssetNameFor(binary, goos, goarch string) (string, bool) {
+	if binary == "" {
+		binary = "studio"
+	}
 	switch goos + "/" + goarch {
 	case "darwin/amd64":
-		return "studio-Darwin-x86_64", true
+		return binary + "-Darwin-x86_64", true
 	case "darwin/arm64":
-		return "studio-Darwin-arm64", true
+		return binary + "-Darwin-arm64", true
 	case "linux/amd64":
-		return "studio-Linux-x86_64", true
+		return binary + "-Linux-x86_64", true
 	case "linux/arm64":
-		return "studio-Linux-aarch64", true
+		return binary + "-Linux-aarch64", true
 	case "windows/amd64":
-		return "studio-Windows-x86_64.exe", true
+		return binary + "-Windows-x86_64.exe", true
 	default:
 		return "", false
 	}
@@ -186,7 +197,7 @@ func Detect(opts Options) *Updater {
 	if goarch == "" {
 		goarch = runtime.GOARCH
 	}
-	if _, ok := AssetName(goos, goarch); !ok {
+	if _, ok := AssetNameFor(opts.Binary, goos, goarch); !ok {
 		return nil
 	}
 	if opts.ExecutablePath == "" {
@@ -212,7 +223,7 @@ func New(opts Options) *Updater {
 	if goarch == "" {
 		goarch = runtime.GOARCH
 	}
-	asset, _ := AssetName(goos, goarch)
+	asset, _ := AssetNameFor(opts.Binary, goos, goarch)
 	releaseURL := opts.ReleaseURL
 	if releaseURL == "" {
 		releaseURL = DefaultReleaseURL
