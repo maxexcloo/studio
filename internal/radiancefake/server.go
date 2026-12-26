@@ -107,6 +107,9 @@ func serve(chatLoad *loader, fleet *Fleet, samples fs.FS) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}, samples: samples}
 	adapters := &adapterCatalogue{names: map[string]string{Adapter: imageBase, OtherAdapter: coldBase}}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", dashboard)
+	mux.HandleFunc("GET /dashboard", dashboard)
+	mux.HandleFunc("GET /history", fleet.history)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

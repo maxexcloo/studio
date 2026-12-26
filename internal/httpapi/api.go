@@ -215,6 +215,9 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/connections", a.authenticated(a.connections))
 	mux.HandleFunc("GET /api/admin/connections/health", a.authenticated(a.connectionsHealth))
 	mux.HandleFunc("POST /api/admin/radiance/test", a.authenticated(a.testRadiance))
+	mux.HandleFunc("GET /api/admin/radiance/history", a.authenticated(a.radianceHistory))
+	mux.HandleFunc(radianceProxyPrefix, a.authenticated(a.radianceRedirect))
+	mux.HandleFunc(radianceProxyPrefix+"/", a.authenticated(a.radianceProxy(a.Radiance.Proxy(radianceProxyPrefix))))
 	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("GET /api/gallery/collections", a.authenticated(a.collections))
 	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))
@@ -260,7 +263,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/", webHandler(frontend.Files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == radianceProxyPrefix || strings.HasPrefix(r.URL.Path, radianceProxyPrefix+"/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		// Single-user Studio answers only this computer; health checks still reach it.

@@ -123,6 +123,86 @@ func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 	respond(w, http.StatusOK, map[string]any{"version": "fake", "models": models, "cards": []map[string]any{{"card": 0, "free_bytes": free}, {"card": 1, "free_bytes": 0}}})
 }
 
+func dashboard(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>radiance</title></head><body><main>Radiance Dashboard</main></body></html>`))
+}
+
+func (f *Fleet) history(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	inFlight, waiting := f.inFlight+f.running, f.waiting
+	embed, free := cmp.Or(f.embed, "resident"), f.free
+	f.mu.Unlock()
+	const totalVRAM = int64(24) << 30
+	if free <= 0 {
+		free = int64(10) << 30
+	}
+	used := max(int64(0), totalVRAM-free)
+	now := float64(time.Now().Unix())
+	since, _ := strconv.ParseFloat(r.URL.Query().Get("since"), 64)
+	var ts []float64
+	var busy, power, temp, memb, freeCol, procCol []float64
+	for i := 29; i >= 0; i-- {
+		t := now - float64(i*10)
+		if since > 0 && t <= since {
+			continue
+		}
+		ts = append(ts, t)
+		wave := float64(i%6) / 10.0
+		busy = append(busy, 0.25+wave*0.5)
+		power = append(power, 95+wave*120)
+		temp = append(temp, 52+wave*16)
+		memb = append(memb, 0.2+wave*0.35)
+		freeCol = append(freeCol, float64(free))
+		procCol = append(procCol, float64(used))
+	}
+	respond(w, http.StatusOK, map[string]any{
+		"keep_s": 3600,
+		"t":      ts,
+		"c": map[string]any{
+			"busy0":    busy,
+			"power0":   power,
+			"temp0":    temp,
+			"memb0":    memb,
+			"free0":    freeCol,
+			"process0": procCol,
+		},
+		"live": map[string]any{
+			"version":  "fake",
+			"uptime_s": 7200,
+			"host": map[string]any{
+				"budget_bytes": int64(64) << 30,
+				"held_bytes":   int64(8) << 30,
+				"copies_bytes": int64(4) << 30,
+			},
+			"cards": []map[string]any{
+				{
+					"card":          0,
+					"name":          "Fixture Accelerator",
+					"vram_bytes":    totalVRAM,
+					"free_bytes":    free,
+					"used_bytes":    used,
+					"process_bytes": used,
+					"busy":          0.42,
+					"mem_busy":      0.31,
+					"power_w":       145.0,
+					"temp_c":        61.0,
+					"fan_pct":       38.0,
+					"sclk_mhz":      2150.0,
+				},
+			},
+			"models": []map[string]any{
+				{"id": ChatModel, "state": "resident", "cards": []int{0}, "vram_bytes_per_card": int64(8) << 30, "in_flight": inFlight, "waiting": waiting, "loads": 1, "load_seconds": 3.2},
+				{"id": ChatModel + ":" + Adapter, "parent": ChatModel, "adapter": true, "state": "resident", "in_flight": inFlight, "waiting": waiting},
+				{"id": EmbedModel, "state": embed, "cards": []int{0}, "vram_bytes_per_card": int64(2) << 30, "loads": 1, "load_seconds": 0.9},
+				{"id": "fixture-parked", "state": "parked", "host_bytes": int64(4) << 30, "loads": 2, "parks": 1},
+			},
+		},
+	})
+}
+
 func (f *Fleet) admit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
