@@ -12,6 +12,7 @@ export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 31));
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   kind: "image",
   aspect: "",
+  family: "",
   format: "",
   length: "",
   lora: "",
@@ -26,7 +27,8 @@ if (!prefs.seed) savePrefs({ seed: randomSeed() });
 
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>
-  [p.aspect, p.format, p.length, p.lora, p.source, p.model, p.project].filter(Boolean).length;
+  [p.aspect, p.family, p.format, p.length, p.lora, p.source, p.model, p.project].filter(Boolean)
+    .length;
 
 const mediaMatchesAspect = (w: number, h: number, aspect: string) => {
   if (w <= 0 || h <= 0) return false;
@@ -52,6 +54,7 @@ export const fits = (card: DreamCard) => {
     (!prefs.kind || card.kind === prefs.kind) &&
     (!prefs.format || card.format === prefs.format) &&
     (!prefs.source || card.sourceGroup === prefs.source) &&
+    (!prefs.family || !!card.jobs?.some((j) => j.family === prefs.family)) &&
     (!prefs.model || !!card.jobs?.some((j) => j.model === prefs.model)) &&
     (!prefs.project || String(card.projectId) === prefs.project) &&
     (!prefs.lora || media.some((m) => m.settings?.loras?.some((l) => l.name === prefs.lora))) &&

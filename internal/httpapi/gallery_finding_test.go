@@ -846,3 +846,72 @@ func TestGalleryFoldsRunsAndListsUpscales(t *testing.T) {
 		t.Fatalf("a deleted original's upscale listed: %v", got)
 	}
 }
+
+func TestGalleryFiltersByModelFamily(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			_, _ = io.WriteString(w, `{"object":"list","data":[
+				{"id":"sdxl-a","state":"cold","metadata":{"brand":"SDXL","family_name":"sdxl"},"capabilities":{"image_generation":true}},
+				{"id":"sdxl-b","state":"cold","metadata":{"brand":"SDXL","family_name":"sdxl"},"capabilities":{"image_generation":true}},
+				{"id":"flux-dev","state":"cold","metadata":{"brand":"Flux 2","family_name":"flux2"},"capabilities":{"image_generation":true}}
+			]}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	items := apitest.AddItems(t, f, []apitest.FixtureItem{
+		{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: 1000},
+		{Kind: "image", Prompt: "Creek", Params: "{}", Width: 64, Height: 64, Created: 2000},
+		{Kind: "image", Prompt: "Dunes", Params: "{}", Width: 64, Height: 64, Created: 3000},
+		{Kind: "image", Prompt: "Cloud reef", Params: "{}", Width: 64, Height: 64, Created: 4000},
+	})
+	apitest.Exec(t, f, "UPDATE media SET model = 'sdxl-a' WHERE id = ?", items[0])
+	apitest.Exec(t, f, "UPDATE media SET model = 'sdxl-b' WHERE id = ?", items[1])
+	apitest.Exec(t, f, "UPDATE media SET model = 'flux-dev' WHERE id = ?", items[2])
+	apitest.Exec(t, f, "UPDATE media SET model = 'grok-imagine-image-2.0' WHERE id = ?", items[3])
+
+	for path, want := range map[string][]int64{
+		"family=sdxl":                {items[1], items[0]},
+		"family=flux2":               {items[2]},
+		"family=grok-imagine":        {items[3]},
+		"family=sdxl&family=flux2":   {items[2], items[1], items[0]},
+		"family=sdxl&model=sdxl-a":   {items[0]},
+		"family=sdxl&model=flux-dev": {},
+		"family=nonexistent":         {},
+	} {
+		if got := apitest.IDs(t, f, "/api/media?"+path); !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", path, got, want)
+		}
+	}
+	if ids := apitest.ReadJSON[struct{ IDs []int64 }](t, apitest.Request(t, f, "GET", "/api/media?ids=true&family=sdxl", "", nil, 200)); !slices.Equal(ids.IDs, []int64{items[0], items[1]}) {
+		t.Fatalf("ids=true&family=sdxl: %v", ids.IDs)
+	}
+	if days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&family=sdxl", "", nil, 200)); len(days) != 1 || days[0].Items != 2 {
+		t.Fatalf("timeline family=sdxl: %+v", days)
+	}
+
+	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	wantFamilies := []store.FacetValue{
+		{Value: "sdxl", Count: 2, Label: "SDXL"},
+		{Value: "flux2", Count: 1, Label: "Flux 2"},
+		{Value: "grok-imagine", Count: 1, Label: "Grok Imagine"},
+	}
+	if !slices.Equal(facets.Families, wantFamilies) {
+		t.Fatalf("facets.Families: got %+v, want %+v", facets.Families, wantFamilies)
+	}
+	// Selecting one family narrows Models to it while keeping sibling families selectable.
+	narrowed := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?family=sdxl", "", nil, 200))
+	if !slices.Equal(narrowed.Families, wantFamilies) || len(narrowed.Models) != 2 {
+		t.Fatalf("facets with family=sdxl: families=%+v models=%+v", narrowed.Families, narrowed.Models)
+	}
+
+	view := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
+		`{"name":"SDXL & Cloud","filters":{"families":["sdxl","grok-imagine"]}}`, nil, 201))
+	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	if view.Count != 3 || len(views) != 1 || views[0].Count != 3 {
+		t.Fatalf("saved view count by family: %+v %+v", view, views)
+	}
+}

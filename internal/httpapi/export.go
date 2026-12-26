@@ -80,7 +80,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
 	default:
-		f, err := a.parseGallery(query)
+		f, err := a.parseGallery(r.Context(), query)
 		if err != nil {
 			plugin.Problem(w, 400, "Invalid gallery filter")
 			return

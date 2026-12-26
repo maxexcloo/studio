@@ -15,7 +15,7 @@ type View struct {
 	Count int `json:"count"`
 }
 
-func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
+func (s *Store) Views(ctx context.Context, account int64, resolve ...func(*GalleryFilter)) ([]View, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT id,name,filters FROM gallery_views WHERE account_id=? ORDER BY name,id", account)
 	if err != nil {
 		return nil, err
@@ -41,6 +41,9 @@ func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
 		var filter GalleryFilter
 		if err := json.Unmarshal(v.Filters, &filter); err != nil {
 			return nil, err
+		}
+		if len(resolve) > 0 && resolve[0] != nil {
+			resolve[0](&filter)
 		}
 		where, a := galleryWhere(account, filter)
 		counts = append(counts, "(SELECT count(*) FROM media WHERE "+strings.Join(where, " AND ")+")")

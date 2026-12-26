@@ -278,7 +278,8 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if kind == "" {
 			continue
 		}
-		items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: cloudFamily(id),
+		family := cloudFamily(id)
+		items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
 			Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})
@@ -318,6 +319,7 @@ type generationModel struct {
 	Kind string `json:"kind"`
 	// Family is the key the model's prompting guide is filed under.
 	Family       string             `json:"family"`
+	FamilyName   string             `json:"familyName,omitempty"`
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Qualities    []string           `json:"qualities,omitempty"`
 	Resolutions  []string           `json:"resolutions,omitempty"`

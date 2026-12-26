@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -81,6 +82,7 @@ type memberState struct {
 type cardJob struct {
 	ID       int64  `json:"id"`
 	Model    string `json:"model"`
+	Family   string `json:"family,omitempty"`
 	Label    string `json:"label,omitempty"`
 	Status   string `json:"status"`
 	Progress int    `json:"progress"`
@@ -100,6 +102,7 @@ type cardPage struct {
 // deckFacets is what the deck's ready cards differ by, for the deck's Filters.
 type deckFacets struct {
 	Aspects  []string `json:"aspects"`
+	Families []string `json:"families,omitempty"`
 	Formats  []string `json:"formats"`
 	Lengths  []string `json:"lengths"`
 	LoRAs    []string `json:"loras"`
@@ -125,12 +128,13 @@ func groupOf(source string) string {
 	return ""
 }
 
-// deckFilter narrows the deck: by kind, aspect, format, video length, LoRA, source, model and
-// project, oldest first or mixed (optionally seeded) if asked.
+// deckFilter narrows the deck: by kind, aspect, family, format, video length, LoRA, source, model
+// and project, oldest first or mixed (optionally seeded) if asked.
 type deckFilter struct {
-	kind, aspect, format, length, lora, source, model, seed string
-	project                                                 int64
-	oldest, mixed                                           bool
+	kind, aspect, family, format, length, lora, source, model, seed string
+	familyModels, familyPrefixes                                    []string
+	project                                                         int64
+	oldest, mixed                                                   bool
 }
 
 var cardFormats = []string{"single", "pair", "set"}
@@ -288,6 +292,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	f := deckFilter{
 		kind:    query.Get("kind"),
 		aspect:  query.Get("aspect"),
+		family:  query.Get("family"),
 		format:  query.Get("format"),
 		length:  query.Get("length"),
 		lora:    query.Get("lora"),
@@ -338,6 +343,13 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		cursor = number
 	}
+	var modelFamilies library.ModelFamilies
+	if view == "active" || f.family != "" {
+		modelFamilies = library.LoadModelFamilies(r.Context(), s.Radiance, s.Store)
+		if f.family != "" {
+			f.familyModels, f.familyPrefixes = modelFamilies.Resolve([]string{f.family})
+		}
+	}
 	out := cardPage{Cards: []card{}}
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		var err error
@@ -381,7 +393,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 			if out.Total, err = countCards(r.Context(), tx, a.ID, view, f, cursor); err != nil {
 				return err
 			}
-			if out.Facets, err = readFacets(r.Context(), tx, a.ID, f.kind); err != nil {
+			if out.Facets, err = readFacets(r.Context(), tx, a.ID, f.kind, modelFamilies); err != nil {
 				return err
 			}
 		}
@@ -395,12 +407,17 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 				out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
 			}
 		}
+		for i := range out.Cards {
+			for j := range out.Cards[i].Jobs {
+				out.Cards[i].Jobs[j].Family = modelFamilies.Family(out.Cards[i].Jobs[j].Model)
+			}
+		}
 		plugin.JSON(w, http.StatusOK, out)
 	}
 }
 
 // readFacets reads what the ready cards of a kind differ by.
-func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*deckFacets, error) {
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string, families library.ModelFamilies) (*deckFacets, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,c.format,coalesce(c.project_id,0),coalesce(j.model,''),
 		coalesce(m.width,0),coalesce(m.height,0),coalesce(m.duration,0),coalesce(m.kind,'')
 		FROM dream_cards c
@@ -438,6 +455,9 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*d
 		if model != "" && !slices.Contains(out.Models, model) {
 			out.Models = append(out.Models, model)
 		}
+		if fam := families.Family(model); fam != "" && !slices.Contains(out.Families, fam) {
+			out.Families = append(out.Families, fam)
+		}
 		if project != 0 && !slices.Contains(out.Projects, project) {
 			out.Projects = append(out.Projects, project)
 		}
@@ -474,6 +494,7 @@ func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind string) (*d
 		return nil, err
 	}
 	slices.Sort(out.Aspects)
+	slices.Sort(out.Families)
 	slices.Sort(out.Formats)
 	slices.Sort(out.Models)
 	slices.Sort(out.Projects)
@@ -523,6 +544,23 @@ func cardsWhereSQL(account int64, view string, f deckFilter, cursor int64) (stri
 	if f.model != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND j.model=?)")
 		args = append(args, f.model)
+	}
+	if f.family != "" {
+		var parts []string
+		if len(f.familyModels) > 0 {
+			raw, _ := json.Marshal(f.familyModels)
+			parts = append(parts, "j.model IN (SELECT value FROM json_each(?))")
+			args = append(args, string(raw))
+		}
+		for _, prefix := range f.familyPrefixes {
+			parts = append(parts, "j.model = ? OR j.model LIKE ?")
+			args = append(args, prefix, prefix+"-%")
+		}
+		if len(parts) == 0 {
+			where = append(where, "0")
+		} else {
+			where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1 AND ("+strings.Join(parts, " OR ")+"))")
+		}
 	}
 	if f.lora != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM dream_jobs d JOIN media m ON m.job_id=d.job_id JOIN media_loras l ON l.media_id=m.id WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL AND l.name=?)")

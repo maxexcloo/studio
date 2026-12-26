@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -74,6 +75,7 @@ func (s services) searchSchema() json.RawMessage {
 "kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
 "verdict":{"enum":["liked","disliked","unrated"],"description":"Only liked, only disliked or only unrated items; disliked items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
+"families":{"type":"array","items":{"type":"string"},"description":"Only items from these model families, as models lists them."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
@@ -153,6 +155,7 @@ type searchArgs struct {
 	Kind       string   `json:"kind"`
 	Verdict    string   `json:"verdict"`
 	Models     []string `json:"models"`
+	Families   []string `json:"families"`
 	Review     string   `json:"review"`
 	Viewed     *bool    `json:"viewed"`
 	Set        int64    `json:"set"`
@@ -203,6 +206,9 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	filter, err := s.filter(args, views, collections)
 	if err != nil {
 		return nil, err
+	}
+	if len(filter.Families) > 0 {
+		library.LoadModelFamilies(ctx, s.Radiance, s.Store).Apply(&filter)
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
@@ -338,7 +344,7 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	filter.Originals = filter.Originals || args.Originals
 	filter.Imported = filter.Imported || args.Imported
 	filter.Uploads = filter.Uploads || args.Uploads
-	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
+	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.Families, &filter.Families}, {&args.LoRAs, &filter.LoRAs},
 		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
 		if len(*list.from) > 0 {
 			*list.to = *list.from
@@ -800,6 +806,9 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	}
 	if err := s.Store.PutView(ctx, a.ID, view); err != nil {
 		return nil, err
+	}
+	if len(filter.Families) > 0 {
+		library.LoadModelFamilies(ctx, s.Radiance, s.Store).Apply(&filter)
 	}
 	if view.Count, err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
 		return nil, err

@@ -5,13 +5,18 @@ import { choices, viewIsOrigin, type Facet, type Kind } from "./state";
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
   aspect: "Aspect Ratio",
+  family: "Family",
   lora: "LoRA",
   model: "Model",
   origin: "Origin",
   size: "Size",
   tag: "Tag",
 };
-const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"> = {
+const KEYS: Record<
+  Facet,
+  "families" | "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"
+> = {
+  family: "families",
   model: "models",
   lora: "loras",
   aspect: "aspects",
