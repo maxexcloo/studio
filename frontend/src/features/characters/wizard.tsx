@@ -205,7 +205,9 @@ function Steps(props: {
     change({ step: "pictures", appearance: "" });
     void write({ ...now, appearance: "" })
       .then((appearance) => {
-        if (appearance && !making()?.appearance) {
+        const still = making();
+        if (still?.run !== now.run || still.ended) return;
+        if (appearance && !still.appearance) {
           wrote = appearance;
           change({ appearance });
         }
