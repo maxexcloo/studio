@@ -114,6 +114,24 @@ export function VideoControls(props: {
   lift?: string;
 }) {
   const { playing, time, length, loaded, toggle, seek } = usePlayback(() => props.video);
+  // Follows the video's actual mute state so an autoplay muted fallback stays in sync with the icon.
+  const [muted, setMuted] = createSignal(false, { ownedWrite: true });
+  createEffect(
+    () => props.video,
+    (v) => {
+      const sync = () => setMuted(v.muted);
+      sync();
+      v.addEventListener("volumechange", sync);
+      return () => v.removeEventListener("volumechange", sync);
+    },
+  );
+  createEffect(
+    () => props.muted,
+    (m) => {
+      props.video.muted = m;
+      setMuted(m);
+    },
+  );
   /** Where a drag is, in seconds, while it lasts. */
   const [drag, setDrag] = createSignal<number>();
   const at = () => drag() ?? time();
@@ -335,16 +353,17 @@ export function VideoControls(props: {
         {skipButton(SKIP)}
         <button
           type="button"
-          aria-label={props.muted ? "Unmute" : "Mute"}
-          title={props.muted ? "Unmute" : "Mute"}
+          aria-label={muted() ? "Unmute" : "Mute"}
+          title={muted() ? "Unmute" : "Mute"}
           class={CONTROL}
           onClick={() => {
-            const muted = !props.muted;
-            props.video.muted = muted;
-            props.onMute(muted);
+            const next = !muted();
+            props.video.muted = next;
+            setMuted(next);
+            props.onMute(next);
           }}
         >
-          <Icon of={props.muted ? VolumeX : Volume2} class="size-5" />
+          <Icon of={muted() ? VolumeX : Volume2} class="size-5" />
         </button>
       </div>
     </>

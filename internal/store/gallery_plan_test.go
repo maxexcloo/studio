@@ -46,6 +46,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	unviewed := false
 	for name, c := range map[string]struct {
 		filter GalleryFilter
 		// scan is the covering index that scans the filtered items without touching the table.
@@ -58,6 +59,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		"imported":  {filter: GalleryFilter{Kind: "image", Imported: true}, scan: "COVERING INDEX media_listed"},
 		"uploads":   {filter: GalleryFilter{Kind: "image", Uploads: true}, scan: "COVERING INDEX media_listed"},
 		"pending":   {filter: GalleryFilter{Kind: "image", Review: "pending"}, scan: "COVERING INDEX media_listed"},
+		"review":    {filter: GalleryFilter{Kind: "image", Review: "pending", Verdict: "neutral", Viewed: &unviewed}, scan: "COVERING INDEX media_listed"},
 		"runs":      {GalleryFilter{Kind: "image", Folded: true}, "COVERING INDEX media_listed", "COVERING INDEX media_set"},
 		"chats":     {GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref", "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
 	} {

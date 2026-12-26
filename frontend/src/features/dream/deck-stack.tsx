@@ -64,6 +64,7 @@ export function Stack(props: {
   onFling: (to: Fling, id: number) => void;
   onDetails: () => void;
   control: (c: StackControl) => void;
+  onRested?: (rested: boolean) => void;
 }) {
   const [leaving, setLeaving] = createSignal<DeckCard[]>([], { ownedWrite: true });
   const els = new Map<number, HTMLElement>();
@@ -81,6 +82,7 @@ export function Stack(props: {
     const t = setTimeout(() => setRested(true), REST);
     return () => clearTimeout(t);
   });
+  createEffect(rested, (r) => props.onRested?.(r));
   const gone = (id: number) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   // If Undo puts a mid-flight card back onto the stack, cancel its flight immediately so it becomes interactive.

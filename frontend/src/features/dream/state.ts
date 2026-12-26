@@ -5,9 +5,9 @@ import { persisted } from "../../lib/persisted";
 import type { DeckView } from "../../queries/dream";
 import type { Member, Reason } from "./verdict";
 
-/** What the deck shows, remembered across visits: both kinds, no filters, mixed. */
+/** What the deck shows, remembered across visits: images, no filters, mixed. */
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
-  kind: "",
+  kind: "image",
   aspect: "",
   format: "",
   length: "",

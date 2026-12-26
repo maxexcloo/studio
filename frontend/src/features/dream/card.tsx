@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Info } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { displayUrl, posterUrl } from "../../api/media";
+import { displayUrl, placeholderUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
@@ -126,6 +126,8 @@ type FaceProps = {
   playing?: boolean;
   /** Its clip loads: the top card's and the next one's, once no card moves. */
   loaded?: boolean;
+  /** Fetch priority for the card's image: high on top, low behind it. */
+  priority?: "high" | "low";
   bare?: boolean;
   /** What lies over the media shows. */
   controls?: boolean;
@@ -198,7 +200,7 @@ export function CardFace(props: FaceProps) {
           {(m) => (
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
               {/* A video plays over its still, which stays mounted: a new image can paint blank for a frame on WebKit. */}
-              <Still media={m()} fill={fills(m(), box())} sign />
+              <Still media={m()} fill={fills(m(), box())} priority={props.priority} sign />
               <Show when={m().kind !== "image" && props.loaded}>
                 <Clip
                   media={m()}
@@ -217,13 +219,37 @@ export function CardFace(props: FaceProps) {
   );
 }
 
-// Decoded once loaded, even behind the top card, so it shows at once when its turn comes. The top
-// card's says quietly while it is still loading (`sign`).
-export const Still = (props: { media: StoreMedia; fill?: boolean; sign?: boolean }) => {
+// Decoded once loaded, even behind the top card, so it shows at once when its turn comes. Shows
+// its ThumbHash while loading so there is never a blank flash; the top card's says quietly while
+// still loading (`sign`).
+export const Still = (props: {
+  media: StoreMedia;
+  fill?: boolean;
+  sign?: boolean;
+  priority?: "high" | "low";
+}) => {
   const load = useLoading();
+  const placeholder = () => placeholderUrl(props.media);
   return (
     <>
+      <Show when={load.loading() && placeholder()}>
+        {(src) => (
+          <img
+            src={src()}
+            alt=""
+            aria-hidden="true"
+            draggable="false"
+            class={[
+              "pointer-events-none absolute inset-0 size-full select-none",
+              props.fill ? "object-cover" : "object-contain",
+            ]}
+          />
+        )}
+      </Show>
       <img
+        ref={(img) => {
+          if (img.complete && img.naturalWidth > 0) load.image.onLoad();
+        }}
         onLoad={(e) => {
           load.image.onLoad();
           void e.currentTarget.decode().catch(() => {});
@@ -236,7 +262,8 @@ export const Still = (props: { media: StoreMedia; fill?: boolean; sign?: boolean
         alt={props.media.title}
         draggable="false"
         decoding="async"
-        class={["size-full select-none", props.fill ? "object-cover" : "object-contain"]}
+        fetchpriority={props.priority}
+        class={["relative size-full select-none", props.fill ? "object-cover" : "object-contain"]}
       />
       <Show when={props.sign && load.loading()}>
         <LoadingSign class="top-3 right-3" />

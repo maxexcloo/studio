@@ -72,6 +72,7 @@ test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ pag
   await generate(request, { prompt: unique("A reviewed reef") });
   await open(page, "/images");
   await chooseView(page, "Review");
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
   const panel = await openFilters(page);
   const reset = panel.getByRole("button", { name: "Use Default", exact: true });
   const choice = (group: string, name: string) =>
@@ -81,6 +82,7 @@ test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ pag
   await expect(reset).toBeDisabled();
   await pickFilter(panel, "Rating", "Liked");
   await expect(reset).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
   await reset.click();
   await expect(choice("Rating", "Unrated")).toBeChecked();
   await expect(choice("Viewed", "Unviewed")).toBeChecked();

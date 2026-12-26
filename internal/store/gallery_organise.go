@@ -464,7 +464,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	group.Go(func() error {
 		where, args := galleryWhere(account, GalleryFilter{Kind: kind})
 		return s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
-			coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0)
+			coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND verdict = 'neutral' AND viewed_at IS NULL), 0)
 			FROM media WHERE `+strings.Join(where, " AND "), args...).
 			Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
 	})

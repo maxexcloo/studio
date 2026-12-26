@@ -3,7 +3,7 @@ import { expect, open, test, unique, upload } from "./fixtures";
 // Dream's cards come from a route: the fake Radiance makes none.
 test.use({ serviceWorkers: "block" });
 
-test("Dream's bar shows all kinds, narrows by kind and source, sorts, and pauses from its menu", async ({
+test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pauses from its menu", async ({
   page,
   request,
 }) => {
@@ -65,16 +65,16 @@ test("Dream's bar shows all kinds, narrows by kind and source, sorts, and pauses
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
-  // All is the default with its ready count; Sort sits directly left of More, and the bar has no Pause or Resume of its own.
-  const allBtn = page.getByRole("button", { name: /^All\b/ });
-  await expect(allBtn).toContainText("2");
+  // Images is the default with its ready count; Sort sits directly left of More, and the bar has no Pause or Resume of its own.
+  const imagesBtn = page.getByRole("button", { name: /^Images\b/ });
+  await expect(imagesBtn).toContainText("1");
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
   const sortBox = (await page.getByRole("button", { name: "Sort" }).boundingBox())!;
   const moreBox = (await page.getByRole("button", { name: "More" }).boundingBox())!;
   expect(sortBox.x + sortBox.width).toBeLessThanOrEqual(moreBox.x + 2);
   expect(moreBox.x - (sortBox.x + sortBox.width)).toBeLessThan(24);
 
-  await allBtn.click();
+  await imagesBtn.click();
   await expect(page.getByRole("menuitemradio", { name: /^All\b/ })).toContainText("2");
   await expect(page.getByRole("menuitemradio", { name: /^Images\b/ })).toContainText("1");
   await expect(page.getByRole("menuitemradio", { name: /^Videos\b/ })).toContainText("1");

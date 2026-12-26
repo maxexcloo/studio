@@ -54,6 +54,10 @@ for (const kind of ["image", "video"]) {
       route.fulfill({ json: {} }),
     );
     await open(page, "/dream");
+    if (kind === "video") {
+      await page.getByRole("button", { name: /^Images\b/ }).click();
+      await page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
+    }
     const sides = page.getByRole("button", { name: /^LoRA With ink 1 of 3/ });
     await expect(sides).toBeVisible();
     await expect(page.getByRole("button", { name: "Current", exact: true })).toHaveCount(0);
