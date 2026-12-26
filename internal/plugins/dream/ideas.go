@@ -378,9 +378,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		break
 	}
-	if c.Kind == "video" && c.Source != "remaster" && c.Source != "comparison" {
-		if !s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) && c.Source == "extend" {
-			// Never queue an unwritten extend card that would replay the prior clip's prompt verbatim.
+	if c.Kind == "video" && c.Source == "remaster" {
+		s.writeRemasterPrompt(ctx, a, &c, draft.source, draft.excluded)
+	} else if c.Kind == "video" && c.Source != "comparison" {
+		if !s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds, state.Effective.LongClips) &&
+			(c.Source == "extend" || (c.Source == "animate" && s.Assistant != nil)) {
+			// Never queue an unwritten extend card or a static image-prompt animate card when a writer is active.
 			if firstOnly {
 				return card{}, errNothing
 			}
@@ -499,6 +502,11 @@ func (b builder) finish(c *card) {
 		}
 		c.clip.taste = clipTasteLines(b.steering, b.rng, notes)
 		c.clip.avoided = softDislikes(b.steering)
+		if c.ProjectID != nil && c.clip.context == "" {
+			if p, err := b.project(c.ProjectID); err == nil && p != nil {
+				c.clip.context = strings.Join(append([]string{"Dream project (" + p.Name + "):"}, p.Brief.lines()...), "\n")
+			}
+		}
 	}
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage("{}")
@@ -892,7 +900,7 @@ func (b builder) liked(explore bool, basis string) []taste.Liked {
 // How many liked prompts a new idea's writer sees, fewest and most; a new concept sees fewer, so
 // familiar motifs don't lead it.
 var (
-	likedPrompts        = [2]int{6, 8}
+	likedPrompts        = [2]int{3, 4}
 	exploreLikedPrompts = [2]int{1, 3}
 )
 
@@ -1276,6 +1284,7 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
+		*b.draft = writing{source: clip.model, excluded: b.steering.Phrases()}
 		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles}), nil
 	}
 	return card{}, nil

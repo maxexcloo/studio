@@ -21,6 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+const recentMotionCount = 10
+
 // customTheme lets the person's instruction decide what happens.
 const customTheme = "custom"
 
@@ -280,6 +282,31 @@ func (s *service) combineContext(ctx context.Context, account int64, item store.
 	}
 }
 
+// recentMotions returns action summaries of the account's latest videos so Animate avoids
+// repeating the same movement and camera move across clips.
+func (s *service) recentMotions(ctx context.Context, account int64) []string {
+	var out []string
+	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT prompt FROM media WHERE account_id=? AND kind='video' AND deleted_at IS NULL AND trim(prompt)<>''
+			 ORDER BY id DESC LIMIT ?`, account, recentMotionCount)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var prompt string
+			if rows.Scan(&prompt) == nil {
+				if preview := motion.ActionPreview(prompt); preview != "" {
+					out = append(out, preview)
+				}
+			}
+		}
+		return rows.Err()
+	})
+	return out
+}
+
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	ctx = radiance.WithJob(ctx, "motion")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
@@ -355,6 +382,26 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if err != nil {
 		return result, err
 	}
+	// A raw prose prompt sent to MiniMax H3 (for example from Chat's animate tool) lacks H3's
+	// required sections and <Picture 1> anchor: route it through the motion writer as a custom
+	// direction so H3 receives its own format, while keeping already-formatted H3 prompts as-is.
+	if input.Prompt != "" && a.Access.Features["promptAssistant"] {
+		for _, m := range models {
+			if m.ID == input.GenerationModel && m.Metadata.FamilyName == motion.H3Family {
+				if !strings.Contains(input.Prompt, "integrated_multimodal_description:") {
+					if input.Model == "" {
+						if writer, wErr := s.writer(ctx, a, ""); wErr == nil {
+							input.Model = writer
+						}
+					}
+					if input.Model != "" {
+						input.Theme, input.Instruction, input.Prompt = customTheme, input.Prompt, ""
+					}
+				}
+				break
+			}
+		}
+	}
 	brief, err := s.animateBrief(ctx, a, models, input)
 	if err != nil {
 		return result, err
@@ -367,19 +414,34 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if _, err := s.model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
+		brief.Recent = s.recentMotions(ctx, a.ID)
+	}
+	var cameraOrder []int
+	if input.Prompt == "" && (brief.Theme == "" || len(items) > 1) && len(motion.ImageCameras) > 0 {
+		cameraOrder = seeded().Perm(len(motion.ImageCameras))
 	}
 	result.Prompts = make([]motionDraft, len(items))
 	slots := make(chan struct{}, motionWriters)
 	var wg sync.WaitGroup
 	for i, item := range items {
-		result.Prompts[i] = motionDraft{ID: item.ID, Prompt: input.Prompt}
+		prompt := input.Prompt
+		if prompt != "" && brief.Family == motion.H3Family {
+			b := brief.Brief
+			b.Opening = &item
+			prompt = b.Finish(prompt)
+		}
+		result.Prompts[i] = motionDraft{ID: item.ID, Prompt: prompt}
 		if input.Prompt != "" {
 			continue
+		}
+		itemBrief := brief
+		if len(cameraOrder) > 0 && item.Kind == "image" {
+			itemBrief.CameraHint = motion.ImageCameras[cameraOrder[i%len(cameraOrder)]]
 		}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			prompt, err := s.writeMotion(ctx, a, brief, item)
+			prompt, err := s.writeMotion(ctx, a, itemBrief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
 				if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -164,7 +165,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return ok
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel], fits)
-		params["prompt"] = lean.steering.Complete(prompt)
+		params["prompt"] = completePrompt(lean.steering, prompt)
 		// A recreated change keeps its source's seed.
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
 			params["seed"] = memberSeed
@@ -218,6 +219,15 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// completePrompt applies Taste's Always phrases without corrupting MiniMax H3's trailing
+// overall_soundscape / non_diegetic_music sections.
+func completePrompt(s taste.Steering, prompt string) string {
+	if i := strings.Index(prompt, "\n\noverall_soundscape:"); i >= 0 {
+		return s.Complete(prompt[:i]) + prompt[i:]
+	}
+	return s.Complete(prompt)
 }
 
 // carries reports whether a request still loads every LoRA named.

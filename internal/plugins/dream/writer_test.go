@@ -420,14 +420,48 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatalf("the card should keep the length the writer paced: %+v", in.Params)
 	}
 
-	// Without a theme the clip is one take: a reply that cuts is asked again, and a second one leaves
-	// the source's prompt, led by the picture.
+	// Without a theme an animate card whose writer fails returns false rather than falling back to
+	// a static still-image prompt via Unwritten.
+	c = card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
+	if s.writeClip(ctx, a, &c, cards, 8, "sometimes") {
+		t.Fatalf("a failed animate writeClip should return false rather than queuing a static prompt: %q", c.Prompt)
+	}
+	if strings.Contains(c.Prompt, "Continuing directly from <Picture 1>") {
+		t.Fatalf("a failed animate card must not wrap its still-image prompt with Unwritten:\n%s", c.Prompt)
+	}
+
+	// On an extend card (whose source prompt is already motion), a second rejected cut reports
+	// false so propose drops it, while keeping the Unwritten continuation led by the picture.
 	c = card{Kind: "video", Source: "extend", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
-	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
-	if len(*sent) != 3 || !strings.Contains((*sent)[2], "one continuous take; write it all as [Shot 1]") ||
-		!strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
+	if s.writeClip(ctx, a, &c, cards, 8, "sometimes") {
+		t.Fatal("a rejected extend writeClip should return false")
+	}
+	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
 		strings.Count(c.Prompt, motion.H3FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
-		t.Fatalf("an unwritten H3 clip should continue from its picture in one take:\n%s\n%d chats", c.Prompt, len(*sent))
+		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take:\n%s", c.Prompt)
+	}
+
+	// Remastering a non-H3 clip onto H3 adapts its plain-prose prompt into H3's sections.
+	sRem, aRem, sentRem := fakeChat(t, "resident", written(`integrated_multimodal_description: [Shot 1] Live-action, a medium shot of the woman shown in <Picture 1> walking down the pier.
+
+overall_soundscape: Footsteps on timber and distant gulls.
+
+non_diegetic_music: N/A`))
+	if err := library.Migrate(ctx, sRem.Store); err != nil {
+		t.Fatal(err)
+	}
+	rem := card{Kind: "video", Source: "remaster", Prompt: "She walks down the timber pier as gulls call overhead.",
+		Inputs: json.RawMessage(`{"model":"h3","referenceIds":[1]}`)}
+	sRem.writeRemasterPrompt(ctx, aRem, &rem, "ltx-2.5", nil)
+	if len(*sentRem) != 1 || !strings.HasPrefix(rem.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") {
+		t.Fatalf("remastering LTX onto H3 should adapt the prompt to H3 format: chats=%d prompt=%q", len(*sentRem), rem.Prompt)
+	}
+
+	// Taste Always phrases must not corrupt H3's trailing non_diegetic_music section.
+	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "35mm film grain", Always: true}}}}
+	completed := completePrompt(always, motion.H3FirstFrame+"\n\n"+h3Prompt)
+	if !strings.HasSuffix(completed, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(completed, "overall_soundscape:")[0], "35mm film grain") {
+		t.Fatalf("completePrompt corrupted H3 sections:\n%s", completed)
 	}
 
 	s, a, sent = fakeChat(t, "resident", h3Reply)

@@ -33,8 +33,8 @@ const sampledTaste = 12
 // The idea writer's bounds: how much history it reads and shows, and how long it may take.
 const (
 	recentIdeas    = 100
-	shownIdeas     = 24
-	shownSubjects  = 36
+	shownIdeas     = 16
+	shownSubjects  = 24
 	shownDisliked  = 20
 	shownCaptions  = 4
 	shownMotifs    = 10
@@ -152,11 +152,16 @@ func (b builder) history(w *writing) error {
 		}
 	}
 	var err error
-	if w.kind == "image" {
+	if w.kind == "image" || w.kind == "video" {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
-		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		exploratory := b.settings.Exploration == "exploratory"
+		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
+		}
+		if w.kind == "video" {
+			// Video models make moving footage, not static print/craft media.
+			w.look.Medium = ""
 		}
 		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
 		if w.basis != "" && b.steering.On {
@@ -173,7 +178,9 @@ func (b builder) history(w *writing) error {
 				}
 			}
 		}
-		w.examples = prompts.Examples(b.rng, 2)
+		if w.kind == "image" {
+			w.examples = prompts.Examples(b.rng, 2)
+		}
 	}
 	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
 		if w.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, ids); err != nil {
@@ -278,11 +285,11 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		"Change at least two open visual choices from recent ideas: the subject or role, relationships, outfit, setting, action, or composition. Give the scene a distinct viewpoint, subject position and silhouette. A new model, LoRA, light or wording alone is not a new concept.",
 		"Choose the shot for what the moment means: make one or two deliberate choices among framing and distance, angle, lens and depth of field, a light with a visible source, what sits in the foreground and background, and color, worded as the model's guide prefers rather than as a list of film terms. Choose the medium, palette and garments the scene calls for, in the look their taste favors, and repeat camera specifications only where the scene needs them.",
 		"Make each person someone: a want, a mood, a habit or a small contradiction that shows in what they do, how they hold themselves and what they wear, shown through action and detail the model can draw and never named as a trait.",
-		"Give faces life: play the expression and gaze given below to fit what is happening, readable at a glance, and keep the main person's face in view unless the brief says otherwise. Avoid exaggerated or contorted expressions, grimaces, gaping mouths and tongues unless their taste or the brief asks for one.",
+		"Keep faces natural and unforced: match any expression and gaze given below to what is actually happening, and when none is given let the subject's face and gaze follow the moment naturally—a calm, absorbed, or unsmiling expression is often stronger than a grin or camera stare. Avoid exaggerated or contorted expressions, grimaces, gaping mouths and tongues unless their taste or the brief asks for one.",
 	)
 	if w.kind == "video" {
-		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
-			"Choose a moment with a story in it: someone or something that wants something, with whatever could help or get in the way already in view, so the clip has somewhere to go.",
+		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear thing already under way; Studio writes the clip's motion and format from it afterwards.",
+			"Choose a grounded moment with natural momentum already under way rather than a static pose.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`,
@@ -300,7 +307,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	var idea []string
 	switch {
 	case w.basis != "":
-		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and invent a distinct scene, action and composition for them; never copy or paraphrase it.")
+		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition using the cues below; never copy, lightly reword, or reuse the basis's location or pose.")
 	case w.project == nil:
 		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike the recent ideas and their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like. Choose a subject unlike any recent idea's, rather than another take on one of them.")
 	default:
@@ -975,6 +982,7 @@ type clipWriting struct {
 	// modifier is an Animate modifier's instruction the clip tries, folded into its motion.
 	modifier string
 	taste    []string
+	context  string
 	excluded []string
 	avoided  []string
 	offered  []lora
@@ -985,7 +993,8 @@ type clipWriting struct {
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
 // writes for its model, as Chat's Animate does. It reports whether a new motion prompt was written;
 // on failure any long rolling-window seconds override is reset to single-window default, and an H3
-// clip opening on a picture falls back to motion.Unwritten.
+// clip opening on a picture falls back to motion.Unwritten except on animate cards (which callers
+// skip rather than queuing a static still-image prompt).
 func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) bool {
 	w := c.clip
 	var in inputs
@@ -1013,7 +1022,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Taste: w.taste, Never: w.excluded}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}
@@ -1062,7 +1071,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			brief.Family = m.Metadata.FamilyName
 		}
 	}
-	if brief.Family == motion.H3Family && w.opening != 0 {
+	if brief.Family == motion.H3Family && w.opening != 0 && c.Source != "animate" {
 		c.Prompt = trimPrompt(motion.Unwritten(c.Prompt))
 	}
 	capabilities, err := library.Capabilities(ctx, s.Store, models)
@@ -1087,12 +1096,18 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 		*frame = &item
 	}
+	if brief.Opening != nil && brief.Context == "" {
+		if lines := s.origin(ctx, a.ID, *brief.Opening, *brief.Opening); len(lines) > 0 {
+			brief.Context = strings.Join(lines, "\n")
+		}
+	}
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
 	// takes the rest of the tries, so the clip still gets its motion.
 	seeing := true
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		mctx := radiance.WithTemperature(ctx, motionTemperature)
 		if seeing {
-			looking, cancel := context.WithTimeout(ctx, writerWait/2)
+			looking, cancel := context.WithTimeout(mctx, writerWait/2)
 			reply, ok, err := s.seeingReply(looking, models, brief, messages)
 			cancel()
 			if err == nil && ok {
@@ -1103,7 +1118,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			}
 			seeing = false
 		}
-		return s.writerReply(ctx, a, models, messages)
+		return s.motionReply(mctx, a, models, messages)
 	}
 	written, err := radiance.Write(ctx, brief.Messages(), ask, func(written *motion.Written) string {
 		if problem := brief.Check(written); problem != "" {
@@ -1119,7 +1134,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	})
 	if err != nil {
 		if !errors.Is(err, errNoWriter) {
-			slog.Warn("Dream's motion writer failed; the clip keeps its prompt", "error", err)
+			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
 		}
 		resetLong()
 		return false
@@ -1127,6 +1142,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	c.Prompt = trimPrompt(written.Prompt)
 	changed := false
 	if brief.Plan != nil {
+		brief.Plan.Summary = radiance.Line(written.Summary, 160)
 		in.Motion = brief.Plan
 		changed = true
 	}
@@ -1156,8 +1172,73 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	return true
 }
 
-// recentClips are the plans of Dream's latest clips, newest first, and its latest clip prompts
-// without their model's format.
+// writeRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for
+// example LTX or Grok prose moving onto MiniMax H3, or H3 sections moving onto LTX).
+func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *card, sourceModel string, never []string) {
+	if s.Assistant == nil || s.Radiance == nil {
+		return
+	}
+	var in inputs
+	if json.Unmarshal(c.Inputs, &in) != nil || in.Model == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, writerWait)
+	defer cancel()
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return
+	}
+	familyOf := func(id string) string {
+		for _, m := range models {
+			if m.ID == id {
+				return m.Metadata.FamilyName
+			}
+		}
+		return ""
+	}
+	targetFamily, sourceFamily := familyOf(in.Model), familyOf(sourceModel)
+	needsH3 := targetFamily == motion.H3Family && !strings.Contains(c.Prompt, "integrated_multimodal_description:")
+	if !needsH3 && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+		return
+	}
+	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	if err != nil {
+		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
+	}
+	capabilities, _ := library.Capabilities(ctx, s.Store, models)
+	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never}
+	if len(in.References) > 0 {
+		brief.Opening = &store.Media{Kind: "image"}
+	}
+	goal := "Rewrite this video prompt for the video model " + in.Model + " in its required format. Keep the exact same subject, action, mood, camera move, and sound; change only the format and structure to fit this model."
+	if targetFamily == motion.H3Family {
+		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (starting with [Shot 1] and referencing <Picture 1> when there is a first frame), overall_soundscape:, and non_diegetic_music: (N/A unless the source asks for music). Studio adds H3's first-frame line itself, so don't write it."
+	} else {
+		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
+	}
+	system := prompts.Lines(goal, prompts.Data("the prompt"), contentRule(a.Access.Features["uncensoredModels"]),
+		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(in.Model, guides))
+	user := prompts.Lines("Prompt: "+c.Prompt, prompts.Never(never))
+	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *motion.Written) string {
+		if problem := brief.Check(written); problem != "" {
+			return problem
+		}
+		if excluded(written.Prompt, never) {
+			return "Your prompt includes something their taste says never to include."
+		}
+		return ""
+	})
+	if err != nil {
+		if !errors.Is(err, errNoWriter) {
+			slog.Warn("Dream's remaster adapter failed; keeping original prompt", "model", in.Model, "error", err)
+		}
+		return
+	}
+	c.Prompt = trimPrompt(written.Prompt)
+}
+
+// recentClips are the plans of Dream's latest clips, newest first, and concise action summaries of
+// its latest clips (preferring stored motion summaries, else the motion-bearing body of the prompt).
 func (s *service) recentClips(ctx context.Context, account int64) (plans []motion.Plan, prompts []string, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT prompt,coalesce(inputs->'motion','') FROM dream_cards WHERE account_id=? AND kind='video'
@@ -1175,8 +1256,14 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 			if json.Unmarshal([]byte(raw), &plan) == nil {
 				plans = append(plans, plan)
 			}
-			if len(prompts) < shownClips && strings.TrimSpace(prompt) != "" {
-				prompts = append(prompts, radiance.Line(h3.Descriptive(prompt), 240))
+			if len(prompts) < shownClips {
+				summary := strings.TrimSpace(plan.Summary)
+				if summary == "" {
+					summary = motion.ActionPreview(prompt)
+				}
+				if summary != "" {
+					prompts = append(prompts, summary)
+				}
 			}
 		}
 		return rows.Err()
@@ -1189,7 +1276,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 // else a resident Radiance one; ok is false without either.
 func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
 	ctx = radiance.WithJob(ctx, "dream")
-	ctx = writerSampling(ctx)
+	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, writerTokens), motionTemperature)
 	if brief.Opening == nil || s.Media == nil {
 		return "", false, nil
 	}
@@ -1232,12 +1319,15 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	return radiance.WithoutThinking(reply.Content), true, nil
 }
 
-// writerSampling samples Dream's writers freely, so ideas vary, and caps their replies.
+// writerSampling samples Dream's idea writers freely, so ideas vary, and caps their replies.
 func writerSampling(ctx context.Context) context.Context {
 	return radiance.WithTemperature(radiance.WithMaxTokens(ctx, writerTokens), 1)
 }
 
-const writerTokens = 1500
+const (
+	writerTokens      = 1500
+	motionTemperature = 0.8
+)
 
 // errNoWriter is a writer without a chat model to write with now, since loading one would hold up
 // generation.
@@ -1251,13 +1341,23 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 	}, check)
 }
 
+// motionReply answers a video motion call with the configured writer/assistant at motionTemperature
+// so H3 structure, physics, and prose stay crisp while Plan and Recent summaries drive variety.
+func (s *service) motionReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	return s.replyWithTemperature(ctx, a, models, messages, motionTemperature)
+}
+
 // writerReply answers with writer-model where the account may use it, whether or not anyone is
 // here, else the assistant model for now (the away one while nobody is here), else a resident
 // Radiance chat model; errNoWriter without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	return s.replyWithTemperature(ctx, a, models, messages, 1)
+}
+
+func (s *service) replyWithTemperature(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, temp float64) (string, error) {
 	ctx = radiance.WithJob(ctx, "dream")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	ctx = writerSampling(radiance.WithBackground(ctx))
+	ctx = radiance.WithTemperature(radiance.WithMaxTokens(radiance.WithBackground(ctx), writerTokens), temp)
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
 		asked := ctx

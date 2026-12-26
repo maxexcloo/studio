@@ -45,7 +45,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
 "seconds":{"type":"number","description":"Video length in seconds."},
-"prompt":{"type":"string","description":"A finished motion prompt for one item, which skips the writer."}`, `"ids"`),
+"prompt":{"type":"string","description":"A finished motion prompt in the model's exact format for one item (skips the writer; prefer instruction so Studio formats it for the video model)."}`, `"ids"`),
 			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a template or instruction."},
 		"edit": {Title: "Edit", Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery image or video."},

@@ -1103,7 +1103,7 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 	case motion:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
-		add("Suggest four genuinely contrasting ways to remake this clip—each shifting a different creative axis (physical action, story turn, camera perspective, natural character speech with a grounded non-generic voice and accent when people are present, or surrounding atmosphere and light). Build each organically from what is already in the clip, matching the tone to the scene rather than forcing a bossy or identical energy, and keep the same people, outfits, and setting. Never suggest timid micro-motions on their own.")
+		add("Suggest four genuinely contrasting ways to remake this clip—each shifting a different creative axis (physical action, story turn, camera perspective, natural character speech when two or more people are visibly in frame together, or surrounding atmosphere and light). Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting. Never suggest idle micro-motions on their own.")
 	default:
 		add("Suggest four distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {

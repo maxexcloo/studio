@@ -43,9 +43,12 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *store.Media
 	Scene            string
-	// Plan, which Dream sets, suggests the clip's energy and limits its shots so its clips vary; Recent are earlier clips' prompts it should differ from.
-	Plan   *Plan
-	Recent []string
+	// Plan, which Dream sets, suggests the clip's energy and limits its shots so its clips vary;
+	// CameraHint suggests a varied camera move when Plan is nil and the theme does not fix one;
+	// Recent are earlier clips' action summaries it should differ from.
+	Plan       *Plan
+	CameraHint string
+	Recent     []string
 	// Taste carries the person's taste steering lines (likes, preferences and dislikes); Never is
 	// what the person's taste never includes.
 	Taste []string
@@ -61,13 +64,14 @@ type Brief struct {
 // Tone come from the craft catalogues; Speech is how its spoken line is used, "" for a clip that
 // carries itself on sound alone.
 type Plan struct {
-	Energy string `json:"energy"`
-	Shots  int    `json:"shots"`
-	Story  string `json:"story,omitempty"`
-	Camera string `json:"camera,omitempty"`
-	Lens   string `json:"lens,omitempty"`
-	Tone   string `json:"tone,omitempty"`
-	Speech string `json:"speech,omitempty"`
+	Energy  string `json:"energy"`
+	Shots   int    `json:"shots"`
+	Story   string `json:"story,omitempty"`
+	Camera  string `json:"camera,omitempty"`
+	Lens    string `json:"lens,omitempty"`
+	Tone    string `json:"tone,omitempty"`
+	Speech  string `json:"speech,omitempty"`
+	Summary string `json:"summary,omitempty"`
 }
 
 // clipSeconds is the clip length the writer plans for, a typical one when the model's is unknown.
@@ -86,12 +90,12 @@ func Shots(seconds float64) int {
 // sectioned timeline runs longer than a paragraph.
 func Words(seconds float64, h3 bool) int {
 	if h3 && seconds >= LongSeconds {
-		return min(600, int(90+16*seconds))
+		return min(450, int(80+14*seconds))
 	}
 	if h3 {
-		return min(280, int(90+20*seconds))
+		return min(200, int(60+12*seconds))
 	}
-	return min(200, int(50+15*seconds))
+	return min(160, int(35+10*seconds))
 }
 
 // Speech is the most words a clip of seconds can speak and still leave room for action.
@@ -104,6 +108,9 @@ var (
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
 	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
+	h3SaysTag    = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
+	h3ValidTag   = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
+	h3DoubleSays = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
 )
 
 func wantsCut(theme string) bool {
@@ -168,8 +175,11 @@ func (b Brief) Instruction() string {
 	}
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
-	add("Tell a vivid, watchable story that someone watching once immediately feels and enjoys—never a timid micro-fidget stretched over the clip. Read the opening " + opening + " AND any series, chat, project, or taste context below, then adapt boldly to that specific person, setting, props, and mood. Build " + b.beats(seconds) + " across the clip's duration (real movement through the space, purposeful interaction with objects or the surroundings, a clear emotional shift or visual payoff) rather than just sliding a hand a few inches, setting one item down, or standing still. Use what is in view or plainly belongs in this location; a new person enters only when the theme or request asks for one. Never waste the clip on idle micro-motion (breathing, swaying, blinking, hair in the wind), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
-	add("Flow immediately out of the opening frame with crisp, natural real-time pacing—no frozen start—and carry genuine momentum through to a satisfying closing moment near the end of the clip rather than stopping early to stand idle.")
+	if b.Opening != nil {
+		add("Match the emotional register of the opening image. If the subject looks calm, serious, focused, reserved, tired, moody, or neutral, keep that register through the clip—do not turn an unsmiling person into a smiling, grinning, winking, or playfully laughing one unless the theme or request asks for it. Keep their gaze grounded in what they are doing rather than turning to smile or react to the camera.")
+	}
+	add("Build " + b.beats(seconds) + " grounded in " + opening + "—real movement through the space or purposeful contact with an object already in reach—rather than cramming a miniature skit into a few seconds or defaulting to idle breathing and blinking. Read " + opening + " AND any series, chat, project, or taste context below, and adapt naturally to that specific person, setting, props, and mood. Use only what is in view or plainly belongs in this location; never invent a new person unless the theme or request asks for one. Let the face respond only as much as the action honestly calls for; a steady, absorbed, or unguarded expression is often stronger than a grin or theatrical reaction. Never waste the clip on idle micro-motion (breathing, swaying, blinking), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
+	add("Flow immediately out of the opening frame with crisp, natural real-time pacing—no frozen start—and carry the motion cleanly to the end of the clip.")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape; it decides how the clip develops, never who or what is in it.")
 	}
@@ -206,24 +216,28 @@ func (b Brief) Instruction() string {
 	} else {
 		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
 	}
-	angleList := []string{"eye level", "low angle", "high angle", "overhead", "point of view"}
-	if shots > 1 {
-		angleList = []string{"eye level", "low angle", "high angle", "overhead", "over-the-shoulder", "point of view"}
+	if shots > 1 || b.Opening == nil {
+		angleList := []string{"eye level", "low angle", "high angle", "overhead", "point of view"}
+		if shots > 1 {
+			angleList = []string{"eye level", "low angle", "high angle", "overhead", "over-the-shoulder", "point of view"}
+		}
+		keptAngles := slices.DeleteFunc(angleList, b.avoids)
+		if len(keptAngles) == 0 {
+			keptAngles = []string{"eye level"}
+		}
+		angles := strings.Join(keptAngles, ", ")
+		add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + angles + ") and one purposeful camera behavior: tracking shot, lateral slide, pull back, locked-off static frame, tilt, pan, push in, arc (orbit), crane, handheld, whip pan, zoom, or rack focus. " + b.cameraLead() + " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
+	} else {
+		add("Direct the camera cleanly from the opening framing with one purposeful behavior (tracking shot, lateral slide, pull back, locked-off static frame, tilt, pan, push in, arc, crane, handheld, or rack focus). " + b.cameraLead() + " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	}
-	keptAngles := slices.DeleteFunc(angleList, b.avoids)
-	if len(keptAngles) == 0 {
-		keptAngles = []string{"eye level"}
-	}
-	angles := strings.Join(keptAngles, ", ")
-	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + angles + ") and one purposeful camera behavior with its speed: tracking shot, push in or dolly in, pull out, truck, pan, tilt, arc (orbit), crane, handheld, whip pan, zoom, rack focus, or static. " + b.cameraLead() + " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", b.speechRule(), Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—grounded and natural to the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence). Match any voice and accent naturally to the speaker and setting; name a specific accent only when the person or location clearly implies one, and otherwise describe voice timbre and delivery without forcing a region. Use at most two speakers and about %d spoken words in all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", b.speechRule(), Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
 	if h3 {
-		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "the style and the opening composition as <Picture 1> shows it (\"[Shot 1] Live-action, cinematic, a medium shot of the woman in the red coat shown in <Picture 1> ...\")"
+		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style and who is there, e.g. \"[Shot 1] Live-action, medium shot of the woman in the red coat shown in <Picture 1>.\")—do not re-describe her outfit, hair, room, or lighting in detail—then immediately describe the motion"
 		if b.Opening == nil {
 			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] Live-action, cinematic, a medium shot of a woman in a red coat on a rainy platform ...\")"
 		}
@@ -235,7 +249,7 @@ func (b Brief) Instruction() string {
 			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to a close-up of ...".`, length, h3CutTime(seconds))
 		}
 		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them.%s
-integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s, then the action. %s Write each camera move as an action, with "with small amplitude" or "with large amplitude" and "at medium speed" or "at fast speed" where they matter (use "at slow speed" only when slow motion is requested): "the camera pushes in with small amplitude at medium speed toward her hands". Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: the old fisherman with a gravelly, steady voice (S1) says: <d>[English] Tide's turning.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
+integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters; use "at slow speed" only when slow motion is requested): "the camera tracks right alongside her". Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: the old fisherman with a gravelly, steady voice (S1) says: <d>[English] Tide's turning.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
 overall_soundscape: one to four sentences of ambience, the sounds of the actions and non-verbal human sounds, without dialogue.
 non_diegetic_music: N/A, unless the theme or request asks for music or a score; only then one to three sentences of its instruments, tempo and dynamics, without mood words.`, firstFrame, shotOne, later))
 	} else {
@@ -252,6 +266,9 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 			speech = " Put each spoken line in double quotes right after its speaker and voice (The barista, in a warm, quick voice, says, \"Last one of the day.\") and weave each sound in where it happens."
 		}
 		add("Write one paragraph in the present tense, in time order, opening on " + opening + " as it is." + cuts + speech)
+		if b.Opening != nil && (strings.Contains(strings.ToLower(b.Family), "ltx") || strings.Contains(strings.ToLower(b.Model), "ltx")) {
+			add("For LTX with a first frame, do not re-describe the subject's outfit, face, lighting, or lens focal length—lead directly with the motion, camera behavior, and natural sound in one concise paragraph.")
+		}
 	}
 	words := Words(seconds, h3)
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
@@ -261,9 +278,9 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	}
 	if len(b.OfferedLoRAs) > 0 {
 		add("Optional LoRAs you may load (none, one, or at most two, by ID) ONLY where what a LoRA does genuinely fits " + opening + " and the motion you are directing. Most clips need none; never force an unrelated LoRA onto a scene, never stack two doing the same job, and leave off any LoRA for a subject or action that does not belong here. When you select a LoRA, follow its prompting guide and integrate its concepts naturally into the prompt:\n- " + strings.Join(b.OfferedLoRAs, "\n- "))
-		add(prompts.JSON(`{"prompt": "<the prompt>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`))
+		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`))
 	} else {
-		add(prompts.JSON(`{"prompt": "<the prompt>"}`))
+		add(prompts.JSON(`{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"}`))
 	}
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
@@ -285,36 +302,38 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 func (b Brief) cameraLead() string {
 	p := b.Plan
 	if p == nil || p.Camera == "" {
-		return "Prefer an engaging, motivated camera move that follows the action and reveals depth—avoid defaulting to a static tripod shot or a timid slow push-in, and avoid an orbit unless the scene truly calls for one; hold static only when stillness genuinely heightens the moment."
+		if b.CameraHint != "" {
+			return "Suggested camera behavior where the scene supports it: " + b.CameraHint + " (otherwise choose whatever camera behavior fits the action best; avoid defaulting to a push-in)."
+		}
+		return "Prefer a motivated camera behavior that fits the action—a locked-off static frame, lateral slide, tracking shot, pull back, tilt, or pan are often cleaner than a default push-in or orbit."
 	}
 	lead := "This clip's lead camera move is " + p.Camera + ": build the main shot around it, timed to the action that motivates it and described by what it does to the view of the subject, and choose another move only where this scene makes it impossible."
-	if p.Lens != "" {
+	if p.Lens != "" && b.Opening == nil {
 		lead += " Shoot it through " + p.Lens + ", named once in the prompt."
 	}
 	return lead
 }
 
-// speechRule says when the clip has speech: a plan's drawn line, or none; without a plan, only
-// between people in view or when asked for.
+// speechRule says when the clip has speech: a plan's drawn line (only between visible people), or
+// none; solo self-talk is never used unless explicitly requested.
 func (b Brief) speechRule() string {
-	const never = "NEVER invent an off-screen voice replying or a person 'just out of frame'."
+	const never = "NEVER make a lone person talk, mutter, or whisper to themselves, to objects, or to empty air, and NEVER invent an off-screen voice replying or a person 'just out of frame'."
 	p := b.Plan
 	switch {
 	case p == nil:
-		return "Write no speech unless two or more people are visibly present in frame together in conversation, or the theme or user's explicit request asks for someone to speak: NEVER make a lone person talk to themselves, talk to empty air, or address an invented person 'just out of frame', and NEVER invent an off-screen voice replying. With fewer than two visible people (unless explicitly asked for speech), use no dialogue at all."
+		return "Write no speech unless two or more people are visibly present in frame together in conversation, or the theme or user's explicit request asks for someone to speak: " + never + " With fewer than two visible people (unless explicitly asked for speech), use no dialogue at all."
 	case p.Speech == "":
 		return "This clip has no dialogue unless the theme or request asks for it: carry it on performance and sound. " + never
 	}
-	return "This clip has speech, used as " + p.Speech + ". Give it to whoever is visibly in frame, in the form that fits how many are there, as the moment the story turns on rather than a comment on it. " + never + " If nobody in frame could plausibly make a sound, use no speech."
+	return "This clip may include speech only if two or more people are visibly in frame together (or a phone/radio is clearly in view), used as " + p.Speech + ". If only one person is visible with no phone or radio, leave out speech entirely and carry the clip on physical action and natural sound. " + never
 }
 
 // budget is how much a short clip of Dream's holds, so it plays as a self-contained scene that fits
-// its length, like a short-form clip: about one action every 3 seconds, a camera move every 5 and,
-// with sound, a spoken line every 5.
+// its length without cramming too many beats into a few seconds.
 func (b Brief) budget(seconds float64) string {
 	actions := actionsIn(seconds)
 	moves := max(1, int(seconds/5))
-	text := fmt.Sprintf("Make it a self-contained scene that plays on its own, like a short-form clip, needing nothing before or after it: it opens on something already under way, develops once, and ends on a payoff or a natural close. Budget it to the %s seconds: about %d distinct %s and at most %d camera %s",
+	text := fmt.Sprintf("Make it a self-contained moment that fits the %s seconds cleanly: it opens on something already under way and develops without rushing. Budget it to about %d distinct %s and at most %d camera %s",
 		strconv.FormatFloat(seconds, 'f', -1, 64), actions, plural(actions, "action", "actions"), moves, plural(moves, "move", "moves"))
 	if b.Audio {
 		lines := max(1, int(seconds/5))
@@ -323,19 +342,28 @@ func (b Brief) budget(seconds float64) string {
 	return text + "; never a static pose and never a crammed plot."
 }
 
-// actionsIn is about how many actions a short clip of seconds holds: one every 3 seconds.
-func actionsIn(seconds float64) int { return max(1, int(math.Round(seconds/3))) }
+// actionsIn is about how many actions a short clip of seconds holds.
+func actionsIn(seconds float64) int {
+	switch {
+	case seconds <= 6:
+		return 1
+	case seconds <= 10:
+		return 2
+	default:
+		return max(2, int(math.Round(seconds/5)))
+	}
+}
 
-// beats is how many beats the clip builds: as many as its budget's actions for one of Dream's short
-// clips, else 2 to 3.
+// beats is how many beats the clip builds.
 func (b Brief) beats(seconds float64) string {
-	if b.Plan == nil || seconds >= LongSeconds {
-		return "2 to 3 connected, physically grounded beats that genuinely develop"
+	switch {
+	case seconds <= 6:
+		return "one clear physical beat that develops cleanly"
+	case seconds <= 10:
+		return "1 to 2 connected physical beats that develop cleanly"
+	default:
+		return "2 to 3 connected physical beats that develop cleanly"
 	}
-	if n := actionsIn(seconds); n > 1 {
-		return strconv.Itoa(n) + " connected, physically grounded beats that genuinely develop"
-	}
-	return "one clear, physically grounded beat that genuinely develops"
 }
 
 func plural(n int, one, many string) string {
@@ -383,8 +411,33 @@ func (b Brief) Messages() []radiance.ChatMessage {
 
 // Written is the motion writer's reply.
 type Written struct {
-	Prompt string   `json:"prompt"`
-	LoRAs  []string `json:"loras,omitempty"`
+	Summary string   `json:"summary,omitempty"`
+	Prompt  string   `json:"prompt"`
+	LoRAs   []string `json:"loras,omitempty"`
+}
+
+// ActionPreview extracts the motion-bearing portion of a video prompt (skipping H3 headers,
+// soundscape/music tails, and a static <Picture 1> opening description sentence when later
+// sentences hold the actual action), so recent-clip memory shows actions rather than framing.
+func ActionPreview(prompt string) string {
+	text := strings.TrimSpace(prompt)
+	if text == "" {
+		return ""
+	}
+	if i := strings.Index(text, "overall_soundscape:"); i >= 0 {
+		text = text[:i]
+	}
+	hasPic := strings.Contains(text, "<Picture 1>")
+	text = strings.Join(strings.Fields(h3.Descriptive(text)), " ")
+	if hasPic {
+		if idx := strings.Index(text, ". "); idx > 0 && idx+2 < len(text) {
+			rest := strings.TrimSpace(text[idx+2:])
+			if len(rest) >= 40 {
+				text = rest
+			}
+		}
+	}
+	return radiance.Line(text, 220)
 }
 
 // h3Sections are H3's section labels, in the order its prompt holds them.
@@ -418,6 +471,12 @@ func (b Brief) Check(w *Written) string {
 		}
 		if b.Seconds >= LongSeconds && b.shots() > 1 && !strings.Contains(description, "[Shot 2]") {
 			return "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take."
+		}
+		if h3DoubleSays.MatchString(description) {
+			return `Your prompt repeats "says" around a speaker ID; write the speaker, voice, "(S1)", then a single "says: <d>[English] ...</d>".`
+		}
+		if len(h3SaysTag.FindAllStringIndex(description, -1)) > len(h3ValidTag.FindAllStringIndex(description, -1)) {
+			return `Your prompt has "says: <d>" without a speaker ID immediately before it; mark each speaker as "(S1) says: <d>[English] ...</d>".`
 		}
 	}
 	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {

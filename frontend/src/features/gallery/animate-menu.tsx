@@ -167,7 +167,8 @@ export function useAnimateMenu(
               title: "Custom Motion",
               label: "Motion",
               action: m.kind === "video" ? "Extend" : "Animate",
-              placeholder: "What should happen, like “she turns and smiles”",
+              placeholder:
+                "What should happen, like “she sets the cup down and walks to the window”",
               long: true,
               enter: true,
               run: (t) => animating.motion(m, t),

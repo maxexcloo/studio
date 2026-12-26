@@ -10,18 +10,24 @@ import (
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
-		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[4], Lens: Lenses[6], Tone: Tones[2], Speech: Speeches[3]}}
+		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[6], Lens: Lenses[6], Tone: Tones[2], Speech: Speeches[3]}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "Tell a vivid, watchable story", "at most 2 shots",
-		"where the opening image supports it", "atmospheric: expressive moment", "satisfying closing moment",
+	for _, want := range []string{"caption, tags and source prompt", "Match the emotional register of the opening image", "at most 2 shots",
+		"where the opening image supports it", "atmospheric: expressive moment", "carry the motion cleanly",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
-		"Shape this clip as a reveal:", "Play it as suspense:", "lead camera move is a crane up", "through an anamorphic lens",
-		"This clip has speech, used as a muttered aside", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "Australian"} {
+		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
+		"Shape this clip as a reveal:", "Play it as tense:", "lead camera move is a crane up",
+		"This clip may include speech only if two or more people", "NEVER make a lone person talk", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "Match any voice and accent naturally"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
+	}
+	if strings.Contains(h3, "through an anamorphic lens") {
+		t.Errorf("image-to-video instruction should not override frame 1's lens:\n%s", h3)
+	}
+	if strings.Contains(h3, "Australian") {
+		t.Errorf("motion instruction should not force regional accent lists:\n%s", h3)
 	}
 	if src := brief.Source(); !strings.Contains(src, `"setTitle":"Harbour Nights"`) {
 		t.Errorf("source should include setTitle: %s", src)
@@ -35,12 +41,17 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
 	brief.Plan = &Plan{Shots: 1}
-	if quiet := brief.Instruction(); !strings.Contains(quiet, "This clip has no dialogue unless") || !strings.Contains(quiet, "Prefer an engaging, motivated camera move") {
+	if quiet := brief.Instruction(); !strings.Contains(quiet, "This clip has no dialogue unless") || !strings.Contains(quiet, "Prefer a motivated camera behavior") {
 		t.Errorf("a plan without a line or a move should carry the clip on sound and leave the camera to the scene:\n%s", quiet)
 	}
 	brief.Plan = nil
+	brief.CameraHint = ImageCameras[1]
+	if hinted := brief.Instruction(); !strings.Contains(hinted, "Suggested camera behavior where the scene supports it: a steady lateral slide") {
+		t.Errorf("CameraHint should steer non-planned clips away from a default push-in:\n%s", hinted)
+	}
+	brief.CameraHint = ""
 	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") ||
-		!strings.Contains(themed, "Write no speech unless two or more people") || !strings.Contains(themed, "NEVER make a lone person talk to themselves") {
+		!strings.Contains(themed, "Write no speech unless two or more people") || !strings.Contains(themed, "NEVER make a lone person talk, mutter, or whisper to themselves") {
 		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
 	}
 	brief.Theme = "Cut once to his face."
@@ -54,7 +65,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	brief.Family, brief.Seconds = "ltx2", 4
 	ltx := brief.Instruction()
 	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one continuous take") ||
-		strings.Contains(ltx, "integrated_multimodal_description") {
+		!strings.Contains(ltx, "For LTX with a first frame") || strings.Contains(ltx, "integrated_multimodal_description") {
 		t.Errorf("LTX instruction:\n%s", ltx)
 	}
 	brief.Audio = false
@@ -62,8 +73,9 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("silent instruction:\n%s", silent)
 	}
 
-	text := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train."}
-	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "at least two unless") {
+	text := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train.",
+		Plan: &Plan{Shots: 2, Camera: Cameras[3], Lens: Lenses[6]}}
+	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || !strings.Contains(got, "through an anamorphic lens") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "at most 2 shots") {
 		t.Errorf("text-to-video instruction:\n%s", got)
 	}
 	if got := text.Source(); !strings.Contains(got, `"openingScene":"A woman in a red coat runs for a train."`) {
@@ -112,6 +124,9 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		{"themed cut", Brief{Opening: image, Theme: "Cut once to his face."}, cut, ""},
 		{"cut to a closing picture", Brief{Opening: image, Closing: image, Theme: "Cut once."}, cut, "one continuous take"},
 		{"without a picture", Brief{}, loose, ""},
+		{"missing speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says: <d>[English] Storm coming.</d>`), "without a speaker ID"},
+		{"duplicate says around speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says in a dry voice (S1) says: <d>[English] Storm coming.</d>`), `repeats "says"`},
+		{"valid speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> in a dry voice (S1) says: <d>[English] Storm coming.</d>`), ""},
 	} {
 		c.brief.Family, c.brief.Seconds = H3Family, 8
 		got := c.brief.Check(&Written{Prompt: c.prompt})
@@ -147,7 +162,7 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 func TestLongClipsAreScenes(t *testing.T) {
 	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Plan: &Plan{Shots: 6}}
 	got := long.Instruction()
-	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 570 words", "about 60 spoken words"} {
+	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 450 words", "about 60 spoken words"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a long clip's instruction lacks %q:\n%s", want, got)
 		}
@@ -162,6 +177,9 @@ func TestLongClipsAreScenes(t *testing.T) {
 	long.Seconds = 8
 	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "at most 3 shots") {
 		t.Errorf("an eight-second clip is a moment:\n%s", short)
+	}
+	if got := ActionPreview(H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, medium shot of the woman in a red coat shown in <Picture 1>. She unlatches the wooden gate and steps onto the wet grass as the camera tracks right.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"); !strings.HasPrefix(got, "She unlatches the wooden gate") || strings.Contains(got, "overall_soundscape") {
+		t.Errorf("ActionPreview should isolate the motion body after <Picture 1>: %q", got)
 	}
 }
 
