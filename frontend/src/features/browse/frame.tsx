@@ -16,6 +16,7 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import { Bar } from "../shell/top-bar";
+import { browseSwipe } from "./browse-swipe";
 import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
@@ -71,6 +72,10 @@ export function Frame(props: {
   children: JSX.Element;
 }) {
   let pane: HTMLDivElement | undefined;
+  let indicator: HTMLElement | undefined;
+  let swipe: ReturnType<typeof browseSwipe> | undefined;
+  let fingers = 0;
+  let pinching = false;
   const scroller = () => (desktop() ? pane : documentScroller());
   onSettled(() => scrollsOnStatusTap(scroller));
   // A page or layer beneath may take the window as it loads, so Browse takes it back while it shows.
@@ -84,12 +89,36 @@ export function Frame(props: {
       release = wide ? undefined : scrollWithWindow("layer", key);
     },
   );
-  onCleanup(() => release?.());
+  onCleanup(() => {
+    release?.();
+    swipe?.destroy();
+  });
   // Two fingers, or Ctrl or Cmd with the wheel, step the tiles' size, as in the gallery.
   // oxlint-disable-next-line solid/reactivity
   const zoom = pinch((bigger) => {
     if (props.columns) props.onColumns?.(props.columns + (bigger ? -1 : 1));
   });
+  const down = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") {
+      if (e.isPrimary) {
+        fingers = 1;
+        pinching = false;
+      } else {
+        fingers++;
+      }
+    }
+    if (zoom.down(e)) {
+      pinching = true;
+      swipe?.cancel();
+    }
+  };
+  const lift = (e: PointerEvent) => {
+    zoom.lift(e);
+    if (e.pointerType !== "mouse") {
+      fingers = Math.max(0, fingers - 1);
+      if (fingers === 0) pinching = false;
+    }
+  };
   const view = () => props.display?.() ?? [];
   return (
     <>
@@ -100,7 +129,9 @@ export function Frame(props: {
         class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
         <Bar>
-          <Show when={props.pages}>{(pages) => <BarTabs {...pages()} />}</Show>
+          <Show when={props.pages}>
+            {(pages) => <BarTabs {...pages()} indicatorRef={(el) => (indicator = el)} />}
+          </Show>
         </Bar>
         <Show when={props.onRefresh}>
           <div class="px-(--page-inset)">
@@ -166,14 +197,23 @@ export function Frame(props: {
       </header>
       <div class="flex min-h-0 flex-1 overflow-x-clip">
         <div
-          ref={pane}
+          ref={(el) => {
+            pane = el;
+            swipe = browseSwipe(el, () => props.pages, {
+              indicator: () => indicator,
+              disabled: () => pinching,
+            });
+          }}
           data-browse-scroller
-          onPointerDown={zoom.down}
+          onPointerDown={down}
           onPointerMove={zoom.move}
-          onPointerUp={zoom.lift}
-          onPointerCancel={zoom.lift}
+          onPointerUp={lift}
+          onPointerCancel={lift}
           onWheel={zoom.wheel}
-          class="pane isolate flex flex-1 flex-col px-(--media-inset) pt-1 pb-[calc(var(--dock-clear)+2rem)]"
+          class={[
+            "pane isolate flex flex-1 flex-col px-(--media-inset) pt-1 pb-[calc(var(--dock-clear)+2rem)]",
+            { "touch-pan-y": (props.pages?.options.length ?? 0) > 1 },
+          ]}
         >
           {props.children}
         </div>
@@ -215,10 +255,11 @@ export function BarTabs<T extends string>(props: {
   value: T;
   options: { value: T; label: string; icon: typeof LayoutGrid }[];
   onChange: (value: T) => void;
+  indicatorRef?: (el: HTMLElement) => void;
 }) {
   const at = () => props.options.findIndex((o) => o.value === props.value);
   return (
-    <NavPill label={props.label} index={at()}>
+    <NavPill label={props.label} index={at()} indicatorRef={props.indicatorRef}>
       <For each={props.options}>
         {(o) => (
           <button
