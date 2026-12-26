@@ -5,6 +5,7 @@ import {
   civitaiPictures,
   civitaiViewer as viewer,
   expectCompact,
+  expectPlaceMenu,
   expectTab,
   modelDetails,
   openModel,
@@ -326,7 +327,7 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its More", async ({
+test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from the places menu", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -343,7 +344,8 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await row("Save Search…").click();
   await expect(field).toHaveValue(new RegExp(`^Models · "${term}"`));
   await field.press("Enter");
-  // Renamed from its More, it opens again from any other listing of its kind.
+  await expectPlaceMenu(page, ["Rename Search…"], "Delete Search");
+  // Renamed from the places menu, it opens again from any other listing of its kind.
   await (await placeAction(page, "Rename Search…")).click();
   const name = unique("Mossy");
   await field.fill(name);

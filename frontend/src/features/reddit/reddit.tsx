@@ -18,7 +18,7 @@ import { asked, setAsked, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { SelectedActions } from "../browse/selected-actions";
 import { useReddit } from "./reddit-actions";
-import { SortControls, usePlaceActions, Where, type SavedSort } from "./reddit-bar";
+import { SortControls, Where, type SavedSort } from "./reddit-bar";
 import { UserComments } from "./reddit-comments";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
@@ -65,7 +65,6 @@ const DRY_PAGES = 4;
 
 export default function Reddit() {
   const reddit = useReddit();
-  const placeActions = usePlaceActions(reddit);
   const onSaved = () => spot().place === SAVED;
   const listing = useRedditListing(
     () => (onSaved() ? "/hot" : path()),
@@ -272,7 +271,6 @@ export default function Reddit() {
       onColumns={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
       display={viewItems}
       hiding={hiding()}
-      place={placeActions}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}

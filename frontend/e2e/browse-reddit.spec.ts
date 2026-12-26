@@ -5,6 +5,7 @@ import { pick } from "./helpers";
 import {
   browser,
   expectCompact,
+  expectPlaceMenu,
   importSelected,
   openSource,
   pickFromMark,
@@ -106,7 +107,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expect(browser(page).getByText("Birds of every feather")).toBeVisible();
   await (await placeAction(page, "Add to Feed")).click();
-  await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
+  await page.getByRole("menu").last().getByRole("menuitem", { name: "New Feed…" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
@@ -416,18 +417,20 @@ test("A post's comments open from the list and sort by New @shared", async ({ pa
   await expect(sheet.getByText("What a patient bird.")).toBeVisible();
 });
 
-test("A feed is renamed and edited from its More while it shows", async ({ page }) => {
+test("A feed is renamed and edited from the places menu while it shows", async ({ page }) => {
   const feed = unique("Waders");
+  const sub = feed.toLowerCase().replace(" ", "_");
   await openSource(page, "Reddit");
   await (await places(page)).getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
-  await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill("birds");
+  await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill(sub);
   await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expectPlaceMenu(page, [feed, "Add to Feed", "Edit Feed…"], "Delete Feed");
   await (await placeAction(page, "Rename Feed…")).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(
-    browser(page).getByRole("button", { name: `Places: ${feed} Renamed`, exact: true }),
+    browser(page).getByRole("button", { name: `Places: ${feed} Renamed` }),
   ).toBeVisible();
   await (await placeAction(page, "Edit Feed…")).click();
   await expect(page.getByRole("dialog", { name: "Edit Feed" })).toBeVisible();

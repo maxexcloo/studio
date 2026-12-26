@@ -6,6 +6,7 @@ import { compact } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, PlaceMenu, titled } from "../browse/place-menu";
 import { LIKED_LIST, setAsking, type Reddit } from "./reddit-actions";
@@ -24,6 +25,8 @@ export function PlacesMenu(props: {
   about?: RedditSubredditInfo;
   /** How many liked posts show, as the gallery counts a view. */
   count?: number;
+  /** The current place's own actions: non-destructive rows at the top, destructive rows last. */
+  actions?: () => { top: MenuItem[]; danger: MenuItem[] };
 }) {
   const [sharing, setSharing] = createSignal(false);
   const hides = useHides("reddit");
@@ -60,6 +63,7 @@ export function PlacesMenu(props: {
       .members(kind)
       .filter((m) => !visiting() || everywhere() || memberPath(m).toLowerCase() !== here())
       .map((m) => row(memberPath(m), memberLabel(m)));
+  const placeActions = () => props.actions?.() ?? { top: [], danger: [] };
   const places = (): MenuItem[] => [
     // The place shown comes first, unless it is one of Reddit's own, a feed or the liked posts.
     ...(everywhere()
@@ -67,6 +71,7 @@ export function PlacesMenu(props: {
       : visiting()
         ? [row(spot().place, title())]
         : []),
+    ...group(placeActions().top),
     ...Object.entries(HOME).map(([place, label], i) => ({
       ...row(place, label),
       divider: !i,
@@ -123,7 +128,7 @@ export function PlacesMenu(props: {
       user: "Users",
     }),
   ];
-  // Making a feed, and moving them between Studios.
+  // Making a feed, and moving them between Studios, with deleting the current place last.
   const actions = (): MenuItem[] => [
     {
       label: "Import & Export…",
@@ -132,6 +137,7 @@ export function PlacesMenu(props: {
       onSelect: () => setSharing(true),
     },
     { label: "New Feed…", icon: <Icon of={Plus} />, onSelect: () => newFeed() },
+    ...group(placeActions().danger),
   ];
   const newFeed = () => setAsking({ feed: { subreddits: [] } });
   return (
