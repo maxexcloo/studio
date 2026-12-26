@@ -105,6 +105,7 @@ export function PlacesMenu(props: {
           // Clicking a feed opens it directly; the chevron opens its individual subreddits.
           return {
             ...whole,
+            split: true,
             items: subs.toSorted(collate).map((name) => row(`/r/${name}`, `r/${name}`)),
           };
         }),

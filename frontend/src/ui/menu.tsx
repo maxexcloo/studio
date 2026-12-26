@@ -33,6 +33,8 @@ export type MenuItem = {
   keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
+  /** Splits the row so clicking the label runs `onSelect` while the chevron opens `items`. */
+  split?: boolean;
   /** Runs as the submenu opens, so its rows load only when wanted. */
   onOpen?: () => void;
   section?: string;
@@ -299,7 +301,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   }}
                 >
                   <Show
-                    when={item().onSelect}
+                    when={item().split && item().onSelect}
                     fallback={
                       <DropdownMenu.SubTrigger
                         ref={(el: HTMLElement) => {

@@ -87,6 +87,7 @@ export function useCivitaiPlace(props: {
     return names.length
       ? {
           ...row,
+          split: true,
           items: byLabel(
             names.map((name) => ({
               label: name,
