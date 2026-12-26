@@ -1026,7 +1026,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if !firstAnswer.IsZero() {
 				stats.FirstAnswerMS = firstAnswer.Sub(started).Milliseconds()
 			}
-			if err == nil || written.Len() > 0 || attempt >= len(RetryDelays) {
+			if err == nil || written.Len() > 0 || continued || attempt >= len(RetryDelays) {
 				break
 			}
 			retryAfter, transient := transientChatError(ctx, err)
