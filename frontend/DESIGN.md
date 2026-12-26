@@ -108,7 +108,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Whatever takes an item to the composer from a viewer, Studio's or Browse's, or a comparison opens it as a layer over it (`features/composer/over.ts` `useOpenComposer`), and `Paint Mask…` its mask editor first: Back, Escape, Close and a send return to the item as it was. From tiles, pages and menus elsewhere it opens as its own page.
 - One menu or layer closes at a time; an outside tap closes it without passing through.
 - Ratings are thumbs up and down everywhere, and update at once on every surface.
-- Nothing is liked on someone's behalf: `Accept` and `Skip` are neutral, and only `Like` or picking a winner likes. What Dream had disliked stays in Discards until its owner deletes it.
+- Only `Like`, picking a winner and animating a picture like it; `Accept` and `Skip` are neutral, and Dream's own clips like nothing. What Dream had disliked stays in Discards until its owner deletes it.
 - `Title & Notes…` sits in Details and `⋯`, never on the viewer's bars, which hold no prompt box or shortcuts icon either.
 - Dream's cards have no right-click or hold menu; holding or right-clicking `Dislike` offers its reasons, which are never asked for otherwise.
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
@@ -142,7 +142,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Media is as large as it can be, between the bars and never covered or cropped; opening it is instant.
 - The gallery shows finished work only, newest first unless sorted otherwise, and folding runs or chats never reorders it.
 - The viewer's Full Screen and hiding its bars are one mode, its thumbnail strip starts hidden, and its items never wrap from last to first.
-- Dream's page has no title, status line or ready notice over the deck; status, limits and `Resume` live in its `⋯`.
+- Dream's page has no title, status line or notice over the deck, but for the one-line bar asking whether to avoid something often disliked; status, limits and `Resume` live in its `⋯`.
 - Motion is quick and subtle: whatever opens also closes with motion, never slowly.
 - Opening and closing feel native, not jumpy: a menu, select or popup grows out of its trigger's side as it fades in, a dialog scales up a little, a phone's sheet slides up on a spring, and each goes back the way it came, a little faster. They take about 150–250 ms, move only by `transform` and `opacity`, and nothing changes size or place as it opens.
 - A box whose content changes grows or shrinks to fit rather than jumping: the composer, popups, sheets, dialogs and cards. Motion is one family, from the theme's durations and easings, and never slows a gesture, scrolling or typing.
