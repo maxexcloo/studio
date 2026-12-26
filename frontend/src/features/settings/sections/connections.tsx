@@ -86,16 +86,18 @@ export default function Connections() {
     </For>
   );
   const openLink = (href: string, ariaLabel: string) => (
-    <a
+    <Button
+      as="a"
+      size="sm"
+      variant="secondary"
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={ariaLabel}
-      class="button button--secondary button--sm"
     >
       Open
       <Icon of={ExternalLink} class="size-3.5 opacity-70" />
-    </a>
+    </Button>
   );
   return (
     <Placed

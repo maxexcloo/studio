@@ -2,7 +2,6 @@ import { lazy } from "solid-js";
 
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
-import { preloadModels } from "../../queries/library";
 import { timelineQuery } from "../../queries/media";
 import { filterOf } from "../gallery/filters";
 import { choices, transient, unfilteredReview, type Kind } from "../gallery/state";
@@ -53,7 +52,7 @@ export function preload(p: Page, light = false) {
 /** Administration's code and, unless `light`, the first data of the section it opens on. */
 export function preloadAdministration(light: boolean) {
   void screens.administration.preload();
-  if (!light) preloadModels();
+  if (!light) void import("../../queries/library").then((m) => m.preloadModels());
 }
 
 /** Settings' chunk, fetched as the account menu that opens it is reached. */

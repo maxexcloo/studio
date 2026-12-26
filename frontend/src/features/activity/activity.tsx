@@ -1,10 +1,13 @@
+import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
+import { libraryQueries } from "../../data/cache/library";
 import { connection } from "../../queries/events";
+import { gated } from "../../queries/gate";
 import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
-import { useDownloads } from "../../queries/library";
 import { useServices } from "../../queries/models";
+import { isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
@@ -27,9 +30,13 @@ export const preloadActivity = () =>
 
 /** The Activity button: a ring of the progress around it, an orange dot while otherwise busy, a red count once something fails, and health when idle. */
 function Glyph() {
-  const jobs = useQueueJobs(),
+  const me = useMe(),
+    deployment = useDeployment(),
+    jobs = useQueueJobs(),
     services = useServices(),
-    transfers = useDownloads();
+    transfers = useQuery(() =>
+      gated(libraryQueries.downloads(), isAdmin(me) && !!deployment.data?.agent, null),
+    );
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
   const downloads = () => transfers.data?.downloads ?? [];
   const failed = () =>
