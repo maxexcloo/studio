@@ -173,13 +173,17 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		return out, nil
 	}
 	out, err := s.readFacets(ctx, account, filter, "", "")
+	if err != nil {
+		return out, err
+	}
 	// A facet in use counts its values as if it weren't, so another of them can join it.
-	for _, own := range []struct {
+	type widen struct {
 		facet  string
 		active bool
 		clear  func(*GalleryFilter)
 		apply  func(*GalleryFacets, GalleryFacets)
-	}{
+	}
+	widens := []widen{
 		{"models", len(filter.Models) > 0, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Models = w.Models }},
 		{"loras", len(filter.LoRAs) > 0, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets, w GalleryFacets) { g.LoRAs = w.LoRAs }},
 		{"tags", len(filter.Tags) > 0, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Tags, g.MoreTags = w.Tags, w.MoreTags }},
@@ -193,24 +197,41 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		{"viewed", filter.Viewed != nil, func(f *GalleryFilter) { f.Viewed = nil }, func(g *GalleryFacets, w GalleryFacets) { g.Viewed = w.Viewed }},
 		{"comparisons", filter.Comparison != "", func(f *GalleryFilter) { f.Comparison = "" }, func(g *GalleryFacets, w GalleryFacets) { g.Comparisons = w.Comparisons }},
 		{"versions", filter.Originals, func(f *GalleryFilter) { f.Originals = false }, func(g *GalleryFacets, w GalleryFacets) { g.HasVersions = w.HasVersions }},
-	} {
-		if err != nil || !own.active {
+	}
+	results := make([]GalleryFacets, len(widens))
+	group, gctx := errgroup.WithContext(ctx)
+	for i, own := range widens {
+		if !own.active {
 			continue
 		}
-		without := filter
-		own.clear(&without)
-		var wider GalleryFacets
-		if wider, err = s.readFacets(ctx, account, without, own.facet, ""); err == nil {
-			own.apply(&out, wider)
-			if own.facet == "tags" {
-				err = s.chosenTags(ctx, account, without, filter.Tags, &out)
+		group.Go(func() error {
+			without := filter
+			own.clear(&without)
+			wider, err := s.readFacets(gctx, account, without, own.facet, "")
+			if err != nil {
+				return err
 			}
+			if own.facet == "tags" {
+				if err := s.chosenTags(gctx, account, without, filter.Tags, &wider); err != nil {
+					return err
+				}
+			}
+			results[i] = wider
+			return nil
+		})
+	}
+	if err = group.Wait(); err != nil {
+		return out, err
+	}
+	for i, own := range widens {
+		if own.active {
+			own.apply(&out, results[i])
 		}
 	}
-	if err == nil && keep {
+	if keep {
 		s.facets.put(string(key), revised[GalleryFacets]{revision, out})
 	}
-	return out, err
+	return out, nil
 }
 
 // Tags counts the most used tags whose name holds the search, as if no tag were chosen.
@@ -268,10 +289,12 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
 	labels := map[string]string{}
-	scan := func(db interface {
-		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	}, query string, row func(*sql.Rows) error, more ...any) error {
-		rows, err := db.QueryContext(ctx, kept+query, append(slices.Clone(args), more...)...)
+	// Non-correlated IN builds one small ephemeral set of compared IDs instead of running per-row EXISTS.
+	const comparedIDs = `kept.id IN (SELECT media_id FROM compared_media WHERE media_id IS NOT NULL
+		UNION SELECT m.id FROM compared_media c JOIN media m ON m.job_id = c.job_id WHERE c.job_id IS NOT NULL)`
+
+	scan := func(gctx context.Context, query string, row func(*sql.Rows) error, more ...any) error {
+		rows, err := s.read.QueryContext(gctx, kept+query, append(slices.Clone(args), more...)...)
 		if err != nil {
 			return err
 		}
@@ -291,24 +314,26 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			return err
 		}
 	}
-	// Tags take longest, so they are counted beside the rest on another connection.
-	tagged := make(chan error, 1)
-	go func() {
-		if !want("tags") {
-			tagged <- nil
-			return
-		}
-		err := scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id WHERE ? = '' OR instr(lower(t.tag), lower(?)) > 0 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?",
-			listed(&out.Tags), search, search, TagLimit+1)
-		if out.MoreTags = len(out.Tags) > TagLimit; out.MoreTags {
-			out.Tags = out.Tags[:TagLimit]
-		}
-		tagged <- err
-	}()
-	err := s.Read(ctx, func(tx *sql.Tx) error {
-		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
-		if want("models") || want("sizes") || want("aspects") || want("origins") {
-			if err := scan(tx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
+
+	var (
+		total, d1, d7, d30, d365, lShort, lMed, lLong, lExt, viewedN, unviewedN, derivedN, origN, comparedN int
+		ratingCounts                                                                                        = map[string]int{}
+	)
+	group, gctx := errgroup.WithContext(ctx)
+
+	if want("tags") {
+		group.Go(func() error {
+			err := scan(gctx, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id WHERE ? = '' OR instr(lower(t.tag), lower(?)) > 0 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?",
+				listed(&out.Tags), search, search, TagLimit+1)
+			if out.MoreTags = len(out.Tags) > TagLimit; out.MoreTags {
+				out.Tags = out.Tags[:TagLimit]
+			}
+			return err
+		})
+	}
+	if want("models") || want("sizes") || want("aspects") || want("origins") {
+		group.Go(func() error {
+			return scan(gctx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
 				func(rows *sql.Rows) error {
 					var model, size, aspect, origin string
 					var n int
@@ -321,15 +346,24 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 						}
 					}
 					return nil
-				}); err != nil {
-				return err
-			}
-		}
-		if want("dates") || want("lengths") || want("viewed") || want("versions") || only == "live" {
+				})
+		})
+	}
+	if only == "live" {
+		group.Go(func() error {
+			return scan(gctx, `SELECT count(*),
+				coalesce(sum(viewed_at IS NOT NULL), 0),
+				coalesce(sum(viewed_at IS NULL), 0),
+				coalesce(sum(`+comparedIDs+`), 0)
+				FROM kept`, func(rows *sql.Rows) error {
+				return rows.Scan(&total, &viewedN, &unviewedN, &comparedN)
+			})
+		})
+	} else if want("dates") || want("lengths") || want("viewed") || want("versions") || want("comparisons") {
+		group.Go(func() error {
 			now := time.Now().UnixMilli()
 			since := func(days int) int64 { return ((now - int64(days)*86_400_000) / 3_600_000) * 3_600_000 }
-			var total, d1, d7, d30, d365, lShort, lMed, lLong, lExt, viewedN, unviewedN, derivedN, origN int
-			if err := scan(tx, `SELECT count(*),
+			return scan(gctx, `SELECT count(*),
 				coalesce(sum(created_at >= ?), 0),
 				coalesce(sum(created_at >= ?), 0),
 				coalesce(sum(created_at >= ?), 0),
@@ -341,49 +375,17 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 				coalesce(sum(viewed_at IS NOT NULL), 0),
 				coalesce(sum(viewed_at IS NULL), 0),
 				coalesce(sum(parent_id IS NOT NULL), 0),
-				coalesce(sum(parent_id IS NULL), 0)
+				coalesce(sum(parent_id IS NULL), 0),
+				coalesce(sum(`+comparedIDs+`), 0)
 				FROM kept`, func(rows *sql.Rows) error {
-				return rows.Scan(&total, &d1, &d7, &d30, &d365, &lShort, &lMed, &lLong, &lExt, &viewedN, &unviewedN, &derivedN, &origN)
-			}, since(1), since(7), since(30), since(365)); err != nil {
-				return err
-			}
-			if want("dates") {
-				prev := 0
-				for _, r := range []struct {
-					id string
-					n  int
-				}{{"today", d1}, {"week", d7}, {"month", d30}, {"year", d365}} {
-					if r.n > 0 && r.n < total && r.n > prev {
-						out.Dates = append(out.Dates, FacetValue{Value: r.id, Count: r.n})
-						prev = r.n
-					}
-				}
-			}
-			if want("lengths") {
-				for _, l := range []struct {
-					id string
-					n  int
-				}{{"short", lShort}, {"medium", lMed}, {"long", lLong}, {"extended", lExt}} {
-					if l.n > 0 {
-						out.Lengths = append(out.Lengths, FacetValue{Value: l.id, Count: l.n})
-					}
-				}
-			}
-			if want("viewed") || only == "live" {
-				if unviewedN > 0 {
-					out.Viewed = append(out.Viewed, FacetValue{Value: "unviewed", Count: unviewedN})
-				}
-				if viewedN > 0 {
-					out.Viewed = append(out.Viewed, FacetValue{Value: "viewed", Count: viewedN})
-				}
-			}
-			if want("versions") {
-				out.HasVersions = derivedN > 0 && origN > 0
-			}
-		}
-		if want("ratings") {
-			ratingCounts := map[string]int{}
-			if err := scan(tx, "SELECT verdict, count(*) FROM kept WHERE verdict IN ('star', 'neutral', 'hide') GROUP BY 1",
+				return rows.Scan(&total, &d1, &d7, &d30, &d365, &lShort, &lMed, &lLong, &lExt, &viewedN, &unviewedN, &derivedN, &origN, &comparedN)
+			}, since(1), since(7), since(30), since(365))
+		})
+	}
+	// When only == "" and Verdict != "any", Facets() immediately widens ratings with Verdict = "any".
+	if only == "ratings" || (only == "" && filter.Verdict == "any") {
+		group.Go(func() error {
+			return scan(gctx, "SELECT verdict, count(*) FROM kept WHERE verdict IN ('star', 'neutral', 'hide') GROUP BY 1",
 				func(rows *sql.Rows) error {
 					var v string
 					var n int
@@ -392,39 +394,18 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 					}
 					ratingCounts[v] = n
 					return nil
-				}); err != nil {
-				return err
-			}
-			for _, id := range []string{"star", "neutral", "hide"} {
-				if n := ratingCounts[id]; n > 0 {
-					out.Ratings = append(out.Ratings, FacetValue{Value: id, Count: n})
-				}
-			}
-		}
-		if want("comparisons") || only == "live" {
-			var comparedN, standaloneN int
-			cmpExpr := strings.ReplaceAll(compared, "media.", "kept.")
-			if err := scan(tx, "SELECT coalesce(sum("+cmpExpr+"), 0), coalesce(sum(NOT "+cmpExpr+"), 0) FROM kept",
-				func(rows *sql.Rows) error {
-					return rows.Scan(&comparedN, &standaloneN)
-				}); err != nil {
-				return err
-			}
-			if comparedN > 0 {
-				out.Comparisons = append(out.Comparisons, FacetValue{Value: "compared", Count: comparedN})
-			}
-			if standaloneN > 0 {
-				out.Comparisons = append(out.Comparisons, FacetValue{Value: "standalone", Count: standaloneN})
-			}
-		}
-		if want("loras") {
-			if err := scan(tx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
-				listed(&out.LoRAs)); err != nil {
-				return err
-			}
-		}
-		if want("models") || want("loras") {
-			rows, err := tx.QueryContext(ctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
+				})
+		})
+	}
+	if want("loras") {
+		group.Go(func() error {
+			return scan(gctx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
+				listed(&out.LoRAs))
+		})
+	}
+	if want("models") || want("loras") {
+		group.Go(func() error {
+			rows, err := s.read.QueryContext(gctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
 			if err != nil {
 				return err
 			}
@@ -437,11 +418,57 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 				labels[kind+"\x00"+id] = name
 			}
 			return rows.Err()
+		})
+	}
+
+	err := group.Wait()
+	if want("dates") {
+		prev := 0
+		for _, r := range []struct {
+			id string
+			n  int
+		}{{"today", d1}, {"week", d7}, {"month", d30}, {"year", d365}} {
+			if r.n > 0 && r.n < total && r.n > prev {
+				out.Dates = append(out.Dates, FacetValue{Value: r.id, Count: r.n})
+				prev = r.n
+			}
 		}
-		return nil
-	})
-	if tagErr := <-tagged; err == nil {
-		err = tagErr
+	}
+	if want("lengths") {
+		for _, l := range []struct {
+			id string
+			n  int
+		}{{"short", lShort}, {"medium", lMed}, {"long", lLong}, {"extended", lExt}} {
+			if l.n > 0 {
+				out.Lengths = append(out.Lengths, FacetValue{Value: l.id, Count: l.n})
+			}
+		}
+	}
+	if want("viewed") || only == "live" {
+		if unviewedN > 0 {
+			out.Viewed = append(out.Viewed, FacetValue{Value: "unviewed", Count: unviewedN})
+		}
+		if viewedN > 0 {
+			out.Viewed = append(out.Viewed, FacetValue{Value: "viewed", Count: viewedN})
+		}
+	}
+	if want("versions") {
+		out.HasVersions = derivedN > 0 && origN > 0
+	}
+	if only == "ratings" || (only == "" && filter.Verdict == "any") {
+		for _, id := range []string{"star", "neutral", "hide"} {
+			if n := ratingCounts[id]; n > 0 {
+				out.Ratings = append(out.Ratings, FacetValue{Value: id, Count: n})
+			}
+		}
+	}
+	if want("comparisons") || only == "live" {
+		if comparedN > 0 {
+			out.Comparisons = append(out.Comparisons, FacetValue{Value: "compared", Count: comparedN})
+		}
+		if standaloneN := total - comparedN; standaloneN > 0 {
+			out.Comparisons = append(out.Comparisons, FacetValue{Value: "standalone", Count: standaloneN})
+		}
 	}
 	sizeOrder := func(id string) int {
 		return slices.IndexFunc(GallerySizes, func(band GallerySize) bool {
@@ -598,39 +625,62 @@ type GalleryCounts struct {
 }
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
-// page opens on, the pending items not yet viewed. All, Dream, Liked and Review share one scan of what
-// the gallery lists; imported items share another scan apart. Each count reads on a connection of its own, beside the others.
+// page opens on, the pending items not yet viewed. One covering scan of media_listed counts the
+// plain views and Chats; grouped sets and comparisons run beside it on their own connections.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
+	var soloRuns, setRuns int
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		where, args := galleryWhere(account, GalleryFilter{Kind: kind})
-		return s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
-			coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND verdict = 'neutral' AND viewed_at IS NULL), 0)
-			FROM media WHERE `+strings.Join(where, " AND "), args...).
-			Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
+		const listed = "NOT " + imported + " AND review <> 'archived' AND verdict <> 'hide'"
+		const imp = imported + " AND review <> 'archived' AND verdict <> 'hide'"
+		return s.read.QueryRowContext(ctx, `SELECT
+			coalesce(sum(`+listed+`), 0),
+			coalesce(sum(`+listed+` AND origin = 'dream'), 0),
+			coalesce(sum(`+listed+` AND verdict = 'star'), 0),
+			coalesce(sum(NOT `+imported+` AND review = 'pending' AND verdict = 'neutral' AND viewed_at IS NULL), 0),
+			coalesce(sum(`+imp+`), 0),
+			coalesce(sum(`+imp+` AND origin = 'civitai'), 0),
+			coalesce(sum(`+imp+` AND origin = 'reddit'), 0),
+			coalesce(sum(`+imp+` AND `+uploaded+`), 0),
+			coalesce(sum(NOT `+imported+` AND review = 'archived' AND verdict <> 'hide'), 0),
+			coalesce(sum(NOT `+imported+` AND review <> 'archived' AND verdict = 'hide'), 0),
+			coalesce(sum(`+listed+` AND set_id IS NULL), 0)
+			FROM media
+			WHERE account_id = ? AND kind = ? AND hidden = 0 AND (deleted_at IS NOT NULL) = 0`, account, kind).
+			Scan(&out.All, &out.Dream, &out.Liked, &out.Review,
+				&out.Imported, &out.Civitai, &out.Reddit, &out.Uploads,
+				&out.Archived, &out.Disliked, &soloRuns)
 	})
 	group.Go(func() error {
-		where, args := galleryWhere(account, GalleryFilter{Kind: kind, Imported: true})
-		return s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'civitai'), 0),
-			coalesce(sum(origin = 'reddit'), 0), coalesce(sum(`+uploaded+`), 0)
-			FROM media WHERE `+strings.Join(where, " AND "), args...).
-			Scan(&out.Imported, &out.Civitai, &out.Reddit, &out.Uploads)
+		return s.read.QueryRowContext(ctx, `SELECT count(DISTINCT origin_ref)
+			FROM media INDEXED BY media_origin_ref
+			WHERE account_id = ? AND origin_ref <> '' AND origin_ref NOT LIKE 'trail:%'
+				AND origin = 'chat' AND kind = ? AND hidden = 0 AND deleted_at IS NULL
+				AND verdict <> 'hide' AND review <> 'archived'`, account, kind).Scan(&out.Chats)
+	})
+	group.Go(func() error {
+		// SQLite guarantees bare columns in a GROUP BY with one max() come from the max row.
+		return s.read.QueryRowContext(ctx, `SELECT count(*) FROM (
+			SELECT origin, max(printf('%020d.%020d', created_at, id))
+			FROM media
+			WHERE account_id = ? AND kind = ? AND hidden = 0 AND (deleted_at IS NOT NULL) = 0
+				AND verdict <> 'hide' AND review <> 'archived' AND set_id IS NOT NULL
+			GROUP BY set_id
+		) WHERE NOT `+imported, account, kind).Scan(&setRuns)
 	})
 	for count, filter := range map[*int]GalleryFilter{
-		&out.Archived:    {Kind: kind, Review: "archived"},
 		&out.Compared:    {Kind: kind, Comparison: "compared"},
-		&out.Chats:       {Kind: kind, Chats: true},
 		&out.Comparisons: {Kind: kind, Comparisons: true},
-		&out.Disliked:    {Kind: kind, Verdict: "hide"},
-		&out.Runs:        {Kind: kind, Folded: true},
 	} {
 		group.Go(func() (err error) {
 			*count, err = s.CountGallery(ctx, account, filter)
 			return err
 		})
 	}
-	return out, group.Wait()
+	err := group.Wait()
+	out.Runs = soloRuns + setRuns
+	return out, err
 }
 
 // ArchiveUnrated archives up to limit composer and MCP results made before `before` that nobody
