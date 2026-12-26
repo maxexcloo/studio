@@ -41,7 +41,7 @@ func history(source fs.FS) ([]Migration, error) {
 	var steps []Migration
 	for _, part := range strings.Split("\n"+string(folded), "\n-- migration: ")[1:] {
 		name, query, _ := strings.Cut(part, "\n")
-		steps = append(steps, Migration{name, query})
+		steps = append(steps, Migration{strings.TrimRight(name, "\r"), query})
 	}
 	return steps, err
 }

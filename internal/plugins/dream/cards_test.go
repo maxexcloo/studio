@@ -544,3 +544,12 @@ func TestDeckFiltersAndFacetsByModelFamily(t *testing.T) {
 		t.Fatalf("family=unknown: %+v", got)
 	}
 }
+
+func TestProjectResultsRequiresID(t *testing.T) {
+	t.Parallel()
+	db, a := dreamStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	if _, err := s.projectAction(t.Context(), a, json.RawMessage(`{"action":"results"}`), []string{"results"}); err == nil {
+		t.Fatal("project results without an id succeeded")
+	}
+}

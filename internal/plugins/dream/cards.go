@@ -295,6 +295,9 @@ type resultsQuery struct {
 }
 
 func (s *service) projectResults(ctx context.Context, a store.Account, in resultsQuery) (cardPage, error) {
+	if in.ID <= 0 {
+		return cardPage{}, plugin.ToolError{Message: "Invalid Dream project"}
+	}
 	return s.cardsView(ctx, a, "project", in.ID, in.cardQuery)
 }
 
