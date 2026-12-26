@@ -728,6 +728,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 		if ahead && provider != store.ProviderCloud {
+			var in inputs
+			if json.Unmarshal(pending.Inputs, &in) == nil && in.Model != "" && s.Queue != nil {
+				s.Queue.Preload(ctx, in.Model)
+			}
 			// The other kind may write ahead too.
 			s.signal(id)
 			return nil
@@ -777,7 +781,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return err
 	}
 	if pending.Provider == store.ProviderRadiance && s.settings.IdleMinutes > 0 && kind == "image" {
-		if due, err := s.switchDue(ctx, jobs, s.settings); err != nil {
+		if due, err := s.switchDue(ctx, jobs, listed, s.settings); err != nil {
 			return err
 		} else if now.Before(due) {
 			return s.wait(ctx, id, state.Version, due, "Waiting to Change Models While Studio Is Busy")
@@ -1212,8 +1216,20 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 }
 
 // switchDue is when Dream may change the Radiance image model: once the queue has been idle for the
-// switch delay since the last work on another model.
-func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules settings) (time.Time, error) {
+// switch delay since the last work on another model. Models already resident in Radiance need no
+// switch delay.
+func (s *service) switchDue(ctx context.Context, jobs []store.Job, listed []radiance.Model, rules settings) (time.Time, error) {
+	if len(listed) > 0 {
+		resident := map[string]bool{}
+		for _, m := range listed {
+			if m.State == "resident" {
+				resident[m.ID] = true
+			}
+		}
+		if len(jobs) > 0 && !slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] }) {
+			return time.Time{}, nil
+		}
+	}
 	var loaded string
 	var busy bool
 	var idleSince int64

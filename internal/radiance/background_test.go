@@ -352,3 +352,48 @@ func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundWakesImmediatelyAndIsolatesTextServer(t *testing.T) {
+	// TextServer models are not blocked by activity on the media server.
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{
+			{ID: "flux", State: "resident", InFlight: 1, TextServer: false},
+			{ID: "vision", State: "resident", TextServer: true},
+		}}, nil
+	}, Window{}, 60)
+	if wait, why := b.check(t.Context(), Vision, "vision"); wait != 0 {
+		t.Fatalf("text-server vision waited on media-server activity: wait=%v why=%q", wait, why)
+	}
+
+	// Wake unblocks a fleet-waiting worker immediately without waiting for poll.
+	var busy bool
+	var mu sync.Mutex
+	busy = true
+	b2 := NewBackground(func(context.Context) (Fleet, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		inFlight := 0
+		if busy {
+			inFlight = 1
+		}
+		return Fleet{Models: []FleetModel{{ID: "vision", State: "resident", InFlight: inFlight}}}, nil
+	}, Window{}, 6000)
+	b2.poll = 5 * time.Second
+	done := make(chan error, 1)
+	go func() {
+		done <- b2.Do(t.Context(), Vision, "vision", func(context.Context) error { return nil })
+	}()
+	time.Sleep(25 * time.Millisecond)
+	mu.Lock()
+	busy = false
+	mu.Unlock()
+	b2.Wake()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Do after Wake: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Background.Do did not wake promptly after Wake()")
+	}
+}

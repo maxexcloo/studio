@@ -53,6 +53,7 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), err
 			holding = true
 			q.textHolds++
 		}
+		wake := q.textWakeLocked()
 		q.mu.Unlock()
 		switch {
 		case !known || warm:
@@ -66,12 +67,30 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), err
 			}
 			return model, done, nil
 		}
+		timer := time.NewTimer(textPoll)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			done()
 			return model, func() {}, ctx.Err()
-		case <-time.After(textPoll):
+		case <-wake:
+			timer.Stop()
+		case <-timer.C:
 		}
+	}
+}
+
+func (q *Queue) textWakeLocked() <-chan struct{} {
+	if q.textWake == nil {
+		q.textWake = make(chan struct{})
+	}
+	return q.textWake
+}
+
+func (q *Queue) wakeTextLocked() {
+	if q.textWake != nil {
+		close(q.textWake)
+		q.textWake = make(chan struct{})
 	}
 }
 

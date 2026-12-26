@@ -153,3 +153,61 @@ func TestWatchHoldCancelsAndWaitsBeforeMutating(t *testing.T) {
 		}
 	})
 }
+
+type stubPreloader struct {
+	fleetVal radiance.Fleet
+	cardsVal map[string]radiance.Model
+	loaded   chan string
+}
+
+func (s *stubPreloader) Run(context.Context, store.Job, *Reporter) error { return nil }
+func (s *stubPreloader) Cancel(context.Context, store.Job) error         { return nil }
+func (s *stubPreloader) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+	return s.fleetVal, s.cardsVal, nil
+}
+func (s *stubPreloader) preload(_ context.Context, model string) error {
+	s.loaded <- model
+	return nil
+}
+func (s *stubPreloader) invalidateFleet() {}
+
+func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
+	t.Parallel()
+	stub := &stubPreloader{
+		fleetVal: radiance.Fleet{
+			Models: []radiance.FleetModel{
+				{ID: "krea-1", TP: 1, State: "cold", Charge: 4 << 30},
+				{ID: "krea-2", TP: 2, State: "cold", Charge: 8 << 30},
+				{ID: "other", TP: 1, State: "resident", InFlight: 1},
+			},
+			Cards: []radiance.FleetCard{{Card: 0, FreeBytes: 10 << 30}, {Card: 1, FreeBytes: 10 << 30}},
+		},
+		cardsVal: map[string]radiance.Model{
+			"krea": {ID: "krea", Virtual: true, Pool: []string{"krea-1", "krea-2"}},
+		},
+		loaded: make(chan string, 4),
+	}
+	q := &Queue{ctx: t.Context(), providers: map[string]Provider{"image": stub}, active: map[int64]*run{}, preloaded: map[string]time.Time{}}
+	// Busy server: Preload must skip.
+	q.Preload(t.Context(), "krea")
+	q.wg.Wait()
+	if len(stub.loaded) != 0 {
+		t.Fatalf("preloaded while another model was in flight: %q", <-stub.loaded)
+	}
+	// Idle server: Preload resolves pool "krea" to a fitting concrete member and honours cooldown.
+	stub.fleetVal.Models[2].InFlight = 0
+	q.fleetDirty = true
+	q.Preload(t.Context(), "krea")
+	q.wg.Wait()
+	if len(stub.loaded) != 1 {
+		t.Fatalf("expected 1 preload call, got %d", len(stub.loaded))
+	}
+	if got := <-stub.loaded; got != "krea-1" {
+		t.Fatalf("preloaded %q, want concrete member krea-1", got)
+	}
+	q.Preload(t.Context(), "krea")
+	q.wg.Wait()
+	if len(stub.loaded) != 0 {
+		t.Fatalf("expected cooldown to suppress repeat preload")
+	}
+}

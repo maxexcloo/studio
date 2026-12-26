@@ -59,6 +59,9 @@ type Client struct {
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration
+	// FleetTTL is how long GET /admin/fleet responses are cached before fetching again; when 0 and
+	// Fits is set, defaultFleetTTL applies. Job starts/completions and fleet writes invalidate it.
+	FleetTTL time.Duration
 
 	mu sync.Mutex
 	// basis is LoRAFits' latest read of Radiance's build and cards.
@@ -66,6 +69,9 @@ type Client struct {
 	// modelsCache keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.
 	modelsCache json.RawMessage
 	modelsAt    time.Time
+	// fleetCache keeps the latest GET /admin/fleet snapshot for fleetTTL.
+	fleetCache Fleet
+	fleetAt    time.Time
 }
 
 // loadWait bounds a call that Radiance answers only after loading a cold model without streaming

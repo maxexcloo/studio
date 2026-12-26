@@ -37,6 +37,9 @@ type FleetModel struct {
 	LoadSeconds    float64 `json:"load_seconds"`
 	ParkSeconds    float64 `json:"park_seconds"`
 	RestoreSeconds float64 `json:"restore_seconds"`
+	// TextServer marks a model served by the separate radiance.text-url server rather than the
+	// media server, so background pacing does not block text work on media GPU activity.
+	TextServer bool `json:"-"`
 }
 
 // LoadProgress is a loading model's phase (preparing, reading or starting) and, once its read is
@@ -77,44 +80,89 @@ func (f Fleet) Fits(id string) bool {
 	return free >= max(f.Models[i].TP, 1)
 }
 
+// defaultFleetTTL bounds how long GET /admin/fleet is reused when Fits is set and FleetTTL is 0.
+const defaultFleetTTL = 2 * time.Second
+
+func (c *Client) fleetTTL() time.Duration {
+	if c.FleetTTL > 0 {
+		return c.FleetTTL
+	}
+	if c.Fits != nil {
+		return defaultFleetTTL
+	}
+	return 0
+}
+
+// InvalidateFleet drops any cached GET /admin/fleet snapshot so the next read sees fresh state.
+func (c *Client) InvalidateFleet() {
+	c.mu.Lock()
+	c.fleetAt = time.Time{}
+	c.mu.Unlock()
+}
+
+func cloneFleet(f Fleet) Fleet {
+	f.Models = slices.Clone(f.Models)
+	f.Cards = slices.Clone(f.Cards)
+	return f
+}
+
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from
 // /admin/fleet, which Studio's key reads as an operator. When a separate text server is configured,
 // its fleet models are merged in (falling back to /v1/models when the text server does not expose
 // /admin/fleet), while Cards stays the media server's accelerators.
 func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
+	ttl := c.fleetTTL()
+	if ttl > 0 {
+		c.mu.Lock()
+		if !c.fleetAt.IsZero() && time.Since(c.fleetAt) < ttl {
+			cached := cloneFleet(c.fleetCache)
+			c.mu.Unlock()
+			return cached, nil
+		}
+		c.mu.Unlock()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var fleet Fleet
 	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
-	if err != nil || c.text == nil {
+	if err != nil {
 		return fleet, err
 	}
-	seen := make(map[string]bool, len(fleet.Models))
-	for _, m := range fleet.Models {
-		seen[m.ID] = true
-	}
-	var textFleet Fleet
-	if textErr := c.text.json(ctx, "GET", "/admin/fleet", nil, &textFleet); textErr == nil {
-		for _, m := range textFleet.Models {
-			if !seen[m.ID] {
-				fleet.Models = append(fleet.Models, m)
-				seen[m.ID] = true
+	if c.text != nil {
+		seen := make(map[string]bool, len(fleet.Models))
+		for _, m := range fleet.Models {
+			seen[m.ID] = true
+		}
+		var textFleet Fleet
+		if textErr := c.text.json(ctx, "GET", "/admin/fleet", nil, &textFleet); textErr == nil {
+			for _, m := range textFleet.Models {
+				if !seen[m.ID] {
+					m.TextServer = true
+					fleet.Models = append(fleet.Models, m)
+					seen[m.ID] = true
+				}
+			}
+		} else {
+			var listed struct {
+				Data []struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if listErr := c.text.json(ctx, http.MethodGet, "/v1/models", nil, &listed); listErr == nil {
+				for _, m := range listed.Data {
+					if m.ID != "" && !seen[m.ID] {
+						fleet.Models = append(fleet.Models, FleetModel{ID: m.ID, State: "resident", TextServer: true})
+						seen[m.ID] = true
+					}
+				}
 			}
 		}
-		return fleet, nil
 	}
-	var listed struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	if listErr := c.text.json(ctx, http.MethodGet, "/v1/models", nil, &listed); listErr == nil {
-		for _, m := range listed.Data {
-			if m.ID != "" && !seen[m.ID] {
-				fleet.Models = append(fleet.Models, FleetModel{ID: m.ID, State: "resident"})
-				seen[m.ID] = true
-			}
-		}
+	if ttl > 0 {
+		c.mu.Lock()
+		c.fleetCache = cloneFleet(fleet)
+		c.fleetAt = time.Now()
+		c.mu.Unlock()
 	}
 	return fleet, nil
 }

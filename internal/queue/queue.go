@@ -57,6 +57,7 @@ type Queue struct {
 	quiet       time.Duration
 	quietCancel context.CancelFunc
 	attended    atomic.Int64
+	onAttend    func()
 
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
@@ -102,8 +103,11 @@ type Queue struct {
 	stopped map[int64]int
 	wg      sync.WaitGroup
 	// textHolds counts background text requests that wait for or hold the GPUs, which Dream's
-	// next run waits out (TextTurn).
+	// next run waits out (TextTurn). textWake closes and swaps when a paced model finishes.
 	textHolds int
+	textWake  chan struct{}
+	// preloaded remembers when each concrete model was last asked to preload (Preload).
+	preloaded map[string]time.Time
 }
 
 type run struct {
@@ -164,7 +168,7 @@ var deadlines = map[string]time.Duration{
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}}
+		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), preloaded: map[string]time.Time{}}
 }
 
 func (q *Queue) Resume() error {
@@ -473,6 +477,9 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 	}
 	q.active[job.ID] = active
 	q.mu.Unlock()
+	if active.paced {
+		q.invalidateFleet()
+	}
 	q.wg.Go(func() {
 		defer cancel()
 		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
@@ -492,7 +499,11 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		delete(q.deferred, job.ID)
 		delete(q.active, job.ID)
 		close(active.done)
+		q.wakeTextLocked()
 		q.mu.Unlock()
+		if paced(job) {
+			q.invalidateFleet()
+		}
 		q.releaseNext()
 	})
 	return active
@@ -514,6 +525,10 @@ func (q *Queue) expandAhead(job store.Job) {
 	previous := q.expandTail[group]
 	q.expansions[job.ID], q.expandTail[group] = e, e.done
 	q.wg.Go(func() {
+		if !job.Background() && paced(job) {
+			placed, _ := q.place(job)
+			q.Preload(q.ctx, cmp.Or(placed.Member, placed.Model))
+		}
 		if previous != nil {
 			select {
 			case <-previous:
@@ -591,11 +606,18 @@ func (q *Queue) ownWorkWaitsDB() bool {
 // so a long background run doesn't start between a person's runs.
 func (q *Queue) SetQuiet(quiet time.Duration) { q.quiet = quiet }
 
+// SetOnAttend registers a hook called whenever someone is active in Studio (Attend), such as
+// unifying Background's idle clock with the queue's.
+func (q *Queue) SetOnAttend(fn func()) { q.onAttend = fn }
+
 // Attend records that someone is here with no work in the queue yet: writing in the composer or
 // sending Chat a message. Dream's work stays waiting for the quiet time after it, as after their work.
 func (q *Queue) Attend() {
 	if q != nil {
 		q.attended.Store(time.Now().UnixMilli())
+		if q.onAttend != nil {
+			q.onAttend()
+		}
 	}
 }
 
@@ -830,8 +852,10 @@ func (q *Queue) freeModel(active *run) {
 	}
 	active.paced = false
 	delete(q.deferred, active.job.ID)
+	q.wakeTextLocked()
 	q.mu.Unlock()
 	if paced {
+		q.invalidateFleet()
 		q.wg.Go(q.releaseNext)
 	}
 }
