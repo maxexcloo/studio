@@ -200,7 +200,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))
 	r.SetPathValue("id", strconv.FormatInt(made[0].ID, 10))
-	if plugin.Handle(s.decideProposal)(w, r, a); w.Code != 200 {
+	if plugin.Handle(s.decideProposal).Serve(w, r, a); w.Code != 200 {
 		t.Fatalf("accepting Vary: %d %s", w.Code, w.Body)
 	}
 	err = db.Read(ctx, func(tx *sql.Tx) error {
@@ -221,7 +221,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Undo leaves the suggestion waiting and still acceptable, until the project changes under it.
-	for _, decide := range []func(http.ResponseWriter, *http.Request, store.Account){plugin.Handle(s.undoProposal), plugin.Handle(s.decideProposal), plugin.Handle(s.undoProposal)} {
+	for _, decide := range []func(http.ResponseWriter, *http.Request, store.Account){plugin.Handle(s.undoProposal).Serve, plugin.Handle(s.decideProposal).Serve, plugin.Handle(s.undoProposal).Serve} {
 		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))
 		r.SetPathValue("id", strconv.FormatInt(made[0].ID, 10))
 		if decide(w, r, a); w.Code != 200 {
@@ -424,7 +424,7 @@ func TestSuggestNow(t *testing.T) {
 	}, Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	suggest := func() (int, string, []proposal) {
 		w := httptest.NewRecorder()
-		plugin.Handle(s.suggest)(w, httptest.NewRequestWithContext(ctx, "POST", "/inbox/suggest", nil), a)
+		plugin.Handle(s.suggest).Serve(w, httptest.NewRequestWithContext(ctx, "POST", "/inbox/suggest", nil), a)
 		var reply struct{ Proposals []proposal }
 		if w.Code == 200 {
 			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {

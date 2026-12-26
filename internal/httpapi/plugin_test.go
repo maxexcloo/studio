@@ -49,14 +49,14 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 			<-ctx.Done()
 		}},
 		Tools: map[string]plugin.Tool{"greet": {Description: "Read a greeting", InputSchema: json.RawMessage(`{"type":"object"}`), Call: call}},
-		Routes: []plugin.Route{{Method: "GET", Path: "/greeting", Handler: func(w http.ResponseWriter, r *http.Request, a store.Account) {
+		Routes: []plugin.Route{{Method: "GET", Path: "/greeting", Handler: plugin.Raw[plugin.None, plugin.None]("json", func(w http.ResponseWriter, r *http.Request, a store.Account) {
 			value, err := call(r.Context(), a, nil)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}
 			fmt.Fprint(w, value)
-		}}},
+		})}},
 	}, nil
 }
 

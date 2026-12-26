@@ -142,7 +142,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 		r := httptest.NewRequest(http.MethodDelete, "/", nil)
 		r.SetPathValue("id", fmt.Sprint(id))
 		w := httptest.NewRecorder()
-		plugin.Handle(s.dismissAsk)(w, r, store.Account{ID: account})
+		plugin.Handle(s.dismissAsk).Serve(w, r, store.Account{ID: account})
 		return w.Code
 	}
 	if code := dismiss(a.ID+1, p.Asks[0].ID); code != 404 {

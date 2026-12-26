@@ -61,7 +61,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/media/5/import", nil)
 	r.SetPathValue("id", "5")
-	plugin.HandleStatus(201, s.importMedia)(w, r, account)
+	plugin.HandleStatus(201, s.importMedia).Serve(w, r, account)
 	if w.Code != 201 {
 		t.Fatalf("import answered %d: %s", w.Code, w.Body)
 	}
@@ -177,7 +177,7 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 	// ids forwards to Civitai /models?ids=... and applies NSFW filtering + annotate().
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/models?ids=10,20&ids=10", nil)
-	plugin.Handle(s.models)(w, r, account)
+	plugin.Handle(s.models).Serve(w, r, account)
 	if w.Code != 200 {
 		t.Fatalf("models by ids answered %d: %s", w.Code, w.Body)
 	}
@@ -192,7 +192,7 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 		t.Fatalf("expected only safe annotated model 10, got %+v", listed.Items)
 	}
 	// Saving one more asks Civitai for that one alone.
-	plugin.Handle(s.models)(httptest.NewRecorder(), httptest.NewRequest("GET", "/models?ids=10,20,30", nil), account)
+	plugin.Handle(s.models).Serve(httptest.NewRecorder(), httptest.NewRequest("GET", "/models?ids=10,20,30", nil), account)
 	if len(seenQueries) != 2 || !strings.HasPrefix(seenQueries[1], "ids=30&") {
 		t.Fatalf("models already read were asked for again: %v", seenQueries)
 	}

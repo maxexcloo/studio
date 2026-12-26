@@ -1,17 +1,13 @@
 package httpapi
 
-import (
-	"net/http"
-
-	"github.com/maxexcloo/studio/internal/auth"
-)
+import "net/http"
 
 const radianceProxyPrefix = "/admin/radiance"
 
 // radianceRedirect ensures the dashboard opens with a trailing slash so its relative fetches
 // (history, sessions, graph, server_info) resolve under /admin/radiance/.
-func (a API) radianceRedirect(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
+func (a API) radianceRedirect(w http.ResponseWriter, r *http.Request) {
+	if !administrator(w, sessionOf(r.Context())) {
 		return
 	}
 	target := radianceProxyPrefix + "/"
@@ -23,9 +19,9 @@ func (a API) radianceRedirect(w http.ResponseWriter, r *http.Request, session au
 
 // radianceProxy forwards authenticated administrator requests under /admin/radiance/ to Radiance
 // with radiance.api-key-env injected server-side.
-func (a API) radianceProxy(proxy http.Handler) handler {
-	return func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		if !administrator(w, session) {
+func (a API) radianceProxy(proxy http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !administrator(w, sessionOf(r.Context())) {
 			return
 		}
 		proxy.ServeHTTP(w, r)

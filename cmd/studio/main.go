@@ -35,16 +35,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/chat"
-	"github.com/maxexcloo/studio/internal/plugins/civitai"
-	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/plugins/compare"
-	"github.com/maxexcloo/studio/internal/plugins/dream"
-	"github.com/maxexcloo/studio/internal/plugins/mcp"
-	"github.com/maxexcloo/studio/internal/plugins/push"
-	"github.com/maxexcloo/studio/internal/plugins/reddit"
-	"github.com/maxexcloo/studio/internal/plugins/shares"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -54,11 +45,6 @@ import (
 
 // version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
 var version = "dev"
-
-var plugins = map[string]plugin.Plugin{
-	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}, "taste": taste.Plugin{},
-}
 
 func main() {
 	if err := run(); err != nil {
@@ -96,7 +82,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
+		settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
 		cfg, err := file.Resolve(settings.List, nil)
 		if err != nil {
 			return err
@@ -450,11 +436,11 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 // checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
 func checkPlugins(cfg config.Config, services plugin.Services) error {
 	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
-	gateway, err := plugin.Check(withLibrary(cfg), cfg.Plugins, services)
-	if err == nil {
-		err = assistantCloud(cfg, gateway)
+	parts, err := plugin.Check(withLibrary(cfg), cfg.Plugins, services)
+	if err != nil {
+		return err
 	}
-	return err
+	return assistantCloud(cfg, parts["cloud"].Cloud)
 }
 
 // without is cfg with the waiting plugins off and, while Cloud waits, no cloud assistant or embedding
@@ -480,7 +466,7 @@ func without(cfg config.Config, waiting map[string]string) config.Config {
 
 // withLibrary is the compiled-in plugins with Library, part of every Studio.
 func withLibrary(cfg config.Config) map[string]plugin.Plugin {
-	registered := maps.Clone(plugins)
+	registered := maps.Clone(plugins.All)
 	registered["library"] = library.Plugin{AdapterPaths: cfg.Library.AdapterPaths}
 	return registered
 }

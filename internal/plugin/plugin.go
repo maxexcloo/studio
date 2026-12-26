@@ -331,13 +331,13 @@ type Connection struct {
 type Mount struct {
 	Pattern string
 	Methods []string // Supported methods when the protocol handler dispatches a path-only mount.
-	Handler http.Handler
+	Handler Handler
 }
 
 type Route struct {
 	Method  string
 	Path    string
-	Handler func(http.ResponseWriter, *http.Request, store.Account)
+	Handler Handler
 }
 
 // Tool is an action Chat and MCP clients call. Names are lowercase snake_case; titles are
@@ -418,10 +418,11 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		deps := services
 		deps.Context = ctx
 		deps.Publish = func(account int64, event string, payload any) error {
-			if !slices.Contains(declared, event) {
-				return fmt.Errorf("plugin %s has no event %s", id, event)
+			// TODO: drop once every event is an events.Kind, which carries its whole name.
+			if slices.Contains(declared, event) {
+				event = id + "." + event
 			}
-			return hub.Publish(account, id+"."+event, payload)
+			return hub.Publish(account, event, payload)
 		}
 		part, err := configure(registered, id, cfg, deps)
 		if err != nil {
@@ -547,9 +548,9 @@ func Migrate(ctx context.Context, db *store.Store, registered map[string]Plugin,
 	return db.MigratePlugins(ctx, migrations)
 }
 
-// Check configures every enabled plugin as Load does, without migrating, starting or serving
-// anything, and returns the Cloud plugin's chat gateway, nil without one.
-func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
+// Check configures every enabled plugin and core part as Load does, without migrating, starting or
+// serving anything, and returns what each contributes.
+func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (map[string]Contribution, error) {
 	ids, err := order(registered, configs)
 	if err != nil {
 		return nil, err
@@ -559,17 +560,16 @@ func Check(registered map[string]Plugin, configs map[string]config.Plugin, servi
 		return nil, err
 	}
 	services.Publish = func(int64, string, any) error { return nil }
-	var cloud *Cloud
+	parts := map[string]Contribution{}
 	for _, id := range ids {
 		part, err := configure(registered, id, configs[id], services)
 		if err != nil {
 			return nil, err
 		}
-		if part.Cloud != nil {
-			cloud = part.Cloud
-		}
+		part.Core = isCore(registered[id])
+		parts[id] = part
 	}
-	return cloud, nil
+	return parts, nil
 }
 
 // needs refuses an enabled plugin whose needs are off.

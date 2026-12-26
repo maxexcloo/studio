@@ -39,7 +39,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	admin := store.Account{Role: store.Administrator}
 
 	w := httptest.NewRecorder()
-	plugin.Handle(l.searchHub)(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)
+	plugin.Handle(l.searchHub).Serve(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)
 	var found hubSearch
 	json.Unmarshal(w.Body.Bytes(), &found)
 	if len(found.Repos) != 1 || found.Repos[0].Repo != "ink/wash" || found.Repos[0].Licence != "apache-2.0" || len(found.Repos[0].Bases) != 1 || found.Repos[0].Gated || found.Repos[0].Picture != "https://huggingface.co/ink/wash/resolve/main/images/a%20b.webp" {
@@ -47,7 +47,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	plugin.Handle(l.hubRepoFiles)(w, httptest.NewRequest("GET", "/?repo=ink/wash&kind=model", nil), admin)
+	plugin.Handle(l.hubRepoFiles).Serve(w, httptest.NewRequest("GET", "/?repo=ink/wash&kind=model", nil), admin)
 	var files hubFiles
 	json.Unmarshal(w.Body.Bytes(), &files)
 	// The big file needs 24,000 bytes loaded, more than the two cards' 20,000.

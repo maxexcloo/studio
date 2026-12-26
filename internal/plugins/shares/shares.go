@@ -94,9 +94,9 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: plugin.Handle(s.revoke)},
 	}
 	mounts := []plugin.Mount{
-		{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
-		{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
-		{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
+		{Pattern: "GET /share/{token}", Handler: plugin.TodoPublic(http.HandlerFunc(s.page))},
+		{Pattern: "GET /api/shares/{token}/{part}", Handler: plugin.TodoPublic(http.HandlerFunc(s.public))},
+		{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: plugin.TodoPublic(http.HandlerFunc(s.runFile))},
 	}
 	var observe map[string]func(int64, any)
 	if s.Enabled("chat") {
@@ -114,7 +114,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Method: "POST", Path: "/chats/{chat}", Handler: plugin.HandleStatus(http.StatusCreated, s.shareChat)},
 			{Method: "DELETE", Path: "/chats/{chat}", Handler: plugin.Handle(s.revokeChat)},
 		}, routes...)
-		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)})
+		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: plugin.TodoPublic(http.HandlerFunc(s.publicChat))})
 	}
 	return plugin.Contribution{
 		Migrations: files,

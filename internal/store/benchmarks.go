@@ -21,6 +21,11 @@ const (
 	SuiteMedia          Suite = "media"
 )
 
+// Choices lists every Suite.
+func (Suite) Choices() []Suite {
+	return []Suite{SuiteBetterBench, SuiteMicroBenchmark, SuiteQualityBench, SuiteMediaBench, SuiteMedia}
+}
+
 // Media reports whether a suite is one of Studio's own runs of an image or video model.
 func (s Suite) Media() bool { return s == SuiteMedia || s == SuiteMediaBench }
 

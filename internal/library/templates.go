@@ -52,14 +52,12 @@ const (
 	GroupSurprise TemplateGroup = "Surprise"
 )
 
-func (g TemplateGroup) valid() bool {
-	switch g {
-	case "", GroupActing, GroupAction, GroupCamera, GroupCleanUp, GroupEveryday, GroupFilm, GroupLighting,
-		GroupOutfit, GroupPose, GroupReframe, GroupStyle, GroupSurprise:
-		return true
-	}
-	return false
+// Choices lists every TemplateGroup.
+func (TemplateGroup) Choices() []TemplateGroup {
+	return []TemplateGroup{GroupActing, GroupAction, GroupCamera, GroupCleanUp, GroupEveryday, GroupFilm, GroupLighting, GroupOutfit, GroupPose, GroupReframe, GroupStyle, GroupSurprise}
 }
+
+func (g TemplateGroup) valid() bool { return g == "" || slices.Contains(g.Choices(), g) }
 
 var ErrTemplate = errors.New("Choose a known Library style")
 

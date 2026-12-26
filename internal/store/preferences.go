@@ -90,6 +90,11 @@ const (
 	TileShowNever  TileShow = "never"
 )
 
+// Choices lists every TileShow.
+func (TileShow) Choices() []TileShow {
+	return []TileShow{TileShowAlways, TileShowHover, TileShowNever}
+}
+
 // ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.
 type ChatRead struct {
 	At      int64 `json:"at"`
@@ -123,6 +128,11 @@ const (
 	PresetStudio   Preset = "studio"
 )
 
+// Choices lists every Preset.
+func (Preset) Choices() []Preset {
+	return []Preset{PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio}
+}
+
 type Accent string
 
 const (
@@ -138,6 +148,11 @@ const (
 	AccentViolet Accent = "violet"
 )
 
+// Choices lists every Accent.
+func (Accent) Choices() []Accent {
+	return []Accent{AccentStudio, AccentBlue, AccentCyan, AccentGrape, AccentGreen, AccentOrange, AccentPink, AccentRed, AccentTeal, AccentViolet}
+}
+
 type ColourScheme string
 
 const (
@@ -146,6 +161,11 @@ const (
 	ColourSchemeDark  ColourScheme = "dark"
 	ColourSchemeBlack ColourScheme = "black"
 )
+
+// Choices lists every ColourScheme.
+func (ColourScheme) Choices() []ColourScheme {
+	return []ColourScheme{ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark, ColourSchemeBlack}
+}
 
 type Density string
 
@@ -156,6 +176,11 @@ const (
 	DensityComfortable Density = "comfortable"
 )
 
+// Choices lists every Density.
+func (Density) Choices() []Density {
+	return []Density{DensityTheme, DensityCompact, DensityStandard, DensityComfortable}
+}
+
 type Size string
 
 const (
@@ -164,12 +189,22 @@ const (
 	SizeLarge    Size = "large"
 )
 
+// Choices lists every Size.
+func (Size) Choices() []Size {
+	return []Size{SizeSmall, SizeStandard, SizeLarge}
+}
+
 type Width string
 
 const (
 	WidthFull  Width = "full"
 	WidthFixed Width = "fixed"
 )
+
+// Choices lists every Width.
+func (Width) Choices() []Width {
+	return []Width{WidthFull, WidthFixed}
+}
 
 type Motion string
 
@@ -179,15 +214,19 @@ const (
 	MotionStandard Motion = "standard"
 )
 
+// Choices lists every Motion.
+func (Motion) Choices() []Motion {
+	return []Motion{MotionOff, MotionFast, MotionStandard}
+}
+
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	shows := func(v *TileShow) bool { return choice(v, TileShowAlways, TileShowHover, TileShowNever) }
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
-		shows(p.TileActions) && shows(p.TileBadges) && shows(p.TileCaptions) &&
-		choice(p.TileDifferences, TileShowAlways, TileShowNever)
+		choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
+		choice(p.TileDifferences) && (p.TileDifferences == nil || *p.TileDifferences != TileShowHover)
 }
 
 // MaxChatInstructions bounds a chat's own instructions and MaxChatDraft an unsent message, in bytes.
@@ -249,18 +288,16 @@ func presetsValid(presets []ChatPreset) bool {
 
 // Valid reports whether every set Appearance setting holds one of its choices.
 func (a Appearance) Valid() bool {
-	return choice(a.Accent, AccentStudio, AccentBlue, AccentCyan, AccentGrape, AccentGreen, AccentOrange,
-		AccentPink, AccentRed, AccentTeal, AccentViolet) &&
-		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark, ColourSchemeBlack) &&
-		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
-		choice(a.Size, SizeSmall, SizeStandard, SizeLarge) &&
-		choice(a.Width, WidthFull, WidthFixed) &&
-		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
-		choice(a.Motion, MotionOff, MotionFast, MotionStandard)
+	return choice(a.Accent) && choice(a.ColourScheme) && choice(a.Density) && choice(a.Size) && choice(a.Width) &&
+		choice(a.Preset) && choice(a.Motion)
 }
 
-func choice[T comparable](value *T, choices ...T) bool {
-	return value == nil || slices.Contains(choices, *value)
+// choice reports whether an unset or set preference holds one of its choices.
+func choice[T interface {
+	comparable
+	Choices() []T
+}](value *T) bool {
+	return value == nil || slices.Contains((*value).Choices(), *value)
 }
 
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {

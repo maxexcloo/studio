@@ -75,7 +75,7 @@ func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/accounts/2/reset", nil)
 	r.SetPathValue("id", "2")
-	plugin.Handle((&service{}).resetOwner)(w, r, store.Account{ID: 1, Role: store.User})
+	plugin.Handle((&service{}).resetOwner).Serve(w, r, store.Account{ID: 1, Role: store.User})
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("an ordinary account reset another's taste: %d", w.Code)
 	}

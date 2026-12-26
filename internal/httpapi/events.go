@@ -65,7 +65,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 			return
 		}
 	}
-	if err := write(events.Event{ID: cursor, Type: "heartbeat", Data: []byte("{}")}); err != nil {
+	if err := write(events.Event{ID: cursor, Type: events.Heartbeat.Name(), Data: []byte("{}")}); err != nil {
 		return
 	}
 	heartbeat := time.NewTicker(15 * time.Second)
@@ -81,7 +81,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 				return
 			}
 		case <-heartbeat.C:
-			if !a.Auth.Active(ctx, session) || write(events.Event{Type: "heartbeat", Data: []byte("{}")}) != nil {
+			if !a.Auth.Active(ctx, session) || write(events.Event{Type: events.Heartbeat.Name(), Data: []byte("{}")}) != nil {
 				return
 			}
 		}

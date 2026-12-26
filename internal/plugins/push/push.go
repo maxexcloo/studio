@@ -104,13 +104,13 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 				Description: "Read or change which events notify the user's browsers and phones: " + desc + "."},
 		},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/key", Handler: s.key},
-			{Method: "POST", Path: "/seen", Handler: s.seen},
-			{Method: "GET", Path: "/subscriptions", Handler: s.devices},
-			{Method: "POST", Path: "/subscriptions", Handler: s.devices},
-			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: s.devices},
-			{Method: "GET", Path: "/preferences", Handler: s.preferences},
-			{Method: "PUT", Path: "/preferences", Handler: s.preferences},
+			{Method: "GET", Path: "/key", Handler: plugin.Todo(s.key)},
+			{Method: "POST", Path: "/seen", Handler: plugin.Todo(s.seen)},
+			{Method: "GET", Path: "/subscriptions", Handler: plugin.Todo(s.devices)},
+			{Method: "POST", Path: "/subscriptions", Handler: plugin.Todo(s.devices)},
+			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: plugin.Todo(s.devices)},
+			{Method: "GET", Path: "/preferences", Handler: plugin.Todo(s.preferences)},
+			{Method: "PUT", Path: "/preferences", Handler: plugin.Todo(s.preferences)},
 		},
 	}, nil
 }

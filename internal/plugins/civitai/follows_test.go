@@ -16,9 +16,9 @@ func TestFollowsKeepCreatorsPerAccount(t *testing.T) {
 		r := httptest.NewRequest(method, "/follows/name", nil)
 		r.SetPathValue("username", name)
 		if method == "PUT" {
-			plugin.Handle(f.s.follow)(w, r, f.account)
+			plugin.Handle(f.s.follow).Serve(w, r, f.account)
 		} else {
-			plugin.Handle(f.s.unfollow)(w, r, f.account)
+			plugin.Handle(f.s.unfollow).Serve(w, r, f.account)
 		}
 		return w
 	}

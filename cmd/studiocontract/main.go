@@ -1,244 +1,224 @@
-// Command studiocontract generates the browser's wire types from Studio's Go handlers.
+// Command studiocontract generates the browser's wire types from the types of Studio's routes and events.
 package main
 
 //go:generate go run . -root ../..
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"flag"
 	"fmt"
-	"go/ast"
-	"go/constant"
-	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"slices"
-	"sort"
+	"strings"
 
-	"golang.org/x/tools/go/packages"
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/push"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
-
-const module = "github.com/maxexcloo/studio"
-
-type source struct {
-	pkg  *packages.Package
-	body *ast.BlockStmt
-}
-
-type generator struct {
-	functions    map[*types.Func]source
-	initializers map[types.Object]ast.Expr
-	calls        map[*types.Func][]invocation
-	named        map[string]string
-}
-
-type invocation struct {
-	pkg  *packages.Package
-	call *ast.CallExpr
-}
 
 func main() {
 	root := flag.String("root", ".", "Studio source directory")
 	check := flag.Bool("check", false, "verify the generated file")
 	flag.Parse()
-	if err := generate(*root, *check); err != nil {
+	if err := generate(filepath.Join(*root, "frontend", "src", "api", "types.gen.ts"), *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func generate(root string, check bool) error {
-	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: packages.LoadSyntax},
-		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/queue", "./internal/media", "./internal/library", "./internal/plugin", "./internal/plugins/...")
+func generate(path string, check bool) error {
+	routes, err := routes()
 	if err != nil {
 		return err
 	}
-	if packages.PrintErrors(pkgs) > 0 {
-		return fmt.Errorf("could not type-check the Studio API")
-	}
-	g := newGenerator(pkgs)
-	g.rpcTypes()
-	for _, pkg := range pkgs {
-		if pkg.PkgPath == module+"/internal/plugins/push" {
-			g.goType(pkg.Types.Scope().Lookup("Notification").Type(), false, true)
-		}
-	}
-	var routes []route
-	for _, pkg := range pkgs {
-		routes = append(routes, g.routes(pkg)...)
-	}
-	sort.Slice(routes, func(i, j int) bool { return routes[i].pattern < routes[j].pattern })
-	var wire bytes.Buffer
-	fmt.Fprint(&wire, preamble)
-	fmt.Fprintln(&wire, "export interface StudioRoutes {")
-	seen := map[string]bool{}
+	w := &wire{named: map[string]string{}, from: map[string]reflect.Type{}}
+	// The service worker reads it from a push message, not a route.
+	w.typeScript(reflect.TypeFor[push.Notification](), false)
+	var out bytes.Buffer
+	out.WriteString(preamble)
+	out.WriteString("export interface StudioRoutes {\n")
+	var missing []error
 	for _, r := range routes {
-		if seen[r.pattern] {
-			return fmt.Errorf("duplicate Studio route %s", r.pattern)
-		}
-		seen[r.pattern] = true
-		if err := g.writeRoute(&wire, r); err != nil {
-			return err
-		}
+		missing = append(missing, w.route(&out, r))
 	}
-	fmt.Fprintln(&wire, "}")
-	if err := g.writeEvents(&wire, pkgs); err != nil {
+	if err := errors.Join(missing...); err != nil && os.Getenv("PARTIAL") == "" { // TODO: drop PARTIAL
 		return err
+	} else if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		path = os.Getenv("PARTIAL")
 	}
-	fmt.Fprint(&wire, accessors)
-	if err := writeLimits(&wire, pkgs); err != nil {
-		return err
+	out.WriteString("}\n\nexport interface StudioEventMap {\n")
+	names, payloads := events.Kinds()
+	for _, name := range names {
+		fmt.Fprintf(&out, "  %q: %s;\n", name, w.typeScript(payloads[name], false))
 	}
-
-	for _, name := range sortedKeys(g.named) {
-		fmt.Fprintf(&wire, "\nexport type %s = %s;\n", name, g.named[name])
+	// EventSource hears only the event names it registers, so the client needs them as values.
+	out.WriteString("}\n\nexport const STUDIO_EVENT_NAMES = [\n")
+	for _, name := range names {
+		fmt.Fprintf(&out, "  %q,\n", name)
 	}
-	path := filepath.Join(root, "frontend", "src", "api", "types.gen.ts")
+	out.WriteString("] as const satisfies readonly StudioEventName[];\n")
+	out.WriteString(accessors)
+	for _, limit := range limits {
+		fmt.Fprintf(&out, "\nexport const %s = %#v;\n", limit.name, limit.value)
+	}
+	for _, name := range slices.Sorted(maps.Keys(w.named)) {
+		fmt.Fprintf(&out, "\nexport type %s = %s;\n", name, w.named[name])
+	}
 	if check {
 		old, err := os.ReadFile(path)
-		if err != nil || !bytes.Equal(old, wire.Bytes()) {
-			return fmt.Errorf("Studio client types are out of date. Run go generate ./cmd/studiocontract")
+		if err != nil || !bytes.Equal(old, out.Bytes()) {
+			return errors.New("Studio client types are out of date. Run go generate ./cmd/studiocontract")
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, wire.Bytes(), 0o644)
+	return os.WriteFile(path, out.Bytes(), 0o644)
 }
 
-func newGenerator(pkgs []*packages.Package) *generator {
-	g := &generator{
-		functions: map[*types.Func]source{}, initializers: map[types.Object]ast.Expr{},
-		calls: map[*types.Func][]invocation{}, named: map[string]string{},
-	}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Syntax {
-			ast.Inspect(file, func(node ast.Node) bool {
-				switch n := node.(type) {
-				case *ast.FuncDecl:
-					if fn, ok := pkg.TypesInfo.Defs[n.Name].(*types.Func); ok {
-						g.functions[fn] = source{pkg, n.Body}
-					}
-				case *ast.AssignStmt:
-					if n.Tok.String() == ":=" && len(n.Lhs) == len(n.Rhs) {
-						for i, l := range n.Lhs {
-							if id, ok := l.(*ast.Ident); ok {
-								g.initializers[pkg.TypesInfo.Defs[id]] = n.Rhs[i]
-							}
-						}
-					}
-				case *ast.ValueSpec:
-					if len(n.Names) == len(n.Values) {
-						for i, id := range n.Names {
-							g.initializers[pkg.TypesInfo.Defs[id]] = n.Values[i]
-						}
-					}
-				case *ast.CallExpr:
-					if fn := function(pkg, n.Fun); fn != nil {
-						g.calls[fn] = append(g.calls[fn], invocation{pkg, n})
-					}
-				}
-				return nil != node
-			})
-		}
-	}
-	return g
+// route is a route by one method.
+type route struct {
+	method, path string
+	plugin.Handler
 }
 
-func function(pkg *packages.Package, e ast.Expr) *types.Func {
-	switch n := e.(type) {
-	case *ast.SelectorExpr:
-		fn, _ := pkg.TypesInfo.Uses[n.Sel].(*types.Func)
-		return fn
-	case *ast.Ident:
-		fn, _ := pkg.TypesInfo.Uses[n].(*types.Func)
-		return fn
-	case *ast.IndexExpr:
-		return function(pkg, n.X)
+// routes lists what a Studio with every plugin on serves, without starting it.
+func routes() ([]route, error) {
+	os.Setenv("STUDIO_CONTRACT_KEY", strings.Repeat("k", 32))
+	registered := maps.Clone(plugins.All)
+	configs := map[string]config.Plugin{}
+	for id := range registered {
+		configs[id] = config.Plugin{Enabled: true, Settings: map[string]any{}}
 	}
-	return nil
-}
-
-func name(e ast.Expr) string {
-	switch n := e.(type) {
-	case *ast.SelectorExpr:
-		return n.Sel.Name
-	case *ast.Ident:
-		return n.Name
-	}
-	return ""
-}
-
-func literal(pkg *packages.Package, e ast.Expr) string {
-	if tv := pkg.TypesInfo.Types[e]; tv.Value != nil && tv.Value.Kind() == constant.String {
-		return constant.StringVal(tv.Value)
-	}
-	return ""
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
-// limits are Go constants the browser shares, the most it offers and defaults, by their TypeScript names.
-var limits = []struct{ pkg, name, ts string }{
-	{module + "/internal/store", "MaxImageCount", "MAX_IMAGE_COUNT"},
-	{module + "/internal/store", "MaxAccountName", "MAX_ACCOUNT_NAME"},
-	{module + "/internal/store", "MaxSubject", "MAX_SUBJECT"},
-	{module + "/internal/store", "MaxGroupName", "MAX_GROUP_NAME"},
-	{module + "/internal/store", "MaxChatInstructions", "MAX_CHAT_INSTRUCTIONS"},
-	{module + "/internal/store", "DefaultEnhance", "DEFAULT_ENHANCE"},
-	{module + "/internal/store", "DefaultAddOns", "DEFAULT_ADD_ONS"},
-	{module + "/internal/auth", "MaxUsername", "MAX_USERNAME"},
-	{module + "/internal/library", "MaxEntryID", "MAX_ENTRY_ID"},
-	{module + "/internal/library", "MaxEntryName", "MAX_ENTRY_NAME"},
-	{module + "/internal/library", "MaxEntryDescription", "MAX_ENTRY_DESCRIPTION"},
-	{module + "/internal/library", "MaxLink", "MAX_LINK"},
-	{module + "/internal/plugins/mcp", "MaxServerName", "MAX_SERVER_NAME"},
-	{module + "/internal/plugins/mcp", "MaxTokenName", "MAX_TOKEN_NAME"},
-}
-
-func writeLimits(wire *bytes.Buffer, pkgs []*packages.Package) error {
-	for _, limit := range limits {
-		var value types.Object
-		packages.Visit(pkgs, nil, func(pkg *packages.Package) {
-			for _, found := range append(pkg.Types.Imports(), pkg.Types) {
-				if found.Path() == limit.pkg {
-					value = found.Scope().Lookup(limit.name)
-				}
+	for _, s := range config.Settings(plugin.SettingTypes(registered)) {
+		id, key, _ := strings.Cut(strings.TrimPrefix(s.Key, "plugins."), ".")
+		if cfg, ok := configs[id]; ok && key != "enabled" && !strings.Contains(key, ".") {
+			switch {
+			case strings.HasSuffix(key, "-env"):
+				cfg.Settings[key] = "STUDIO_CONTRACT_KEY"
+			case s.Default != nil:
+				cfg.Settings[key] = s.Default
 			}
-		})
-		c, ok := value.(*types.Const)
-		if !ok {
-			return fmt.Errorf("could not find the constant %s.%s", limit.pkg, limit.name)
 		}
-		fmt.Fprintf(wire, "\nexport const %s = %s;\n", limit.ts, c.Val().ExactString())
 	}
+	configs["cloud"].Settings["url"], configs["reddit"].Settings["redlib-url"] = "http://localhost", "http://localhost"
+	registered["library"] = library.Plugin{}
+	parts, err := plugin.Check(registered, configs, plugin.Services{})
+	if err != nil {
+		return nil, err
+	}
+	var list []route
+	for _, r := range (httpapi.API{Settings: &httpapi.Settings{}, Radiance: radiance.New("http://localhost", ""), Plugins: parts}).Routes() {
+		method, path, _ := strings.Cut(r.Pattern, " ")
+		if path != "" {
+			list = append(list, route{method, path, r.Handler})
+		}
+		for _, method := range r.Methods {
+			list = append(list, route{method, r.Pattern, r.Handler})
+		}
+	}
+	slices.SortFunc(list, func(a, b route) int {
+		return cmp.Or(strings.Compare(a.method, b.method), strings.Compare(a.path, b.path))
+	})
+	return list, nil
+}
+
+var pathValue = regexp.MustCompile(`\{([^{}.]+)[^{}]*\}`)
+
+func (w *wire) route(out *bytes.Buffer, r route) error {
+	pattern := r.method + " " + r.path
+	if r.In == nil || r.Out == nil {
+		return fmt.Errorf("%s doesn't say what it takes and answers", pattern)
+	}
+	params, query, headers := map[string]string{}, map[string]string{}, map[string]string{}
+	for _, match := range pathValue.FindAllStringSubmatch(r.path, -1) {
+		params[match[1]] = "string"
+	}
+	request := "void"
+	if w.address(r.In, query, headers) {
+		request = w.typeScript(r.In, true)
+	}
+	response := "void"
+	if r.Out != reflect.TypeFor[plugin.None]() {
+		response = w.typeScript(r.Out, false)
+	}
+	fmt.Fprintf(out, "  %q: {\n    params: %s;\n    query: %s;\n    headers: %s;\n    request: %s;\n    response: %s;\n    transport: %q;\n  };\n",
+		pattern, object(params), object(query), object(headers), request, response, r.Media)
 	return nil
 }
 
-func (g *generator) rpcTypes() {
-	rpcErr := object(map[string]string{
-		"code": "number", "message": "string", "data?": "JSONValue",
-	}, false)
-	g.named["StudioRPCRequest"] = object(map[string]string{
-		"jsonrpc": `"2.0"`, "id?": "string | number | null", "method": "string", "params?": "JSONValue",
-	}, false)
-	success := object(map[string]string{"jsonrpc": `"2.0"`, "id?": "string | number | null", "result": "JSONValue"}, false)
-	failure := object(map[string]string{"jsonrpc": `"2.0"`, "id?": "string | number | null", "error": rpcErr}, false)
-	g.named["StudioRPCResponse"] = success + " | " + failure
+// address notes what an input takes from the address and headers, as plugin.Handle does, and reports
+// whether any of it is the body.
+func (w *wire) address(in reflect.Type, query, headers map[string]string) bool {
+	body := in.Implements(reflect.TypeFor[typed]())
+	if in.Kind() != reflect.Struct {
+		return true
+	}
+	for f := range in.Fields() {
+		value := "string"
+		if f.Type.Kind() == reflect.Slice {
+			value = "string | string[]"
+		}
+		if name := f.Tag.Get("query"); name != "" {
+			query[name+"?"] = value
+		}
+		if name := f.Tag.Get("header"); name != "" {
+			headers[name+"?"] = value
+		}
+		switch {
+		case f.Tag.Get("json") == "-":
+		case f.Anonymous && f.Type.Kind() == reflect.Struct:
+			body = w.address(f.Type, query, headers) || body
+		default:
+			body = true
+		}
+	}
+	return body
+}
+
+// limits are what the browser shares of Studio's bounds and defaults, by their TypeScript names.
+var limits = []struct {
+	name  string
+	value any
+}{
+	{"MAX_IMAGE_COUNT", store.MaxImageCount},
+	{"MAX_ACCOUNT_NAME", store.MaxAccountName},
+	{"MAX_SUBJECT", store.MaxSubject},
+	{"MAX_GROUP_NAME", store.MaxGroupName},
+	{"MAX_CHAT_INSTRUCTIONS", store.MaxChatInstructions},
+	{"DEFAULT_ENHANCE", store.DefaultEnhance},
+	{"DEFAULT_ADD_ONS", store.DefaultAddOns},
+	{"MAX_USERNAME", auth.MaxUsername},
+	{"MAX_ENTRY_ID", library.MaxEntryID},
+	{"MAX_ENTRY_NAME", library.MaxEntryName},
+	{"MAX_ENTRY_DESCRIPTION", library.MaxEntryDescription},
+	{"MAX_LINK", library.MaxLink},
+	{"MAX_SERVER_NAME", mcp.MaxServerName},
+	{"MAX_TOKEN_NAME", mcp.MaxTokenName},
 }
 
 const preamble = `// Code generated by go generate ./cmd/studiocontract. DO NOT EDIT.
 
 export type JSONValue = null | boolean | number | string | JSONValue[] | { [key: string]: JSONValue };
 export type StudioProblem = { error: string; field?: string };
+export type StudioRPCRequest = { id?: string | number | null; jsonrpc: "2.0"; method: string; params?: JSONValue };
+export type StudioRPCResponse = { id?: string | number | null; jsonrpc: "2.0" } & (
+  | { result: JSONValue }
+  | { error: { code: number; data?: JSONValue; message: string } }
+);
 
 `
 

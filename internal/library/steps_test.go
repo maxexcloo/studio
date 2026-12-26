@@ -134,8 +134,8 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 		url     string
 		handler func(http.ResponseWriter, *http.Request, store.Account)
 	}{
-		{"/loras?model=m", plugin.Handle(l.loras)},
-		{"/loras/info?model=m&id=a", plugin.Handle(l.adapterInfo)},
+		{"/loras?model=m", plugin.Handle(l.loras).Serve},
+		{"/loras/info?model=m&id=a", plugin.Handle(l.adapterInfo).Serve},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", call.url, nil)

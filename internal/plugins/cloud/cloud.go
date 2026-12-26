@@ -151,9 +151,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
 		Jobs: jobs,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: c.models},
-			{Method: "GET", Path: "/embedding-models", Handler: c.embeddingModels},
-			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
+			{Method: "GET", Path: "/models", Handler: plugin.Todo(c.models)},
+			{Method: "GET", Path: "/embedding-models", Handler: plugin.Todo(c.embeddingModels)},
+			{Method: "GET", Path: "/text-credits", Handler: plugin.Todo(credits.serve)},
 		},
 	}, nil
 }

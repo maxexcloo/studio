@@ -22,9 +22,9 @@ func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 		r.SetPathValue("kind", kind)
 		r.SetPathValue("key", key)
 		if method == "PUT" {
-			plugin.Handle(f.s.hiding.Hide)(w, r, f.account)
+			plugin.Handle(f.s.hiding.Hide).Serve(w, r, f.account)
 		} else {
-			plugin.Handle(f.s.hiding.Unhide)(w, r, f.account)
+			plugin.Handle(f.s.hiding.Unhide).Serve(w, r, f.account)
 		}
 		return w
 	}

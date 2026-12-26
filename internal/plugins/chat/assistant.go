@@ -189,6 +189,11 @@ const (
 	actionAnimate  changeAction = "animate"
 )
 
+// Choices lists every changeAction.
+func (changeAction) Choices() []changeAction {
+	return []changeAction{actionEdit, actionRecreate, actionAnimate}
+}
+
 // nextStep is a menu item naming a change; ask-change writes it when the person chooses it.
 type nextStep struct {
 	Label   string `json:"label"`
