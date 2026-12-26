@@ -266,7 +266,7 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	t.Parallel()
 	card := queue.Capabilities{Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}
 	seen := map[any]bool{}
-	for range 50 {
+	for range 1000 {
 		params := map[string]any{}
 		clipSettings(params, card, 0)
 		seen[params["seconds"]] = true

@@ -17,6 +17,7 @@ import {
   shown,
   tile,
   viewButton,
+  viewerReady,
 } from "./helpers";
 
 test("Search narrows the gallery to matching prompts", async ({ page, request }) => {
@@ -107,6 +108,7 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await searchFor(page, dune, 2);
   await tile(page, newer!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
+  await viewerReady(page);
   await page.keyboard.press("ArrowRight");
   await expect(page).not.toHaveURL(new RegExp(`/images/${newer}$`));
   await page.keyboard.press("ArrowLeft");
