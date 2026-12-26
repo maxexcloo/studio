@@ -45,14 +45,14 @@ export function PostsViewer(props: {
       shown().findIndex((s) => s.post.id === props.start && s.index === (props.at ?? 0)),
     );
   // The post shown gives Use Prompt what its image's file or its page says, as its Details do.
-  const [at, setAt] = createSignal(untrack(first));
+  const [at, setAt] = createSignal(untrack(first), { ownedWrite: true });
   const metadata = usePostMetadata({
     get post() {
-      return (shown()[at()] ?? shown()[0]!).post;
+      return (shown()[at()] ?? shown()[0])?.post;
     },
     get image() {
       const media = shown()[at()]?.media;
-      return media?.kind === "image" ? media.path : undefined;
+      return media?.kind === "image" && !/\.gif(?:\?|$)/i.test(media.path) ? media.path : undefined;
     },
   });
   return (

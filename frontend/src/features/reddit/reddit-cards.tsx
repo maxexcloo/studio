@@ -14,7 +14,6 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
-import { useRedditMetadata } from "../../queries/reddit";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
@@ -41,23 +40,35 @@ import {
 } from "./reddit-state";
 import { memberOf } from "./redlib";
 
-/** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
+/** A picture's shape once seen, capped LRU so masonry keeps its places without unbounded memory growth. */
+const MAX_SHAPES = 1000;
 const shapes = new Map<string, number>();
+const [shapeTick, setShapeTick] = createSignal(0);
+let shapeFrame = 0;
+const rememberShape = (path: string, ratio: number) => {
+  const prev = shapes.get(path);
+  if (prev !== undefined) shapes.delete(path);
+  else if (shapes.size >= MAX_SHAPES) shapes.delete(shapes.keys().next().value!);
+  shapes.set(path, ratio);
+  if (prev === undefined || Math.abs(prev - ratio) > 0.02) {
+    shapeFrame ||= requestAnimationFrame(() => {
+      shapeFrame = 0;
+      setShapeTick((n) => n + 1);
+    });
+  }
+};
+export const shapeVersion = () => shapeTick();
 export const shapeOf = (m?: RedditPostMedia) =>
   m ? (m.width && m.height ? m.width / m.height : shapes.get(m.path)) : undefined;
 const domain = (link: string) =>
   URL.canParse(link) ? new URL(link).hostname.replace(/^www\./, "") : link;
 
-/** The tool whose settings a post lists or its image's file carries, asked once its picture shows; only PNGs can. */
-function useMadeWith(post: () => RedditPost, ready: () => boolean) {
-  const png = () => {
-    const first = post().media?.[0];
-    return ready() && first?.kind === "image" && /\.png(?:\?|$)/.test(first.path)
-      ? first.path
-      : undefined;
-  };
-  const embedded = useRedditMetadata(png);
-  return () => post().metadata?.tool ?? (png() ? embedded.data?.metadata?.tool : undefined);
+/**
+ * Listing tiles read embedded metadata parsed from post text directly rather than firing an
+ * individual PNG download per tile; full PNG chunk probing runs when opened in viewer or review.
+ */
+function madeWithOf(post: RedditPost) {
+  return post.metadata?.tool;
 }
 
 /** A post's picture, fading in over the space it holds, blurred while it is veiled; `full` sharpens it. */
@@ -124,7 +135,7 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
           <Show when={lengthOf(`${props.post.id}:0`)}>{(seconds) => duration(seconds())}</Show>
         </span>
       </Show>
-      <span class={`${PILL} min-w-0`}>
+      <span class={`${PILL} min-w-0 max-md:hidden`}>
         <span class="truncate">
           <Posted created={props.post.created} />
         </span>
@@ -179,14 +190,13 @@ export type CardProps = {
  * and Dislike bottom right. `square` crops it to a grid's square; a masonry keeps the picture's
  * own shape. Its link covers the tile, and the corners keep their own press.
  */
-export function PostTile(props: CardProps & { square: boolean }) {
+export function PostTile(props: CardProps & { square: boolean; fill?: boolean }) {
   const first = () => props.post.media?.[0];
   const src = () => first()?.thumbnail || props.post.preview;
   const [shape, setShape] = createSignal<number>();
   const ratio = () =>
     props.square ? 1 : src() ? Math.max(0.5, Math.min(2, shape() ?? shapeOf(first()) ?? 0.8)) : 1.2;
-  const [shown, setShown] = createSignal(false);
-  const madeWith = useMadeWith(() => props.post, shown);
+  const madeWith = () => madeWithOf(props.post);
   const saved = () => props.reddit.saved().has(props.post.id);
   // A lone video plays on hover, unless it is veiled.
   const video = () =>
@@ -195,21 +205,26 @@ export function PostTile(props: CardProps & { square: boolean }) {
   return (
     <article
       data-post={props.post.id}
-      class="group relative overflow-hidden bg-surface md:rounded-tile"
+      class={[
+        "group relative overflow-hidden bg-surface md:rounded-tile",
+        { "size-full": props.fill },
+      ]}
       onPointerEnter={clip.enter}
       onPointerLeave={clip.leave}
     >
-      <div class="relative overflow-hidden bg-default" style={{ "aspect-ratio": String(ratio()) }}>
+      <div
+        class={["relative overflow-hidden bg-default", { "size-full": props.fill }]}
+        style={props.fill ? undefined : { "aspect-ratio": String(ratio()) }}
+      >
         <Show when={src()} fallback={<Words post={props.post} />}>
           <Picture
             src={src()}
             blurred={!!veil(props.post)}
             onShape={(r) => {
-              setShown(true);
               const m = first();
               if (m && !props.square) {
-                shapes.set(m.path, r);
-                setShape(r);
+                rememberShape(m.path, r);
+                if (!props.fill) setShape(r);
               }
             }}
           />
@@ -269,19 +284,35 @@ export function PostTile(props: CardProps & { square: boolean }) {
   );
 }
 
-/** Reddit's HTML as its text alone. */
+/** Reddit's HTML as plain text without invoking DOMParser on every rendered card. */
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  "#39": "'",
+  nbsp: " ",
+};
 const textOf = (html: string) =>
-  new DOMParser().parseFromString(html.replaceAll("</p>", "</p> "), "text/html").body.textContent;
+  html
+    .replaceAll("</p>", " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&([a-zA-Z0-9#]+);/g, (m, k: string) => {
+      if (k in ENTITIES) return ENTITIES[k]!;
+      if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16) || 32);
+      if (k.startsWith("#")) return String.fromCodePoint(parseInt(k.slice(1), 10) || 32);
+      return m;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** A post as a card in one column: a gallery pages sideways in place, and its actions sit under it. */
 export function PostCard(props: CardProps & { onOpenAt: (index: number) => void }) {
   const media = () => props.post.media ?? [];
   const [at, setAt] = createSignal(0);
   const [shape, setShape] = createSignal<number>();
-  const madeWith = useMadeWith(
-    () => props.post,
-    () => shape() !== undefined,
-  );
+  const madeWith = () => madeWithOf(props.post);
   const ratio = () => Math.max(0.75, Math.min(2, shape() ?? shapeOf(media()[0]) ?? 1));
   const excerpt = createMemo(() => (props.post.text ? textOf(props.post.text) : ""));
   const saved = () => props.reddit.saved().has(props.post.id);
@@ -345,7 +376,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 m.kind === "video" && !veil(props.post)
                   ? { file: m.file, stream: m.stream, poster: m.thumbnail }
                   : undefined,
-              ahead: [m.thumbnail, m.kind === "image" && !veil(props.post) ? m.file : undefined],
+              ahead: [m.thumbnail],
             }))}
             onAt={setAt}
             onOpen={(i) => props.onOpenAt(i)}
@@ -353,12 +384,12 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             {(i) => (
               <Picture
                 src={media()[i()]?.thumbnail}
-                full={media()[i()]?.kind === "image" ? media()[i()]!.file : undefined}
                 contain
                 blurred={!!veil(props.post)}
                 onShape={(r) => {
-                  if (i() > 0) return;
-                  shapes.set(media()[0]!.path, r);
+                  const m = media()[0];
+                  if (!m || i() > 0) return;
+                  rememberShape(m.path, r);
                   setShape(r);
                 }}
               />

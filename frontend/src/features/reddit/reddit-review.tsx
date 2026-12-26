@@ -30,7 +30,7 @@ export function RedditReview(props: {
     },
     get image() {
       const first = top()?.media?.[0];
-      return first?.kind === "image" ? first.path : undefined;
+      return first?.kind === "image" && !/\.gif(?:\?|$)/i.test(first.path) ? first.path : undefined;
     },
   });
   const enrich = (p: RedditPost) =>
@@ -110,6 +110,7 @@ export function RedditReview(props: {
             }}
             onOpen={(place) => {
               close();
+              props.onLeave();
               open(place);
             }}
           />

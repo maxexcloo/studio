@@ -1,16 +1,56 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
+import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
+import { scrollerOf } from "../browse/frame";
 import type { Reddit } from "./reddit-actions";
-import { PostCard, PostTile, shapeOf } from "./reddit-cards";
-import { cameBack, flush, path, prefs } from "./reddit-state";
+import { PostCard, PostTile, shapeOf, shapeVersion } from "./reddit-cards";
+import { cameBack, flush, path, prefs, spot } from "./reddit-state";
+
+const GAP = 8;
+const FEED_GAP = 16;
+/** Height of a virtualised masonry band in pixels. */
+const BAND = 400;
+const MAX_WARMED = 500;
+const MAX_MEASURED = 2000;
+const warmed = new Set<string>();
+/** Measured Feed card heights by post ID and width bucket, kept across Back navigations. */
+const measured = new Map<string, number>();
+const measureKey = (id: string, width: number) =>
+  `${id}:${Math.round(Math.min(width || 672, 672))}`;
+
+function warm(thumbnails: (string | undefined)[]) {
+  for (const src of thumbnails) {
+    if (!src || warmed.has(src)) continue;
+    if (warmed.size >= MAX_WARMED) warmed.delete(warmed.values().next().value!);
+    warmed.add(src);
+    new Image().src = src;
+  }
+}
+
+const tileRatio = (p: RedditPost, square: boolean) => {
+  if (square) return 1;
+  const first = p.media?.[0];
+  const hasPicture = Boolean(first?.thumbnail || p.preview);
+  return hasPicture ? Math.max(0.5, Math.min(2, shapeOf(first) ?? 0.8)) : 1.2;
+};
+
+const feedEstimate = (p: RedditPost, width: number) => {
+  const cardWidth = Math.max(240, Math.min(width || 672, 672));
+  const first = p.media?.[0];
+  if (first) {
+    const ratio = Math.max(0.75, Math.min(2, shapeOf(first) ?? 1));
+    return Math.round(148 + cardWidth / ratio);
+  }
+  return p.text || p.link ? 220 : 132;
+};
 
 /**
- * Posts in the layout chosen. A click opens one, or while selecting, or with Shift or Cmd, selects;
- * a right click or a hold opens its menu.
+ * Posts in the layout chosen, virtualised across Masonry, Grid and Feed so long Reddit sessions
+ * keep a bounded DOM and release offscreen images and video players.
  */
 export function Posts(props: {
   posts: RedditPost[];
@@ -19,38 +59,133 @@ export function Posts(props: {
   onSelect: (ids: ReadonlySet<string>) => void;
   onOpen: (post: RedditPost, index?: number) => void;
 }) {
-  const [frame, setFrame] = createSignal<HTMLElement>();
+  let frame: HTMLElement | undefined;
   createEffect(
-    () => [path(), prefs.display] as const,
-    ([at], before) => {
-      if (!(before && before[0] !== at && cameBack())) fadeIn(frame()!);
+    () => [path(), spot().show, prefs.display] as const,
+    ([at, show], before) => {
+      if (!(before && (before[0] !== at || before[1] !== show) && cameBack()) && frame)
+        fadeIn(frame);
     },
   );
-  const columns = createMemo(() => columnsOn(prefs.columns));
-  // Each post goes to the shortest column once and stays there, so tiles never jump columns as more
-  // load or pictures give their shapes; a new listing or column count starts over.
-  let placed = new Map<string, number>(),
-    heights: number[] = [],
-    lead = "";
-  const masonry = createMemo(() => {
-    const n = columns();
-    const start = props.posts[0]?.id ?? "";
-    if (heights.length !== n || start !== lead) {
-      placed = new Map();
-      heights = Array.from({ length: n }, () => 0);
-      lead = start;
-    }
-    const lists: RedditPost[][] = Array.from({ length: n }, () => []);
-    for (const p of props.posts) {
-      let at = placed.get(p.id);
-      if (at === undefined) {
-        at = heights.indexOf(Math.min(...heights));
-        placed.set(p.id, at);
-        heights[at]! += 1 / (shapeOf(p.media?.[0]) ?? 0.8) + 0.35;
+
+  const [box, setBox] = createSignal<{ width: number; top: number }>(
+    { width: 0, top: 0 },
+    { equals: (a, b) => a.width === b.width && a.top === b.top, ownedWrite: true },
+  );
+  const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
+    ownedWrite: true,
+  });
+
+  const measureBox = () => {
+    if (!frame) return;
+    const at = scrollerOf(frame);
+    if (!at) return;
+    setScroller(at);
+    setBox({
+      width: frame.clientWidth,
+      top:
+        frame.getBoundingClientRect().top +
+        at.scrollTop -
+        (at === document.scrollingElement ? 0 : at.getBoundingClientRect().top),
+    });
+  };
+  onSettled(measureBox);
+
+  // Virtualised Masonry & Grid in 400 px bands (same proven pattern as Civitai's Masonry).
+  const grid = createMemo(() => {
+    if (prefs.display === "feed") return { bands: [], height: 0, count: 0 };
+    shapeVersion();
+    const { width } = box();
+    const columns = columnsOn(prefs.columns);
+    const square = prefs.display === "grid";
+    const gap = flush() ? 0 : GAP;
+    const lane = (width - gap * (columns - 1)) / columns;
+    const edge = (at: number) => (gap ? at * (lane + gap) : Math.round(at * lane));
+    const lanes = Array<number>(columns).fill(0);
+    const bands: {
+      post: RedditPost;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }[][] = [];
+    if (width > 0) {
+      for (const post of props.posts) {
+        const top = Math.min(...lanes);
+        const at = lanes.indexOf(top);
+        const height = Math.max(80, Math.round(lane / tileRatio(post, square)));
+        const band = Math.floor(top / BAND);
+        while (bands.length <= band) bands.push([]);
+        const left = edge(at);
+        const tileWidth = gap ? lane : edge(at + 1) - left;
+        bands[band]!.push({ post, left, top: top - band * BAND, width: tileWidth, height });
+        lanes[at] = top + height + gap;
       }
-      lists[at]!.push(p);
     }
-    return lists;
+    const height = Math.max(0, Math.max(...lanes) - gap);
+    return { bands, height, count: Math.ceil(height / BAND) };
+  });
+
+  const gridRows = createVirtualizer(scroller, () => ({
+    sizes:
+      prefs.display === "feed"
+        ? []
+        : Array.from({ length: grid().count }, (_, i) => Math.min(BAND, grid().height - i * BAND)),
+    scrollMargin: box().top,
+  }));
+
+  // Warm thumbnails three screens ahead of the current scroll band.
+  const lastBand = createMemo(() => gridRows.items().at(-1)?.index);
+  createEffect(
+    () => ({ last: lastBand(), bands: grid().bands }),
+    ({ last, bands }) => {
+      if (last === undefined || prefs.display === "feed") return;
+      const ahead = bands.slice(last + 1, last + 1 + Math.ceil((3 * innerHeight) / BAND));
+      warm(
+        ahead.flatMap((band) =>
+          band.map((tile) => tile.post.media?.[0]?.thumbnail || tile.post.preview),
+        ),
+      );
+    },
+  );
+
+  // Virtualised Feed with per-post measured heights so offscreen PostCards & videos unmount cleanly.
+  const [measureTick, setMeasureTick] = createSignal(0, { ownedWrite: true });
+  let measureFrame = 0;
+  onCleanup(() => cancelAnimationFrame(measureFrame));
+  const noteHeight = (id: string, h: number) => {
+    const rounded = Math.round(h);
+    const key = measureKey(id, box().width);
+    if (rounded <= 0 || Math.abs((measured.get(key) ?? 0) - rounded) <= 4) return;
+    if (measured.has(key)) measured.delete(key);
+    else if (measured.size >= MAX_MEASURED) measured.delete(measured.keys().next().value!);
+    measured.set(key, rounded);
+    measureFrame ||= requestAnimationFrame(() => {
+      measureFrame = 0;
+      setMeasureTick((n) => n + 1);
+    });
+  };
+  const feedSizes = createMemo(() => {
+    if (prefs.display !== "feed") return [];
+    measureTick();
+    const width = box().width;
+    return props.posts.map(
+      (p) => (measured.get(measureKey(p.id, width)) ?? feedEstimate(p, width)) + FEED_GAP,
+    );
+  });
+  const feedTotal = createMemo(() =>
+    Math.max(0, feedSizes().reduce((sum, n) => sum + n, 0) - FEED_GAP),
+  );
+  const feedRows = createVirtualizer(scroller, () => ({
+    sizes: feedSizes(),
+    scrollMargin: box().top,
+  }));
+  const feedList = createMemo(() => {
+    const posts = props.posts;
+    return feedRows.items().flatMap((r) => {
+      const post = posts[r.index];
+      return post ? [{ post, start: r.start }] : [];
+    });
   });
 
   let last = "";
@@ -90,7 +225,17 @@ export function Posts(props: {
     <ContextMenu items={() => (target() ? menu(target()!) : [])}>
       <div
         ref={(el: HTMLElement) => {
-          setFrame(el);
+          frame = el;
+          const watch = new ResizeObserver(measureBox);
+          watch.observe(el);
+          const raf = requestAnimationFrame(() => {
+            const around = el.closest("[data-browse-scroller]");
+            if (around) watch.observe(around);
+          });
+          onCleanup(() => {
+            cancelAnimationFrame(raf);
+            watch.disconnect();
+          });
           el.addEventListener(
             "click",
             (e) => (keys = { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey }),
@@ -109,36 +254,59 @@ export function Posts(props: {
         <Show
           when={prefs.display === "feed"}
           fallback={
-            <Show
-              when={prefs.display === "masonry"}
-              fallback={
-                <div
-                  class={["grid", flush() ? "gap-0" : "gap-2"]}
-                  style={{ "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` }}
-                >
-                  <For each={props.posts} keyed={(p) => p.id}>
-                    {(p) => <PostTile {...card(p)} square />}
-                  </For>
-                </div>
-              }
-            >
-              <div class="flex items-start gap-2">
-                <For each={masonry()} keyed={false}>
-                  {(list) => (
-                    <div class="flex min-w-0 flex-1 flex-col gap-2">
-                      <For each={list()} keyed={(p) => p.id}>
-                        {(p) => <PostTile {...card(p)} square={false} />}
-                      </For>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
+            <div class="relative shrink-0" style={{ height: `${grid().height}px` }}>
+              <For each={gridRows.items()} keyed={(r) => r.index}>
+                {(row) => (
+                  <div
+                    class="absolute inset-x-0 top-0"
+                    style={{ transform: `translateY(${row().index * BAND}px)` }}
+                  >
+                    <For each={grid().bands[row().index] ?? []} keyed={(t) => t.post.id}>
+                      {(tile) => (
+                        <div
+                          class="absolute"
+                          style={{
+                            left: `${tile().left}px`,
+                            top: `${tile().top}px`,
+                            width: `${tile().width}px`,
+                            height: `${tile().height}px`,
+                          }}
+                        >
+                          <PostTile
+                            {...card(() => tile().post)}
+                            square={prefs.display === "grid"}
+                            fill
+                          />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>
           }
         >
-          <div class="mx-auto flex max-w-2xl flex-col gap-4">
-            <For each={props.posts} keyed={(p) => p.id}>
-              {(p) => <PostCard {...card(p)} onOpenAt={(i) => press(p(), i)} />}
+          <div class="relative mx-auto w-full max-w-2xl" style={{ height: `${feedTotal()}px` }}>
+            <For each={feedList()} keyed={(item) => item.post.id}>
+              {(item) => {
+                const p = () => item().post;
+                return (
+                  <div
+                    class="absolute inset-x-0 top-0"
+                    style={{ transform: `translateY(${item().start}px)` }}
+                    ref={(el: HTMLDivElement) => {
+                      const id = item().post.id;
+                      const ro = new ResizeObserver(() =>
+                        noteHeight(id, el.getBoundingClientRect().height),
+                      );
+                      ro.observe(el);
+                      onCleanup(() => ro.disconnect());
+                    }}
+                  >
+                    <PostCard {...card(p)} onOpenAt={(i) => press(p(), i)} />
+                  </div>
+                );
+              }}
             </For>
           </div>
         </Show>

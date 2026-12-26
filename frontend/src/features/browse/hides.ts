@@ -1,3 +1,5 @@
+import { createMemo } from "solid-js";
+
 import { api } from "../../api/client";
 import type { PluginHidden } from "../../api/types.gen";
 import { queryOptions } from "../../data/cache/options";
@@ -28,10 +30,14 @@ const same = (a: HideRef, b: HideRef) =>
 export function useHides(source: Source) {
   const hides = useObserved(() => ({ ...hidesQuery(source), select: (r) => r.items ?? [] }));
   const items = (): PluginHidden[] => hides.data ?? [];
+  const index = createMemo(() => new Set(items().map((h) => `${h.kind}:${h.key.toLowerCase()}`)));
   return {
     items,
     /** Whether any of these is hidden: an item, or its creator, model or place. */
-    hides: (...refs: HideRef[]) => refs.some((r) => items().some((h) => same(h, r))),
+    hides: (...refs: HideRef[]) => {
+      const set = index();
+      return refs.some((r) => set.has(`${r.kind}:${r.key.toLowerCase()}`));
+    },
   };
 }
 export type Hides = ReturnType<typeof useHides>;
