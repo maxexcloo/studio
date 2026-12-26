@@ -1,4 +1,4 @@
-import { createSignal, Show, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { Button } from "../../ui/button";
@@ -45,18 +45,29 @@ export function useScan(on: {
 }) {
   const [since, setSince] = createSignal({ place: "", read: 0, found: 0 });
   const [pacing, setPacing] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancelTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    setPacing(false);
+  };
+  createEffect(() => on.place(), cancelTimer);
+  onCleanup(cancelTimer);
   const from = () => (since().place === on.place() ? since() : { read: 0, found: 0 });
   const sparse = () => on.found() - from().found < SCREENFUL;
   const paused = () => isMedia() && sparse() && on.read() - from().read >= STEP;
   const spent = () => paused() && on.read() >= MOST;
   const next = () => {
+    const target = untrack(on.place);
     if (untrack(paused))
-      setSince({ place: untrack(on.place), read: untrack(on.read), found: untrack(on.found) });
+      setSince({ place: target, read: untrack(on.read), found: untrack(on.found) });
     if (!untrack(sparse) || !untrack(on.read)) return on.source().fetchNextPage();
+    clearTimeout(timer);
     setPacing(true);
-    setTimeout(() => {
+    timer = setTimeout(() => {
+      timer = undefined;
       setPacing(false);
-      void on.source().fetchNextPage();
+      if (untrack(on.place) === target) void on.source().fetchNextPage();
     }, 250);
   };
   return {

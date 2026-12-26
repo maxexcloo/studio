@@ -1,4 +1,13 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
@@ -36,6 +45,7 @@ import {
   remember,
   savePrefs,
   scrolled,
+  scrollKey,
   setReading,
   setTrail,
   shows,
@@ -64,7 +74,7 @@ export default function Reddit() {
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
   /** The post the viewer has stepped to. */
-  const [seen, setSeen] = createSignal<string>();
+  const [seen, setSeen] = createSignal<string | undefined>(undefined, { ownedWrite: true });
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
@@ -81,8 +91,10 @@ export default function Reddit() {
     reading()?.post ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
   const shownPost = createMemo((prev?: RedditPost) => readPost() ?? prev);
   const share = useResolveShare();
-  setTrail([]);
-  setReading(undefined);
+  onCleanup(() => {
+    setTrail([]);
+    setReading(undefined);
+  });
 
   // A collection goes with its last post, and the choice returns to every liked post.
   const collected = () => (reddit.collections().includes(spot().list) ? spot().list : "");
@@ -134,7 +146,20 @@ export default function Reddit() {
   const posts = createMemo(() => (onSaved() ? all() : all().filter(listed)));
   const dry = () => {
     const list = pages();
-    const last = list.findLastIndex((p) => p.items?.some(visible));
+    if (!list.length) return false;
+    // Count only pages that added at least one newly seen, unhidden visible post so hidden feeds
+    // and overlapping search slices stop cleanly instead of auto-fetching in a loop.
+    const seenIds = new Set<string>();
+    let last = -1;
+    for (let i = 0; i < list.length; i++) {
+      let added = false;
+      for (const item of list[i]!.items ?? []) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        if (listed(item)) added = true;
+      }
+      if (added) last = i;
+    }
     // Short of a screenful it reads further by itself before it asks.
     return list.length - 1 - last >= (posts().length < 12 ? 10 : DRY_PAGES);
   };
@@ -150,8 +175,15 @@ export default function Reddit() {
   };
   const goBack = () => {
     const id = back();
+    setViewing(undefined);
+    setReading(undefined);
+    setLinked(undefined);
+    setSelected(undefined);
     setSeen(undefined);
-    if (id) setLinked({ id });
+    if (!id) return;
+    const existing = posts().find((p) => p.id === id);
+    if (existing) openPost(existing);
+    else setLinked({ id });
   };
   const onText = (text: string, everywhere: boolean) => {
     const link = openText(text, reddit.redlib(), everywhere);
@@ -207,15 +239,15 @@ export default function Reddit() {
     setSelected(left.length ? new Set(left.map((p) => p.id)) : undefined);
   };
 
-  // Each listing keeps its scroll, across places and while Studio's own pages are open.
+  // Each listing keeps its scroll, across places, tabs and while Studio's own pages are open.
   let top: HTMLDivElement | undefined;
   const scroller = () => scrollerOf(top);
   onSettled(() => {
     const el = scroller();
-    return el && onScrollFrame(el, (y) => void scrolled.set(untrack(path), y));
+    return el && onScrollFrame(el, (y) => void scrolled.set(untrack(scrollKey), y));
   });
   createEffect(
-    () => [path(), posts().length > 0] as const,
+    () => [scrollKey(), posts().length > 0] as const,
     ([at, ready], before) => {
       if (before && before[0] === at && before[1] === ready) return;
       const el = scroller();
@@ -224,7 +256,7 @@ export default function Reddit() {
     },
   );
   const refresh = () => {
-    scrolled.delete(path());
+    scrolled.delete(scrollKey());
     scroller()?.scrollTo({ top: 0 });
     void queryClient.resetQueries({
       queryKey: onSaved() ? redditKeys.bookmarks : redditKeys.listing(path()),
@@ -232,9 +264,10 @@ export default function Reddit() {
   };
   const empty = () => {
     if (onSaved()) return spot().q || collected() ? "No Matches" : "No Liked Posts";
+    if (listing.hasNextPage && dry()) return "No Matches So Far";
     if (spot().q || all().length) return "No Matches";
     // Reddit leaves a hidden profile's posts out of its listing and of author searches alike.
-    return placeKind(spot().place) === "user" ? "This profile hides its posts" : "No Posts";
+    return placeKind(spot().place) === "user" ? "Hidden Profile" : "No Posts";
   };
   return (
     <Frame
@@ -243,7 +276,7 @@ export default function Reddit() {
         label: "Reddit",
         value: spot().show,
         options: SHOWS,
-        onChange: (show) => go({ ...spot(), show: show as PostKind }),
+        onChange: (show) => go({ ...spot(), show: show as PostKind }, { replace: true }),
       }}
       start={
         <Where
@@ -257,8 +290,8 @@ export default function Reddit() {
         <SearchField reddit={reddit} autofocus={phone} onDone={done} onOpen={onText} />
       )}
       onClear={() => spot().q && go({ place: spot().place, show: spot().show, list: spot().list })}
-      filters={<Filters />}
-      chips={<Chips />}
+      filters={!onSaved() ? <Filters /> : undefined}
+      chips={!onSaved() ? <Chips /> : undefined}
       sort={
         <SortControls
           savedSort={prefs.savedSort}

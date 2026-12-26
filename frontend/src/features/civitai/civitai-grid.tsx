@@ -131,7 +131,7 @@ export function Masonry<T extends { key: string }>(props: {
     () => (box().width ? scroller() : undefined),
     (el) => {
       if (!el) return;
-      el.scrollTop = left;
+      el.scrollTop = places.get(place) ?? left;
       return onScrollFrame(el, (top) => places.set(place, top));
     },
   );

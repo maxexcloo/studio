@@ -52,18 +52,22 @@ export function PlacesMenu(props: {
       onSelect: () => open(place),
     };
   };
+  const isFeed = (place: string) =>
+    props.reddit.places().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase());
   const known = (place: string) =>
-    props.reddit.places().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
-    (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
-    place in HOME;
+    isFeed(place) || (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) || place in HOME;
   const recent = () => prefs.recent.filter((p) => !known(p) && p.toLowerCase() !== here());
-  const visiting = () => !onSaved() && (!!memberOf(spot().place) || !known(spot().place));
+  const visiting = () =>
+    !onSaved() && !isFeed(spot().place) && (!!memberOf(spot().place) || !known(spot().place));
   const members = (kind: "subreddit" | "user") =>
     props.reddit
       .members(kind)
       .filter((m) => !visiting() || everywhere() || memberPath(m).toLowerCase() !== here())
       .map((m) => row(memberPath(m), memberLabel(m)));
-  const placeActions = () => props.actions?.() ?? { top: [], danger: [] };
+  const placeActions = () => {
+    const a = props.actions?.() ?? { top: [], danger: [] };
+    return [...a.top, ...group(a.danger)];
+  };
   const places = (): MenuItem[] => [
     // The place shown comes first, unless it is one of Reddit's own, a feed or the liked posts.
     ...(everywhere()
@@ -71,7 +75,6 @@ export function PlacesMenu(props: {
       : visiting()
         ? [row(spot().place, title())]
         : []),
-    ...group(placeActions().top),
     ...Object.entries(HOME).map(([place, label], i) => ({
       ...row(place, label),
       divider: !i,
@@ -97,20 +100,12 @@ export function PlacesMenu(props: {
         .toSorted((a, b) => collate(a.name, b.name))
         .map((f) => {
           const whole = row(feedPlace(f), f.name, f.subreddits?.length);
-          if (f.user) return whole;
           const subs = f.subreddits ?? [];
-          // A feed opens whole or one subreddit at a time.
+          if (f.user || subs.length <= 1) return whole;
+          // Clicking a feed opens it directly; the chevron opens its individual subreddits.
           return {
-            label: f.name,
-            hint: whole.hint,
-            checked: whole.checked,
-            items: [
-              { ...whole, label: "Open Feed", hint: undefined },
-              ...subs.toSorted(collate).map((name, i) => ({
-                ...row(`/r/${name}`, `r/${name}`),
-                divider: !i,
-              })),
-            ],
+            ...whole,
+            items: subs.toSorted(collate).map((name) => row(`/r/${name}`, `r/${name}`)),
           };
         }),
     ),
@@ -128,7 +123,7 @@ export function PlacesMenu(props: {
       user: "Users",
     }),
   ];
-  // Making a feed, and moving them between Studios, with deleting the current place last.
+  // Making a feed, and moving them between Studios.
   const actions = (): MenuItem[] => [
     {
       label: "Import & Export…",
@@ -137,7 +132,6 @@ export function PlacesMenu(props: {
       onSelect: () => setSharing(true),
     },
     { label: "New Feed…", icon: <Icon of={Plus} />, onSelect: () => newFeed() },
-    ...group(placeActions().danger),
   ];
   const newFeed = () => setAsking({ feed: { subreddits: [] } });
   return (
@@ -156,6 +150,7 @@ export function PlacesMenu(props: {
                 : undefined
         }
         items={() => [...places(), ...actions()]}
+        actions={placeActions}
       />
       <ImportExport reddit={props.reddit} open={sharing()} onClose={() => setSharing(false)} />
     </>

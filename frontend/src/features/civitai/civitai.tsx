@@ -63,6 +63,7 @@ import {
   openPlace,
   period,
   place as address,
+  restoreStep,
   sort,
   setTrail,
   setView,
@@ -201,7 +202,7 @@ export default function Civitai() {
     if (link) return void openLink(link);
     visit(to);
   });
-  /** Returns to where the browser was before it last moved elsewhere. */
+  /** Returns to where the browser was before it last moved elsewhere, preserving all filters. */
   const back = () => {
     const to = trail().at(-1);
     if (to === undefined) return;
@@ -210,7 +211,8 @@ export default function Civitai() {
     setSeen(undefined);
     setModel();
     setSelected(undefined);
-    visit(to);
+    visit(to.address);
+    restoreStep(to);
   };
   onCleanup(() => setTrail([]));
   // The address names the listing and the model, image or video open over it, so a reload or a link opens them again.
@@ -432,17 +434,17 @@ export default function Civitai() {
       </ContextMenu>
     </div>
   );
-  // A model opened from an image or video closes back onto it.
+  // A model opened from an image or video closes the media viewer before pushing onto the trail.
   const openAt = (id: number, version: number, name: string) => {
-    step();
     setViewer();
     setSeen(undefined);
+    step();
     setModel({ id, version, name, stepped: true });
   };
   // Each kind keeps the place it is looking in: the liked videos, a creator's images.
   const show = (tab: Tab) => {
+    if (view.tab !== tab) step();
     setSelected(undefined);
-    step();
     setView({ tab });
   };
   return (
@@ -460,6 +462,7 @@ export default function Civitai() {
               : undefined
           }
           items={here.items}
+          actions={here.actions}
         />
       }
       noun={TABS.find((t) => t.value === view.tab)!.label}
@@ -470,7 +473,10 @@ export default function Civitai() {
       filters={<Show when={!view.saved}>{<Filters mine={mine} />}</Show>}
       chips={<Show when={!view.saved}>{<ActiveChips inline />}</Show>}
       sort={
-        <Show when={view.saved} fallback={<ListingSort />}>
+        <Show
+          when={view.saved}
+          fallback={!view.following && !installedOnly() ? <ListingSort /> : undefined}
+        >
           <SavedSort />
         </Show>
       }

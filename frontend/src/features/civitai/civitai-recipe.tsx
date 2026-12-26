@@ -73,8 +73,8 @@ function Made(props: RecipeProps) {
   const ref = () => ({ kind: "media" as const, id: props.item.id, name: mediaName(props.item) });
   const tab = () => (props.item.kind === "video" ? "videos" : "images");
   const leave = (patch: Parameters<typeof showOnly>[0]) => {
-    showOnly(patch);
     props.onLeave();
+    showOnly(patch);
   };
   // Civitai's own figure, else the clip's once it has loaded.
   const length = () =>

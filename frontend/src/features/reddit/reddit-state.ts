@@ -85,6 +85,8 @@ const listingOf = (s: Spot): Listing => ({
 });
 export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
+/** Keys each listing's scroll position by both path and active PostKind tab. */
+export const scrollKey = () => `${path()} ${spot().show}`;
 
 /** An address with the tab it shows, which Media leaves out, and the collection of liked posts. */
 const showing = (at: string, show: PostKind) => {
@@ -111,14 +113,16 @@ const same = (a: Spot, b: Spot) =>
 let returned = false;
 export const cameBack = () => returned;
 
-export function go(to: Partial<Spot>) {
+export function go(to: Partial<Spot>, options?: { replace?: boolean }) {
   const from = spot();
   const next = { place: from.place, q: "", everywhere: false, show: from.show, list: "", ...to };
   if (same(from, next)) return;
   // A listing opened afresh starts at its top; Back keeps its place.
-  scrolled.delete(next.place === SAVED ? SAVED : listingPath(listingOf(next)));
-  const { post } = readAddress(places().reddit ?? "");
-  setTrail((t) => [...t.slice(-19), { spot: from, post }]);
+  scrolled.delete(`${next.place === SAVED ? SAVED : listingPath(listingOf(next))} ${next.show}`);
+  if (!options?.replace) {
+    const { post } = readAddress(places().reddit ?? "");
+    setTrail((t) => [...t.slice(-19), { spot: from, post }]);
+  }
   returned = false;
   setSpot(next);
   if (next.show !== prefs.tab) savePrefs({ tab: next.show });

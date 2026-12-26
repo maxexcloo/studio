@@ -139,8 +139,8 @@ const goTo = (
           label: `More from ${creator}`,
           icon: <Icon of={User} />,
           onSelect: () => {
-            showOnly({ tab, creator });
             onLeave?.();
+            showOnly({ tab, creator });
           },
         },
       ]
@@ -152,8 +152,8 @@ const goTo = (
           label: "Whole Post",
           icon: <Icon of={Images} />,
           onSelect: () => {
-            showOnly({ tab, post });
             onLeave?.();
+            showOnly({ tab, post });
           },
         },
       ]

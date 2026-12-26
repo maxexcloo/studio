@@ -121,14 +121,18 @@ export const useRedditUnsave = () =>
       }),
   );
 export const useRenameCollection = () =>
-  useMutation(() => ({
-    mutationFn: (v: { from: string; name: string }) =>
-      api.request("PUT /api/plugins/reddit/collections/{name}", {
-        params: { name: v.from },
-        body: { name: v.name },
-      }),
-    onSettled: refreshBookmarks,
-  }));
+  optimistic(
+    useMutation(() => ({
+      mutationFn: (v: { from: string; name: string }) =>
+        api.request("PUT /api/plugins/reddit/collections/{name}", {
+          params: { name: v.from },
+          body: { name: v.name },
+        }),
+      onSettled: refreshBookmarks,
+    })),
+    (v) =>
+      editBookmarks((items) => items.map((b) => (b.list === v.from ? { ...b, list: v.name } : b))),
+  );
 export const useDeleteCollection = () =>
   useMutation(() => ({
     mutationFn: (name: string) =>
