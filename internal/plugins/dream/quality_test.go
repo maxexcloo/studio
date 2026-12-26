@@ -1,12 +1,28 @@
 package dream
 
 import (
+	"bytes"
 	"database/sql"
+	"image"
+	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
@@ -186,5 +202,102 @@ func TestSaveMarksNormalizesNoneFaults(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].fault != "" {
 		t.Fatalf("none/N/A placement fault should be cleared, got %+v", items)
+	}
+}
+
+func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	hub := events.New()
+	files, err := media.New(filepath.Join(t.TempDir(), "media"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer files.Close()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	var visionCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/admin/fleet":
+			io.WriteString(w, `{"version":"1.0","models":[{"id":"vis","state":"resident"}],"cards":[{"card":0,"free_bytes":1000}]}`)
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"vis","state":"resident","capabilities":{"chat":true,"image":true,"grammar":true}}]}`)
+		case "/v1/chat/completions":
+			visionCalls.Add(1)
+			w.Header().Set("Content-Type", "text/event-stream")
+			reply := `{"artifacts":9,"anatomy":10,"placement":9,"placement_fault":"none","lettering":10,"sharpness":8,"composition":9,"adherence":9,"note":"none","brief_score":8,"brief_note":"Matches coastal mood","title":"Harbour Dawn","caption":"A calm harbour at sunrise.","tags":["harbour","dawn"]}`
+			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":"+strconv.Quote(reply)+"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	client := radiance.New(srv.URL, "")
+	bg := radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000)
+	gal := gallery.New(db, files, client, bg, hub, config.Models{Vision: "vis"}, config.Background{Captions: true}, nil)
+	var jobID, cardID, projectID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,enabled)
+			VALUES (?,'Coast','Coastal harbours at dawn','painterly','cars','{}',1) RETURNING id`, a.ID).Scan(&projectID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,project_id,created_at)
+			VALUES (?,'single','image','ready','a harbour at dawn','x',?,?) RETURNING id`, a.ID, projectID, time.Now().UnixMilli()).Scan(&cardID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'image','m','{}','done',0,0) RETURNING id`, a.ID).Scan(&jobID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", cardID, jobID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := files.Ingest(ctx, "harbour", media.Input{
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 16, Height: 16, Prompt: "a harbour at dawn", Model: "m", Hidden: true},
+		Body:   io.NopCloser(&buf),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE media SET job_id=?,hidden=1 WHERE id=?", jobID, saved.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q, p, r := newScheduler(), newScheduler(), newScheduler()
+	s := &service{
+		Services: plugin.Services{
+			Store: db, Media: files, Radiance: client, Background: bg, Gallery: gal,
+			Models: config.Models{Vision: "vis"}, Switches: config.Background{Captions: true, DreamReviews: true},
+			Publish:     func(int64, string, any) error { return nil },
+			PublishCore: func(int64, string, any) error { return nil },
+		},
+		quality: &q, proposals: &p, reviews: &r,
+	}
+	if err := s.qualityStep(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := visionCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 combined vision call, got %d", got)
+	}
+	var aiScore int
+	var aiNote, caption, described string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT ai_score,ai_note FROM dream_members WHERE card_id=? AND media_id=?", cardID, saved.ID).Scan(&aiScore, &aiNote); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT caption,described FROM media WHERE id=?", saved.ID).Scan(&caption, &described)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if aiScore != 8 || aiNote != "Matches coastal mood" || caption != "A calm harbour at sunrise." || described != gal.Version {
+		t.Fatalf("combined vision did not persist all fields: score=%d note=%q caption=%q described=%q want=%q", aiScore, aiNote, caption, described, gal.Version)
 	}
 }
