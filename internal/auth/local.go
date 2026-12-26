@@ -27,6 +27,8 @@ func ThisComputer(r *http.Request, publicURL string) bool {
 	name := r.Host
 	if h, _, err := net.SplitHostPort(name); err == nil {
 		name = h
+	} else if strings.HasPrefix(name, "[") && strings.HasSuffix(name, "]") {
+		name = name[1 : len(name)-1]
 	}
 	name = strings.TrimSuffix(strings.ToLower(name), ".")
 	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
