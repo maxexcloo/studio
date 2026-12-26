@@ -15,6 +15,7 @@ import {
   useStopAll,
 } from "../../queries/jobs";
 import { useDownloads } from "../../queries/library";
+import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Confirm } from "../../ui/confirm";
@@ -34,6 +35,8 @@ import {
   movable,
   ownFirst,
   placedRun,
+  useNow,
+  waitSeconds,
   wantedJob,
   type Entry,
   type Section,
@@ -56,13 +59,22 @@ function scrollerOf(el: HTMLElement) {
 export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState(),
-    downloads = useDownloads();
+    downloads = useDownloads(),
+    times = useModelTimes();
   // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
   const [shown, setShown] = createSignal(0, { ownedWrite: true });
   const ready = () => shown() > 0;
   // Places in line change only as jobs join, leave or move, so progress reuses them.
   const line = createMemo(() =>
     ready() ? linePositions(jobs.data ?? []) : new Map<number, number>(),
+  );
+  const paused = () => !!(state.data?.paused || state.data?.held);
+  const hasWaiting = () => (jobs.data ?? []).some((j) => j.status === "queued");
+  const now = useNow(() => ready() && hasWaiting() && !paused());
+  const wait = createMemo(() =>
+    ready() && hasWaiting() && !paused()
+      ? waitSeconds(jobs.data ?? [], times.data ?? undefined, now(), state.data?.heldGroups ?? [])
+      : new Map<number, number>(),
   );
   const [opened, setOpened] = createSignal(new Set<number>());
   const ctx: RowContext = {
@@ -71,6 +83,12 @@ export default function QueuePanel(props: { close: () => void }) {
     },
     get line() {
       return line();
+    },
+    get wait() {
+      return wait();
+    },
+    get paused() {
+      return paused();
     },
     close: () => props.close(),
     open: (id) => opened().has(id),

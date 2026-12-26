@@ -75,7 +75,7 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   expect(moreBox.x - (sortBox.x + sortBox.width)).toBeLessThan(24);
 
   await imagesBtn.click();
-  await expect(page.getByRole("menuitemradio", { name: /^All\b/ })).toContainText("2");
+  await expect(page.getByRole("menuitemradio", { name: /^All\b/ })).toHaveCount(0);
   await expect(page.getByRole("menuitemradio", { name: /^Images\b/ })).toContainText("1");
   await expect(page.getByRole("menuitemradio", { name: /^Videos\b/ })).toContainText("1");
   await page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
@@ -84,7 +84,7 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   const videosBtn = page.getByRole("button", { name: /^Videos\b/ });
   await expect(videosBtn).toContainText("1");
   await videosBtn.click();
-  await page.getByRole("menuitemradio", { name: /^All\b/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Images\b/ }).click();
   await page.getByRole("button", { name: "Filters" }).click();
   await expect(page.getByRole("radiogroup", { name: "Aspect Ratio" })).toBeVisible();
   await expect(page.getByRole("radiogroup", { name: "Format" })).toBeVisible();
@@ -93,7 +93,7 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   await page.keyboard.press("Escape");
   await expect(face).toContainText("Bar card 1");
   await expect(page.getByText("Bar card 2")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^All\b/ })).toContainText("1");
+  await expect(page.getByRole("button", { name: /^Images\b/ })).toContainText("1");
 
   await page.getByRole("button", { name: "Sort" }).click();
   await page.getByRole("menuitemradio", { name: "Oldest First" }).click();

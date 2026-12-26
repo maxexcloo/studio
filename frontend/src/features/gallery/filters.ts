@@ -50,7 +50,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     kind,
     sort: c.sort,
     seed: c.sort === "shuffle" ? c.seed : undefined,
-    q: c.q.trim() || undefined,
+    q: c.view === "review" ? undefined : c.q.trim() || undefined,
     collection,
     review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,
     // Imported and Uploads narrow by Origin among what they hold.

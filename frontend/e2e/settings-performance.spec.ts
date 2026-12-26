@@ -48,4 +48,6 @@ test("Performance opens a benchmark result's Details modal with raw JSON and Exp
   await expect(modal.getByText("Raw Results", { exact: true })).toBeVisible();
   await expect(modal.getByText('"reasoning": 91.2')).toBeVisible();
   await expect(modal.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(modal).toBeHidden();
 });

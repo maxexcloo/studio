@@ -4,9 +4,10 @@ import { api } from "../../api/client";
 import { keys } from "../../data/core";
 import { noop, queryClient } from "../../queries/client";
 import { useBulk } from "../../queries/media";
+import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
-import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { reviewDrop, reviewTop } from "./deck-undo";
 import { listFilter } from "./filters";
@@ -15,8 +16,8 @@ import { galleryPage, type Kind } from "./state";
 const DAY = 86_400_000;
 
 /**
- * Gallery Review's `⋯` menu: marks older items in the current Review filter (or all matching
- * items) as viewed and reviewed in one bulk request.
+ * Gallery Review's Mark Viewed menu: marks older items in the current Review filter (or all
+ * matching items) as viewed and reviewed in one bulk request.
  */
 export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
   const bulk = useBulk();
@@ -120,9 +121,18 @@ export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
 
   return (
     <Menu
-      label="More"
+      label="Mark Viewed"
       items={items}
-      trigger={(p) => <MoreButton {...p} disabled={props.disabled || bulk.isPending} />}
+      trigger={(p) => (
+        <Button
+          {...p}
+          variant="ghost"
+          label="Mark Viewed"
+          disabled={props.disabled || bulk.isPending}
+        >
+          <Icon of={CheckCheck} />
+        </Button>
+      )}
     />
   );
 }

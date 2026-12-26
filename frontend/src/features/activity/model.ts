@@ -15,11 +15,11 @@ import {
 
 export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
 
-/** Activity's sections, in order: active work (running and waiting together by run) and failed. */
-export const SECTIONS = ["Running & Waiting", "Failed"] as const;
+/** Activity's sections, in order: running work, waiting work, and failed. */
+export const SECTIONS = ["Running", "Waiting", "Failed"] as const;
 export type Section = (typeof SECTIONS)[number];
 export const sectionOf = (job: StoreJob): Section =>
-  job.status === "failed" ? "Failed" : "Running & Waiting";
+  job.status === "failed" ? "Failed" : job.status === "queued" ? "Waiting" : "Running";
 const isDream = (job: StoreJob) => job.origin === "dream";
 // A job just sent has no place from the server yet, which puts it after the rest.
 const place = (job: StoreJob) => job.line || Infinity;
@@ -111,7 +111,7 @@ export const linePositions = (jobs: StoreJob[]) =>
 
 /** Every waiting row moves, anywhere that keeps a person's own work ahead of Dream's, as the server does. */
 export const movable = (e: Entry) =>
-  e.section === "Running & Waiting" && e.jobs.every((j) => j.status === "queued");
+  e.section === "Waiting" && e.jobs.every((j) => j.status === "queued");
 export const ownFirst = (order: Entry[]) =>
   order.every((e, i) => !i || !order[i - 1].dream || e.dream);
 
@@ -148,6 +148,58 @@ export const slow = (job: StoreJob, at: number, typical?: number) =>
 /** How long a job has run, as "0:42", once its provider took it. */
 export const runTime = (job: StoreJob, at: number) =>
   job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
+
+const DEFAULT_MS: Record<string, number> = { audio: 30_000, image: 20_000, video: 90_000 };
+const typicalMs = (job: StoreJob, times?: Record<string, number>) =>
+  times?.[job.model] || DEFAULT_MS[job.kind] || 20_000;
+
+/** Estimated milliseconds remaining for a running job, using pace marks when available else typical run time. */
+function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) {
+  const seen = marks.get(job.id);
+  if (job.progress > 0 && seen && seen.length >= 4) {
+    const paces = seen
+      .slice(1)
+      .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
+      .sort((a, b) => a - b);
+    const end = seen.at(-1)!;
+    const pace = paces[Math.floor(paces.length / 2)];
+    return Math.max(0, (100 - end.progress) * pace - (at - end.at));
+  }
+  const usual = typicalMs(job, times);
+  return job.startedAt ? Math.max(0, usual - (at - job.startedAt)) : usual;
+}
+
+/**
+ * Estimated wait in seconds until each queued job starts, counting down with `at` by provider
+ * queue order (local Radiance jobs vs cloud jobs). Paused groups are skipped when estimating
+ * wait for jobs behind them.
+ */
+export function waitSeconds(
+  jobs: StoreJob[],
+  times: Record<string, number> | undefined,
+  at: number,
+  heldGroups: readonly number[] = [],
+) {
+  const held = new Set(heldGroups);
+  const active = new Map<string, number>();
+  for (const j of jobs) {
+    if (j.status !== "running" && j.status !== "cancelling") continue;
+    const lane = j.provider === "cloud" ? "cloud" : "local";
+    const left = remainingMs(j, at, times);
+    // Track the soonest slot freeing up on a lane (or the lone running job's remaining time).
+    active.set(lane, active.has(lane) ? Math.min(active.get(lane)!, left) : left);
+  }
+  const queued = jobs.filter((j) => j.status === "queued").sort(byQueueOrder);
+  const ahead = new Map(active);
+  const out = new Map<number, number>();
+  for (const j of queued) {
+    const lane = j.provider === "cloud" ? "cloud" : "local";
+    const ms = ahead.get(lane) ?? 0;
+    out.set(j.id, Math.max(0, Math.round(ms / 1000)));
+    if (!held.has(j.groupId)) ahead.set(lane, ms + typicalMs(j, times));
+  }
+  return out;
+}
 
 const ACTIONS: Record<string, string> = {
   animate: "Animate",

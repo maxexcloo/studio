@@ -22,8 +22,9 @@ export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   sort: "mixed",
   seed: "",
 });
-// First visit or upgrade from an older saved state: persist one seed so reloads keep the same order.
+// First visit or upgrade from an older saved state: persist one seed and keep Dream on Images or Videos.
 if (!prefs.seed) savePrefs({ seed: randomSeed() });
+if (!prefs.kind) savePrefs({ kind: "image" });
 
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>

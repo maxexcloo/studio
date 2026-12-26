@@ -53,10 +53,14 @@ export function prepend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedi
   (viewer.options.dataSource as SlideData[]).unshift(...more.map(slide));
   viewer.currIndex += n;
   viewer.potentialIndex += n;
-  for (const h of viewer.mainScroll.itemHolders) if (h.slide) h.slide.index += n;
+  for (const h of viewer.mainScroll.itemHolders) {
+    h.el.style.display = "block";
+    if (h.slide) h.slide.index += n;
+  }
   for (const c of viewer.contentLoader._cachedItems) c.index += n;
-  // The neighbour before the old front was left empty.
+  // The neighbour before the old front was left empty; dispatch change so Prev/counter update.
   viewer.refreshSlideContent(viewer.currIndex - 1);
+  viewer.dispatch("change");
 }
 
 /**
@@ -85,6 +89,7 @@ export function extend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedia
   const end = items.length;
   items.push(...more);
   (viewer.options.dataSource as SlideData[]).push(...more.map(slide));
+  for (const h of viewer.mainScroll.itemHolders) h.el.style.display = "block";
   // The neighbour past the old end was left empty, as PhotoSwipe fills no slide beyond its count.
   for (let k = end; k <= viewer.currIndex + 1; k++) viewer.refreshSlideContent(k);
   // The Next arrow, disabled at the old end, updates only on a change.

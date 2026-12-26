@@ -269,6 +269,15 @@ export default function Viewer() {
     viewer.init();
     modal(viewer);
     placeArrow(viewer, wide());
+    // Sync any pages already cached (or settled before this frame) and keep paging when scoped
+    // items start past the first page (such as opening a recent output in a long chat).
+    const latest = untrack(paged);
+    if (latest.length) {
+      extend(viewer, items, later(items, latest));
+      prepend(viewer, items, earlier(items, latest));
+      setList([...items]);
+    }
+    loadMore();
     return () => {
       gone = true;
       const open = pswp;

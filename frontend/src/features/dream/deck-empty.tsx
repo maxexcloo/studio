@@ -2,12 +2,11 @@ import { Match, Switch } from "solid-js";
 
 import { useDreamCount } from "../../queries/dream";
 import { Empty, LoadingState } from "../../ui/empty";
-import { KINDS } from "./deck-head";
 import { activeFilters, prefs } from "./state";
 
-/** Ready cards Studio counts among those the deck shows, of its kind or both. */
+/** Ready cards Studio counts among those the deck shows for its kind. */
 export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
-  prefs.kind ? count[prefs.kind].ready : count.image.ready + count.video.ready;
+  count[prefs.kind === "video" ? "video" : "image"].ready;
 
 /**
  * An empty deck says only that there are no more results (or no matches while filtered); status,
@@ -16,7 +15,7 @@ export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
 export function DeckEmpty() {
   const count = useDreamCount();
   const filtered = () => activeFilters(prefs) > 0;
-  const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
+  const label = () => (prefs.kind === "video" ? "Videos" : "Images");
   return (
     <Switch>
       <Match when={filtered()}>
@@ -26,7 +25,7 @@ export function DeckEmpty() {
         <LoadingState label="Loading Dream" />
       </Match>
       <Match when>
-        <Empty>{`No More ${prefs.kind ? label() : "Results"}`}</Empty>
+        <Empty>{`No More ${label()}`}</Empty>
       </Match>
     </Switch>
   );

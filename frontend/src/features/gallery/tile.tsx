@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import {
   Check,
   Columns2,
+  EyeOff,
   Maximize2,
   MessageSquare,
   Pencil,
@@ -86,8 +87,7 @@ const place = (box: Box, pile: boolean, below: number) => ({
 /**
  * A result of any kind, in the one tile layout (`ui/tile-corners.tsx`): badges top left, ⋯ top
  * right, the caption bottom left and Like and Dislike bottom right, a sound's Play above them, each
- * shown as the View menu's Show says. Without actions a given verdict stays as a mark. A phone tile
- * keeps its time and origin to its menu's Details.
+ * shown as the View menu's Show says. Without actions a given verdict stays as a mark.
  */
 export function Tile(props: {
   item: StoreMedia;
@@ -262,22 +262,25 @@ export function Tile(props: {
             shown={props.show.badges}
             badges={
               <>
+                <Show when={!props.item.viewedAt}>
+                  <span class={ICON_PILL} title="Unviewed" aria-label="Unviewed">
+                    <Icon of={EyeOff} />
+                  </span>
+                </Show>
                 <Show when={props.item.duration}>
                   <span class={PILL}>{duration(props.item.duration)}</span>
                 </Show>
-                <Show when={desktop()}>
-                  <time
-                    datetime={new Date(props.item.createdAt).toISOString()}
-                    class={`${PILL} min-w-0`}
-                  >
-                    <span class="truncate">
-                      {timeLabel(props.item.createdAt)}
-                      {props.byDay || props.box.width < DAY_MIN_WIDTH
-                        ? ""
-                        : `, ${dayLabel(props.item.createdAt)}`}
-                    </span>
-                  </time>
-                </Show>
+                <time
+                  datetime={new Date(props.item.createdAt).toISOString()}
+                  class={`${PILL} min-w-0`}
+                >
+                  <span class="truncate">
+                    {timeLabel(props.item.createdAt)}
+                    {props.byDay || props.box.width < DAY_MIN_WIDTH
+                      ? ""
+                      : `, ${dayLabel(props.item.createdAt)}`}
+                  </span>
+                </time>
                 <Show when={props.box.width >= RUN_TIME_MIN_WIDTH && props.runTime}>
                   {(t) => (
                     <span class={PILL} title="Generation Time">
@@ -289,7 +292,7 @@ export function Tile(props: {
                 <Show when={stacked(props.item) && !props.open}>
                   <StackCount item={props.item} />
                 </Show>
-                <Show when={desktop() && mark()}>
+                <Show when={mark()}>
                   {(m) => (
                     <span class={ICON_PILL}>
                       <Icon of={m()} />

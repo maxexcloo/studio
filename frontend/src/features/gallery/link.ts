@@ -43,7 +43,8 @@ export const isImportedView = (view: string) =>
 
 /**
  * Whether a gallery has a view: chats, comparisons, Dream, Civitai and Reddit need their plugin,
- * and none makes audio; Uploads splits out only when Civitai or Reddit also lists beside it.
+ * and none makes audio; Audio drops Review and always offers Uploads alongside Imported, while
+ * Images and Videos split Uploads out only when Civitai or Reddit also lists beside it.
  */
 export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolean) =>
   view === "chats"
@@ -56,9 +57,11 @@ export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolea
           ? kind !== "audio" && plugin("civitai")
           : view === "reddit"
             ? kind !== "audio" && plugin("reddit")
-            : view === "uploads"
-              ? kind !== "audio" && (plugin("civitai") || plugin("reddit"))
-              : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
+            : view === "review"
+              ? kind !== "audio"
+              : view === "uploads"
+                ? kind === "audio" || plugin("civitai") || plugin("reddit")
+                : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
 
 /**
  * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and
