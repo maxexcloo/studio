@@ -49,7 +49,7 @@ const parse = (size: string) => {
 
 /** The sizes a model offers: each aspect at each tier, its own size standing for its own aspect at its usual tier. */
 function useSizes() {
-  const { current } = useCurrent();
+  const { current, settled } = useCurrent();
   // Size & Aspect shows for pictures, never audio.
   const kind = () => (composer.kind === "video" ? "video" : "image");
   const caps = () => current()?.caps ?? { kind: kind() };
@@ -69,7 +69,7 @@ function useSizes() {
   const size = () => draft().size || standard();
   // With no size, Radiance frames a video like its first frame and an edit like its last picture.
   const framing = () => {
-    if (draft().size || current()?.cloud) return 0;
+    if (draft().size || !settled() || current()?.cloud) return 0;
     const roles = slots(caps(), draft().videoMode).map(roleOf);
     const refs = draft().references.slice(0, roles.length);
     if (kind() === "video") return (roles[0] === "start" && refs[0]) || 0;

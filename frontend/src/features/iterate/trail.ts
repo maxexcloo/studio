@@ -51,7 +51,7 @@ export const writingStep = () => pending().some((p) => p.writing && p.trail === 
 /** The newest step's prompt, which a typed change rewrites. */
 export const [latest, setLatest] = createSignal("");
 /** The chat model that rewrites a change, while Chat runs; without one a change is sent as typed. */
-export const [writer, setWriter] = createSignal("");
+export const [writer, setWriter] = createSignal("", { ownedWrite: true });
 
 /** Whether the composer holds a step's own prompt, which then runs as written rather than as a change. */
 export const [editingPrompt, setEditingPrompt] = createSignal(false);

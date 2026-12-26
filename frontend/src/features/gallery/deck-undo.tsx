@@ -17,7 +17,7 @@ export const [reviewTop, setReviewTop] = createSignal<Partial<Record<Page, Revie
 /** Removes bulk-viewed items from each gallery's mounted Review deck at once. */
 export const [reviewDrop, setReviewDrop] = createSignal<
   Partial<Record<Page, (ids: ReadonlySet<number>) => void>>
->({});
+>({}, { ownedWrite: true });
 
 /** Dream's and Review's Undo, in the toolbar after what the deck shows; greyed with nothing to undo. */
 export const DeckUndo = (props: { run?: () => void }) => (

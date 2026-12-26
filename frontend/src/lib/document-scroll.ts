@@ -27,7 +27,7 @@ type Owner = { mode: "layer" | "page"; key: string };
 history.scrollRestoration = "manual";
 
 const owners: Owner[] = [];
-const [owner, setOwner] = createSignal<string>();
+const [owner, setOwner] = createSignal<string | undefined>(undefined, { ownedWrite: true });
 
 /** Whether the view `key` owns the window now, beneath no later owner such as a layer. */
 export const ownsWindow = (key: string) => owner() === key;

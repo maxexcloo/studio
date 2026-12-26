@@ -73,7 +73,9 @@ export const [spot, setSpot] = createSignal<Spot>({
   list: "",
 });
 /** The places opened on the way here, each with the post open over it, which Back returns through. */
-export const [trail, setTrail] = createSignal<{ spot: Spot; post?: string }[]>([]);
+export const [trail, setTrail] = createSignal<{ spot: Spot; post?: string }[]>([], {
+  ownedWrite: true,
+});
 /** This visit's searches, newest first; never stored. */
 export const [searches, setSearches] = createSignal<string[]>([]);
 
@@ -197,7 +199,9 @@ export function openText(text: string, redlib?: string, everywhere = false) {
 }
 
 /** The post read in its sheet, at its comments when asked for them. */
-export const [reading, setReading] = createSignal<{ post: RedditPost; comments?: boolean }>();
+export const [reading, setReading] = createSignal<
+  { post: RedditPost; comments?: boolean } | undefined
+>(undefined, { ownedWrite: true });
 
 /** Gallery items made from posts during this visit, by post and place in it, ahead of the next listing. */
 const [fresh, setFresh] = createSignal<ReadonlyMap<string, number>>(new Map());

@@ -5,11 +5,15 @@ import type { MenuItem } from "../../ui/menu";
 import { perKind, type Scope } from "./state";
 
 /** The selection: one per output, so switching pages keeps each. */
-const selections = perKind(() => createSignal<ReadonlySet<number>>(new Set()));
-const modes = perKind(() => createSignal(false));
+const selections = perKind(() =>
+  createSignal<ReadonlySet<number>>(new Set(), { ownedWrite: true }),
+);
+const modes = perKind(() => createSignal(false, { ownedWrite: true }));
 /** What Select All chose: its gallery query, the IDs it matched and the highest ID among them. */
 const everything = perKind(() =>
-  createSignal<{ query: string; ids: ReadonlySet<number>; upTo: number } | undefined>(),
+  createSignal<{ query: string; ids: ReadonlySet<number>; upTo: number } | undefined>(undefined, {
+    ownedWrite: true,
+  }),
 );
 /** Notes what Select All chose, as it selects it. */
 export function setEverything(kind: Scope, query: string, ids: number[]) {
@@ -55,4 +59,7 @@ export function toggleSelected(kind: Scope, id: number) {
 }
 
 /** The selection bar's actions as a menu, which right-click offers while selecting; set while the bar shows. */
-export const [selectionMenu, setSelectionMenu] = createSignal<() => MenuItem[]>();
+export const [selectionMenu, setSelectionMenu] = createSignal<(() => MenuItem[]) | undefined>(
+  undefined,
+  { ownedWrite: true },
+);

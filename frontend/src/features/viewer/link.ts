@@ -51,10 +51,9 @@ export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
  * The items a viewer's bar offers Accept on, and what accepting one does: the page it opened over
  * holds them back from the gallery, as Dream does its discards.
  */
-export const [acceptable, setAcceptable] = createSignal<{
-  ids: number[];
-  accept: (id: number) => void;
-}>();
+export const [acceptable, setAcceptable] = createSignal<
+  { ids: number[]; accept: (id: number) => void } | undefined
+>(undefined, { ownedWrite: true });
 
 /** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
 export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" | "height">>();

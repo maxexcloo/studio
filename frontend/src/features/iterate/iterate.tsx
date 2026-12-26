@@ -83,10 +83,13 @@ export default function Iterate() {
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   // A change rewrites the newest step's prompt, or that of the one before steps that were varied,
   // so varying again starts from the same prompt rather than from one of its variations.
-  createEffect(() => {
-    const written = steps().filter((s) => !s.writing);
-    return (written.findLast((s) => !s.varied) ?? written.at(-1))?.prompt ?? "";
-  }, setLatest);
+  createEffect(
+    () => {
+      const written = steps().filter((s) => !s.writing);
+      return (written.findLast((s) => !s.varied) ?? written.at(-1))?.prompt ?? "";
+    },
+    (step) => void setLatest(step),
+  );
   createEffect(trail, (_ref, was) => {
     if (was) settleTrail();
   });

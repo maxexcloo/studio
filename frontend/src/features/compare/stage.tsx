@@ -58,8 +58,9 @@ export function Stage(props: {
   const cells = createMemo(() =>
     fit(props.sides.length, size().width - PAD * 2, size().height - PAD * 2, aspect(), GAP, LABEL),
   );
-  onSettled(() =>
-    grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
+  onSettled(
+    () =>
+      void grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
   );
   return (
     <>

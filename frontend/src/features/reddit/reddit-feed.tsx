@@ -88,7 +88,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
   /** The other feeds' subreddits, where a copy or move changed them. */
   const [moved, setMoved] = createSignal(() => (props.feed, new Map<string, string[]>()));
   const [statuses, setStatuses] = createSignal(() => (props.feed, new Map<string, string>()));
-  const [checking, setChecking] = createSignal(false);
+  const [checking, setChecking] = createSignal(false, { ownedWrite: true });
 
   const others = () => props.reddit.feeds().filter((f) => f.id !== props.feed.id);
   const clash = () => taken(others())(name().trim());

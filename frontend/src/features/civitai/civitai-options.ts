@@ -280,7 +280,7 @@ const snapshot = (): TrailStep["view"] => ({
   },
 });
 /** The steps gone through, newest last: Back returns to each with its filters intact. */
-export const [trail, setTrail] = createSignal<TrailStep[]>([]);
+export const [trail, setTrail] = createSignal<TrailStep[]>([], { ownedWrite: true });
 /** Notes where the browser is as it moves elsewhere: to another listing or item. */
 export function step() {
   const from = places().civitai;

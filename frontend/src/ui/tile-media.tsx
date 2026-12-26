@@ -78,7 +78,7 @@ export function Poster(props: {
 }
 
 /** The one tile a mouse rests on, so a second video never plays beside the first. */
-const [hovered, setHovered] = createSignal<object | undefined>(undefined);
+const [hovered, setHovered] = createSignal<object | undefined>(undefined, { ownedWrite: true });
 
 // A click on the tile itself opens it in the viewer, which plays its own copy over the tile: the
 // tile's stops, until the mouse comes to it again. Its buttons (Like, More) leave it playing.

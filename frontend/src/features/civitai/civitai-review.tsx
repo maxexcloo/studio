@@ -33,7 +33,7 @@ export function CivitaiReview(props: {
   onModel: (id: number, version: number, name: string) => void;
   onLeave: () => void;
 }) {
-  const [top, setTop] = createSignal<CivitaiItem>();
+  const [top, setTop] = createSignal<CivitaiItem | undefined>(undefined, { ownedWrite: true });
   const quiet = () => (top() && silent(top()!) ? top() : undefined);
   const file = useCivitaiMetadata(
     () => quiet()?.id ?? 0,
