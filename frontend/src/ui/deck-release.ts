@@ -1,4 +1,4 @@
-import { flung, type Drag } from "../../lib/drag";
+import { flung, type Drag } from "../lib/drag";
 
 /** Where a judged card leaves: right Accept (or Skip), left Dislike, down Like. */
 export type Fling = "right" | "left" | "down";

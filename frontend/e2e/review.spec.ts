@@ -89,3 +89,45 @@ test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ pag
   await expect(reset).toBeDisabled();
   await closeFilters(panel);
 });
+
+test("Review's More menu marks older items viewed and leaves the current card @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An aged harbour");
+  const [older] = (await generate(request, { prompt })).results;
+  const [newer] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await chooseView(page, "Review");
+  const field = await searchGallery(page, prompt);
+  await field.press("Enter");
+  await field.blur();
+  const left = viewButton(page);
+  await expect(left).toHaveText(/\D2 Left$/);
+
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Older Than Current Card", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Mark Older Viewed", exact: true })
+    .getByRole("button", { name: "Mark Viewed", exact: true })
+    .click();
+  await expect(left).toHaveText(/\D1 Left$/);
+
+  const stateOf = async (id: number) =>
+    (await (await request.get(`/api/media/${id}`)).json()) as {
+      viewedAt?: number;
+      review: string;
+    };
+  await expect.poll(async () => (await stateOf(older)).review).toBe("reviewed");
+  expect((await stateOf(older)).viewedAt).toBeTruthy();
+  expect((await stateOf(newer)).review).toBe("pending");
+
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark All Viewed", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Mark All Viewed", exact: true })
+    .getByRole("button", { name: "Mark Viewed", exact: true })
+    .click();
+  await expect(page.getByText("All Caught Up", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await stateOf(newer)).review).toBe("reviewed");
+});

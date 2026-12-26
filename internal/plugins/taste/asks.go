@@ -193,9 +193,12 @@ func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []in
 }
 
 // RecordJudged learns from an item outside Studio that was saved (liked) or hidden: what its
-// prompt describes, for half, as wanted or as a suggestion to leave out.
+// prompt, title or tags describe, for half, as wanted or as a suggestion to leave out.
 func RecordJudged(ctx context.Context, tx *sql.Tx, account int64, source, prompt string, liked bool) error {
-	_, shown := described(prompt)
+	if err := ForgetJudged(ctx, tx, account, source); err != nil {
+		return err
+	}
+	shown := browsedPhrases(prompt)
 	kind := avoid
 	if liked {
 		kind = want

@@ -16,6 +16,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useLoraTitles } from "../../queries/library";
 import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
+import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
@@ -25,7 +26,6 @@ import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { undoLast } from "./deck-head";
-import { DEPTH } from "./deck-stack";
 import { Details } from "./details";
 import { useDeckMenus } from "./menus";
 import {

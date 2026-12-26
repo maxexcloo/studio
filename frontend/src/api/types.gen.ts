@@ -3023,6 +3023,7 @@ export interface StudioEventMap {
   "gallery.purged": { "ids": Array<number> | null; };
   "gallery.view.deleted": { "id": string; };
   "gallery.view.saved": StoreView;
+  "gallery.viewed": { "ids": Array<number> | null; };
   "group.changed": { "accountId": number; "groupId": string; };
   "group.default": { "accountId": number; "groupId": string; };
   "heartbeat": Record<string, never>;
@@ -3106,6 +3107,7 @@ export const STUDIO_EVENT_NAMES = [
   "gallery.purged",
   "gallery.view.deleted",
   "gallery.view.saved",
+  "gallery.viewed",
   "group.changed",
   "group.default",
   "heartbeat",

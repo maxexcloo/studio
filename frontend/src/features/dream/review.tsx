@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
-import { setReviewUndo } from "../gallery/deck-undo";
+import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/deck-undo";
 import { page, type Page } from "../shell/pages";
 import { plainModelName } from "../viewer/facts";
 import { mediaCaption, titleOf } from "./caption";
@@ -40,6 +40,14 @@ export function Review(props: {
     media: m,
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
+  const [dropped, setDropped] = createSignal<ReadonlySet<number>>(new Set());
+  createEffect(
+    () => props.scope,
+    () => {
+      setDone([]);
+      setDropped(new Set<number>());
+    },
+  );
   const apply = ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
     setDone((d) => (undo ? d.filter((x) => x.id !== id) : [...d, { id, action }]));
   const judge = (j: { id: number; action: ReviewAction; undo?: boolean }) => {
@@ -67,7 +75,9 @@ export function Review(props: {
     };
     return dealt.items;
   });
-  const left = createMemo(() => kept().filter((m) => !done().some((d) => d.id === m.id)));
+  const left = createMemo(() =>
+    kept().filter((m) => !done().some((d) => d.id === m.id) && !dropped().has(m.id)),
+  );
   const cards = createMemo(() => left().map(deckCard));
   createEffect(
     () => left().length,
@@ -88,6 +98,22 @@ export function Review(props: {
       return () => offerUndo();
     },
   );
+  createEffect(
+    () => {
+      const first = left()[0];
+      return first ? { id: first.id, createdAt: first.createdAt } : undefined;
+    },
+    (top) => {
+      setReviewTop((all) => ({ ...all, [at]: top }));
+      return () => setReviewTop((all) => ({ ...all, [at]: undefined }));
+    },
+  );
+  const drop = (ids: ReadonlySet<number>) => {
+    setDropped((was) => new Set([...was, ...ids]));
+    setDone((d) => d.filter((x) => !ids.has(x.id)));
+  };
+  setReviewDrop((all) => ({ ...all, [at]: drop }));
+  onCleanup(() => setReviewDrop((all) => ({ ...all, [at]: undefined })));
   return (
     <Deck
       review

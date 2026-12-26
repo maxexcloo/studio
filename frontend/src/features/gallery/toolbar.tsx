@@ -15,6 +15,7 @@ import { DeckUndo, reviewUndo } from "./deck-undo";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
 import { ImportMenu } from "./import";
+import { ReviewMoreMenu } from "./review-more";
 import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
@@ -100,8 +101,11 @@ export function Toolbar(props: {
         />
       }
       tools={
-        // Review shows one card, so there is nothing to lay out.
-        <Show when={c().view !== "review"}>
+        // Review shows one card, so View gives way to Review's More menu.
+        <Show
+          when={c().view !== "review"}
+          fallback={<ReviewMoreMenu kind={props.kind} disabled={empty()} />}
+        >
           <DisplayMenu kind={props.kind} />
         </Show>
       }

@@ -194,6 +194,30 @@ func described(prompt string) (avoid, want []string) {
 	return avoid, want
 }
 
+// browsedPhrases reads what a saved or hidden item outside Studio describes: multi-word phrases as
+// described reads them, plus standalone single-word tags or titles (outside prose sentences), since
+// outside items have no gallery rows for Taste's word counter to score.
+func browsedPhrases(prompt string) []string {
+	list := tokens(radiance.Truncate(prompt, 4000))
+	_ = named(list, avoidCues)
+	var out []string
+	for at := 0; at < len(list); at++ {
+		if !taste.IsWord(list[at]) {
+			continue
+		}
+		start := at
+		text, end := phrase(list, at)
+		bounded := (start == 0 || !taste.IsWord(list[start-1])) && (end == len(list) || !taste.IsWord(list[end]))
+		if text != "" && (strings.Contains(text, " ") && (end == len(list) || !taste.IsWord(list[end])) || bounded) && !generic(text) && !slices.Contains(out, text) {
+			out = append(out, text)
+		}
+		for at = end; at < len(list) && taste.IsWord(list[at]); {
+			at++
+		}
+	}
+	return out
+}
+
 var emphasis = regexp.MustCompile(`:\s*-?[\d.]+|[()\[\]{}<>]`)
 
 // unwanted reads a negative prompt's entries, less those usual holds and tags about quality.

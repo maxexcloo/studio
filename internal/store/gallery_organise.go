@@ -33,6 +33,27 @@ func markMedia(ctx context.Context, db interface {
 		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
 }
 
+// MarkViewed marks ids as viewed and transitions pending review items to reviewed in one write,
+// returning the updated item IDs.
+func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	raw, _ := json.Marshal(ids)
+	rows, err := s.write.QueryContext(ctx, `UPDATE media
+		SET viewed_at=coalesce(viewed_at,?1),
+			review=CASE review WHEN 'pending' THEN 'reviewed' ELSE review END
+		WHERE account_id=?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?3))
+		RETURNING id`, time.Now().UnixMilli(), account, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		return id, rows.Scan(&id)
+	})
+}
+
 type GalleryPeriod struct {
 	// Period is a day (2006-01-02), month (2006-01) or year (2006) in the reader's time zone, or undated.
 	Period string `json:"period"`

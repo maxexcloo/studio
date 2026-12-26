@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
-import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
@@ -12,7 +11,7 @@ import { Empty } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
 import { useAddToProject } from "../browse/add-to-project";
-import { BackButton } from "../browse/back-button";
+import { BackButton, Step } from "../browse/back-button";
 import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
 import { asked, setAsked, setPlace } from "../browse/open";
 import { Pending } from "../browse/pending";
@@ -23,6 +22,7 @@ import { UserComments } from "./reddit-comments";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
+import { RedditReview } from "./reddit-review";
 import { SearchField } from "./reddit-search";
 import {
   address,
@@ -51,15 +51,6 @@ import { Chips, Filters, viewItems } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
 import { placeKind, placeLabel, SAVED } from "./redlib";
 
-/** One place gone through, whose history entry Back takes before leaving Reddit. */
-function Step(props: { back: () => void }) {
-  useBack(
-    () => true,
-    () => props.back(),
-  );
-  return null;
-}
-
 /** How many pages in a row may hold nothing to show before the next waits to be asked for. */
 const DRY_PAGES = 4;
 
@@ -77,6 +68,13 @@ export default function Reddit() {
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
+  const [reviewing, setReviewing] = createSignal(false);
+  const [reviewUndo, setReviewUndo] = createSignal<(() => void) | undefined>();
+  const canReview = () => !onSaved() && spot().show !== "posts";
+  createEffect(
+    () => !canReview() && reviewing(),
+    (off) => void (off && setReviewing(false)),
+  );
   const post = useRedditPost(linked);
   // A post without pictures reads in a sheet, which keeps the last one while it slides away.
   const readPost = () =>
@@ -273,6 +271,16 @@ export default function Reddit() {
       hiding={hiding()}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
+      reviewing={reviewing()}
+      onReview={
+        canReview()
+          ? () => {
+              setSelected(undefined);
+              setReviewing((r) => !r);
+            }
+          : undefined
+      }
+      onUndo={reviewUndo()}
       onRefresh={refresh}
       refreshing={loading().isFetching && !listing.isFetchingNextPage}
       selection={
@@ -300,39 +308,56 @@ export default function Reddit() {
         when={(!loading().isPending && !loading().isError) || all().length > 0}
         fallback={<Pending what={placeLabel(spot().place, reddit.places())} query={loading()} />}
       >
-        <Show when={!onSaved() && !spot().q && pages()[0]?.about?.description}>
-          {(text) => (
-            <ClampedText
-              text={text()}
-              class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
-            />
-          )}
-        </Show>
-        <Show when={!onSaved() && pages()[0]?.searched}>
-          <p
-            class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
-          >
-            Found by search, as this profile lists no posts.
-          </p>
-        </Show>
         <Show
-          when={posts().length}
+          when={!reviewing()}
           fallback={
-            <Show when={onSaved() || !listing.hasNextPage || dry()}>
-              <Empty>{empty()}</Empty>
-            </Show>
+            <RedditReview
+              posts={posts()}
+              scope={`${path()} ${spot().show}`}
+              active={!viewing() && !linked() && !reading()}
+              hasMore={!!listing.hasNextPage && !dry()}
+              reddit={reddit}
+              onLow={more}
+              onUndoReady={(run) => setReviewUndo(() => run)}
+              onZoom={(p) => openPost(p)}
+              onLeave={() => setReviewing(false)}
+            />
           }
         >
-          <Posts
-            posts={posts()}
-            reddit={reddit}
-            selected={selected()}
-            onSelect={setSelected}
-            onOpen={openPost}
-          />
-        </Show>
-        <Show when={!onSaved()}>
-          <More query={listing} paused={dry()} searching={posts().length < all().length} />
+          <Show when={!onSaved() && !spot().q && pages()[0]?.about?.description}>
+            {(text) => (
+              <ClampedText
+                text={text()}
+                class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+              />
+            )}
+          </Show>
+          <Show when={!onSaved() && pages()[0]?.searched}>
+            <p
+              class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+            >
+              Found by search, as this profile lists no posts.
+            </p>
+          </Show>
+          <Show
+            when={posts().length}
+            fallback={
+              <Show when={onSaved() || !listing.hasNextPage || dry()}>
+                <Empty>{empty()}</Empty>
+              </Show>
+            }
+          >
+            <Posts
+              posts={posts()}
+              reddit={reddit}
+              selected={selected()}
+              onSelect={setSelected}
+              onOpen={openPost}
+            />
+          </Show>
+          <Show when={!onSaved()}>
+            <More query={listing} paused={dry()} searching={posts().length < all().length} />
+          </Show>
         </Show>
       </Show>
       <For each={trail()} keyed={false}>

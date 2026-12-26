@@ -153,8 +153,9 @@ type mediaSelection struct {
 	UpTo   int64   `json:"upTo,omitempty"`
 }
 
-// selected gives the selection's IDs, answering a bad selection itself.
-func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s mediaSelection) ([]int64, bool) {
+// selected gives the selection's IDs, answering a bad selection itself; allowEmpty permits a
+// query selection that matches nothing.
+func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s mediaSelection, allowEmpty bool) ([]int64, bool) {
 	if s.Query == "" {
 		if !store.ValidSelection(s.IDs) {
 			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
@@ -180,7 +181,7 @@ func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s med
 	ids = slices.DeleteFunc(ids, func(id int64) bool {
 		return s.UpTo > 0 && id > s.UpTo || slices.Contains(s.Except, id)
 	})
-	if len(ids) == 0 {
+	if len(ids) == 0 && !allowEmpty {
 		plugin.Problem(w, 400, "Nothing matches the selection")
 		return nil, false
 	}
@@ -200,13 +201,38 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference"}, form.Action) {
+	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference", "viewed"}, form.Action) {
 		plugin.Problem(w, 400, "Choose a bulk action")
 		return
 	}
 	ctx, account := r.Context(), session.Account.ID
-	ids, ok := a.selected(w, r, account, form.mediaSelection)
+	ids, ok := a.selected(w, r, account, form.mediaSelection, form.Action == "viewed")
 	if !ok {
+		return
+	}
+	if form.Action == "viewed" {
+		updated, err := a.DB.MarkViewed(ctx, account, ids)
+		if !lookup(w, err) {
+			return
+		}
+		if len(updated) > 0 {
+			a.Events.Publish(account, "gallery.viewed", struct {
+				IDs []int64 `json:"ids"`
+			}{IDs: updated})
+		}
+		done := make(map[int64]bool, len(updated))
+		for _, id := range updated {
+			done[id] = true
+		}
+		results := make([]bulkResult, 0, len(ids))
+		for _, id := range ids {
+			item := bulkResult{ID: id}
+			if !done[id] {
+				item.Error = "Item not found"
+			}
+			results = append(results, item)
+		}
+		plugin.JSON(w, 200, results)
 		return
 	}
 	results := make([]bulkResult, 0, len(ids))
@@ -286,7 +312,7 @@ func (a API) collectionMedia(w http.ResponseWriter, r *http.Request, session aut
 		return
 	}
 	account := session.Account.ID
-	ids, ok := a.selected(w, r, account, form)
+	ids, ok := a.selected(w, r, account, form, false)
 	if !ok {
 		return
 	}

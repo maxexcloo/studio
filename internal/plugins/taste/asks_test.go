@@ -359,6 +359,31 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); slices.Contains(got, "want:misty pine forest") {
 		t.Errorf("unsaving kept what saving taught: %q", got)
 	}
+	// Single-word tags and titles teach Taste too, and flipping a verdict replaces the old one cleanly.
+	write(t, s, func(tx *sql.Tx) error {
+		for i := range 6 {
+			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor, best quality", true); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	got := learntAsks(t, s, a.ID)
+	if !slices.Contains(got, "want:cyberpunk") || !slices.Contains(got, "want:watercolor") || slices.Contains(got, "want:best quality") {
+		t.Fatalf("browsed single-word tags were not learnt cleanly: %q", got)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		for i := range 6 {
+			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor", false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	got = learntAsks(t, s, a.ID)
+	if slices.Contains(got, "want:cyberpunk") || !slices.Contains(got, "avoid:cyberpunk") {
+		t.Fatalf("flipping browsed items to hidden did not replace want with avoid: %q", got)
+	}
 }
 
 func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
