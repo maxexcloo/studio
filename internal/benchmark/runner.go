@@ -462,7 +462,11 @@ func call(ctx context.Context, method, url string, body []byte) ([]byte, error) 
 		return nil, err
 	}
 	defer res.Body.Close()
-	raw, err := io.ReadAll(res.Body)
+	const maxSidecarResponse = 64 << 20
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxSidecarResponse+1))
+	if err == nil && len(raw) > maxSidecarResponse {
+		err = errors.New("sidecar response exceeded 64 MiB")
+	}
 	if err == nil && (res.StatusCode < 200 || res.StatusCode > 299) {
 		err = errors.New(res.Status)
 	}
