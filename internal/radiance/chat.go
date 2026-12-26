@@ -463,13 +463,16 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		if choice.Delta.Content != "" {
 			t.token()
 			content.WriteString(choice.Delta.Content)
-			soFar := content.String()
-			lower := strings.ToLower(soFar)
-			if strings.Contains(lower, "<think>") || strings.Contains(lower, "</think>") {
-				t.reasoned = true
-			}
-			if t.reasoned && WithoutThinking(soFar) != "" {
-				t.answer()
+			if t.firstAnswer.IsZero() {
+				if !t.reasoned && strings.IndexByte(choice.Delta.Content, '>') >= 0 {
+					lower := strings.ToLower(content.String())
+					if strings.Contains(lower, "<think>") || strings.Contains(lower, "</think>") {
+						t.reasoned = true
+					}
+				}
+				if t.reasoned && WithoutThinking(content.String()) != "" {
+					t.answer()
+				}
 			}
 			if delta != nil {
 				delta(choice.Delta.Content)

@@ -344,6 +344,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 		var body errorBody
 		_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&body)
 		seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
+		seconds = max(seconds, 0)
 		msg := body.Error.Message
 		if c.upstream != "" {
 			switch {

@@ -106,7 +106,7 @@ type Background struct {
 	cloud  *Background
 	window Window
 	// idle opens the window to vision work once Studio has been quiet this long; zero never does.
-	idle    time.Duration
+	idle    atomic.Int64
 	touched atomic.Int64
 	spacing time.Duration
 	backoff Backoff
@@ -133,6 +133,7 @@ func NewBackground(load func(context.Context) (Fleet, error), window Window, per
 }
 
 func newBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
+	perMinute = max(perMinute, 1)
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
@@ -193,7 +194,7 @@ func (b *Background) NextOpen() time.Time {
 }
 
 // SetIdle sets how long Studio must be unused before vision work runs outside the window.
-func (b *Background) SetIdle(idle time.Duration) { b.idle = idle }
+func (b *Background) SetIdle(idle time.Duration) { b.idle.Store(int64(idle)) }
 
 // Touch records that someone is using Studio.
 func (b *Background) Touch() {
@@ -213,7 +214,8 @@ func (b *Background) IdleFor(d time.Duration) bool {
 // open reports whether vision work may run now: inside the window, or once Studio has been unused
 // for the idle time.
 func (b *Background) open(now time.Time) bool {
-	return b.window.open(now) || b.idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= b.idle
+	idle := time.Duration(b.idle.Load())
+	return b.window.open(now) || idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= idle
 }
 
 type heldKey struct {
@@ -281,6 +283,9 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 			if m.Waiting > 0 {
 				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
 			}
+			if work == Vision && m.InFlight > 0 {
+				return b.poll, m.ID + " is running"
+			}
 		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0 && m.State != "failed":
 			why := m.ID + " is " + m.State
 			if m.WaitingFor != "" {
@@ -300,7 +305,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 // parks reports whether work may load m though Radiance parks idle models for it: vision work inside
 // a set window, once check finds nothing running or waited for. Studio being idle isn't enough.
 func (b *Background) parks(m FleetModel, work Work) bool {
-	return work == Vision && b.window.Location != nil && b.window.open(b.now()) && (m.State == "cold" || m.State == "parked")
+	return work == Vision && b.window.Location != nil && b.window.From != b.window.To && b.window.open(b.now()) && (m.State == "cold" || m.State == "parked")
 }
 
 // embeddingRoom is the free memory a card needs before background work loads an embedding model

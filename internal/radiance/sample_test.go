@@ -85,3 +85,31 @@ func TestChatRecordsFirstAnswerAfterReasoning(t *testing.T) {
 		t.Fatalf("reasoning sample: %+v %v", got, err)
 	}
 }
+
+func TestChatRecordsInlineThinkFirstAnswerAndKeepsTTFTWhenLoadedWithoutPromptMs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, ": loading model thinker\n\n"+
+			"data: {\"choices\":[{\"delta\":{\"content\":\"<think\"}}]}\n\n"+
+			"data: {\"choices\":[{\"delta\":{\"content\":\">hmm</think>\"}}]}\n\n"+
+			"data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\n"+
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	client := New(server.URL, "")
+	client.Samples = db
+	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	db.KeepSamples(ctx)
+	got, err := db.Performance(t.Context(), 30)
+	if err != nil || len(got) != 1 || got[0].TTFTMs == nil || *got[0].TTFTMs <= 0 || got[0].FirstAnswerMs == nil {
+		t.Fatalf("inline think sample: %+v %v", got, err)
+	}
+}
