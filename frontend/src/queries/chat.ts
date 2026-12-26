@@ -17,6 +17,7 @@ import { optimistic, queryClient, shared } from "./client";
 import { onEvent } from "./events";
 import { gated } from "./gate";
 import { useModels } from "./models";
+import { useObserved } from "./observed";
 import { hasPlugin, patchCached, useMe } from "./settings";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
@@ -138,6 +139,9 @@ export const useChatTools = shared(() =>
 );
 /** Text and reasoning streaming in for each conversation's running turn. */
 export const useDrafts = () => useQuery(() => chatQueries.drafts());
+/** Text and reasoning streaming in for one conversation alone, so other chats' deltas never wake it. */
+export const useDraft = (id: () => string) =>
+  useObserved(() => ({ ...chatQueries.drafts(), select: (drafts) => drafts[id()] }));
 
 /** How long each running reply has thought, and the reasoning kept above each finished one. */
 const [timing, setTiming] = createStore<

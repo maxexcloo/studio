@@ -74,17 +74,24 @@ export function Thread(props: { id: string }) {
     setAway(!atEnd && s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight / 2);
   };
   const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
-  // The pill goes once the first new message has scrolled into view.
+  // The pill goes once the first new message has scrolled into view; coalesced per frame so scroll
+  // events never force synchronous getBoundingClientRect layout reads at 120 Hz.
+  let unreadFrame = 0;
   const seenUnread = () => {
-    const el = live() && unread() && firstUnread();
-    if (!el) return;
-    const { top } = el.getBoundingClientRect(),
-      view = desktop()
-        ? pane.getBoundingClientRect()
-        : { top: header?.getBoundingClientRect().bottom ?? 0, bottom: innerHeight };
-    if (top >= view.top && top < view.bottom) dismiss();
+    if (!unread() || !live()) return;
+    if (unreadFrame) return;
+    unreadFrame = requestAnimationFrame(() => {
+      unreadFrame = 0;
+      const el = live() && unread() && firstUnread();
+      if (!el) return;
+      const { top } = el.getBoundingClientRect(),
+        view = desktop()
+          ? pane.getBoundingClientRect()
+          : { top: header?.getBoundingClientRect().bottom ?? 0, bottom: innerHeight };
+      if (top >= view.top && top < view.bottom) dismiss();
+    });
   };
-  createEffect(unread, () => void requestAnimationFrame(seenUnread));
+  createEffect(unread, () => seenUnread());
   const scrolled = () => {
     if (!live() || (!desktop() && programmaticScroll())) return;
     const s = scroller(),
@@ -168,6 +175,7 @@ export function Thread(props: { id: string }) {
     });
     clear.observe(box);
     return () => {
+      cancelAnimationFrame(unreadFrame);
       removeEventListener("scroll", scrolled);
       follow.disconnect();
       clear.disconnect();

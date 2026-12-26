@@ -8,15 +8,14 @@ import type {
   StudioEventName,
 } from "../../api/types.gen.ts";
 import { type LibraryFileListing, libraryKeys, withDownload } from "./library.ts";
-import { invalidate } from "./lists.ts";
+import { invalidate, refreshSoon } from "./lists.ts";
 import { keys } from "./queries.ts";
 
 const refresh = (_payload: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: libraryKeys.all });
 
 // A finished run or a removed result changes how often each LoRA was used.
-const used = (_payload: unknown, client: QueryClient) =>
-  invalidate(client, { queryKey: libraryKeys.loraUsage });
+const used = (_payload: unknown, client: QueryClient) => refreshSoon(client, libraryKeys.loraUsage);
 
 const handlers: {
   [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;

@@ -246,10 +246,18 @@ export function Composer(props: {
   );
   // A message past its one line takes the box's whole width, until the box is empty again.
   const [long, setLong] = createSignal(false, { ownedWrite: true });
+  let minHeight = 0;
   createEffect(text, (t) => {
-    if (!t) return void setLong(false);
+    if (!t) {
+      minHeight = 0;
+      setLong(false);
+      return;
+    }
+    if (untrack(long)) return;
     const f = requestAnimationFrame(() => {
-      if (box && box.offsetHeight > parseFloat(getComputedStyle(box).minHeight) + 4) setLong(true);
+      if (!box || untrack(long)) return;
+      minHeight ||= parseFloat(getComputedStyle(box).minHeight) || 0;
+      if (box.offsetHeight > minHeight + 4) setLong(true);
     });
     return () => cancelAnimationFrame(f);
   });

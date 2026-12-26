@@ -11,13 +11,17 @@ import {
 } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
+import type { StoreJob } from "../../api/types.gen";
+import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
 import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useQueueJobs } from "../../queries/jobs";
+import { shared } from "../../queries/client";
+import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
+import { useObserved } from "../../queries/observed";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -49,6 +53,19 @@ const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrub
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
 const ACTIVE = ["queued", "running", "cancelling"];
 
+/** Active upscale jobs shared across mounted galleries so non-upscale job ticks never wake them. */
+const activeUpscales = shared(() => {
+  const queue = useObserved(() => queries.queueJobs());
+  const list = createMemo(
+    () =>
+      (queue.isSuccess ? queue.data : []).filter(
+        (j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status),
+      ),
+    { equals: same },
+  );
+  return createMemo(() => new Map<number, StoreJob>(list().map((j) => [j.parentId!, j])));
+});
+
 /** The grid of finished results, with the date scrubber and the selection bar. */
 export function Results(props: {
   kind: Kind;
@@ -73,9 +90,7 @@ export function Results(props: {
       : { ...rest, from: String(t.jump.until), sort: "oldest" };
   });
   const me = useMe();
-  const upscaling = useQueueJobs((list) =>
-      list.filter((j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status)),
-    ),
+  const upscales = activeUpscales(),
     prefs = usePreferences(),
     models = useModels();
   const listedItems = createMemo(() =>
@@ -115,10 +130,6 @@ export function Results(props: {
     () => (review() ? [] : items()),
     (list) => warmPlaceholders([...list]),
   );
-  // An upscale shows on the tile it upscales, not as a tile of its own.
-  const upscales = createMemo(
-    () => new Map((upscaling.isSuccess ? upscaling.data : []).map((j) => [j.parentId!, j])),
-  );
   const cells = createMemo((): Cell[] => {
     if (review()) return [];
     const from = opened(),
@@ -154,9 +165,9 @@ export function Results(props: {
     );
   });
   let grid: GridApi | undefined;
-  // A phone's shown page scrolls with the window; one that gives it up (to another tab or a layer
-  // over it) is hidden.
-  const shown = () => desktop() || props.scroller() === documentScroller();
+  // Hidden PageStack tabs skip masonry layout and virtualiser work until shown again.
+  const shown = () =>
+    desktop() ? page() === galleryPage(props.kind) : props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 3 && byDay(c());
   const moreDealt = () => {
     if (dealt.hasNextPage && !dealt.isFetchingNextPage) void dealt.fetchNextPage();

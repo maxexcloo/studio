@@ -2,7 +2,7 @@
 // list, item and family in place as media events arrive.
 import { hashKey } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
 import type { HttpapiMediaSelectionInput, StoreMedia, StoreUpscale } from "../api/types.gen";
@@ -16,9 +16,9 @@ import {
   verdictMutation,
   type MediaFilter,
 } from "../data/core";
-import { queryClient, useRollback } from "./client";
+import { queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
-import { useQueueJobs } from "./jobs";
+import { same } from "./job-batch";
 import { useObserved } from "./observed";
 import { sendUpload } from "./uploads";
 
@@ -190,6 +190,20 @@ export const useShowUpscale = () =>
       }),
   }));
 
+const ACTIVE_STATUSES = queueStatuses.slice(0, 3);
+/** Parent IDs currently being edited, shared once across all grids and menus so non-edit job ticks never wake them. */
+const editedParents = shared(() => {
+  const queue = useObserved(() => queries.queueJobs());
+  const ids = createMemo(
+    () =>
+      (queue.isSuccess ? queue.data : [])
+        .filter((j) => j.action === "edit" && ACTIVE_STATUSES.includes(j.status) && j.parentId)
+        .map((j) => j.parentId!),
+    { equals: same },
+  );
+  return createMemo(() => new Set(ids()));
+});
+
 /**
  * Like and Dislike over Studio's verdicts; Dislike drops any like. Each toggles back to neutral. Report
  * records an issue and takes off any like.
@@ -198,12 +212,8 @@ export function useRating() {
   const verdict = useVerdict(),
     report = useReportMutation();
   // Ratings wait while an edit makes a new version of the item; other jobs make items of their own.
-  const edited = useQueueJobs((list) =>
-    list
-      .filter((j) => j.action === "edit" && queueStatuses.slice(0, 3).includes(j.status))
-      .map((j) => j.parentId),
-  );
-  const held = (m: StoreMedia) => edited.isSuccess && edited.data.includes(m.id);
+  const edited = editedParents();
+  const held = (m: StoreMedia) => edited().has(m.id);
   return {
     held,
     star: (m: StoreMedia) => {

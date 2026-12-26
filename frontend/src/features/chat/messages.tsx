@@ -17,7 +17,7 @@ import {
   thoughtSecs,
   useChat,
   useDeleteMessage,
-  useDrafts,
+  useDraft,
   useRegenerate,
 } from "../../queries/chat";
 import { ready } from "../../queries/client";
@@ -65,8 +65,8 @@ export function Messages(props: {
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
   const remove = useDeleteMessage();
-  const drafts = useDrafts();
-  const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
+  const draftQuery = useDraft(() => props.id);
+  const draft = () => (draftQuery.isSuccess ? draftQuery.data : undefined);
   const [followUps, setFollowUps] = createSignal<StoreJob[]>([]);
   const itemActions = useItemActions({
     onJob: (j) => setFollowUps((list) => [...list, j]),
@@ -131,8 +131,13 @@ export function Messages(props: {
   });
   // Each turn's run in the gallery, for its reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
+  const runsByTurn = createMemo(() => {
+    const map = new Map<string, NonNullable<ReturnType<typeof ready<typeof runs.data>>>[number]>();
+    for (const r of ready(runs) ?? []) if (r.run) map.set(r.run, r);
+    return map;
+  });
   const made = (turn: string) => {
-    const run = ready(runs)?.find((r) => r.run === `${props.id}:${turn}`);
+    const run = runsByTurn().get(`${props.id}:${turn}`);
     const title = encodeURIComponent(chat.data.conversation.title);
     const hasAudio =
       !run?.hasVideo &&
