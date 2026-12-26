@@ -62,8 +62,8 @@ test("A model's Details say where it came from before its version, and pin its v
   const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
   const panel = (await model.boundingBox())!;
   expect(version.y + version.height).toBeGreaterThan(panel.y + panel.height - 48);
-  // What it can do is in the viewer's bar alone.
-  await expect(model.getByRole("button", { name: /^(Install|Save|Like)/ })).toHaveCount(0);
+  // Save and Like stay in the viewer's bar, not Details.
+  await expect(model.getByRole("button", { name: /^(Save|Like)/ })).toHaveCount(0);
 });
 
 test("A long list of tags folds to two rows behind Show All", async ({ page }) => {

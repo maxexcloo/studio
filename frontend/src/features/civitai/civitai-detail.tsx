@@ -7,6 +7,7 @@ import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
@@ -21,7 +22,7 @@ import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
 import { TextLink } from "../../ui/text-link";
 import { toast } from "../../ui/toast";
-import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
+import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import type { Offer } from "../browse/offer";
 import { SheetBar } from "../browse/offer-bar";
@@ -184,34 +185,13 @@ export function CivitaiModel(props: Props) {
   };
   const offer = (i: number): Offer => {
     const sample = sampleAt(i);
-    const state = page.install.download()?.state;
-    const lead: ExternalAction[] = [
-      ...(page.installed()
-        ? [
-            {
-              label: "Show in Library",
-              icon: Library,
-              run: () => page.inLibraryPage(page.installed()!),
-            },
-          ].filter(page.admin)
-        : page.canInstall()
-          ? [
-              {
-                label: page.older() ? "Update" : "Install",
-                icon: Download,
-                busy: page.install.running() || state === "done",
-                run: page.install.start,
-              },
-            ]
-          : []),
-      ...(sample ? mediaFirst(sample, props.handoff).filter((a) => a.label === "Recreate") : []),
-    ];
     return modelOffer(page.m()!, {
       handoff: props.handoff,
       saved: page.saved,
       hides,
       onLeave: props.onLeave,
-      lead,
+      // The viewer bar holds the shown sample's image/video actions; Install/Update lives in Details' pinned version footer.
+      lead: sample ? mediaFirst(sample, props.handoff) : [],
       imports: sample ? mediaImports(sample, props.handoff, ready(full)) : [],
       version: page.current(),
       onMore: (tab) =>
@@ -445,38 +425,25 @@ function ModelDetails(props: { page: Page }) {
   );
 }
 
-/** The version shown and how it is installing, pinned under a model's Details; what it can do is in the bar. */
+/** The version's summary, picker and Install/Update/Show in Library action, pinned together under Details. */
 function ModelVersion(props: { page: Page }) {
   const p = () => props.page;
+  const state = () => p().install.download()?.state;
+  const summary = () =>
+    [
+      p().current()?.baseModel,
+      p().file() &&
+        [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format].filter(Boolean).join(" · "),
+      p().file() && scan(p().file()!) === "Flagged by scan" ? "Flagged by scan" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <Show when={p().m()}>
       <div class="w-full space-y-2">
-        <div class="flex items-center gap-3">
-          <Select
-            hideLabel
-            label="Version"
-            class="min-w-0 flex-1"
-            value={String(p().current()?.id ?? "")}
-            options={p()
-              .versions()
-              .map((v) => ({
-                value: String(v.id),
-                label: v.name,
-                description: [v.baseModel, p().inLibrary(v) || p().works(v)]
-                  .filter(Boolean)
-                  .join(" · "),
-              }))}
-            onChange={(v) => p().setVersion(Number(v))}
-          />
-          <Show when={p().inLibrary(p().current())}>
-            {(state) => (
-              <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-                <Icon of={Check} class="size-3.5" />
-                {state()}
-              </span>
-            )}
-          </Show>
-        </div>
+        <Show when={summary()}>
+          {(line) => <p class="text-xs text-muted tabular-nums">{line()}</p>}
+        </Show>
         <Show when={!p().installed() && p().canInstall() && p().older()}>
           {(old) => <p class="text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
         </Show>
@@ -501,6 +468,61 @@ function ModelVersion(props: { page: Page }) {
             </div>
           )}
         </Show>
+        <div class="flex items-center gap-2">
+          <Select
+            hideLabel
+            label="Version"
+            class="min-w-0 flex-1"
+            value={String(p().current()?.id ?? "")}
+            options={p()
+              .versions()
+              .map((v) => ({
+                value: String(v.id),
+                label: v.name,
+                description: [v.baseModel, p().inLibrary(v) || p().works(v)]
+                  .filter(Boolean)
+                  .join(" · "),
+              }))}
+            onChange={(v) => p().setVersion(Number(v))}
+          />
+          <Show
+            when={p().installed() && p().admin()}
+            fallback={
+              <Show
+                when={!p().installed() && p().canInstall()}
+                fallback={
+                  <Show when={p().inLibrary(p().current())}>
+                    {(label) => (
+                      <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+                        <Icon of={Check} class="size-3.5" />
+                        {label()}
+                      </span>
+                    )}
+                  </Show>
+                }
+              >
+                <Button
+                  variant="primary"
+                  class="shrink-0"
+                  pending={p().install.running() || state() === "done"}
+                  onClick={p().install.start}
+                >
+                  <Icon of={Download} />
+                  {p().older() ? "Update" : "Install"}
+                </Button>
+              </Show>
+            }
+          >
+            <Button
+              variant="secondary"
+              class="shrink-0"
+              onClick={() => p().inLibraryPage(p().installed()!)}
+            >
+              <Icon of={Library} />
+              Show in Library
+            </Button>
+          </Show>
+        </div>
       </div>
     </Show>
   );
