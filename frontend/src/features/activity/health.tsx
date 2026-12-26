@@ -195,7 +195,7 @@ export function Health(props: { close: () => void }) {
         type="button"
         aria-label="Open Workers"
         onClick={() => (props.close(), navigate("/administration/workers"))}
-        class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted hover:text-foreground pointer-coarse:min-h-11"
+        class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
       >
         {rows()}
       </button>

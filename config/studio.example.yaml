@@ -44,7 +44,7 @@
 #   client-id: studio
 #   # Environment variable holding the single sign-on secret.
 #   client-secret-env: STUDIO_AUTH_CLIENT_SECRET
-#   # Allow administrator password sign-in while single sign-on is on.
+#   # Allows administrator password sign-in while single sign-on is on.
 #   password-sign-in: false
 
 # # The Radiance server that runs local models.

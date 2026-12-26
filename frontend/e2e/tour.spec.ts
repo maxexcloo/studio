@@ -89,6 +89,10 @@ const emptied = (page: Page, url: string | RegExp, key = "items") =>
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), [key]: [] } });
   });
+const emptyWall = async (page: Page, path: string) => {
+  await emptied(page, /\/api\/media\?/);
+  await at(page, path, (p) => p.getByText(/^No (Images|Videos|Audio)$/));
+};
 const noCards = (page: Page) =>
   page.route("**/api/plugins/dream/cards?*", (route) => route.fulfill({ json: { cards: [] } }));
 const dreamCount = (page: Page, image: number, video: number) =>
@@ -115,7 +119,7 @@ const SCREENS: Screen[] = [
   // Pages
   ["images", (c) => gallery(c.page)],
   ["images-loading", async (c) => (await held(c.page, /\/api\/media\?/), open(c.page, "/images"))],
-  ["images-empty", async (c) => (await emptied(c.page, /\/api\/media\?/), open(c.page, "/images"))],
+  ["images-empty", (c) => emptyWall(c.page, "/images")],
   [
     "images-search-empty",
     async (c) => {
@@ -156,9 +160,9 @@ const SCREENS: Screen[] = [
   ["images-review", async (c) => (await gallery(c.page), chooseView(c.page, "Review"))],
   ["images-dream", async (c) => (await gallery(c.page), chooseView(c.page, "Dream"))],
   ["videos", (c) => gallery(c.page, "/videos")],
-  ["videos-empty", async (c) => (await emptied(c.page, /\/api\/media\?/), open(c.page, "/videos"))],
+  ["videos-empty", (c) => emptyWall(c.page, "/videos")],
   ["audio", (c) => at(c.page, "/audio", (p) => p.getByText(/tour shanty/i))],
-  ["audio-empty", async (c) => (await emptied(c.page, /\/api\/media\?/), open(c.page, "/audio"))],
+  ["audio-empty", (c) => emptyWall(c.page, "/audio")],
   ["chat", (c) => at(c.page, "/chat", (p) => p.getByRole("textbox", { name: "Search Chats" }))],
   [
     "chat-open",

@@ -206,7 +206,8 @@ html[data-scroll="page"] .page-view[data-peek] {
     opacity var(--duration-base) var(--ease-out),
     transform var(--duration-base) var(--ease-out),
     visibility 0s linear 0s;
-  will-change: transform, opacity;
+  /* Not `opacity`: that would cut the dock's frosted backdrop off from the page behind it. */
+  will-change: transform;
 }
 .composer-dock[data-dock-hidden] {
   opacity: 0;
