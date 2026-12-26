@@ -165,13 +165,6 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		endpoint = "edits"
 	}
 	request["stream"] = json.RawMessage("true")
-	if _, ok := request["partial_images"]; !ok {
-		request["partial_images"] = json.RawMessage("3")
-		// Nobody watches Dream's background jobs run.
-		if job.Background() {
-			request["partial_images"] = json.RawMessage("0")
-		}
-	}
 	delete(request, "response_format")
 	cards, err := cards(ctx, p.client)
 	if err != nil {
@@ -179,6 +172,9 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	}
 	var model string
 	_ = json.Unmarshal(request["model"], &model)
+	if _, ok := request["partial_images"]; !ok {
+		request["partial_images"] = json.RawMessage(strconv.Itoa(defaultPartialImages(job, request, cards[model])))
+	}
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
@@ -266,6 +262,31 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		}
 	}
 	return nil
+}
+
+// defaultPartialImages picks how many intermediate VAE previews an image job asks Radiance for.
+// Background Dream jobs and fast turbo/Chat batches skip extra intermediate decodes to cut latency.
+func defaultPartialImages(job store.Job, request map[string]json.RawMessage, card radiance.Model) int {
+	if job.Background() {
+		return 0
+	}
+	var steps int
+	_ = json.Unmarshal(request["num_inference_steps"], &steps)
+	if steps <= 0 {
+		steps = cmp.Or(card.Capabilities.ImageFixedSteps, card.Capabilities.ImageDefaultSteps)
+	}
+	switch {
+	case job.Origin == "chat" && steps > 0 && steps <= 10:
+		return 0
+	case job.Origin == "chat":
+		return 1
+	case steps > 0 && steps <= 4:
+		return 0
+	case steps > 0 && steps <= 10:
+		return 1
+	default:
+		return 3
+	}
 }
 
 // nameNegative gives an image request an empty negative prompt where Radiance would refuse it for
