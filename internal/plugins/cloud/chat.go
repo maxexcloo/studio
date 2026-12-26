@@ -212,22 +212,24 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 		if err != nil {
 			return "", err
 		}
-		var reply struct {
-			Choices []struct{ Message struct{ Content string } }
-			Usage   radiance.Usage
-		}
-		start := time.Now()
-		err = client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-		if ctx.Err() == nil {
-			db.AddSample(store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
-				PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
-		}
-		if err != nil {
-			return "", err
-		}
-		if len(reply.Choices) == 0 {
-			return "", errors.New("The cloud chat gateway returned no reply")
-		}
-		return reply.Choices[0].Message.Content, nil
+		return retry(ctx, chatDelay, func() (string, error) {
+			var reply struct {
+				Choices []struct{ Message struct{ Content string } }
+				Usage   radiance.Usage
+			}
+			start := time.Now()
+			err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
+			if ctx.Err() == nil {
+				db.AddSample(store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+					PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
+			}
+			if err != nil {
+				return "", err
+			}
+			if len(reply.Choices) == 0 {
+				return "", errors.New("The cloud chat gateway returned no reply")
+			}
+			return reply.Choices[0].Message.Content, nil
+		})
 	}
 }
