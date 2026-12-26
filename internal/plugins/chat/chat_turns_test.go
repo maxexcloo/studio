@@ -11,16 +11,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A chat turn sends a message's images to a model that reads them, stops on request keeping what
 // it wrote, and reruns after a regenerate or an edit, removing the messages it replaces.
 func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
-	t.Parallel()
+	savedDelays := chat.RetryDelays
+	chat.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { chat.RetryDelays = savedDelays })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -43,15 +47,18 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 				<-r.Context().Done()
 				return
 			}
-			switch last {
-			case `"cut"`:
+			switch {
+			case last == `"cut"`:
 				w.Header().Set("Content-Type", "text/event-stream")
 				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Half\"},\"finish_reason\":null}]}\n\n")
 				return
-			case `"busy"`:
+			case len(body.Messages) >= 2 && string(body.Messages[len(body.Messages)-2].Content) == `"Half"` && strings.Contains(last, "cut off"):
+				w.Header().Set("Content-Type", "text/event-stream")
+				return
+			case last == `"busy"`:
 				http.Error(w, `{"error":{"message":"the model is busy"}}`, http.StatusServiceUnavailable)
 				return
-			case `"long"`:
+			case last == `"long"`:
 				http.Error(w, `{"error":{"message":"the KV cache cannot hold this prompt; try a shorter prompt"}}`, http.StatusBadRequest)
 				return
 			}
