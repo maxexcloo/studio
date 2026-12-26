@@ -251,7 +251,7 @@ var reach = map[string]string{
 	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
 
 	"POST /api/plugins/taste/refresh":                "refresh_taste",
-	"POST /api/plugins/taste/prompts":                "no: the composer's prompt ideas; Chat and MCP results follow taste only when asked (#3896), so a client writes its own from the taste tool",
+	"POST /api/plugins/taste/prompts":                "no: the composer's prompt ideas; Chat and MCP results follow taste only when asked, so a client writes its own from the taste tool",
 	"PATCH /api/plugins/taste/profile":               "edit_taste",
 	"DELETE /api/plugins/taste/profile":              "reset_taste",
 	"POST /api/plugins/taste/reset":                  "reset_taste",

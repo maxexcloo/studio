@@ -4,7 +4,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 
 ## Owner's Rules
 
-What the owner asks for again and again. Each section starts with the rules in one line each, with an example, then the detail that carries them out. Check every change against these first; #3896 holds the don'ts. A rule here wins over an older habit in the code.
+What the owner asks for again and again. Each section starts with the rules in one line each, with an example, then the detail that carries them out. Check every change against these first, and ask the owner before building what one rules out. A rule here wins over an older habit in the code.
 
 ### Labels & Text
 
@@ -17,7 +17,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - A time beside a title is the title's size, faded, and apart from any icon.
 - No raw text on everyday screens: models by name, never an ID, slug, path, provider or raw error (`Flux 2`, not `flux-2-dev`).
 - Inside a label, articles, conjunctions and prepositions of three letters or fewer stay lower case (`Save to List`, `Recreate in Composer`) and longer ones are capitalised (`Remove From Library`, `Made With This`). One thing keeps one word everywhere: a job is `Waiting`, then `Stopped` by `Stop` (never Queued or Cancelled; `Cancel` only closes a dialog), a cap is a `Limit`, and every `⋯` button is named `More`, or `More for X` on a row.
-- One filled primary action per view, named by its bare verb (`Save`, `Create`, `Compare`); add a noun only when ambiguous. Consequential actions sit in a Danger Zone or row menu and confirm via `ui/confirm.tsx` (no question mark in the title).
+- One filled primary action per view, named by its bare verb (`Save`, `Create`, `Compare`); add a noun only when ambiguous. Consequential actions sit in a Danger Zone or row menu and confirm via `ui/confirm.tsx` (no question mark in the title), which closes at once rather than staying open while the action runs.
 - Every control says what it does: a setting row carries a one-line `hint`, a named option or a menu row whose label doesn't say what happens a one-line `description`, and a button without text, or with a bare verb outside a dialog's footer, a tooltip (`label` or `title`), which is its name and, where a shortcut presses it and doesn't just open its menu, the key after it (`Like (F)`, from `Button` `keys`), unless it sits in a row whose hint already explains it. Self-evident rows (`Delete`, `Rename…`, `Copy Link`) and model names take none. Explanations are sentence case, in the third person (`Returns…`, `Frees…`) unless they tell the reader what to do (`Leave blank to clear.`), and end with a full stop (a bare value such as `Default`, a count or a name doesn't), say what happens and when to use it, and never say why something is unavailable. A `description` is two to five words and at most 32 characters (`Saves this view.`, `One tile per chat.`), so it shows whole in a phone's menu, and one that only restates its label is dropped.
 
 ### Menus & Pickers
@@ -28,6 +28,8 @@ What the owner asks for again and again. Each section starts with the rules in o
 - A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
 - The chosen option carries a check after its name, everywhere.
 - The same picker everywhere for the same choice: one model picker with the same family headings, one Filters panel.
+- Picking applies at once: a click adds and another removes, with no `Add`, `Use` or confirm button (References, LoRAs).
+- Model pickers carry no descriptions or capability notes, only state and usual time.
 - Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or icon action buttons.
 - On desktop `Animate`, `Edit`, `Recreate` and `Upscale` show their name and a small dropdown arrow in every action bar (viewer, selection, Dream, Review, Chat's results); `Like`, `Dislike` and `⋯` stay icons, and a phone's bar is icons only. `Animate` continues a clip, so on a video, or a selection of clips alone, its button, menu, rows and Chat's calls say `Extend`. `More Like This` sits in `Recreate` with its runs wherever that menu shows, before `Run Again`, whose submenu leads with a `Same Seed` box; Dream's own, which steers its next ideas, is `Steer Dream Toward This`. A clip's `Edit` adds change templates and `Custom…` only where a video model takes a clip. A clip no upscaler makes larger keeps `Upscale`, whose menu says `Already at the Largest Size` in its models' place. The viewer of Browse's sources names every action on desktop (`Import`, `Recreate`), with no Comments action: comments show in Details.
 - A session's or comparison's menu keeps `Show in Gallery` in a section of its own, right above `Delete` or `Archive`; a chat's sits with `Copy Chat Link` there.
@@ -82,6 +84,9 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Settings holds only an account's own choices and records (Dream, Projects, Taste); Studio-wide ones, Library's records included, are Administration, which only administrators see.
 - Nothing shows for a plugin that is off: no control, row, menu item or hint, neither greyed nor explained.
 - What the model or context can't do is hidden, never explained (`Negative Prompt` goes; its text stays in the draft).
+- Sizes and resolutions a model can't make natively are never offered, nor made by a hidden upscale; the default is the model's own size, about 1 MP where it names none.
+- An empty prompt offers ideas, never templates or sample prompts, and the composer carries no hint text beyond its placeholder.
+- Dream's lists of what it varies ship in code, not as settings.
 - Admin and fleet internals stay in Administration: file variants, model IDs, workers, quota counters.
 - Short lists show three rows, then `Show More (N)`; Activity's jobs always sit in a box.
 - Tags show through `ui/tag-list.tsx` wherever they appear: a list longer than two rows shows those two and `Show All (N)`, which shows the rest until `Show Less`.
@@ -103,6 +108,9 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Whatever takes an item to the composer from a viewer, Studio's or Browse's, or a comparison opens it as a layer over it (`features/composer/over.ts` `useOpenComposer`), and `Paint Mask…` its mask editor first: Back, Escape, Close and a send return to the item as it was. From tiles, pages and menus elsewhere it opens as its own page.
 - One menu or layer closes at a time; an outside tap closes it without passing through.
 - Ratings are thumbs up and down everywhere, and update at once on every surface.
+- Nothing is liked on someone's behalf: `Accept` and `Skip` are neutral, and only `Like` or picking a winner likes. What Dream had disliked stays in Discards until its owner deletes it.
+- `Title & Notes…` sits in Details and `⋯`, never on the viewer's bars, which hold no prompt box or shortcuts icon either.
+- Dream's cards have no right-click or hold menu; holding or right-clicking `Dislike` offers its reasons, which are never asked for otherwise.
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
 - Ratings are `Like` (thumbs up) and `Dislike` (hide). `Dislike` hides immediately without a toast, offering `Undo Dislike` (or `Undo` for bulk selection). Shortcuts: `D` dislikes, `F` likes everywhere; decks add `A` (Accept) and `S` (Skip), with `Undo` in two spots (the top toolbar after the kind or view shown, and the bottom action bar before `Like`), and Dream shows its ready count on its kind menu trigger (`All 3`) and options. The viewer adds `A` on a Dream discard, where `Accept` takes `Dislike`'s place.
 - Unavailable actions grey out in menus; the gallery selection bar shows only applicable actions, laid out as the viewer's bar: the create actions, a hairline, `Like`, `Dislike` and `⋯`, which holds the rest (`Compare` included). Finishing a selection action clears selection except for failed items.
@@ -130,8 +138,11 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Notices are rare: errors, `Undo` and what has nowhere else to confirm; no `Done`, `Cleared` or `Up to Date`.
 - A click always shows something happened, in place (the row's state changes; an Upkeep run says what it found).
 - Empty and loading states are one short Title Case line, centred both ways (`No Projects`), with no box or button.
-- Errors are short and prevented where possible; failed work retries and switches model by itself, shown only in Activity.
+- Errors are short, show for 5 s and are prevented where possible; failed work retries and switches model by itself, shown only in Activity.
 - Media is as large as it can be, between the bars and never covered or cropped; opening it is instant.
+- The gallery shows finished work only, newest first unless sorted otherwise, and folding runs or chats never reorders it.
+- The viewer's Full Screen and hiding its bars are one mode, its thumbnail strip starts hidden, and its items never wrap from last to first.
+- Dream's page has no title, status line or ready notice over the deck; status, limits and `Resume` live in its `⋯`.
 - Motion is quick and subtle: whatever opens also closes with motion, never slowly.
 - Opening and closing feel native, not jumpy: a menu, select or popup grows out of its trigger's side as it fades in, a dialog scales up a little, a phone's sheet slides up on a spring, and each goes back the way it came, a little faster. They take about 150–250 ms, move only by `transform` and `opacity`, and nothing changes size or place as it opens.
 - A box whose content changes grows or shrinks to fit rather than jumping: the composer, popups, sheets, dialogs and cards. Motion is one family, from the theme's durations and easings, and never slows a gesture, scrolling or typing.
