@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -204,10 +206,15 @@ func (b Brief) Instruction() string {
 	} else {
 		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
 	}
-	angles := "eye level, low angle, high angle, overhead, point of view"
+	angleList := []string{"eye level", "low angle", "high angle", "overhead", "point of view"}
 	if shots > 1 {
-		angles = "eye level, low angle, high angle, overhead, over-the-shoulder, point of view"
+		angleList = []string{"eye level", "low angle", "high angle", "overhead", "over-the-shoulder", "point of view"}
 	}
+	keptAngles := slices.DeleteFunc(angleList, b.avoids)
+	if len(keptAngles) == 0 {
+		keptAngles = []string{"eye level"}
+	}
+	angles := strings.Join(keptAngles, ", ")
 	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + angles + ") and one purposeful camera behavior with its speed: tracking shot, push in or dolly in, pull out, truck, pan, tilt, arc (orbit), crane, handheld, whip pan, zoom, rack focus, or static. " + b.cameraLead() + " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
@@ -234,7 +241,11 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	} else {
 		cuts := ""
 		if shots > 1 {
-			cuts = " Name each cut in the prose with the new shot's size and angle (\"The view cuts to a close-up of her hands ...\", \"A hard cut to a low angle on ...\")."
+			secondCut := `"A hard cut to a low angle on ..."`
+			if b.avoids("low angle") {
+				secondCut = `"A hard cut to a medium shot on ..."`
+			}
+			cuts = ` Name each cut in the prose with the new shot's size and angle ("The view cuts to a close-up of her hands ...", ` + secondCut + `).`
 		}
 		speech := ""
 		if b.Audio {
@@ -418,10 +429,56 @@ func (b Brief) Check(w *Written) string {
 	if !b.wantsSlow() && slowCue.MatchString(text) {
 		return "Your prompt uses slow-motion or lagging phrasing when normal real-time speed is wanted; rewrite the motion at crisp, natural 1x speed without slow-motion or lag cues."
 	}
+	if len(b.Never) > 0 {
+		descriptive := h3.Descriptive(text)
+		var forbidden []string
+		for _, phrase := range b.Never {
+			if taste.Mentions(descriptive, phrase) {
+				forbidden = append(forbidden, `"`+phrase+`"`)
+			}
+		}
+		if len(forbidden) > 0 {
+			return "Your prompt includes " + strings.Join(forbidden, ", ") + ", which the person's taste says never to include; rewrite it without them."
+		}
+	}
 	if w.Prompt = b.Finish(text); w.Prompt == "" {
 		return "Your reply had no prompt."
 	}
 	return ""
+}
+
+// avoids reports whether option matches a phrase the person's taste dislikes or never includes.
+func (b Brief) avoids(option string) bool {
+	key := taste.Key(option)
+	if key == "" {
+		return false
+	}
+	for _, phrase := range b.Never {
+		if taste.Mentions(option, phrase) || taste.Mentions(phrase, option) {
+			return true
+		}
+	}
+	for _, line := range b.Taste {
+		for _, prefix := range []string{"Less of: ", "What they dislike: ", prompts.NeverLead} {
+			body, ok := strings.CutPrefix(line, prefix)
+			if !ok {
+				continue
+			}
+			if prefix == "What they dislike: " {
+				if taste.Mentions(body, option) || strings.Contains(" "+taste.Key(body)+" ", " "+key+" ") {
+					return true
+				}
+				continue
+			}
+			for part := range strings.SplitSeq(body, ",") {
+				part = strings.TrimSpace(strings.TrimSuffix(part, "."))
+				if part != "" && (taste.Mentions(option, part) || taste.Mentions(part, option)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (b Brief) wantsSlow() bool {

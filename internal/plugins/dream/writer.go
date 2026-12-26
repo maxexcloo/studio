@@ -80,8 +80,10 @@ type writing struct {
 	project    *project
 	steering   []string
 	// notes are the latest things the person told Chat about their taste.
-	notes     []string
-	excluded  []string
+	notes    []string
+	excluded []string
+	// avoided are explicit words and tags the account dislikes while Dream's taste is on.
+	avoided   []string
 	direction int
 	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
@@ -116,9 +118,29 @@ type writing struct {
 	sized   bool
 }
 
+// softDislikes lists the explicit words and tags the account dislikes while Dream's taste is on.
+func softDislikes(steering taste.Steering) []string {
+	if !steering.On {
+		return nil
+	}
+	return append(steering.Dislikes.IDs("words"), steering.Dislikes.IDs("tags")...)
+}
+
+func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note) []string {
+	sampled := steering
+	if rng != nil {
+		sampled = steering.Sampled(rng, sampledTaste)
+	}
+	lines := sampled.Lines()
+	for _, n := range notes {
+		lines = append(lines, "Their note: "+n.Text)
+	}
+	return lines
+}
+
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
-	w.steering, w.excluded, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), b.count
+	w.steering, w.excluded, w.avoided, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering), b.count
 	w.explicit = b.account.Access.Features["uncensoredModels"]
 	if b.steering.On {
 		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
@@ -133,7 +155,7 @@ func (b builder) history(w *writing) error {
 	if w.kind == "image" {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
 		}
 		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
@@ -434,6 +456,12 @@ func (w writing) problem(prompt string) string {
 	}
 	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
 		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
+	}
+	if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
+		return excluded(prompt, []string{phrase}) &&
+			(w.project == nil || !excluded(w.project.Brief.Description+" "+w.project.Brief.Styles, []string{phrase}))
+	}); i >= 0 {
+		return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes.`
 	}
 	own := normalised(prompt)
 	for _, l := range w.liked {
@@ -881,15 +909,19 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 // writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
 // model, LoRAs and size (on another model only its pictures carry over), and has the motion writer
 // write the second take anew from the opening picture, so the takes differ by more than their seed.
-func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, never []string) error {
+func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, steering taste.Steering) error {
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.SourceID == nil || len(in.Prompts) >= c.Members {
 		return nil
 	}
 	var liked base
+	var notes []taste.Note
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		liked, err = baseOf(ctx, tx, a.ID, *c.SourceID, "video")
+		if err == nil && steering.On && s.Taste != nil && s.Taste.Notes != nil {
+			notes, _ = s.Taste.Notes(ctx, tx, a.ID, shownNotes)
+		}
 		return err
 	}); err != nil {
 		return err
@@ -904,7 +936,11 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	takeIn := in
 	takeIn.Params = maps.Clone(in.Params)
 	take = withInputs(take, takeIn)
-	take.clip = clipWriting{excluded: never}
+	take.clip = clipWriting{
+		excluded: steering.Phrases(),
+		taste:    clipTasteLines(steering, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), notes),
+		avoided:  softDislikes(steering),
+	}
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
 	}
@@ -931,14 +967,16 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
 // on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
-// project's Animate theme; what their taste never includes; and any candidate LoRAs offered for the
-// motion writer to select only where they fit.
+// project's Animate theme; their taste lines, exclusions and disliked phrases; and any candidate
+// LoRAs offered for the motion writer to select only where they fit.
 type clipWriting struct {
 	opening, closing int64
 	theme            string
 	// modifier is an Animate modifier's instruction the clip tries, folded into its motion.
 	modifier string
+	taste    []string
 	excluded []string
+	avoided  []string
 	offered  []lora
 	about    map[string]string
 	known    library.LoRAs
@@ -975,7 +1013,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Never: w.excluded}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Taste: w.taste, Never: w.excluded}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}
@@ -1074,8 +1112,8 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if c.Source == "extend" && normalised(h3.Descriptive(written.Prompt)) == normalised(h3.Descriptive(sourcePrompt)) {
 			return "Your prompt repeats the previous clip's prompt; continue from where it ended with new action instead of replaying it."
 		}
-		if excluded(written.Prompt, w.excluded) {
-			return "Your prompt includes something their taste says never to include."
+		if i := slices.IndexFunc(w.avoided, func(phrase string) bool { return excluded(written.Prompt, []string{phrase}) }); i >= 0 {
+			return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`
 		}
 		return ""
 	})
