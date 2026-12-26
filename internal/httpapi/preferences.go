@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -166,7 +167,7 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		if !lookup(w, err) {
 			return
 		}
-		if setup && !a.Settings.File.Has("radiance.url") {
+		if setup && !a.Settings.File.Has("radiance.url") && !config.HasEnv("radiance.url") {
 			stored, err := a.DB.Settings(r.Context())
 			if !lookup(w, err) {
 				return

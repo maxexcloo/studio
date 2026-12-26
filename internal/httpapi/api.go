@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/benchmark"
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
@@ -293,7 +294,10 @@ func (a API) sameOrigin(r *http.Request) bool {
 			o.Scheme == p.Scheme && effectivePort(o) == effectivePort(p) {
 			return true
 		}
-		unset := a.PublicURL == "" || (a.Settings != nil && !a.Settings.File.Has("server.public-url"))
+		unset := a.PublicURL == ""
+		if !unset && a.Settings != nil {
+			unset = a.Settings.Running["server.public-url"].Source == "" && !a.Settings.File.Has("server.public-url") && !config.HasEnv("server.public-url")
+		}
 		return unset && r.Host != "" && strings.EqualFold(o.Host, r.Host)
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
