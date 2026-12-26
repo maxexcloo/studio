@@ -18,6 +18,7 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
+import { TextLink } from "../../../ui/text-link";
 import Metadata from "./metadata";
 import { Placed } from "./plugins";
 
@@ -133,7 +134,21 @@ export default function Upkeep() {
                 <Show when={s()?.available && !s()?.dev}>
                   <Row
                     label="Install Update"
-                    hint={`Installs Studio ${s()!.latest} and restarts Studio.`}
+                    hint={
+                      <>
+                        Installs Studio {s()!.latest} and restarts Studio.
+                        <Show when={s()?.releaseUrl}>
+                          {(url) => (
+                            <>
+                              {" "}
+                              <TextLink href={url()} target="_blank" rel="noreferrer">
+                                Release Notes
+                              </TextLink>
+                            </>
+                          )}
+                        </Show>
+                      </>
+                    }
                   >
                     <Button
                       size="sm"
@@ -230,6 +245,16 @@ export default function Upkeep() {
       >
         Studio downloads Studio {updateStatus.data?.latest}, verifies its SHA-256 checksum, replaces
         the binary and restarts. Unfinished work then resumes.
+        <Show when={updateStatus.data?.releaseUrl}>
+          {(url) => (
+            <>
+              {" "}
+              <TextLink href={url()} target="_blank" rel="noreferrer">
+                Release Notes
+              </TextLink>
+            </>
+          )}
+        </Show>
       </Confirm>
     </>
   );

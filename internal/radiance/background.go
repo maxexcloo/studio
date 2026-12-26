@@ -202,6 +202,14 @@ func (b *Background) Touch() {
 	}
 }
 
+// IdleFor reports whether nobody has used Studio for at least d.
+func (b *Background) IdleFor(d time.Duration) bool {
+	if b == nil || d <= 0 {
+		return true
+	}
+	return b.now().Sub(time.Unix(0, b.touched.Load())) >= d
+}
+
 // open reports whether vision work may run now: inside the window, or once Studio has been unused
 // for the idle time.
 func (b *Background) open(now time.Time) bool {

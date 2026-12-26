@@ -34,6 +34,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/studio-agent/ cmd/studio-agent/
 COPY internal/agent/ internal/agent/
+COPY internal/updater/ internal/updater/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio-agent ./cmd/studio-agent
@@ -43,6 +44,7 @@ FROM scratch AS agent
 COPY --from=agent-build /studio-agent /studio-agent
 COPY --from=agent-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY LICENSE NOTICE /
+ENV STUDIO_CONTAINER=1
 USER 1000:1000
 ENTRYPOINT ["/studio-agent"]
 

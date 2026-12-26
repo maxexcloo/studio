@@ -15,7 +15,11 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/updater"
 )
+
+// version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
 	if err := run(); err != nil {
@@ -25,6 +29,17 @@ func main() {
 }
 
 func run() error {
+	exePath, _ := updater.ExecutablePath()
+	updater.CleanupOld(exePath)
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Println(version)
+		return nil
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "update" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runUpdate(ctx, exePath, os.Args[2:])
+	}
 	flags := flag.NewFlagSet("studio-agent", flag.ContinueOnError)
 	listen := flags.String("listen", "", "address to serve on, such as :8790")
 	loras := flags.String("lora-dir", "", "folder LoRAs download into (Radiance's lora-dir)")
@@ -46,7 +61,7 @@ func run() error {
 		}
 	}
 	if *maxBytes < 1 || flags.NArg() > 0 {
-		return errors.New("usage: studio-agent --listen <address> --lora-dir <dir> --model-dir <dir> --key-env <name> [--radiance-config <file>] [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>]")
+		return errors.New("usage: studio-agent [--listen <address> --lora-dir <dir> --model-dir <dir> --key-env <name> [--radiance-config <file>] [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>] | update [--check] [--force] | version]")
 	}
 	key, err := secret(*keyEnv)
 	if err != nil {
