@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
-import { libraryQueries } from "../../data/cache/library";
+import { downloadsQuery } from "../../data/cache/library-keys";
 import { connection } from "../../queries/events";
 import { gated } from "../../queries/gate";
 import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
@@ -16,7 +16,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { ProgressRing } from "../../ui/progress";
-import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
+import { setWantedJob, stale, summary, UNHEALTHY } from "./status";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
@@ -35,7 +35,7 @@ function Glyph() {
     jobs = useQueueJobs(),
     services = useServices(),
     transfers = useQuery(() =>
-      gated(libraryQueries.downloads(), isAdmin(me) && !!deployment.data?.agent, null),
+      gated(downloadsQuery(), isAdmin(me) && !!deployment.data?.agent, null),
     );
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
   const downloads = () => transfers.data?.downloads ?? [];

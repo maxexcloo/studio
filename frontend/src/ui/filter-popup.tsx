@@ -6,11 +6,10 @@ import { sortedBy } from "../lib/sort";
 import { Button } from "./button";
 import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
-import { Section } from "./group";
 import { Icon } from "./icon";
 import { byFamily } from "./menu-items";
-import { UseDefault } from "./picker-chip";
 import { Popup } from "./popup";
+import { Section, UseDefault } from "./section";
 
 /** A single-choice filter: Any (the empty value), then each option. */
 export type FilterFacet = {

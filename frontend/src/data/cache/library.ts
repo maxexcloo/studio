@@ -9,7 +9,10 @@ import type {
   LibraryFleetModel,
   StudioResponse,
 } from "../../api/types.gen.ts";
+import { downloadsQuery, libraryKeys, withDownload } from "./library-keys.ts";
 import { infiniteQueryOptions, queryOptions } from "./options.ts";
+
+export { libraryKeys, withDownload };
 
 export type {
   AgentDownload,
@@ -21,36 +24,7 @@ export type {
   LibraryFleetModel,
 };
 
-/** A listing with `download` in place of the one it updates, or added first. */
-export const withDownload = <T extends { downloads: AgentDownload[] | null }>(
-  listing: T | undefined,
-  download: AgentDownload,
-): T | undefined =>
-  listing && {
-    ...listing,
-    downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
-  };
 type LibraryPage = StudioResponse<"GET /api/library/items/{kind}">;
-
-/** Every Library query sits under one root, which the plugin's events refresh. */
-export const libraryKeys = {
-  all: ["plugin", "library"],
-  duplicates: (kind: string) => ["plugin", "library", "duplicates", kind],
-  files: ["plugin", "library", "files"],
-  // Under files, so whatever refreshes the files listing refreshes this too.
-  downloads: ["plugin", "library", "files", "downloads"],
-  fleet: ["plugin", "library", "fleet"],
-  fleetConfig: ["plugin", "library", "fleet", "config"],
-  hub: (q: string, kind: string) => ["plugin", "library", "hub", q, kind],
-  hubFiles: (repo: string, kind: string) => ["plugin", "library", "hub-files", repo, kind],
-  items: (kind: string) => ["plugin", "library", "items", kind],
-  loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
-  loraUsage: ["plugin", "library", "lora-usage"],
-  loras: (model: string) => ["plugin", "library", "loras", model],
-  models: ["plugin", "library", "models"],
-  templates: (kind: string) => ["plugin", "library", "templates", kind],
-  versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
-} as const;
 
 export const libraryQueries = {
   /** Records of `kind` that share a name, by that name; models and profiles only. */
@@ -60,11 +34,7 @@ export const libraryQueries = {
       queryKey: libraryKeys.duplicates(kind),
     }),
   /** Only the downloads in flight, which Activity shows; administrators only. */
-  downloads: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/library/downloads"),
-      queryKey: libraryKeys.downloads,
-    }),
+  downloads: downloadsQuery,
   /** The model and LoRA files beside Radiance and the downloads in flight; administrators only. */
   files: () =>
     queryOptions({

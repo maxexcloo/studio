@@ -8,7 +8,7 @@ import { ready } from "../../queries/client";
 import { useModelTimes } from "../../queries/models";
 import { DISLIKE, LIKE } from "../../ui/icon";
 import { PILL, TileButton } from "../../ui/tile-corners";
-import { timeLeft, useNow } from "../activity/model";
+import { timeLeft, useNow } from "../activity/status";
 
 // One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
 const [playing, setPlaying] = createSignal(0, { ownedWrite: true });
@@ -98,7 +98,7 @@ const PHASE: Record<string, string> = {
  * reports no steps, and its progress along the foot; the queue stops it.
  */
 export function TileUpscale(props: { job: StoreJob }) {
-  const now = useNow(),
+  const now = useNow(() => props.job.status === "running"),
     times = useModelTimes();
   const percent = () => {
     if (props.job.status !== "running") return "";

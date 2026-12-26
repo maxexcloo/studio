@@ -1,0 +1,49 @@
+import { Check } from "lucide";
+import { Show } from "solid-js";
+
+import { Icon } from "./icon";
+
+/**
+ * A selectable item's tick: in its picture's corner, or `inline` in a row or a card's heading; `n`
+ * numbers it where the order of what is picked matters. `hover` leaves it out until it is on or its
+ * `group` is hovered or focused, where the screen has a hover; a touch screen always shows it.
+ */
+export const Tick = (props: { on?: boolean; inline?: boolean; n?: number; hover?: boolean }) => (
+  <span
+    class={[
+      "pointer-events-none grid size-6 shrink-0 place-items-center rounded-full border-2",
+      props.inline ? "border-muted" : "absolute top-(--tile-inset) left-(--tile-inset)",
+      props.on
+        ? [
+            "tick bg-accent text-accent-foreground",
+            props.inline ? "border-accent" : "border-on-media",
+          ]
+        : !props.inline && "border-on-media/80 bg-veil",
+      props.hover &&
+        !props.on &&
+        "transition-opacity duration-(--duration-fast) [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-focus-visible:opacity-100",
+    ]}
+  >
+    <Show when={props.on}>
+      <Show when={props.n} fallback={<Icon of={Check} class="size-3.5" />}>
+        <span class="text-xs font-semibold tabular-nums">{props.n}</span>
+      </Show>
+    </Show>
+  </span>
+);
+
+/**
+ * The accent ring around what is selected, with its container's corners. In a `flat` phone grid,
+ * whose tiles meet edge to edge, it dims the picture instead; it goes before the tick, which shows
+ * over it.
+ */
+export const Ring = (props: { flat?: boolean }) => (
+  <span
+    class={[
+      "pointer-events-none absolute inset-0 rounded-[inherit]",
+      props.flat
+        ? "max-md:bg-veil md:z-1 md:ring-3 md:ring-accent md:ring-inset"
+        : "z-1 ring-3 ring-accent ring-inset",
+    ]}
+  />
+);
