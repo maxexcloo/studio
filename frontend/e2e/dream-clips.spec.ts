@@ -16,14 +16,15 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
     };
   });
   await open(page, "/chat");
-  // Dream mounts ahead, hidden, once the app is idle.
+  // Dream stays idle while hidden: it neither fetches nor plays its clip until shown.
   const video = page.locator("video");
-  await expect(video).toHaveCount(1, { timeout: 15_000 });
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(video).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { plays: number }).plays)).toBe(0);
 
   const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused);
   await tab(page, "Dream").click();
+  await expect(video).toHaveCount(1, { timeout: 15_000 });
   await expect.poll(paused).toBe(false);
   // The card's own controls, along its foot, pause it and play it on.
   const card = page.locator("[class*='touch-none']");
