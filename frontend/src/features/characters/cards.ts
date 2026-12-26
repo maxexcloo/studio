@@ -42,16 +42,23 @@ export function useCards() {
     usable().find((m) => work.isSuccess && m.id === work.data.imageModel) ?? firstReady(usable());
   const cardOf = (role: Role) =>
     cards.isSuccess ? cards.data.cards?.find((c) => c.role === role) : undefined;
-  /** What makes a card now: an editor from a picture of them, and without one only a face from words. */
+  /** What makes a card now: an editor (or reference-capable model) from a picture, falling back to maker with an appearance prompt. */
   const modelFor = (m: Making, role: Role) => {
     if (!cardOf(role)) return undefined;
-    if (sourcesOf(m, role).length) return editor();
-    return role === "face" && m.appearance.trim() ? maker() : undefined;
+    if (sourcesOf(m, role).length) {
+      return (
+        editor() ??
+        usable().find((x) => (x.caps.references ?? 0) > 0) ??
+        (m.appearance.trim() ? maker() : undefined)
+      );
+    }
+    return m.appearance.trim() ? maker() : undefined;
   };
   const make = (role: Role) => {
     const m = making()!,
       model = modelFor(m, role)!,
-      sources = sourcesOf(m, role).slice(0, model.caps.references || 1);
+      takesRefs = model.caps.edit || (model.caps.references ?? 0) > 0,
+      sources = takesRefs ? sourcesOf(m, role).slice(0, model.caps.references || 1) : [];
     track(m.run, role, 0);
     const size = dimensions(cards.data!.aspect, PIXELS, model.caps);
     void submit

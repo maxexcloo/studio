@@ -14,9 +14,10 @@ import (
 // Reuse describes a new run from gallery items: Run Again on any model, with the same seed or with
 // the item as its reference, and their bulk forms.
 type Reuse struct {
-	Prompt *string `json:"prompt,omitempty"`
-	Model  string  `json:"model,omitempty"`
-	Kind   string  `json:"kind,omitempty"`
+	Prompt  *string  `json:"prompt,omitempty"`
+	Prompts []string `json:"prompts,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Kind    string   `json:"kind,omitempty"`
 	// Settings change the item's, each one set replacing its own.
 	Settings  store.Settings `json:"settings,omitzero"`
 	Reference bool           `json:"reference,omitempty"`
@@ -105,7 +106,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 // such as uploads with no prompt or model, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
 func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
-	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount {
+	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
 		return nil, nil, ErrInvalidJob
 	}
 	jobs, skipped := []store.Job{}, []int64{}
@@ -113,6 +114,33 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		item, err := q.db.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
+		}
+		if len(r.Prompts) > 0 {
+			made := 0
+			for _, p := range r.Prompts {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				each := r
+				each.Prompt, each.Prompts = &p, nil
+				if each.Count <= 0 {
+					each.Count = 1
+				}
+				job, err := ReuseJob(item, each)
+				if errors.Is(err, ErrInvalidJob) {
+					continue
+				}
+				if err != nil {
+					return nil, nil, err
+				}
+				jobs = append(jobs, job)
+				made++
+			}
+			if made == 0 {
+				skipped = append(skipped, id)
+			}
+			continue
 		}
 		job, err := ReuseJob(item, r)
 		if errors.Is(err, ErrInvalidJob) {

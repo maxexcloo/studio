@@ -76,15 +76,26 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
 
   const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
+  /** Splits multi-line custom input into separate prompts when running without the assistant. */
+  const splitLines = (text: string) => {
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    return lines.length > 1 ? lines : [text.trim()];
+  };
   // The assistant writes the change; with Review Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
     if (!model || !writing()) {
       if (!("change" in ask)) return;
-      return m.kind === "image"
-        ? edit(m, ask.change)
-        : again(m, { prompt: withChange(m.prompt, ask.change) });
+      const list = splitLines(ask.change);
+      for (const item of list) {
+        if (m.kind === "image") void edit(m, item);
+        else void again(m, { prompt: withChange(m.prompt, item) });
+      }
+      return;
     }
     const context = contextOf(m);
     if (!review.first() && m.kind === "image")
@@ -95,14 +106,17 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       );
     reviewPrompt({
       kind: m.kind,
-      write: () => proposeChange(m, ask, model, context),
-      run: (prompt) =>
-        again(m, {
-          prompt,
+      write: () => proposeChange(m, ask, model, context, { variants: choices.count(m) }),
+      run: async (result) => {
+        const list = Array.isArray(result) ? result : [result];
+        const baseOpts = {
           seed: m.settings.seed,
           enhance: OFF,
           enhanceAddOns: enhance.addOnsFallback().filter((a) => a === GUIDES),
-        }),
+        };
+        for (const prompt of list)
+          await again(m, { ...baseOpts, prompt, ...(list.length > 1 ? { count: 1 } : {}) });
+      },
       settings: () => recreating(m),
     });
   };
@@ -111,9 +125,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);
-    const run = (prompt: string) =>
+    const runOne = (prompt: string) =>
       m.kind === "video" ? jobs.editClip(m, prompt, generationModel!) : edit(m, prompt);
-    if (!model || !writing()) return "change" in ask && run(ask.change);
+    const run = async (result: string | string[]) => {
+      const list = Array.isArray(result) ? result : [result];
+      for (const prompt of list) await runOne(prompt);
+    };
+    if (!model || !writing()) {
+      if ("change" in ask) void run(splitLines(ask.change));
+      return;
+    }
     if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,

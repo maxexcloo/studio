@@ -702,11 +702,12 @@ func (s *service) askChange(ctx context.Context, a store.Account, input assistan
 		reply += `
 Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
 	}
-	varies := input.Variants > 1 && input.Mode == actionRecreate
+	varies := input.Mode == actionRecreate || input.Mode == actionEdit
 	varying := ""
 	if varies {
+		want := variationCount(max(input.Variants, 4))
 		varying = fmt.Sprintf(`
-Only when the person asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they ask for, from 2 to %d. Vary only what they name. %s For any other change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, variationRules)
+Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, want, maxVariations, variationRules)
 	}
 	draft := assistantDraft{Action: offered[0]}
 	combined := strings.TrimSpace(input.Context)

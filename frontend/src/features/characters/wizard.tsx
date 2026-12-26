@@ -189,6 +189,34 @@ function Steps(props: {
 
   const missing = () =>
     ROLES.filter(({ role }) => !m().pictures[role] && !cards.running(role) && cards.can(role));
+  const generateAll = () => {
+    const now = m();
+    if (!now.source && !now.words.trim()) return;
+    const runCards = () => {
+      change({ step: "pictures" });
+      for (const { role } of missing()) cards.make(role);
+    };
+    if (!writes() || (now.appearance.trim() && (now.appearance !== wrote || from === start()))) {
+      runCards();
+      return;
+    }
+    from = start();
+    setWriting(true);
+    change({ step: "pictures", appearance: "" });
+    void write({ ...now, appearance: "" })
+      .then((appearance) => {
+        if (appearance && !making()?.appearance) {
+          wrote = appearance;
+          change({ appearance });
+        }
+        for (const { role } of missing()) cards.make(role);
+      })
+      .catch((e: Error) => {
+        from = "";
+        toast.error(e.message);
+      })
+      .finally(() => setWriting(false));
+  };
   return (
     <>
       <Sheet
@@ -199,16 +227,24 @@ function Steps(props: {
         footer={
           <DialogFooter
             leading={
-              <Show when={last() && missing().length}>
-                <Button
-                  variant="secondary"
-                  title={missing().length === 1 ? `Make ${missing()[0]!.label}` : undefined}
-                  onClick={() => missing().forEach(({ role }) => cards.make(role))}
-                >
-                  <Icon of={Sparkles} />
-                  {missing().length === 1 ? "Make" : "Make All"}
-                </Button>
-              </Show>
+              <>
+                <Show when={step() === "start" && (m().source || m().words.trim()) && writes()}>
+                  <Button variant="secondary" pending={writing()} onClick={generateAll}>
+                    <Icon of={Sparkles} />
+                    Generate Prompt & Images
+                  </Button>
+                </Show>
+                <Show when={last() && missing().length}>
+                  <Button
+                    variant="secondary"
+                    title={missing().length === 1 ? `Make ${missing()[0]!.label}` : undefined}
+                    onClick={() => missing().forEach(({ role }) => cards.make(role))}
+                  >
+                    <Icon of={Sparkles} />
+                    {missing().length === 1 ? "Make" : "Make All"}
+                  </Button>
+                </Show>
+              </>
             }
           >
             <Button variant="tertiary" onClick={() => close(true)}>
@@ -281,6 +317,7 @@ function Steps(props: {
               write={writes() ? () => write(m()) : undefined}
               pending={writing()}
               disabled={
+                !m().source &&
                 !m().name.trim() &&
                 !m().appearance.trim() &&
                 !m().words.trim() &&

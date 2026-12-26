@@ -50,10 +50,27 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 // loaded count from the queue state's `done`, as do those that finish between two readings; one
 // that leaves while waiting was stopped.
 const seen = new Map<number, Map<number, StoreJob>>();
+export type Bucket = "image" | "video" | "audio" | "upscale" | "dream";
+export const BUCKET_LABELS: Record<Bucket, string> = {
+  image: "Images",
+  video: "Videos",
+  audio: "Audio",
+  upscale: "Upscales",
+  dream: "Dream",
+};
+export const bucketOf = (job: StoreJob): Bucket => {
+  if (isDream(job)) return "dream";
+  if (job.action === "upscale") return "upscale";
+  if (job.kind === "video") return "video";
+  if (job.kind === "audio") return "audio";
+  return "image";
+};
+
 /** A run's jobs in one section; `done` and `total` count every job its run has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
   section: Section;
+  bucket: Bucket;
   group: number;
   dream: boolean;
   jobs: StoreJob[];
@@ -88,6 +105,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
     return {
       id: `${section} ${group}`,
       section,
+      bucket: bucketOf(run[0]),
       group,
       dream: isDream(run[0]),
       jobs: run,
@@ -139,6 +157,80 @@ export function placedRun(shown: Entry[], waiting: Map<number, number>, id: stri
       ? Math.max(...above.jobs.filter((j) => waiting.has(j.id)).map((j) => rest.indexOf(j.id))) + 1
       : 0,
   };
+}
+
+/**
+ * Computes `{ ids, position }` for `POST /api/queue/position` to place `moving` waiting jobs
+ * immediately before `before` or immediately after `after` in the server's waiting line.
+ */
+export function placedBlock(
+  waiting: Map<number, number>,
+  moving: number[],
+  target: { before?: number[]; after?: number[] },
+) {
+  const picked = moving.filter((id) => waiting.has(id));
+  const movingSet = new Set(picked);
+  const rest = [...waiting.keys()].filter((id) => !movingSet.has(id));
+  if (target.before?.length) {
+    const spots = target.before.map((id) => rest.indexOf(id)).filter((i) => i >= 0);
+    if (spots.length) return { ids: picked, position: Math.min(...spots) };
+  }
+  if (target.after?.length) {
+    const spots = target.after.map((id) => rest.indexOf(id)).filter((i) => i >= 0);
+    if (spots.length) return { ids: picked, position: Math.max(...spots) + 1 };
+  }
+  return { ids: picked, position: 0 };
+}
+
+export type BucketGroup = {
+  bucket: Bucket;
+  label: string;
+  dream: boolean;
+  jobs: number;
+  blocks: { entry: Entry; rows: number }[];
+  waitingIds: number[];
+};
+
+export type SectionGroup = {
+  section: Section;
+  jobs: number;
+  buckets: BucketGroup[];
+};
+
+/**
+ * Groups entries into Status sections (Running, Waiting, Failed), and inside each section
+ * separates generation types (Images, Videos, Audio, Upscales) and Dream (always last).
+ * Non-Dream buckets follow the queue order of their earliest job so whatever runs next shows first.
+ */
+export function groupSections(rows: Entry[], limit: number): SectionGroup[] {
+  const out: SectionGroup[] = [];
+  let left = limit;
+  for (const e of rows) {
+    if (left <= 0) break;
+    let sec = out.find((s) => s.section === e.section);
+    if (!sec) out.push((sec = { section: e.section, jobs: 0, buckets: [] }));
+    let bucket = sec.buckets.find((b) => b.bucket === e.bucket);
+    if (!bucket) {
+      bucket = {
+        bucket: e.bucket,
+        label: BUCKET_LABELS[e.bucket],
+        dream: e.dream,
+        jobs: 0,
+        blocks: [],
+        waitingIds: [],
+      };
+      // Keep Dream clearly separated at the end of each section.
+      const dreamAt = sec.buckets.findIndex((b) => b.dream);
+      if (!e.dream && dreamAt >= 0) sec.buckets.splice(dreamAt, 0, bucket);
+      else sec.buckets.push(bucket);
+    }
+    bucket.blocks.push({ entry: e, rows: left });
+    bucket.jobs += e.jobs.length;
+    for (const j of e.jobs) if (j.status === "queued") bucket.waitingIds.push(j.id);
+    sec.jobs += e.jobs.length;
+    left -= e.jobs.length;
+  }
+  return out;
 }
 
 /** Whether a running job has taken over twice its model's usual time here. */
