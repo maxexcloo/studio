@@ -1,8 +1,10 @@
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 
-// Clips held whole, oldest first: a few past the ones coming up, so Undo finds the last judged.
-const KEEP = 8;
+// Clips held whole, oldest first: bounded tighter on phones to prevent iOS WebContent jetsam reloads.
+const keepLimit = () => (desktop() ? 8 : 3);
+const aheadLimit = () => (desktop() ? undefined : 2);
 // A clip that takes longer (ms) to load shows a slow connection, which then loads only the next one ahead.
 const SLOW = 4000;
 const held = new Map<number, string>();
@@ -21,7 +23,7 @@ export async function loadAhead(clips: StoreMedia[]) {
   wanted = clips;
   if (loading) return;
   loading = true;
-  for (let m; (m = wanted.slice(0, slow ? 1 : undefined).find((c) => !held.has(c.id)));) {
+  for (let m; (m = wanted.slice(0, slow ? 1 : aheadLimit()).find((c) => !held.has(c.id)));) {
     const { id } = m,
       began = performance.now();
     try {
@@ -33,8 +35,9 @@ export async function loadAhead(clips: StoreMedia[]) {
       // It loads as its card comes up instead.
       wanted = wanted.filter((c) => c.id !== id);
     }
+    const max = keepLimit();
     for (const [old, url] of held) {
-      if (held.size <= KEEP) break;
+      if (held.size <= max) break;
       if (wanted.some((c) => c.id === old)) continue;
       URL.revokeObjectURL(url);
       held.delete(old);

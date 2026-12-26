@@ -100,6 +100,8 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session)
 	data, ok := a.videoFrame(w, r, session.Account.ID, n, at)
 	if ok {
 		w.Header().Set("Content-Type", "image/webp")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Set("Vary", "Cookie")
 		http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
 	}
 }

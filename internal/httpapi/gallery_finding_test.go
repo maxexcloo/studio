@@ -560,7 +560,6 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], items[1]):          400,
 		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[1]):           400,
 		fmt.Sprintf(`{"mediaIds":[%d,999999]}`, items[1]):                404,
-		`{"mediaIds":[` + strings.Repeat("1,", 26) + `1]}`:               400,
 		fmt.Sprintf(`{"mediaIds":[%d,%d],"vary":{}}`, items[1], more[0]): 400,
 	} {
 		apitest.Request(t, f, "POST", url, body, nil, status).Body.Close()

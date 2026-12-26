@@ -10,7 +10,7 @@ import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
-import { maxVariants, strengthSweep, variantCount } from "./compare";
+import { strengthSweep, variantCount } from "./compare";
 import { LoraAxis } from "./compare-lora";
 import { draft, randomSeed, updateDraft, type Compare } from "./draft";
 import { ModelList } from "./model-list";
@@ -185,7 +185,7 @@ function CompareBody(props: { adding: boolean }) {
                 value={c()!.values.length}
                 onChange={(n) => set({ values: seeds(n) })}
                 min={2}
-                max={maxVariants}
+                max={100}
               />
               <Button
                 variant="ghost"

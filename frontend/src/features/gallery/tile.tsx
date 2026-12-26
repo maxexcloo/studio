@@ -44,8 +44,8 @@ const ACTION_MARKS: Record<string, typeof Check> = {
   edit: Pencil,
   upscale: Maximize2,
 };
-/** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
-const THUMB_REACH = 640;
+/** The widest, in effective pixels (DPR capped at 2), a tile shows the 512 px thumbnail before switching to display. */
+const THUMB_REACH = 768;
 const RETRIES = 3;
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
@@ -135,8 +135,8 @@ export function Tile(props: {
     props.reason ?? (!desktop() && props.show.differences !== "never" ? props.badge : undefined);
   const image = () => props.item.kind === "image";
   const audio = () => props.item.kind === "audio";
-  // A tile wider than the thumbnail covers shows the display copy.
-  const large = () => image() && props.box.width * devicePixelRatio > THUMB_REACH;
+  // Cap DPR at 2 so 3x phones keep gallery grid tiles on 512 px thumbnails instead of 2560 px display copies.
+  const large = () => image() && props.box.width * Math.min(devicePixelRatio, 2) > THUMB_REACH;
   const src = () => {
     const base = (large() || fallback() ? displayUrl : thumbUrl)(props.item);
     return tries() ? `${base}${base.includes("?") ? "&" : "?"}retry=${tries()}` : base;

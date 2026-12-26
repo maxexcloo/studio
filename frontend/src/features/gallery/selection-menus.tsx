@@ -20,7 +20,6 @@ import { choices, type Kind } from "./state";
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
 /** The most images one comparison holds, as the Compare plugin allows. */
-const MAX_COMPARED = 26;
 
 type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) => void };
 
@@ -202,16 +201,13 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   ];
 };
 
-/** Compare, for 2 to 26 selected images, opening the comparison it makes. */
+/** Compare, for 2 or more selected images, opening the comparison it makes. */
 export function useCompareSelected() {
   const me = useMe(),
     compare = useCompareMedia(),
     navigate = useNavigate();
   return (sel: Applied): MenuItem | undefined =>
-    hasPlugin(me, "compare") &&
-    sel.picked[0]?.kind === "image" &&
-    sel.picked.length >= 2 &&
-    sel.picked.length <= MAX_COMPARED
+    hasPlugin(me, "compare") && sel.picked[0]?.kind === "image" && sel.picked.length >= 2
       ? {
           label: "Compare",
           onSelect: () =>

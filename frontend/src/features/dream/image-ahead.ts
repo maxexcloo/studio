@@ -1,10 +1,11 @@
 import { displayUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import { slowLink } from "../shell/warm";
 
-// Images held decoded, oldest first: a few past the upcoming window so Undo still finds them.
-const KEEP = 12;
-const AHEAD = 8;
+// Images held decoded, oldest first: bounded tighter on phones to avoid iOS WebContent memory pressure.
+const keepLimit = () => (desktop() ? 12 : 5);
+const aheadLimit = () => (desktop() ? 8 : 3);
 const SLOW_AHEAD = 2;
 const held = new Map<string, HTMLImageElement>();
 let wanted: string[] = [];
@@ -19,7 +20,7 @@ const urlOf = (m: StoreMedia) => (m.kind === "video" ? posterUrl(m) : displayUrl
 export function warmDeckImages(media: readonly StoreMedia[], opts?: { skipSlow?: boolean }) {
   const slow = slowLink();
   if (opts?.skipSlow && slow) return;
-  const urls = media.slice(0, slow ? SLOW_AHEAD : AHEAD).map(urlOf);
+  const urls = media.slice(0, slow ? SLOW_AHEAD : aheadLimit()).map(urlOf);
   for (const url of urls) {
     const img = held.get(url);
     if (img) {
@@ -48,8 +49,9 @@ async function drain() {
       if (held.get(url) === img) held.delete(url);
       wanted = wanted.filter((u) => u !== url);
     }
+    const max = keepLimit();
     for (const old of held.keys()) {
-      if (held.size <= KEEP) break;
+      if (held.size <= max) break;
       if (wanted.includes(old)) continue;
       held.delete(old);
     }

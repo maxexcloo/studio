@@ -33,7 +33,7 @@ import { choices, galleryPage, kindAt } from "../gallery/state";
 import { listing } from "../iterate/shown";
 import { iterating } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { page, setPage } from "../shell/pages";
+import { dockBar, page, setPage, type Page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import {
@@ -293,20 +293,33 @@ function Docked() {
     if (!popupOpen) close();
   };
 
-  const wanted = () =>
-    open() ||
-    (iterating()
-      ? !listing()
-      : !!gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review");
-  // On desktop kept once built, hidden where it isn't wanted, so coming back to a gallery doesn't
-  // build it again. A phone's page scrolls with the window and takes its place back as it shows,
-  // which a dock still in the page beneath would move.
-  const built = createMemo<boolean>((was) => (!!was && desktop()) || wanted());
+  const wantedOn = (p: Page) => {
+    if (open()) return true;
+    if (p === "iterate") return !listing();
+    const kind = kindAt(`/${p}`);
+    if (!kind || (kind === "audio" && !models.list("audio").length)) return false;
+    return !selecting(kind) && choices(kind).view !== "review";
+  };
+  const wanted = () => wantedOn(page());
+  // Keep the dock mounted once built so page swipes can animate it smoothly in and out 1:1 with the finger.
+  const built = createMemo<boolean>((was) => !!was || wanted());
+  dockBar.wantedOn = wantedOn;
+  onCleanup(() => {
+    if (dockBar.wantedOn === wantedOn) dockBar.wantedOn = undefined;
+  });
 
   return (
     <Show when={built()}>
       <div
-        hidden={!wanted()}
+        ref={(el) => {
+          dockBar.el = el;
+          onCleanup(() => {
+            if (dockBar.el === el) dockBar.el = undefined;
+          });
+        }}
+        data-dock-hidden={!wanted() ? "" : undefined}
+        aria-hidden={!wanted() ? "true" : undefined}
+        inert={!wanted()}
         class={[
           "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
           // Clear of Iterate's list of sessions (iterate.tsx), with Chat's side padding beside the sidebar.

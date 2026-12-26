@@ -18,7 +18,7 @@ import {
   writingStep,
 } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
-import { compareProblem, loraVariants, maxVariants, variantCount } from "./compare";
+import { compareProblem, loraVariants, variantCount } from "./compare";
 import {
   chooseModel,
   composer,
@@ -169,21 +169,10 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
   ].filter((r): r is Blocker => !!r);
 }
 
-/** What stops a comparison, which a plain list of too many values fixes by dropping the last. */
+/** What stops a comparison from running. */
 function compareBlocker(d: Draft, p: MediaModel, all: MediaModel[]): Blocker | undefined {
-  const c = d.compare!,
-    why = compareProblem(c, p, all);
-  if (!why) return;
-  const trim = c.values.length > maxVariants;
-  return {
-    why,
-    fix: trim
-      ? {
-          label: "Choose Fewer Variants",
-          apply: () => updateDraft({ compare: { ...c, values: c.values.slice(0, maxVariants) } }),
-        }
-      : undefined,
-  };
+  const why = compareProblem(d.compare!, p, all);
+  return why ? { why } : undefined;
 }
 
 /** Whether the draft edits its reference picture. */
