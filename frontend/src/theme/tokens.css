@@ -249,7 +249,6 @@
   --dock-clear: calc(4.5rem + var(--dock-bottom));
   /* Chat's and Create's composers alike, wide enough for chips and actions on one line. */
   --composer-width: 56rem;
-  --card-surface: var(--surface);
 
   --backdrop: rgb(0 0 0 / 0.5);
   --blur-surface: 12px;
@@ -269,6 +268,7 @@
 
 :root,
 [data-theme] {
+  --card-surface: var(--surface);
   --surface-translucent: color-mix(in srgb, var(--background) 82%, transparent);
   --overlay-translucent: color-mix(in srgb, var(--overlay) 88%, transparent);
   --surface-hover: color-mix(in oklab, var(--surface) 92%, var(--foreground) 8%);

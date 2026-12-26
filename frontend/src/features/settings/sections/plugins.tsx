@@ -399,7 +399,7 @@ function Setting(props: {
           <Row
             label={label()}
             hint={hint()}
-            stack={s().kind !== "number" || s().key === "server.port"}
+            stack={s().kind !== "number" || s().key === "server.port" || diverged()}
             onDefault={diverged() ? putBack : undefined}
           >
             <Show

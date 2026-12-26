@@ -55,7 +55,7 @@ type Auth struct {
 	Issuer          string `yaml:"issuer" doc:"Single sign-on identity provider address." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Single sign-on client ID for Studio." example:"studio"`
 	ClientSecretEnv string `yaml:"client-secret-env" doc:"Environment variable holding the single sign-on secret." example:"STUDIO_AUTH_CLIENT_SECRET"`
-	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Allow administrator password sign-in while single sign-on is on." default:"false"`
+	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Allows administrator password sign-in while single sign-on is on." default:"false"`
 	ClientSecret    string `yaml:"-"`
 }
 
