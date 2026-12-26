@@ -49,12 +49,16 @@ func newGrokUsage(src *grokUsageSource) (*grokUsage, error) {
 	if src == nil {
 		return nil, nil
 	}
+	endpoint := strings.TrimRight(src.URL, "/") + "/v8/management"
+	if _, err := remote.New(endpoint, "", 15*time.Second); err != nil {
+		return nil, fmt.Errorf("grok-usage.url: %w", err)
+	}
 	key, err := plugin.Env("grok-usage.management-key-env", src.KeyEnv)
 	if err != nil {
 		return nil, err
 	}
 	// Grok's billing sometimes takes over five seconds to answer.
-	client, err := remote.New(strings.TrimRight(src.URL, "/")+"/v8/management", key, 15*time.Second)
+	client, err := remote.New(endpoint, key, 15*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("grok-usage.url: %w", err)
 	}
@@ -108,13 +112,26 @@ func (g *grokUsage) quota(ctx context.Context) (used float64, resets time.Time, 
 }
 
 func (g *grokUsage) refresh() {
-	readings := g.fetch(context.Background())
+	readings, ok := g.fetch(context.Background())
+	now := time.Now()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for i, reading := range readings {
+	if !ok {
+		kept := make([]textCredit, 0, len(g.current))
 		for _, last := range g.current {
-			if reading.Used == nil && last.Label == reading.Label && last.Used != nil && !resetBy(last.ResetsAt, time.Now()) {
-				readings[i] = last
+			if last.Used != nil && !resetBy(last.ResetsAt, now) {
+				kept = append(kept, last)
+			}
+		}
+		if len(kept) > 0 {
+			readings = kept
+		}
+	} else {
+		for i, reading := range readings {
+			for _, last := range g.current {
+				if reading.Used == nil && last.Label == reading.Label && last.Used != nil && !resetBy(last.ResetsAt, now) {
+					readings[i] = last
+				}
 			}
 		}
 	}
@@ -127,7 +144,7 @@ func resetBy(resetsAt string, now time.Time) bool {
 	return err == nil && !at.After(now)
 }
 
-func (g *grokUsage) fetch(ctx context.Context) []textCredit {
+func (g *grokUsage) fetch(ctx context.Context) ([]textCredit, bool) {
 	var credentials struct {
 		Files []struct {
 			AuthIndex string `json:"auth_index"`
@@ -136,7 +153,7 @@ func (g *grokUsage) fetch(ctx context.Context) []textCredit {
 		} `json:"files"`
 	}
 	if g.client.JSON(ctx, "GET", "/credentials", nil, &credentials) != nil {
-		return []textCredit{grokUnknown("Grok", "CLIProxyAPI's credentials could not be read")}
+		return []textCredit{grokUnknown("Grok", "CLIProxyAPI's credentials could not be read")}, false
 	}
 	var accounts []string
 	for _, f := range credentials.Files {
@@ -154,7 +171,7 @@ func (g *grokUsage) fetch(ctx context.Context) []textCredit {
 		requests.Go(func() { out[i] = g.account(ctx, index, label) })
 	}
 	requests.Wait()
-	return out
+	return out, true
 }
 
 func (g *grokUsage) account(ctx context.Context, index, label string) textCredit {

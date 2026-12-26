@@ -84,19 +84,45 @@ func hasType[T error](err error) bool {
 	return ok
 }
 
-// Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
-// they stand, 503 while a model cannot be served yet, 424 when Radiance cannot be reached at all
-// (unlike the gateway's 502, 503 and 504, which the web client retries as a Studio restart), and
-// any other failure as 502.
+// Upstream answers a failed Radiance call without leaking internal paths, addresses or credentials:
+// safe refusals (4xx) pass through as they stand, 503 while a model cannot be served yet, 424 when
+// Radiance cannot be reached at all (unlike the gateway's 502, 503 and 504, which the web client
+// retries as a Studio restart), and any other failure as 502.
 func Upstream(w http.ResponseWriter, err error) {
 	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		status := http.StatusBadGateway
+		if response.Status >= 400 && response.Status < 500 || response.Status == http.StatusServiceUnavailable {
+			status = response.Status
+		}
+		if radiance.Refused(err) {
+			Problem(w, status, radiance.LoadRefusal)
+			return
+		}
+		if reason := radiance.LoadFailure(response.Code); reason != "" {
+			Problem(w, status, reason)
+			return
+		}
+		safe := radiance.SafeMessage(response.Message)
+		if response.Status >= 500 || (response.Message != "" && safe == "") {
+			slog.Warn("Radiance request", "status", response.Status, "error", err)
+		}
 		switch {
 		case response.Status >= 400 && response.Status < 500:
-			Problem(w, response.Status, response.Message)
+			if safe == "" {
+				if response.Status == http.StatusTooManyRequests {
+					safe = "Radiance is busy right now"
+				} else {
+					safe = "Radiance refused the request"
+				}
+			}
+			Problem(w, response.Status, safe)
 		case response.Status == http.StatusServiceUnavailable:
-			Problem(w, response.Status, response.Error())
+			if safe == "" {
+				safe = "Radiance is temporarily unavailable"
+			}
+			Problem(w, response.Status, safe)
 		default:
-			Problem(w, http.StatusBadGateway, response.Error())
+			Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
 		}
 		return
 	}

@@ -531,6 +531,9 @@ func (s *service) post(w http.ResponseWriter, r *http.Request, a store.Account) 
 
 // fetchPost reads a post and its comments; the post is nil when its feed leaves it out.
 func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*post, []comment, error) {
+	if subreddit != "" && s.hides(subreddit) {
+		return nil, nil, nil
+	}
 	path := "/comments/" + id
 	if subreddit != "" {
 		path = "/r/" + subreddit + path
@@ -539,15 +542,19 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*p
 	if sort != "" {
 		sorted += "?sort=" + sort
 	}
-	details := s.details(ctx, sorted)
+	detailsCtx, cancelDetails := context.WithCancel(ctx)
+	defer cancelDetails()
+	details := s.details(detailsCtx, sorted)
 	body, err := s.client.Download(ctx, s.client.Base.String()+path+".rss", nil)
 	if err != nil {
+		cancelDetails()
 		slog.Warn("Redlib request failed", "error", err)
 		return nil, nil, media.ImportError{Status: 502, Message: "Redlib didn't answer; try again shortly"}
 	}
 	defer body.Close()
 	page, comments, err := readFeed(body)
 	if err != nil {
+		cancelDetails()
 		return nil, nil, media.ImportError{Status: 502, Message: "Redlib answered with a feed Studio can't read"}
 	}
 	found := details()
@@ -621,6 +628,10 @@ func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account)
 		plugin.Problem(w, 400, "Choose a Reddit share link")
 		return
 	}
+	if s.hides(subreddit) {
+		plugin.Problem(w, 404, "Reddit has no post for that share link")
+		return
+	}
 	to, err := s.client.Redirect(r.Context(), "/r/"+subreddit+"/s/"+code)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
@@ -632,7 +643,7 @@ func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account)
 		target = &url.URL{}
 	}
 	found := permalink.FindStringSubmatch(target.Path)
-	if found == nil {
+	if found == nil || (found[1] == "r" && s.hides(found[2])) {
 		plugin.Problem(w, 404, "Reddit has no post for that share link")
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -89,4 +90,13 @@ type change struct {
 
 func (s *service) changed(account, id int64, action string) {
 	s.Publish(account, "changed", change{ID: id, Action: action})
+}
+
+func (s *service) providerFor(kind, model string) store.Provider {
+	if s.Cloud != nil && s.Cloud.Generation != nil {
+		if c, ok := s.Cloud.Generation(model); ok && c.Kind == kind {
+			return store.ProviderCloud
+		}
+	}
+	return queue.ReusedProvider(kind, model)
 }

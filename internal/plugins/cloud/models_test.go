@@ -242,6 +242,10 @@ func TestGenericChatGatewayWithoutCloudPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// ResolveModel strips Studio's cloud/ prefix even on a cold cache before Models() is called.
+	if got := shared.Gateway.ResolveModel("cloud/clip-embed"); got != "clip-embed" {
+		t.Fatalf("cold ResolveModel(cloud/clip-embed) = %q, want clip-embed", got)
+	}
 	models, err := shared.Models(t.Context())
 	if err != nil {
 		t.Fatal(err)

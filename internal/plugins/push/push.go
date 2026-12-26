@@ -193,15 +193,20 @@ func (s *Service) job(account int64, kind string, value any) {
 		return
 	}
 	gallery := "/images"
-	if job.Kind == "video" {
+	switch job.Kind {
+	case "video":
 		gallery = "/videos"
+	case "audio":
+		gallery = "/audio"
 	}
 	msg := Notification{Title: "Generation Failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
 		msg.Title, msg.Body = "Generation Finished", "Your generation is ready in Studio."
 		if len(job.ResultIDs) > 0 {
 			msg.URL = fmt.Sprintf("%s/%d", gallery, job.ResultIDs[0])
-			msg.ThumbnailURL = fmt.Sprintf("/api/media/%d/thumb", job.ResultIDs[0])
+			if job.Kind != "audio" {
+				msg.ThumbnailURL = fmt.Sprintf("/api/media/%d/thumb", job.ResultIDs[0])
+			}
 		}
 	}
 	s.enqueue(pending{account, kind, msg})

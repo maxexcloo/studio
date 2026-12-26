@@ -157,7 +157,11 @@ func levenshtein(a, b string) int {
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
 func MediaLinks(m store.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
-	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("/%ss/%d", m.Kind, m.ID)}
+	gallery := "/" + m.Kind + "s"
+	if m.Kind == "audio" {
+		gallery = "/audio"
+	}
+	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("%s/%d", gallery, m.ID)}
 }
 
 // ToolRefusal gives the caller Studio's reason when it is the caller's to fix.

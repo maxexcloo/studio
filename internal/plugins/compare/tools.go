@@ -104,10 +104,10 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			}
 			args.Prompt = cmp.Or(strings.TrimSpace(args.Prompt), item.Prompt)
 			if args.Vary != nil {
-				inherit(&args.Vary.Base, item)
+				inherit(&args.Vary.Base, item, s.providerFor)
 			}
 			for i := range args.Variants {
-				inherit(&args.Variants[i], item)
+				inherit(&args.Variants[i], item, s.providerFor)
 			}
 		}
 		if err := s.namedModels(ctx, a, args.Variants, args.Vary); err != nil {
@@ -230,9 +230,9 @@ func (s *service) namedModels(ctx context.Context, a store.Account, variants []v
 
 // inherit fills in what a variant leaves out from the item its comparison starts from: the item's
 // kind and model, and on that model its settings under the variant's own, one result each.
-func inherit(variant *variantInput, item store.Media) {
+func inherit(variant *variantInput, item store.Media, provider func(kind, model string) store.Provider) {
 	if variant.Model == "" {
-		variant.Kind, variant.Model, variant.Provider = item.Kind, item.Model, queue.ReusedProvider(item.Kind, item.Model)
+		variant.Kind, variant.Model, variant.Provider = item.Kind, item.Model, provider(item.Kind, item.Model)
 	}
 	if variant.Kind != item.Kind || variant.Model != item.Model {
 		return

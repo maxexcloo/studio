@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -314,8 +315,11 @@ func pollError(status string, raw json.RawMessage) error {
 	if radiance.IsBillingError(0, msg, string(raw)) {
 		return errors.New(radiance.BillingErrorMessage)
 	}
+	if safe := radiance.SafeMessage(msg); safe != "" {
+		return fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(safe, 240))
+	}
 	if msg != "" {
-		return fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(msg, 240))
+		slog.Warn("Cloud video failed with internal detail", "status", status, "detail", radiance.Truncate(msg, 500))
 	}
 	return fmt.Errorf("cloud video ended with status %s", status)
 }

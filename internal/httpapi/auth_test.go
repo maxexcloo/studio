@@ -351,3 +351,44 @@ func TestAdminRenameMovesAPasswordAccountsUsernameBesideOIDC(t *testing.T) {
 	apitest.Request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", bob), `{"name":"robert"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"robert","password":"correct horse"}`, nil, 204).Body.Close()
 }
+
+func TestSameOriginEnforcesEnvConfiguredPublicURL(t *testing.T) {
+	t.Setenv("STUDIO_SERVER_PUBLIC_URL", "https://studio.example.org")
+	dir := t.TempDir()
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "local"}, "https://studio.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := config.Settings(nil)
+	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil)}
+	handler := (httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, PublicURL: "https://studio.example.org"}).Handler()
+
+	// HTTP downgrade on the same Host must be rejected when public-url is set via env var.
+	req := httptest.NewRequest("POST", "http://studio.example.org/api/auth/logout", nil)
+	req.Host = "studio.example.org"
+	req.Header.Set("Origin", "http://studio.example.org")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("http origin downgrade answered %d, want 403", rec.Code)
+	}
+
+	// Matching configured public-url origin is allowed.
+	req = httptest.NewRequest("POST", "https://studio.example.org/api/auth/logout", nil)
+	req.Host = "studio.example.org"
+	req.Header.Set("Origin", "https://studio.example.org")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("matching origin answered %d, want 204", rec.Code)
+	}
+}

@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -113,7 +112,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		}
 		for i, item := range items {
 			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, requests[i], item.ID)
+				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, s.providerFor(item.Kind, item.Model), item.Model, requests[i], item.ID)
 			if err != nil {
 				return err
 			}
@@ -141,7 +140,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if len(input.Variants) > 0 {
 			return submission{}, errInput
 		}
-		variants, err := input.Vary.variants()
+		variants, err := input.Vary.variants(s.providerFor)
 		if err != nil {
 			return submission{}, err
 		}
@@ -315,8 +314,10 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
-		result, err := tx.ExecContext(ctx, "UPDATE comparison_variants SET job_id=? WHERE comparison_id=? AND position=? AND job_id IS ?",
-			jobs[0].ID, id, position, old)
+		result, err := tx.ExecContext(ctx, `UPDATE comparison_variants SET job_id=?
+			WHERE comparison_id=? AND position=? AND job_id IS ?
+			AND EXISTS (SELECT 1 FROM comparisons WHERE id=? AND account_id=? AND archived_at IS NULL)`,
+			jobs[0].ID, id, position, old, id, a.ID)
 		if err != nil {
 			return err
 		}

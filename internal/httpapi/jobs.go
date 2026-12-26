@@ -72,7 +72,11 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
 		}
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, model.Metadata.LoRABaseModels, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
+		var loraBases []string
+		if !model.NoLoRAs() {
+			loraBases = model.Metadata.LoRABaseModels
+		}
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
