@@ -50,14 +50,6 @@ const (
 	similarPause = 14 * 24 * time.Hour
 )
 
-// contentRule is how explicit an idea may be.
-func contentRule(explicit bool) string {
-	if explicit {
-		return "Explicit content is allowed: where their taste or brief is sensual or explicit, keep the idea so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where their taste and brief are not."
-	}
-	return "Don't make it any more sexual or explicit than their taste or brief already is."
-}
-
 // visualDirections take turns giving each new idea one open visual choice.
 var visualDirections = []string{
 	"Lead with an action caught at one instant, its effect visible in the same moment.",
@@ -156,7 +148,7 @@ func (b builder) history(w *writing) error {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		exploratory := b.settings.Exploration == "exploratory"
 		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, w.explicit, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
 		}
 		if w.kind == "video" {
@@ -296,7 +288,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		`In "hook", say in a few words what makes someone stop on the idea: something happening, about to happen or just happened, tension, humor, surprise, tenderness or a detail worth a second look. Choose a concept that has one. Now and then a quiet, simple picture is right, where their taste likes them; its hook says why.`,
 		`In "title", name what is particular about the idea in two to five plain words in title case, such as "Street Food at Dusk" or "Fisherman Mending Nets", without the medium, camera or style.`,
 		"Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
-		prompts.AmericanEnglish, contentRule(w.explicit))
+		prompts.AmericanEnglish, prompts.Content(w.explicit))
 	system = append(system, "Write for the "+w.kind+" model "+w.model+".")
 	if w.kind != "video" {
 		system = append(system, guide)
@@ -405,6 +397,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Action != "" {
 		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
+	}
+	if l.Pose != "" {
+		idea = append(idea, "Where the idea shows a person, pose them "+l.Pose+", or another pose as particular that suits the moment better.")
 	}
 	if l.Expression != "" || l.Gaze != "" {
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
@@ -640,7 +635,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	system := prompts.Lines(
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
-		prompts.Data("the prompt"),
+		prompts.Data("the prompt"), prompts.Content(w.explicit),
 		prompts.AmericanEnglish, prompts.JSON(shape), guide,
 	)
 	var extra []string
@@ -799,7 +794,7 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		goal = "Write a fresh variation of this loved image idea for the image model " + targetModel + " following its prompting guide below. Keep the subject and visual appeal the person loved, vary the pose, framing, setting detail or moment, and match this model's exact format and conventions. Remove idioms that harm this model."
 		craft = prompts.Craft
 	}
-	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), contentRule(a.Access.Features["uncensoredModels"]),
+	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(targetModel, guides))
 	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
@@ -958,6 +953,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 		excluded: steering.Phrases(),
 		taste:    clipTasteLines(steering, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), notes),
 		avoided:  softDislikes(steering),
+		explicit: a.Access.Features["uncensoredModels"],
 	}
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
@@ -999,6 +995,7 @@ type clipWriting struct {
 	offered  []lora
 	about    map[string]string
 	known    library.LoRAs
+	explicit bool
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -1033,7 +1030,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 	}
 	sourcePrompt := c.Prompt
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Context: w.context, Scene: c.Prompt, Taste: w.taste, Never: w.excluded, Explicit: w.explicit}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}
@@ -1228,7 +1225,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	if strings.Contains(c.Prompt, "[Shot 2]") {
 		theme += " multiple shots"
 	}
-	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Theme: theme, Guides: guides, Never: never}
+	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Theme: theme, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &store.Media{Kind: "image"}
 	}
@@ -1245,7 +1242,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	} else {
 		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
 	}
-	system := prompts.Lines(goal, prompts.Data("the prompt"), contentRule(a.Access.Features["uncensoredModels"]),
+	system := prompts.Lines(goal, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(in.Model, guides))
 	user := prompts.Lines("Prompt: "+c.Prompt, prompts.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *motion.Written) string {

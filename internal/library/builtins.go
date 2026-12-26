@@ -22,7 +22,7 @@ func builtInEntry(s Template) Entry {
 		Actions     []string      `json:"actions,omitempty"`
 		Group       TemplateGroup `json:"group,omitempty"`
 	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
-	return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}
+	return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data, Uncensored: s.Uncensored}
 }
 
 // builtIn is a built-in template as its Library record, enabled.
@@ -42,7 +42,7 @@ func sameWording(record, original Entry) bool {
 		return false
 	}
 	delete(a, "enabled")
-	return record.Name == original.Name && record.Description == original.Description && !record.Uncensored && reflect.DeepEqual(a, b)
+	return record.Name == original.Name && record.Description == original.Description && record.Uncensored == original.Uncensored && reflect.DeepEqual(a, b)
 }
 
 // withWording is the built-in's wording on a record, keeping whether it is enabled.

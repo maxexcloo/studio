@@ -49,6 +49,9 @@ type Brief struct {
 	Plan       *Plan
 	CameraHint string
 	Recent     []string
+	// Explicit lets the clip be as sensual or explicit as the theme or request for an account with
+	// Uncensored Models.
+	Explicit bool
 	// Taste carries the person's taste steering lines (likes, preferences and dislikes); Never is
 	// what the person's taste never includes.
 	Taste []string
@@ -294,6 +297,7 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	if len(b.Modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
+	add(prompts.Content(b.Explicit))
 	add(prompts.Taste(b.Taste))
 	add(prompts.Never(b.extraNever()))
 	add(prompts.Guide(b.Model, b.Guides))

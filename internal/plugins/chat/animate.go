@@ -76,7 +76,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, errGeneration
 	}
-	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Audio: video.Audio, Seconds: input.Seconds}, writerModel: input.Model}
+	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Audio: video.Audio, Seconds: input.Seconds, Explicit: a.Access.Features["uncensoredModels"]}, writerModel: input.Model}
 	for _, m := range models {
 		if m.ID == input.GenerationModel {
 			brief.Family = m.Metadata.FamilyName
