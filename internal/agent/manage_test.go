@@ -21,10 +21,12 @@ models:
     tp: 2
   image-model: &image
     model: /models/image.rad
-    variants: {fast: {tp: 2}}
+    variants: {fast: {tp: 2, model: /models/image.rad}}
   image-model-cpu:
     <<: *image
     tp: 1
+  image-pool:
+    pool: ["image-model", "image-model-cpu"]
 `
 
 func TestRenameChecksumAndMetadata(t *testing.T) {
@@ -99,7 +101,7 @@ func TestFleetEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	fleet, err := f.client.Fleet(t.Context())
-	if err != nil || len(fleet.Models) != 3 || fleet.Models[0].TP != 2 {
+	if err != nil || len(fleet.Models) != 4 || fleet.Models[0].TP != 2 {
 		t.Fatalf("fleet: %+v %v", fleet, err)
 	}
 	var refusal *Error
@@ -109,6 +111,7 @@ func TestFleetEdits(t *testing.T) {
 	for _, m := range []FleetModel{
 		{Name: "chat-model", TP: 1},
 		{Name: "chat-model", Model: f.models + "/new.rad"},
+		{Name: "image-pool", Pool: []string{"image-model"}},
 		{Name: "missing", Model: f.models + "/absent.rad"},
 		{Name: "outside", Model: "/etc/passwd"},
 	} {
@@ -116,9 +119,14 @@ func TestFleetEdits(t *testing.T) {
 			t.Errorf("%+v: expected a refusal, got %v", m, err)
 		}
 	}
+	// Editing a pool entry while echoing its unchanged pool succeeds.
+	fleet, err = f.client.SetFleetModel(t.Context(), fleet.Version, FleetModel{Name: "image-pool", Pool: []string{"image-model", "image-model-cpu"}, Aliases: []string{"img"}})
+	if err != nil {
+		t.Fatalf("edit pool entry with unchanged pool: %v", err)
+	}
 
 	pin := true
-	if text, err := f.client.PreviewRemoveFleetModel(t.Context(), fleet.Version, "image-model-cpu"); err != nil || strings.Contains(text, "image-model-cpu") {
+	if text, err := f.client.PreviewRemoveFleetModel(t.Context(), fleet.Version, "image-model-cpu"); err != nil || strings.Contains(text, "  image-model-cpu:") {
 		t.Fatalf("preview: %q %v", text, err)
 	}
 	fleet, err = f.client.SetFleetModel(t.Context(), fleet.Version, FleetModel{Name: "chat-model", Pin: &pin,
@@ -132,7 +140,7 @@ func TestFleetEdits(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(path)
 	text := string(raw)
-	for _, want := range []string{"# The fleet.", "# A chat model.", "aliases: [chat/chat-model, chat]", "variants: {fast: {tp: 2}}", "    <<: *image\n",
+	for _, want := range []string{"# The fleet.", "# A chat model.", "aliases: [chat/chat-model, chat]", "variants: {fast: {tp: 2, model: /models/image.rad}}", "    <<: *image\n",
 		"family: qwen", "pin: true", "  a-model:\n    model: " + f.models + "/new.rad\n    tp: 1\n  # A chat model."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("fleet file lacks %q:\n%s", want, text)
@@ -143,10 +151,10 @@ func TestFleetEdits(t *testing.T) {
 	if err := f.client.RestoreFleet(t.Context(), fleet.Version); err != nil {
 		t.Fatal(err)
 	}
-	if fleet, err = f.client.Fleet(t.Context()); err != nil || len(fleet.Models) != 3 {
+	if fleet, err = f.client.Fleet(t.Context()); err != nil || len(fleet.Models) != 4 {
 		t.Fatalf("restored: %+v %v", fleet, err)
 	}
-	if fleet, err = f.client.RemoveFleetModel(t.Context(), fleet.Version, "chat-model"); err != nil || len(fleet.Models) != 2 {
+	if fleet, err = f.client.RemoveFleetModel(t.Context(), fleet.Version, "chat-model"); err != nil || len(fleet.Models) != 3 {
 		t.Fatalf("remove: %+v %v", fleet, err)
 	}
 	noTemps(t, f.models)
@@ -177,10 +185,13 @@ func TestRenameRepointsFleet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"a-model": f.models + "/renamed.rad", "chat-model": "/models/chat.rad", "image-model": "/models/image-v2.rad", "image-model-cpu": "/models/image-v2.rad"}
+	want := map[string]string{"a-model": f.models + "/renamed.rad", "chat-model": "/models/chat.rad", "image-model": "/models/image-v2.rad", "image-model-cpu": "/models/image-v2.rad", "image-pool": ""}
 	for _, m := range fleet.Models {
 		if m.Model != want[m.Name] {
 			t.Errorf("%s: model %q, want %q", m.Name, m.Model, want[m.Name])
+		}
+		if m.Name == "image-model" && m.Variants["fast"]["model"] != "/models/image-v2.rad" {
+			t.Errorf("variant model not repointed: %+v", m.Variants)
 		}
 	}
 	raw, _ := os.ReadFile(filepath.Join(f.models, "radiance.yaml"))

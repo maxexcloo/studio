@@ -167,7 +167,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		return errors.New("could not read the partly downloaded file")
 	}
 	resumable := d.SHA256 != "" || d.source.HuggingFace
-	if !resumable && offset > 0 {
+	if (!resumable || offset > s.cfg.MaxBytes) && offset > 0 {
 		if err := restart(file, hash); err != nil {
 			return err
 		}
@@ -222,6 +222,9 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 			}
 			offset = 0
 		}
+	case res.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0:
+		// The partial file no longer fits the source; discard it and let retry start afresh.
+		return dropped{fmt.Errorf("the source answered HTTP %d", res.StatusCode)}
 	default:
 		err := fmt.Errorf("the source answered HTTP %d", res.StatusCode)
 		if keep = res.StatusCode >= 500; keep {

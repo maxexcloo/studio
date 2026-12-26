@@ -122,4 +122,26 @@ func TestSizingReadsGGUFAndSafetensorsHeaders(t *testing.T) {
 	if r, err := f.client.Sizing(t.Context(), "models", "wan.rad"); err != nil || r.Format != "" || r.WeightBytes != 0 {
 		t.Fatalf("rad sizing: %+v %v", r, err)
 	}
+
+	// Malformed headers (negative offsets, deeply nested arrays) fail safely to empty sizing.
+	negHeader := []byte(`{"a":{"dtype":"BF16","shape":[256],"data_offsets":[-10,512]}}`)
+	negST := append(binary.LittleEndian.AppendUint64(nil, uint64(len(negHeader))), negHeader...)
+	if got := readSafetensorsSizing(bytes.NewReader(negST)); got.WeightBytes != 0 {
+		t.Fatalf("negative safetensors offsets: %+v", got)
+	}
+	var nested bytes.Buffer
+	nested.WriteString("GGUF")
+	_ = binary.Write(&nested, binary.LittleEndian, uint32(3))
+	_ = binary.Write(&nested, binary.LittleEndian, uint64(0))
+	_ = binary.Write(&nested, binary.LittleEndian, uint64(1))
+	_ = binary.Write(&nested, binary.LittleEndian, uint64(1))
+	nested.WriteString("k")
+	_ = binary.Write(&nested, binary.LittleEndian, ggufArray)
+	for range maxGGUFNestDepth + 4 {
+		_ = binary.Write(&nested, binary.LittleEndian, ggufArray)
+		_ = binary.Write(&nested, binary.LittleEndian, uint64(1))
+	}
+	if got := readGGUFSizing(bytes.NewReader(nested.Bytes()), int64(nested.Len())); got.Format != "" {
+		t.Fatalf("deeply nested gguf array should fail safely: %+v", got)
+	}
 }

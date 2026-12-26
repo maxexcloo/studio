@@ -115,6 +115,9 @@ type download struct {
 // New opens the directories and removes upload temp files a previous run left, and download temp
 // files too stale to resume. Downloads stop when ctx ends.
 func New(ctx context.Context, cfg Config) (*Server, error) {
+	if cfg.MaxBytes <= 0 {
+		cfg.MaxBytes = MaxBytes
+	}
 	s := &Server{cfg: cfg, roots: map[string]*os.Root{}, ctx: ctx, slots: make(chan struct{}, running),
 		interval: time.Second, stall: 2 * time.Minute,
 		retries: []time.Duration{2 * time.Second, 5 * time.Second, 12 * time.Second}, downloads: map[string]*download{}}
@@ -180,7 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/downloads/{id}", s.cancel)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		if r.URL.Path != "/health" && (!strings.EqualFold(scheme, "Bearer") ||
+		if r.URL.Path != "/health" && (s.cfg.Key == "" || !strings.EqualFold(scheme, "Bearer") ||
 			subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.Key)) != 1) {
 			problem(w, http.StatusUnauthorized, "Authorization required")
 			return
