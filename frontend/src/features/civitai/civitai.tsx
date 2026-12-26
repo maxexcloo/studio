@@ -169,7 +169,7 @@ export default function Civitai() {
     if ("creator" in link) return showOnly({ tab: "models", creator: link.creator });
     if ("tag" in link) return showOnly({ tab: "models", tag: link.tag });
     if ("model" in link) return setModel({ id: link.model, version: link.version, name: "Model" });
-    const missing = () => void toast.error("Couldn't open that link");
+    const missing = () => void toast.error("Couldn't open that link.");
     if ("version" in link) {
       const found = await queryClient
         .fetchQuery(civitaiQueries.resources([String(link.version)], []))

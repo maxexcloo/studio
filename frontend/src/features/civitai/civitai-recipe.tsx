@@ -106,6 +106,14 @@ function Made(props: RecipeProps) {
         title="Origin"
         rows={[
           [
+            "Creator",
+            props.item.username,
+            {
+              href: creatorPage(props.item.username),
+              open: () => leave({ tab: tab(), creator: props.item.username }),
+            },
+          ],
+          [
             "From",
             "Civitai",
             {
@@ -117,14 +125,6 @@ function Made(props: RecipeProps) {
                   "_blank",
                   "noreferrer",
                 ),
-            },
-          ],
-          [
-            "Creator",
-            props.item.username,
-            {
-              href: creatorPage(props.item.username),
-              open: () => leave({ tab: tab(), creator: props.item.username }),
             },
           ],
           ["Likes", likes() ? likes().toLocaleString("en-AU") : undefined],
