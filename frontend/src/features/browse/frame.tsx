@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { LayoutGrid, RefreshCw, SquareCheck } from "lucide";
+import { Layers, LayoutGrid, RefreshCw, SquareCheck } from "lucide";
 import { createEffect, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -15,6 +15,7 @@ import { NAV_TAB, NavPill } from "../../ui/nav-pill";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
+import { DeckUndo } from "../gallery/deck-undo";
 import { Bar } from "../shell/top-bar";
 import { browseSwipe } from "./browse-swipe";
 import { browsing } from "./open";
@@ -64,6 +65,11 @@ export function Frame(props: {
   hiding?: number;
   selecting?: boolean;
   onSelecting?: () => void;
+  /** Review swipe deck toggle, offered on media listings. */
+  reviewing?: boolean;
+  onReview?: () => void;
+  /** Undo for the active Review deck, placed beside Places as in Gallery Review. */
+  onUndo?: () => void;
   onRefresh?: () => void;
   /** Whether a refresh is under way, which its button shows. */
   refreshing?: boolean;
@@ -144,12 +150,15 @@ export function Frame(props: {
                 <>
                   {props.back}
                   {props.start}
+                  <Show when={props.reviewing}>
+                    <DeckUndo run={props.onUndo} />
+                  </Show>
                 </>
               }
               filters={props.filters}
-              after={<Show when={desktop()}>{props.chips}</Show>}
+              after={<Show when={desktop() && !props.reviewing}>{props.chips}</Show>}
               zoom={
-                <Show when={desktop() && props.columns}>
+                <Show when={desktop() && !props.reviewing && props.columns}>
                   {(columns) => (
                     <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
                   )}
@@ -158,7 +167,7 @@ export function Frame(props: {
               sort={props.sort}
               tools={
                 <>
-                  <Show when={view().length}>
+                  <Show when={!props.reviewing && view().length}>
                     <Menu
                       label="View"
                       items={view}
@@ -169,6 +178,18 @@ export function Frame(props: {
                         </Button>
                       )}
                     />
+                  </Show>
+                  <Show when={props.onReview}>
+                    {(toggle) => (
+                      <Button
+                        variant="ghost"
+                        label="Review"
+                        aria-pressed={props.reviewing ? "true" : "false"}
+                        onClick={() => toggle()()}
+                      >
+                        <Icon of={Layers} />
+                      </Button>
+                    )}
                   </Show>
                   {/* Refresh and Select always end the row. */}
                   <Button
@@ -182,14 +203,16 @@ export function Frame(props: {
                 </>
               }
               select={
-                <Button
-                  variant="ghost"
-                  label="Select"
-                  aria-pressed={props.selecting ? "true" : "false"}
-                  onClick={() => props.onSelecting?.()}
-                >
-                  <Icon of={SquareCheck} />
-                </Button>
+                <Show when={!props.reviewing}>
+                  <Button
+                    variant="ghost"
+                    label="Select"
+                    aria-pressed={props.selecting ? "true" : "false"}
+                    onClick={() => props.onSelecting?.()}
+                  >
+                    <Icon of={SquareCheck} />
+                  </Button>
+                </Show>
               }
             />
           </div>
@@ -201,19 +224,33 @@ export function Frame(props: {
             pane = el;
             swipe = browseSwipe(el, () => props.pages, {
               indicator: () => indicator,
-              disabled: () => pinching,
+              disabled: () => pinching || !!props.reviewing,
             });
           }}
           data-browse-scroller
-          onPointerDown={down}
-          onPointerMove={zoom.move}
-          onPointerUp={lift}
-          onPointerCancel={lift}
-          onWheel={zoom.wheel}
-          class={[
-            "pane isolate flex flex-1 flex-col px-(--media-inset) pt-1 pb-[calc(var(--dock-clear)+2rem)]",
-            { "touch-pan-y": (props.pages?.options.length ?? 0) > 1 },
-          ]}
+          onPointerDown={(e) => {
+            if (!props.reviewing) down(e);
+          }}
+          onPointerMove={(e) => {
+            if (!props.reviewing) zoom.move(e);
+          }}
+          onPointerUp={(e) => {
+            if (!props.reviewing) lift(e);
+          }}
+          onPointerCancel={(e) => {
+            if (!props.reviewing) lift(e);
+          }}
+          onWheel={(e) => {
+            if (!props.reviewing) zoom.wheel(e);
+          }}
+          class={
+            props.reviewing
+              ? "flex min-h-96 flex-1 flex-col overflow-clip"
+              : [
+                  "pane isolate flex flex-1 flex-col px-(--media-inset) pt-1 pb-[calc(var(--dock-clear)+2rem)]",
+                  { "touch-pan-y": (props.pages?.options.length ?? 0) > 1 },
+                ]
+          }
         >
           {props.children}
         </div>

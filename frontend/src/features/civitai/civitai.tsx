@@ -11,7 +11,6 @@ import {
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
-import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
@@ -24,12 +23,10 @@ import {
 } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
-import { Empty, LoadingState } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
-import { BackButton } from "../browse/back-button";
+import { BackButton, Step } from "../browse/back-button";
 import { Frame } from "../browse/frame";
 import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
@@ -39,7 +36,7 @@ import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
-import { found, matches, searchedSoFar, useScan } from "./civitai-find";
+import { found, matches, NoMatches, searchedSoFar, useScan } from "./civitai-find";
 import { useFollowing } from "./civitai-following";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
@@ -78,6 +75,7 @@ import {
   view,
 } from "./civitai-options";
 import { useCivitaiPlace } from "./civitai-places";
+import { CivitaiReview } from "./civitai-review";
 import { SavedSort, SavedTab, useSavedEntries } from "./civitai-saved";
 import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
@@ -99,14 +97,6 @@ const height = (e: Entry, lane: number) => {
 };
 const thumbnail = (e: Entry) =>
   (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
-/** One address gone through, whose history entry Back takes before leaving Civitai. */
-function Step(props: { back: () => void }) {
-  useBack(
-    () => true,
-    () => props.back(),
-  );
-  return null;
-}
 /** A listing page this full of matches is worth following with another unasked. */
 export default function Civitai() {
   onSettled(() => {
@@ -166,6 +156,13 @@ export default function Civitai() {
   /** The place in the viewer it has stepped to. */
   const [seen, setSeen] = createSignal<number>();
   const [selected, setSelected] = createSignal<Set<string>>();
+  const [reviewing, setReviewing] = createSignal(false);
+  const [reviewUndo, setReviewUndo] = createSignal<(() => void) | undefined>();
+  const canReview = () => isMedia() && !view.saved;
+  createEffect(
+    () => !canReview() && reviewing(),
+    (off) => void (off && setReviewing(false)),
+  );
 
   /** Opens what a pasted Civitai link names. */
   const openLink = async (link: CivitaiLink) => {
@@ -482,6 +479,16 @@ export default function Civitai() {
       display={viewItems}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
+      reviewing={reviewing()}
+      onReview={
+        canReview()
+          ? () => {
+              setSelected(undefined);
+              setReviewing((r) => !r);
+            }
+          : undefined
+      }
+      onUndo={reviewUndo()}
       onRefresh={() => (view.saved ? savedEntries.refresh() : void source().refetch())}
       refreshing={view.saved ? savedEntries.refreshing() : source().isRefetching}
       selection={
@@ -496,10 +503,10 @@ export default function Civitai() {
       }
     >
       <Show when={!view.saved} fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}>
-        <Show when={!desktop()}>
+        <Show when={!desktop() && !reviewing()}>
           <ActiveChips />
         </Show>
-        <Show when={isMedia() && view.q && entries().length}>
+        <Show when={!reviewing() && isMedia() && view.q && entries().length}>
           <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">
             {found(shownMedia().length, read().length)}
           </p>
@@ -509,43 +516,43 @@ export default function Civitai() {
           fallback={<Pending what="Civitai" query={installedOnly() ? owned : source()} />}
         >
           <Show
-            when={entries().length}
+            when={!reviewing()}
             fallback={
-              <Show
-                when={!more.hasNextPage || paused()}
-                fallback={!more.isFetchNextPageError && <LoadingState label="Searching" />}
-              >
-                {/* One block: what was found, how far it read, and reading on. */}
-                <Empty
-                  action={
-                    more.hasNextPage && (
-                      <Button variant="secondary" onClick={() => void more.fetchNextPage()}>
-                        Search More
-                      </Button>
-                    )
-                  }
-                >
-                  <span class="block text-foreground">No Matches</span>
-                  <Show when={isMedia() && read().length}>
-                    <span role="status" class="block tabular-nums">
-                      {found(0, read().length)}
-                    </span>
-                  </Show>
-                </Empty>
-              </Show>
+              <CivitaiReview
+                items={viewable()}
+                scope={place()}
+                active={!viewer() && !model()}
+                hasMore={!!more.hasNextPage && !paused()}
+                mine={mine}
+                handoff={handoff}
+                saved={saved}
+                hides={hides}
+                onLow={further}
+                onUndoReady={(run) => setReviewUndo(() => run)}
+                onZoom={(item) => openEntry(mediaEntry(item))}
+                onModel={openAt}
+                onLeave={() => setReviewing(false)}
+              />
             }
           >
-            {grid()}
-            <More
-              query={more}
-              paused={paused()}
-              searching={scan.searching()}
-              ahead={scan.searching()}
-              note={searchedSoFar(read().length)}
-            />
-          </Show>
-          <Show when={!entries().length && !paused()}>
-            <More query={more} quiet />
+            <Show
+              when={entries().length}
+              fallback={
+                <NoMatches more={more} paused={paused()} read={read().length} media={isMedia()} />
+              }
+            >
+              {grid()}
+              <More
+                query={more}
+                paused={paused()}
+                searching={scan.searching()}
+                ahead={scan.searching()}
+                note={searchedSoFar(read().length)}
+              />
+            </Show>
+            <Show when={!entries().length && !paused()}>
+              <More query={more} quiet />
+            </Show>
           </Show>
         </Show>
       </Show>

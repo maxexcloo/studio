@@ -144,6 +144,13 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 			snapshot = string(encoded)
 		}
 		prompt = input.Prompt
+		if prompt == "" && input.Post != nil {
+			if input.Post.Metadata != nil && input.Post.Metadata.Prompt != "" {
+				prompt = input.Post.Metadata.Prompt
+			} else {
+				prompt = input.Post.Title
+			}
+		}
 	}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if r.Method == http.MethodDelete {

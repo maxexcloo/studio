@@ -46,7 +46,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	switch {
 	case chosen.Query != "":
-		ids, ok := a.selected(w, r, owner, chosen)
+		ids, ok := a.selected(w, r, owner, chosen, false)
 		if !ok {
 			return
 		}

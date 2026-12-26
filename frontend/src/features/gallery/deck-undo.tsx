@@ -6,8 +6,18 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { Page } from "../shell/pages";
 
+export type ReviewTop = { id: number; createdAt: number };
+
 /** What takes back each gallery's last Review verdict, while there is one. */
 export const [reviewUndo, setReviewUndo] = createSignal<Partial<Record<Page, () => void>>>({});
+
+/** The card currently on top of each gallery's Review deck. */
+export const [reviewTop, setReviewTop] = createSignal<Partial<Record<Page, ReviewTop>>>({});
+
+/** Removes bulk-viewed items from each gallery's mounted Review deck at once. */
+export const [reviewDrop, setReviewDrop] = createSignal<
+  Partial<Record<Page, (ids: ReadonlySet<number>) => void>>
+>({});
 
 /** Dream's and Review's Undo, in the toolbar after what the deck shows; greyed with nothing to undo. */
 export const DeckUndo = (props: { run?: () => void }) => (

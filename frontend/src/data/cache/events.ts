@@ -11,7 +11,7 @@ import type {
   StudioResponse,
 } from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
-import { invalidate, type Pages, patch, queriesUnder, refreshSoon } from "./lists.ts";
+import { invalidate, type Pages, patch, queriesUnder, refreshSoon, remove } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
@@ -124,6 +124,33 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       refreshSummaries(client);
       invalidate(client, { queryKey: keys.sets });
       break;
+    case "gallery.viewed": {
+      const marked = new Set(event.payload.ids ?? []);
+      if (!marked.size) break;
+      const now = Date.now();
+      for (const id of marked) {
+        const existing = client.getQueryData<StoreMedia>(keys.item(id));
+        if (existing)
+          upsertOwnMedia(client, {
+            ...existing,
+            viewedAt: existing.viewedAt ?? now,
+            review: existing.review === "pending" ? "reviewed" : existing.review,
+          });
+      }
+      for (const { queryKey } of queriesUnder(client, keys.mediaLists)) {
+        const filter = queryKey[1] as MediaFilter | undefined;
+        if (filter?.review === "pending" || filter?.viewed === "false") {
+          patch<Pages<StoreMedia>>(client, queryKey, (pages) => {
+            let next = pages;
+            for (const id of marked) next = remove(next, id);
+            return next;
+          });
+          refreshSoon(client, queryKey, true);
+        }
+      }
+      refreshSummaries(client);
+      break;
+    }
     case "set.updated": {
       // A set's title and notes show on its card and on each of its items.
       const { id, title, notes } = event.payload;

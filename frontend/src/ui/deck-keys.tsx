@@ -1,6 +1,6 @@
 import { untrack } from "solid-js";
 
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../lib/shortcuts";
 
 type Keys = {
   accept: () => void;
@@ -18,10 +18,10 @@ type Keys = {
   /** Left out where cards have no details to show. */
   details?: () => void;
   /** Shows a comparison's side before (-1) or after (1) the one shown. */
-  side: (by: number) => void;
+  side?: (by: number) => void;
   /** Whether the shown card can zoom. */
   canZoom?: () => boolean;
-  zoom: () => void;
+  zoom?: () => void;
 };
 
 /** The deck's keys while its page is showing. */
@@ -40,13 +40,13 @@ export function DeckKeys(props: Keys) {
     { ...k.alone, run: () => props.chrome() },
     ...(details ? [{ ...k.details, run: () => props.details?.() }] : []),
     // Only Dream deals comparisons.
-    ...(review
+    ...(review || !props.side
       ? []
       : [
-          { ...k.previous, run: () => props.side(-1) },
-          { ...k.next, run: () => props.side(1) },
+          { ...k.previous, run: () => props.side?.(-1) },
+          { ...k.next, run: () => props.side?.(1) },
         ]),
-    ...(props.canZoom?.() ? [{ ...k.zoom, run: () => props.zoom() }] : []),
+    ...(props.canZoom?.() && props.zoom ? [{ ...k.zoom, run: () => props.zoom?.() }] : []),
     { ...k.back, run: () => props.back() },
   ]);
   return null;

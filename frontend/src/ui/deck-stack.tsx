@@ -10,9 +10,8 @@ import {
   untrack,
 } from "solid-js";
 
-import type { DeckCard } from "./deck";
-import type { Fling } from "./release";
-import { swipe } from "./swipe";
+import type { Fling } from "./deck-release";
+import { swipe } from "./deck-swipe";
 
 /** How many cards stay rendered: the top one and three behind it, their media decoded ahead. */
 export const DEPTH = 4;
@@ -47,11 +46,11 @@ const PLACE: Record<Role | "hidden", string> = {
  * stamps keep their own layers throughout: WebKit redraws a layer's media when it gains or loses one,
  * which shows as a flash if that happens as a drag starts or a card leaves.
  */
-export function Stack(props: {
-  cards: DeckCard[];
+export function Stack<T extends { id: string | number }>(props: {
+  cards: T[];
   /** A card's face, made once while it shows; the card may be rebuilt with the same id. */
   face: (
-    card: () => DeckCard,
+    card: () => T,
     role: () => Role,
     moving: () => boolean,
     /** No card has moved for a moment. */
@@ -61,13 +60,13 @@ export function Stack(props: {
   /** The deck's bar, whose `data-fling` lights show as their stamp lands. */
   bar?: () => HTMLElement | undefined;
   /** A swipe committed toward `to` on card `id`, the one it grabbed. */
-  onFling: (to: Fling, id: number) => void;
+  onFling: (to: Fling, id: T["id"]) => void;
   onDetails: () => void;
   control: (c: StackControl) => void;
   onRested?: (rested: boolean) => void;
 }) {
-  const [leaving, setLeaving] = createSignal<DeckCard[]>([], { ownedWrite: true });
-  const els = new Map<number, HTMLElement>();
+  const [leaving, setLeaving] = createSignal<T[]>([], { ownedWrite: true });
+  const els = new Map<T["id"], HTMLElement>();
   const [dragging, setDragging] = createSignal(false, { ownedWrite: true });
   // A card that has flown off is removed a frame before the next clip starts, as WebKit drops frames
   // doing both at once.
@@ -83,7 +82,7 @@ export function Stack(props: {
     return () => clearTimeout(t);
   });
   createEffect(rested, (r) => props.onRested?.(r));
-  const gone = (id: number) => leaving().some((c) => c.id === id);
+  const gone = (id: T["id"]) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   // If Undo puts a mid-flight card back onto the stack, cancel its flight immediately so it becomes interactive.
   createEffect(
@@ -95,8 +94,8 @@ export function Stack(props: {
     },
   );
   const shown = createMemo(() => [...leaving(), ...near().filter((c) => !gone(c.id))]);
-  const depth = (id: number) => near().findIndex((c) => c.id === id);
-  const role = (id: number): Role => {
+  const depth = (id: T["id"]) => near().findIndex((c) => c.id === id);
+  const role = (id: T["id"]): Role => {
     if (gone(id)) return "leaving";
     const at = depth(id);
     return at === 0 ? "top" : at === 1 && !leaving().length ? "next" : "behind";
@@ -108,7 +107,7 @@ export function Stack(props: {
   };
   let stage!: HTMLDivElement;
   onSettled(() => {
-    const gesture = swipe(stage, {
+    const gesture = swipe<T["id"]>(stage, {
       parts,
       element: (id) => els.get(id),
       commit: props.onFling,

@@ -9,6 +9,7 @@ import { toast } from "../../ui/toast";
 import type { ExternalAction } from "../browse/external-viewer";
 import type { Hides } from "../browse/hides";
 import { actionRow, type Hideable, type Offer } from "../browse/offer";
+import { stripLoraTags } from "../browse/prompt";
 import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
 import { followed, toggleFollow } from "./civitai-following";
@@ -17,6 +18,16 @@ import type { Ref, Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+
+/** Prompt and Civitai tags combined so Taste learns even when a post omits its prompt. */
+export const civitaiPromptOf = (item: CivitaiItem) => {
+  const prompt = item.generation?.prompt ? stripLoraTags(item.generation.prompt) : "";
+  const lower = prompt.toLowerCase();
+  const tags = (item.tags ?? [])
+    .map((t) => t.name.trim())
+    .filter((name) => name && !lower.includes(name.toLowerCase()));
+  return [prompt, ...tags].filter(Boolean).join(", ") || undefined;
+};
 
 /** What a tile shows: a model, or an image or video. */
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
@@ -29,7 +40,7 @@ export const refOf = (e: Entry): Ref =>
         kind: "media",
         id: e.item.id,
         name: mediaName(e.item),
-        prompt: e.item.generation?.prompt,
+        prompt: civitaiPromptOf(e.item),
       };
 
 /** An entry's page on Civitai, which a middle click or Open on Civitai opens. */
@@ -195,7 +206,7 @@ export function mediaOffer(
         ? [hideable(keep.hides, { kind: "creator", key: creator, role: "creator", name: creator })]
         : []),
     ],
-    usePrompt: ref.prompt ? () => keep.handoff.usePrompt(item) : undefined,
+    usePrompt: item.generation?.prompt ? () => keep.handoff.usePrompt(item) : undefined,
     project: keep.handoff.mediaToProject([item]),
     goTo: goTo(
       creator,

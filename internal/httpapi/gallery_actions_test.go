@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"archive/zip"
 	"bytes"
+	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -543,5 +544,52 @@ func TestUploadKeepsAudio(t *testing.T) {
 	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=audio", "", nil, 200))
 	if counts.Uploads != 1 {
 		t.Fatalf("Audio's page counts missed the upload: %+v", counts)
+	}
+}
+
+func TestBulkMarkViewed(t *testing.T) {
+	t.Parallel()
+	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
+	now := time.Now().UnixMilli()
+	var oldID, midID, newID int64
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
+		for _, spec := range []struct {
+			out *int64
+			at  int64
+		}{{&oldID, now - 3*86_400_000}, {&midID, now - 86_400_000}, {&newID, now}} {
+			if err := tx.QueryRow(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,review,verdict)
+				VALUES (1,'image','x.png',64,64,0,'image/png','p','m',?,'composer','pending','neutral') RETURNING id`, spec.at).Scan(spec.out); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res := apitest.ReadJSON[[]struct {
+		ID    int64
+		Error string
+	}](t, apitest.Request(t, f, "POST", "/api/media/bulk",
+		fmt.Sprintf(`{"action":"viewed","query":"kind=image&review=pending&verdict=neutral&viewed=false&until=%d"}`, now-1000), nil, 200))
+	if len(res) != 2 || res[0].Error != "" || res[1].Error != "" {
+		t.Fatalf("bulk viewed failed: %+v", res)
+	}
+	oldItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
+	midItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", midID), "", nil, 200))
+	newItem := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", newID), "", nil, 200))
+	if oldItem.ViewedAt == nil || oldItem.Review != "reviewed" || midItem.ViewedAt == nil || midItem.Review != "reviewed" {
+		t.Fatalf("older items were not marked viewed & reviewed: old=%+v mid=%+v", oldItem, midItem)
+	}
+	if newItem.ViewedAt != nil || newItem.Review != "pending" {
+		t.Fatalf("newer item should remain unviewed & pending: %+v", newItem)
+	}
+	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if counts.Review != 1 {
+		t.Fatalf("expected 1 review item left, got %+v", counts)
+	}
+	empty := apitest.ReadJSON[[]struct{ ID int64 }](t, apitest.Request(t, f, "POST", "/api/media/bulk",
+		fmt.Sprintf(`{"action":"viewed","query":"kind=image&review=pending&viewed=false&until=%d"}`, now-1000), nil, 200))
+	if len(empty) != 0 {
+		t.Fatalf("expected empty result when nothing older matches, got %+v", empty)
 	}
 }

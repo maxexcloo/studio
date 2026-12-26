@@ -1,9 +1,9 @@
-import { drag } from "../../lib/drag";
-import { motionScale, reducedMotion } from "../../theme/motion";
-import { FAR, lean, release, type Fling } from "./release";
+import { drag } from "../lib/drag";
+import { motionScale, reducedMotion } from "../theme/motion";
+import { FAR, lean, release, type Fling } from "./deck-release";
 
 /** The top card and the one behind it, which comes forward as the top one is dragged. */
-type Parts = { id: number; card: HTMLElement; next?: HTMLElement };
+type Parts<ID extends string | number> = { id: ID; card: HTMLElement; next?: HTMLElement };
 
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
 const LEAVE = { min: 120, max: 260 };
@@ -26,13 +26,13 @@ const STYLES = ["transition", "transform", "opacity", "scale", "translate"];
  * commits; up opens the details; anything less settles back through the cards' own transition.
  * The clip's controls keep their presses.
  */
-export function swipe(
+export function swipe<ID extends string | number>(
   stage: HTMLElement,
   h: {
-    parts: () => Parts | undefined;
-    element?: (id: number) => HTMLElement | undefined;
+    parts: () => Parts<ID> | undefined;
+    element?: (id: ID) => HTMLElement | undefined;
     /** A swipe committed toward `to` on the card `id` it grabbed. */
-    commit: (to: Fling, id: number) => void;
+    commit: (to: Fling, id: ID) => void;
     details: () => void;
     /** Called as a drag takes the cards and as it hands them back. */
     dragging: (on: boolean) => void;
@@ -40,7 +40,7 @@ export function swipe(
     bar?: () => HTMLElement | undefined;
   },
 ) {
-  let parts: Parts | undefined,
+  let parts: Parts<ID> | undefined,
     stamps: Partial<Record<Fling, HTMLElement>> = {},
     lights: Partial<Record<Fling, HTMLElement>> = {},
     // Each verdict's stamp and light start hidden by their classes.
@@ -120,7 +120,7 @@ export function swipe(
      * Sends the judged card off the way it was judged, from wherever a drag left it, without
      * disturbing an overlapping drag on the next card; resolves once it has gone.
      */
-    fly(to: Fling, targetId?: number): Promise<void> {
+    fly(to: Fling, targetId?: ID): Promise<void> {
       const fromDrag = parts && (targetId === undefined || parts.id === targetId);
       const card = fromDrag
         ? parts!.card

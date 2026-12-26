@@ -4,11 +4,11 @@ import { createEffect, For, Show } from "solid-js";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionBar, ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
+import type { Fling } from "../../ui/deck-release";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import type { DeckMenus } from "./menus";
-import type { Fling } from "./release";
 import { REASONS, type Reason } from "./verdict";
 
 const NAMED = [

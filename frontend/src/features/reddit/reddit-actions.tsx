@@ -51,7 +51,8 @@ const icon = (of: IconNode) => <Icon of={of} />;
 export const LIKED_LIST = "Liked";
 
 /** What a post was made from, as it says, or else its title, which teaches Taste. */
-const promptOf = (p: RedditPost) => p.metadata?.prompt || p.title;
+export const promptOf = (p: RedditPost) =>
+  p.metadata?.prompt ? stripLoraTags(p.metadata.prompt) : p.title;
 
 /** The subreddit and the author a post can be followed by, named as the post writes them. */
 export const followable = (p: RedditPost): Member[] => [
@@ -141,6 +142,8 @@ export function useReddit() {
     for (const p of posts)
       void add({ kind: "post", id: p.id, list, post: p, prompt: promptOf(p) }).catch(() => {});
   };
+  const likePost = (p: RedditPost) => save([p]);
+  const unlikePost = (p: RedditPost) => void remove({ kind: "post", id: p.id }).catch(() => {});
   /** Likes posts, or once all are liked takes them out of every collection with Undo. */
   const toggleLike = (posts: RedditPost[]) => {
     if (!liked(posts)) return save(posts.filter((p) => !saved().has(p.id)));
@@ -506,6 +509,8 @@ export function useReddit() {
     importPosts,
     liked,
     likeItems,
+    likePost,
+    unlikePost,
     link,
     members,
     menu,

@@ -153,6 +153,28 @@ export const moreRows = (o: Offer): MenuItem[] => [
 ];
 
 /**
+ * Review's ⋯ rows: Add to Feed, Add to Project and Use Prompt, then creator/subreddit Follow and
+ * Hide (since Review's Like and Dislike are direct verdict buttons), then where it leads.
+ */
+export const reviewMoreRows = (o: Offer): MenuItem[] => [
+  ...addRows(o),
+  ...promptRow(o),
+  ...group(
+    byLabel([
+      ...followRows(o),
+      ...o.hides
+        .filter((h) => h.role !== "item")
+        .map((h) => ({
+          label: `${h.hidden ? "Show" : "Hide"} ${h.name}`,
+          icon: <Icon of={h.hidden ? Eye : hideIcon[h.role]} />,
+          onSelect: () => (h.hidden ? unhide(o.source, h) : hide(o.source, h)),
+        })),
+    ]),
+  ),
+  ...group(byLabel(o.goTo)),
+];
+
+/**
  * A tile's ⋯ and right click: Select, making from it, Like and Dislike, keeping it in a project or
  * the gallery, then its source.
  */
