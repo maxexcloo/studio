@@ -77,24 +77,23 @@ func (s *service) mayRun(ctx context.Context, account int64, id, name, args stri
 	return err == nil
 }
 
+type allowRequest struct {
+	conversationPath
+	CallID string `json:"-" path:"callId"`
+	Always bool   `json:"always"`
+}
+
 // allowCall answers a held call: Allow lets its next call run, Always Allow lets every call of an
 // outside tool run without asking, which Studio's own never do. The answer joins the thread as the person's message, and the
 // reply carries on from there.
-func (s *service) allowCall(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Always bool `json:"always"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
+func (s *service) allowCall(ctx context.Context, a store.Account, in allowRequest) (Conversation, error) {
+	c, err := s.lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return c, err
 	}
 	records, err := s.records(ctx, a.ID, c.ID, 0, true)
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return c, err
 	}
 	// Only the newest reply's held call waits for an answer.
 	var name, args string
@@ -102,34 +101,27 @@ func (s *service) allowCall(w http.ResponseWriter, r *http.Request, a store.Acco
 		if m.Role == "user" {
 			break
 		}
-		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == r.PathValue("callId") }); i >= 0 {
+		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
 			name, args = m.Calls[i].Function.Name, m.Calls[i].Function.Arguments
 		}
 	}
 	outside := strings.Contains(name, "__") && s.Servers != nil && s.Servers.Allow != nil
-	if !outside && (form.Always || !asks(s.Tools[name], args)) {
-		respond(w, errInput)
-		return
+	if !outside && (in.Always || !asks(s.Tools[name], args)) {
+		return c, errInput
 	}
-	if form.Always {
+	if in.Always {
 		if err = s.Servers.Allow(ctx, a, c.Servers, name); errors.Is(err, store.ErrForbidden) {
-			plugin.Problem(w, http.StatusForbidden, "Only the server's owner can always allow its tools")
-			return
+			return c, plugin.Refuse(http.StatusForbidden, "Only the server's owner can always allow its tools")
 		} else if err != nil {
-			plugin.Problem(w, http.StatusBadGateway, "Couldn't reach the server to remember this")
-			return
+			return c, plugin.Refuse(http.StatusBadGateway, "Couldn't reach the server to remember this")
 		}
 	}
 	answer := "Allow"
-	if form.Always {
+	if in.Always {
 		answer = "Always Allow"
 	}
-	c, err = s.begin(ctx, a, c.ID, "", nil, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
+	return s.begin(ctx, a, c.ID, "", nil, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET allowed=? WHERE id=? AND account_id=?`, allowance(name, args), c.ID, a.ID)
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: answer}}}, err
 	})
-	if !respond(w, err) {
-		return
-	}
-	plugin.JSON(w, http.StatusAccepted, c)
 }

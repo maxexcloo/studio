@@ -1,14 +1,32 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
 )
+
+// withJob serves a call on the job a request describes, which can be larger than plugin.Handle reads.
+func withJob[Out any](call plugin.Call[store.Job, Out]) plugin.Handler {
+	return plugin.Raw[jobForm, Out]("json", func(w http.ResponseWriter, r *http.Request, account store.Account) {
+		job, _, ok := jobInput(w, r)
+		if !ok {
+			return
+		}
+		if out, err := call(r.Context(), account, job); plugin.Respond(w, itemError(err), "") {
+			plugin.JSON(w, http.StatusOK, out)
+		}
+	})
+}
+
+type jobCheck struct {
+	Problems []submitProblem `json:"problems"`
+}
 
 type submitProblem struct {
 	Field   string `json:"field"`
@@ -17,35 +35,30 @@ type submitProblem struct {
 
 // checkJob runs the same admission checks as submitting and
 // names the request field each problem concerns, so the composer can block Generate inline.
-func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, _, ok := jobInput(w, r)
-	if !ok {
-		return
-	}
+func (a API) checkJob(ctx context.Context, account store.Account, job store.Job) (jobCheck, error) {
 	// Submitting swaps a starting clip for its last frame, which the check doesn't save.
-	clip, _, err := a.Media.StartClip(r.Context(), session.Account.ID, job)
-	if !lookup(w, err) {
-		return
+	clip, _, err := a.Media.StartClip(ctx, account.ID, job)
+	if err != nil {
+		return jobCheck{}, err
 	}
 	if clip >= 0 {
 		job.References = slices.Delete(job.References, clip, clip+1)
 	}
-	problems := []submitProblem{}
-	err = a.Queue.Check(r.Context(), session.Account, job)
-	if field, ok := errors.AsType[queue.FieldError](err); ok {
-		problems = append(problems, submitProblem{field.Field, err.Error()})
+	field := ""
+	err = a.Queue.Check(ctx, account, job)
+	if refused, ok := errors.AsType[queue.FieldError](err); ok {
+		field = refused.Field
 	} else {
 		switch {
 		case err == nil:
+			return jobCheck{[]submitProblem{}}, nil
 		case errors.Is(err, queue.ErrUnknownKind):
-			problems = append(problems, submitProblem{"kind", err.Error()})
+			field = "kind"
 		case queue.Refusal(err):
-			problems = append(problems, submitProblem{"request", err.Error()})
+			field = "request"
 		default:
-			if !lookup(w, err) {
-				return
-			}
+			return jobCheck{}, err
 		}
 	}
-	plugin.JSON(w, http.StatusOK, map[string][]submitProblem{"problems": problems})
+	return jobCheck{[]submitProblem{{field, err.Error()}}}, nil
 }

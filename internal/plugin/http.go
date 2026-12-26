@@ -37,12 +37,15 @@ type ConflictError string
 
 func (e ConflictError) Error() string { return string(e) }
 
+// incomplete is what a route says of an error that isn't the caller's to know.
+const incomplete = "Studio could not complete the request"
+
 func Internal(w http.ResponseWriter, err error) {
 	// A request its client left isn't Studio's error.
 	if !errors.Is(err, context.Canceled) {
 		slog.Error("Studio HTTP request", "error", err)
 	}
-	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
+	Problem(w, http.StatusInternalServerError, incomplete)
 }
 
 // Respond answers the errors Studio's features share, naming a missing record with notFound,
@@ -89,6 +92,14 @@ func answer(err error) (int, string) {
 		return 0, ""
 	}
 	return status, err.Error()
+}
+
+// Words are what Respond answers for an error, for one told outside a route.
+func Words(err error) string {
+	if status, message := answer(err); status != 0 {
+		return message
+	}
+	return incomplete
 }
 
 func hasType[T error](err error) bool {

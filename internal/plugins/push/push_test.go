@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -152,20 +153,18 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, state := range []string{"quota_reached", "paused"} {
-		publish("dream.state", struct {
-			Status string `json:"status"`
-		}{state})
+		publish("dream.state", plugin.DreamState{Status: state})
 		flush()
-		publish("dream.state", map[string]string{"status": state})
+		publish("dream.state", plugin.DreamState{Status: state})
 		empty()
 	}
 	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream Paused" ||
 		sent[2].Badge != 0 {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
-	publish("chat.turn", map[string]string{"conversationId": "c1", "status": "idle", "title": "Lighthouse Ideas"})
+	publish("chat.turn", plugin.ChatTurn{ConversationID: "c1", Status: "idle", Title: "Lighthouse Ideas"})
 	flush()
-	publish("chat.turn", map[string]string{"conversationId": "c1", "status": "stopped", "title": "Lighthouse Ideas"})
+	publish("chat.turn", plugin.ChatTurn{ConversationID: "c1", Status: "stopped", Title: "Lighthouse Ideas"})
 	empty()
 	if len(sent) != 5 || sent[4].Title != "Reply Ready" || sent[4].Body != "Lighthouse Ideas" || sent[4].URL != "/chat/c1" || sent[4].Badge != 0 {
 		t.Fatalf("bad chat notification: %+v", sent)

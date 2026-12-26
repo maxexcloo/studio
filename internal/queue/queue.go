@@ -202,11 +202,11 @@ func (q *Queue) Resume() error {
 		switch {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
-			err = q.update(&run{job: job}, job, "job.cancelled")
+			err = q.update(&run{job: job}, job, store.JobCancelled)
 		case q.providers[job.Route()] == nil:
 			job.Status = "failed"
 			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Route())
-			err = q.update(&run{job: job}, job, "job.failed")
+			err = q.update(&run{job: job}, job, store.JobFailed)
 		case job.Status == "running" && job.RadianceID == "":
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
 			var again bool
@@ -215,7 +215,7 @@ func (q *Queue) Resume() error {
 			} else if err == nil {
 				job.Status = "failed"
 				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Route())
-				err = q.update(&run{job: job}, job, "job.failed")
+				err = q.update(&run{job: job}, job, store.JobFailed)
 			}
 		default:
 			q.launch(job)
@@ -272,7 +272,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 				q.mu.Unlock()
 				job.Status = "cancelled"
 				held := &run{job: job}
-				err = q.update(held, job, "job.cancelled")
+				err = q.update(held, job, store.JobCancelled)
 				job = held.job
 			}
 			q.creating.Unlock()
@@ -301,7 +301,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 	switch job.Status {
 	case "queued", "running":
 		job.Status = "cancelling"
-		if err := q.update(active, job, "job.cancelling"); err != nil {
+		if err := q.update(active, job, store.JobCancelling); err != nil {
 			return job, err
 		}
 		active.previews = nil
@@ -316,7 +316,7 @@ func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
 		return
 	}
 	if n, err := q.db.ArchiveJobs(ctx, job.AccountID, []int64{job.ID}); err == nil && n > 0 {
-		q.hub.Publish(job.AccountID, "queue.cleared", map[string]int64{"cleared": n})
+		store.QueueCleared.Publish(q.hub.Publish, job.AccountID, store.Cleared{Cleared: n})
 	}
 }
 
@@ -889,7 +889,7 @@ func (q *Queue) start(active *run) (store.Job, error) {
 	}
 	if sent {
 		job.Waiting = ""
-		if err := q.update(active, job, "job.progress"); err != nil {
+		if err := q.update(active, job, store.JobProgress); err != nil {
 			return job, err
 		}
 	}
@@ -959,7 +959,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				active.mu.Lock()
 				skipped := active.job
 				skipped.EnhanceSkipped = true
-				err = q.update(active, skipped, "job.progress")
+				err = q.update(active, skipped, store.JobProgress)
 				active.mu.Unlock()
 			}
 			if err == nil {
@@ -1002,10 +1002,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			if err != nil {
 				slog.Warn("stop a requeued job", "id", job.ID, "error", err)
 				job.Status, job.Error = "failed", "Studio could not stop this run"
-				return q.update(active, job, "job.failed")
+				return q.update(active, job, store.JobFailed)
 			}
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
-			return q.update(active, job, "job.queued")
+			return q.update(active, job, store.JobQueued)
 		}
 		if job.Status == "running" || job.Status == "queued" {
 			job.Status, job.Temporary = "failed", true
@@ -1020,10 +1020,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if err != nil {
 			slog.Warn("stop a cancelled job", "id", job.ID, "error", err)
 			job.Status, job.Error = "failed", "Studio could not stop this run"
-			return q.update(active, job, "job.failed")
+			return q.update(active, job, store.JobFailed)
 		}
 		job.Status = "cancelled"
-		return q.update(active, job, "job.cancelled")
+		return q.update(active, job, store.JobCancelled)
 	}
 
 	if q.ctx.Err() != nil {
@@ -1045,7 +1045,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.job = job
 		active.finishing = false
 		active.mu.Unlock()
-		q.hub.Publish(job.AccountID, "job.done", job)
+		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
 		q.succeeded(job.Model)
 		q.settled(job)
 		if upscale {
@@ -1066,7 +1066,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 // fail saves a run's failed job, counts cause against its model, schedules its automatic retry and
 // tells the account's screens. The caller holds active.mu, which fail releases.
 func (q *Queue) fail(active *run, job store.Job, cause error) error {
-	err := q.update(active, job, "")
+	err := q.update(active, job, silent)
 	failed := active.job
 	active.finishing = false
 	active.mu.Unlock()
@@ -1080,7 +1080,7 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 		active.job.RetryAt = failed.RetryAt
 		active.mu.Unlock()
 	}
-	q.hub.Publish(failed.AccountID, "job.failed", failed)
+	store.JobFailed.Publish(q.hub.Publish, failed.AccountID, failed)
 	return nil
 }
 
@@ -1183,7 +1183,10 @@ func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
 	return fmt.Errorf("could not cancel upstream job after %d attempts: %w", attempts, err)
 }
 
-func (q *Queue) update(active *run, job store.Job, event string) error {
+// silent has update save a job without telling the account's screens.
+var silent events.Kind[store.Job]
+
+func (q *Queue) update(active *run, job store.Job, event events.Kind[store.Job]) error {
 	updated, err := q.db.UpdateJob(context.WithoutCancel(q.ctx), job)
 	if err != nil {
 		return err
@@ -1198,8 +1201,8 @@ func (q *Queue) update(active *run, job store.Job, event string) error {
 		delete(q.deferred, updated.ID)
 		q.mu.Unlock()
 	}
-	if event != "" {
-		q.hub.Publish(job.AccountID, event, updated)
+	if event != silent {
+		event.Publish(q.hub.Publish, job.AccountID, updated)
 	}
 	if updated.Status == "failed" || updated.Status == "cancelled" {
 		q.settled(updated)

@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import type { HttpapiMediaSelectionInput } from "../../api/types.gen";
+import type { HttpapiCollectionMediaFormInput } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
 import { perKind, type Scope } from "./state";
 
@@ -24,7 +24,7 @@ export function setEverything(kind: Scope, query: string, ids: number[]) {
  * The selection as a bulk request takes it: its IDs, or, when Select All chose more than a request
  * may name, Select All's query up to its highest ID, less what was unselected since.
  */
-export function chosen(kind: Scope): HttpapiMediaSelectionInput {
+export function chosen(kind: Scope): HttpapiCollectionMediaFormInput {
   const ids = [...selection(kind)],
     all = everything[kind][0]();
   if (!all || ids.length <= 100 || !ids.every((id) => all.ids.has(id))) return { ids };

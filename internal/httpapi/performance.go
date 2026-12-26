@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -46,11 +45,6 @@ type GatewayPerformance struct {
 	// Available is false while the gateway's metrics can't be read.
 	Available bool             `json:"available"`
 	Models    []plugin.Traffic `json:"models"`
-}
-
-// administrator answers whether the session is an administrator's, refusing it when not.
-func administrator(w http.ResponseWriter, session auth.Session) bool {
-	return session.Account.Role == store.Administrator || adminResult(w, store.ErrForbidden)
 }
 
 func (a API) performance(ctx context.Context, account store.Account, in plugin.PeriodQuery) (Performance, error) {
@@ -130,11 +124,11 @@ type Card struct {
 
 // cards answers each accelerator's memory and fleet wait pressure for Administration › Workers,
 // empty while Radiance doesn't answer.
-func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) cards(ctx context.Context, account store.Account, _ plugin.None) ([]Card, error) {
+	if err := administrators(account); err != nil {
+		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cards := []Card{}
 	if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
@@ -153,7 +147,7 @@ func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session)
 			cards = append(cards, Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes, Waiting: waiting})
 		}
 	}
-	plugin.JSON(w, http.StatusOK, cards)
+	return cards, nil
 }
 
 // Benchmarks is every stored result, newest first, with what the runner offers and is doing.
@@ -174,19 +168,16 @@ func (a API) listBenchmarks(ctx context.Context, account store.Account, in plugi
 	return Benchmarks{results, a.benchmarkRuns(ctx)}, err
 }
 
-func (a API) benchmarkDetails(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) benchmarkDetails(ctx context.Context, account store.Account, in plugin.BenchmarkID) (store.BenchmarkDetails, error) {
+	if err := administrators(account); err != nil {
+		return store.BenchmarkDetails{}, err
 	}
-	id, ok := plugin.PathID(w, r, "id", "benchmark")
-	if !ok {
-		return
+	result, err := a.DB.BenchmarkByID(ctx, in.ID)
+	if err != nil {
+		return store.BenchmarkDetails{}, adminError(err)
 	}
-	result, err := a.DB.BenchmarkByID(r.Context(), id)
-	if adminResult(w, err) {
-		result.ModelName = radiance.ModelNamer(r.Context(), a.DB)(result.Model)
-		plugin.JSON(w, http.StatusOK, result)
-	}
+	result.ModelName = radiance.ModelNamer(ctx, a.DB)(result.Model)
+	return result, nil
 }
 
 // benchmarkRuns is the runner's status with each run's model named.
@@ -202,10 +193,17 @@ func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
 // maxBenchmark bounds a results file; BetterBench records every request it made.
 const maxBenchmark = 8 << 20
 
+// benchmarkFile is a results file, whose own endpoint may have called its model and provider otherwise.
+type benchmarkFile struct {
+	Model    string `json:"-" query:"model"`
+	Provider string `json:"-" query:"provider"`
+	store.BenchmarkDetails
+}
+
 // addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
-// in Studio's own form, as MediaBench's are. ?model= and ?provider= name what a file's own endpoint called otherwise.
-func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
+// in Studio's own form, as MediaBench's are.
+func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !plugin.Respond(w, administrators(account), "") {
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBenchmark))
@@ -255,7 +253,7 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 	saved := []store.Benchmark{}
 	for _, b := range results {
 		result, err := a.DB.AddBenchmark(r.Context(), b)
-		if !adminResult(w, err) {
+		if !plugin.Respond(w, adminError(err), "") {
 			return
 		}
 		saved = append(saved, result)

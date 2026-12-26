@@ -56,7 +56,7 @@ func (s *service) follow(ctx context.Context, a store.Account, in creatorRef) (f
 	if err != nil {
 		return followList{}, err
 	}
-	s.Publish(a.ID, "follows.changed", map[string]string{"action": "followed", "username": in.Username})
+	followsChanged.Publish(s.Publish, a.ID, followChange{"followed", in.Username})
 	return s.listFollows(ctx, a, plugin.None{})
 }
 
@@ -68,6 +68,6 @@ func (s *service) unfollow(ctx context.Context, a store.Account, in creatorRef) 
 	if err != nil {
 		return followList{}, err
 	}
-	s.Publish(a.ID, "follows.changed", map[string]string{"action": "unfollowed", "username": in.Username})
+	followsChanged.Publish(s.Publish, a.ID, followChange{"unfollowed", in.Username})
 	return s.listFollows(ctx, a, plugin.None{})
 }

@@ -12,8 +12,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -93,12 +96,11 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Library: shared, Tools: l.tools(), Tasks: tasks,
-		Events: []string{"item.saved", "item.deleted", "adapter.changed", "download", "file.removed", "fleet.changed"},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: plugin.Todo(l.models)},
+			{Method: "GET", Path: "/models", Handler: plugin.Handle(l.models)},
 			{Method: "GET", Path: "/loras", Handler: plugin.Handle(l.loras)},
 			{Method: "GET", Path: "/loras/info", Handler: plugin.Handle(l.adapterInfo)},
-			{Method: "GET", Path: "/loras/usage", Handler: plugin.Todo(l.loraUsage)},
+			{Method: "GET", Path: "/loras/usage", Handler: plugin.Handle(l.loraUsage)},
 			{Method: "POST", Path: "/loras/activation", Handler: plugin.Handle(l.loadAdapter)},
 			{Method: "DELETE", Path: "/loras/activation", Handler: plugin.Handle(l.unloadAdapter)},
 			{Method: "GET", Path: "/files", Handler: plugin.Handle(l.files)},
@@ -109,7 +111,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/huggingface/files", Handler: plugin.Handle(l.hubRepoFiles)},
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.removeFile)},
 			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: plugin.Handle(l.renameFile)},
-			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: plugin.Todo(l.uploadFile)},
+			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: plugin.Raw[fileUpload, agent.File]("json", l.uploadFile)},
 			{Method: "POST", Path: "/checksums", Handler: plugin.Handle(l.checksum)},
 			{Method: "POST", Path: "/fill/loras/{id...}", Handler: plugin.Handle(l.fill)},
 			{Method: "POST", Path: "/reviewed/{kind}/{id...}", Handler: plugin.Handle(l.markReviewed)},
@@ -122,14 +124,14 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/radiance/reload", Handler: plugin.Handle(l.reloadRadiance)},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: plugin.Handle(l.modelAction)},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: plugin.Handle(l.cancelDownload)},
-			{Method: "GET", Path: "/templates/{kind}", Handler: plugin.Todo(l.templates)},
+			{Method: "GET", Path: "/templates/{kind}", Handler: plugin.Handle(l.templates)},
 			{Method: "POST", Path: "/templates/restore/{id}", Handler: plugin.Handle(l.restoreTemplate)},
-			{Method: "GET", Path: "/items/{kind}", Handler: plugin.Todo(l.list)},
+			{Method: "GET", Path: "/items/{kind}", Handler: plugin.Handle(l.list)},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.item)},
-			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Todo(l.putItem)},
+			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, Entry]("json", l.putItem)},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
-			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Todo(l.export)},
+			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[recordQuery, exported]("json", l.export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
 			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.previewNormalise)},
@@ -265,7 +267,22 @@ func (l library) holdSteps(ctx context.Context, account store.Account, model, ro
 	return nil
 }
 
-func (l library) changed(ctx context.Context, event string, e Entry) {
+type itemChange struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Version int64  `json:"version"`
+}
+
+var (
+	adapterChanged = events.Of[radiance.AdapterAction]("library.adapter.changed")
+	downloadMoved  = events.Of[titledDownload]("library.download")
+	fileGone       = events.Of[folderFile]("library.file.removed")
+	fleetReloaded  = events.Of[struct{}]("library.fleet.changed")
+	itemDeleted    = events.Of[itemChange]("library.item.deleted")
+	itemSaved      = events.Of[itemChange]("library.item.saved")
+)
+
+func (l library) changed(ctx context.Context, event events.Kind[itemChange], e Entry) {
 	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
 		tidyCtx := l.Context
 		if tidyCtx == nil {
@@ -273,14 +290,14 @@ func (l library) changed(ctx context.Context, event string, e Entry) {
 		}
 		l.goTask(func() { l.tidy(tidyCtx) })
 	}
-	payload := map[string]any{"id": e.ID, "kind": e.Kind, "version": e.Version}
+	payload := itemChange{e.ID, e.Kind, e.Version}
 	if e.Owner != 0 {
-		l.Publish(e.Owner, event, payload)
+		event.Publish(l.Publish, e.Owner, payload)
 		return
 	}
 	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
-			l.Publish(id, event, payload)
+			event.Publish(l.Publish, id, payload)
 		}
 	}
 }

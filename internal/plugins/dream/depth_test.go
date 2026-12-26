@@ -414,10 +414,10 @@ func TestSuggestNow(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	var published []proposal
+	var published []proposalChange
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(_ int64, event string, value any) error {
-		if p, ok := value.(proposal); ok && event == "proposal" {
+		if p, ok := value.(proposalChange); ok && event == proposalChanged.Name() {
 			published = append(published, p)
 		}
 		return nil

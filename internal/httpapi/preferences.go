@@ -5,189 +5,201 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		prefs, err := a.DB.Preferences(ctx, account)
-		if lookup(w, err) {
-			plugin.JSON(w, 200, prefs)
-		}
-		return
-	}
-	if r.Method == "DELETE" {
-		prefs, err := a.DB.ResetPreferences(ctx, account)
-		if lookup(w, err) {
-			a.Events.Publish(account, "preferences.changed", prefs)
-			plugin.JSON(w, 200, prefs)
-		}
-		return
-	}
-	var form store.Preferences
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	prefs, err := a.DB.PatchPreferences(ctx, account, form)
-	if errors.Is(err, store.ErrPreferences) {
-		plugin.Problem(w, 400, err.Error())
-	} else if lookup(w, err) {
-		a.Events.Publish(account, "preferences.changed", prefs)
-		plugin.JSON(w, 200, prefs)
-	}
+func (a API) preferences(ctx context.Context, account store.Account, _ plugin.None) (store.Preferences, error) {
+	return a.DB.Preferences(ctx, account.ID)
 }
 
-func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		list, err := a.DB.SessionDevices(ctx, account, session.Key)
-		if lookup(w, err) {
-			plugin.JSON(w, 200, list)
-		}
-		return
+func (a API) editPreferences(ctx context.Context, account store.Account, in store.Preferences) (store.Preferences, error) {
+	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in)
+	if errors.Is(err, store.ErrPreferences) {
+		return store.Preferences{}, plugin.ToolError{Message: err.Error()}
 	}
-	key := r.PathValue("id")
-	hash, err := a.DB.RevokeSessionDevice(ctx, account, key)
-	if lookup(w, err) {
-		a.Events.Disconnect(hash)
-		a.Events.Publish(account, "session.revoked", map[string]string{"id": key})
-		w.WriteHeader(204)
+	if err != nil {
+		return store.Preferences{}, err
 	}
+	store.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
+	return prefs, nil
+}
+
+func (a API) resetPreferences(ctx context.Context, account store.Account, _ plugin.None) (store.Preferences, error) {
+	prefs, err := a.DB.ResetPreferences(ctx, account.ID)
+	if err != nil {
+		return store.Preferences{}, err
+	}
+	store.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
+	return prefs, nil
+}
+
+func (a API) sessions(ctx context.Context, account store.Account, _ plugin.None) ([]store.SessionDevice, error) {
+	return a.DB.SessionDevices(ctx, account.ID, sessionOf(ctx).Key)
+}
+
+type sessionID struct {
+	ID string `json:"-" path:"id"`
+}
+
+func (a API) signOutSession(ctx context.Context, account store.Account, in sessionID) (plugin.None, error) {
+	hash, err := a.DB.RevokeSessionDevice(ctx, account.ID, in.ID)
+	if err != nil {
+		return plugin.None{}, itemError(err)
+	}
+	a.sessionsEnded(account.ID, map[string]string{in.ID: hash})
+	return plugin.None{}, nil
 }
 
 // signOutOthers ends every session of the account but this one, answering with what is left.
-func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	ended, err := a.DB.RevokeOtherSessions(ctx, account, session.Key)
-	if !lookup(w, err) {
-		return
+func (a API) signOutOthers(ctx context.Context, account store.Account, _ plugin.None) ([]store.SessionDevice, error) {
+	ended, err := a.DB.RevokeOtherSessions(ctx, account.ID, sessionOf(ctx).Key)
+	if err != nil {
+		return nil, err
 	}
+	a.sessionsEnded(account.ID, ended)
+	return a.sessions(ctx, account, plugin.None{})
+}
+
+// sessionsEnded closes the streams of revoked sessions, given each one's public ID and token hash.
+func (a API) sessionsEnded(account int64, ended map[string]string) {
 	for id, hash := range ended {
 		a.Events.Disconnect(hash)
-		a.Events.Publish(account, "session.revoked", map[string]string{"id": id})
-	}
-	list, err := a.DB.SessionDevices(ctx, account, session.Key)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, list)
+		store.SessionRevoked.Publish(a.Events.Publish, account, store.Removed{ID: id})
 	}
 }
 
-func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	// Recent keeps the prompt's and the negative prompt's apart; the prompt's unless named.
-	field := cmp.Or(r.URL.Query().Get("field"), "prompt")
+// recent names one of an account's lists of recent prompts.
+type recent struct {
+	// Field keeps the prompt's and the negative prompt's apart; the prompt's unless named.
+	Field string `json:"-" query:"field"`
+	// Kind is image, video or audio, which each keep their own; images' unless named.
+	Kind string `json:"-" query:"kind"`
+}
+
+func (in recent) list() (field, kind string, err error) {
+	field, kind = cmp.Or(in.Field, "prompt"), cmp.Or(in.Kind, "image")
 	if field != "prompt" && field != "negative" {
-		plugin.Problem(w, 400, "Choose the prompt or the negative prompt")
-		return
+		return "", "", plugin.ToolError{Message: "Choose the prompt or the negative prompt"}
 	}
-	// Images, videos and audio each keep their own; images' unless named.
-	kind := cmp.Or(r.URL.Query().Get("kind"), "image")
 	if kind != "image" && kind != "video" && kind != "audio" {
-		plugin.Problem(w, 400, "Choose images, videos or audio")
-		return
+		return "", "", plugin.ToolError{Message: "Choose images, videos or audio"}
 	}
-	switch r.Method {
-	case http.MethodGet, http.MethodHead:
-		q := r.URL.Query().Get("q")
-		if len(q) > 512 {
-			plugin.Problem(w, 400, "Prompt search is too long")
-			return
-		}
-		rows, err := a.DB.Prompts(ctx, account, field, kind, q)
-		if lookup(w, err) {
-			plugin.JSON(w, 200, rows)
-		}
-	case "POST":
-		var form struct {
-			Prompt string `json:"prompt"`
-		}
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		if prompt := strings.TrimSpace(form.Prompt); prompt == "" || len(prompt) > 16384 {
-			plugin.Problem(w, 400, "Write a prompt to like")
-			return
-		}
-		record, err := a.DB.LikePrompt(ctx, account, field, kind, form.Prompt)
-		if lookup(w, err) {
-			a.Events.Publish(account, "prompt.changed", record)
-			plugin.JSON(w, 200, record)
-		}
-	case "PATCH":
-		n, ok := plugin.PathID(w, r, "id", "prompt")
-		if !ok {
-			return
-		}
-		var form struct {
-			Pinned bool `json:"pinned"`
-		}
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		record, err := a.DB.PinPrompt(ctx, account, n, form.Pinned)
-		if lookup(w, err) {
-			a.Events.Publish(account, "prompt.changed", record)
-			plugin.JSON(w, 200, record)
-		}
-	case "DELETE":
-		var err error
-		if r.PathValue("id") != "" {
-			n, ok := plugin.PathID(w, r, "id", "prompt")
-			if !ok {
-				return
-			}
-			err = a.DB.ForgetPrompt(ctx, account, n)
-		} else {
-			err = a.DB.ClearPrompts(ctx, account, field, kind)
-		}
-		if lookup(w, err) {
-			a.Events.Publish(account, "prompt.removed", struct {
-				ID string `json:"id,omitempty"`
-			}{r.PathValue("id")})
-			w.WriteHeader(204)
-		}
-	}
+	return field, kind, nil
 }
 
-func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	admin := session.Account.Role == store.Administrator
-	// The setup steps start from the address Radiance answers at, until the file or the app sets it.
-	found := ""
-	if admin {
-		setup, err := a.needsSetup(r, session.Account)
-		if !lookup(w, err) {
-			return
+type promptSearch struct {
+	recent
+	Text string `json:"-" query:"q"`
+}
+
+func (a API) prompts(ctx context.Context, account store.Account, in promptSearch) ([]store.PromptRecord, error) {
+	field, kind, err := in.list()
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Text) > 512 {
+		return nil, plugin.ToolError{Message: "Prompt search is too long"}
+	}
+	return a.DB.Prompts(ctx, account.ID, field, kind, in.Text)
+}
+
+type promptLike struct {
+	recent
+	Prompt string `json:"prompt"`
+}
+
+func (a API) likePrompt(ctx context.Context, account store.Account, in promptLike) (store.PromptRecord, error) {
+	field, kind, err := in.list()
+	if err != nil {
+		return store.PromptRecord{}, err
+	}
+	if prompt := strings.TrimSpace(in.Prompt); prompt == "" || len(prompt) > 16384 {
+		return store.PromptRecord{}, plugin.ToolError{Message: "Write a prompt to like"}
+	}
+	record, err := a.DB.LikePrompt(ctx, account.ID, field, kind, in.Prompt)
+	return a.promptSaved(account, record, err)
+}
+
+type promptID struct {
+	ID int64 `json:"-" path:"id" label:"prompt"`
+}
+
+type promptPin struct {
+	promptID
+	Pinned bool `json:"pinned"`
+}
+
+func (a API) pinPrompt(ctx context.Context, account store.Account, in promptPin) (store.PromptRecord, error) {
+	record, err := a.DB.PinPrompt(ctx, account.ID, in.ID, in.Pinned)
+	return a.promptSaved(account, record, err)
+}
+
+func (a API) promptSaved(account store.Account, record store.PromptRecord, err error) (store.PromptRecord, error) {
+	if err != nil {
+		return store.PromptRecord{}, itemError(err)
+	}
+	store.PromptChanged.Publish(a.Events.Publish, account.ID, record)
+	return record, nil
+}
+
+func (a API) forgetPrompt(ctx context.Context, account store.Account, in promptID) (plugin.None, error) {
+	if err := a.DB.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
+		return plugin.None{}, itemError(err)
+	}
+	store.PromptsRemoved.Publish(a.Events.Publish, account.ID, store.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
+	return plugin.None{}, nil
+}
+
+func (a API) clearPrompts(ctx context.Context, account store.Account, in recent) (plugin.None, error) {
+	field, kind, err := in.list()
+	if err != nil {
+		return plugin.None{}, err
+	}
+	if err := a.DB.ClearPrompts(ctx, account.ID, field, kind); err != nil {
+		return plugin.None{}, err
+	}
+	store.PromptsRemoved.Publish(a.Events.Publish, account.ID, store.PromptRemoved{})
+	return plugin.None{}, nil
+}
+
+type deployment struct {
+	URL        string   `json:"publicUrl"`
+	Plugins    []string `json:"plugins"`
+	SingleUser bool     `json:"singleUser"`
+	// SignIn is single-user, local or oidc.
+	SignIn  string `json:"signIn"`
+	Agent   bool   `json:"agent"`
+	Updates bool   `json:"updates"`
+	// RadianceURL is the address Radiance answers at, which the setup steps start from until the
+	// file or the app sets it.
+	RadianceURL string `json:"radianceUrl"`
+}
+
+func (a API) deploymentSettings(ctx context.Context, account store.Account, _ plugin.None) (deployment, error) {
+	admin := account.Role == store.Administrator
+	out := deployment{URL: a.PublicURL, Plugins: a.pluginNames, SingleUser: account.Local, SignIn: a.Auth.Mode(),
+		Agent: admin && a.Agent != nil, Updates: admin && a.Updater != nil}
+	setup, err := a.needsSetup(ctx, account)
+	if err != nil {
+		return deployment{}, err
+	}
+	if setup && !a.Settings.File.Has("radiance.url") && !config.HasEnv("radiance.url") {
+		stored, err := a.DB.Settings(ctx)
+		if err != nil {
+			return deployment{}, err
 		}
-		if setup && !a.Settings.File.Has("radiance.url") && !config.HasEnv("radiance.url") {
-			stored, err := a.DB.Settings(r.Context())
-			if !lookup(w, err) {
-				return
-			}
-			if _, set := stored["radiance.url"]; !set {
-				found = a.findRadiance(r.Context())
-			}
+		if _, set := stored["radiance.url"]; !set {
+			out.RadianceURL = a.findRadiance(ctx)
 		}
 	}
-	plugin.JSON(w, 200, struct {
-		URL        string   `json:"publicUrl"`
-		Plugins    []string `json:"plugins"`
-		SingleUser bool     `json:"singleUser"`
-		// SignIn is single-user, local or oidc.
-		SignIn      string `json:"signIn"`
-		Agent       bool   `json:"agent"`
-		Updates     bool   `json:"updates"`
-		RadianceURL string `json:"radianceUrl"`
-	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, a.Auth.Mode(), admin && a.Agent != nil, admin && a.Updater != nil, found})
+	return out, nil
 }
 
 type radianceProbe struct {

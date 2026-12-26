@@ -31,6 +31,6 @@ func (s *service) keepMemory(ctx context.Context, account int64, raw string) (an
 	if err != nil {
 		return nil, err
 	}
-	s.PublishCore(account, "preferences.changed", prefs)
+	store.PreferencesChanged.Publish(s.Publish, account, prefs)
 	return map[string]string{"saved": memory}, nil
 }

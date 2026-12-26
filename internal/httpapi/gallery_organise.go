@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 
-	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -23,59 +23,58 @@ func validReview(state string) bool {
 	return state == "pending" || state == "reviewed"
 }
 
-func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	query := r.URL.Query()
-	filter, err := a.parseGallery(r.Context(), query)
-	zone, zoneErr := time.LoadLocation(cmp.Or(query.Get("timeZone"), "UTC"))
-	period := cmp.Or(query.Get("period"), "day")
+type timelineQuery struct {
+	filterQuery
+	Period   string `json:"-" query:"period"`
+	TimeZone string `json:"-" query:"timeZone"`
+}
+
+func (a API) timeline(ctx context.Context, account store.Account, in timelineQuery) ([]store.GalleryPeriod, error) {
+	filter, err := a.parseGallery(ctx, in.filterQuery)
+	zone, zoneErr := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
+	period := cmp.Or(in.Period, "day")
 	if err != nil || zoneErr != nil || !store.ValidPeriod(period) || !store.ChronologicalSort(filter.Sort) {
-		plugin.Problem(w, 400, "Choose a gallery filter sorted by date, a time zone and a day, month or year period")
-		return
+		return nil, plugin.ToolError{Message: "Choose a gallery filter sorted by date, a time zone and a day, month or year period"}
 	}
-	owner := session.Account.ID
-	buckets, err := a.DB.Timeline(r.Context(), owner, filter, zone, period)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, buckets)
-	}
+	buckets, err := a.DB.Timeline(ctx, account.ID, filter, zone, period)
+	return buckets, itemError(err)
 }
 
-func (a API) pageCounts(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	kind := r.URL.Query().Get("kind")
-	if kind != "image" && kind != "video" && kind != "audio" {
-		plugin.Problem(w, 400, "Choose image, video or audio")
-		return
-	}
-	counts, err := a.DB.CountPages(r.Context(), session.Account.ID, kind)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, counts)
-	}
+type kindQuery struct {
+	Kind string `json:"-" query:"kind"`
 }
 
-func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	filter, err := a.parseGallery(r.Context(), r.URL.Query())
+func (a API) pageCounts(ctx context.Context, account store.Account, in kindQuery) (store.GalleryCounts, error) {
+	if in.Kind != "image" && in.Kind != "video" && in.Kind != "audio" {
+		return store.GalleryCounts{}, plugin.ToolError{Message: "Choose image, video or audio"}
+	}
+	counts, err := a.DB.CountPages(ctx, account.ID, in.Kind)
+	return counts, itemError(err)
+}
+
+func (a API) facets(ctx context.Context, account store.Account, in filterQuery) (store.GalleryFacets, error) {
+	filter, err := a.parseGallery(ctx, in)
 	if err != nil {
-		plugin.Problem(w, 400, "Invalid gallery filter")
-		return
+		return store.GalleryFacets{}, plugin.ToolError{Message: "Invalid gallery filter"}
 	}
-	owner := session.Account.ID
-	facets, err := a.DB.Facets(r.Context(), owner, filter)
-	if !lookup(w, err) {
-		return
+	facets, err := a.DB.Facets(ctx, account.ID, filter)
+	if err != nil {
+		return store.GalleryFacets{}, itemError(err)
 	}
 	familySource := facets.Models
 	if len(filter.Families) > 0 {
 		without := filter
 		without.Families, without.FamilyModels, without.FamilyPrefixes = nil, nil, nil
-		if wider, wErr := a.DB.Facets(r.Context(), owner, without); wErr == nil {
+		if wider, wErr := a.DB.Facets(ctx, account.ID, without); wErr == nil {
 			familySource = wider.Models
 		}
 	}
-	facets.Families = familyFacets(familySource, library.LoadModelFamilies(r.Context(), a.Radiance, a.DB))
+	facets.Families = familyFacets(familySource, library.LoadModelFamilies(ctx, a.Radiance, a.DB))
 	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
 	if len(facets.Models) > 0 {
-		nameOf := radiance.ModelNamer(r.Context(), a.DB)
+		nameOf := radiance.ModelNamer(ctx, a.DB)
 		for i, v := range facets.Models {
 			if v.Label == v.Value {
 				parts := strings.Split(v.Value, ", ")
@@ -86,7 +85,7 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 			}
 		}
 	}
-	plugin.JSON(w, 200, facets)
+	return facets, nil
 }
 
 func familyFacets(models []store.FacetValue, families library.ModelFamilies) []store.FacetValue {
@@ -106,70 +105,64 @@ func familyFacets(models []store.FacetValue, families library.ModelFamilies) []s
 	return out
 }
 
-// tags finds the tags a search names among the items a filter keeps, most used first.
-func (a API) tags(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	filter, err := a.parseGallery(r.Context(), r.URL.Query())
-	if err != nil {
-		plugin.Problem(w, 400, "Invalid gallery filter")
-		return
-	}
-	tags, err := a.DB.Tags(r.Context(), session.Account.ID, filter, r.URL.Query().Get("search"))
-	if lookup(w, err) {
-		plugin.JSON(w, 200, tags)
-	}
+type tagQuery struct {
+	filterQuery
+	Search string `json:"-" query:"search"`
 }
 
-// descriptions reports or starts the administrator's pass over gallery captions and vectors.
-func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+// tags finds the tags a search names among the items a filter keeps, most used first.
+func (a API) tags(ctx context.Context, account store.Account, in tagQuery) ([]store.FacetValue, error) {
+	filter, err := a.parseGallery(ctx, in.filterQuery)
+	if err != nil {
+		return nil, plugin.ToolError{Message: "Invalid gallery filter"}
+	}
+	tags, err := a.DB.Tags(ctx, account.ID, filter, in.Search)
+	return tags, itemError(err)
+}
+
+// descriptions reports the administrator's pass over gallery captions and vectors.
+func (a API) descriptions(ctx context.Context, account store.Account, _ plugin.None) (gallery.Status, error) {
+	return a.describing(ctx, account, a.Gallery.Status)
+}
+
+// describe starts that pass.
+func (a API) describe(ctx context.Context, account store.Account, _ plugin.None) (gallery.Status, error) {
+	return a.describing(ctx, account, a.Gallery.CatchUp)
+}
+
+func (a API) describing(ctx context.Context, account store.Account, read func(context.Context) (gallery.Status, error)) (gallery.Status, error) {
+	if err := administrators(account); err != nil {
+		return gallery.Status{}, err
 	}
 	if !a.Gallery.Configured() {
-		plugin.Problem(w, 409, "Gallery descriptions need a vision or embedding model")
-		return
+		return gallery.Status{}, plugin.ConflictError("Gallery descriptions need a vision or embedding model")
 	}
-	read := a.Gallery.Status
-	if r.Method == http.MethodPost {
-		read = a.Gallery.CatchUp
-	}
-	status, err := read(r.Context())
-	if lookup(w, err) {
-		plugin.JSON(w, 200, status)
-	}
+	status, err := read(ctx)
+	return status, itemError(err)
 }
 
 // assistantStatus is whether anyone is here and the model Studio's background work uses now.
-func (a API) assistantStatus(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+func (a API) assistantStatus(ctx context.Context, account store.Account, _ plugin.None) (radiance.AssistantStatus, error) {
+	if err := administrators(account); err != nil || a.Assistant == nil {
+		return radiance.AssistantStatus{}, err
 	}
-	status := radiance.AssistantStatus{}
-	if a.Assistant != nil {
-		status = a.Assistant.Status(r.Context())
-	}
-	plugin.JSON(w, 200, status)
+	return a.Assistant.Status(ctx), nil
 }
 
-func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
+type marksForm struct {
+	mediaID
+	store.MediaMarks
+}
+
+func (a API) markMedia(ctx context.Context, account store.Account, in marksForm) (store.Media, error) {
+	if in.Review != nil && !validReview(*in.Review) {
+		return store.Media{}, plugin.ToolError{Message: "Supply a valid review state"}
 	}
-	var marks store.MediaMarks
-	if !plugin.Decode(w, r, &marks) {
-		return
+	item, err := a.DB.MarkMedia(ctx, account.ID, in.ID, in.MediaMarks)
+	if err == nil {
+		store.MediaMarked.Publish(a.Events.Publish, account.ID, item)
 	}
-	if marks.Review != nil && !validReview(*marks.Review) {
-		plugin.Problem(w, 400, "Supply a valid review state")
-		return
-	}
-	m, err := a.DB.MarkMedia(r.Context(), session.Account.ID, n, marks)
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "media.marked", m)
-		plugin.JSON(w, 200, m)
-	}
+	return item, itemError(err)
 }
 
 type mediaSelection struct {
@@ -181,39 +174,40 @@ type mediaSelection struct {
 	UpTo   int64   `json:"upTo,omitempty"`
 }
 
-// selected gives the selection's IDs, answering a bad selection itself; allowEmpty permits a
-// query selection that matches nothing.
-func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s mediaSelection, allowEmpty bool) ([]int64, bool) {
+// selected gives the selection's IDs; allowEmpty permits a query selection that matches nothing.
+func (a API) selected(ctx context.Context, owner int64, s mediaSelection, allowEmpty bool) ([]int64, error) {
 	if s.Query == "" {
 		if !store.ValidSelection(s.IDs) {
-			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
-			return nil, false
+			return nil, plugin.ToolError{Message: "Choose up to 100 unique media IDs"}
 		}
-		return s.IDs, true
+		return s.IDs, nil
 	}
 	query, err := url.ParseQuery(s.Query)
 	if err != nil {
-		plugin.Problem(w, 400, "Invalid gallery filter")
-		return nil, false
+		return nil, plugin.ToolError{Message: "Invalid gallery filter"}
 	}
-	f, empty, _, ok := a.galleryQuery(w, r.Context(), owner, query)
-	if !ok {
-		return nil, false
+	f, empty, _, err := a.listing(ctx, owner, mediaQueryOf(query))
+	if err != nil {
+		return nil, err
 	}
 	var ids []int64
 	if !empty {
-		if ids, err = a.DB.GalleryIDs(r.Context(), owner, f); !lookup(w, err) {
-			return nil, false
+		if ids, err = a.DB.GalleryIDs(ctx, owner, f); err != nil {
+			return nil, itemError(err)
 		}
 	}
 	ids = slices.DeleteFunc(ids, func(id int64) bool {
 		return s.UpTo > 0 && id > s.UpTo || slices.Contains(s.Except, id)
 	})
 	if len(ids) == 0 && !allowEmpty {
-		plugin.Problem(w, 400, "Nothing matches the selection")
-		return nil, false
+		return nil, plugin.ToolError{Message: "Nothing matches the selection"}
 	}
-	return ids, true
+	return ids, nil
+}
+
+type bulkForm struct {
+	mediaSelection
+	Action string `json:"action"`
 }
 
 type bulkResult struct {
@@ -221,38 +215,27 @@ type bulkResult struct {
 	Error string `json:"error,omitempty"`
 }
 
-func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		mediaSelection
-		Action string `json:"action"`
+func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) ([]bulkResult, error) {
+	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference", "viewed"}, in.Action) {
+		return nil, plugin.ToolError{Message: "Choose a bulk action"}
 	}
-	if !plugin.Decode(w, r, &form) {
-		return
+	ids, err := a.selected(ctx, account.ID, in.mediaSelection, in.Action == "viewed")
+	if err != nil {
+		return nil, err
 	}
-	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference", "viewed"}, form.Action) {
-		plugin.Problem(w, 400, "Choose a bulk action")
-		return
-	}
-	ctx, account := r.Context(), session.Account.ID
-	ids, ok := a.selected(w, r, account, form.mediaSelection, form.Action == "viewed")
-	if !ok {
-		return
-	}
-	if form.Action == "viewed" {
-		updated, err := a.DB.MarkViewed(ctx, account, ids)
-		if !lookup(w, err) {
-			return
+	results := make([]bulkResult, 0, len(ids))
+	if in.Action == "viewed" {
+		updated, err := a.DB.MarkViewed(ctx, account.ID, ids)
+		if err != nil {
+			return nil, itemError(err)
 		}
 		if len(updated) > 0 {
-			a.Events.Publish(account, "gallery.viewed", struct {
-				IDs []int64 `json:"ids"`
-			}{IDs: updated})
+			store.GalleryViewed.Publish(a.Events.Publish, account.ID, store.IDs{IDs: updated})
 		}
 		done := make(map[int64]bool, len(updated))
 		for _, id := range updated {
 			done[id] = true
 		}
-		results := make([]bulkResult, 0, len(ids))
 		for _, id := range ids {
 			item := bulkResult{ID: id}
 			if !done[id] {
@@ -260,93 +243,89 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 			}
 			results = append(results, item)
 		}
-		plugin.JSON(w, 200, results)
-		return
+		return results, nil
 	}
-	results := make([]bulkResult, 0, len(ids))
 	for _, id := range ids {
 		item := bulkResult{ID: id}
 		var err error
-		switch form.Action {
+		switch in.Action {
 		case "delete":
-			err = a.Media.Delete(ctx, account, id)
+			err = a.Media.Delete(ctx, account.ID, id)
 		case "star", "hide", "neutral":
-			var m store.Media
-			if m, err = a.DB.Verdict(ctx, account, id, &form.Action); err == nil {
-				a.Events.Publish(account, "media.verdict", m)
-			}
+			_, err = a.setVerdict(ctx, account.ID, id, &in.Action)
 		case "reference":
-			var m store.Media
-			if m, err = a.DB.AddReference(ctx, account, id); err == nil {
-				a.Events.Publish(account, "reference.saved", m)
-			} else if errors.Is(err, store.ErrNotImage) {
-				item.Error = "Choose an image as a reference"
-			}
+			_, err = a.addReference(ctx, account.ID, id)
 		}
-		switch {
-		case item.Error != "":
-		case errors.Is(err, sql.ErrNoRows):
+		if refused, ok := errors.AsType[plugin.ToolError](err); ok {
+			item.Error = refused.Message
+		} else if errors.Is(err, sql.ErrNoRows) {
 			item.Error = "Item not found"
-		case err != nil:
+		} else if err != nil {
 			item.Error = "Studio could not update this item"
 		}
 		results = append(results, item)
 	}
-	plugin.JSON(w, 200, results)
+	return results, nil
 }
 
-func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	key := r.PathValue("collection")
-	switch r.Method {
-	case http.MethodGet, http.MethodHead:
-		rows, err := a.DB.Collections(ctx, account)
-		if lookup(w, err) {
-			plugin.JSON(w, 200, rows)
-		}
-	case "DELETE":
-		if lookup(w, a.DB.DeleteCollection(ctx, account, key)) {
-			a.Events.Publish(account, "gallery.collection.deleted", map[string]string{"id": key})
-			w.WriteHeader(204)
-		}
-	default:
-		var form struct {
-			Name     string   `json:"name"`
-			MediaIDs *[]int64 `json:"mediaIds,omitempty"`
-		}
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		form.Name = strings.TrimSpace(form.Name)
-		if form.Name == "" || len(form.Name) > 120 || len(key) > 128 ||
-			form.MediaIDs != nil && len(*form.MediaIDs) > 0 && !store.ValidSelection(*form.MediaIDs) {
-			plugin.Problem(w, 400, "Provide a collection name and up to 100 unique media IDs")
-			return
-		}
-		if key == "" {
-			key = rand.Text()
-		}
-		row, err := a.DB.SaveCollection(ctx, account, store.Collection{ID: key, Name: form.Name}, form.MediaIDs)
-		if lookup(w, err) {
-			a.Events.Publish(account, "gallery.collection.saved", row)
-			plugin.JSON(w, 200, row)
-		}
-	}
+type collectionID struct {
+	Collection string `json:"-" path:"collection"`
 }
 
-func (a API) collectionMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form mediaSelection
-	if !plugin.Decode(w, r, &form) {
-		return
+func (a API) collections(ctx context.Context, account store.Account, _ plugin.None) ([]store.Collection, error) {
+	rows, err := a.DB.Collections(ctx, account.ID)
+	return rows, itemError(err)
+}
+
+func (a API) deleteCollection(ctx context.Context, account store.Account, in collectionID) (plugin.None, error) {
+	err := a.DB.DeleteCollection(ctx, account.ID, in.Collection)
+	if err == nil {
+		store.CollectionDeleted.Publish(a.Events.Publish, account.ID, store.Removed{ID: in.Collection})
 	}
-	account := session.Account.ID
-	ids, ok := a.selected(w, r, account, form, false)
-	if !ok {
-		return
+	return plugin.None{}, itemError(err)
+}
+
+type collectionForm struct {
+	collectionID
+	Name     string   `json:"name"`
+	MediaIDs *[]int64 `json:"mediaIds,omitempty"`
+}
+
+// saveCollection saves the collection its address names, or a new one.
+func (a API) saveCollection(ctx context.Context, account store.Account, in collectionForm) (store.Collection, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 120 || len(in.Collection) > 128 ||
+		in.MediaIDs != nil && len(*in.MediaIDs) > 0 && !store.ValidSelection(*in.MediaIDs) {
+		return store.Collection{}, plugin.ToolError{Message: "Provide a collection name and up to 100 unique media IDs"}
 	}
-	row, err := a.DB.ChangeCollectionMedia(r.Context(), account, r.PathValue("collection"), ids, r.Method == "POST")
-	if lookup(w, err) {
-		a.Events.Publish(account, "gallery.collection.saved", row)
-		plugin.JSON(w, 200, row)
+	row, err := a.DB.SaveCollection(ctx, account.ID, store.Collection{ID: cmp.Or(in.Collection, rand.Text()), Name: in.Name}, in.MediaIDs)
+	if err == nil {
+		store.CollectionSaved.Publish(a.Events.Publish, account.ID, row)
 	}
+	return row, itemError(err)
+}
+
+type collectionMediaForm struct {
+	collectionID
+	mediaSelection
+}
+
+func (a API) collect(ctx context.Context, account store.Account, in collectionMediaForm) (store.Collection, error) {
+	return a.changeCollection(ctx, account.ID, in, true)
+}
+
+func (a API) uncollect(ctx context.Context, account store.Account, in collectionMediaForm) (store.Collection, error) {
+	return a.changeCollection(ctx, account.ID, in, false)
+}
+
+func (a API) changeCollection(ctx context.Context, account int64, in collectionMediaForm, add bool) (store.Collection, error) {
+	ids, err := a.selected(ctx, account, in.mediaSelection, false)
+	if err != nil {
+		return store.Collection{}, err
+	}
+	row, err := a.DB.ChangeCollectionMedia(ctx, account, in.Collection, ids, add)
+	if err == nil {
+		store.CollectionSaved.Publish(a.Events.Publish, account, row)
+	}
+	return row, itemError(err)
 }

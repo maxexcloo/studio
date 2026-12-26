@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -40,68 +38,48 @@ func (s *service) outsideServer(ctx context.Context, a store.Account, id string)
 
 // listServerTools reads every tool a server offers, those turned off included, so Settings shows
 // whether it answers and what it can do.
-func (s *service) listServerTools(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	o, err := s.outsideServer(ctx, a, r.PathValue("id"))
-	if errors.Is(err, errServer) {
-		plugin.Problem(w, 404, err.Error())
-		return
-	}
+func (s *service) listServerTools(ctx context.Context, a store.Account, in byID) ([]serverTool, error) {
+	o, err := s.outsideServer(ctx, a, in.ID)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return nil, err
+	}
+	listed, err := s.listTools(ctx, a, o, true)
+	if err != nil {
+		return nil, unanswered(a, o, err)
 	}
 	tools := []serverTool{}
-	listed, err := s.listTools(ctx, a, o, true)
 	for _, tool := range listed {
 		changes := tool.Annotations == nil || !tool.Annotations.ReadOnlyHint
 		tools = append(tools, serverTool{Name: tool.Name, Title: tool.Title, Description: tool.Description, Changes: changes})
 	}
-	if err != nil {
-		slog.Info("MCP server did not answer", "account", a.ID, "server", o.ID, "error", err)
-		plugin.Problem(w, 502, "Couldn't connect to the server. Check its address and token.")
-		return
-	}
-	plugin.JSON(w, 200, tools)
+	return tools, nil
+}
+
+type toolChoices struct {
+	byID
+	Tools map[string]string `json:"tools"`
 }
 
 // chooseServerTools saves what the person chose for a server's tools: "off" keeps one from Chat,
 // and "always" lets Chat call one that changes things without asking first.
-func (s *service) chooseServerTools(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Tools map[string]string `json:"tools"`
+func (s *service) chooseServerTools(ctx context.Context, a store.Account, in toolChoices) (outsideServer, error) {
+	if len(in.Tools) > maxServerTools {
+		return outsideServer{}, plugin.ToolError{Message: "Choose for fewer tools"}
 	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if len(form.Tools) > maxServerTools {
-		plugin.Problem(w, 400, "Choose for fewer tools")
-		return
-	}
-	for name, choice := range form.Tools {
+	for name, choice := range in.Tools {
 		if name == "" || len(name) > maxAddress || choice != "off" && choice != "always" {
-			plugin.Problem(w, 400, "Turn tools off or always allow them, by name")
-			return
+			return outsideServer{}, plugin.ToolError{Message: "Turn tools off or always allow them, by name"}
 		}
 	}
-	id := r.PathValue("id")
-	err := s.saveChoices(ctx, a, id, form.Tools)
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, errServer.Error())
-		return
+	if err := s.saveChoices(ctx, a, in.ID, in.Tools); err != nil {
+		return outsideServer{}, missingServer(err)
 	}
+	o, err := s.outsideServer(ctx, a, in.ID)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return o, err
 	}
-	o, err := s.outsideServer(ctx, a, id)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	s.publishServerChanged(ctx, a.ID, id, o.Shared)
-	plugin.JSON(w, 200, o)
+	s.publishServerChanged(ctx, a.ID, in.ID, o.Shared)
+	return o, nil
 }
 
 // saveChoices keeps what the person chose for a server's tools.
@@ -148,66 +126,39 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 	return errServer
 }
 
+type serverDefault struct {
+	byID
+	Default bool `json:"default"`
+}
+
 // tickServer ticks a server for every new chat, or unticks it.
-func (s *service) tickServer(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Default bool `json:"default"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	id := r.PathValue("id")
+func (s *service) tickServer(ctx context.Context, a store.Account, in serverDefault) (outsideServer, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET ticked=? WHERE id=? AND account_id=? RETURNING id", form.Default, id, a.ID).Scan(&id)
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET ticked=? WHERE id=? AND account_id=? RETURNING id", in.Default, in.ID, a.ID).Scan(&in.ID)
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, errServer.Error())
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return outsideServer{}, missingServer(err)
 	}
-	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
-	o, err := s.outsideServer(ctx, a, id)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, o)
+	serverChanged.Publish(s.Publish, a.ID, changed{in.ID})
+	return s.outsideServer(ctx, a, in.ID)
+}
+
+type serverSharing struct {
+	byID
+	Shared bool `json:"shared"`
 }
 
 // shareServer offers an administrator's own server to everyone, or stops offering it.
-func (s *service) shareServer(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
+func (s *service) shareServer(ctx context.Context, a store.Account, in serverSharing) (outsideServer, error) {
 	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Only an administrator offers a server to everyone")
-		return
+		return outsideServer{}, plugin.Refuse(http.StatusForbidden, "Only an administrator offers a server to everyone")
 	}
-	var form struct {
-		Shared bool `json:"shared"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	id := r.PathValue("id")
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET shared=? WHERE id=? AND account_id=? RETURNING id", form.Shared, id, a.ID).Scan(&id)
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET shared=? WHERE id=? AND account_id=? RETURNING id", in.Shared, in.ID, a.ID).Scan(&in.ID)
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, errServer.Error())
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return outsideServer{}, missingServer(err)
 	}
-	s.publishServerChanged(ctx, a.ID, id, true)
-	o, err := s.outsideServer(ctx, a, id)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, o)
+	s.publishServerChanged(ctx, a.ID, in.ID, true)
+	return s.outsideServer(ctx, a, in.ID)
 }

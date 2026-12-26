@@ -27,54 +27,51 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+type newMessage struct {
+	conversationPath
+	Content string  `json:"content"`
+	Images  []int64 `json:"images,omitempty"`
+	Files   []int64 `json:"files,omitempty"`
+	Model   string  `json:"model,omitempty"`
+	Steer   bool    `json:"steer,omitempty"`
+}
+
 // start answers a new message, on another model when the form names one, such as when the
 // conversation's model is gone. While a reply runs, the message waits for it to end or, with steer,
 // for its next step.
-func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Content string
-		Images  []int64 `json:"images,omitempty"`
-		Files   []int64 `json:"files,omitempty"`
-		Model   string  `json:"model,omitempty"`
-		Steer   bool    `json:"steer,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	user, err := s.userMessage(ctx, a.ID, form.Content, form.Images, form.Files)
-	if !respond(w, err) {
-		return
+func (s *service) start(ctx context.Context, a store.Account, in newMessage) (Conversation, error) {
+	user, err := s.userMessage(ctx, a.ID, in.Content, in.Images, in.Files)
+	if err != nil {
+		return Conversation{}, err
 	}
 	s.Queue.Attend()
-	id := r.PathValue("id")
 	// A sent message is no longer the conversation's unsent one.
-	sent := func(c Conversation) {
+	sent := func(c Conversation) (Conversation, error) {
 		if err := s.saveUnsent(ctx, a.ID, c.ID, ""); err != nil {
 			slog.Warn("Clear a chat's unsent message", "conversation", c.ID, "error", err)
 		}
-		plugin.JSON(w, 202, c)
+		return c, nil
 	}
 	// Each try either starts a turn or queues behind a running one; a turn ending in between retries.
 	for range 3 {
 		var c Conversation
-		c, err = s.begin(ctx, a, id, form.Model, radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		c, err = s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 			return nil, []Message{user}, nil
 		})
 		if !errors.Is(err, errRunning) {
-			if respond(w, err) {
-				sent(c)
+			if err != nil {
+				return c, err
 			}
-			return
+			return sent(c)
 		}
 		queued := user
 		queued.Queue = "next"
-		if form.Steer {
+		if in.Steer {
 			queued.Queue = "steer"
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE account_id=? AND id=? AND status='running'", a.ID, id))
+			c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE account_id=? AND id=? AND status='running'", a.ID, in.ID))
 			if errors.Is(err, sql.ErrNoRows) {
 				return errIdle
 			}
@@ -90,51 +87,43 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 		if errors.Is(err, errIdle) {
 			continue
 		}
-		if respond(w, err) {
-			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": queued})
-			sent(c)
+		if err != nil {
+			return c, err
 		}
-		return
+		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, queued})
+		return sent(c)
 	}
-	respond(w, err)
+	return Conversation{}, err
 }
 
 // steer sends a queued message into the running turn at its next step, or starts a turn with it
 // when none is running.
-func (s *service) steer(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	id, ok := plugin.PathID(w, r, "messageId", "message")
-	if !ok {
-		return
-	}
-	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
+func (s *service) steer(ctx context.Context, a store.Account, in messagePath) (Conversation, error) {
+	c, err := s.lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return c, err
 	}
 	for range 3 {
 		var m Message
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
 			m, err = scanMessage(tx.QueryRowContext(ctx, `UPDATE chat_messages SET queue='steer' WHERE conversation_id=?1 AND id=?2 AND queue<>''
-				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status='running') RETURNING `+messageFields, c.ID, id))
+				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status='running') RETURNING `+messageFields, c.ID, in.MessageID))
 			return err
 		})
 		if err == nil {
-			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
-			plugin.JSON(w, 202, c)
-			return
+			messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
+			return c, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			break
 		}
-		c, err = s.send(ctx, a, c.ID, id, radiance.Loading(ctx))
+		c, err = s.send(ctx, a, c.ID, in.MessageID, radiance.Loading(ctx))
 		if !errors.Is(err, errRunning) {
 			break
 		}
 	}
-	if respond(w, err) {
-		plugin.JSON(w, 202, c)
-	}
+	return c, err
 }
 
 // send starts a turn with a queued message, moving it to the end of the conversation.
@@ -148,7 +137,7 @@ func (s *service) send(ctx context.Context, a store.Account, conversation string
 		return nil, []Message{m}, err
 	})
 	if err == nil {
-		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": []int64{id}})
+		messagesDeleted.Publish(s.Publish, a.ID, deletedMessages{c.ID, []int64{id}})
 	}
 	return c, err
 }
@@ -198,38 +187,33 @@ func (s *service) steered(ctx context.Context, account int64, c Conversation) ([
 	if err != nil || len(saved) == 0 {
 		return nil, err
 	}
-	s.Publish(account, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+	messagesDeleted.Publish(s.Publish, account, deletedMessages{c.ID, removed})
 	for _, m := range saved {
-		s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": m})
+		messageSaved.Publish(s.Publish, account, threadMessage{c.ID, m})
 	}
 	return saved, nil
 }
 
+type editedMessage struct {
+	messagePath
+	Content string  `json:"content"`
+	Images  []int64 `json:"images,omitempty"`
+	Files   []int64 `json:"files,omitempty"`
+	Model   string  `json:"model,omitempty"`
+}
+
 // resend answers an edited user message as a new version beside it, which the thread then follows,
 // on another model when the form names one.
-func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "messageId", "message")
-	if !ok {
-		return
+func (s *service) resend(ctx context.Context, a store.Account, in editedMessage) (Conversation, error) {
+	user, err := s.userMessage(ctx, a.ID, in.Content, in.Images, in.Files)
+	if err != nil {
+		return Conversation{}, err
 	}
-	var form struct {
-		Content string
-		Images  []int64 `json:"images,omitempty"`
-		Files   []int64 `json:"files,omitempty"`
-		Model   string  `json:"model,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	user, err := s.userMessage(r.Context(), a.ID, form.Content, form.Images, form.Files)
-	if !respond(w, err) {
-		return
-	}
-	s.run(w, r, a, form.Model, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
+	return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var role string
 		var before int64
 		err := tx.QueryRowContext(ctx, branch+`SELECT role,parent FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND id IN branch`,
-			c.ID, id).Scan(&role, &before)
+			c.ID, in.MessageID).Scan(&role, &before)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && role != "user" {
 			err = errInput
 		}
@@ -237,37 +221,34 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	})
 }
 
+type regenerateRequest struct {
+	conversationPath
+	MessageID int64  `json:"messageId,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Continue  bool   `json:"continue,omitempty"`
+}
+
 // regenerate answers a user message (or a reply's user message) again as a new version, the last
 // unless the form names one, on another model when the form names one. With continue, a failed
 // reply resumes from its saved messages rather than starting from scratch.
-func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		MessageID int64  `json:"messageId,omitempty"`
-		Model     string `json:"model,omitempty"`
-		Continue  bool   `json:"continue,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.Continue {
-		c, err := s.lookup(r.Context(), a.ID, r.PathValue("id"))
-		if !respond(w, err) {
-			return
+func (s *service) regenerate(ctx context.Context, a store.Account, in regenerateRequest) (Conversation, error) {
+	if in.Continue {
+		c, err := s.lookup(ctx, a.ID, in.ID)
+		if err != nil {
+			return c, err
 		}
 		if c.Status != "failed" {
-			respond(w, errInput)
-			return
+			return c, errInput
 		}
-		s.run(w, r, a, form.Model, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 			return nil, nil, nil
 		})
-		return
 	}
-	s.run(w, r, a, form.Model, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
+	return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
 		err := tx.QueryRowContext(ctx, branch+`SELECT id FROM chat_messages WHERE id IN branch AND role='user'
 			AND (?2=0 OR id=?2 OR (id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant')))
-			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
+			ORDER BY id DESC LIMIT 1`, c.ID, in.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = errInput
 		}
@@ -277,16 +258,12 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // remove deletes a queued message, or a user message with its reply or a reply alone unless a reply
 // is running, as removeTurn does.
-func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	id, ok := plugin.PathID(w, r, "messageId", "message")
-	if !ok {
-		return
+func (s *service) remove(ctx context.Context, a store.Account, in messagePath) (plugin.None, error) {
+	c, err := s.lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return plugin.None{}, err
 	}
-	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
-	}
+	id := in.MessageID
 	removed := []int64{}
 	var shown *int64
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -309,15 +286,15 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account
 		removed, shown, err = removeTurn(ctx, tx, c.ID, id)
 		return err
 	})
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return plugin.None{}, err
 	}
-	s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+	messagesDeleted.Publish(s.Publish, a.ID, deletedMessages{c.ID, removed})
 	// Another version takes the deleted one's place.
-	if shown != nil && !respond(w, s.showFrom(ctx, a.ID, c.ID, *shown)) {
-		return
+	if shown != nil {
+		err = s.showFrom(ctx, a.ID, c.ID, *shown)
 	}
-	w.WriteHeader(204)
+	return plugin.None{}, err
 }
 
 // removeTurn deletes a user message with its reply, or a reply alone, on the conversation's branch.
@@ -427,20 +404,19 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	return removed, shown, err
 }
 
-func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) {
-	c, err := s.lookup(r.Context(), a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
+func (s *service) stop(ctx context.Context, a store.Account, in conversationPath) (plugin.None, error) {
+	c, err := s.lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return plugin.None{}, err
 	}
 	s.mu.Lock()
 	cancel, ok := s.running[c.ID]
 	s.mu.Unlock()
 	if !ok {
-		respond(w, errIdle)
-		return
+		return plugin.None{}, errIdle
 	}
 	cancel(errStopped)
-	w.WriteHeader(202)
+	return plugin.None{}, nil
 }
 
 // userMessage is a user message with its content and images, which must be the account's own.
@@ -477,19 +453,10 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 	return Message{Role: "user", Content: content, Images: images, Files: attached}, nil
 }
 
-// run starts a turn in the conversation, on model when it names one, which becomes the
+// begin starts a turn in the conversation, on model when it names one, which becomes the
 // conversation's. As it starts, change returns the message the thread continues from (nil for its
-// head) and the messages to append; the turn answers the last user message.
-func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, model string,
-	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) {
-	c, err := s.begin(r.Context(), a, r.PathValue("id"), model, radiance.Loading(r.Context()), change)
-	if respond(w, err) {
-		plugin.JSON(w, 202, c)
-	}
-}
-
-// begin starts a turn as run describes. When the turn ends, done or stopped, the next queued
-// message starts the following one; a failed turn leaves the queue waiting.
+// head) and the messages to append; the turn answers the last user message. When the turn ends, done
+// or stopped, the next queued message starts the following one; a failed turn leaves the queue waiting.
 func (s *service) begin(ctx context.Context, a store.Account, id, model string, loading func(string),
 	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) (Conversation, error) {
 	c, err := s.lookup(ctx, a.ID, id)
@@ -556,12 +523,12 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		return c, err
 	}
 	// s.mu is held here, and a turn starting waits for nothing yet.
-	s.Publish(a.ID, "conversation.changed", c)
+	conversationChanged.Publish(s.Publish, a.ID, c)
 	if after != nil {
-		s.Publish(a.ID, "messages.removed", map[string]any{"conversationId": c.ID, "after": *after})
+		messagesRemoved.Publish(s.Publish, a.ID, removedAfter{*after, c.ID})
 	}
 	for _, m := range records {
-		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
 	}
 	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, loading))
 	s.running[c.ID] = cancel
@@ -992,10 +959,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var begun atomic.Bool
 		for attempt := 0; ; attempt++ {
 			deltas := batchDeltas(func(text string) {
-				s.stream(account, c, "delta", text)
+				s.stream(account, c, replyStreamed, text)
 			})
 			thinking := batchDeltas(func(text string) {
-				s.stream(account, c, "thinking", text)
+				s.stream(account, c, thinkingStreamed, text)
 			})
 			written.Reset()
 			begun.Store(false)
@@ -1347,7 +1314,7 @@ func (s *service) save(ctx context.Context, account int64, c Conversation, recor
 	}); err != nil {
 		return err
 	}
-	s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": saved[0]})
+	messageSaved.Publish(s.Publish, account, threadMessage{c.ID, saved[0]})
 	*records = append(*records, saved[0])
 	return nil
 }

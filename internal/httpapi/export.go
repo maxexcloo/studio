@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -17,13 +16,23 @@ import (
 // exportPage is how many items a whole-gallery export reads at a time.
 const exportPage = 200
 
-// export packs the items given as ids, up to 100; a selection given as query, a gallery listing's
+// exportQuery is the items given as ids, up to 100; a selection given as query, a gallery listing's
 // query string, with upTo and except as the bulk actions take them; or without either every item
-// the gallery filter in the query matches. All but the ids are streamed a page at a time.
-func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	owner := session.Account.ID
-	query := r.URL.Query()
+// the gallery filter matches.
+type exportQuery struct {
+	filterQuery
+	Except string `json:"-" query:"except"`
+	IDs    string `json:"-" query:"ids"`
+	Query  string `json:"-" query:"query"`
+	UpTo   string `json:"-" query:"upTo"`
 	// Upscaled packs each item's upscaled copy in its place, as the gallery's Show Upscale does.
+	Upscaled string `json:"-" query:"upscaled"`
+}
+
+// export packs the items an exportQuery chooses, all but the ids streamed a page at a time.
+func (a API) export(w http.ResponseWriter, r *http.Request, account store.Account) {
+	owner := account.ID
+	query := r.URL.Query()
 	var upscaled bool
 	if raw := query.Get("upscaled"); raw != "" {
 		var err error
@@ -46,8 +55,8 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	switch {
 	case chosen.Query != "":
-		ids, ok := a.selected(w, r, owner, chosen, false)
-		if !ok {
+		ids, err := a.selected(r.Context(), owner, chosen, false)
+		if !plugin.Respond(w, err, "") {
 			return
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, func(yield func([]store.Media) error) error {
@@ -80,7 +89,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
 	default:
-		f, err := a.parseGallery(r.Context(), query)
+		f, err := a.parseGallery(r.Context(), mediaQueryOf(query).filterQuery)
 		if err != nil {
 			plugin.Problem(w, 400, "Invalid gallery filter")
 			return

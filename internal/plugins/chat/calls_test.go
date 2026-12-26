@@ -19,7 +19,7 @@ import (
 // Lookups and unknown calls don't run again.
 func TestRunCallAgain(t *testing.T) {
 	t.Parallel()
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if messages[len(messages)-1].Role == "user" {
 			generate := radiance.ChatCall{ID: "call", Type: "function"}
@@ -30,8 +30,8 @@ func TestRunCallAgain(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	calls := make(chan string, 4)
@@ -55,10 +55,10 @@ func TestRunCallAgain(t *testing.T) {
 		r.SetPathValue("id", "c")
 		r.SetPathValue("callId", call)
 		w := httptest.NewRecorder()
-		s.runCall(w, r, a)
+		handle(http.StatusAccepted, s.runCall).Serve(w, r, a)
 		if w.Code == http.StatusAccepted {
 			for turn := range turns {
-				if turn["status"] != "running" {
+				if turn.Status != "running" {
 					break
 				}
 			}

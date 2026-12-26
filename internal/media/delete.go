@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Delete removes an item, the upscaled copies it holds and their files for good.
@@ -36,13 +38,11 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 		}
 	}
 	f.mu.Unlock()
-	f.hub.Publish(account, "media.deleted", struct {
-		ID int64 `json:"id"`
-	}{id})
+	store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: id})
 	// The image an upscaled copy belongs to may now show another copy, or none.
 	if item.Action == "upscale" && item.ParentID != nil {
 		if parent, err := f.db.Media(ctx, account, *item.ParentID); err == nil {
-			f.hub.Publish(account, "media.updated", parent)
+			store.MediaUpdated.Publish(f.hub.Publish, account, parent)
 		}
 	}
 	return nil

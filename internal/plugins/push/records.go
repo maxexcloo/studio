@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -33,7 +34,7 @@ type Preferences struct {
 // defaultPreferences are an account's that never chose: it hears about nothing until it does.
 var defaultPreferences = Preferences{}
 
-var ErrEndpointConflict = errors.New("This push destination is already registered")
+var ErrEndpointConflict error = plugin.ConflictError("This push destination is already registered")
 
 // records are Push's rows: each account's devices, what it hears about and its unseen count.
 type records struct{ db *store.Store }

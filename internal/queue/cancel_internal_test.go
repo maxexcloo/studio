@@ -15,7 +15,7 @@ func TestStoppingAJustFailedJobClearsIt(t *testing.T) {
 	active.mu.Lock()
 	failed := active.job
 	failed.Status, failed.Error = "failed", "fixture failed"
-	err := f.q.update(active, failed, "")
+	err := f.q.update(active, failed, silent)
 	active.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)

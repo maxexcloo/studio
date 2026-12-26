@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -53,6 +54,6 @@ func (s *service) heard(ctx context.Context, account int64, source, text string)
 	if err != nil {
 		slog.Warn("Teach Taste from a request", "error", err)
 	} else if changed {
-		s.PublishCore(account, "taste.changed", map[string]string{"action": "asks"})
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
 	}
 }

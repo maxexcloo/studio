@@ -3,7 +3,6 @@ package taste
 import (
 	"context"
 	"database/sql"
-	"net/http"
 	"strings"
 	"time"
 
@@ -40,83 +39,64 @@ func noteText(text string) (string, error) {
 	return text, nil
 }
 
-func (s *service) addNote(ctx context.Context, account int64, text string) (taste.Note, error) {
+type noteForm struct {
+	Text string `json:"text"`
+}
+
+func (s *service) addNote(ctx context.Context, a store.Account, in noteForm) (taste.Note, error) {
 	n := taste.Note{CreatedAt: time.Now().UnixMilli()}
 	var err error
-	if n.Text, err = noteText(text); err != nil {
+	if n.Text, err = noteText(in.Text); err != nil {
 		return n, err
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,?,?) RETURNING id",
-			account, n.Text, n.CreatedAt).Scan(&n.ID); err != nil {
+			a.ID, n.Text, n.CreatedAt).Scan(&n.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM taste_notes WHERE account_id=?1 AND id NOT IN
-			(SELECT id FROM taste_notes WHERE account_id=?1 ORDER BY id DESC LIMIT ?2)`, account, maxNotes)
+			(SELECT id FROM taste_notes WHERE account_id=?1 ORDER BY id DESC LIMIT ?2)`, a.ID, maxNotes)
 		return err
 	})
 	if err == nil {
-		s.Publish(account, "changed", map[string]string{"action": "notes"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "notes"})
 	}
 	return n, err
 }
 
-func (s *service) deleteNote(ctx context.Context, account, id int64) error {
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return inserted(tx.ExecContext(ctx, "DELETE FROM taste_notes WHERE id=? AND account_id=?", id, account))
-	})
-	if err == nil {
-		s.Publish(account, "changed", map[string]string{"action": "notes"})
-	}
-	return err
+type noteNamed struct {
+	ID int64 `json:"-" path:"id" label:"note"`
 }
 
-func (s *service) updateNote(ctx context.Context, account, id int64, text string) (taste.Note, error) {
-	n := taste.Note{ID: id}
+func (s *service) removeNote(ctx context.Context, a store.Account, in noteNamed) (plugin.None, error) {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return inserted(tx.ExecContext(ctx, "DELETE FROM taste_notes WHERE id=? AND account_id=?", in.ID, a.ID))
+	})
+	if err == nil {
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "notes"})
+	}
+	return plugin.None{}, plugin.Missing(err, notFound)
+}
+
+type noteEdit struct {
+	noteNamed
+	noteForm
+}
+
+func (s *service) editNote(ctx context.Context, a store.Account, in noteEdit) (taste.Note, error) {
+	n := taste.Note{ID: in.ID}
 	var err error
-	if n.Text, err = noteText(text); err != nil {
+	if n.Text, err = noteText(in.Text); err != nil {
 		return n, err
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "UPDATE taste_notes SET text=? WHERE id=? AND account_id=? RETURNING created_at",
-			n.Text, id, account).Scan(&n.CreatedAt)
+			n.Text, in.ID, a.ID).Scan(&n.CreatedAt)
 	})
 	if err == nil {
-		s.Publish(account, "changed", map[string]string{"action": "notes"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "notes"})
 	}
-	return n, err
-}
-
-type noteEdit struct {
-	Text string `json:"text"`
-}
-
-func (s *service) newNote(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input noteEdit
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if n, err := s.addNote(r.Context(), a.ID, input.Text); respond(w, err) {
-		plugin.JSON(w, 201, n)
-	}
-}
-
-func (s *service) editNote(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "note")
-	var input noteEdit
-	if !ok || !plugin.Decode(w, r, &input) {
-		return
-	}
-	if n, err := s.updateNote(r.Context(), a.ID, id, input.Text); respond(w, err) {
-		plugin.JSON(w, 200, n)
-	}
-}
-
-func (s *service) removeNote(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "note")
-	if ok && respond(w, s.deleteNote(r.Context(), a.ID, id)) {
-		w.WriteHeader(204)
-	}
+	return n, plugin.Missing(err, notFound)
 }
 
 const noteSchema = `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you they want in generated pictures and video, which Dream draws on; list the notes; or edit or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
@@ -131,11 +111,11 @@ type noteAction struct {
 func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (any, error) {
 	switch n.Action {
 	case "add":
-		return s.addNote(ctx, a.ID, n.Text)
+		return s.addNote(ctx, a, noteForm{n.Text})
 	case "edit":
-		return s.updateNote(ctx, a.ID, n.ID, n.Text)
+		return s.editNote(ctx, a, noteEdit{noteNamed{n.ID}, noteForm{n.Text}})
 	case "delete":
-		if err := s.deleteNote(ctx, a.ID, n.ID); err != nil {
+		if _, err := s.removeNote(ctx, a, noteNamed{n.ID}); err != nil {
 			return nil, err
 		}
 		return map[string]int64{"deleted": n.ID}, nil

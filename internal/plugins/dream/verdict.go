@@ -287,9 +287,9 @@ func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choi
 }
 
 func (s *service) decided(account, id int64, action string, outcome decision) {
-	s.Publish(account, "card", map[string]any{"id": id, "status": "decided", "verdict": action, "tasteChanged": true, "galleryAdded": outcome.kept})
+	plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: id, Status: "decided", Verdict: action, TasteChanged: true, GalleryAdded: &outcome.kept})
 	if outcome.variation != 0 {
-		s.Publish(account, "card", map[string]any{"id": outcome.variation, "status": "pending"})
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: outcome.variation, Status: "pending"})
 	}
 	s.signal(account)
 	s.proposals.signal(account)
@@ -471,9 +471,9 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 	}
 	s.discardWithdrawn(s.Context, a.ID)
 	for _, child := range removed {
-		s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
+		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: child, Status: "withdrawn"})
 	}
-	s.Publish(a.ID, "card", map[string]any{"id": in.ID, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
+	plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: in.ID, Status: "ready", TasteChanged: true, GalleryRemoved: &galleryRemoved})
 	s.signal(a.ID)
 	return plugin.None{}, nil
 }
@@ -706,7 +706,7 @@ func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) 
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": true, "galleryAdded": []int64{in.ID}})
+		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: card, Status: "decided", TasteChanged: true, GalleryAdded: &[]int64{in.ID}})
 	}
 	return plugin.None{}, err
 }
@@ -747,7 +747,7 @@ func (s *service) deleteDiscards(ctx context.Context, a store.Account, _ plugin.
 		}
 	}
 	for card, removed := range cards {
-		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": false, "galleryRemoved": removed})
+		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: card, Status: "decided", GalleryRemoved: &removed})
 	}
 	return deleted{len(ids)}, nil
 }

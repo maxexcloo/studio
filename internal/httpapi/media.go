@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -8,47 +9,48 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+func (a API) getMedia(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
+	item, err := a.DB.Media(ctx, account.ID, in.ID)
 	if err == nil {
-		item.Timing, err = a.DB.MediaTiming(r.Context(), session.Account.ID, n)
+		item.Timing, err = a.DB.MediaTiming(ctx, account.ID, in.ID)
 		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
 		if item.Kind == "video" {
 			// A file ffprobe can't read goes without its frame rate.
-			item.FrameRate, _ = a.Media.FrameRate(r.Context(), item)
+			item.FrameRate, _ = a.Media.FrameRate(ctx, item)
 		}
 	}
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, item)
-	}
+	return item, itemError(err)
 }
 
-func (a API) deleteMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Delete(r.Context(), session.Account.ID, n)) {
-		w.WriteHeader(http.StatusNoContent)
-	}
+func (a API) deleteMedia(ctx context.Context, account store.Account, in mediaID) (plugin.None, error) {
+	return plugin.None{}, itemError(a.Media.Delete(ctx, account.ID, in.ID))
 }
 
-func (a API) file(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if item, ok := a.ownMedia(w, r, session); ok {
+// ranged is a file's request, which http.ServeContent answers a part of when asked.
+type ranged struct {
+	Range string `json:"-" header:"Range"`
+}
+
+type fileQuery struct {
+	ranged
+	Size string `json:"-" query:"size"`
+}
+
+func (a API) file(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if item, ok := a.ownMedia(w, r, account); ok {
 		a.serveMedia(w, r, item, r.URL.Query().Get("size"))
 	}
 }
 
 // mask answers a grey PNG mask of a picture's subject, from the first mask model Radiance lists.
-func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	item, ok := a.ownMedia(w, r, session)
+func (a API) mask(w http.ResponseWriter, r *http.Request, account store.Account) {
+	item, ok := a.ownMedia(w, r, account)
 	if !ok {
 		return
 	}
@@ -67,7 +69,7 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) 
 		plugin.Internal(w, err)
 		return
 	}
-	png, err := a.Radiance.SubjectMask(r.Context(), a.DB, session.Account, picture, item.MIME)
+	png, err := a.Radiance.SubjectMask(r.Context(), a.DB, account, picture, item.MIME)
 	if errors.Is(err, radiance.ErrNoMaskModel) {
 		plugin.Problem(w, http.StatusNotFound, err.Error())
 		return
@@ -80,16 +82,16 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) 
 	_, _ = w.Write(png)
 }
 
-func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if item, ok := a.ownMedia(w, r, session); ok {
+func (a API) thumb(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if item, ok := a.ownMedia(w, r, account); ok {
 		a.Media.EnsureThumbhash(r.Context(), item)
 		a.serveMedia(w, r, item, "thumb")
 	}
 }
 
 // waveform answers a clip's loudness across its length, which never changes.
-func (a API) waveform(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	item, ok := a.ownMedia(w, r, session)
+func (a API) waveform(w http.ResponseWriter, r *http.Request, account store.Account) {
+	item, ok := a.ownMedia(w, r, account)
 	if !ok {
 		return
 	}
@@ -107,12 +109,12 @@ func (a API) waveform(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	plugin.JSON(w, http.StatusOK, wave)
 }
 
-func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Session) (store.Media, bool) {
+func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account store.Account) (store.Media, bool) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return store.Media{}, false
 	}
-	item, err := a.DB.MediaFile(r.Context(), session.Account.ID, n)
+	item, err := a.DB.MediaFile(r.Context(), account.ID, n)
 	return item, lookup(w, err)
 }
 

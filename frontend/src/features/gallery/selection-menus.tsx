@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { BookmarkX, Plus } from "lucide";
 
-import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
+import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { noop } from "../../queries/client";
@@ -226,7 +226,7 @@ export function useCollectionItems() {
   const addTo = useAddToCollection(),
     removeFrom = useRemoveFromCollection(),
     collections = useCollections();
-  return (media: HttpapiMediaSelectionInput, kind?: Kind): MenuItem[] => [
+  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
     ...[...(collections.isSuccess ? (collections.data ?? []) : [])].sort(byName).map((c) => ({
       label: c.name,
       hint: String(c.count),

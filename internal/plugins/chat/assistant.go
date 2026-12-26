@@ -950,6 +950,17 @@ func (s *service) askCloudVision(ctx context.Context, messages []radiance.ChatMe
 	return reply, err
 }
 
+type nextStepsQuery struct {
+	Context     string `json:"-" query:"context"`
+	Mode        string `json:"-" query:"mode"`
+	Speculative string `json:"-" query:"speculative"`
+}
+
+// nextStepsAnswer is an item's saved next steps, or that they are being written or were skipped.
+type nextStepsAnswer struct{}
+
+func (nextStepsAnswer) TypeScript() string { return "ChatAssistantDraft | { status: string }" }
+
 // savedNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
@@ -1043,7 +1054,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 		slog.Warn("Studio could not write next steps", "media", item.ID, "error", err)
 		event.Error = "Studio could not write these suggestions"
 	}
-	s.Publish(a.ID, "next-steps", event)
+	nextStepsReady.Publish(s.Publish, a.ID, event)
 }
 
 // preloadNextSteps warms the Animate menu's ideas for a new image, or the Recreate menu's for a
@@ -1160,18 +1171,12 @@ func (s *service) guides(ctx context.Context, a store.Account, models []radiance
 	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
-func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form assistantInput
-	if !plugin.Decode(w, r, &form) {
-		return
+func (s *service) assistant(ctx context.Context, a store.Account, in assistantInput) (assistantDraft, error) {
+	draft, err := s.assist(ctx, a, in)
+	if err == nil && in.Action == "ask-change" {
+		s.heard(ctx, a.ID, "", in.Change)
 	}
-	draft, err := s.assist(r.Context(), a, form)
-	if err == nil && form.Action == "ask-change" {
-		s.heard(r.Context(), a.ID, "", form.Change)
-	}
-	if respond(w, err) {
-		plugin.JSON(w, 200, draft)
-	}
+	return draft, err
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.

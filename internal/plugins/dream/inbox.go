@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -37,6 +38,15 @@ type proposal struct {
 	key        string
 	by         string
 }
+
+// proposalChange is a suggestion made or decided, or how many were cleared.
+type proposalChange struct {
+	ID      int64  `json:"id,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Cleared int64  `json:"cleared,omitempty"`
+}
+
+var proposalChanged = events.Of[proposalChange]("dream.proposal")
 
 const (
 	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key,proposed_by,examples,scope,merge_id"
@@ -187,9 +197,9 @@ func (s *service) decideProposal(ctx context.Context, a store.Account, in propos
 	if err != nil {
 		return proposal{}, err
 	}
-	s.Publish(a.ID, "proposal", p)
+	proposalChanged.Publish(s.Publish, a.ID, proposalChange{ID: p.ID, Status: p.Status})
 	if applied != nil {
-		s.Publish(a.ID, "project", map[string]any{"project": applied, "action": "saved"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{applied.ID, "saved"})
 		s.signal(a.ID)
 	}
 	return p, nil
@@ -218,7 +228,7 @@ func (s *service) clearInbox(ctx context.Context, a store.Account, in inboxReaso
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "proposal", map[string]any{"cleared": n})
+		proposalChanged.Publish(s.Publish, a.ID, proposalChange{Cleared: n})
 	}
 	return dismissed{n}, err
 }
@@ -276,9 +286,9 @@ func (s *service) undoProposal(ctx context.Context, a store.Account, in named) (
 	if err != nil {
 		return proposal{}, err
 	}
-	s.Publish(a.ID, "proposal", p)
+	proposalChanged.Publish(s.Publish, a.ID, proposalChange{ID: p.ID, Status: p.Status})
 	if reverted != nil {
-		s.Publish(a.ID, "project", map[string]any{"project": reverted, "action": "restored"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{reverted.ID, "restored"})
 		s.signal(a.ID)
 	}
 	return p, nil

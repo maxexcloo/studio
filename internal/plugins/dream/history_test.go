@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 // A project's history opens with its making and keeps a change that was undone.
@@ -33,7 +35,7 @@ func TestHistoryKeepsCreationAndUndoneChanges(t *testing.T) {
 	r := httptest.NewRequestWithContext(ctx, "GET", "/projects/1/changes", nil)
 	r.SetPathValue("id", strconv.FormatInt(p.ID, 10))
 	w := httptest.NewRecorder()
-	s.projectChanges(w, r, a)
+	plugin.Handle(s.projectChanges).Serve(w, r, a)
 	var out struct{ Changes []projectChange }
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out.Changes) != 2 {
 		t.Fatalf("changes: %d %s, %v", w.Code, w.Body, err)

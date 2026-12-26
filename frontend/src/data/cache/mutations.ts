@@ -7,7 +7,7 @@ import { api } from "../../api/client.ts";
 import type {
   StoreJob,
   StoreMedia,
-  StoreMediaMarksInput,
+  HttpapiMarksFormInput,
   StudioRequest,
 } from "../../api/types.gen.ts";
 import { cachedJob, upsertJob } from "./jobs.ts";
@@ -65,7 +65,7 @@ export const reportMutation = () =>
  */
 export const marksMutation = (client: QueryClient) =>
   mutationOptions({
-    mutationFn: ({ id, marks }: { id: number; marks: StoreMediaMarksInput }) =>
+    mutationFn: ({ id, marks }: { id: number; marks: HttpapiMarksFormInput }) =>
       api.request("PATCH /api/media/{id}/marks", { body: marks, params: { id: String(id) } }),
     onError: (_error, { id }, change: { before?: StoreMedia } | undefined) => {
       const item = client.getQueryData<StoreMedia>(keys.item(id));

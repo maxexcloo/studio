@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -453,13 +452,16 @@ func qualityReport(items []checked) []modelQuality {
 	return report
 }
 
+type qualityAnswer struct {
+	Models   []modelQuality `json:"models"`
+	Steering bool           `json:"steering"`
+}
+
 // qualityOf answers Administration's report: every account's checked images by model.
-func (s *service) qualityOf(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) qualityOf(ctx context.Context, a store.Account, _ plugin.None) (qualityAnswer, error) {
 	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
+		return qualityAnswer{}, store.ErrForbidden
 	}
-	ctx := r.Context()
 	var items []checked
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		items, err = readChecked(ctx, tx, 0)
@@ -469,7 +471,5 @@ func (s *service) qualityOf(w http.ResponseWriter, r *http.Request, a store.Acco
 	for i, q := range report {
 		report[i].ModelName = radiance.NameOfModel(ctx, s.Store, q.Model)
 	}
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"models": report, "steering": s.QualitySteering})
-	}
+	return qualityAnswer{report, s.QualitySteering}, err
 }

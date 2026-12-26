@@ -95,35 +95,19 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
 	if vision != "" || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
-		for _, event := range []string{"media.created", "dream.card", "job.done", "job.failed", "job.cancelled"} {
+		for _, event := range []string{store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
 	if embedding != "" {
-		hub.Observe("media.deleted", func(account int64, value any) {
-			if deleted, ok := value.(struct {
-				ID int64 `json:"id"`
-			}); ok {
-				s.vectors.remove(account, deleted.ID)
-			}
-		})
-		hub.Observe("gallery.purged", func(account int64, value any) {
-			if purged, ok := value.(struct {
-				IDs []int64 `json:"ids"`
-			}); ok {
-				s.vectors.remove(account, purged.IDs...)
-			}
-		})
+		store.MediaDeleted.Observe(hub, func(account int64, deleted store.RemovedID) { s.vectors.remove(account, deleted.ID) })
+		store.GalleryPurged.Observe(hub, func(account int64, purged store.IDs) { s.vectors.remove(account, purged.IDs...) })
 	}
 	if switches.Titles && assistant != nil {
-		hub.Observe("job.done", func(_ int64, value any) {
-			if job, ok := value.(store.Job); ok {
-				s.queueOutline(job)
-			}
-		})
+		store.JobDone.Observe(hub, func(_ int64, job store.Job) { s.queueOutline(job) })
 		// A file brought in with its prompt, as Civitai's are, is outlined as a job's results are.
-		hub.Observe("media.created", func(_ int64, value any) {
-			if item, ok := value.(store.Media); ok && item.Prompt != "" && item.ParentID == nil && imported[item.Origin] {
+		store.MediaCreated.Observe(hub, func(_ int64, item store.Media) {
+			if item.Prompt != "" && item.ParentID == nil && imported[item.Origin] {
 				s.queueOutline(store.Job{AccountID: item.AccountID, ResultIDs: []int64{item.ID}})
 			}
 		})
@@ -285,7 +269,7 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	}
 	for _, id := range admins {
 		if s.hub.HasConnections(id) {
-			s.hub.Publish(id, "descriptions.progress", status)
+			descriptionsProgress.Publish(s.hub.Publish, id, status)
 		}
 	}
 }
@@ -350,7 +334,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		return nil
 	}
 	if err == nil {
-		s.hub.Publish(saved.AccountID, "media.updated", saved)
+		store.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
 	}
 	return err
 }
@@ -393,7 +377,7 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 		if err != nil {
 			return err
 		}
-		s.hub.Publish(saved.AccountID, "media.updated", saved)
+		store.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
 	}
 	return nil
 }
@@ -540,7 +524,7 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		embedded[item.AccountID] = append(embedded[item.AccountID], item.ID)
 	}
 	for account, ids := range embedded {
-		s.hub.Publish(account, "media.embedded", map[string][]int64{"ids": ids})
+		store.MediaEmbedded.Publish(s.hub.Publish, account, store.IDs{IDs: ids})
 	}
 	return nil
 }

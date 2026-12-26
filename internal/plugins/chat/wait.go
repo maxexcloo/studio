@@ -211,6 +211,6 @@ func (s *service) changed(account int64, c Conversation) Conversation {
 	s.mu.Lock()
 	c.Waiting = s.waiting[c.ID]
 	s.mu.Unlock()
-	s.Publish(account, "conversation.changed", c)
+	conversationChanged.Publish(s.Publish, account, c)
 	return c
 }

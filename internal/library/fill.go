@@ -340,7 +340,7 @@ func (l library) recordNewLora(ctx context.Context, file string) {
 		slog.Warn("Studio could not fill in a new LoRA's record", "file", file, "error", err)
 		return
 	}
-	l.changed(ctx, "item.saved", saved)
+	l.changed(ctx, itemSaved, saved)
 	l.applyBase(ctx, saved)
 }
 

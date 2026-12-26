@@ -27,7 +27,7 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
-	q.hub.Publish(job.AccountID, "job.queued", job)
+	store.JobQueued.Publish(q.hub.Publish, job.AccountID, job)
 	if !held && err == nil {
 		q.launch(job)
 	}
@@ -131,7 +131,7 @@ func (q *Queue) release(ctx context.Context, account int64) (store.QueueState, e
 func (q *Queue) publishState(ctx context.Context, account int64) (store.QueueState, error) {
 	state, err := q.db.QueueState(ctx, account)
 	if err == nil {
-		q.hub.Publish(account, "queue.state", state)
+		store.QueueStateChanged.Publish(q.hub.Publish, account, state)
 	}
 	return state, err
 }
@@ -371,7 +371,7 @@ func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position i
 	}
 	waiting, err := q.db.MoveWaiting(ctx, account, ids, position)
 	if err == nil {
-		q.hub.Publish(account, "queue.moved", waiting)
+		store.QueueMoved.Publish(q.hub.Publish, account, waiting)
 	}
 	return waiting, err
 }

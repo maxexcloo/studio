@@ -4,8 +4,14 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+)
+
+var (
+	refreshing     = events.Of[struct{}]("taste.refreshing")
+	vectorsUpdated = events.Of[struct{}]("taste.vectors")
 )
 
 func (s *service) refresh(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
@@ -20,7 +26,7 @@ func (s *service) refresh(ctx context.Context, a store.Account, _ plugin.None) (
 	if err == nil {
 		s.stale(a.ID)
 		s.signal()
-		s.Publish(a.ID, "refreshing", nil)
+		refreshing.Publish(s.Publish, a.ID, struct{}{})
 	}
 	return plugin.None{}, err
 }

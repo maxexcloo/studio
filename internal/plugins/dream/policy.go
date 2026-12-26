@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -87,7 +88,7 @@ func (s *service) setAllocation(ctx context.Context, a store.Account, in allocat
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "quota", map[string]any{"allocation": in})
+		quotaChanged.Publish(s.Publish, a.ID, quotaChange{Allocation: &in})
 		s.signal(a.ID)
 	}
 	return in, err
@@ -127,8 +128,17 @@ func (s *service) resetLimit(ctx context.Context, a store.Account, in kindForm) 
 		return quota{}, plugin.Refuse(http.StatusConflict, "Reach your allocation before resetting it. The administrator’s daily ceiling still applies.")
 	}
 	if err == nil {
-		s.Publish(a.ID, "quota", map[string]any{"kind": in.Kind, "quota": q})
+		quotaChanged.Publish(s.Publish, a.ID, quotaChange{Kind: in.Kind, Quota: &q})
 		s.signal(a.ID)
 	}
 	return q, err
 }
+
+// quotaChange is an account's new daily allocation, or a kind's count started afresh.
+type quotaChange struct {
+	Allocation *allocation `json:"allocation,omitempty"`
+	Kind       string      `json:"kind,omitempty"`
+	Quota      *quota      `json:"quota,omitempty"`
+}
+
+var quotaChanged = events.Of[quotaChange]("dream.quota")

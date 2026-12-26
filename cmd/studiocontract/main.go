@@ -55,11 +55,8 @@ func generate(path string, check bool) error {
 	for _, r := range routes {
 		missing = append(missing, w.route(&out, r))
 	}
-	if err := errors.Join(missing...); err != nil && os.Getenv("PARTIAL") == "" { // TODO: drop PARTIAL
+	if err := errors.Join(missing...); err != nil {
 		return err
-	} else if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		path = os.Getenv("PARTIAL")
 	}
 	out.WriteString("}\n\nexport interface StudioEventMap {\n")
 	names, payloads := events.Kinds()

@@ -1,297 +1,220 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) queueState(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, state)
-	}
+func (a API) queueState(ctx context.Context, account store.Account, _ plugin.None) (store.QueueState, error) {
+	state, err := a.DB.QueueState(ctx, account.ID)
+	return state, itemError(err)
 }
 
-func (a API) pauseQueue(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		Paused bool `json:"paused"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	state, err := a.Queue.Pause(r.Context(), session.Account.ID, form.Paused)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, state)
-	}
+type pauseForm struct {
+	Paused bool `json:"paused"`
 }
 
-func (a API) clearFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.archiveFailed(w, r, session.Account.ID, 0)
+func (a API) pauseQueue(ctx context.Context, account store.Account, in pauseForm) (store.QueueState, error) {
+	state, err := a.Queue.Pause(ctx, account.ID, in.Paused)
+	return state, itemError(err)
 }
 
-func (a API) archiveFailed(w http.ResponseWriter, r *http.Request, account, group int64) {
-	n, err := a.DB.ArchiveFailed(r.Context(), account, group)
-	if lookup(w, err) {
-		data := map[string]int64{"cleared": n}
-		a.Events.Publish(account, "queue.cleared", data)
-		plugin.JSON(w, 200, data)
-	}
+// groupID names a group of jobs, or with 0 every one.
+type groupID struct {
+	Group int64 `json:"-" path:"group" label:"job group"`
 }
 
-func (a API) pauseGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.holdGroup(w, r, session, true)
+func (a API) clearFailed(ctx context.Context, account store.Account, _ plugin.None) (store.Cleared, error) {
+	return a.clearFailedGroup(ctx, account, groupID{})
 }
 
-func (a API) resumeGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.holdGroup(w, r, session, false)
+func (a API) clearFailedGroup(ctx context.Context, account store.Account, in groupID) (store.Cleared, error) {
+	n, err := a.DB.ArchiveFailed(ctx, account.ID, in.Group)
+	if err != nil {
+		return store.Cleared{}, itemError(err)
+	}
+	cleared := store.Cleared{Cleared: n}
+	store.QueueCleared.Publish(a.Events.Publish, account.ID, cleared)
+	return cleared, nil
 }
 
-func (a API) holdGroup(w http.ResponseWriter, r *http.Request, session auth.Session, paused bool) {
-	group, ok := plugin.PathID(w, r, "group", "job group")
-	if !ok {
-		return
-	}
-	state, err := a.Queue.PauseGroup(r.Context(), session.Account.ID, group, paused)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, state)
-	}
+func (a API) pauseGroup(ctx context.Context, account store.Account, in groupID) (store.QueueState, error) {
+	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, true)
+	return state, itemError(err)
 }
 
-func (a API) cancelGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.stopGroup(w, r, session, false)
+func (a API) resumeGroup(ctx context.Context, account store.Account, in groupID) (store.QueueState, error) {
+	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, false)
+	return state, itemError(err)
 }
 
-func (a API) cancelWaitingGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.stopGroup(w, r, session, true)
+func (a API) cancelGroup(ctx context.Context, account store.Account, in groupID) ([]store.Job, error) {
+	jobs, err := a.Queue.CancelGroup(ctx, account.ID, in.Group, false)
+	return jobs, itemError(err)
 }
 
-func (a API) stopGroup(w http.ResponseWriter, r *http.Request, session auth.Session, waitingOnly bool) {
-	group, ok := plugin.PathID(w, r, "group", "job group")
-	if !ok {
-		return
-	}
-	jobs, err := a.Queue.CancelGroup(r.Context(), session.Account.ID, group, waitingOnly)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, jobs)
-	}
+func (a API) cancelWaitingGroup(ctx context.Context, account store.Account, in groupID) ([]store.Job, error) {
+	jobs, err := a.Queue.CancelGroup(ctx, account.ID, in.Group, true)
+	return jobs, itemError(err)
 }
 
-func (a API) retryFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	group, ok := plugin.PathID(w, r, "group", "job group")
-	if !ok {
-		return
-	}
-	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, group)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, outcomes)
-	}
+func (a API) retryFailed(ctx context.Context, account store.Account, _ plugin.None) ([]queue.RetryOutcome, error) {
+	return a.retryFailedGroup(ctx, account, groupID{})
 }
 
-func (a API) clearFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	group, ok := plugin.PathID(w, r, "group", "job group")
-	if ok {
-		a.archiveFailed(w, r, session.Account.ID, group)
-	}
+func (a API) retryFailedGroup(ctx context.Context, account store.Account, in groupID) ([]queue.RetryOutcome, error) {
+	outcomes, err := a.Queue.RetryFailed(ctx, account, in.Group)
+	return outcomes, itemError(err)
 }
 
-func (a API) retryFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, 0)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, outcomes)
-	}
+func (a API) stopAll(ctx context.Context, account store.Account, _ plugin.None) ([]store.Job, error) {
+	jobs, err := a.Queue.StopAll(ctx, account)
+	return jobs, itemError(err)
 }
 
-func (a API) stopAll(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	jobs, err := a.Queue.StopAll(r.Context(), session.Account)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, jobs)
+func (a API) holdQueue(ctx context.Context, account store.Account, in pauseForm) (store.QueueState, error) {
+	if err := administrators(account); err != nil {
+		return store.QueueState{}, err
 	}
+	if err := a.Queue.Hold(ctx, in.Paused); err != nil {
+		return store.QueueState{}, itemError(err)
+	}
+	return a.queueState(ctx, account, plugin.None{})
 }
 
-func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		adminResult(w, store.ErrForbidden)
-		return
+// pausedModels lists the models paused after repeated failures for an administrator.
+func (a API) pausedModels(_ context.Context, account store.Account, _ plugin.None) ([]queue.PausedModel, error) {
+	if err := administrators(account); err != nil {
+		return nil, err
 	}
-	var form struct {
-		Paused bool `json:"paused"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if !lookup(w, a.Queue.Hold(r.Context(), form.Paused)) {
-		return
-	}
-	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, state)
-	}
+	return a.Queue.Paused(), nil
 }
 
-// pausedModels lists the models paused after repeated failures for an administrator, or resumes
-// the one named and lists what is left.
-func (a API) pausedModels(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		adminResult(w, store.ErrForbidden)
-		return
+type modelForm struct {
+	Model string `json:"model"`
+}
+
+// resumeModel resumes a paused model and lists what is left.
+func (a API) resumeModel(ctx context.Context, account store.Account, in modelForm) ([]queue.PausedModel, error) {
+	if err := administrators(account); err != nil {
+		return nil, err
 	}
-	if r.Method == http.MethodDelete {
-		var form struct {
-			Model string `json:"model"`
-		}
-		if !plugin.Decode(w, r, &form) || !lookup(w, a.Queue.ResumeModel(r.Context(), form.Model)) {
-			return
-		}
+	if err := a.Queue.ResumeModel(ctx, in.Model); err != nil {
+		return nil, itemError(err)
 	}
-	plugin.JSON(w, 200, a.Queue.Paused())
+	return a.Queue.Paused(), nil
 }
 
 // serviceKinds are the kinds of job each Radiance service that an administrator pauses and stops runs.
 var serviceKinds = map[string]string{"images": "image", "videos": "video"}
 
+type serviceName struct {
+	Service string `json:"-" path:"service"`
+}
+
 // serviceKind is the kind of job the named Radiance service runs, for an administrator.
-func serviceKind(w http.ResponseWriter, r *http.Request, session auth.Session) (string, bool) {
-	if session.Account.Role != store.Administrator {
-		adminResult(w, store.ErrForbidden)
-		return "", false
+func serviceKind(account store.Account, in serviceName) (string, error) {
+	if err := administrators(account); err != nil {
+		return "", err
 	}
-	kind, ok := serviceKinds[r.PathValue("service")]
+	kind, ok := serviceKinds[in.Service]
 	if !ok {
-		plugin.Problem(w, http.StatusNotFound, "Choose the images or videos service")
+		return "", plugin.Refuse(http.StatusNotFound, "Choose the images or videos service")
 	}
-	return kind, ok
+	return kind, nil
 }
 
-func (a API) pauseService(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.holdService(w, r, session, true)
+func (a API) pauseService(ctx context.Context, account store.Account, in serviceName) (plugin.None, error) {
+	return a.holdService(ctx, account, in, true)
 }
 
-func (a API) resumeService(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	a.holdService(w, r, session, false)
+func (a API) resumeService(ctx context.Context, account store.Account, in serviceName) (plugin.None, error) {
+	return a.holdService(ctx, account, in, false)
 }
 
-func (a API) holdService(w http.ResponseWriter, r *http.Request, session auth.Session, paused bool) {
-	kind, ok := serviceKind(w, r, session)
-	if ok && lookup(w, a.Queue.PauseService(r.Context(), kind, paused)) {
-		w.WriteHeader(http.StatusNoContent)
+func (a API) holdService(ctx context.Context, account store.Account, in serviceName, paused bool) (plugin.None, error) {
+	kind, err := serviceKind(account, in)
+	if err != nil {
+		return plugin.None{}, err
 	}
+	return plugin.None{}, itemError(a.Queue.PauseService(ctx, kind, paused))
 }
 
 // stopService stops the work running on a Radiance service and returns what it stopped.
-func (a API) stopService(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	kind, ok := serviceKind(w, r, session)
-	if !ok {
-		return
+func (a API) stopService(ctx context.Context, account store.Account, in serviceName) ([]store.Job, error) {
+	kind, err := serviceKind(account, in)
+	if err != nil {
+		return nil, err
 	}
-	jobs, err := a.Queue.StopService(r.Context(), kind)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, jobs)
-	}
+	jobs, err := a.Queue.StopService(ctx, kind)
+	return jobs, itemError(err)
 }
 
-// adminJobs lists every account's open jobs for an administrator, or stops, retries or clears
-// the chosen ones and lists what is left.
-func (a API) adminJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		jobs, err := a.DB.OpenJobs(r.Context(), session.Account.ID)
-		if adminResult(w, err) {
-			plugin.JSON(w, 200, jobs)
-		}
-		return
-	}
-	var form struct {
-		Action string  `json:"action"`
-		IDs    []int64 `json:"ids"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	jobs, err := a.Queue.Maintain(r.Context(), session.Account.ID, form.Action, form.IDs)
+// openJobs lists every account's open jobs for an administrator.
+func (a API) openJobs(ctx context.Context, account store.Account, _ plugin.None) ([]store.AccountJob, error) {
+	jobs, err := a.DB.OpenJobs(ctx, account.ID)
+	return jobs, adminError(err)
+}
+
+type maintainForm struct {
+	Action string  `json:"action"`
+	IDs    []int64 `json:"ids"`
+}
+
+// maintainJobs stops, retries or clears the chosen ones and lists what is left.
+func (a API) maintainJobs(ctx context.Context, account store.Account, in maintainForm) ([]store.AccountJob, error) {
+	jobs, err := a.Queue.Maintain(ctx, account.ID, in.Action, in.IDs)
 	if errors.Is(err, queue.ErrMaintainAction) {
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
-		return
+		err = plugin.ToolError{Message: err.Error()}
 	}
-	if adminResult(w, err) {
-		plugin.JSON(w, 200, jobs)
-	}
+	return jobs, adminError(err)
 }
 
-func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.Queue.Retry(r.Context(), session.Account, n)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, job)
-	}
+func (a API) retryJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+	job, err := a.Queue.Retry(ctx, account, in.ID)
+	return job, itemError(err)
 }
 
 // runLocally makes a failed cloud video again on a local video model, which the queue picks.
-func (a API) runLocally(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.Queue.RunLocally(r.Context(), session.Account, n)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, job)
-	}
+func (a API) runLocally(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+	job, err := a.Queue.RunLocally(ctx, account, in.ID)
+	return job, itemError(err)
 }
 
-func (a API) retrySmaller(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.Queue.RetrySmaller(r.Context(), session.Account, n)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, job)
-	}
+func (a API) retrySmaller(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+	job, err := a.Queue.RetrySmaller(ctx, account, in.ID)
+	return job, itemError(err)
 }
 
-func (a API) moveJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		IDs      []int64 `json:"ids"`
-		Position int     `json:"position"`
+type moveForm struct {
+	IDs      []int64 `json:"ids"`
+	Position int     `json:"position"`
+}
+
+func (a API) moveJobs(ctx context.Context, account store.Account, in moveForm) ([]store.Job, error) {
+	if len(in.IDs) == 0 {
+		return nil, plugin.ToolError{Message: "Choose waiting jobs to move"}
 	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if len(form.IDs) == 0 {
-		plugin.Problem(w, 400, "Choose waiting jobs to move")
-		return
-	}
-	waiting, err := a.Queue.Move(r.Context(), session.Account.ID, form.IDs, form.Position)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, waiting)
-	}
+	waiting, err := a.Queue.Move(ctx, account.ID, in.IDs, in.Position)
+	return waiting, itemError(err)
+}
+
+type speedForm struct {
+	groupID
+	Speed string `json:"speed"`
 }
 
 // setGroupSpeed sets how one group's waiting jobs share Radiance's cards.
-func (a API) setGroupSpeed(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	group, ok := plugin.PathID(w, r, "group", "job group")
+func (a API) setGroupSpeed(ctx context.Context, account store.Account, in speedForm) ([]store.Job, error) {
+	speed, ok := store.SpeedOf(in.Speed)
 	if !ok {
-		return
+		return nil, plugin.ToolError{Message: "Choose automatic, full-speed or side-by-side"}
 	}
-	var form struct {
-		Speed string `json:"speed"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	speed, ok := store.SpeedOf(form.Speed)
-	if !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Choose automatic, full-speed or side-by-side")
-		return
-	}
-	jobs, err := a.Queue.SetGroupSpeed(r.Context(), session.Account.ID, group, speed)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, jobs)
-	}
+	jobs, err := a.Queue.SetGroupSpeed(ctx, account.ID, in.Group, speed)
+	return jobs, itemError(err)
 }

@@ -9,9 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 const (
@@ -90,64 +89,44 @@ var cardColumnPrefixes = []string{
 	"busy", "memb", "power", "temp", "tmem", "fan", "sclk", "mclk", "free", "process",
 }
 
+type historyWindow struct {
+	Seconds string `json:"-" query:"window"`
+}
+
 // radianceHistory returns fleet telemetry and recent time-series from Radiance's /history endpoint.
-func (a API) radianceHistory(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
+func (a API) radianceHistory(ctx context.Context, account store.Account, in historyWindow) (RadianceHistory, error) {
+	if err := administrators(account); err != nil {
+		return RadianceHistory{}, err
 	}
 	window := defaultHistoryWindow
-	if raw := r.URL.Query().Get("window"); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil {
-			window = min(max(parsed, minHistoryWindow), maxHistoryWindow)
-		}
+	if parsed, err := strconv.Atoi(in.Seconds); err == nil {
+		window = min(max(parsed, minHistoryWindow), maxHistoryWindow)
 	}
+	out := RadianceHistory{Timestamps: []float64{}, Columns: map[string][]*float64{}}
 	if a.Radiance == nil {
-		plugin.JSON(w, http.StatusOK, RadianceHistory{
-			Error:      "Radiance is not configured.",
-			Timestamps: []float64{},
-			Columns:    map[string][]*float64{},
-		})
-		return
+		out.Error = "Radiance is not configured."
+		return out, nil
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	nameOf := radiance.ModelNamer(ctx, a.DB)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	since := float64(time.Now().Unix() - int64(window))
-	raw, err := a.Radiance.History(ctx, since)
-	nameOf := radiance.ModelNamer(r.Context(), a.DB)
+	raw, err := a.Radiance.History(ctx, float64(time.Now().Unix()-int64(window)))
 	if err != nil {
-		var httpErr *radiance.HTTPError
-		if errors.As(err, &httpErr) && (httpErr.Status == http.StatusNotFound || httpErr.Status == http.StatusMethodNotAllowed || httpErr.Status == http.StatusNotImplemented) {
+		if response, ok := errors.AsType[*radiance.HTTPError](err); ok && (response.Status == http.StatusNotFound || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusNotImplemented) {
 			if fleet, fleetErr := a.Radiance.FleetLoad(ctx); fleetErr == nil {
-				plugin.JSON(w, http.StatusOK, RadianceHistory{
-					Available:  true,
-					Timestamps: []float64{},
-					Columns:    map[string][]*float64{},
-					Live:       fleetSnapshotFallback(fleet, nameOf),
-				})
-				return
+				out.Available, out.Live = true, fleetSnapshotFallback(fleet, nameOf)
+				return out, nil
 			}
 		}
-		plugin.JSON(w, http.StatusOK, RadianceHistory{
-			Error:      err.Error(),
-			Timestamps: []float64{},
-			Columns:    map[string][]*float64{},
-		})
-		return
+		out.Error = err.Error()
+		return out, nil
 	}
-
-	cols := filterCardColumns(raw.Columns)
-	timestamps, cols := downsampleHistory(raw.Timestamps, cols, maxHistoryPoints)
-	out := RadianceHistory{
-		Available:        true,
-		HistoryAvailable: true,
-		KeepSeconds:      raw.KeepSeconds,
-		Timestamps:       timestamps,
-		Columns:          cols,
-	}
+	out.Available, out.HistoryAvailable, out.KeepSeconds = true, true, raw.KeepSeconds
+	out.Timestamps, out.Columns = downsampleHistory(raw.Timestamps, filterCardColumns(raw.Columns), maxHistoryPoints)
 	if raw.Live != nil {
 		out.Live = mapHistoryFleet(raw.Live, nameOf)
 	}
-	plugin.JSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 func filterCardColumns(cols map[string][]*float64) map[string][]*float64 {

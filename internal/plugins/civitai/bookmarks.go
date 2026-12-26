@@ -164,9 +164,9 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 	if err != nil {
 		return plugin.None{}, plugin.Missing(err, listNotFound)
 	}
-	s.Publish(a.ID, "bookmark.changed", struct{}{})
+	bookmarksChanged.Publish(s.Publish, a.ID, struct{}{})
 	if mediaChanged && s.Enabled("taste") && s.Taste.Judged != nil {
-		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "asks"})
 	}
 	return plugin.None{}, nil
 }
@@ -236,7 +236,7 @@ func (s *service) saveList(ctx context.Context, a store.Account, list bookmarkLi
 		return tx.QueryRowContext(ctx, "INSERT INTO civitai_lists(account_id,name) VALUES (?,?) RETURNING id", a.ID, list.Name).Scan(&list.ID)
 	})
 	if err == nil {
-		s.Publish(a.ID, "bookmark.changed", struct{}{})
+		bookmarksChanged.Publish(s.Publish, a.ID, struct{}{})
 	}
 	return list, plugin.Missing(err, listNotFound)
 }
@@ -256,6 +256,6 @@ func (s *service) deleteList(ctx context.Context, a store.Account, in listRef) (
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return plugin.None{}, err
 	}
-	s.Publish(a.ID, "bookmark.changed", struct{}{})
+	bookmarksChanged.Publish(s.Publish, a.ID, struct{}{})
 	return plugin.None{}, nil
 }

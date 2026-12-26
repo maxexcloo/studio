@@ -119,7 +119,7 @@ func (h Hides) change(ctx context.Context, a store.Account, in HideKey, hide *Hi
 	}
 	h.Changed(a.ID, change)
 	if taught && (hide == nil || hide.Prompt != "") {
-		h.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+		TasteChanged.Publish(h.Publish, a.ID, TasteChange{Action: "asks"})
 	}
 	return h.Listing(ctx, a, None{})
 }

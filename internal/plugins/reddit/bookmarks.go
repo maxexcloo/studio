@@ -222,9 +222,9 @@ func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin
 }
 
 func (s *service) bookmarked(account int64, action string, at place) {
-	s.Publish(account, "bookmark.changed", map[string]string{"action": action, "kind": at.Kind, "id": at.ID, "list": at.List})
+	bookmarksChanged.Publish(s.Publish, account, bookmarkChange{Action: action, Kind: at.Kind, ID: at.ID, List: at.List})
 	if at.Kind == "post" && s.Enabled("taste") && s.Taste.Judged != nil {
-		s.PublishCore(account, "taste.changed", map[string]string{"action": "asks"})
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
 	}
 }
 
@@ -259,7 +259,7 @@ func (s *service) renameCollection(ctx context.Context, a store.Account, in coll
 	if err != nil {
 		return plugin.None{}, err
 	}
-	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": "renamed", "list": to})
+	bookmarksChanged.Publish(s.Publish, a.ID, bookmarkChange{Action: "renamed", List: to})
 	return plugin.None{}, nil
 }
 
@@ -279,6 +279,6 @@ func (s *service) deleteCollection(ctx context.Context, a store.Account, in coll
 	if err != nil {
 		return plugin.None{}, err
 	}
-	s.Publish(a.ID, "bookmark.changed", map[string]string{"action": "removed", "list": name})
+	bookmarksChanged.Publish(s.Publish, a.ID, bookmarkChange{Action: "removed", List: name})
 	return plugin.None{}, nil
 }

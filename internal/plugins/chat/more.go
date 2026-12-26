@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -104,15 +102,4 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, errReply
 	}
 	return jobs, s.Queue.AdmitBatch(ctx, a, jobs, nil)
-}
-
-func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input MoreInput
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	jobs, err := s.More(r.Context(), a, input)
-	if respond(w, err) {
-		plugin.JSON(w, http.StatusAccepted, jobs)
-	}
 }

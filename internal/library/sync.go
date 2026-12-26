@@ -73,7 +73,7 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 			slog.Error("Studio could not drop the record of a removed model", "model", id, "error", err)
 		default:
 			slog.Info("Studio dropped the Library record of a model gone from Radiance", "model", id)
-			l.changed(ctx, "item.deleted", e)
+			l.changed(ctx, itemDeleted, e)
 		}
 	}
 }

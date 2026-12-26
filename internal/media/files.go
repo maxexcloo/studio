@@ -286,11 +286,11 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 	f.mu.Unlock()
 	f.queueDisplays(records...)
 	for _, m := range records {
-		f.hub.Publish(m.AccountID, "media.created", m)
+		store.MediaCreated.Publish(f.hub.Publish, m.AccountID, m)
 	}
 	if job.Kind == "upscale" && job.ParentID != nil {
 		if source, err := f.db.Media(ctx, job.AccountID, *job.ParentID); err == nil {
-			f.hub.Publish(source.AccountID, "media.updated", source)
+			store.MediaUpdated.Publish(f.hub.Publish, source.AccountID, source)
 		}
 	}
 	return updated, nil

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -276,7 +277,7 @@ func (f *syncFixture) save(list int64, name, kind string, ids ...int64) {
 // connect sets the account's key through the route.
 func (f *syncFixture) connect(key string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	f.s.connect(w, httptest.NewRequest("PUT", "/sync", strings.NewReader(`{"key":"`+key+`"}`)), f.account)
+	plugin.Handle(f.s.connect).Serve(w, httptest.NewRequest("PUT", "/sync", strings.NewReader(`{"key":"`+key+`"}`)), f.account)
 	// The route starts a sync, which finishes before the test goes on.
 	for deadline := time.Now().Add(10 * time.Second); w.Code == 200; time.Sleep(time.Millisecond) {
 		status, err := f.s.syncStatus(f.t.Context(), f.account.ID)

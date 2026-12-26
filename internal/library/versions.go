@@ -122,9 +122,21 @@ func (l library) revert(ctx context.Context, a store.Account, form revertForm) (
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
-	l.changed(ctx, "item.saved", restored)
+	l.changed(ctx, itemSaved, restored)
 	l.applyBase(ctx, restored)
 	return restored, nil
+}
+
+// recordQuery asks for a page of a collection's records that match Query.
+type recordQuery struct {
+	collection
+	Query string `json:"-" query:"q"`
+	After string `json:"-" query:"after"`
+}
+
+type exported struct {
+	Entries    []Entry `json:"entries"`
+	NextCursor string  `json:"nextCursor"`
 }
 
 func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -144,7 +156,7 @@ func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account)
 		next = result[499].ID
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename=studio-library-"+kind+".json")
-	plugin.JSON(w, 200, map[string]any{"entries": result, "nextCursor": next})
+	plugin.JSON(w, 200, exported{result, next})
 }
 
 func allVisible(ctx context.Context, db *store.Store, owner int64, kind string, a store.Account) ([]Entry, error) {

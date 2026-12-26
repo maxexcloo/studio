@@ -17,6 +17,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -61,29 +62,64 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
-		Migrations: files, Init: s.init, Events: []string{"server.changed", "token.changed"},
+		Migrations: files, Init: s.init,
 		Servers: &plugin.Servers{Tools: s.chatTools, Allow: s.allowTool},
 		Tools:   s.tools(),
 		Mounts: []plugin.Mount{
-			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: plugin.TodoPublic(s.authenticate(http.HandlerFunc(s.serve)))},
-			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: plugin.TodoPublic(http.HandlerFunc(s.asset))},
-			{Pattern: "GET /mcp/export", Handler: plugin.TodoPublic(http.HandlerFunc(s.export))},
-			{Pattern: "GET /mcp/library", Handler: plugin.TodoPublic(http.HandlerFunc(s.libraryExport))},
-			{Pattern: "GET /mcp/upload", Handler: plugin.TodoPublic(http.HandlerFunc(s.uploadForm))},
-			{Pattern: "POST /mcp/upload", Handler: plugin.TodoPublic(http.HandlerFunc(s.upload))},
+			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: plugin.Public[rpcRequest, rpcResponse]("json-rpc", s.authenticate(s.serve))},
+			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: plugin.Public[assetLink, plugin.File]("binary", s.asset)},
+			{Pattern: "GET /mcp/export", Handler: plugin.Public[transferQuery, plugin.File]("binary", s.export)},
+			{Pattern: "GET /mcp/library", Handler: plugin.Public[transferQuery, plugin.File]("binary", s.libraryExport)},
+			{Pattern: "GET /mcp/upload", Handler: plugin.Public[transferQuery, string]("html", s.uploadForm)},
+			{Pattern: "POST /mcp/upload", Handler: plugin.Public[linkUpload, store.Media]("json", s.upload)},
 		},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/servers", Handler: plugin.Todo(s.listServers)}, {Method: "POST", Path: "/servers", Handler: plugin.Todo(s.saveServer)},
-			{Method: "PUT", Path: "/servers/{id}", Handler: plugin.Todo(s.saveServer)}, {Method: "DELETE", Path: "/servers/{id}", Handler: plugin.Todo(s.removeServer)},
-			{Method: "GET", Path: "/servers/{id}/tools", Handler: plugin.Todo(s.listServerTools)}, {Method: "PUT", Path: "/servers/{id}/tools", Handler: plugin.Todo(s.chooseServerTools)},
-			{Method: "PUT", Path: "/servers/{id}/default", Handler: plugin.Todo(s.tickServer)},
-			{Method: "PUT", Path: "/servers/{id}/shared", Handler: plugin.Todo(s.shareServer)},
-			{Method: "GET", Path: "/tokens", Handler: plugin.Todo(s.tokens)}, {Method: "POST", Path: "/tokens", Handler: plugin.Todo(s.tokens)},
-			{Method: "DELETE", Path: "/tokens/{id}", Handler: plugin.Todo(s.tokens)}, {Method: "POST", Path: "/tokens/{id}/rotate", Handler: plugin.Todo(s.rotate)},
-			{Method: "GET", Path: "/tokens/{id}/secret", Handler: plugin.Todo(s.secret)},
+			{Method: "GET", Path: "/servers", Handler: plugin.Handle(s.listServers)},
+			{Method: "POST", Path: "/servers", Handler: plugin.Handle(s.saveServer)},
+			{Method: "PUT", Path: "/servers/{id}", Handler: plugin.Handle(s.saveServer)},
+			{Method: "DELETE", Path: "/servers/{id}", Handler: plugin.Handle(s.removeServer)},
+			{Method: "GET", Path: "/servers/{id}/tools", Handler: plugin.Handle(s.listServerTools)},
+			{Method: "PUT", Path: "/servers/{id}/tools", Handler: plugin.Handle(s.chooseServerTools)},
+			{Method: "PUT", Path: "/servers/{id}/default", Handler: plugin.Handle(s.tickServer)},
+			{Method: "PUT", Path: "/servers/{id}/shared", Handler: plugin.Handle(s.shareServer)},
+			{Method: "GET", Path: "/tokens", Handler: plugin.Handle(s.listTokens)},
+			{Method: "POST", Path: "/tokens", Handler: plugin.HandleStatus(http.StatusCreated, s.createToken)},
+			{Method: "DELETE", Path: "/tokens/{id}", Handler: plugin.Handle(s.removeToken)},
+			{Method: "POST", Path: "/tokens/{id}/rotate", Handler: plugin.Handle(s.rotate)},
+			{Method: "GET", Path: "/tokens/{id}/secret", Handler: plugin.Raw[plugin.None, tokenSecret]("json", s.secret)},
 		},
 	}, nil
 }
+
+// byID is a route's server or token.
+type byID struct {
+	ID string `json:"-" path:"id"`
+}
+
+// changed is a server or token that was added, changed or removed.
+type changed struct {
+	ID string `json:"id"`
+}
+
+var (
+	serverChanged = events.Of[changed]("mcp.server.changed")
+	tokenChanged  = events.Of[changed]("mcp.token.changed")
+)
+
+type rpcRequest struct {
+	Accept        string `json:"-" header:"Accept"`
+	Authorization string `json:"-" header:"Authorization"`
+	Protocol      string `json:"-" header:"MCP-Protocol-Version"`
+	Origin        string `json:"-" header:"Origin"`
+	Conversation  string `json:"-" header:"X-Studio-Conversation-Id"`
+	Turn          string `json:"-" header:"X-Studio-Turn-Id"`
+}
+
+func (rpcRequest) TypeScript() string { return "StudioRPCRequest" }
+
+type rpcResponse struct{}
+
+func (rpcResponse) TypeScript() string { return "StudioRPCResponse | void" }
 
 // instructions tell a client model how Studio's tools fit together, naming only tools whose plugins run.
 func (s *service) instructions() string {

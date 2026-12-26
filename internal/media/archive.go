@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // ArchiveUnrated archives results nobody rated or used once they are days old, hourly, telling
@@ -30,9 +32,7 @@ func (f *Files) archiveUnrated(ctx context.Context, before int64) error {
 			return err
 		}
 		for account, ids := range batch {
-			f.hub.Publish(account, "gallery.purged", struct {
-				IDs []int64 `json:"ids"`
-			}{ids})
+			store.GalleryPurged.Publish(f.hub.Publish, account, store.IDs{IDs: ids})
 		}
 	}
 }

@@ -114,7 +114,7 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	}
 	for _, job := range saved {
 		if job.Fallback != "" {
-			q.hub.Publish(job.AccountID, "job.fallback", job)
+			store.JobFallback.Publish(q.hub.Publish, job.AccountID, job)
 		}
 		q.publishPrompt(ctx, job)
 	}
@@ -152,7 +152,7 @@ func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]sto
 				continue
 			}
 			if updated, err := q.db.Verdict(ctx, job.AccountID, id, &star); err == nil {
-				q.hub.Publish(job.AccountID, "media.verdict", updated)
+				store.MediaVerdict.Publish(q.hub.Publish, job.AccountID, updated)
 			}
 		}
 	}
@@ -165,7 +165,7 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 		return
 	}
 	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
-		q.hub.Publish(job.AccountID, "prompt.changed", record)
+		store.PromptChanged.Publish(q.hub.Publish, job.AccountID, record)
 	}
 }
 

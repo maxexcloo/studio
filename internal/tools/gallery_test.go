@@ -52,10 +52,10 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := services{plugin.Services{
-		Store:       db,
-		Radiance:    radiance.New(upstream.URL, "fixture-key"),
-		Enabled:     func(string) bool { return false },
-		PublishCore: func(int64, string, any) error { return nil },
+		Store:    db,
+		Radiance: radiance.New(upstream.URL, "fixture-key"),
+		Enabled:  func(string) bool { return false },
+		Publish:  func(int64, string, any) error { return nil },
 	}}
 	totalOf := func(raw string) int {
 		t.Helper()

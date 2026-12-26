@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type {
-  HttpapiMediaSelectionInput,
+  HttpapiCollectionMediaFormInput,
   StoreCollection,
   StoreGalleryFilterInput,
 } from "../api/types.gen";
@@ -46,7 +46,7 @@ export const useAddToCollection = () =>
     }: {
       collection?: string;
       name?: string;
-      media: HttpapiMediaSelectionInput;
+      media: HttpapiCollectionMediaFormInput;
     }) =>
       api.request("POST /api/gallery/collections/{collection}/media", {
         params: {
@@ -101,7 +101,7 @@ export const useRemoveFromCollection = () =>
       media,
     }: {
       collection: string;
-      media: HttpapiMediaSelectionInput;
+      media: HttpapiCollectionMediaFormInput;
     }) =>
       api.request("DELETE /api/gallery/collections/{collection}/media", {
         params: { collection },

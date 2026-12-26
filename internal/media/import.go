@@ -146,6 +146,6 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 	}
 	f.mu.Unlock()
 	f.queueDisplays(record)
-	f.hub.Publish(record.AccountID, "media.created", record)
+	store.MediaCreated.Publish(f.hub.Publish, record.AccountID, record)
 	return record, nil
 }

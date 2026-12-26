@@ -5,10 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log/slog"
-	"net/http"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -20,17 +18,12 @@ type inspection struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		MediaID int64 `json:"mediaId"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	result, err := s.Inspect(r.Context(), a, form.MediaID)
-	if respond(w, err) {
-		plugin.JSON(w, 200, result)
-	}
+type inspectRequest struct {
+	MediaID int64 `json:"mediaId"`
+}
+
+func (s *service) inspect(ctx context.Context, a store.Account, in inspectRequest) (inspection, error) {
+	return s.Inspect(ctx, a, in.MediaID)
 }
 
 // Inspect has the assistant's vision model look for a clear defect in a gallery image or a miss of

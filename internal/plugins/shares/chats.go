@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/frontend"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -72,6 +73,13 @@ type chatRef struct {
 	ID string `json:"-" path:"chat"`
 }
 
+// chatChange is a chat whose link was made, brought up to date or revoked.
+type chatChange struct {
+	ChatID string `json:"chatId"`
+}
+
+var chatChanged = events.Of[chatChange]("shares.chat.changed")
+
 // shareChat gives a chat its public link, or brings the link it has up to the chat as it shows now.
 func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (chatLink, error) {
 	link := chatLink{ChatID: in.ID, CreatedAt: time.Now().UnixMilli()}
@@ -114,7 +122,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 		return nil
 	})
 	if err == nil {
-		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": link.ChatID})
+		chatChanged.Publish(s.Publish, a.ID, chatChange{link.ChatID})
 	}
 	return link, plugin.Missing(err, chatNotFound)
 }
@@ -124,17 +132,14 @@ func (s *service) revokeChat(ctx context.Context, a store.Account, in chatRef) (
 		return tx.QueryRowContext(ctx, `DELETE FROM shares_chats WHERE chat_id=? AND account_id=? RETURNING chat_id`, in.ID, a.ID).Scan(&in.ID)
 	})
 	if err == nil {
-		s.Publish(a.ID, "chat.changed", map[string]string{"chatId": in.ID})
+		chatChanged.Publish(s.Publish, a.ID, chatChange{in.ID})
 	}
 	return plugin.None{}, plugin.Missing(err, chatNotFound)
 }
 
 // chatDeleted removes a deleted chat's link.
 func (s *service) chatDeleted(account int64, payload any) {
-	deleted, _ := payload.(map[string]string)
-	if deleted["id"] == "" {
-		return
-	}
+	deleted := payload.(store.Removed)
 	s.mu.Lock()
 	if s.stopping || s.Context.Err() != nil {
 		s.mu.Unlock()
@@ -142,7 +147,7 @@ func (s *service) chatDeleted(account int64, payload any) {
 	}
 	s.wg.Go(func() {
 		if err := s.Store.Write(s.Context, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(s.Context, `DELETE FROM shares_chats WHERE account_id=? AND chat_id=?`, account, deleted["id"])
+			_, err := tx.ExecContext(s.Context, `DELETE FROM shares_chats WHERE account_id=? AND chat_id=?`, account, deleted.ID)
 			return err
 		}); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("Shares could not remove a deleted chat's link", "error", err)

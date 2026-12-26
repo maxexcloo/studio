@@ -1856,7 +1856,7 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	if err != nil {
 		return nil, err
 	}
-	s.PublishCore(a.ID, "character.saved", saved)
+	store.CharacterSaved.Publish(s.Publish, a.ID, saved)
 	return saved, nil
 }
 
@@ -1888,6 +1888,6 @@ func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json
 	if err := s.Store.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
 		return nil, err
 	}
-	s.PublishCore(a.ID, "character.deleted", map[string]int64{"id": character.ID})
+	store.CharacterDeleted.Publish(s.Publish, a.ID, store.RemovedID{ID: character.ID})
 	return map[string]any{"deleted": character.Name}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,7 +33,7 @@ func (r *Reporter) started() error {
 		return nil
 	}
 	job.Status, job.Waiting = "running", ""
-	return r.queue.update(r.run, job, "job.progress")
+	return r.queue.update(r.run, job, store.JobProgress)
 }
 
 // Loading tells the account's screens that Radiance is loading the model its job waits on.
@@ -40,7 +41,7 @@ func (r *Reporter) Loading(model string) {
 	r.run.mu.Lock()
 	account := r.run.job.AccountID
 	r.run.mu.Unlock()
-	r.queue.hub.Publish(account, "model.loading", map[string]string{"model": model})
+	store.ModelLoads.Publish(r.queue.hub.Publish, account, store.ModelLoading{Model: model})
 }
 
 func (r *Reporter) Progress(progress int) error {
@@ -65,12 +66,12 @@ func (r *Reporter) Progress(progress int) error {
 		r.run.job = job
 		if time.Since(r.run.stepped) >= stepEvery {
 			r.run.stepped = time.Now()
-			q.hub.Publish(job.AccountID, "job.step", step{job.ID, progress, job.Phase})
+			jobStep.Publish(q.hub.Publish, job.AccountID, step{job.ID, progress, job.Phase})
 		}
 		return nil
 	}
 	r.run.saved = time.Now()
-	return q.update(r.run, job, "job.progress")
+	return q.update(r.run, job, store.JobProgress)
 }
 
 // step is a running job's progress between saves, and its phase.
@@ -79,6 +80,18 @@ type step struct {
 	Progress int    `json:"progress"`
 	Phase    string `json:"phase,omitempty"`
 }
+
+// partial is where a running job's newest preview is.
+type partial struct {
+	Index int    `json:"index"`
+	Step  int    `json:"step"`
+	URL   string `json:"url"`
+}
+
+var (
+	jobPartial = events.Of[partial]("job.partial")
+	jobStep    = events.Of[step]("job.step")
+)
 
 // Phase tells the account's screens what a running video is doing (store.Job's Phase) as soon
 // as it changes.
@@ -91,7 +104,7 @@ func (r *Reporter) Phase(phase string) {
 	}
 	job.Phase = phase
 	r.run.job = job
-	r.queue.hub.Publish(job.AccountID, "job.step", step{job.ID, job.Progress, phase})
+	jobStep.Publish(r.queue.hub.Publish, job.AccountID, step{job.ID, job.Progress, phase})
 }
 
 // progressEvery is how often a run's progress is written, with the whole job; between writes,
@@ -120,11 +133,7 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 		return
 	}
 	r.run.shown[index] = time.Now()
-	r.queue.hub.Publish(job.AccountID, "job.partial", struct {
-		Index int    `json:"index"`
-		Step  int    `json:"step"`
-		URL   string `json:"url"`
-	}{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
+	jobPartial.Publish(r.queue.hub.Publish, job.AccountID, partial{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
 }
 
 // Submitted records the job's start and lets the next unpaused job start; Submit calls it once
@@ -206,7 +215,7 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	defer r.run.mu.Unlock()
 	job := r.run.job
 	job.RadianceID = id
-	return id, q.update(r.run, job, "")
+	return id, q.update(r.run, job, silent)
 }
 
 // Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
@@ -290,7 +299,7 @@ func (r *Reporter) hold(why string) error {
 	job := r.run.job
 	if job.Waiting != why && !r.run.finishing && (job.Status == "queued" || job.Status == "running") {
 		job.Waiting = why
-		if err := r.queue.update(r.run, job, "job.progress"); err != nil {
+		if err := r.queue.update(r.run, job, store.JobProgress); err != nil {
 			return err
 		}
 	}

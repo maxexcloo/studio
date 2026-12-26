@@ -62,12 +62,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	enabled := func(id string) bool { return deps.Enabled != nil && deps.Enabled(id) }
 	observe := map[string]func(int64, any){
-		"media.created": wake, "media.deleted": wake, "media.updated": wake,
-		"media.verdict": wake, "gallery.purged": wake, "taste.changed": wake,
-		"job.queued": func(int64, any) { s.signal() },
+		store.MediaCreated.Name(): wake, store.MediaDeleted.Name(): wake, store.MediaUpdated.Name(): wake,
+		store.MediaVerdict.Name(): wake, store.GalleryPurged.Name(): wake, plugin.TasteChanged.Name(): wake,
+		store.JobQueued.Name(): func(int64, any) { s.signal() },
 	}
 	if enabled("dream") {
-		observe["dream.card"] = s.dreamChanged
+		observe[plugin.DreamCardChanged.Name()] = s.dreamChanged
 	}
 	chatOn, dreamOn, cloudOn := enabled("chat"), enabled("dream"), enabled("cloud")
 	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
@@ -109,20 +109,19 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			Heard: func(ctx context.Context, account int64, source, text string) (bool, error) {
 				return Heard(ctx, s.Store, account, source, text)
 			}},
-		Events: []string{"changed", "vectors", "refreshing"},
-		Tasks:  []func(context.Context){s.worker},
+		Tasks: []func(context.Context){s.worker},
 		Routes: []plugin.Route{
 			{Method: "POST", Path: "/refresh", Handler: plugin.HandleStatus(http.StatusAccepted, s.refresh)},
-			{Method: "POST", Path: "/prompts", Handler: plugin.Todo(s.prompts)},
+			{Method: "POST", Path: "/prompts", Handler: plugin.Handle(s.prompts)},
 			{Method: "GET", Path: "/profile", Handler: plugin.Handle(s.readProfile)},
 			{Method: "PATCH", Path: "/profile", Handler: plugin.Handle(s.editProfile)},
 			{Method: "POST", Path: "/reset", Handler: plugin.Handle(s.resetLearnt)},
 			{Method: "DELETE", Path: "/asks/{id}", Handler: plugin.Handle(s.dismissAsk)},
 			{Method: "PUT", Path: "/suggestions/{id}", Handler: plugin.Handle(s.decideSuggestion)},
 			{Method: "DELETE", Path: "/suggestions/{id}", Handler: plugin.Handle(s.undoSuggestion)},
-			{Method: "POST", Path: "/notes", Handler: plugin.Todo(s.newNote)},
-			{Method: "PATCH", Path: "/notes/{id}", Handler: plugin.Todo(s.editNote)},
-			{Method: "DELETE", Path: "/notes/{id}", Handler: plugin.Todo(s.removeNote)},
+			{Method: "POST", Path: "/notes", Handler: plugin.HandleStatus(http.StatusCreated, s.addNote)},
+			{Method: "PATCH", Path: "/notes/{id}", Handler: plugin.Handle(s.editNote)},
+			{Method: "DELETE", Path: "/notes/{id}", Handler: plugin.Handle(s.removeNote)},
 			{Method: "DELETE", Path: "/profile", Handler: plugin.Handle(s.clearProfile)},
 			{Method: "POST", Path: "/accounts/{id}/reset", Handler: plugin.Handle(s.resetOwner)},
 			{Method: "GET", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.readOwner)},
@@ -144,7 +143,7 @@ type sample struct {
 }
 
 func (s *service) dreamChanged(account int64, value any) {
-	if payload, ok := value.(map[string]any); ok && payload["tasteChanged"] == true {
+	if value.(plugin.DreamCard).TasteChanged {
 		s.stale(account)
 		s.signal()
 	}
@@ -302,6 +301,6 @@ func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.Ra
 	if !valid {
 		return nil, plugin.ToolError{Message: "Keep likes and dislikes within 100 entries each"}
 	}
-	s.Publish(a.ID, "changed", map[string]string{"action": "preferences"})
+	plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "preferences"})
 	return s.profile(ctx, a.ID)
 }

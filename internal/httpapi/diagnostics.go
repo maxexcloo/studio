@@ -11,20 +11,22 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+type readiness struct {
+	Ready bool `json:"ready"`
+}
+
 // ready answers whether Studio can do its work, which needs its data folder writable.
-func (a API) ready(w http.ResponseWriter, r *http.Request) {
+func (a API) ready(context.Context, store.Account, plugin.None) (readiness, error) {
 	if err := a.Media.Writable(); err != nil {
 		slog.Warn("Studio's data folder is not writable", "error", err)
-		plugin.Problem(w, http.StatusServiceUnavailable, "Studio cannot write to its data folder")
-		return
+		return readiness{}, plugin.Refuse(http.StatusServiceUnavailable, "Studio cannot write to its data folder")
 	}
-	plugin.JSON(w, 200, map[string]bool{"ready": true})
+	return readiness{true}, nil
 }
 
 type serviceDiagnostic struct {
@@ -183,44 +185,42 @@ func (a API) stats(ctx context.Context, account store.Account, in plugin.StatsQu
 	return stats, err
 }
 
-func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, _, ok := jobInput(w, r)
-	if !ok {
-		return
-	}
-	job, err := a.Queue.Prepare(r.Context(), session.Account, job)
-	if !lookup(w, err) {
-		return
+type estimate struct {
+	Seconds *float64 `json:"seconds,omitempty"`
+	// Wait is how long the account's work ahead of the job is expected to run.
+	Wait    float64 `json:"wait,omitempty"`
+	Samples int     `json:"samples"`
+}
+
+func (a API) estimate(ctx context.Context, account store.Account, job store.Job) (estimate, error) {
+	job, err := a.Queue.Prepare(ctx, account, job)
+	if err != nil {
+		return estimate{}, err
 	}
 	// The composer asks as someone writes in it.
 	a.Queue.Attend()
-	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, job.Kind, job.Provider, job.Model)
-	if !lookup(w, err) {
-		return
+	history, err := a.DB.RecentTimings(ctx, account.ID, job.Kind, job.Provider, job.Model)
+	if err != nil {
+		return estimate{}, err
 	}
-	result := struct {
-		Seconds *float64 `json:"seconds,omitempty"`
-		// Wait is how long the account's work ahead of the job is expected to run.
-		Wait    float64 `json:"wait,omitempty"`
-		Samples int     `json:"samples"`
-	}{Samples: len(history)}
+	result := estimate{Samples: len(history)}
 	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
 	// Cloud work runs beside the rest; local work waits behind what is running or queued.
 	if job.Provider != store.ProviderCloud {
-		ahead, err := a.DB.Ahead(r.Context(), session.Account.ID)
-		if !lookup(w, err) {
-			return
+		ahead, err := a.DB.Ahead(ctx, account.ID)
+		if err != nil {
+			return estimate{}, err
 		}
 		ahead = slices.DeleteFunc(ahead, func(waiting store.Job) bool { return waiting.Status == "queued" && job.Jumps(waiting) })
-		wait, _, err := a.DB.ExpectedTotal(r.Context(), session.Account.ID, ahead)
-		if !lookup(w, err) {
-			return
+		wait, _, err := a.DB.ExpectedTotal(ctx, account.ID, ahead)
+		if err != nil {
+			return estimate{}, err
 		}
 		result.Wait = math.Round(wait)
 	}
-	plugin.JSON(w, 200, result)
+	return result, nil
 }
 
 // usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no

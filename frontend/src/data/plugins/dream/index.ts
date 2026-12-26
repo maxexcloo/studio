@@ -39,19 +39,12 @@ export default {
     },
     "dream.project": (_, client) => refreshSoon(client, dreamKeys.all),
     "dream.proposal": (_, client) => refreshSoon(client, dreamKeys.inbox),
-    "dream.quota": (payload, client) => {
-      if ("allocation" in payload) {
-        patch<DreamState>(client, dreamKeys.state, (state) => ({
-          ...state,
-          allocation: payload.allocation,
-        }));
-      } else if (payload.kind === "image" || payload.kind === "video") {
-        patch<DreamState>(client, dreamKeys.state, (state) => ({
-          ...state,
-          [payload.kind]: payload.quota,
-        }));
-      }
-    },
+    "dream.quota": ({ allocation, kind, quota }, client) =>
+      patch<DreamState>(client, dreamKeys.state, (state) => ({
+        ...state,
+        ...(allocation && { allocation }),
+        ...(quota && (kind === "image" || kind === "video") && { [kind]: quota }),
+      })),
     // An account's settings change sends its whole state, which may turn Dream off and its badge
     // with it; the worker sends its status alone.
     "dream.state": (change, client) => {

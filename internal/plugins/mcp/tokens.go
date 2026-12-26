@@ -86,99 +86,89 @@ func digest(value string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	switch r.Method {
-	case http.MethodGet, http.MethodHead:
-		list := []token{}
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(ctx, "SELECT id,label,created_at,sealed IS NOT NULL FROM mcp_tokens WHERE account_id=? ORDER BY created_at DESC,id", a.ID)
-			if err != nil {
-				return err
-			}
-			list, err = store.Collect(rows, func(rows *sql.Rows) (token, error) {
-				var t token
-				err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt, &t.Kept)
-				return t, err
-			})
+const tokenMissing = "Token not found"
+
+type tokenSecret struct {
+	Bearer string `json:"token"`
+}
+
+// issuedToken is a new or rotated token with its secret.
+type issuedToken struct {
+	token
+	tokenSecret
+}
+
+func (s *service) listTokens(ctx context.Context, a store.Account, _ plugin.None) ([]token, error) {
+	list := []token{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id,label,created_at,sealed IS NOT NULL FROM mcp_tokens WHERE account_id=? ORDER BY created_at DESC,id", a.ID)
+		if err != nil {
 			return err
+		}
+		list, err = store.Collect(rows, func(rows *sql.Rows) (token, error) {
+			var t token
+			err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt, &t.Kept)
+			return t, err
 		})
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		plugin.JSON(w, 200, list)
-	case http.MethodPost:
-		var args struct{ Label string }
-		if !plugin.Decode(w, r, &args) {
-			return
-		}
-		args.Label = strings.TrimSpace(args.Label)
-		if args.Label == "" || len(args.Label) > MaxTokenName {
-			plugin.Problem(w, 400, "Provide a token name")
-			return
-		}
-		t := token{rand.Text(), args.Label, time.Now().UnixMilli(), true}
-		secret := "studio_mcp_" + rand.Text() + rand.Text()
-		sealed, err := s.seal(t.ID, secret)
-		if err == nil {
-			err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-				_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at,sealed) VALUES(?,?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt, sealed)
-				return err
-			})
-		}
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		s.Publish(a.ID, "token.changed", t)
-		plugin.JSON(w, 201, struct {
-			token
-			Bearer string `json:"token"`
-		}{t, secret})
-	case http.MethodDelete:
-		id := r.PathValue("id")
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "DELETE FROM mcp_tokens WHERE id=? AND account_id=? RETURNING id", id, a.ID).Scan(&id)
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			plugin.Problem(w, 404, "Token not found")
-			return
-		}
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		s.Publish(a.ID, "token.changed", map[string]string{"id": id})
-		w.WriteHeader(204)
+		return err
+	})
+	return list, err
+}
+
+type newToken struct {
+	Label string `json:"label"`
+}
+
+func (s *service) createToken(ctx context.Context, a store.Account, in newToken) (issuedToken, error) {
+	in.Label = strings.TrimSpace(in.Label)
+	if in.Label == "" || len(in.Label) > MaxTokenName {
+		return issuedToken{}, plugin.ToolError{Message: "Provide a token name"}
 	}
+	t := token{rand.Text(), in.Label, time.Now().UnixMilli(), true}
+	secret := "studio_mcp_" + rand.Text() + rand.Text()
+	sealed, err := s.seal(t.ID, secret)
+	if err != nil {
+		return issuedToken{}, err
+	}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at,sealed) VALUES(?,?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt, sealed)
+		return err
+	})
+	if err != nil {
+		return issuedToken{}, err
+	}
+	tokenChanged.Publish(s.Publish, a.ID, changed{t.ID})
+	return issuedToken{t, tokenSecret{secret}}, nil
+}
+
+func (s *service) removeToken(ctx context.Context, a store.Account, in byID) (plugin.None, error) {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "DELETE FROM mcp_tokens WHERE id=? AND account_id=? RETURNING id", in.ID, a.ID).Scan(&in.ID)
+	})
+	if err != nil {
+		return plugin.None{}, plugin.Missing(err, tokenMissing)
+	}
+	tokenChanged.Publish(s.Publish, a.ID, changed{in.ID})
+	return plugin.None{}, nil
 }
 
 // rotate gives a token a new secret in place, so the old one stops working at once.
-func (s *service) rotate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	t := token{ID: r.PathValue("id"), Kept: true}
+func (s *service) rotate(ctx context.Context, a store.Account, in byID) (issuedToken, error) {
+	t := token{ID: in.ID, Kept: true}
 	secret := "studio_mcp_" + rand.Text() + rand.Text()
 	sealed, err := s.seal(t.ID, secret)
-	if err == nil {
-		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "UPDATE mcp_tokens SET token_hash=?,sealed=? WHERE id=? AND account_id=? RETURNING label,created_at",
-				digest(secret), sealed, t.ID, a.ID).Scan(&t.Label, &t.CreatedAt)
-		})
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, "Token not found")
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return issuedToken{}, err
 	}
-	s.Publish(a.ID, "token.changed", t)
-	plugin.JSON(w, 200, struct {
-		token
-		Bearer string `json:"token"`
-	}{t, secret})
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE mcp_tokens SET token_hash=?,sealed=? WHERE id=? AND account_id=? RETURNING label,created_at",
+			digest(secret), sealed, t.ID, a.ID).Scan(&t.Label, &t.CreatedAt)
+	})
+	if err != nil {
+		return issuedToken{}, plugin.Missing(err, tokenMissing)
+	}
+	tokenChanged.Publish(s.Publish, a.ID, changed{t.ID})
+	return issuedToken{t, tokenSecret{secret}}, nil
 }
 
 // secret shows a token again to its own account.
@@ -196,18 +186,11 @@ func (s *service) secret(w http.ResponseWriter, r *http.Request, a store.Account
 			secret, err = aead.Open(nil, nil, sealed, []byte(id))
 		}
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, "Token not found")
-		return
-	}
-	if err != nil {
-		plugin.Internal(w, err)
+	if !plugin.Respond(w, err, tokenMissing) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	plugin.JSON(w, 200, struct {
-		Bearer string `json:"token"`
-	}{string(secret)})
+	plugin.JSON(w, 200, tokenSecret{string(secret)})
 }
 
 // clientIDs are the conversation and turn IDs Studio keeps from a client, such as LibreChat's UUIDs.
@@ -222,8 +205,8 @@ func clientID(value string) string {
 	return value
 }
 
-func (s *service) authenticate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (s *service) authenticate(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if origin := r.Header.Get("Origin"); origin != "" && origin != strings.TrimRight(s.PublicURL, "/") {
 			plugin.Problem(w, 403, "Invalid MCP origin")
@@ -271,8 +254,8 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			}
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, p)))
-	})
+		next(w, r.WithContext(context.WithValue(r.Context(), authKey{}, p)))
+	}
 }
 
 // requestBody reads an MCP request. Only an upload call may exceed the usual 256 KiB, up to the

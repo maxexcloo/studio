@@ -158,7 +158,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 	case "clear_failed":
 		n, err := s.Store.ArchiveFailed(ctx, a.ID, args.Group)
 		if err == nil {
-			s.PublishCore(a.ID, "queue.cleared", map[string]int64{"cleared": n})
+			store.QueueCleared.Publish(s.Publish, a.ID, store.Cleared{Cleared: n})
 		}
 		return map[string]int64{"cleared": n}, err
 	case "move":

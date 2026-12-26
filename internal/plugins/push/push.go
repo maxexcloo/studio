@@ -104,13 +104,13 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 				Description: "Read or change which events notify the user's browsers and phones: " + desc + "."},
 		},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/key", Handler: plugin.Todo(s.key)},
-			{Method: "POST", Path: "/seen", Handler: plugin.Todo(s.seen)},
-			{Method: "GET", Path: "/subscriptions", Handler: plugin.Todo(s.devices)},
-			{Method: "POST", Path: "/subscriptions", Handler: plugin.Todo(s.devices)},
-			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: plugin.Todo(s.devices)},
-			{Method: "GET", Path: "/preferences", Handler: plugin.Todo(s.preferences)},
-			{Method: "PUT", Path: "/preferences", Handler: plugin.Todo(s.preferences)},
+			{Method: "GET", Path: "/key", Handler: plugin.Raw[plugin.None, PublicKey]("json", s.key)},
+			{Method: "POST", Path: "/seen", Handler: plugin.Handle(s.seen)},
+			{Method: "GET", Path: "/subscriptions", Handler: plugin.Handle(s.devices)},
+			{Method: "POST", Path: "/subscriptions", Handler: plugin.HandleStatus(http.StatusCreated, s.subscribe)},
+			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: plugin.Handle(s.unsubscribe)},
+			{Method: "GET", Path: "/preferences", Handler: plugin.Handle(s.preferences)},
+			{Method: "PUT", Path: "/preferences", Handler: plugin.Handle(s.setPreferences)},
 		},
 	}, nil
 }
@@ -150,16 +150,16 @@ func (s *Service) init(context.Context) error {
 // observers turn the events Push tells of into notifications.
 func (s *Service) observers(chatOn, dreamOn bool) map[string]func(int64, any) {
 	out := map[string]func(int64, any){
-		"job.done":   func(account int64, value any) { s.job(account, "job.done", value) },
-		"job.failed": func(account int64, value any) { s.job(account, "job.failed", value) },
+		store.JobDone.Name():   func(account int64, value any) { s.job(account, "job.done", value) },
+		store.JobFailed.Name(): func(account int64, value any) { s.job(account, "job.failed", value) },
 		// Only administrators hear of a model paused after repeated failures.
-		"models.paused": s.paused,
+		queue.ModelsPaused.Name(): s.paused,
 	}
 	if dreamOn {
-		out["dream.state"] = s.dream
+		out[plugin.DreamStateChanged.Name()] = s.dream
 	}
 	if chatOn {
-		out["chat.turn"] = s.chat
+		out[plugin.ChatTurnEnded.Name()] = s.chat
 	}
 	return out
 }
@@ -213,12 +213,8 @@ func (s *Service) job(account int64, kind string, value any) {
 }
 
 func (s *Service) dream(account int64, value any) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return
-	}
-	var state struct{ Status string }
-	if json.Unmarshal(raw, &state) != nil || state.Status == "" {
+	state, ok := value.(plugin.DreamState)
+	if !ok || state.Status == "" {
 		return
 	}
 	s.dreamMu.Lock()
@@ -238,12 +234,8 @@ func (s *Service) dream(account int64, value any) {
 
 // chat tells of a chat reply that finished; a stopped or failed one says nothing.
 func (s *Service) chat(account int64, value any) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return
-	}
-	var turn struct{ ConversationID, Status, Title string }
-	if json.Unmarshal(raw, &turn) != nil || turn.Status != "idle" || turn.ConversationID == "" {
+	turn, ok := value.(plugin.ChatTurn)
+	if !ok || turn.Status != "idle" || turn.ConversationID == "" {
 		return
 	}
 	body := cmp.Or(turn.Title, "Your chat has a new reply.")

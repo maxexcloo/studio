@@ -151,9 +151,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
 		Jobs: jobs,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: plugin.Todo(c.models)},
-			{Method: "GET", Path: "/embedding-models", Handler: plugin.Todo(c.embeddingModels)},
-			{Method: "GET", Path: "/text-credits", Handler: plugin.Todo(credits.serve)},
+			{Method: "GET", Path: "/models", Handler: plugin.Handle(c.models)},
+			{Method: "GET", Path: "/embedding-models", Handler: plugin.Handle(c.embeddingModels)},
+			{Method: "GET", Path: "/text-credits", Handler: plugin.Handle(credits.serve)},
 		},
 	}, nil
 }
@@ -241,31 +241,31 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 // Animate or Recreate, Compare) runs on the cloud model they chose, and falls back only when the
 // provider's account or billing limit is reached or its retries are spent.
 func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin) }
-func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
+
+type generationModels struct {
+	Data []generationModel `json:"data"`
+}
+
+func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (generationModels, error) {
 	if !a.Access.Features["cloudModels"] {
-		plugin.Problem(w, 403, "Your group does not grant cloud model access")
-		return
+		return generationModels{}, plugin.Refuse(http.StatusForbidden, "Your group does not grant cloud model access")
 	}
 	if c.listed == nil {
-		plugin.JSON(w, 200, map[string]any{"data": []generationModel{}})
-		return
+		return generationModels{[]generationModel{}}, nil
 	}
-	listed, err := c.listed.list(r.Context())
+	listed, err := c.listed.list(ctx)
 	if err != nil {
-		plugin.Problem(w, 502, "Could not load cloud models")
-		return
+		return generationModels{}, plugin.Refuse(http.StatusBadGateway, "Could not load cloud models")
 	}
-	unreviewed, err := c.db.Unreviewed(r.Context(), "models")
+	unreviewed, err := c.db.Unreviewed(ctx, "models")
 	if err != nil {
-		plugin.Problem(w, 500, "Studio could not read the Library's models")
-		return
+		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
 	}
 	restricted := map[string]bool{}
 	if !a.Access.Features["uncensoredModels"] {
-		restricted, err = c.db.RestrictedModels(r.Context())
+		restricted, err = c.db.RestrictedModels(ctx)
 		if err != nil {
-			plugin.Problem(w, 500, "Studio could not read restricted models")
-			return
+			return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read restricted models")
 		}
 	}
 	items := []generationModel{}
@@ -282,7 +282,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
 			Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 	}
-	plugin.JSON(w, 200, map[string]any{"data": items})
+	return generationModels{items}, nil
 }
 
 // embeddingModel is a cloud model that embeds both text and images.
@@ -291,24 +291,26 @@ type embeddingModel struct {
 	Name string `json:"name"`
 }
 
+type embeddingModels struct {
+	Data []embeddingModel `json:"data"`
+}
+
 // embeddingModels lists the models an administrator may choose for models.embedding.
-func (c *cloud) embeddingModels(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (c *cloud) embeddingModels(ctx context.Context, a store.Account, _ plugin.None) (embeddingModels, error) {
 	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+		return embeddingModels{}, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
 	items := []embeddingModel{}
 	if c.embedders != nil {
-		listed, err := c.embedders(r.Context())
+		listed, err := c.embedders(ctx)
 		if err != nil {
-			plugin.Problem(w, 502, "Could not load cloud models")
-			return
+			return embeddingModels{}, plugin.Refuse(http.StatusBadGateway, "Could not load cloud models")
 		}
 		for _, m := range listed {
 			items = append(items, embeddingModel{m.ID, radiance.CloudModelName(m.ID)})
 		}
 	}
-	plugin.JSON(w, 200, map[string]any{"data": items})
+	return embeddingModels{items}, nil
 }
 
 // generationModel is a cloud generation model, what it takes and the qualities and resolutions it

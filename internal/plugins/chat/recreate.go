@@ -58,6 +58,15 @@ type recreation struct {
 	Error   string     `json:"error,omitempty"`
 }
 
+type recreateQuery struct {
+	Model string `json:"-" query:"model"`
+}
+
+// recreateAnswer is an item's saved recreation, or that it is being written.
+type recreateAnswer struct{}
+
+func (recreateAnswer) TypeScript() string { return "ChatRecreation | { status: string }" }
+
 // recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -154,7 +163,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "error", err)
 		out = recreation{MediaID: item.ID, Model: model, Error: "Studio could not write this prompt"}
 	}
-	s.Publish(a.ID, "recreation", out)
+	recreationReady.Publish(s.Publish, a.ID, out)
 }
 
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"time"
@@ -63,6 +62,12 @@ type trailStepWritten struct {
 	Error  string  `json:"error,omitempty"`
 }
 
+type trailStepStarted struct {
+	Status string `json:"status"`
+	Key    string `json:"key"`
+	Trail  string `json:"trail"`
+}
+
 // trailStep checks an Iterate step and answers 202, then writes and queues it apart from the
 // request, so it finishes whatever becomes of the page. A "trail-step" event brings the outcome.
 func (s *service) trailStep(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -83,7 +88,7 @@ func (s *service) trailStep(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	s.wg.Go(func() { s.backgroundTrailStep(a, input) })
-	plugin.JSON(w, http.StatusAccepted, map[string]string{"status": "writing", "key": input.Key, "trail": input.Trail})
+	plugin.JSON(w, http.StatusAccepted, trailStepStarted{"writing", input.Key, input.Trail})
 }
 
 // checkTrailStep refuses a step that could not be written or run, before any writing starts.
@@ -155,19 +160,10 @@ func (s *service) backgroundTrailStep(a store.Account, input trailStepInput) {
 			err = errStopping
 		}
 		slog.Warn("Studio could not write an Iterate step", "trail", input.Trail, "error", err)
-		out = trailStepWritten{Error: problemOf(err)}
+		out = trailStepWritten{Error: plugin.Words(answer(err))}
 	}
 	out.Trail, out.Key = input.Trail, input.Key
-	s.Publish(a.ID, "trail-step", out)
-}
-
-// problemOf is what a route would answer for an error.
-func problemOf(err error) string {
-	w := httptest.NewRecorder()
-	respond(w, err)
-	var problem struct{ Error string }
-	_ = json.Unmarshal(w.Body.Bytes(), &problem)
-	return problem.Error
+	trailStepReady.Publish(s.Publish, a.ID, out)
 }
 
 func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {

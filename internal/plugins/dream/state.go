@@ -17,33 +17,7 @@ import (
 )
 
 // personal holds an account's own Dream choices.
-type personal struct {
-	Images bool `json:"images"`
-	Videos bool `json:"videos"`
-	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops at.
-	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
-	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
-	// NeverPause keeps Dream making cards however many wait unseen.
-	NeverPause     bool `json:"neverPause"`
-	MixNew         int  `json:"mixNew"`
-	MixComparisons int  `json:"mixComparisons"`
-	MixExisting    int  `json:"mixExisting"`
-	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is
-	// off and autoLength extends each kept clip once.
-	TargetLength int `json:"targetLength"`
-	// LongClips is how often Dream draws a long multi-beat clip on a model that makes them: off,
-	// sometimes or often.
-	LongClips string `json:"longClips"`
-	// UpscaleKept upscales results kept or liked this past week 2x, 4x or, on auto, images to a 4K
-	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
-	// account's own work is idle, or is off.
-	UpscaleKept string `json:"upscaleKept"`
-	// Exploration is how far new ideas stray from what they like: familiar, balanced or exploratory.
-	Exploration string `json:"exploration"`
-	// LearnCivitai and LearnReddit let project suggestions learn from what the person saved there.
-	LearnCivitai bool `json:"learnCivitai"`
-	LearnReddit  bool `json:"learnReddit"`
-}
+type personal plugin.DreamSettings
 
 var (
 	targetLengths   = []int{autoLength, 0, 20, 30}
@@ -458,7 +432,8 @@ func (s *service) change(ctx context.Context, a store.Account, edit func(*sql.Tx
 			slog.Warn("Dream could not cancel its waiting jobs", "error", err)
 		}
 	}
-	s.Publish(a.ID, "state", state)
+	plugin.DreamStateChanged.Publish(s.Publish, a.ID, plugin.DreamState{Status: state.Status, Error: state.Error, ResumesAt: state.ResumesAt, Paused: &state.Paused,
+		Settings: (*plugin.DreamSettings)(&state.Settings), Defaults: (*plugin.DreamSettings)(&state.Defaults), Effective: (*plugin.DreamSettings)(&state.Effective)})
 	s.signal(a.ID)
 	return state, nil
 }
@@ -524,7 +499,7 @@ func (s *service) stopWaiting(ctx context.Context, account int64) error {
 				slog.Warn("Dream could not cancel a waiting job", "job", job, "error", err)
 			}
 		}
-		s.Publish(account, "card", map[string]any{"id": card, "status": "pending"})
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: card, Status: "pending"})
 	}
 	return err
 }

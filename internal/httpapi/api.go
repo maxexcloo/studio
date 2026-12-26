@@ -53,15 +53,11 @@ type API struct {
 	pluginNames []string
 }
 
-type handler func(http.ResponseWriter, *http.Request, auth.Session)
-
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
 		Connections: untyped(a.connections), ConnectionHealth: untyped(a.connectionsHealth), AccountWork: untyped(a.accountWork),
-		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: func(w http.ResponseWriter, r *http.Request, account store.Account) {
-			a.export(w, r, auth.Session{Account: account})
-		}}
+		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
 	}
@@ -93,161 +89,161 @@ type Route struct {
 func (a API) Routes() []Route {
 	routes := []Route{
 		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
-		{Pattern: "GET /api/auth/login", Handler: todoOpen(a.Auth.Login), open: true},
-		{Pattern: "GET /api/auth/callback", Handler: todoOpen(a.Auth.Callback), open: true},
-		{Pattern: "GET /api/sign-in", Handler: todoOpen(a.signIn), open: true},
-		{Pattern: "POST /api/sign-in", Handler: todoOpen(a.password), open: true},
-		{Pattern: "POST /api/sign-in/set-up", Handler: todoOpen(a.setUp), open: true},
-		{Pattern: "PUT /api/me/password", Handler: todo(a.changePassword)},
-		{Pattern: "PUT /api/me/username", Handler: todo(a.changeUsername)},
-		{Pattern: "POST /api/auth/logout", Handler: todoOpen(a.logout), open: true},
-		{Pattern: "GET /api/me", Handler: todo(a.me)},
-		{Pattern: "PATCH /api/me", Handler: todo(a.updateMe)},
-		{Pattern: "GET /api/models", Handler: todo(a.models)},
-		{Pattern: "GET /api/models/times", Handler: todo(a.modelTimes)},
-		{Pattern: "POST /api/jobs", Handler: todo(a.createJob)},
-		{Pattern: "POST /api/jobs/check", Handler: todo(a.checkJob)},
-		{Pattern: "GET /api/jobs", Handler: todo(a.listJobs)},
-		{Pattern: "GET /api/jobs/{id}", Handler: todo(a.job)},
-		{Pattern: "GET /api/jobs/{id}/settings", Handler: todo(a.jobSettings)},
-		{Pattern: "GET /api/jobs/{id}/previews/{index}", Handler: todo(a.preview)},
-		{Pattern: "DELETE /api/jobs/{id}", Handler: todo(a.cancelJob)},
-		{Pattern: "GET /api/upscale", Handler: todo(a.upscaleOptions)},
-		{Pattern: "GET /api/audio/voices", Handler: todo(a.voices)},
-		{Pattern: "GET /api/media", Handler: todo(a.listMedia)},
-		{Pattern: "GET /api/media/{id}", Handler: todo(a.getMedia)},
-		{Pattern: "DELETE /api/media/{id}", Handler: todo(a.deleteMedia)},
-		{Pattern: "GET /api/media/{id}/file", Handler: todo(a.file)},
-		{Pattern: "GET /api/media/{id}/thumb", Handler: todo(a.thumb)},
-		{Pattern: "GET /api/media/{id}/waveform", Handler: todo(a.waveform)},
-		{Pattern: "POST /api/media/{id}/mask", Handler: todo(a.mask)},
-		{Pattern: "PATCH /api/media/{id}", Handler: todo(a.editMedia)},
-		{Pattern: "PUT /api/media/{id}/verdict", Handler: todo(a.verdict)},
-		{Pattern: "PUT /api/media/{id}/upscale", Handler: todo(a.showUpscale)},
-		{Pattern: "DELETE /api/media/{id}/verdict", Handler: todo(a.verdict)},
-		{Pattern: "POST /api/media/{id}/report", Handler: todo(a.report)},
-		{Pattern: "GET /api/media/{id}/derived", Handler: todo(a.derived)},
-		{Pattern: "GET /api/media/{id}/versions", Handler: todo(a.versions)},
-		{Pattern: "GET /api/media/{id}/upscales", Handler: todo(a.upscales)},
-		{Pattern: "GET /api/sets", Handler: todo(a.listSets)},
-		{Pattern: "PUT /api/sets/{set}", Handler: todo(a.updateSet)},
-		{Pattern: "GET /api/characters", Handler: todo(a.characters)},
-		{Pattern: "GET /api/characters/cards", Handler: todo(a.characterCards)},
-		{Pattern: "POST /api/characters", Handler: todo(a.characters)},
-		{Pattern: "PUT /api/characters/{id}", Handler: todo(a.characters)},
-		{Pattern: "DELETE /api/characters/{id}", Handler: todo(a.characters)},
-		{Pattern: "GET /api/gallery/views", Handler: todo(a.views)},
-		{Pattern: "POST /api/gallery/views", Handler: todo(a.views)},
-		{Pattern: "PUT /api/gallery/views/{view}", Handler: todo(a.views)},
-		{Pattern: "DELETE /api/gallery/views/{view}", Handler: todo(a.views)},
-		{Pattern: "GET /api/admin", Handler: todo(a.admin)},
-		{Pattern: "POST /api/admin/accounts", Handler: todo(a.adminAccount)},
-		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: todo(a.adminAccount)},
-		{Pattern: "DELETE /api/admin/accounts/{id}", Handler: todo(a.adminAccount)},
-		{Pattern: "POST /api/admin/groups", Handler: todo(a.adminGroup)},
-		{Pattern: "PUT /api/admin/groups/{group}", Handler: todo(a.adminGroup)},
-		{Pattern: "DELETE /api/admin/groups/{group}", Handler: todo(a.adminGroup)},
-		{Pattern: "PUT /api/admin/default-group", Handler: todo(a.adminDefault)},
+		{Pattern: "GET /api/auth/login", Handler: plugin.Public[plugin.None, plugin.None]("redirect", a.Auth.Login), open: true},
+		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
+		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
+		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
+		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
+		{Pattern: "PUT /api/me/password", Handler: plugin.Handle(a.changePassword)},
+		{Pattern: "PUT /api/me/username", Handler: plugin.Handle(a.changeUsername)},
+		{Pattern: "POST /api/auth/logout", Handler: plugin.Public[plugin.None, plugin.None]("json", a.logout), open: true},
+		{Pattern: "GET /api/me", Handler: plugin.Handle(a.me)},
+		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
+		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
+		{Pattern: "GET /api/models/times", Handler: plugin.Handle(a.modelTimes)},
+		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, store.Job]("json", a.createJob)},
+		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
+		{Pattern: "GET /api/jobs", Handler: plugin.Handle(a.listJobs)},
+		{Pattern: "GET /api/jobs/{id}", Handler: plugin.Handle(a.job)},
+		{Pattern: "GET /api/jobs/{id}/settings", Handler: plugin.Handle(a.jobSettings)},
+		{Pattern: "GET /api/jobs/{id}/previews/{index}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.preview)},
+		{Pattern: "DELETE /api/jobs/{id}", Handler: plugin.HandleStatus(http.StatusAccepted, a.cancelJob)},
+		{Pattern: "GET /api/upscale", Handler: plugin.Handle(a.upscaleOptions)},
+		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.voices)},
+		{Pattern: "GET /api/media", Handler: plugin.Handle(a.listMedia)},
+		{Pattern: "GET /api/media/{id}", Handler: plugin.Handle(a.getMedia)},
+		{Pattern: "DELETE /api/media/{id}", Handler: plugin.Handle(a.deleteMedia)},
+		{Pattern: "GET /api/media/{id}/file", Handler: plugin.Raw[fileQuery, plugin.File]("binary", a.file)},
+		{Pattern: "GET /api/media/{id}/thumb", Handler: plugin.Raw[ranged, plugin.File]("binary", a.thumb)},
+		{Pattern: "GET /api/media/{id}/waveform", Handler: plugin.Raw[plugin.None, media.Waveform]("json", a.waveform)},
+		{Pattern: "POST /api/media/{id}/mask", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.mask)},
+		{Pattern: "PATCH /api/media/{id}", Handler: plugin.Handle(a.editMedia)},
+		{Pattern: "PUT /api/media/{id}/verdict", Handler: plugin.Handle(a.rate)},
+		{Pattern: "PUT /api/media/{id}/upscale", Handler: plugin.Handle(a.showUpscale)},
+		{Pattern: "DELETE /api/media/{id}/verdict", Handler: plugin.Handle(a.undoVerdict)},
+		{Pattern: "POST /api/media/{id}/report", Handler: plugin.Handle(a.report)},
+		{Pattern: "GET /api/media/{id}/derived", Handler: plugin.Handle(a.derived)},
+		{Pattern: "GET /api/media/{id}/versions", Handler: plugin.Handle(a.versions)},
+		{Pattern: "GET /api/media/{id}/upscales", Handler: plugin.Handle(a.upscales)},
+		{Pattern: "GET /api/sets", Handler: plugin.Handle(a.listSets)},
+		{Pattern: "PUT /api/sets/{set}", Handler: plugin.Handle(a.updateSet)},
+		{Pattern: "GET /api/characters", Handler: plugin.Handle(a.characters)},
+		{Pattern: "GET /api/characters/cards", Handler: plugin.Handle(characterCards)},
+		{Pattern: "POST /api/characters", Handler: plugin.Handle(a.createCharacter)},
+		{Pattern: "PUT /api/characters/{id}", Handler: plugin.Handle(a.saveCharacter)},
+		{Pattern: "DELETE /api/characters/{id}", Handler: plugin.Handle(a.deleteCharacter)},
+		{Pattern: "GET /api/gallery/views", Handler: plugin.Handle(a.views)},
+		{Pattern: "POST /api/gallery/views", Handler: plugin.HandleStatus(http.StatusCreated, a.saveView)},
+		{Pattern: "PUT /api/gallery/views/{view}", Handler: plugin.Handle(a.saveView)},
+		{Pattern: "DELETE /api/gallery/views/{view}", Handler: plugin.Handle(a.deleteView)},
+		{Pattern: "GET /api/admin", Handler: plugin.Handle(a.admin)},
+		{Pattern: "POST /api/admin/accounts", Handler: plugin.HandleStatus(http.StatusCreated, a.addAccount)},
+		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: plugin.Handle(a.editAccount)},
+		{Pattern: "DELETE /api/admin/accounts/{id}", Handler: plugin.Handle(a.deleteAccount)},
+		{Pattern: "POST /api/admin/groups", Handler: plugin.HandleStatus(http.StatusCreated, a.addGroup)},
+		{Pattern: "PUT /api/admin/groups/{group}", Handler: plugin.Handle(a.saveGroup)},
+		{Pattern: "DELETE /api/admin/groups/{group}", Handler: plugin.Handle(a.deleteGroup)},
+		{Pattern: "PUT /api/admin/default-group", Handler: plugin.Handle(a.setDefaultGroup)},
 		{Pattern: "GET /api/admin/update", Handler: plugin.Handle(a.updateStatus)},
 		{Pattern: "POST /api/admin/update/check", Handler: plugin.Handle(a.checkUpdate)},
 		{Pattern: "POST /api/admin/update", Handler: plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)},
-		{Pattern: "PUT /api/me/features", Handler: todo(a.personalFeatures)},
-		{Pattern: "GET /api/events", Handler: todo(a.stream)},
-		{Pattern: "GET /api/ready", Handler: todoOpen(a.ready), open: true},
+		{Pattern: "PUT /api/me/features", Handler: plugin.Handle(a.setPersonalFeatures)},
+		{Pattern: "GET /api/events", Handler: plugin.Raw[streamStart, plugin.EventStream]("event-stream", a.stream)},
+		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready), open: true},
 		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.diagnostics)},
 		{Pattern: "GET /api/services/status", Handler: plugin.Handle(a.servicesStatus)},
 		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.usage)},
 		{Pattern: "GET /api/stats", Handler: plugin.Handle(a.stats)},
-		{Pattern: "POST /api/estimate", Handler: todo(a.estimate)},
-		{Pattern: "GET /api/queue", Handler: todo(a.queueState)},
-		{Pattern: "PUT /api/queue", Handler: todo(a.pauseQueue)},
-		{Pattern: "DELETE /api/queue/failed", Handler: todo(a.clearFailed)},
-		{Pattern: "POST /api/queue/retry-failed", Handler: todo(a.retryFailed)},
-		{Pattern: "POST /api/queue/cancel", Handler: todo(a.stopAll)},
-		{Pattern: "POST /api/queue/groups/{group}/pause", Handler: todo(a.pauseGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/resume", Handler: todo(a.resumeGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/cancel", Handler: todo(a.cancelGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/cancel-waiting", Handler: todo(a.cancelWaitingGroup)},
-		{Pattern: "POST /api/queue/groups/{group}/retry-failed", Handler: todo(a.retryFailedGroup)},
-		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: todo(a.clearFailedGroup)},
-		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: todo(a.setGroupSpeed)},
-		{Pattern: "PUT /api/admin/queue", Handler: todo(a.holdQueue)},
-		{Pattern: "GET /api/admin/paused-models", Handler: todo(a.pausedModels)},
-		{Pattern: "DELETE /api/admin/paused-models", Handler: todo(a.pausedModels)},
-		{Pattern: "POST /api/admin/services/{service}/pause", Handler: todo(a.pauseService)},
-		{Pattern: "POST /api/admin/services/{service}/resume", Handler: todo(a.resumeService)},
-		{Pattern: "POST /api/admin/services/{service}/stop", Handler: todo(a.stopService)},
-		{Pattern: "GET /api/admin/cards", Handler: todo(a.cards)},
+		{Pattern: "POST /api/estimate", Handler: withJob(a.estimate)},
+		{Pattern: "GET /api/queue", Handler: plugin.Handle(a.queueState)},
+		{Pattern: "PUT /api/queue", Handler: plugin.Handle(a.pauseQueue)},
+		{Pattern: "DELETE /api/queue/failed", Handler: plugin.Handle(a.clearFailed)},
+		{Pattern: "POST /api/queue/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailed)},
+		{Pattern: "POST /api/queue/cancel", Handler: plugin.Handle(a.stopAll)},
+		{Pattern: "POST /api/queue/groups/{group}/pause", Handler: plugin.Handle(a.pauseGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/resume", Handler: plugin.Handle(a.resumeGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/cancel", Handler: plugin.Handle(a.cancelGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/cancel-waiting", Handler: plugin.Handle(a.cancelWaitingGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailedGroup)},
+		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: plugin.Handle(a.clearFailedGroup)},
+		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: plugin.Handle(a.setGroupSpeed)},
+		{Pattern: "PUT /api/admin/queue", Handler: plugin.Handle(a.holdQueue)},
+		{Pattern: "GET /api/admin/paused-models", Handler: plugin.Handle(a.pausedModels)},
+		{Pattern: "DELETE /api/admin/paused-models", Handler: plugin.Handle(a.resumeModel)},
+		{Pattern: "POST /api/admin/services/{service}/pause", Handler: plugin.Handle(a.pauseService)},
+		{Pattern: "POST /api/admin/services/{service}/resume", Handler: plugin.Handle(a.resumeService)},
+		{Pattern: "POST /api/admin/services/{service}/stop", Handler: plugin.Handle(a.stopService)},
+		{Pattern: "GET /api/admin/cards", Handler: plugin.Handle(a.cards)},
 		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.performance)},
 		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.listBenchmarks)},
-		{Pattern: "GET /api/admin/benchmarks/{id}", Handler: todo(a.benchmarkDetails)},
-		{Pattern: "POST /api/admin/benchmarks", Handler: todo(a.addBenchmark)},
+		{Pattern: "GET /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.benchmarkDetails)},
+		{Pattern: "POST /api/admin/benchmarks", Handler: plugin.Raw[benchmarkFile, []store.Benchmark]("json", a.addBenchmark)},
 		{Pattern: "DELETE /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.deleteBenchmark)},
 		{Pattern: "POST /api/admin/benchmarks/run", Handler: plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)},
 		{Pattern: "DELETE /api/admin/benchmarks/run", Handler: plugin.Handle(a.stopBenchmark)},
-		{Pattern: "GET /api/admin/jobs", Handler: todo(a.adminJobs)},
-		{Pattern: "POST /api/admin/jobs", Handler: todo(a.adminJobs)},
-		{Pattern: "POST /api/jobs/{id}/retry", Handler: todo(a.retryJob)},
-		{Pattern: "POST /api/jobs/{id}/local", Handler: todo(a.runLocally)},
-		{Pattern: "POST /api/jobs/{id}/smaller", Handler: todo(a.retrySmaller)},
-		{Pattern: "PATCH /api/queue/position", Handler: todo(a.moveJobs)},
-		{Pattern: "POST /share", Handler: todoOpen(a.shareTarget), open: true},
-		{Pattern: "GET /api/gallery/export", Handler: todo(a.export)},
-		{Pattern: "POST /api/media/import", Handler: todo(a.uploadMedia)},
-		{Pattern: "POST /api/media/import/url", Handler: todo(a.importURL)},
-		{Pattern: "GET /api/media/{id}/frame", Handler: todo(a.frame)},
-		{Pattern: "GET /api/media/{id}/gif", Handler: todo(a.gif)},
-		{Pattern: "POST /api/media/{id}/frames", Handler: todo(a.keepFrame)},
-		{Pattern: "POST /api/media/{id}/video-edit", Handler: todo(a.videoEdit)},
-		{Pattern: "GET /api/reference-assets", Handler: todo(a.listReferences)},
-		{Pattern: "POST /api/reference-assets/from-gallery", Handler: todo(a.referenceRoutes)},
-		{Pattern: "POST /api/reference-assets/upload", Handler: todo(a.uploadReference)},
-		{Pattern: "GET /api/reference-assets/{id}/file", Handler: todo(a.referenceFile)},
-		{Pattern: "GET /api/gallery/owners", Handler: todo(a.owners)},
+		{Pattern: "GET /api/admin/jobs", Handler: plugin.Handle(a.openJobs)},
+		{Pattern: "POST /api/admin/jobs", Handler: plugin.Handle(a.maintainJobs)},
+		{Pattern: "POST /api/jobs/{id}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryJob)},
+		{Pattern: "POST /api/jobs/{id}/local", Handler: plugin.HandleStatus(http.StatusAccepted, a.runLocally)},
+		{Pattern: "POST /api/jobs/{id}/smaller", Handler: plugin.HandleStatus(http.StatusAccepted, a.retrySmaller)},
+		{Pattern: "PATCH /api/queue/position", Handler: plugin.Handle(a.moveJobs)},
+		{Pattern: "POST /share", Handler: plugin.Public[plugin.Form, plugin.None]("redirect", a.shareTarget), open: true},
+		{Pattern: "GET /api/gallery/export", Handler: plugin.Raw[exportQuery, plugin.File]("binary", a.export)},
+		{Pattern: "POST /api/media/import", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadMedia)},
+		{Pattern: "POST /api/media/import/url", Handler: plugin.HandleStatus(http.StatusCreated, a.importURL)},
+		{Pattern: "GET /api/media/{id}/frame", Handler: plugin.Raw[frameQuery, plugin.File]("binary", a.frame)},
+		{Pattern: "GET /api/media/{id}/gif", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.gif)},
+		{Pattern: "POST /api/media/{id}/frames", Handler: plugin.HandleStatus(http.StatusCreated, a.keepFrame)},
+		{Pattern: "POST /api/media/{id}/video-edit", Handler: plugin.HandleStatus(http.StatusCreated, a.videoEdit)},
+		{Pattern: "GET /api/reference-assets", Handler: plugin.Handle(a.listReferences)},
+		{Pattern: "POST /api/reference-assets/from-gallery", Handler: plugin.HandleStatus(http.StatusCreated, a.saveReference)},
+		{Pattern: "POST /api/reference-assets/upload", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadReference)},
+		{Pattern: "GET /api/reference-assets/{id}/file", Handler: plugin.Raw[ranged, plugin.File]("binary", a.referenceFile)},
+		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
 		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
 		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
-		{Pattern: "DELETE /api/admin/accounts/{id}/gallery", Handler: todo(a.deleteGallery)},
-		{Pattern: "GET /api/gallery/timeline", Handler: todo(a.timeline)},
-		{Pattern: "GET /api/gallery/counts", Handler: todo(a.pageCounts)},
-		{Pattern: "GET /api/gallery/filters", Handler: todo(a.facets)},
-		{Pattern: "GET /api/gallery/tags", Handler: todo(a.tags)},
-		{Pattern: "GET /api/admin/gallery/descriptions", Handler: todo(a.descriptions)},
-		{Pattern: "GET /api/admin/assistant", Handler: todo(a.assistantStatus)},
+		{Pattern: "DELETE /api/admin/accounts/{id}/gallery", Handler: plugin.Handle(a.deleteGallery)},
+		{Pattern: "GET /api/gallery/timeline", Handler: plugin.Handle(a.timeline)},
+		{Pattern: "GET /api/gallery/counts", Handler: plugin.Handle(a.pageCounts)},
+		{Pattern: "GET /api/gallery/filters", Handler: plugin.Handle(a.facets)},
+		{Pattern: "GET /api/gallery/tags", Handler: plugin.Handle(a.tags)},
+		{Pattern: "GET /api/admin/gallery/descriptions", Handler: plugin.Handle(a.descriptions)},
+		{Pattern: "GET /api/admin/assistant", Handler: plugin.Handle(a.assistantStatus)},
 		{Pattern: "GET /api/admin/connections", Handler: plugin.Handle(a.connections)},
 		{Pattern: "GET /api/admin/connections/health", Handler: plugin.Handle(a.connectionsHealth)},
-		{Pattern: "POST /api/admin/radiance/test", Handler: todo(a.testRadiance)},
-		{Pattern: "GET /api/admin/radiance/history", Handler: todo(a.radianceHistory)},
-		{Pattern: "POST /api/admin/gallery/descriptions", Handler: todo(a.descriptions)},
-		{Pattern: "GET /api/gallery/collections", Handler: todo(a.collections)},
-		{Pattern: "POST /api/gallery/collections", Handler: todo(a.collections)},
-		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: todo(a.collections)},
-		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: todo(a.collections)},
-		{Pattern: "POST /api/gallery/collections/{collection}/media", Handler: todo(a.collectionMedia)},
-		{Pattern: "DELETE /api/gallery/collections/{collection}/media", Handler: todo(a.collectionMedia)},
-		{Pattern: "PATCH /api/media/{id}/marks", Handler: todo(a.markMedia)},
-		{Pattern: "POST /api/media/bulk", Handler: todo(a.bulkMedia)},
-		{Pattern: "GET /api/preferences", Handler: todo(a.preferences)},
-		{Pattern: "PATCH /api/preferences", Handler: todo(a.preferences)},
-		{Pattern: "DELETE /api/preferences", Handler: todo(a.preferences)},
-		{Pattern: "GET /api/sessions", Handler: todo(a.sessions)},
-		{Pattern: "DELETE /api/sessions", Handler: todo(a.signOutOthers)},
-		{Pattern: "DELETE /api/sessions/{id}", Handler: todo(a.sessions)},
-		{Pattern: "GET /api/prompts", Handler: todo(a.prompts)},
-		{Pattern: "POST /api/prompts", Handler: todo(a.prompts)},
-		{Pattern: "PATCH /api/prompts/{id}", Handler: todo(a.prompts)},
-		{Pattern: "DELETE /api/prompts/{id}", Handler: todo(a.prompts)},
-		{Pattern: "DELETE /api/prompts", Handler: todo(a.prompts)},
-		{Pattern: "GET /api/settings/deployment", Handler: todo(a.deploymentSettings)},
-		{Pattern: "GET /api/settings/work", Handler: todo(a.workDefaults)},
-		{Pattern: "PUT /api/admin/work", Handler: todo(a.workDefaults)},
+		{Pattern: "POST /api/admin/radiance/test", Handler: plugin.Handle(a.testRadiance)},
+		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
+		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
+		{Pattern: "GET /api/gallery/collections", Handler: plugin.Handle(a.collections)},
+		{Pattern: "POST /api/gallery/collections", Handler: plugin.Handle(a.saveCollection)},
+		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: plugin.Handle(a.saveCollection)},
+		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: plugin.Handle(a.deleteCollection)},
+		{Pattern: "POST /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.collect)},
+		{Pattern: "DELETE /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.uncollect)},
+		{Pattern: "PATCH /api/media/{id}/marks", Handler: plugin.Handle(a.markMedia)},
+		{Pattern: "POST /api/media/bulk", Handler: plugin.Handle(a.bulkMedia)},
+		{Pattern: "GET /api/preferences", Handler: plugin.Handle(a.preferences)},
+		{Pattern: "PATCH /api/preferences", Handler: plugin.Handle(a.editPreferences)},
+		{Pattern: "DELETE /api/preferences", Handler: plugin.Handle(a.resetPreferences)},
+		{Pattern: "GET /api/sessions", Handler: plugin.Handle(a.sessions)},
+		{Pattern: "DELETE /api/sessions", Handler: plugin.Handle(a.signOutOthers)},
+		{Pattern: "DELETE /api/sessions/{id}", Handler: plugin.Handle(a.signOutSession)},
+		{Pattern: "GET /api/prompts", Handler: plugin.Handle(a.prompts)},
+		{Pattern: "POST /api/prompts", Handler: plugin.Handle(a.likePrompt)},
+		{Pattern: "PATCH /api/prompts/{id}", Handler: plugin.Handle(a.pinPrompt)},
+		{Pattern: "DELETE /api/prompts/{id}", Handler: plugin.Handle(a.forgetPrompt)},
+		{Pattern: "DELETE /api/prompts", Handler: plugin.Handle(a.clearPrompts)},
+		{Pattern: "GET /api/settings/deployment", Handler: plugin.Handle(a.deploymentSettings)},
+		{Pattern: "GET /api/settings/work", Handler: plugin.Handle(a.workDefaults)},
+		{Pattern: "PUT /api/admin/work", Handler: plugin.Handle(a.saveWorkDefaults)},
 	}
 	if a.Settings != nil {
 		routes = append(routes, []Route{
 			{Pattern: "GET /api/admin/settings", Handler: plugin.Handle(a.appSettings)},
 			{Pattern: "PUT /api/admin/settings/{key}", Handler: plugin.Handle(a.setAppSetting)},
-			{Pattern: "GET /api/settings/export", Handler: todo(a.exportSettings)},
+			{Pattern: "GET /api/settings/export", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.exportSettings)},
 			{Pattern: "POST /api/admin/restart", Handler: plugin.HandleStatus(http.StatusAccepted, a.restart)},
-			{Pattern: "POST /api/admin/setup", Handler: todo(a.finishSetup)},
+			{Pattern: "POST /api/admin/setup", Handler: plugin.Handle(a.finishSetup)},
 		}...)
 	}
 	for id, part := range a.Plugins {
@@ -264,13 +260,6 @@ func (a API) Routes() []Route {
 	}
 	return routes
 }
-
-// todo and todoOpen are handlers whose types are not declared yet.
-func todo(next handler) plugin.Handler {
-	return plugin.Todo(func(w http.ResponseWriter, r *http.Request, _ store.Account) { next(w, r, sessionOf(r.Context())) })
-}
-
-func todoOpen(next http.HandlerFunc) plugin.Handler { return plugin.TodoPublic(next) }
 
 func (a API) Handler() http.Handler {
 	for id, part := range a.Plugins {
@@ -412,31 +401,36 @@ func positive(value string) (int64, error) {
 	return n, err
 }
 
-func pagination(w http.ResponseWriter, r *http.Request) (before int64, limit int, ok bool) {
-	before, limit = math.MaxInt64, 50
-	var err error
-	if raw := r.URL.Query().Get("cursor"); raw != "" {
-		before, err = positive(raw)
-		if err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
-			return 0, 0, false
-		}
-	}
-	limit, ok = pageLimit(w, r)
-	return before, limit, ok
+// itemError names a missing record as an item.
+func itemError(err error) error { return plugin.Missing(err, "Item not found") }
+
+// pageQuery is the place and size of a listing's page.
+type pageQuery struct {
+	Cursor string `json:"-" query:"cursor"`
+	Limit  string `json:"-" query:"limit"`
 }
 
-func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
-	raw := r.URL.Query().Get("limit")
-	if raw == "" {
-		return 50, true
+// before is the ID the page's items come before, with its size.
+func (q pageQuery) before() (id int64, limit int, err error) {
+	id = math.MaxInt64
+	if q.Cursor != "" {
+		if id, err = positive(q.Cursor); err != nil {
+			return 0, 0, plugin.ToolError{Message: "Invalid cursor"}
+		}
 	}
-	n, err := positive(raw)
+	limit, err = q.limit()
+	return id, limit, err
+}
+
+func (q pageQuery) limit() (int, error) {
+	if q.Limit == "" {
+		return 50, nil
+	}
+	n, err := positive(q.Limit)
 	if err != nil || n > 100 {
-		plugin.Problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
-		return 0, false
+		return 0, plugin.ToolError{Message: "Limit must be between 1 and 100"}
 	}
-	return int(n), true
+	return int(n), nil
 }
 
 type listPage[T any] struct {
@@ -444,54 +438,48 @@ type listPage[T any] struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
-func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64) {
-	result := listPage[T]{Items: items}
-	if len(items) > limit {
-		result.Items = items[:limit]
-		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)
+// pageOf is a page of items read one past its limit.
+func pageOf[T any](items []T, limit int, key func(T) int64) listPage[T] {
+	if len(items) <= limit {
+		return listPage[T]{Items: items}
 	}
-	plugin.JSON(w, http.StatusOK, result)
+	return listPage[T]{Items: items[:limit], NextCursor: strconv.FormatInt(key(items[limit-1]), 10)}
 }
 
-func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	password, err := a.Auth.HasPassword(r.Context(), session.Account.ID)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	setup, err := a.needsSetup(r, session.Account)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, struct {
-		store.Account
-		EnabledPlugins []string `json:"enabledPlugins"`
-		// Password says the account signs in with a password, which it can change.
-		Password bool `json:"password"`
-		// Setup opens the setup steps, for the first administrator of a new Studio.
-		Setup   bool   `json:"setup"`
-		Updates bool   `json:"updates,omitempty"`
-		Version string `json:"version"`
-	}{session.Account, a.pluginNames, password, setup, session.Account.Role == store.Administrator && a.Updater != nil, a.Version})
+// me is the signed-in account and what the web app starts from.
+type me struct {
+	store.Account
+	EnabledPlugins []string `json:"enabledPlugins"`
+	// Password says the account signs in with a password, which it can change.
+	Password bool `json:"password"`
+	// Setup opens the setup steps, for the first administrator of a new Studio.
+	Setup   bool   `json:"setup"`
+	Updates bool   `json:"updates,omitempty"`
+	Version string `json:"version"`
 }
 
-func (a API) updateMe(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var body struct {
-		Name string `json:"name"`
+func (a API) me(ctx context.Context, account store.Account, _ plugin.None) (me, error) {
+	password, err := a.Auth.HasPassword(ctx, account.ID)
+	if err != nil {
+		return me{}, err
 	}
-	if !plugin.Decode(w, r, &body) {
-		return
-	}
-	name := strings.TrimSpace(body.Name)
+	setup, err := a.needsSetup(ctx, account)
+	return me{account, a.pluginNames, password, setup, account.Role == store.Administrator && a.Updater != nil, a.Version}, err
+}
+
+type displayName struct {
+	Name string `json:"name"`
+}
+
+func (a API) updateMe(ctx context.Context, account store.Account, in displayName) (store.Account, error) {
+	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > store.MaxAccountName {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a display name of up to 128 characters")
-		return
+		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
 	}
-	account, err := a.DB.RenameAccount(r.Context(), session.Account.ID, name)
-	if !lookup(w, err) {
-		return
+	account, err := a.DB.RenameAccount(ctx, account.ID, name)
+	if err != nil {
+		return store.Account{}, itemError(err)
 	}
-	a.notifyAccess(r, "account.changed", account.ID, "")
-	plugin.JSON(w, http.StatusOK, account)
+	a.notifyAccess(ctx, store.AccountChanged, account.ID, "")
+	return account, nil
 }

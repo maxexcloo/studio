@@ -329,7 +329,7 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 	}
 	for account, differs := range changed {
 		if differs {
-			s.Publish(account, "changed", map[string]string{"action": "asks"})
+			plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
 		}
 	}
 	return len(jobs) > 0, nil
@@ -356,7 +356,7 @@ func (s *service) dismissAsk(ctx context.Context, a store.Account, in askNamed) 
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "changed", map[string]string{"action": "asks"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "asks"})
 	}
 	return plugin.None{}, plugin.Missing(err, notFound)
 }

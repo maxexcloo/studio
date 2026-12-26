@@ -1,8 +1,8 @@
 package library
 
 import (
+	"context"
 	"database/sql"
-	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -15,15 +15,18 @@ type loraUse struct {
 	Latest int64  `json:"latest"`
 }
 
+type loraUses struct {
+	Items []loraUse `json:"items"`
+}
+
 // loraUsage lists the account's LoRA use, for the composer's previews and Most Used sort.
-func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) loraUsage(ctx context.Context, a store.Account, _ plugin.None) (loraUses, error) {
 	if !a.Access.Features["loras"] {
-		plugin.Respond(w, store.ErrForbidden, notFound)
-		return
+		return loraUses{}, store.ErrForbidden
 	}
 	list := []loraUse{}
-	err := l.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(r.Context(), `SELECT l.name,count(*),max(m.id) FROM media_loras l JOIN media m ON m.id=l.media_id
+	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT l.name,count(*),max(m.id) FROM media_loras l JOIN media m ON m.id=l.media_id
 			WHERE l.account_id=? AND m.hidden=0 AND m.deleted_at IS NULL GROUP BY l.name ORDER BY l.name`, a.ID)
 		if err != nil {
 			return err
@@ -35,7 +38,5 @@ func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Accou
 		})
 		return err
 	})
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, map[string][]loraUse{"items": list})
-	}
+	return loraUses{list}, err
 }

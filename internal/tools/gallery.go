@@ -586,14 +586,14 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	verdict := func(value *string) (any, error) {
 		item, err := s.Store.Verdict(ctx, a.ID, id, value)
 		if err == nil {
-			s.PublishCore(a.ID, "media.verdict", item)
+			store.MediaVerdict.Publish(s.Publish, a.ID, item)
 		}
 		return brief(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {
 		item, err := s.Store.MarkMedia(ctx, a.ID, id, marks)
 		if err == nil {
-			s.PublishCore(a.ID, "media.marked", item)
+			store.MediaMarked.Publish(s.Publish, a.ID, item)
 		}
 		if marks.Review != nil {
 			return changed(item, "review", item.Review), err
@@ -614,7 +614,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		}
 		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
 		if err == nil {
-			s.PublishCore(a.ID, "media.marked", item)
+			store.MediaMarked.Publish(s.Publish, a.ID, item)
 		}
 		return changed(item, "issue", item.Issue), err
 	case "viewed":
@@ -629,7 +629,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		}
 		item, err := s.Store.ShowUpscale(ctx, a.ID, id, upscale)
 		if err == nil {
-			s.PublishCore(a.ID, "media.updated", item)
+			store.MediaUpdated.Publish(s.Publish, a.ID, item)
 		}
 		return changed(item, "upscaleId", item.UpscaleID), err
 	case "review":
@@ -643,7 +643,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		}
 		item, err := s.Store.EditMedia(ctx, a.ID, id, args.Title, args.Notes)
 		if err == nil {
-			s.PublishCore(a.ID, "media.updated", item)
+			store.MediaUpdated.Publish(s.Publish, a.ID, item)
 		}
 		return changed(item, "notes", item.Notes), err
 	case "save_frame", "video_edit":
@@ -694,7 +694,7 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 		if err != nil || len(sets) == 0 {
 			return nil, cmp.Or(err, sql.ErrNoRows)
 		}
-		s.PublishCore(a.ID, "set.updated", sets[0])
+		store.SetUpdated.Publish(s.Publish, a.ID, sets[0])
 		return sets[0], nil
 	case "save_view", "rename_view", "delete_view":
 		return s.saveView(ctx, a, args)
@@ -729,7 +729,7 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 		if err := s.Store.DeleteCollection(ctx, a.ID, found.ID); err != nil {
 			return nil, err
 		}
-		s.PublishCore(a.ID, "gallery.collection.deleted", map[string]string{"id": found.ID})
+		store.CollectionDeleted.Publish(s.Publish, a.ID, store.Removed{ID: found.ID})
 		return map[string]any{"deleted": found.Name}, nil
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -738,7 +738,7 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 	if err != nil {
 		return nil, err
 	}
-	s.PublishCore(a.ID, "gallery.collection.saved", saved)
+	store.CollectionSaved.Publish(s.Publish, a.ID, saved)
 	return saved, nil
 }
 
@@ -771,7 +771,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 		if err := s.Store.PutView(ctx, a.ID, view); err != nil {
 			return nil, err
 		}
-		s.PublishCore(a.ID, "gallery.view.saved", view)
+		store.ViewSaved.Publish(s.Publish, a.ID, view)
 		return map[string]any{"name": view.Name}, nil
 	}
 	if args.Action == "delete_view" {
@@ -781,7 +781,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 		if err := s.Store.DeleteView(ctx, a.ID, view.ID); err != nil {
 			return nil, err
 		}
-		s.PublishCore(a.ID, "gallery.view.deleted", map[string]string{"id": view.ID})
+		store.ViewDeleted.Publish(s.Publish, a.ID, store.Removed{ID: view.ID})
 		return map[string]any{"deleted": name}, nil
 	}
 	var search searchArgs
@@ -813,7 +813,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if view.Count, err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
 		return nil, err
 	}
-	s.PublishCore(a.ID, "gallery.view.saved", view)
+	store.ViewSaved.Publish(s.Publish, a.ID, view)
 	return map[string]any{"name": view.Name, "count": view.Count}, nil
 }
 

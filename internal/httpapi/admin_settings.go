@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -262,34 +261,26 @@ type radianceTestResult struct {
 
 // testRadiance checks whether a candidate Radiance URL (and optional API key environment variable)
 // answers before saving it, returning live model count and latency or a plain-English error.
-func (a API) testRadiance(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
-		return
+func (a API) testRadiance(ctx context.Context, account store.Account, in radianceTestRequest) (radianceTestResult, error) {
+	if err := administrators(account); err != nil {
+		return radianceTestResult{}, err
 	}
-	var body radianceTestRequest
-	if !plugin.Decode(w, r, &body) {
-		return
-	}
-	target := strings.TrimSpace(body.URL)
+	target := strings.TrimSpace(in.URL)
 	if target == "" {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a Radiance address to test")
-		return
+		return radianceTestResult{}, plugin.ToolError{Message: "Provide a Radiance address to test"}
 	}
 	var client *radiance.Client
-	envName := strings.TrimSpace(body.APIKeyEnv)
+	envName := strings.TrimSpace(in.APIKeyEnv)
 	if envName != "" {
 		if !config.ValidEnvName(envName) {
-			plugin.Problem(w, http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable("radiance.api-key-env"))
-			return
+			return radianceTestResult{}, plugin.ToolError{Message: "Provide an environment variable name such as " + config.Variable("radiance.api-key-env")}
 		}
 		key := os.Getenv(envName)
 		if key == "" {
-			plugin.JSON(w, http.StatusOK, radianceTestResult{
+			return radianceTestResult{
 				Error:      "The environment variable " + envName + " is not set.",
 				MissingEnv: envName,
-			})
-			return
+			}, nil
 		}
 		client = radiance.New(target, key)
 	} else if a.Radiance != nil {
@@ -297,27 +288,25 @@ func (a API) testRadiance(w http.ResponseWriter, r *http.Request, session auth.S
 	} else {
 		client = radiance.New(target, "")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	start := time.Now()
 	models, err := client.Probe(ctx)
 	latency := time.Since(start).Milliseconds()
 	if err != nil {
-		plugin.JSON(w, http.StatusOK, radianceTestResult{Error: err.Error(), LatencyMs: latency})
-		return
+		return radianceTestResult{Error: err.Error(), LatencyMs: latency}, nil
 	}
-	plugin.JSON(w, http.StatusOK, radianceTestResult{OK: true, Models: models, LatencyMs: latency})
+	return radianceTestResult{OK: true, Models: models, LatencyMs: latency}, nil
 }
 
 // exportSettings downloads Studio's effective non-default configuration as studio.yaml,
 // omitting secret values and referencing secrets only by environment variable name.
-func (a API) exportSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
+func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !plugin.Respond(w, administrators(account), "") {
 		return
 	}
 	stored, err := a.DB.Settings(r.Context())
-	if !lookup(w, err) {
+	if !plugin.Respond(w, err, "") {
 		return
 	}
 	raw, err := a.Settings.File.ExportYAML(a.Settings.List, stored)

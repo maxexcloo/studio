@@ -132,7 +132,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	}
 	count := func() int {
 		w := httptest.NewRecorder()
-		s.cardCounts(w, httptest.NewRequestWithContext(ctx, "GET", "/count", nil), a)
+		plugin.Handle(s.cardCounts).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/count", nil), a)
 		var counts deckCounts
 		if err := json.Unmarshal(w.Body.Bytes(), &counts); err != nil {
 			t.Fatal(w.Body.String())
@@ -155,7 +155,7 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 	s := &service{Store: db, Taste: tasted(db, nil)}
 	visit := func() *int64 {
 		w := httptest.NewRecorder()
-		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
+		plugin.Handle(s.visit).Serve(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
 		var out struct{ Since *int64 }
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(w.Body.String())

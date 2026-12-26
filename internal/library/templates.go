@@ -145,16 +145,16 @@ func (s Template) Allows(action string) bool {
 	return len(s.Actions) == 0 || slices.Contains(s.Actions, action)
 }
 
+type templateList struct {
+	Items []Template `json:"items"`
+}
+
 // templates lists Improve Prompt templates (kind improve), Animate templates and modifiers (kind
 // animate) or change templates (kind change).
-func (l library) templates(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind := r.PathValue("kind")
-	if kind != "improve" && kind != "animate" && kind != "change" {
-		plugin.Problem(w, http.StatusNotFound, "Choose improve, animate or change styles")
-		return
+func (l library) templates(ctx context.Context, a store.Account, in collection) (templateList, error) {
+	if in.Kind != "improve" && in.Kind != "animate" && in.Kind != "change" {
+		return templateList{}, plugin.Refuse(http.StatusNotFound, "Choose improve, animate or change styles")
 	}
-	list, err := Templates(r.Context(), l.Store, a, kind)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, map[string][]Template{"items": list})
-	}
+	list, err := Templates(ctx, l.Store, a, in.Kind)
+	return templateList{list}, err
 }

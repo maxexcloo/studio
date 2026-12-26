@@ -122,7 +122,7 @@ func TestEmbeddingModelsReadTextAndImages(t *testing.T) {
 		"user":              "Administrator access required",
 	} {
 		w := httptest.NewRecorder()
-		c.embeddingModels(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
+		plugin.Handle(c.embeddingModels).Serve(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: %s", role, w.Body)
 		}

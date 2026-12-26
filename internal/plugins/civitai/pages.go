@@ -119,7 +119,7 @@ func (s *service) savePage(ctx context.Context, a store.Account, in pageForm) (p
 	if err != nil {
 		return pageList{}, err
 	}
-	s.Publish(a.ID, "pages.changed", map[string]string{"action": "saved", "id": p.ID})
+	pagesChanged.Publish(s.Publish, a.ID, pageChange{"saved", p.ID})
 	return s.listPages(ctx, a, plugin.None{})
 }
 
@@ -136,7 +136,7 @@ func (s *service) deletePage(ctx context.Context, a store.Account, in pageRef) (
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "pages.changed", map[string]string{"action": "deleted", "id": in.ID})
+		pagesChanged.Publish(s.Publish, a.ID, pageChange{"deleted", in.ID})
 	}
 	return plugin.None{}, err
 }

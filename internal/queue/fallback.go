@@ -133,6 +133,6 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 		return true, err
 	}
 	r.run.job, r.run.requeue = updated, true
-	q.hub.Publish(job.AccountID, "job.fallback", updated)
+	store.JobFallback.Publish(q.hub.Publish, job.AccountID, updated)
 	return true, errMoved
 }

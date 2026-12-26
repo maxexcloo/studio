@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -217,6 +218,8 @@ type Status struct {
 	Refusal string `json:"refusal,omitempty"`
 	store.DescriptionStatus
 }
+
+var descriptionsProgress = events.Of[Status]("descriptions.progress")
 
 // CatchUp starts a pass over what is left, retrying what failed, and answers with what it starts on:
 // counted before the pass wakes, which can otherwise finish some of it first.

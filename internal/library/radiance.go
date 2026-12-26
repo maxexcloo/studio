@@ -234,7 +234,7 @@ func (l library) fleetChanged(ctx context.Context) {
 	}
 	l.goTask(func() { l.tidy(tidyCtx) })
 	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "fleet.changed", struct{}{})
+		fleetReloaded.Publish(l.Publish, id, struct{}{})
 	}
 }
 
@@ -286,5 +286,5 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 		slog.Warn("Studio could not record a new model", "model", id, "error", err)
 		return
 	}
-	l.changed(ctx, "item.saved", saved)
+	l.changed(ctx, itemSaved, saved)
 }

@@ -45,13 +45,3 @@ type EventStream struct{}
 
 // TypeScript is the browser's type for it.
 func (EventStream) TypeScript() string { return "StudioEvent" }
-
-// Todo is a handler whose types are not declared yet.
-func Todo(serve func(http.ResponseWriter, *http.Request, store.Account)) Handler {
-	return Handler{Serve: serve}
-}
-
-// TodoPublic is Todo for a mount.
-func TodoPublic(h http.Handler) Handler {
-	return Todo(func(w http.ResponseWriter, r *http.Request, _ store.Account) { h.ServeHTTP(w, r) })
-}
