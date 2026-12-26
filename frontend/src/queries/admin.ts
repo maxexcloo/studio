@@ -233,6 +233,12 @@ export const useApplyUpdate = () =>
   }));
 export const usePerformance = (days: () => number) =>
   useQuery(() => settingsQueries.performance(days()));
+/** Radiance's live fleet snapshot and recent /history series, refreshed every 5 s while visible. */
+export const useRadianceHistory = (windowSeconds: () => number) =>
+  useQuery(() => ({
+    ...settingsQueries.radianceHistory(windowSeconds()),
+    refetchInterval: 5_000,
+  }));
 /** Benchmark results, reread while one runs so its result appears. */
 export const useBenchmarks = () =>
   useQuery(() => ({

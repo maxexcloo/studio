@@ -1,5 +1,6 @@
 import type { IconNode } from "lucide";
 import {
+  Activity,
   ArchiveRestore,
   Bell,
   Bot,
@@ -289,6 +290,14 @@ export const ADMINISTRATION: Section[] = [
       () => import("../dream/quality"),
       (m) => m.Quality,
     ),
+  },
+  {
+    id: "radiance",
+    title: "Radiance",
+    group: "Monitoring",
+    icon: Activity,
+    toolbar: true,
+    view: lazy(() => import("./sections/radiance")),
   },
   {
     id: "usage",

@@ -1,0 +1,428 @@
+import { Activity, ExternalLink, RefreshCw } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import type {
+  HttpapiRadianceHistoryCard,
+  HttpapiRadianceHistoryModel,
+} from "../../../api/types.gen";
+import { long } from "../../../lib/format";
+import { collate } from "../../../lib/sort";
+import { useRadianceHistory } from "../../../queries/admin";
+import { useModelNameOrId } from "../../../queries/models";
+import { Button } from "../../../ui/button";
+import { Empty } from "../../../ui/empty";
+import { Group } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
+import { ShowMenu } from "../../../ui/show-menu";
+import { type Stat, StatTable, Stats } from "../../../ui/stat-table";
+import { Toolbar } from "../../../ui/toolbar";
+import { gib } from "./measures";
+
+const WINDOWS = [
+  { value: "300", label: "5 Minutes" },
+  { value: "900", label: "15 Minutes" },
+  { value: "3600", label: "1 Hour" },
+];
+
+const STATES: Record<string, string> = {
+  resident: "Loaded",
+  loading: "Loading",
+  closing: "Closing",
+  parked: "Parked",
+  waiting: "Waiting",
+  failed: "Failed",
+  cold: "Cold",
+};
+
+const STATE_ORDER: Record<string, number> = {
+  failed: 0,
+  loading: 1,
+  waiting: 2,
+  resident: 3,
+  parked: 4,
+  cold: 5,
+};
+
+const GiB = 2 ** 30;
+const fmtGib = (bytes: number | undefined) =>
+  bytes && bytes > 0 ? (bytes / GiB).toFixed(1) : undefined;
+const fmtInt = (n: number | undefined) => (n && n > 0 ? n.toLocaleString("en-AU") : undefined);
+const fmtSec = (s: number | undefined) =>
+  s && s > 0 ? (s < 10 ? s.toFixed(1) : String(Math.round(s))) : undefined;
+
+/** Radiance: live fleet telemetry and recent /history trends for accelerators and models. */
+export default function Radiance() {
+  const [windowSeconds, setWindowSeconds] = createSignal("300");
+  const history = useRadianceHistory(() => Number(windowSeconds()));
+  const modelName = useModelNameOrId();
+
+  const live = () => history.data?.live;
+  const cards = () => live()?.cards ?? [];
+  const models = createMemo(() =>
+    [...(live()?.models ?? [])].sort(
+      (a, b) =>
+        (STATE_ORDER[a.state] ?? 9) - (STATE_ORDER[b.state] ?? 9) ||
+        collate(a.modelName || modelName(a.id), b.modelName || modelName(b.id)),
+    ),
+  );
+  const overviewStats = createMemo((): Stat[] => {
+    const f = live();
+    if (!f) return [];
+    const list = f.models ?? [];
+    const loaded = list.filter((m) => m.state === "resident").length;
+    const parked = list.filter((m) => m.state === "parked").length;
+    const failed = list.filter((m) => m.state === "failed").length;
+    const active = list.reduce((sum, m) => sum + (m.inFlight ?? 0), 0);
+    const waiting = list.reduce((sum, m) => sum + (m.waiting ?? 0), 0);
+    const modelVram = list.reduce((sum, m) => sum + (m.vramBytes ?? 0), 0);
+    const totalVram = (f.cards ?? []).reduce((sum, c) => sum + (c.vramBytes ?? 0), 0);
+    const hostUsed = f.host?.heldBytes ?? list.reduce((sum, m) => sum + (m.hostBytes ?? 0), 0);
+    const hostBudget = f.host?.budgetBytes ?? 0;
+    const power = (f.cards ?? []).reduce((sum, c) => sum + (c.powerW ?? 0), 0);
+    return [
+      ["Version", f.version || undefined],
+      ["Uptime", f.uptimeSeconds ? long(f.uptimeSeconds * 1000) : undefined],
+      [
+        "Models",
+        list.length
+          ? [
+              `${loaded} of ${list.length} Loaded`,
+              parked ? `${parked} Parked` : "",
+              failed ? `${failed} Failed` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined,
+      ],
+      [
+        "Active",
+        active || waiting
+          ? [active ? `${active} Running` : "", waiting ? `${waiting} Waiting` : ""]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined,
+      ],
+      [
+        "Model VRAM",
+        modelVram > 0
+          ? totalVram > 0
+            ? `${gib(modelVram / GiB)} of ${gib(totalVram / GiB)}`
+            : gib(modelVram / GiB)
+          : undefined,
+      ],
+      [
+        "Host Memory",
+        hostUsed > 0
+          ? hostBudget > 0
+            ? `${gib(hostUsed / GiB)} of ${gib(hostBudget / GiB)}`
+            : gib(hostUsed / GiB)
+          : undefined,
+      ],
+      ["Power", power > 0 ? `${Math.round(power)} W` : undefined],
+    ];
+  });
+
+  const modelRows = createMemo(() =>
+    models().map((m: HttpapiRadianceHistoryModel) => ({
+      key: m.id,
+      name: m.modelName || modelName(m.id),
+      flag: [STATES[m.state] ?? m.state, m.pinned ? "Pinned" : ""].filter(Boolean).join(" · "),
+      stats: [
+        ["VRAM", fmtGib(m.vramBytes), m.vramBytes || undefined, "GiB"],
+        ["Host", fmtGib(m.hostBytes), m.hostBytes || undefined, "GiB"],
+        [
+          "Active",
+          m.inFlight || m.waiting
+            ? m.waiting
+              ? `${m.inFlight ?? 0} (+${m.waiting})`
+              : String(m.inFlight)
+            : undefined,
+          (m.inFlight ?? 0) + (m.waiting ?? 0) || undefined,
+        ],
+        ["Loads", fmtInt(m.loads), m.loads || undefined],
+        ["Parks", fmtInt(m.parks), m.parks || undefined],
+        ["Last Load", fmtSec(m.loadSeconds), m.loadSeconds || undefined, "s"],
+      ] as Stat[],
+    })),
+  );
+
+  return (
+    <>
+      <Toolbar
+        noun="Radiance"
+        start={
+          <>
+            <h2 class="mr-2 hidden text-lg font-medium md:block">Radiance</h2>
+            <ShowMenu
+              label="Window"
+              value={windowSeconds()}
+              options={WINDOWS}
+              onChange={setWindowSeconds}
+            />
+          </>
+        }
+        tools={
+          <Button
+            variant="ghost"
+            label="Refresh"
+            pending={history.isFetching && !history.isPending}
+            onClick={() => void history.refetch()}
+          >
+            <Icon of={RefreshCw} />
+          </Button>
+        }
+        primary={
+          <a
+            href="/admin/radiance/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="button button--secondary button--sm"
+          >
+            Dashboard
+            <Icon of={ExternalLink} class="size-3.5 opacity-70" />
+          </a>
+        }
+      />
+      <Show
+        when={history.isPending || history.data?.available}
+        fallback={
+          <Empty icon={Activity} hint={history.data?.error || "Radiance did not answer."}>
+            Radiance Unavailable
+          </Empty>
+        }
+      >
+        <div class="space-y-4">
+          <Show when={overviewStats().some(([, v]) => v)}>
+            <Group
+              title="Overview"
+              note={
+                history.data && !history.data.historyAvailable ? "Live Snapshot Only" : undefined
+              }
+            >
+              <div class="py-3">
+                <Stats stats={overviewStats()} />
+              </div>
+            </Group>
+          </Show>
+          <For each={cards()} keyed={(c) => c.card}>
+            {(card) => (
+              <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
+            )}
+          </For>
+          <Show when={modelRows().length}>
+            <Group collapsible title="Models" note={modelRows().length}>
+              <StatTable nameLabel="Model" rows={modelRows()} />
+            </Group>
+          </Show>
+        </div>
+      </Show>
+    </>
+  );
+}
+
+type GaugeSpec = {
+  key: string;
+  label: string;
+  value: string;
+  series?: (number | null)[] | null;
+  max?: number;
+};
+
+function AcceleratorCard(props: {
+  card: HttpapiRadianceHistoryCard;
+  columns?: Record<string, (number | null)[] | null>;
+}) {
+  const c = () => props.card;
+  const col = (name: string) => props.columns?.[`${name}${c().card}`];
+  const usedBytes = () => {
+    const card = c();
+    if (card.usedBytes !== undefined && card.usedBytes > 0) return card.usedBytes;
+    if (card.vramBytes && card.freeBytes !== undefined) {
+      return Math.max(0, card.vramBytes - card.freeBytes);
+    }
+    return 0;
+  };
+  const freeBytes = () => {
+    const card = c();
+    if (card.vramBytes && card.usedBytes !== undefined) {
+      return Math.max(0, card.vramBytes - card.usedBytes);
+    }
+    return card.freeBytes ?? 0;
+  };
+  const note = () => {
+    const card = c();
+    if (card.vramBytes) {
+      return `${gib(freeBytes() / GiB)} Free of ${gib(card.vramBytes / GiB)}`;
+    }
+    if (card.freeBytes !== undefined) {
+      return `${gib(card.freeBytes / GiB)} Free`;
+    }
+    return undefined;
+  };
+  const radiancePct = () => {
+    const total = c().vramBytes ?? 0;
+    if (!total) return 0;
+    const proc = Math.min(c().processBytes ?? usedBytes(), total);
+    return Math.max(0, Math.min(100, (proc / total) * 100));
+  };
+  const otherPct = () => {
+    const total = c().vramBytes ?? 0;
+    if (!total) return 0;
+    const used = Math.min(usedBytes(), total);
+    const proc = Math.min(c().processBytes ?? used, used);
+    return Math.max(0, Math.min(100 - radiancePct(), ((used - proc) / total) * 100));
+  };
+  const gauges = createMemo((): GaugeSpec[] => {
+    const card = c();
+    const list: GaugeSpec[] = [];
+    if (card.busy !== undefined) {
+      list.push({
+        key: "busy",
+        label: "Busy",
+        value: `${Math.round(card.busy * 100)}%`,
+        series: col("busy"),
+        max: 1,
+      });
+    }
+    if (card.powerW !== undefined) {
+      list.push({
+        key: "power",
+        label: "Power",
+        value: `${Math.round(card.powerW)} W`,
+        series: col("power"),
+      });
+    }
+    if (card.tempC !== undefined) {
+      list.push({
+        key: "temp",
+        label: "Temperature",
+        value: `${Math.round(card.tempC)} °C`,
+        series: col("temp"),
+      });
+    }
+    if (card.memBusy !== undefined) {
+      list.push({
+        key: "memb",
+        label: "Memory Busy",
+        value: `${Math.round(card.memBusy * 100)}%`,
+        series: col("memb"),
+        max: 1,
+      });
+    }
+    if (card.tempMemC !== undefined) {
+      list.push({
+        key: "tmem",
+        label: "Memory Temp",
+        value: `${Math.round(card.tempMemC)} °C`,
+        series: col("tmem"),
+      });
+    }
+    if (card.fanPct !== undefined) {
+      list.push({
+        key: "fan",
+        label: "Fan",
+        value: `${Math.round(card.fanPct)}%`,
+        series: col("fan"),
+        max: 100,
+      });
+    }
+    if (card.sclkMhz !== undefined) {
+      list.push({
+        key: "sclk",
+        label: "Clock",
+        value: `${Math.round(card.sclkMhz)} MHz`,
+        series: col("sclk"),
+      });
+    }
+    return list;
+  });
+
+  const title = () => (c().name ? `Card ${c().card} · ${c().name}` : `Card ${c().card}`);
+  return (
+    <Group title={title()} note={note()}>
+      <div class="space-y-3 py-3">
+        <Show when={(c().vramBytes ?? 0) > 0}>
+          <div class="space-y-1">
+            <div class="flex h-2 w-full overflow-hidden rounded-full bg-default">
+              <Show when={radiancePct() > 0}>
+                <div class="h-full bg-accent" style={{ width: `${radiancePct()}%` }} />
+              </Show>
+              <Show when={otherPct() > 0}>
+                <div class="h-full bg-muted/40" style={{ width: `${otherPct()}%` }} />
+              </Show>
+            </div>
+            <Show when={(c().processBytes ?? 0) > 0}>
+              <div class="flex flex-wrap gap-x-4 text-xs text-muted tabular-nums">
+                <span>Radiance {gib((c().processBytes ?? 0) / GiB)}</span>
+                <Show when={usedBytes() > (c().processBytes ?? 0)}>
+                  <span>Other {gib((usedBytes() - (c().processBytes ?? 0)) / GiB)}</span>
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+        <Show when={gauges().length}>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <For each={gauges()} keyed={(g) => g.key}>
+              {(g) => <MetricGauge gauge={g()} />}
+            </For>
+          </div>
+        </Show>
+      </div>
+    </Group>
+  );
+}
+
+function MetricGauge(props: { gauge: GaugeSpec }) {
+  const path = createMemo(() => {
+    const pts = props.gauge.series;
+    if (!pts || pts.length < 2) return "";
+    const vals = pts.filter((v): v is number => v !== null && Number.isFinite(v));
+    if (vals.length < 2) return "";
+    const maxVal = props.gauge.max ?? Math.max(1, ...vals) * 1.05;
+    const minVal = props.gauge.max !== undefined ? 0 : Math.min(...vals, maxVal) * 0.9;
+    const span = Math.max(1e-9, maxVal - minVal);
+    const last = pts.length - 1;
+    let d = "";
+    let open = false;
+    for (let i = 0; i < pts.length; i++) {
+      const v = pts[i];
+      if (v === null || !Number.isFinite(v)) {
+        open = false;
+        continue;
+      }
+      const x = ((100 * i) / last).toFixed(2);
+      const y = (27 - (24 * (Math.min(v, maxVal) - minVal)) / span).toFixed(2);
+      d += `${open ? "L" : "M"}${x} ${y}`;
+      open = true;
+    }
+    return d;
+  });
+  return (
+    <div class="flex items-center gap-3 rounded-md bg-default/50 px-3 py-2">
+      <div class="min-w-0">
+        <div class="truncate text-xs text-muted">{props.gauge.label}</div>
+        <div class="text-base font-medium whitespace-nowrap tabular-nums">{props.gauge.value}</div>
+      </div>
+      <Show when={path()}>
+        {(d) => (
+          <svg
+            viewBox="0 0 100 30"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            class="h-8 min-w-0 flex-1 text-accent"
+          >
+            <path
+              d={d()}
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+        )}
+      </Show>
+    </div>
+  );
+}

@@ -15,6 +15,7 @@ export const settingsKeys = {
   owners: ["settings", "owners"],
   pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
+  radianceHistory: ["settings", "radianceHistory"],
   connections: ["settings", "connections"],
   connectionHealth: ["settings", "connectionHealth"],
   sessions: ["settings", "sessions"],
@@ -104,6 +105,16 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin/performance", { query: { days: String(days) } }),
       queryKey: [...settingsKeys.performance, days],
+      staleTime: 0,
+    }),
+  /** Radiance's fleet telemetry and recent /history series over `windowSeconds`. */
+  radianceHistory: (windowSeconds: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/admin/radiance/history", {
+          query: { window: String(windowSeconds) },
+        }),
+      queryKey: [...settingsKeys.radianceHistory, windowSeconds],
       staleTime: 0,
     }),
   sessions: () =>

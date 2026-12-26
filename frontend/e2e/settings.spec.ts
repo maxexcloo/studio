@@ -20,6 +20,7 @@ const SECTIONS = [
   ["administration/generation", "Generation"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],
+  ["administration/radiance", "Radiance"],
   ["administration/performance", "Performance"],
   ["administration/upkeep", "Upkeep"],
   ["settings/shortcuts", "Keyboard Shortcuts"],

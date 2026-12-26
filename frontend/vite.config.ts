@@ -19,7 +19,7 @@ export default defineConfig(({ command, mode }) => {
       host: "127.0.0.1",
       // Studio accepts changes only from its own origin, which the proxy stands in for.
       proxy: Object.fromEntries(
-        ["api", "mcp", "share"].map((path) => [
+        ["admin", "api", "mcp", "share"].map((path) => [
           `^/${path}(?:/|$)`,
           { target, headers: { origin: target! } },
         ]),

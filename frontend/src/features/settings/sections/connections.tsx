@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
+import { ExternalLink } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { HttpapiConnection } from "../../../api/types.gen";
@@ -7,6 +8,7 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Spinner } from "../../../ui/empty";
 import { EnvCallout } from "../../../ui/env-callout";
+import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
@@ -83,6 +85,18 @@ export default function Connections() {
       )}
     </For>
   );
+  const openLink = (href: string, ariaLabel: string) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={ariaLabel}
+      class="button button--secondary button--sm"
+    >
+      Open
+      <Icon of={ExternalLink} class="size-3.5 opacity-70" />
+    </a>
+  );
   return (
     <Placed
       section="connections"
@@ -97,6 +111,20 @@ export default function Connections() {
       lead={Object.fromEntries(
         [...new Set((list.data ?? []).map((c) => c.name))].map((n) => [n, rows(n)]),
       )}
+      trail={
+        named("Radiance").length
+          ? {
+              Radiance: () => (
+                <Row
+                  label="Dashboard"
+                  hint="Opens Radiance's built-in dashboard in a new tab using Studio's configured key."
+                >
+                  {openLink("/admin/radiance/", "Open Radiance Dashboard")}
+                </Row>
+              ),
+            }
+          : undefined
+      }
     />
   );
 }

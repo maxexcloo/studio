@@ -2,7 +2,7 @@
 // MCP always go straight to the network, so the worker never serves stale account data.
 type Strategy = "asset" | "navigation" | undefined;
 
-const NETWORK_ONLY = ["/api/", "/mcp", "/share/"];
+const NETWORK_ONLY = ["/admin/radiance", "/api/", "/mcp", "/share/"];
 /** Where the build puts content-hashed files. */
 const HASHED = "/assets/";
 
