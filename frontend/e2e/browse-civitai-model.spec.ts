@@ -169,3 +169,17 @@ test("More Images of a model opened from an image lists the model's, and a reloa
   await expect(civitaiViewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/browse\/civitai\/images\?.*modelVersion=/);
 });
+
+test("A Civitai model pins Install beside its version picker in Details, keeping the viewer bar to image actions @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/settings/deployment", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), agent: true } });
+  });
+  const details = await openModel(page);
+  await expect(details.getByRole("button", { name: "Install", exact: true })).toBeVisible();
+  if (isPhone(page)) await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "Install", exact: true })).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: "Recreate", exact: true })).toBeVisible();
+});

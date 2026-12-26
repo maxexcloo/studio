@@ -13,7 +13,7 @@ import { shown } from "./helpers";
 
 let dir: string, studio: ChildProcess, origin: string;
 
-async function startStudio(readOnly = false) {
+async function startStudio(readOnly = false, extraEnv: Record<string, string> = {}) {
   dir = await mkdtemp(join(tmpdir(), "studio-setup-"));
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
@@ -30,7 +30,7 @@ plugins: { civitai: { enabled: true }, compare: { enabled: true } }
   );
   if (readOnly) await chmod(configPath, 0o444);
   studio = spawn(process.env.STUDIO_BINARY!, ["--config", configPath], {
-    env: { PATH: process.env.STUDIO_PATH },
+    env: { PATH: process.env.STUDIO_PATH, ...extraEnv },
     stdio: ["ignore", "inherit", "inherit"],
   });
   await started(origin, studio);
@@ -133,8 +133,10 @@ test("A new Studio's administrator is taken from an account to a first picture, 
   await expect(page).toHaveURL(/\/administration\/upkeep$/);
 });
 
-test("A read-only studio.yaml keeps file-backed settings locked @shared", async ({ page }) => {
-  await startStudio(true);
+test("A read-only studio.yaml and environment variables keep their settings locked @shared", async ({
+  page,
+}) => {
+  await startStudio(true, { STUDIO_PLUGINS_PUSH_ENABLED: "false" });
   await page.goto(origin);
   await page.request.post(`${origin}/api/sign-in/set-up`, {
     data: { username: "ada", password: "correct horse" },
@@ -144,10 +146,16 @@ test("A read-only studio.yaml keeps file-backed settings locked @shared", async 
   await step(page, "Choose Plugins");
   await expect(page.getByRole("switch", { name: "Civitai", exact: true })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "Compare", exact: true })).toBeDisabled();
+  await expect(page.getByRole("switch", { name: "Push", exact: true })).toBeDisabled();
+  await expect(page.getByRole("switch", { name: "Push", exact: true })).not.toBeChecked();
   // Playwright waits for a disabled switch's label to be enabled; a finger doesn't.
   await page.getByText("Compare", { exact: true }).click({ force: true });
   await expect(
     page.getByRole("status").filter({ hasText: "Set in read-only studio.yaml" }).first(),
+  ).toBeVisible();
+  await page.getByText("Push", { exact: true }).click({ force: true });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Set by STUDIO_PLUGINS_PUSH_ENABLED" }).first(),
   ).toBeVisible();
 });
 

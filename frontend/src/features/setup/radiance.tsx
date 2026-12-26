@@ -41,9 +41,18 @@ export function RadianceStep(props: StepProps) {
   const envSetting = () => settings.data?.find((s) => s.key === "radiance.api-key-env");
   const running = () => connections.data?.find((c) => c.name === "Radiance");
 
-  const urlLocked = () => urlSetting()?.source === "file" && !urlSetting()?.writable;
-  const envEditable = () =>
-    !!envSetting() && !(envSetting()!.source === "file" && !envSetting()!.writable);
+  const urlLockReason = () => {
+    const s = urlSetting();
+    if (!s) return undefined;
+    if (s.source === "env") return `Set by ${s.envVar}`;
+    if (s.source === "file" && !s.writable) return "Set in read-only studio.yaml";
+    return undefined;
+  };
+  const urlLocked = () => !!urlLockReason();
+  const envEditable = () => {
+    const s = envSetting();
+    return !!s && s.source !== "env" && !(s.source === "file" && !s.writable);
+  };
 
   const url = () =>
     typedUrl() ?? (deployment.data?.radianceUrl || String(urlSetting()?.value ?? ""));
@@ -101,7 +110,7 @@ export function RadianceStep(props: StepProps) {
     const t = liveTest();
     if (t && !t.ok) return t.error;
     if (urlLocked() && !connected()) return state()?.detail;
-    if (urlLocked()) return "Set in read-only studio.yaml.";
+    if (urlLocked()) return `${urlLockReason()}.`;
     if (!connected() && currentMatchesRunning() && state()?.detail) return state()?.detail;
     return undefined;
   };

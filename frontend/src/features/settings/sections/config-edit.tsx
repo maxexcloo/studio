@@ -191,6 +191,17 @@ export function EditSetting(props: {
             )}
           </ManyPicker>
         </Show>
+        <p class="mt-3 text-xs text-muted">
+          {s().writable ? "Saves to studio.yaml." : "Saves in Studio settings."}
+          <Show when={s().envVar}>
+            {(env) => (
+              <>
+                {" "}
+                Override with <code class="font-mono text-foreground select-text">{env()}</code>.
+              </>
+            )}
+          </Show>
+        </p>
       </form>
     </Modal>
   );

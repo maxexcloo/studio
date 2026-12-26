@@ -480,7 +480,6 @@ export default function Civitai() {
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
       display={viewItems}
-      place={here.actions}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={() => (view.saved ? savedEntries.refresh() : void source().refetch())}

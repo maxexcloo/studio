@@ -5,6 +5,7 @@ import {
   civitaiPictures,
   civitaiViewer as viewer,
   expectCompact,
+  expectPlaceMenu,
   expectTab,
   modelDetails,
   openModel,
@@ -62,8 +63,8 @@ test("A model's Details say where it came from before its version, and pin its v
   const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
   const panel = (await model.boundingBox())!;
   expect(version.y + version.height).toBeGreaterThan(panel.y + panel.height - 48);
-  // What it can do is in the viewer's bar alone.
-  await expect(model.getByRole("button", { name: /^(Install|Save|Like)/ })).toHaveCount(0);
+  // Save and Like stay in the viewer's bar, not Details.
+  await expect(model.getByRole("button", { name: /^(Save|Like)/ })).toHaveCount(0);
 });
 
 test("A long list of tags folds to two rows behind Show All", async ({ page }) => {
@@ -326,7 +327,7 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its More", async ({
+test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from the places menu", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -343,7 +344,8 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await row("Save Search…").click();
   await expect(field).toHaveValue(new RegExp(`^Models · "${term}"`));
   await field.press("Enter");
-  // Renamed from its More, it opens again from any other listing of its kind.
+  await expectPlaceMenu(page, ["Rename Search…"], "Delete Search");
+  // Renamed from the places menu, it opens again from any other listing of its kind.
   await (await placeAction(page, "Rename Search…")).click();
   const name = unique("Mossy");
   await field.fill(name);

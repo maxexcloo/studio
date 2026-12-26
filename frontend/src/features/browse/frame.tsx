@@ -10,7 +10,7 @@ import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
-import { ItemButtons, Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { NAV_TAB, NavPill } from "../../ui/nav-pill";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
@@ -36,7 +36,7 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under Studio's own top bar, with its own pages there, and the gallery's toolbar: Back, what it shows, where it
- * is looking (`start`) and that place's own actions, search and Filters, then Zoom, Sort, View,
+ * is looking (`start`), search and Filters, then Zoom, Sort, View,
  * Refresh and Select.
  * Phones scroll it with the window, desktop in its own pane.
  */
@@ -61,8 +61,6 @@ export function Frame(props: {
   /** How it shows: View's rows, and a count of what they hide. */
   display?: () => MenuItem[];
   hiding?: number;
-  /** The place's own actions, beside it: one as its icon, more in More. */
-  place?: () => MenuItem[];
   selecting?: boolean;
   onSelecting?: () => void;
   onRefresh?: () => void;
@@ -93,7 +91,6 @@ export function Frame(props: {
     if (props.columns) props.onColumns?.(props.columns + (bigger ? -1 : 1));
   });
   const view = () => props.display?.() ?? [];
-  const actions = () => props.place?.() ?? [];
   return (
     <>
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
@@ -116,17 +113,6 @@ export function Frame(props: {
                 <>
                   {props.back}
                   {props.start}
-                  {/* The place's own actions sit beside it: one as its icon, more in More. */}
-                  <Show
-                    when={actions().length > 1}
-                    fallback={
-                      <For each={actions()} keyed={(a) => a.label}>
-                        {(a) => <Action item={a()} />}
-                      </For>
-                    }
-                  >
-                    <Menu label="More" items={actions} trigger={(p) => <MoreButton {...p} />} />
-                  </Show>
                 </>
               }
               filters={props.filters}
@@ -251,20 +237,3 @@ export function BarTabs<T extends string>(props: {
     </NavPill>
   );
 }
-
-/** One action as its icon, opening its choices where it has them, such as Add to Feed. */
-const Action = (props: { item: MenuItem }) => (
-  <Show when={props.item.items} fallback={<ItemButtons items={[props.item]} />}>
-    {(items) => (
-      <Menu
-        label={props.item.label}
-        items={items()}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label={props.item.label}>
-            {props.item.icon}
-          </Button>
-        )}
-      />
-    )}
-  </Show>
-);

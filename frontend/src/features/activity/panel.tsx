@@ -238,12 +238,15 @@ export function Actions() {
     select: (list) => list?.find((s) => s.key === "radiance.gpu-use"),
   }));
   const save = useSaveSetting();
-  // Set in studio.yaml, it shows but can't change here.
+  // Set by an environment variable or read-only studio.yaml, it shows but can't change here.
   const gpuItem = (s: HttpapiAppSetting) =>
     choice(
       "GPU Use",
       <Icon of={Cpu} />,
-      GPU_USES.map((o) => ({ ...o, disabled: s.source === "file" })),
+      GPU_USES.map((o) => ({
+        ...o,
+        disabled: s.source === "env" || (s.source === "file" && !s.writable),
+      })),
       String(s.value || s.default),
       (value) => save.mutate({ key: s.key, value }),
     );

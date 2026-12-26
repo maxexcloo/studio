@@ -65,9 +65,32 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	dsn := url.URL{Scheme: "file", Path: path}
-	dsn.RawQuery = url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}.Encode()
-	return open(ctx, driver, dsn.String())
+	query := url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}
+	return open(ctx, driver, sqliteFileURI(path, query))
+}
+
+// sqliteFileURI builds a SQLite file: URI from an absolute Unix, Windows drive, or UNC path.
+func sqliteFileURI(path string, query url.Values) string {
+	slashed := strings.ReplaceAll(filepath.ToSlash(path), "\\", "/")
+	if after, ok := strings.CutPrefix(slashed, "//?/UNC/"); ok {
+		slashed = "//" + after
+	} else if after, ok := strings.CutPrefix(slashed, "//?/"); ok {
+		slashed = after
+	}
+	u := url.URL{Scheme: "file", RawQuery: query.Encode()}
+	if rest, ok := strings.CutPrefix(slashed, "//"); ok {
+		if host, sharePath, hasSlash := strings.Cut(rest, "/"); hasSlash && host != "" {
+			u.Host = host
+			u.Path = "/" + sharePath
+			return u.String()
+		}
+		slashed = "/" + strings.TrimLeft(slashed, "/")
+	}
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	u.Path = slashed
+	return u.String()
 }
 
 func open(ctx context.Context, driver, dsn string) (*Store, error) {

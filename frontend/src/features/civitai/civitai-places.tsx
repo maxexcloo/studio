@@ -11,7 +11,7 @@ import { ready } from "../../queries/client";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel } from "../../ui/menu-items";
+import { byLabel, group } from "../../ui/menu-items";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, titled } from "../browse/place-menu";
 import { followAction, type Following } from "./civitai-following";
@@ -21,9 +21,9 @@ import { isMedia, openPath, setView, showOnly, view } from "./civitai-options";
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Where Civitai is looking, for the kind shown, laid out as the gallery's Show: All, the creators
- * followed and what was liked, then its collections and the saved searches, which the menu makes. The place shown has its own
- * actions (`actions`): renaming and deleting a collection or search, following a creator.
+ * Where Civitai is looking, for the kind shown, laid out as the gallery's Show: the current place
+ * and its actions, All, the creators followed and what was liked, then its collections and saved
+ * searches, making a place, and deleting the current collection or search last.
  */
 export function useCivitaiPlace(props: {
   saved: Saved;
@@ -100,9 +100,76 @@ export function useCivitaiPlace(props: {
         }
       : row;
   };
+  // The place's own non-destructive actions, shown at the top of the menu.
+  const placeActions = (): MenuItem[] =>
+    byLabel([
+      ...followAction(props.following),
+      ...(list()
+        ? [
+            {
+              label: "Rename Collection…",
+              icon: <Icon of={Pencil} />,
+              onSelect: () => nameList(list()),
+            },
+          ]
+        : []),
+      ...(search()
+        ? [
+            {
+              label: "Rename Search…",
+              icon: <Icon of={Pencil} />,
+              onSelect: () => nameSearch(search()!, true),
+            },
+          ]
+        : []),
+    ]);
+  const dangerActions = (): MenuItem[] => [
+    ...(list()
+      ? [
+          {
+            label: "Delete Collection",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            onSelect: () => {
+              const { id, name } = list()!;
+              confirmAction({
+                title: "Delete Collection",
+                action: "Delete",
+                body: `“${name}” is deleted; what is in it stays liked.`,
+                danger: true,
+                run: () => {
+                  setView({ list: undefined });
+                  void removeList.mutate(id).catch(() => {});
+                },
+              });
+            },
+          },
+        ]
+      : []),
+    ...(search()
+      ? [
+          {
+            label: "Delete Search",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            onSelect: () => {
+              const { id, name } = search()!;
+              confirmAction({
+                title: "Delete Search",
+                action: "Delete",
+                body: `${name} is deleted; the listing stays as it is.`,
+                danger: true,
+                run: () => void removePage.mutate(id).catch(() => {}),
+              });
+            },
+          },
+        ]
+      : []),
+  ];
   const items = (): MenuItem[] => [
     // One the rows below don't show: a model's or post's pictures, or a creator.
     ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
+    ...group(placeActions()),
     {
       divider: true,
       label: "All",
@@ -152,71 +219,7 @@ export function useCivitaiPlace(props: {
           },
         ]
       : []),
+    ...group(dangerActions()),
   ];
-  // The place's own: following its creator, renaming, then deleting.
-  const actions = (): MenuItem[] => [
-    ...followAction(props.following),
-    ...(list()
-      ? [
-          {
-            label: "Rename Collection…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () => nameList(list()),
-          },
-        ]
-      : []),
-    ...(search()
-      ? [
-          {
-            label: "Rename Search…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () => nameSearch(search()!, true),
-          },
-        ]
-      : []),
-    ...(list()
-      ? [
-          {
-            divider: true,
-            label: "Delete Collection",
-            icon: <Icon of={Trash2} />,
-            danger: true,
-            onSelect: () => {
-              const { id, name } = list()!;
-              confirmAction({
-                title: "Delete Collection",
-                action: "Delete",
-                body: `“${name}” is deleted; what is in it stays liked.`,
-                danger: true,
-                run: () => {
-                  setView({ list: undefined });
-                  void removeList.mutate(id).catch(() => {});
-                },
-              });
-            },
-          },
-        ]
-      : []),
-    ...(search()
-      ? [
-          {
-            divider: !list(),
-            label: "Delete Search",
-            icon: <Icon of={Trash2} />,
-            danger: true,
-            onSelect: () => {
-              const { id, name } = search()!;
-              confirmAction({
-                title: "Delete Search",
-                action: "Delete",
-                body: `${name} is deleted; the listing stays as it is.`,
-                danger: true,
-                run: () => void removePage.mutate(id).catch(() => {}),
-              });
-            },
-          },
-        ]
-      : []),
-  ];
-  return { title, items, actions };
+  return { title, items };
 }
