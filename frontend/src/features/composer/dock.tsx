@@ -14,6 +14,7 @@ import {
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { departing, leave } from "../../lib/back";
+import { attached } from "../../lib/ref";
 import { desktop } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
@@ -311,12 +312,12 @@ function Docked() {
   return (
     <Show when={built()}>
       <div
-        ref={(el) => {
+        ref={attached((el: HTMLDivElement) => {
           dockBar.el = el;
-          onCleanup(() => {
+          return () => {
             if (dockBar.el === el) dockBar.el = undefined;
-          });
-        }}
+          };
+        })}
         data-dock-hidden={!wanted() ? "" : undefined}
         aria-hidden={!wanted() ? "true" : undefined}
         inert={!wanted()}
@@ -342,7 +343,7 @@ function Docked() {
                 { capture: true },
               );
             },
-            fluid,
+            fluid(),
           ]}
           onKeyDown={onKeyDown}
           // Phones open on a tap: the drawer hands focus back to this prompt as it closes.

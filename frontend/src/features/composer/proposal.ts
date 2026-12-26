@@ -13,10 +13,10 @@ const [proposal, setProposal] = createSignal<{
   negativeBefore?: string;
   /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
   review: boolean;
-} | null>(null, { ownedWrite: true });
-const [busy, setBusy] = createSignal("", { ownedWrite: true });
+} | null>(null);
+const [busy, setBusy] = createSignal("");
 // The last Enhance preview: while the prompt still says it, it's sent as written.
-const [preview, setPreview] = createSignal("", { ownedWrite: true });
+const [preview, setPreview] = createSignal("");
 export { busy, proposal, setBusy };
 
 let controller: AbortController | undefined;

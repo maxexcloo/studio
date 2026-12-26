@@ -27,7 +27,7 @@ export const posterUrl = (m: Pick<StoreMedia, "id" | "kind">) =>
     : api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
 const placeholders = new Map<string, string>();
 /** Counts the idle batches `warmPlaceholders` has made, for tiles waiting on one. */
-const [warmed, setWarmed] = createSignal(0, { ownedWrite: true });
+const [warmed, setWarmed] = createSignal(0);
 /** An item's ThumbHash as an image URL, or none until Studio has made one. */
 export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
   if (!m.thumbhash) return undefined;

@@ -64,7 +64,7 @@ export default function QueuePanel(props: { close: () => void }) {
     downloads = useDownloads(),
     times = useModelTimes();
   // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
-  const [shown, setShown] = createSignal(0, { ownedWrite: true });
+  const [shown, setShown] = createSignal(0);
   const ready = () => shown() > 0;
   // Places in line change only as jobs join, leave or move, so progress reuses them.
   const line = createMemo(() =>
@@ -142,9 +142,7 @@ export default function QueuePanel(props: { close: () => void }) {
   });
   // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
   // opening and closing cost the same however long the queue is.
-  const [finished, setFinished] = createSignal(FINISHED_A_STEP, {
-    ownedWrite: true,
-  });
+  const [finished, setFinished] = createSignal(FINISHED_A_STEP);
   const listed = createMemo(() => {
     let jobs = 0,
       last = 0;
@@ -159,9 +157,7 @@ export default function QueuePanel(props: { close: () => void }) {
     rows()
       .slice(0, listed())
       .reduce((n, e) => n + e.jobs.length, 0);
-  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, {
-    ownedWrite: true,
-  });
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null);
   // Watching afresh after each step catches an end still in view.
   createEffect(
     () => [end(), finished()] as const,

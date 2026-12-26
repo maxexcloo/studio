@@ -13,8 +13,8 @@ import { desktop } from "../../lib/viewport";
 import { toast } from "../../ui/toast";
 
 /** The active slide's zoom as a fraction of the media's own size. */
-export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
-const [levels, setLevels] = createSignal({ fit: 0, fill: 0 }, { ownedWrite: true });
+export const [zoom, setZoom] = createSignal(0);
+const [levels, setLevels] = createSignal({ fit: 0, fill: 0 });
 /** Syncs the zoom level and Fit/Fill bounds from the active slide. */
 export function syncSlideZoom(slide?: {
   currZoomLevel: number;
@@ -59,7 +59,7 @@ export const zoomName = () =>
 /** The shown item's media while it waits to show: loading, or failed with the `retry` that loads it again. */
 export const [loadState, setLoadState] = createSignal<
   { id: number; retry?: () => void } | undefined
->(undefined, { ownedWrite: true });
+>(undefined);
 
 // Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`). An upscaled
 // item shows its chosen upscale at that upscale's size, starting from the item's thumbnail.
@@ -96,9 +96,7 @@ export function pauseAll(viewer: PhotoSwipe) {
 }
 
 /** The shown picture, while it still sharpens from its thumbnail to its display copy or original. */
-export const [sharpening, setSharpening] = createSignal<number | undefined>(undefined, {
-  ownedWrite: true,
-});
+export const [sharpening, setSharpening] = createSignal<number | undefined>(undefined);
 
 /** Whether a picture's own copy is loaded, decoded and drawn in place of its thumbnail. */
 const sharp = (content: { element?: HTMLElement; state: string; isDecoding: boolean }) =>

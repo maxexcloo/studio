@@ -141,7 +141,7 @@ export function Results(props: {
   });
   // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
   // other pages' code and data are fetched, so they don't compete with the first screen.
-  const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
+  const [thumbs, setThumbs] = createSignal(false);
   createEffect(
     () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
     (ready) => (ready ? warmPages() : undefined),

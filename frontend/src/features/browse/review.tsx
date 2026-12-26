@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { useDismiss } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { play, releaseVideo } from "../../lib/play";
+import { attached } from "../../lib/ref";
 import { watchSeen } from "../../lib/seen";
 import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
@@ -74,11 +75,9 @@ function BrowseClip(props: {
   alone?: boolean;
 }) {
   let video!: HTMLVideoElement;
-  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
-  const [framed, setFramed] = createSignal(false, { ownedWrite: true });
-  const [seen, setSeen] = createSignal(true, { ownedWrite: true });
+  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined);
+  const [framed, setFramed] = createSignal(false);
+  const [seen, setSeen] = createSignal(true);
   const on = createMemo(() => props.active && seen());
   const load = useLoading();
   createEffect(
@@ -99,12 +98,12 @@ function BrowseClip(props: {
   return (
     <>
       <video
-        ref={(v) => {
+        ref={attached((v: HTMLVideoElement) => {
           video = v;
           setMounted(v);
           load.video(v);
-          onCleanup(watchSeen(v, setSeen));
-        }}
+          return watchSeen(v, setSeen);
+        })}
         preload="auto"
         muted={sound.muted}
         loop
@@ -148,7 +147,7 @@ function BrowseCardFace(props: {
   onDetails: () => void;
   onToggleAlone: () => void;
 }) {
-  const [box, setBox] = createSignal(0, { ownedWrite: true });
+  const [box, setBox] = createSignal(0);
   let sizes: ResizeObserver | undefined;
   const measure = (el: HTMLDivElement) => {
     if (el.clientHeight) setBox(el.clientWidth / el.clientHeight);
@@ -314,7 +313,7 @@ export function BrowseReview<T extends BrowseCard>(props: {
       if (n < 15) props.onLow?.();
     },
   );
-  createEffect(card, (top) => props.onTop?.(top));
+  createEffect(card, (top) => void props.onTop?.(top));
   onCleanup(() => props.onTop?.(undefined));
 
   useDismiss(

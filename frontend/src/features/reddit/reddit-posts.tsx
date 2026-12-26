@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
+import { attached } from "../../lib/ref";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
@@ -58,7 +59,7 @@ export function Posts(props: {
   const { box, scroller } = placed;
 
   // Virtualised Feed with per-post measured heights so offscreen PostCards & videos unmount cleanly.
-  const [measureTick, setMeasureTick] = createSignal(0, { ownedWrite: true });
+  const [measureTick, setMeasureTick] = createSignal(0);
   let measureFrame = 0;
   onCleanup(() => cancelAnimationFrame(measureFrame));
   const noteHeight = (id: string, h: number) => {
@@ -177,14 +178,14 @@ export function Posts(props: {
                   <div
                     class="absolute inset-x-0 top-0"
                     style={{ transform: `translateY(${item().start}px)` }}
-                    ref={(el: HTMLDivElement) => {
+                    ref={attached((el: HTMLDivElement) => {
                       const id = item().post.id;
                       const ro = new ResizeObserver(() =>
                         noteHeight(id, el.getBoundingClientRect().height),
                       );
                       ro.observe(el);
-                      onCleanup(() => ro.disconnect());
-                    }}
+                      return () => ro.disconnect();
+                    })}
                   >
                     <PostCard {...card(p)} onOpenAt={(i) => press(p(), i)} />
                   </div>

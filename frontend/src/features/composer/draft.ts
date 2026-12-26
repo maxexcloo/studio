@@ -135,7 +135,7 @@ const saveSoon = () => {
 };
 
 /** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
-const [revision, setRevision] = createSignal(0, { ownedWrite: true });
+const [revision, setRevision] = createSignal(0);
 export { revision };
 const touch = () => {
   setRevision((r) => r + 1);
@@ -162,10 +162,7 @@ export const switchKind = (kind: Kind) =>
  * each puts back the draft as it was, the one it leaves going on the other stack.
  */
 type Step = { kind: Kind; draft: Draft };
-const [history, setHistory] = createSignal<{ undo: Step[]; redo: Step[] }>(
-  { undo: [], redo: [] },
-  { ownedWrite: true },
-);
+const [history, setHistory] = createSignal<{ undo: Step[]; redo: Step[] }>({ undo: [], redo: [] });
 export { history };
 const remember = (kind: Kind) =>
   setHistory((h) => ({

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from
 
 import type { StoreMedia } from "../../api/types.gen";
 import { play, releaseVideo } from "../../lib/play";
+import { attached } from "../../lib/ref";
 import { watchSeen } from "../../lib/seen";
 import { saveSound, sound } from "../../lib/sound";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
@@ -29,11 +30,9 @@ export function Clip(props: {
   alone?: boolean;
 }) {
   let video!: HTMLVideoElement;
-  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
-  const [framed, setFramed] = createSignal(false, { ownedWrite: true });
-  const [seen, setSeen] = createSignal(true, { ownedWrite: true });
+  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined);
+  const [framed, setFramed] = createSignal(false);
+  const [seen, setSeen] = createSignal(true);
   const on = createMemo(() => props.active && seen());
   const load = useLoading();
   createEffect(
@@ -57,12 +56,12 @@ export function Clip(props: {
   return (
     <>
       <video
-        ref={(v) => {
+        ref={attached((v: HTMLVideoElement) => {
           video = v;
           setMounted(v);
           load.video(v);
-          onCleanup(watchSeen(v, setSeen));
-        }}
+          return watchSeen(v, setSeen);
+        })}
         preload="auto"
         muted={sound.muted}
         loop

@@ -172,7 +172,7 @@ const fills = (media: Pick<StoreMedia, "width" | "height">, box: number) => {
  * rest when its shape is close and otherwise fits inside it.
  */
 export function CardFace(props: FaceProps) {
-  const [box, setBox] = createSignal(0, { ownedWrite: true });
+  const [box, setBox] = createSignal(0);
   let sizes: ResizeObserver | undefined;
   const measure = (el: HTMLDivElement) => {
     if (el.clientHeight) setBox(el.clientWidth / el.clientHeight);

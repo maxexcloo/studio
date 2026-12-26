@@ -9,7 +9,7 @@ import { noteLength } from "./clip-length";
 import { viewing } from "./open";
 
 /** The one video playing in a card, so starting another stops it. */
-const [playing, setPlaying] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+const [playing, setPlaying] = createSignal<string | undefined>(undefined);
 
 /**
  * A video in a card: its poster with Play, which plays it in place with the viewer's controls and

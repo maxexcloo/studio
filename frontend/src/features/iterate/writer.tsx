@@ -23,7 +23,7 @@ export function WriterChip() {
   const picked = () => (models.isSuccess && !listed(prefs.writer) ? "" : prefs.writer);
   const model = () => picked() || standard();
   mounted++;
-  createEffect(model, setWriter);
+  createEffect(model, (id) => void setWriter(id));
   onCleanup(() => {
     if (--mounted === 0) setWriter("");
   });

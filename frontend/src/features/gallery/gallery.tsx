@@ -41,7 +41,7 @@ export function Gallery(props: { kind: Kind }) {
   const pageName = () => galleryPage(props.kind);
   let openSearch = () => {};
   // A signal, so what reads the scroller follows it from the start, before the pane mounts.
-  const [pane, setPane] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });
+  const [pane, setPane] = createSignal<HTMLDivElement | undefined>(undefined);
   // What scrolls the gallery: the window while the page owns it, else its own pane.
   const view = () => (ownsWindow(pageName()) ? documentScroller() : pane());
   const c = () => choices(props.kind);

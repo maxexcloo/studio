@@ -44,7 +44,7 @@ export function Stage(props: {
   const ids = () => done().map((s) => s.media.id);
 
   let box!: HTMLDivElement, grid: HTMLDivElement | undefined;
-  const [size, setSize] = createSignal({ width: 0, height: 0 }, { ownedWrite: true });
+  const [size, setSize] = createSignal({ width: 0, height: 0 });
   onSettled(() => {
     const resize = new ResizeObserver(() =>
       setSize({ width: box.clientWidth, height: box.clientHeight }),

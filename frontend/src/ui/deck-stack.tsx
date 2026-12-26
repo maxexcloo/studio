@@ -65,23 +65,23 @@ export function Stack<T extends { id: string | number }>(props: {
   control: (c: StackControl) => void;
   onRested?: (rested: boolean) => void;
 }) {
-  const [leaving, setLeaving] = createSignal<T[]>([], { ownedWrite: true });
+  const [leaving, setLeaving] = createSignal<T[]>([]);
   const els = new Map<T["id"], HTMLElement>();
-  const [dragging, setDragging] = createSignal(false, { ownedWrite: true });
+  const [dragging, setDragging] = createSignal(false);
   // A card that has flown off is removed a frame before the next clip starts, as WebKit drops frames
   // doing both at once.
-  const [clearing, setClearing] = createSignal(false, { ownedWrite: true });
+  const [clearing, setClearing] = createSignal(false);
   let clearGen = 0;
   /** A card is under the finger, flying off or being removed. */
   const moving = createMemo(() => dragging() || leaving().length > 0 || clearing());
-  const [rested, setRested] = createSignal(false, { ownedWrite: true });
+  const [rested, setRested] = createSignal(false);
   createEffect(moving, (on) => {
     setRested(false);
     if (on) return;
     const t = setTimeout(() => setRested(true), REST);
     return () => clearTimeout(t);
   });
-  createEffect(rested, (r) => props.onRested?.(r));
+  createEffect(rested, (r) => void props.onRested?.(r));
   const gone = (id: T["id"]) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   // If Undo puts a mid-flight card back onto the stack, cancel its flight immediately so it becomes interactive.

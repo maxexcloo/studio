@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onSettled } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop, wide as roomy } from "../../lib/viewport";
@@ -18,20 +18,20 @@ export const stripShown = () => layout.strip;
 export const toggleStrip = () => saveLayout({ strip: !layout.strip });
 
 /** The solid bars' heights, which the media sits between: the header and the bottom bar. */
-const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
+const [bars, setBars] = createSignal({ top: 0, bottom: 0 });
 export { bars };
 /**
  * A bar's ref that keeps its height in `bars`, plus any `border` outside it: read as it mounts, so the
  * media opens clear of it, and no longer once it goes, so the next opening starts from it.
  */
-export const trackBar =
-  (edge: "top" | "bottom", border = 0) =>
-  (el: HTMLElement) => {
-    const measure = () => setBars((b) => ({ ...b, [edge]: el.offsetHeight + border }));
+export function trackBar(edge: "top" | "bottom", border = 0) {
+  let bar!: HTMLElement;
+  onSettled(() => {
+    const measure = () => setBars((b) => ({ ...b, [edge]: bar.offsetHeight + border }));
     const watch = new ResizeObserver(measure);
-    onSettled(() => {
-      measure();
-      watch.observe(el);
-    });
-    onCleanup(() => watch.disconnect());
-  };
+    measure();
+    watch.observe(bar);
+    return () => watch.disconnect();
+  });
+  return (el: HTMLElement) => void (bar = el);
+}

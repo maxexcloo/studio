@@ -34,7 +34,7 @@ import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
-  const [room, setRoom] = createSignal(0, { ownedWrite: true });
+  const [room, setRoom] = createSignal(0);
   createEffect(
     () => page() === "iterate" && !listing(),
     (shown) => {
@@ -128,7 +128,7 @@ export default function Iterate() {
     page() === "iterate" && !listing() && (desktop() || ownsWindow(ownerKey(false)));
   // The trail follows its newest step until the reader scrolls up, then holds the step they're on
   // as others load or change size above it. A sent step glides into view; all else is at once.
-  const [away, setAway] = createSignal(false, { ownedWrite: true });
+  const [away, setAway] = createSignal(false);
   let atEnd = true,
     glide = false,
     lastTop = 0,

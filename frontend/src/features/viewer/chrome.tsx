@@ -57,7 +57,7 @@ export function ViewerChrome(props: {
   const runPosition = useRunPosition(it);
   // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
   // painting over the gallery before PhotoSwipe's own transitions start.
-  const [shown, setShown] = createSignal(false, { ownedWrite: true });
+  const [shown, setShown] = createSignal(false);
   let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setShown(true))));
   onCleanup(() => cancelAnimationFrame(frame));
   // A comparison always shows its sides.

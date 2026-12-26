@@ -35,7 +35,7 @@ export function SearchField(props: {
 }) {
   const [text, setText] = createSignal(spot().q);
   const [active, setActive] = createSignal(false);
-  const [asked, setAsked] = createSignal("", { ownedWrite: true });
+  const [asked, setAsked] = createSignal("");
   let root: HTMLDivElement | undefined;
   // The field follows the listing, as Back or a cleared search changes it.
   createEffect(

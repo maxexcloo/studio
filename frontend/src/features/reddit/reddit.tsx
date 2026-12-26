@@ -74,7 +74,7 @@ export default function Reddit() {
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
   /** The post the viewer has stepped to. */
-  const [seen, setSeen] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const [seen, setSeen] = createSignal<string | undefined>(undefined);
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);

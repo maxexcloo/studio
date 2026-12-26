@@ -3,6 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { createContext, createMemo, createSignal, flush, untrack, useContext } from "solid-js";
 
 import { firstReady } from "../../data/models";
+import { ready } from "../../queries/client";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
@@ -90,7 +91,9 @@ export function readCurrent() {
     const wanted = draft().model || defaultModel();
     return wanted && picked() && picked()!.id !== wanted ? wanted : "";
   };
-  return { list, current, missing };
+  /** Whether `current` can be read without waiting, as another query's options must. */
+  const settled = () => models.settled() && work.isSuccess;
+  return { list, current, missing, settled };
 }
 
 /** One reading of `readCurrent` for the whole composer, which its chips share. */
@@ -212,12 +215,14 @@ export function useGenerate() {
   const navigate = useNavigate();
   const submit = useSubmit(),
     compare = useCompareRun();
-  const { current, list, missing } = useCurrent();
+  const { current, list, missing, settled } = useCurrent();
   const count = useCount();
   const length = useLength(current);
   // Only fetched while an enabled LoRA could be one the model can't use.
   const fits = useLoraNames(() =>
-    current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
+    settled() && current()?.caps.loras && draft().loras.some((l) => l.enabled)
+      ? current()?.id
+      : undefined,
   );
   const blocks = () => blockers(draft(), current(), list());
   const reasons = () => blocks().map((b) => b.why);
@@ -233,7 +238,7 @@ export function useGenerate() {
   // the account's choices it showed, so a rerun repeats it.
   const sendable = (): Draft => {
     const d = draft(),
-      fit = fits.data;
+      fit = ready(fits);
     return {
       ...d,
       loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,

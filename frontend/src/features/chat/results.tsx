@@ -211,7 +211,7 @@ export function Results(props: {
     { equals: (a, b) => a.length === b.length && a.every((m, i) => m.id === b[i]!.id) },
   );
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
-  const [mounted, setMounted] = createSignal(0, { ownedWrite: true });
+  const [mounted, setMounted] = createSignal(0);
   createEffect(
     () => mounted() < made().length,
     (more) => (more ? eachFrame(() => setMounted((n) => n + STEP)) : undefined),

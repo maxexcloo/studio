@@ -91,19 +91,17 @@ export default function Viewer() {
   const paged = createMemo<StoreMedia[]>((was) =>
     source.isPending ? (was ?? []) : loaded(source),
   );
-  const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
+  const [list, setList] = createSignal<StoreMedia[]>([]);
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
-  const [ui, setUi] = createSignal(false, { ownedWrite: true });
-  const [started, setStarted] = createSignal(false, { ownedWrite: true });
+  const [ui, setUi] = createSignal(false);
+  const [started, setStarted] = createSignal(false);
   useFullScreen(ui, setUi, started);
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
-  const [opened, setOpened] = createSignal(false, { ownedWrite: true });
-  const [closing, setClosing] = createSignal(false, { ownedWrite: true });
-  const [sheet, setSheet] = createSignal(false, { ownedWrite: true });
-  const [last, setLast] = createSignal(false, { ownedWrite: true });
-  const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
+  const [opened, setOpened] = createSignal(false);
+  const [closing, setClosing] = createSignal(false);
+  const [sheet, setSheet] = createSignal(false);
+  const [last, setLast] = createSignal(false);
+  const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined);
   // Run Again's job and the item it was started on.
   const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
   const id = () => Number(params.id);

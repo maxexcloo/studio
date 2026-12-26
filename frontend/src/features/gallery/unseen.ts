@@ -19,7 +19,7 @@ export function useUnseen(kind: () => Kind) {
   const list = useMediaList(() => ({ kind: kind(), sort: "newest" }));
   const prefs = usePreferences();
   const save = useSavePreferences();
-  const [atTop, setAtTop] = createSignal(true, { ownedWrite: true });
+  const [atTop, setAtTop] = createSignal(true);
   const key = () => SEEN[kind()];
   const plain = () =>
     c().view === "all" &&
@@ -31,7 +31,7 @@ export function useUnseen(kind: () => Kind) {
   const seen = () => (prefs.isSuccess ? prefs.data?.[key()] : undefined);
   const shown = () => page() === galleryPage(kind());
   // The last-seen time as the page opened; leaving the page forgets it, so the next visit counts afresh.
-  const [visit, setVisit] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+  const [visit, setVisit] = createSignal<number | undefined>(undefined);
   createEffect(
     () => (shown() && prefs.isSuccess ? (seen() ?? 0) : undefined),
     (at) => {

@@ -136,7 +136,7 @@ export function Deck(props: {
     reset();
     props.onJudge(c, action, judged);
   };
-  onSettled(() => props.control?.({ accept: () => judge("accept") }));
+  onSettled(() => void props.control?.({ accept: () => judge("accept") }));
   /** A picture zooms in the viewer, which opens over the deck. */
   const zoom = () => {
     const m = media();

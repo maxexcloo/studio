@@ -54,11 +54,8 @@ export function Modal(props: {
     frame: HTMLDivElement | undefined,
     body: HTMLDivElement | undefined;
   const layer = () => (props.top ? "z-(--layer-submenu)" : "z-(--z-index-overlay)");
-  const [present, setPresent] = createSignal(
-    untrack(() => props.open),
-    { ownedWrite: true },
-  );
-  const [exiting, setExiting] = createSignal(false, { ownedWrite: true });
+  const [present, setPresent] = createSignal(untrack(() => props.open));
+  const [exiting, setExiting] = createSignal(false);
   const backdrop = useOverlay(
     () => props.open && !props.routed,
     () => props.onOpenChange(false),
@@ -116,7 +113,7 @@ export function Modal(props: {
               data-exiting={exiting() ? "true" : undefined}
             >
               <Dialog.Content
-                ref={fluid}
+                ref={fluid()}
                 class={[
                   "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
                   widths[props.size ?? "md"],

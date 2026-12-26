@@ -117,8 +117,8 @@ export function Grid(props: GridProps) {
     accept: (m) => props.onAccept && (() => props.onAccept!(m)),
   });
   const rating = useRating();
-  const [width, setWidth] = createSignal(0, { ownedWrite: true });
-  const [margin, setMargin] = createSignal(0, { ownedWrite: true });
+  const [width, setWidth] = createSignal(0);
+  const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.
   const fold = innerHeight;
   const cells = createSettled(() => props.cells),
@@ -133,7 +133,7 @@ export function Grid(props: GridProps) {
   const shown = () => props.shown;
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
-  const [release, setRelease] = createSignal(0, { ownedWrite: true });
+  const [release, setRelease] = createSignal(0);
   let font = 0,
     made: readonly unknown[] = [],
     motion: Motion | undefined,

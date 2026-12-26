@@ -13,7 +13,7 @@ import { cachedMedia, lastDeleted, useItem } from "../../queries/media";
  */
 export function useLiveItem(id: () => number, list: () => StoreMedia[]) {
   useItem(id);
-  const [changes, setChanges] = createSignal(0, { ownedWrite: true });
+  const [changes, setChanges] = createSignal(0);
   onCleanup(
     queryClient.getQueryCache().subscribe((event) => {
       if ((event.type === "updated" && event.action.type === "success") || event.type === "removed")
