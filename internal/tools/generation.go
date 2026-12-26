@@ -190,10 +190,61 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, invalid(problem)
 		}
 	}
-	// A prompt Taste refuses is refused with the LoRAs' strengths, below, so one rewrite fixes both.
-	refused := s.wanted(ctx, a, true, prompts...)
-	if refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
-		return nil, refused
+	// Check prompts individually so a multi-prompt batch queues valid items and reports only the
+	// rejected ones, instead of throwing away a whole batch when one prompt fails validation.
+	type rejectedPrompt struct {
+		Prompt int    `json:"prompt"`
+		Title  string `json:"title,omitempty"`
+		Reason string `json:"reason"`
+	}
+	var rejected []rejectedPrompt
+	var refused error
+	if len(prompts) > 1 {
+		validPrompts := make([]string, 0, len(prompts))
+		validTitles := make([]string, 0, len(args.Titles))
+		for i, prompt := range prompts {
+			var title string
+			if i < len(args.Titles) {
+				title = strings.TrimSpace(args.Titles[i])
+			}
+			var problem string
+			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
+				problem = "each prompt must be non-empty text under 16 KiB"
+			} else if err := s.wanted(ctx, a, true, prompt); err != nil {
+				if !errors.Is(err, plugin.ErrToolArguments) {
+					return nil, err
+				}
+				problem = strings.TrimPrefix(err.Error(), plugin.ErrToolArguments.Error()+": ")
+			}
+			if problem != "" {
+				rejected = append(rejected, rejectedPrompt{Prompt: i + 1, Title: title, Reason: problem})
+				continue
+			}
+			validPrompts = append(validPrompts, prompt)
+			if len(args.Titles) > 0 {
+				validTitles = append(validTitles, title)
+			}
+		}
+		if len(validPrompts) == 0 {
+			// Every prompt failed: return the combined Taste refusal (paired with LoRA errors below) or first problem.
+			if refused = s.wanted(ctx, a, true, prompts...); refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
+				return nil, refused
+			}
+			if refused == nil && len(rejected) > 0 {
+				return nil, invalid(rejected[0].Reason)
+			}
+		} else if len(rejected) > 0 {
+			prompts = validPrompts
+			if len(args.Titles) > 0 {
+				args.Titles = validTitles
+			}
+		}
+	} else {
+		// Single-prompt call: a prompt Taste refuses is refused with the LoRAs' strengths below.
+		refused = s.wanted(ctx, a, true, prompts...)
+		if refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
+			return nil, refused
+		}
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -223,9 +274,6 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle || slices.ContainsFunc(args.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
 		return nil, invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
 	}
-	if len(args.Titles) > 0 && len(args.Titles) != len(prompts) {
-		return nil, invalid("give titles one name for each prompt")
-	}
 	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
 	}
@@ -240,7 +288,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	subjects := make([]string, len(prompts))
 	for i := range prompts {
-		if len(args.Titles) > 0 {
+		if i < len(args.Titles) {
 			subjects[i] = strings.TrimSpace(args.Titles[i])
 		}
 		subjects[i] = cmp.Or(subjects[i], strings.TrimSpace(args.Title))
@@ -374,7 +422,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 				job := in.Job(kind, provider)
 				job.Model = model
-				if len(args.Titles) > 0 {
+				if i < len(args.Titles) {
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
 				}
 				job.Run, job.SetTitle, job.SetNotes = run, subjects[i], args.Notes
@@ -402,6 +450,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if len(dropped) > 0 {
 			out["dropped"] = dropped
 		}
+		if len(rejected) > 0 {
+			out["rejected"] = rejected
+		}
 		return out, nil
 	}
 	key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.Run(ctx), raw)
@@ -419,6 +470,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if len(dropped) > 0 {
 		out["dropped"] = dropped
+	}
+	if len(rejected) > 0 {
+		out["rejected"] = rejected
 	}
 	if mcp {
 		if out["guides"], err = s.newGuides(ctx, a, entries, args.Kind, models); err != nil {
@@ -486,24 +540,44 @@ func (s services) wanted(ctx context.Context, a store.Account, whole bool, promp
 	if s.Taste == nil || s.Taste.Broken == nil {
 		return nil
 	}
-	// One refusal names every word broken in every prompt, so one rewrite fixes them all.
+	// One refusal names every word broken in every prompt, with prompt numbers for batches so one
+	// targeted rewrite fixes them all.
 	var nevers, missings []string
-	for _, prompt := range prompts {
+	var neverAt, missingAt []string
+	for i, prompt := range prompts {
 		never, missing, err := s.Taste.Broken(ctx, a.ID, prompt)
 		if err != nil {
 			return err
 		}
 		nevers = append(nevers, never...)
+		if len(prompts) > 1 {
+			if q := quoted(never); len(q) > 0 {
+				neverAt = append(neverAt, fmt.Sprintf("prompt %d: %s", i+1, strings.Join(q, ", ")))
+			}
+		}
 		if whole {
 			missings = append(missings, missing...)
+			if len(prompts) > 1 {
+				if q := quoted(missing); len(q) > 0 {
+					missingAt = append(missingAt, fmt.Sprintf("prompt %d: %s", i+1, strings.Join(q, ", ")))
+				}
+			}
 		}
 	}
 	var problems []string
 	if nevers = quoted(nevers); len(nevers) > 0 {
-		problems = append(problems, "the user's taste never includes "+strings.Join(nevers, ", ")+"; rewrite the prompts without them")
+		where := ""
+		if len(neverAt) > 0 {
+			where = " (" + strings.Join(neverAt, "; ") + ")"
+		}
+		problems = append(problems, "the user's taste never includes "+strings.Join(nevers, ", ")+where+"; rewrite the prompts without them")
 	}
 	if missings = quoted(missings); len(missings) > 0 {
-		problems = append(problems, "the user's taste always includes "+strings.Join(missings, ", ")+"; rewrite the prompts with them")
+		where := ""
+		if len(missingAt) > 0 {
+			where = " (" + strings.Join(missingAt, "; ") + ")"
+		}
+		problems = append(problems, "the user's taste always includes "+strings.Join(missings, ", ")+where+"; rewrite the prompts with them")
 	}
 	if len(problems) > 0 {
 		return plugin.Ruled{Rule: "taste", Err: invalid(strings.Join(problems, "; "))}

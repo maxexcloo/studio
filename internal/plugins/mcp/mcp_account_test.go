@@ -113,8 +113,9 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 			t.Fatalf("each prompt's result should take its own title: %q, want %q (%v)", item.Title, want, err)
 		}
 	}
-	if reply := call("generate", `{"prompts":["a wattle","a banksia"],"titles":["Wattle"]}`, nil); !reply.IsError {
-		t.Fatalf("titles should be one for each prompt: %+v", reply)
+	// Mismatched titles apply to matching indices rather than rejecting a whole batch.
+	if reply := call("generate", `{"prompts":["a wattle","a banksia"],"titles":["Wattle"],"dry_run":true}`, nil); reply.IsError {
+		t.Fatalf("short titles list should not reject batch: %+v", reply)
 	}
 	var mine, theirs struct{ Jobs []store.Job }
 	call("queue", `{"chat":true}`, &mine)

@@ -79,14 +79,21 @@ func TestVerdictChoices(t *testing.T) {
 func TestDeckMixAndTurns(t *testing.T) {
 	t.Parallel()
 	p := personal{MixNew: 40, MixComparisons: 30, MixExisting: 30}
-	if order := deckOrder(map[string]int{}, p); strings.Join(order, ",") != "new,comparison,existing" {
+	if order := deckOrder(map[string]int{}, "image", p); strings.Join(order, ",") != "new,comparison,existing" {
 		t.Fatalf("an empty deck starts with the largest share: %v", order)
 	}
-	if order := deckOrder(map[string]int{"new": 8, "comparison": 1, "existing": 1}, p); order[0] == "new" {
+	if order := deckOrder(map[string]int{"new": 8, "comparison": 1, "existing": 1}, "image", p); order[0] == "new" {
 		t.Fatalf("the share furthest behind goes first: %v", order)
 	}
-	if order := deckOrder(map[string]int{}, personal{MixExisting: 100}); strings.Join(order, ",") != "existing" {
+	// Videos scale comparisons down so 1 comparison in 10 cards already satisfies their share.
+	if order := deckOrder(map[string]int{"new": 4, "comparison": 1, "existing": 4}, "video", p); order[0] == "comparison" {
+		t.Fatalf("video comparisons should not lead once at ~10%% share: %v", order)
+	}
+	if order := deckOrder(map[string]int{}, "image", personal{MixExisting: 100}); strings.Join(order, ",") != "existing" {
 		t.Fatalf("sources at zero are off: %v", order)
+	}
+	if order := deckOrder(map[string]int{}, "video", personal{MixComparisons: 100}); strings.Join(order, ",") != "comparison" {
+		t.Fatalf("100%% comparison stays enabled for video: %v", order)
 	}
 	turns := 0
 	for n := range 100 {

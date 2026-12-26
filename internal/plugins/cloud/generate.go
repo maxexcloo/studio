@@ -138,7 +138,9 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	} else {
 		dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer dlCancel()
-		content, err = p.downloadClient().Download(dlCtx, result.URL, p.hosts)
+		content, err = retryTransient(dlCtx, func() (io.ReadCloser, error) {
+			return p.downloadClient().Download(dlCtx, result.URL, p.hosts)
+		})
 		if err != nil {
 			return userError(err)
 		}
@@ -211,7 +213,9 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				}
 				dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
 				defer dlCancel()
-				content, err := p.downloadClient().Download(dlCtx, asset, p.hosts)
+				content, err := retryTransient(dlCtx, func() (io.ReadCloser, error) {
+					return p.downloadClient().Download(dlCtx, asset, p.hosts)
+				})
 				if err != nil {
 					return userError(err)
 				}
