@@ -26,7 +26,7 @@ export const toggleFollow = (username: string) =>
     )
     .then(
       (r) => void queryClient.setQueryData(civitaiKeys.follows, r),
-      () => void toast.error("Couldn't change who you follow"),
+      () => void toast.error("Couldn't change who you follow."),
     );
 
 /** The creators the account follows, which Studio keeps as Civitai's own follows need its sign-in. */

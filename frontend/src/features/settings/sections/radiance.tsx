@@ -10,9 +10,10 @@ import { collate } from "../../../lib/sort";
 import { useRadianceHistory } from "../../../queries/admin";
 import { useModelNameOrId } from "../../../queries/models";
 import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
+import { Empty, LoadingState } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { Meter } from "../../../ui/progress";
 import { ShowMenu } from "../../../ui/show-menu";
 import { type Stat, StatTable, Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
@@ -37,11 +38,18 @@ const STATES: Record<string, string> = {
 const STATE_ORDER: Record<string, number> = {
   failed: 0,
   loading: 1,
-  waiting: 2,
-  resident: 3,
-  parked: 4,
-  cold: 5,
+  closing: 2,
+  waiting: 3,
+  resident: 4,
+  parked: 5,
+  cold: 6,
 };
+
+const BAR_TONES = {
+  default: "bg-foreground/70",
+  warning: "bg-warning",
+  danger: "bg-danger",
+} as const;
 
 const GiB = 2 ** 30;
 const fmtGib = (bytes: number | undefined) =>
@@ -185,38 +193,63 @@ export default function Radiance() {
           </Button>
         }
       />
-      <Show
-        when={history.isPending || history.data?.available}
-        fallback={
-          <Empty icon={Activity} hint={history.data?.error || "Radiance did not answer."}>
-            Radiance Unavailable
-          </Empty>
-        }
-      >
-        <div class="space-y-4">
-          <Show when={overviewStats().some(([, v]) => v)}>
-            <Group
-              title="Overview"
-              note={
-                history.data && !history.data.historyAvailable ? "Live Snapshot Only" : undefined
+      <Show when={!history.isPending} fallback={<LoadingState label="Loading Radiance" />}>
+        <Show
+          when={!history.isError && history.data?.available}
+          fallback={
+            <Empty
+              icon={Activity}
+              hint={
+                history.isError
+                  ? "Couldn't read Radiance telemetry."
+                  : history.data?.error || "Radiance did not answer."
+              }
+              action={
+                <Button variant="secondary" onClick={() => void history.refetch()}>
+                  Try Again
+                </Button>
               }
             >
-              <div class="py-3">
-                <Stats stats={overviewStats()} />
-              </div>
-            </Group>
+              Radiance Unavailable
+            </Empty>
+          }
+        >
+          <Show
+            when={overviewStats().some(([, v]) => v) || cards().length || modelRows().length}
+            fallback={
+              <Empty icon={Activity} hint="Live telemetry for accelerators and models shows here.">
+                No Telemetry Yet
+              </Empty>
+            }
+          >
+            <div class="space-y-4">
+              <Show when={overviewStats().some(([, v]) => v)}>
+                <Group
+                  title="Overview"
+                  note={
+                    history.data && !history.data.historyAvailable
+                      ? "Live Snapshot Only"
+                      : undefined
+                  }
+                >
+                  <div class="py-3">
+                    <Stats stats={overviewStats()} />
+                  </div>
+                </Group>
+              </Show>
+              <For each={cards()} keyed={(c) => c.card}>
+                {(card) => (
+                  <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
+                )}
+              </For>
+              <Show when={modelRows().length}>
+                <Group collapsible title="Models" note={modelRows().length}>
+                  <StatTable nameLabel="Model" rows={modelRows()} />
+                </Group>
+              </Show>
+            </div>
           </Show>
-          <For each={cards()} keyed={(c) => c.card}>
-            {(card) => (
-              <AcceleratorCard card={card()} columns={history.data?.columns ?? undefined} />
-            )}
-          </For>
-          <Show when={modelRows().length}>
-            <Group collapsible title="Models" note={modelRows().length}>
-              <StatTable nameLabel="Model" rows={modelRows()} />
-            </Group>
-          </Show>
-        </div>
+        </Show>
       </Show>
     </>
   );
@@ -244,17 +277,38 @@ function AcceleratorCard(props: {
     }
     return 0;
   };
-  const freeBytes = () => {
-    const card = c();
-    if (card.vramBytes && card.usedBytes !== undefined) {
-      return Math.max(0, card.vramBytes - card.usedBytes);
-    }
-    return card.freeBytes ?? 0;
+  const usedPct = () => {
+    const total = c().vramBytes ?? 0;
+    return total > 0 ? Math.min(100, Math.round((usedBytes() / total) * 100)) : 0;
+  };
+  const tone = () => {
+    const total = c().vramBytes ?? 0;
+    if (total > 0 && usedPct() >= 95) return "danger" as const;
+    if (total > 0 && usedPct() >= 85) return "warning" as const;
+    return "default" as const;
+  };
+  const cue = () => {
+    const total = c().vramBytes ?? 0;
+    if (total > 0 && usedPct() >= 95) return "Full";
+    if (total > 0 && usedPct() >= 85) return "Tight";
+    return "";
   };
   const note = () => {
     const card = c();
     if (card.vramBytes) {
-      return `${gib(freeBytes() / GiB)} Free of ${gib(card.vramBytes / GiB)}`;
+      return (
+        <>
+          {gib(usedBytes() / GiB)} / {gib(card.vramBytes / GiB)} ({usedPct()}%)
+          <Show when={cue()}>
+            {(label) => (
+              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
+                {" "}
+                · {label()}
+              </span>
+            )}
+          </Show>
+        </>
+      );
     }
     if (card.freeBytes !== undefined) {
       return `${gib(card.freeBytes / GiB)} Free`;
@@ -314,7 +368,7 @@ function AcceleratorCard(props: {
     if (card.tempMemC !== undefined) {
       list.push({
         key: "tmem",
-        label: "Memory Temp",
+        label: "Memory Temperature",
         value: `${Math.round(card.tempMemC)} °C`,
         series: col("tmem"),
       });
@@ -345,14 +399,34 @@ function AcceleratorCard(props: {
       <div class="space-y-3 py-3">
         <Show when={(c().vramBytes ?? 0) > 0}>
           <div class="space-y-1">
-            <div class="flex h-2 w-full overflow-hidden rounded-full bg-default">
-              <Show when={radiancePct() > 0}>
-                <div class="h-full bg-accent" style={{ width: `${radiancePct()}%` }} />
-              </Show>
-              <Show when={otherPct() > 0}>
+            <Show
+              when={otherPct() > 0}
+              fallback={
+                <Meter
+                  label={`Card ${c().card} Memory Used`}
+                  value={usedBytes()}
+                  max={c().vramBytes!}
+                  tone={tone()}
+                />
+              }
+            >
+              <div
+                role="meter"
+                aria-label={`Card ${c().card} Memory Used`}
+                aria-valuemin={0}
+                aria-valuemax={c().vramBytes!}
+                aria-valuenow={usedBytes()}
+                class="flex h-1.5 w-full overflow-hidden rounded-full bg-default"
+              >
+                <Show when={radiancePct() > 0}>
+                  <div
+                    class={["h-full", BAR_TONES[tone()]]}
+                    style={{ width: `${radiancePct()}%` }}
+                  />
+                </Show>
                 <div class="h-full bg-muted/40" style={{ width: `${otherPct()}%` }} />
-              </Show>
-            </div>
+              </div>
+            </Show>
             <Show when={(c().processBytes ?? 0) > 0}>
               <div class="flex flex-wrap gap-x-4 text-xs text-muted tabular-nums">
                 <span>Radiance {gib((c().processBytes ?? 0) / GiB)}</span>

@@ -337,7 +337,9 @@ function Setting(props: {
         {leaves()}
         {restartNote()}
         {props.unavailable ? " Cloud models are unavailable." : ""}
-        {s().waiting && !waitingEnv() ? ` ${s().waiting}.` : ""}
+        {s().waiting && !waitingEnv()
+          ? ` ${s().waiting!.endsWith(".") ? s().waiting : `${s().waiting}.`}`
+          : ""}
         {props.waits ? ` ${props.waits}` : ""}
         <Show when={page()}>
           {(href) => (

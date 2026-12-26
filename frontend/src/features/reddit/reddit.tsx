@@ -181,7 +181,7 @@ export default function Reddit() {
     (at) => void setPlace("reddit", at),
   );
   const failed = () => {
-    toast.error("Couldn't open that post");
+    toast.error("Couldn't open that post.");
     setLinked(undefined);
   };
   // A pasted link's post opens once it answers.

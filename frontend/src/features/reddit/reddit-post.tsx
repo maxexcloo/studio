@@ -242,9 +242,9 @@ export function PostDetails(props: {
       <FactSection
         title="Generation"
         rows={[
+          ["Guidance", metadata()?.guidance],
           ["Made With", metadata()?.tool],
           ["Model", metadata()?.model],
-          ["Guidance", metadata()?.guidance],
           ["Sampler", metadata()?.sampler],
           ["Scheduler", metadata()?.scheduler],
           ["Seed", metadata()?.seed],
@@ -262,21 +262,6 @@ export function PostDetails(props: {
         title="Origin"
         rows={[
           [
-            "From",
-            "Reddit",
-            {
-              href: props.reddit.link(props.post),
-              title: "Open on Reddit",
-              open: () =>
-                void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer"),
-            },
-          ],
-          [
-            "Subreddit",
-            `r/${props.post.subreddit}`,
-            place(`r/${props.post.subreddit}`, `/r/${props.post.subreddit}`),
-          ],
-          [
             "Author",
             props.post.author && `u/${props.post.author}`,
             props.post.author
@@ -286,9 +271,24 @@ export function PostDetails(props: {
                 )
               : undefined,
           ],
+          ["Comments", compact(counts().comments)],
+          [
+            "From",
+            "Reddit",
+            {
+              href: props.reddit.link(props.post),
+              title: "Open on Reddit",
+              open: () =>
+                void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer"),
+            },
+          ],
           ["Posted", dateTime(props.post.created * 1000)],
           ["Score", counts().score === undefined ? undefined : compact(counts().score!)],
-          ["Comments", compact(counts().comments)],
+          [
+            "Subreddit",
+            `r/${props.post.subreddit}`,
+            place(`r/${props.post.subreddit}`, `/r/${props.post.subreddit}`),
+          ],
         ]}
       />
       <FactSection

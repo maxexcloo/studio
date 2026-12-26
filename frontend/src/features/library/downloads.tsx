@@ -76,8 +76,8 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
     const m = ready(model),
       v = version();
     if (!link() || !m || !v) return;
-    if (!installable(m.type)) return as() ? "Studio installs LoRAs from Civitai" : undefined;
-    if (v.earlyAccess) return "This version is in early access on Civitai";
+    if (!installable(m.type)) return as() ? "Studio installs LoRAs from Civitai." : undefined;
+    if (v.earlyAccess) return "This version is in early access on Civitai.";
   };
   const preview = () => {
     const m = ready(model),
@@ -129,7 +129,7 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
   return (
     <Modal
       open={props.open}
-      onOpenChange={props.onClose}
+      onOpenChange={(open) => !open && props.onClose()}
       title={as() === "model" ? "New Model" : as() === "lora" ? "New LoRA" : "New File"}
       size="md"
       footer={

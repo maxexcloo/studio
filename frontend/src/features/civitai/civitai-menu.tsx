@@ -286,8 +286,8 @@ const withSample = (v: CivitaiModelVersion, then: (item: CivitaiItem) => void) =
   const first = v.images?.[0];
   if (!first?.id) return;
   void readSamples([first.id]).then(
-    ([item]) => (item ? then(item) : void toast.error("Couldn't read that sample")),
-    () => void toast.error("Couldn't read that sample"),
+    ([item]) => (item ? then(item) : void toast.error("Couldn't read that sample.")),
+    () => void toast.error("Couldn't read that sample."),
   );
 };
 
@@ -316,8 +316,8 @@ const sampleImports = (m: Model, v: CivitaiModelVersion, handoff: Handoff): Exte
                 (items) =>
                   items.length
                     ? handoff.importAll(items)
-                    : void toast.error("Couldn't read those samples"),
-                () => void toast.error("Couldn't read those samples"),
+                    : void toast.error("Couldn't read those samples."),
+                () => void toast.error("Couldn't read those samples."),
               ),
         },
       ]

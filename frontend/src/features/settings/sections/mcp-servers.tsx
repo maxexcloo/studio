@@ -53,7 +53,7 @@ export function Servers() {
       toggle: true,
       onSelect: () => void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
     },
-    { label: "Edit…", icon: <Icon of={Pencil} />, divider: true, onSelect: () => edit(server) },
+    { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: () => edit(server) },
     { label: "Tools…", icon: <Icon of={Wrench} />, onSelect: () => setListing(server.id) },
     {
       label: "Remove",

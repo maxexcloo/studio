@@ -23,7 +23,7 @@ export function PersonSettings(props: {
   return (
     <Modal
       open={props.open}
-      onOpenChange={props.onClose}
+      onOpenChange={(open) => !open && props.onClose()}
       title={`${props.account.name}'s Settings`}
       size="xl"
     >

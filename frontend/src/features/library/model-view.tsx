@@ -83,8 +83,9 @@ export const RadianceCard = (props: {
     title={props.title}
     size="lg"
     footer={
-      <DialogFooter>
-        <CopyButton variant="secondary" text={JSON.stringify(props.card, null, 2)} />
+      <DialogFooter
+        leading={<CopyButton variant="secondary" text={JSON.stringify(props.card, null, 2)} />}
+      >
         <Button onClick={() => props.onClose()}>Done</Button>
       </DialogFooter>
     }

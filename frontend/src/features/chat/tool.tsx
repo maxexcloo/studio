@@ -441,7 +441,14 @@ function Generation(props: {
         <span class="shrink-0 font-medium">{label()}</span>
         <span class="min-w-0 flex-1 truncate text-muted">{detail()}</span>
         <Show when={made().length}>
-          <Button variant="ghost" size="sm" tone="muted" class="-my-1 shrink-0" onClick={open}>
+          <Button
+            variant="ghost"
+            size="sm"
+            tone="muted"
+            title="Shows these results in the gallery."
+            class="-my-1 shrink-0"
+            onClick={open}
+          >
             Open
           </Button>
         </Show>

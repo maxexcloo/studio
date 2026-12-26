@@ -164,6 +164,17 @@ export function Details(props: {
         <div>
           <Facts
             rows={[
+              // A card made from one item links to it below instead.
+              ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
+              ["Dream's Review", review()],
+              ["Failed", props.card.error && "Couldn't make every result."],
+              // A result names its model under Generation below.
+              ["Model", !props.media && modelOf(props.card, modelName)],
+              [
+                "Project",
+                props.project &&
+                  link(`/dream-settings/projects?project=${props.project.id}`, props.project.name),
+              ],
               [
                 "Source",
                 <>
@@ -171,18 +182,7 @@ export function Details(props: {
                   <Show when={taste()}> · {link("/dream-settings/taste", "Open Taste")}</Show>
                 </>,
               ],
-              [
-                "Project",
-                props.project &&
-                  link(`/dream-settings/projects?project=${props.project.id}`, props.project.name),
-              ],
-              // A card made from one item links to it below instead.
-              ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
               ["Styles", inputs()?.styles],
-              // A result names its model under Generation below.
-              ["Model", !props.media && modelOf(props.card, modelName)],
-              ["Dream's Review", review()],
-              ["Failed", props.card.error && "Couldn't make every result."],
             ]}
           />
         </div>

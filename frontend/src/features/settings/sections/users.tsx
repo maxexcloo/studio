@@ -281,7 +281,7 @@ export default function Users() {
               {(c) => (
                 <Confirm
                   open={!!dialog()}
-                  onOpenChange={close}
+                  onOpenChange={(open) => !open && close()}
                   title={c().title}
                   action={c().title}
                   danger

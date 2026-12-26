@@ -195,6 +195,7 @@ function Body(props: { project: DreamProject }) {
                   <Button
                     variant="secondary"
                     size="sm"
+                    title="Detaches this chat from the project."
                     onClick={() => attach.mutate({ chat: c.chatId })}
                   >
                     Remove
@@ -355,6 +356,7 @@ function Sources(props: { project: number }) {
                 <Button
                   variant="secondary"
                   size="sm"
+                  title="Removes this source; imported items stay."
                   onClick={() => remove.mutate({ project: props.project, source: s.id })}
                 >
                   Remove

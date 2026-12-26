@@ -6,6 +6,7 @@ import { useSaveWorkDefaults } from "../../queries/admin";
 import { noop, reportError } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import {
+  hasPlugin,
   useAppSettings,
   useDeployment,
   useMe,
@@ -41,9 +42,9 @@ const SIGN_IN: Record<string, [name: string, hint: string]> = {
 };
 
 const SIGN_IN_OPTIONS = [
-  { value: "single-user", label: "Single-User", description: "One person, no password" },
-  { value: "local", label: "Studio Passwords", description: "Usernames & passwords" },
-  { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider" },
+  { value: "single-user", label: "Single-User", description: "One person, no password." },
+  { value: "local", label: "Studio Passwords", description: "Usernames & passwords." },
+  { value: "oidc", label: "Single Sign-On", description: "OpenID Connect provider." },
 ];
 
 const lockReason = (s?: HttpapiAppSetting) => {
@@ -226,8 +227,8 @@ export function AccountStep(props: StepProps) {
           label="Public Address"
           hint={
             canEdit("server.public-url")
-              ? `Origin browsers and MCP clients use to reach Studio.${find("server.public-url")?.restart ? " Applies once Studio restarts." : ""}`
-              : `Origin browsers and MCP clients use. ${lockedNote("server.public-url")}`
+              ? `Origin browsers${hasPlugin(me, "mcp") ? " and MCP clients" : ""} use to reach Studio.${find("server.public-url")?.restart ? " Applies once Studio restarts." : ""}`
+              : `Origin browsers${hasPlugin(me, "mcp") ? " and MCP clients" : ""} use. ${lockedNote("server.public-url")}`
           }
           value={publicUrl()}
           placeholder="https://studio.example.org"
@@ -341,8 +342,9 @@ export function ModelsStep(props: StepProps) {
         </Show>
         <div class="space-y-2">
           <p class="px-1 text-xs text-muted">
-            Optional helpers unlock prompt rewriting &amp; Chat (Writing), automatic titles, tags
-            &amp; Dream reviews (Vision), and Similar search &amp; Taste (Embedding).
+            Optional helpers unlock prompt rewriting{hasPlugin(me, "chat") ? " and Chat" : ""}{" "}
+            (Writing), automatic titles, tags{hasPlugin(me, "dream") ? " and Dream reviews" : ""}{" "}
+            (Vision), and Similar search{hasPlugin(me, "taste") ? " and Taste" : ""} (Embedding).
           </p>
           <Placed
             section="assistant"

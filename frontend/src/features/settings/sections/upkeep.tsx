@@ -196,7 +196,9 @@ export default function Upkeep() {
                 label="Embeddings"
                 hint={
                   u().refusal
-                    ? `${u().refusal}.`
+                    ? u().refusal!.endsWith(".")
+                      ? u().refusal
+                      : `${u().refusal}.`
                     : u().vectorsOn
                       ? "Results still waiting for an embedding."
                       : "Off"

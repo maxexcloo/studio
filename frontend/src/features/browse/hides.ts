@@ -75,7 +75,7 @@ export function unhide(source: Source, ...refs: HideRef[]) {
         ? api.request("DELETE /api/plugins/civitai/hides/{kind}/{key}", { params })
         : api.request("DELETE /api/plugins/reddit/hides/{kind}/{key}", { params });
     }),
-  ).catch(() => void toast.error("Couldn't show that again"));
+  ).catch(() => void toast.error("Couldn't show that again."));
 }
 
 function applyHide(source: Source, hidden: Hide[]) {
@@ -108,11 +108,11 @@ export function hide(source: Source, ...hidden: Hide[]) {
       toast.success(`Hid ${hidden.length === 1 ? hidden[0]!.name : count(hidden.length, "item")}`, {
         action: { label: "Undo", onClick: () => unhide(source, ...hidden) },
       }),
-    () => void toast.error("Couldn't hide that"),
+    () => void toast.error("Couldn't hide that."),
   );
 }
 
 /** Keeps things out of the source's listings quietly, for Review decks that keep Undo in their bar. */
 export function hideQuiet(source: Source, ...hidden: Hide[]) {
-  return applyHide(source, hidden).catch(() => void toast.error("Couldn't hide that"));
+  return applyHide(source, hidden).catch(() => void toast.error("Couldn't hide that."));
 }

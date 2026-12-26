@@ -2,7 +2,7 @@ import { Check, Circle } from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { RadianceChatCall } from "../../api/types.gen";
-import { sendMessage, useAllowCall } from "../../queries/chat";
+import { sendMessage, useAllowCall, useChatTools } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
@@ -121,14 +121,18 @@ function Plan(props: { arguments?: string }) {
  */
 function Held(props: { call: RadianceChatCall; conversation: string; answerable: boolean }) {
   const allow = useAllowCall();
+  const tools = useChatTools();
   const [sending, setSending] = createSignal(false);
+  const title = () =>
+    (tools.isSuccess ? tools.data?.[props.call.function.name]?.title : undefined) ??
+    toolTitle(props.call.function.name);
   const outside = () => props.call.function.name.includes("__");
   const busy = () => sending() || allow.isPending;
   const run = (always: boolean) =>
     void allow.mutate({ id: props.conversation, callId: props.call.id, always }).catch(() => {});
   return (
     <div class="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
-      <p class="font-medium">{toolTitle(props.call.function.name)}</p>
+      <p class="font-medium">{title()}</p>
       <Show when={toolLine(props.call.function.arguments)}>
         {(line) => <p class="text-xs break-words text-muted">{line()}</p>}
       </Show>

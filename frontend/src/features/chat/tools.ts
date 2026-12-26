@@ -187,5 +187,39 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
     typeof value.count === "number"
   )
     return [{ label: value.name, href: `/images?view=collection:${value.id}` }];
+  if (name === "civitai") {
+    const models = (Array.isArray(value.items) ? value.items : [value]).filter(
+      (r): r is { id: number; name: string; type: string } =>
+        isRecord(r) &&
+        typeof r.id === "number" &&
+        typeof r.name === "string" &&
+        typeof r.type === "string",
+    );
+    if (models.length)
+      return models
+        .slice(0, MOST)
+        .map((m) => ({ label: m.name, href: `/browse/civitai/models/${m.id}` }));
+  }
+  if (name === "reddit" || name === "reddit_look") {
+    const raw =
+      name === "reddit_look" && Array.isArray(value.posts)
+        ? value.posts
+        : isRecord(value.post)
+          ? [value.post]
+          : [value];
+    const posts = raw.filter(
+      (r): r is { id: string; title: string; subreddit: string } =>
+        isRecord(r) &&
+        typeof r.id === "string" &&
+        typeof r.title === "string" &&
+        typeof r.subreddit === "string" &&
+        !!r.subreddit,
+    );
+    if (posts.length)
+      return posts.slice(0, MOST).map((p) => ({
+        label: p.title,
+        href: `/browse/reddit/r/${p.subreddit}/comments/${p.id}`,
+      }));
+  }
   return [];
 }

@@ -22,6 +22,7 @@ export function Queued(props: { id: string; message: ChatMessage }) {
           <Button
             variant="ghost"
             size="sm"
+            title="Sends this into the reply at its next step."
             disabled={steer.isPending}
             onClick={() => steer.mutate({ id: props.id, messageId: props.message.id })}
           >
@@ -31,6 +32,7 @@ export function Queued(props: { id: string; message: ChatMessage }) {
         <Button
           variant="ghost"
           size="sm"
+          title="Drops this queued message."
           disabled={remove.isPending}
           onClick={() => remove.mutate({ id: props.id, messageId: props.message.id })}
         >

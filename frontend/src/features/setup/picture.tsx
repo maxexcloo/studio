@@ -1,6 +1,7 @@
 import { onSettled, Show } from "solid-js";
 
 import { useMediaModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
@@ -43,6 +44,7 @@ export function PictureStep(props: StepProps) {
 
 /** The composer's own draft and run, so the picture starts here and Images shows it being made. */
 function FirstPicture(props: StepProps) {
+  const me = useMe();
   const media = useMediaModels();
   const generate = useGenerate();
   onSettled(() => {
@@ -76,7 +78,15 @@ function FirstPicture(props: StepProps) {
       />
       <Show when={error()}>{(why) => <ErrorMessage>{why()}</ErrorMessage>}</Show>
       <Group>
-        <Row label="Model" hint="Pick any ready local or cloud image model." stack>
+        <Row
+          label="Model"
+          hint={
+            hasPlugin(me, "cloud")
+              ? "Pick any ready local or cloud image model."
+              : "Pick any ready image model."
+          }
+          stack
+        >
           <ModelSelect
             label="Model"
             models={models()}
