@@ -35,7 +35,10 @@ export const DetailHeader = (props: {
   width?: "full" | "reading";
   ref?: (el: HTMLDivElement) => void;
 }) => (
-  <div ref={props.ref} class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 frosted">
+  <div
+    ref={props.ref}
+    class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-background md:frosted"
+  >
     <Page width={props.width} class="flex h-12 items-center gap-1">
       {props.back}
       <h2 class="min-w-0 flex-1 truncate text-base font-medium">{props.title}</h2>

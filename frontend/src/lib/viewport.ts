@@ -51,31 +51,48 @@ export { keyboard };
 export function trackKeyboard() {
   const vv = window.visualViewport!;
   const root = document.documentElement.style;
-  // Written only when changed: each write restyles the whole page, and the viewport scrolls often.
-  let last = "";
+  // Written individually only when changed: each :root write restyles the document, and iOS
+  // visualViewport fires scroll on every rubber-band bounce even with the keyboard closed.
+  let lastHeight = "";
+  let lastTop = "";
+  let lastKb = "";
   let width = 0;
   let full = 0;
+  let frame = 0;
   const sync = () => {
-    const now = `${vv.height} ${vv.offsetTop} ${innerHeight}`;
-    if (now === last) return;
-    last = now;
-    root.setProperty("--visual-viewport-height", `${vv.height}px`);
-    root.setProperty("--vvtop", `${vv.offsetTop}px`);
+    frame = 0;
+    const height = `${vv.height}px`;
+    if (height !== lastHeight) {
+      lastHeight = height;
+      root.setProperty("--visual-viewport-height", height);
+    }
+    const covered = innerHeight - vv.height;
+    const zoomed = (vv.scale ?? 1) > 1.01;
+    // Only follow vv.offsetTop while the keyboard is up or the page is pinch-zoomed; otherwise
+    // rubber-band bounces at the top/bottom would trigger full-document style recalcs every frame.
+    const top = covered > 40 || zoomed ? `${vv.offsetTop}px` : "0px";
+    if (top !== lastTop) {
+      lastTop = top;
+      root.setProperty("--vvtop", top);
+    }
     // Only what a keyboard or its bar covers: iOS moves the viewport as a scroll bounces past an end
     // too, and what sits above the keyboard mustn't follow that.
-    const covered = innerHeight - vv.height;
-    root.setProperty(
-      "--kb",
-      `${covered > 40 ? Math.max(0, covered - Math.max(0, vv.offsetTop)) : 0}px`,
-    );
+    const kb = `${covered > 40 ? Math.max(0, covered - Math.max(0, vv.offsetTop)) : 0}px`;
+    if (kb !== lastKb) {
+      lastKb = kb;
+      root.setProperty("--kb", kb);
+    }
     // Turning the phone starts the measure again.
     if (vv.width !== width) full = 0;
     width = vv.width;
     full = Math.max(full, vv.height);
     setKeyboard(vv.height < full * 0.75);
   };
+  const onScroll = () => {
+    frame ||= requestAnimationFrame(sync);
+  };
   vv.addEventListener("resize", sync, { passive: true });
-  vv.addEventListener("scroll", sync, { passive: true });
+  vv.addEventListener("scroll", onScroll, { passive: true });
   sync();
   // iOS moves the page beneath an open keyboard as it scrolls, and a box fixed above the keyboard
   // trails after it, so dragging anywhere but the box closes the keyboard, as in Messages.

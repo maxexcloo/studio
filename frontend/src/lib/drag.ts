@@ -160,6 +160,10 @@ type PanHandlers = {
   cancel: () => void;
 };
 
+const noop = () => {};
+const hasTouch = () =>
+  typeof window === "undefined" || "ontouchstart" in window || (navigator?.maxTouchPoints ?? 0) > 0;
+
 /**
  * One-finger sideways pans inside an element with `touch-action: pan-y`, heard as touch events so
  * each move draws in the frame it arrives in. Once taken, moves are kept from the browser, so iOS
@@ -167,6 +171,7 @@ type PanHandlers = {
  */
 export function pan(el: HTMLElement, h: PanHandlers) {
   let press: AbortController | undefined,
+    sentinel: AbortController | undefined,
     taken = false,
     x0 = 0,
     y0 = 0,
@@ -174,6 +179,26 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     frame = 0,
     startTarget: Element | null = null;
   const speed = speedometer();
+  const arm = () => {
+    if (sentinel || !hasTouch()) return;
+    sentinel = new AbortController();
+    // Browsers let a touch be kept from scrolling only where such a listener stood as it began.
+    el.addEventListener("touchmove", noop, { passive: false, signal: sentinel.signal });
+  };
+  const disarm = () => {
+    sentinel?.abort();
+    sentinel = undefined;
+  };
+  const rearmAfterTouch = () => {
+    disarm();
+    const back = new AbortController();
+    const restore = () => {
+      back.abort();
+      arm();
+    };
+    el.addEventListener("touchend", restore, { passive: true, signal: back.signal });
+    el.addEventListener("touchcancel", restore, { passive: true, signal: back.signal });
+  };
   const clearFrame = () => {
     if (!frame) return;
     cancelAnimationFrame(frame);
@@ -191,7 +216,11 @@ export function pan(el: HTMLElement, h: PanHandlers) {
   };
   const drop = () => {
     if (!press) return;
-    if (stop()) h.cancel();
+    const was = stop();
+    if (was) h.cancel();
+    // Release the non-passive sentinel for the rest of a rejected vertical scroll so subsequent
+    // touchmove frames stay off the main thread, then re-arm once the finger lifts.
+    else rearmAfterTouch();
   };
   const move = (e: TouchEvent) => {
     if (e.touches.length !== 1) return drop();
@@ -251,8 +280,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     },
     { passive: true },
   );
-  // Browsers let a touch be kept from scrolling only where such a listener stood as it began.
-  el.addEventListener("touchmove", () => {}, { passive: false });
+  arm();
 }
 
 const PULL_IGNORE = "input, textarea, select, [contenteditable], [data-no-pull]";
@@ -344,8 +372,21 @@ export function pullDown(
     },
     { passive: true },
   );
-  // Required by WebKit/Chromium so a touchmove listener added on touchstart can preventDefault().
-  el.addEventListener("touchmove", () => {}, { passive: false });
+  // Only arm the non-passive sentinel while scrolled to the top, so scrolled sheets scroll natively on the compositor.
+  let sentinel: AbortController | undefined;
+  const syncSentinel = () => {
+    const need = hasTouch() && el.scrollTop <= 0;
+    if (need === !!sentinel) return;
+    if (need) {
+      sentinel = new AbortController();
+      el.addEventListener("touchmove", noop, { passive: false, signal: sentinel.signal });
+    } else {
+      sentinel?.abort();
+      sentinel = undefined;
+    }
+  };
+  el.addEventListener("scroll", syncSentinel, { passive: true });
+  syncSentinel();
 }
 
 /**

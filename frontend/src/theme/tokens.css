@@ -201,9 +201,9 @@
 @utility no-highlight {
   -webkit-tap-highlight-color: transparent;
 }
-/* A translucent bar's frosted surface. */
+/* A translucent bar's frosted surface; phones skip the extra saturation pass to keep 120 fps scrolling. */
 @utility frosted {
-  @apply bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150;
+  @apply bg-(--surface-translucent) backdrop-blur-(--blur-surface) md:backdrop-saturate-150;
 }
 @utility no-scrollbar {
   scrollbar-width: none;
@@ -349,13 +349,14 @@
   --radius-2xl: 2rem;
   --radius-3xl: 2rem;
 }
-/* Phones keep standard spacing unless Density sets it, tighter gutters and edge-to-edge media. */
+/* Phones keep standard spacing unless Density sets it, tighter gutters, lighter blur and edge-to-edge media. */
 :root[data-phone] {
   --spacing: 0.25rem;
   --page-inset: calc(var(--spacing) * 2);
   --media-inset: 0px;
   --dock-inset: calc(var(--spacing) * 1.5);
   --dock-floor: calc(var(--spacing) * 1.5);
+  --blur-surface: 8px;
 }
 :root[data-density="compact"] {
   --spacing: 0.225rem;
