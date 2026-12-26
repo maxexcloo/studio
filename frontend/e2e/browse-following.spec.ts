@@ -88,21 +88,20 @@ test("A followed Civitai creator opens from the places' Following, which lists t
     await expect(civitaiViewer(page)).toHaveCount(0, { timeout: 1000 });
   }).toPass();
 
-  const following = async () => {
-    await browser(page)
-      .getByRole("button", { name: /^Places: / })
-      .click();
-    await page.getByRole("menuitem", { name: "Following", exact: true }).click();
-  };
-  await following();
-  await page.getByRole("menuitemradio", { name: "Newest From All", exact: true }).click();
+  await browser(page)
+    .getByRole("button", { name: /^Places: / })
+    .click();
+  await page.getByRole("menuitemradio", { name: "Following", exact: true }).click();
   await expect(page).toHaveURL(/following=1/);
   await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/following=1/);
   await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
 
-  await following();
+  await browser(page)
+    .getByRole("button", { name: /^Places: / })
+    .click();
+  await page.getByRole("menuitem", { name: "More in Following", exact: true }).click();
   await page.getByRole("menuitemradio", { name: creator, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`creator=${creator}`));
   await (await placeAction(page, "Unfollow")).click();

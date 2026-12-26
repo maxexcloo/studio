@@ -229,6 +229,29 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 	return "", false, err
 }
 
+// RetryCloudChat calls chat with the same short transient-blip retries Assistant uses, for callers
+// that pick an explicit cloud model outside Assistant's own default model.
+func RetryCloudChat(ctx context.Context, chat func(context.Context, string, []ChatMessage) (string, error), model string, messages []ChatMessage) (string, error) {
+	reply, err := chat(ctx, model, messages)
+	for attempt := 0; err != nil && ctx.Err() == nil && attempt < maxBlipRetries; attempt++ {
+		wait, retry := blipRetry(err, attempt)
+		if !retry {
+			break
+		}
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return "", ctx.Err()
+			case <-timer.C:
+			}
+		}
+		reply, err = chat(ctx, model, messages)
+	}
+	return reply, err
+}
+
 func (a *Assistant) cloudChat(ctx context.Context, model string, messages []ChatMessage) (string, error) {
 	asked, cancel := context.WithTimeout(ctx, CloudWait)
 	defer cancel()

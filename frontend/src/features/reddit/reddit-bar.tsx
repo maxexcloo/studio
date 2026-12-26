@@ -140,7 +140,7 @@ function usePlaceActions(getReddit: () => Reddit) {
         list,
       ),
       run: (name) => {
-        void renameList.mutate({ from: list, name });
+        void renameList({ from: list, name });
         go({ place: SAVED, list: name });
       },
     });
@@ -193,11 +193,13 @@ function usePlaceActions(getReddit: () => Reddit) {
         : { top: [], danger: [] };
     }
     if (spot().q || place in HOME) return { top: [], danger: [] };
+    const placeLower = place.toLowerCase();
     const m = memberOf(place);
-    const feed = reddit.feeds().find((f) => feedPlace(f) === place);
+    const feed = reddit.feeds().find((f) => feedPlace(f).toLowerCase() === placeLower);
+    const knownPlace = reddit.places().some((f) => feedPlace(f).toLowerCase() === placeLower);
     // A feed of its own subreddits, as a user's feed is Reddit's.
     const own = feed && !feed.user ? feed : undefined;
-    const multi = !feed && place.startsWith("/r/") && place.includes("+");
+    const multi = !feed && !knownPlace && place.startsWith("/r/") && place.includes("+");
     if (!m && !feed && !multi) return { top: [], danger: [] };
     return {
       top: [
@@ -302,38 +304,40 @@ function usePlaceActions(getReddit: () => Reddit) {
   return items;
 }
 
-/** Where Reddit is: a search in a place chooses how widely it looks, else the menu of places. */
+/** Where Reddit is: the places menu with its actions beside it, plus search scope when searching inside a place. */
 export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; count?: number }) {
   const actions = usePlaceActions(() => props.reddit);
+  const searchingInPlace = () =>
+    Boolean(spot().q && spot().place !== SAVED && searchable(spot().place));
   return (
-    <Show
-      when={spot().q && spot().place !== SAVED && searchable(spot().place)}
-      fallback={
+    <div class="flex min-w-0 items-center gap-1">
+      <Show when={desktop() || !searchingInPlace()}>
         <PlacesMenu
           reddit={props.reddit}
           about={props.about}
           count={props.count}
           actions={actions}
         />
-      }
-    >
-      <Segmented
-        label="Search In"
-        class="min-w-0 shrink"
-        value={listing().everywhere ? "all" : "here"}
-        onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
-        options={[
-          {
-            value: "here",
-            label: (
-              <span class="block max-w-14 truncate md:max-w-48">
-                {placeLabel(spot().place, props.reddit.places())}
-              </span>
-            ),
-          },
-          { value: "all", label: desktop() ? "All of Reddit" : "All", title: "All of Reddit" },
-        ]}
-      />
-    </Show>
+      </Show>
+      <Show when={searchingInPlace()}>
+        <Segmented
+          label="Search In"
+          class="min-w-0 shrink"
+          value={listing().everywhere ? "all" : "here"}
+          onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
+          options={[
+            {
+              value: "here",
+              label: (
+                <span class="block max-w-14 truncate md:max-w-48">
+                  {placeLabel(spot().place, props.reddit.places())}
+                </span>
+              ),
+            },
+            { value: "all", label: desktop() ? "All of Reddit" : "All", title: "All of Reddit" },
+          ]}
+        />
+      </Show>
+    </div>
   );
 }

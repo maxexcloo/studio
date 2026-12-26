@@ -94,11 +94,24 @@ export function Rich(props: { html: string; onOpen?: (url: string) => boolean })
   return <div class="space-y-2 wrap-anywhere">{body()}</div>;
 }
 
-/** Follows a Reddit link within Studio where it names a place to list. */
-export const follow = (close: () => void) => (url: string) => {
-  if (!/^https:\/\/(?:www\.|old\.)?reddit\.com\/(?:r|u|user)\/[\w+-]+\/?$/.test(url)) return false;
+/** Follows a Reddit link within Studio where it names a place or post to open. */
+export const follow = (close: () => void, redlib?: string) => (url: string) => {
+  const host = redlib && URL.canParse(redlib) ? new URL(redlib).host : undefined;
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  const redditHost =
+    /^(?:www\.|old\.|np\.)?reddit\.com$/i.test(parsed.host) ||
+    parsed.host === "redd.it" ||
+    (host && parsed.host.toLowerCase() === host.toLowerCase());
+  if (!redditHost) return false;
+  if (
+    !/^\/(?:(?:r|u|user)\/[\w+-]+(?:\/(?:comments\/[\w]+|s\/[\w-]+)?)?|(?:comments|gallery)\/[\w]+)/i.test(
+      parsed.pathname,
+    )
+  )
+    return false;
   close();
-  openText(url);
+  openText(url, redlib);
   return true;
 };
 
@@ -136,7 +149,10 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
           </span>
         </Show>
       </p>
-      <Rich html={props.comment.body} onOpen={follow(() => props.onLeave())} />
+      <Rich
+        html={props.comment.body}
+        onOpen={follow(() => props.onLeave(), props.reddit.redlib())}
+      />
       <Show when={props.comment.metadata?.prompt}>
         <Button
           variant="secondary"
@@ -219,7 +235,7 @@ export function PostDetails(props: {
         <Show when={text()}>
           {(html) => (
             <LongText of={props.post.id} class="mt-2">
-              <Rich html={html()} onOpen={follow(props.onLeave)} />
+              <Rich html={html()} onOpen={follow(props.onLeave, props.reddit.redlib())} />
             </LongText>
           )}
         </Show>

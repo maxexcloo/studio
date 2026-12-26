@@ -5,7 +5,7 @@ import type { PluginHidden } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { toast } from "../../ui/toast";
@@ -23,40 +23,54 @@ export function PlaceMenu(props: {
   detail?: string;
   image?: string;
   items: () => MenuItem[];
+  /** Actions for the current place, shown directly right of Places as a lone icon button or `⋯`. */
+  actions?: () => MenuItem[];
 }) {
+  const placeActions = () => props.actions?.() ?? [];
   return (
-    <Menu
-      label="Places"
-      placement="bottom-start"
-      items={props.items}
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          menu
-          aria-label={`Places: ${props.title}`}
-          class={[SHOW_TRIGGER, "h-auto min-h-9 justify-start py-0 text-left"]}
-        >
-          {/* A phone's row is full, so its name gets the room. */}
-          <Show when={desktop() && props.image}>
-            <img src={props.image} alt="" class="size-6 shrink-0 rounded-full" />
-          </Show>
-          <span class="min-w-0">
-            <span class="block truncate md:max-w-56">{props.title}</span>
-            <Show when={desktop() && props.detail}>
-              <span class="block truncate text-xs leading-4 font-normal text-muted tabular-nums">
-                {props.detail}
+    <div class="flex min-w-0 items-center gap-0.5">
+      <Menu
+        label="Places"
+        placement="bottom-start"
+        items={props.items}
+        trigger={(p) => (
+          <Button
+            {...p}
+            variant="ghost"
+            menu
+            aria-label={`Places: ${props.title}`}
+            class={[SHOW_TRIGGER, "h-auto min-h-9 justify-start py-0 text-left"]}
+          >
+            {/* A phone's row is full, so its name gets the room. */}
+            <Show when={desktop() && props.image}>
+              <img src={props.image} alt="" class="size-6 shrink-0 rounded-full" />
+            </Show>
+            <span class="min-w-0">
+              <span class="block truncate md:max-w-56">{props.title}</span>
+              <Show when={desktop() && props.detail}>
+                <span class="block truncate text-xs leading-4 font-normal text-muted tabular-nums">
+                  {props.detail}
+                </span>
+              </Show>
+            </span>
+            <Show when={props.count !== undefined}>
+              <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
+                {props.count}
               </span>
             </Show>
-          </span>
-          <Show when={props.count !== undefined}>
-            <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
-              {props.count}
-            </span>
-          </Show>
-        </Button>
-      )}
-    />
+          </Button>
+        )}
+      />
+      <Show when={placeActions().length}>
+        <Menu
+          lone
+          label={`More for ${props.title}`}
+          placement="bottom-start"
+          items={placeActions}
+          trigger={(p) => <MoreButton {...p} for={props.title} />}
+        />
+      </Show>
+    </div>
   );
 }
 

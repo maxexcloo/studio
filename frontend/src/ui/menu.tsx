@@ -33,6 +33,8 @@ export type MenuItem = {
   keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
+  /** Splits the row so clicking the label runs `onSelect` while the chevron opens `items`. */
+  split?: boolean;
   /** Runs as the submenu opens, so its rows load only when wanted. */
   onOpen?: () => void;
   section?: string;
@@ -204,6 +206,66 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
         const closeSub = () => setSubOpen(false);
         // A phone drills in, and Back steps up one level.
         useBack(() => subOpen() && !desktop(), closeSub);
+        const itemRow = (extra = "") => (
+          <DropdownMenu.Item
+            disabled={item().disabled}
+            // Actions and choices close the menu; toggles keep it open so several can change.
+            closeOnSelect={!(item().keepOpen ?? item().toggle)}
+            role={
+              item().checked === undefined
+                ? "menuitem"
+                : item().toggle
+                  ? "menuitemcheckbox"
+                  : "menuitemradio"
+            }
+            aria-checked={
+              item().checked === undefined
+                ? undefined
+                : (String(item().checked) as "true" | "false")
+            }
+            // Kobalte's items take an element and its attributes, though its types leave out a link's.
+            {...(item().href ? ({ as: "a", href: item().href } as object) : {})}
+            onSelect={() => !modified && item().onSelect?.()}
+            // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
+            onPointerUp={(e: PointerEvent) => {
+              modified = !!item().href && mods(e);
+              if (!modified) swallowClick();
+            }}
+            onClick={(e: MouseEvent) => {
+              if (item().href && !mods(e)) e.preventDefault();
+              modified = false;
+            }}
+            class={[row, extra, { "text-danger": item().danger, "min-h-12 px-3": !!item().logo }]}
+          >
+            {/* Logos share one line box, wide enough that the menu has room around them. */}
+            <Show when={item().logo} fallback={item().icon}>
+              <span class="flex h-8 min-w-44 flex-1 items-center">{item().logo}</span>
+            </Show>
+            <span class={item().logo ? "sr-only" : "min-w-0 flex-1"}>
+              {/* Kobalte names the row by its label alone, describing it by the line below. */}
+              <DropdownMenu.ItemLabel class="block truncate">{item().label}</DropdownMenu.ItemLabel>
+              <Show when={item().description}>
+                <DropdownMenu.ItemDescription class="block truncate text-xs text-muted">
+                  {item().description}
+                </DropdownMenu.ItemDescription>
+              </Show>
+            </span>
+            {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
+            <Show
+              when={item().toggle}
+              fallback={
+                <Show when={item().checked}>
+                  <Icon of={Check} class="ml-auto text-accent" />
+                </Show>
+              }
+            >
+              <CheckBox on={!!item().checked} />
+            </Show>
+            <Show when={item().hint}>
+              <span class="text-xs text-muted tabular-nums">{item().hint}</span>
+            </Show>
+          </DropdownMenu.Item>
+        );
         return (
           <>
             <Show when={(item().divider || item().section) && i() > 0}>
@@ -212,71 +274,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
             <Show when={item().section}>
               <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item().section}</p>
             </Show>
-            <Show
-              when={item().items}
-              fallback={
-                <DropdownMenu.Item
-                  disabled={item().disabled}
-                  // Actions and choices close the menu; toggles keep it open so several can change.
-                  closeOnSelect={!(item().keepOpen ?? item().toggle)}
-                  role={
-                    item().checked === undefined
-                      ? "menuitem"
-                      : item().toggle
-                        ? "menuitemcheckbox"
-                        : "menuitemradio"
-                  }
-                  aria-checked={
-                    item().checked === undefined
-                      ? undefined
-                      : (String(item().checked) as "true" | "false")
-                  }
-                  // Kobalte's items take an element and its attributes, though its types leave out a link's.
-                  {...(item().href ? ({ as: "a", href: item().href } as object) : {})}
-                  onSelect={() => !modified && item().onSelect?.()}
-                  // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
-                  onPointerUp={(e: PointerEvent) => {
-                    modified = !!item().href && mods(e);
-                    if (!modified) swallowClick();
-                  }}
-                  onClick={(e: MouseEvent) => {
-                    if (item().href && !mods(e)) e.preventDefault();
-                    modified = false;
-                  }}
-                  class={[row, { "text-danger": item().danger, "min-h-12 px-3": !!item().logo }]}
-                >
-                  {/* Logos share one line box, wide enough that the menu has room around them. */}
-                  <Show when={item().logo} fallback={item().icon}>
-                    <span class="flex h-8 min-w-44 flex-1 items-center">{item().logo}</span>
-                  </Show>
-                  <span class={item().logo ? "sr-only" : "min-w-0 flex-1"}>
-                    {/* Kobalte names the row by its label alone, describing it by the line below. */}
-                    <DropdownMenu.ItemLabel class="block truncate">
-                      {item().label}
-                    </DropdownMenu.ItemLabel>
-                    <Show when={item().description}>
-                      <DropdownMenu.ItemDescription class="block truncate text-xs text-muted">
-                        {item().description}
-                      </DropdownMenu.ItemDescription>
-                    </Show>
-                  </span>
-                  {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
-                  <Show
-                    when={item().toggle}
-                    fallback={
-                      <Show when={item().checked}>
-                        <Icon of={Check} class="ml-auto text-accent" />
-                      </Show>
-                    }
-                  >
-                    <CheckBox on={!!item().checked} />
-                  </Show>
-                  <Show when={item().hint}>
-                    <span class="text-xs text-muted tabular-nums">{item().hint}</span>
-                  </Show>
-                </DropdownMenu.Item>
-              }
-            >
+            <Show when={item().items} fallback={itemRow()}>
               {(sub) => (
                 // A phone has no room beside the menu, so the submenu takes its place: the menu hides while one is open (`PANEL`).
                 <DropdownMenu.Sub
@@ -302,35 +300,58 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     item().onOpen?.();
                   }}
                 >
-                  <DropdownMenu.SubTrigger
-                    ref={(el: HTMLElement) => {
-                      trigger = el;
-                      el.addEventListener("pointerleave", (e) => keepStillOpen(e, backdrop), {
-                        capture: true,
-                      });
-                    }}
-                    disabled={item().disabled}
-                    aria-description={item().description}
-                    onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
-                    class={[row, { "text-danger": item().danger }]}
-                  >
-                    {item().icon}
-                    <span class="min-w-0 flex-1">
-                      <span class="block truncate">{item().label}</span>
-                      <Show when={item().description}>
-                        <span aria-hidden="true" class="block truncate text-xs text-muted">
-                          {item().description}
+                  <Show
+                    when={item().split && item().onSelect}
+                    fallback={
+                      <DropdownMenu.SubTrigger
+                        ref={(el: HTMLElement) => {
+                          trigger = el;
+                          el.addEventListener("pointerleave", (e) => keepStillOpen(e, backdrop), {
+                            capture: true,
+                          });
+                        }}
+                        disabled={item().disabled}
+                        aria-description={item().description}
+                        onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
+                        class={[row, { "text-danger": item().danger }]}
+                      >
+                        {item().icon}
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate">{item().label}</span>
+                          <Show when={item().description}>
+                            <span aria-hidden="true" class="block truncate text-xs text-muted">
+                              {item().description}
+                            </span>
+                          </Show>
                         </span>
-                      </Show>
-                    </span>
-                    <Show when={item().checked}>
-                      <Icon of={Check} class="shrink-0 text-accent" />
-                    </Show>
-                    <Show when={item().hint}>
-                      <span class="truncate text-xs text-muted">{item().hint}</span>
-                    </Show>
-                    <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
-                  </DropdownMenu.SubTrigger>
+                        <Show when={item().checked}>
+                          <Icon of={Check} class="shrink-0 text-accent" />
+                        </Show>
+                        <Show when={item().hint}>
+                          <span class="truncate text-xs text-muted">{item().hint}</span>
+                        </Show>
+                        <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
+                      </DropdownMenu.SubTrigger>
+                    }
+                  >
+                    <div class="flex items-center">
+                      {itemRow("min-w-0 flex-1")}
+                      <DropdownMenu.SubTrigger
+                        ref={(el: HTMLElement) => {
+                          trigger = el;
+                          el.addEventListener("pointerleave", (e) => keepStillOpen(e, backdrop), {
+                            capture: true,
+                          });
+                        }}
+                        disabled={item().disabled}
+                        aria-label={`More in ${item().label}`}
+                        onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
+                        class="relative flex min-h-9 w-9 shrink-0 items-center justify-center rounded-field outline-none no-highlight cursor-(--cursor-interactive) text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-default hover:text-foreground active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11 pointer-coarse:w-11"
+                      >
+                        <Icon of={ChevronRight} />
+                      </DropdownMenu.SubTrigger>
+                    </div>
+                  </Show>
                   <DropdownMenu.Portal>
                     {/* Blocks taps on the visible parent menu behind a phone submenu so closing it never fires a parent row. */}
                     <Show when={!desktop() && subOpen()}>

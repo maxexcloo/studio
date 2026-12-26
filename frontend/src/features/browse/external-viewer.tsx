@@ -97,7 +97,10 @@ export function ExternalViewer(props: {
   layer?: string;
 }) {
   const layer = () => props.layer ?? "var(--z-index-overlay)";
-  const [index, setIndex] = createSignal(untrack(() => props.start));
+  const [index, setIndex] = createSignal(
+    untrack(() => props.start),
+    { ownedWrite: true },
+  );
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
   const [started, setStarted] = createSignal(false, { ownedWrite: true });

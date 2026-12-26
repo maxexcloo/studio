@@ -147,23 +147,29 @@ export async function searchBox(page: Page, name: string) {
   return box;
 }
 
-/** One of the place's own actions, such as Follow, opened from the places menu. */
+/** The place's own actions button directly right of Places (⋯ or a lone action icon button). */
+export const placeMore = (page: Page) =>
+  browser(page)
+    .locator("header")
+    .getByRole("button", { name: /^More for / });
+
+/** One of the place's own actions, such as Follow, opened from the place's actions button beside Places. */
 export async function placeAction(page: Page, name: string) {
-  const menu = page.getByRole("menu", { name: "Places" });
+  const lone = browser(page).locator("header").getByRole("button", { name, exact: true });
+  if (await lone.count()) return lone;
+  const menu = page.getByRole("menu", { name: /^More for / });
   await expect(menu).toBeHidden();
-  await places(page).click();
+  await placeMore(page).click();
   return menu
     .getByRole("menuitem", { name, exact: true })
     .or(menu.getByRole("menuitemradio", { name, exact: true }));
 }
 
-/** Checks that Places has no separate More beside it, starts with `lead` and ends with `last`. */
+/** Checks that the place's own actions sit beside Places, start with `lead` and end with `last`. */
 export async function expectPlaceMenu(page: Page, lead: string[], last: string) {
-  await expect(
-    browser(page).locator("header").getByRole("button", { name: "More", exact: true }),
-  ).toHaveCount(0);
-  await places(page).click();
-  const menu = page.getByRole("menu", { name: "Places" });
+  await expect(placeMore(page)).toBeVisible();
+  await placeMore(page).click();
+  const menu = page.getByRole("menu", { name: /^More for / });
   const rows = (
     await menu.getByRole("menuitem").or(menu.getByRole("menuitemradio")).allTextContents()
   ).map((t) => t.trim());

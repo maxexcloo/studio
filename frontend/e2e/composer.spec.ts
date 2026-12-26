@@ -50,8 +50,8 @@ test("The reference picker keeps its search, sort and filters on one line @share
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
   const reset = panel.getByRole("button", { name: "Use Default", exact: true });
   await expect(reset).toBeDisabled();
+  await pickFilter(panel, "Rating", "Unrated");
   await pickFilter(panel, "Type", "Video");
-  await pickFilter(panel, "Rating", "Liked");
   await closeFilters(panel);
   await expect(picker).toBeVisible();
   await expect(filters).toContainText("2");

@@ -83,20 +83,18 @@ export function useCivitaiPlace(props: {
       checked: view.following || props.following.has(view.creator),
       onSelect: () => showOnly({ tab: view.tab, following: true }),
     };
-    // The newest from everyone followed, or one of them at a time.
+    // Clicking Following opens Newest From All directly; the chevron opens individual creators.
     return names.length
       ? {
           ...row,
-          items: [
-            { ...row, label: "Newest From All", checked: view.following },
-            ...byLabel(
-              names.map((name) => ({
-                label: name,
-                checked: !view.following && !view.saved && same(name, view.creator),
-                onSelect: () => showOnly({ tab: view.tab, creator: name }),
-              })),
-            ).map((r, i) => ({ ...r, divider: !i })),
-          ],
+          split: true,
+          items: byLabel(
+            names.map((name) => ({
+              label: name,
+              checked: !view.following && !view.saved && same(name, view.creator),
+              onSelect: () => showOnly({ tab: view.tab, creator: name }),
+            })),
+          ),
         }
       : row;
   };
@@ -166,12 +164,12 @@ export function useCivitaiPlace(props: {
         ]
       : []),
   ];
+  const actions = (): MenuItem[] => [...placeActions(), ...group(dangerActions())];
   const items = (): MenuItem[] => [
     // One the rows below don't show: a model's or post's pictures, or a creator.
     ...(visiting() ? [{ label: visiting()!, checked: true }] : []),
-    ...group(placeActions()),
     {
-      divider: true,
+      divider: Boolean(visiting()),
       label: "All",
       checked: all(),
       onSelect: () => showOnly({ tab: view.tab }),
@@ -219,7 +217,6 @@ export function useCivitaiPlace(props: {
           },
         ]
       : []),
-    ...group(dangerActions()),
   ];
-  return { title, items };
+  return { title, items, actions };
 }

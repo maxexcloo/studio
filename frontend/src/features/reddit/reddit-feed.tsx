@@ -236,6 +236,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
                 variant="secondary"
                 class="shrink-0"
                 disabled={checking()}
+                pending={checking()}
                 onClick={() => void check()}
               >
                 Check Availability

@@ -414,8 +414,8 @@ export function useReddit() {
           };
         });
     const leave = (place: string) => {
-      open(place);
       onLeave?.();
+      open(place);
     };
     const page = () => void window.open(link(p), "_blank", "noopener,noreferrer");
     return {
@@ -483,7 +483,7 @@ export function useReddit() {
         : undefined,
       project: media.length ? toProject(postsToAdd([p])) : undefined,
       goTo: [
-        ...(p.subreddit
+        ...(p.subreddit && (community || !author)
           ? [
               {
                 label: community ? `More from r/${p.subreddit}` : "Profile",

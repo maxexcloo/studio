@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // redgifs finds a RedGIFs clip's file through RedGIFs' own API. Redlib does the same on its
@@ -20,9 +22,10 @@ type redgifs struct {
 	api    string
 	client *http.Client
 
-	mu    sync.Mutex
-	token string
-	files map[string]string
+	mu     sync.Mutex
+	token  string
+	files  map[string]string
+	flight singleflight.Group
 	// limited is when RedGIFs next takes a request, after it answered that there were too many.
 	limited time.Time
 }
@@ -50,7 +53,8 @@ func (g *redgifs) path(ctx context.Context, path string) string {
 	return "/redgifs/" + file
 }
 
-// file names a clip's HD file, or its SD one. Lookups avoid holding mu across HTTP calls.
+// file names a clip's HD file, or its SD one. Lookups avoid holding mu across HTTP calls and
+// deduplicate concurrent lookups for the same clip ID or auth token.
 func (g *redgifs) file(ctx context.Context, id string) (string, error) {
 	g.mu.Lock()
 	if file := g.files[id]; file != "" {
@@ -61,58 +65,91 @@ func (g *redgifs) file(ctx context.Context, id string) (string, error) {
 		g.mu.Unlock()
 		return "", fmt.Errorf("RedGIFs takes no requests for another %s", wait.Round(time.Second))
 	}
-	token := g.token
 	g.mu.Unlock()
 
-	var found struct {
-		Gif struct {
-			URLs struct{ HD, SD string } `json:"urls"`
-		} `json:"gif"`
-	}
-	token, status, err := g.get(ctx, token, "/v2/gifs/"+id, &found)
-	if status == http.StatusUnauthorized {
-		// RedGIFs stops taking a token before it expires, such as when the address it was issued to changes.
+	resCh := g.flight.DoChan("clip:"+id, func() (any, error) {
+		fctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
 		g.mu.Lock()
-		if g.token == token {
-			g.token = ""
+		if file := g.files[id]; file != "" {
+			g.mu.Unlock()
+			return file, nil
 		}
+		token := g.token
 		g.mu.Unlock()
-		token, status, err = g.get(ctx, "", "/v2/gifs/"+id, &found)
+
+		var found struct {
+			Gif struct {
+				URLs struct{ HD, SD string } `json:"urls"`
+			} `json:"gif"`
+		}
+		token, status, err := g.get(fctx, token, "/v2/gifs/"+id, &found)
+		if status == http.StatusUnauthorized {
+			// RedGIFs stops taking a token before it expires, such as when the address it was issued to changes.
+			g.mu.Lock()
+			if g.token == token {
+				g.token = ""
+			}
+			g.mu.Unlock()
+			token, status, err = g.get(fctx, "", "/v2/gifs/"+id, &found)
+		}
+		if err != nil {
+			return "", err
+		}
+		if status != http.StatusOK {
+			return "", fmt.Errorf("RedGIFs returned HTTP %d", status)
+		}
+		link := found.Gif.URLs.HD
+		if link == "" {
+			link = found.Gif.URLs.SD
+		}
+		file := link[strings.LastIndex(link, "/")+1:]
+		if !redgifsFile.MatchString(file) {
+			return "", fmt.Errorf("RedGIFs named no video file")
+		}
+		g.mu.Lock()
+		if len(g.files) >= 5000 {
+			clear(g.files)
+		}
+		g.files[id] = file
+		g.mu.Unlock()
+		return file, nil
+	})
+	select {
+	case res := <-resCh:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		return res.Val.(string), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
-	if err != nil {
-		return "", err
-	}
-	if status != http.StatusOK {
-		return "", fmt.Errorf("RedGIFs returned HTTP %d", status)
-	}
-	link := found.Gif.URLs.HD
-	if link == "" {
-		link = found.Gif.URLs.SD
-	}
-	file := link[strings.LastIndex(link, "/")+1:]
-	if !redgifsFile.MatchString(file) {
-		return "", fmt.Errorf("RedGIFs named no video file")
-	}
-	g.mu.Lock()
-	if len(g.files) >= 5000 {
-		clear(g.files)
-	}
-	g.files[id] = file
-	g.mu.Unlock()
-	return file, nil
 }
 
 // get reads one of the API's answers with the temporary token, asking for one first when none is held.
 func (g *redgifs) get(ctx context.Context, token, path string, into any) (string, int, error) {
 	if token == "" {
-		var auth struct{ Token string }
-		if status, err := g.request(ctx, "/v2/auth/temporary", "", &auth); err != nil || status != http.StatusOK || auth.Token == "" {
-			return "", status, fmt.Errorf("RedGIFs issued no token (HTTP %d): %v", status, err)
+		v, err, _ := g.flight.Do("auth", func() (any, error) {
+			g.mu.Lock()
+			if g.token != "" {
+				tok := g.token
+				g.mu.Unlock()
+				return tok, nil
+			}
+			g.mu.Unlock()
+			var auth struct{ Token string }
+			if status, err := g.request(ctx, "/v2/auth/temporary", "", &auth); err != nil || status != http.StatusOK || auth.Token == "" {
+				return "", fmt.Errorf("RedGIFs issued no token (HTTP %d): %v", status, err)
+			}
+			g.mu.Lock()
+			g.token = auth.Token
+			g.mu.Unlock()
+			return auth.Token, nil
+		})
+		if err != nil {
+			return "", 0, err
 		}
-		token = auth.Token
-		g.mu.Lock()
-		g.token = token
-		g.mu.Unlock()
+		token = v.(string)
 	}
 	status, err := g.request(ctx, path, token, into)
 	return token, status, err

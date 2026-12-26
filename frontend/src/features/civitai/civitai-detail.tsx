@@ -132,8 +132,8 @@ function useModelPage(props: Props) {
     page: () =>
       civitaiPage(m()!.source ?? `https://civitai.com/models/${props.open.id}`, m()!.nsfw),
     leave: (patch: Parameters<typeof showOnly>[0]) => {
-      showOnly(patch);
       props.onLeave();
+      showOnly(patch);
     },
   };
 }

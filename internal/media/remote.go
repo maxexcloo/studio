@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -34,6 +35,9 @@ type remoteThumbs struct {
 	made   int
 	// warming holds a place for each thumbnail made ahead of its request, four at a time.
 	warming chan struct{}
+	// limit bounds concurrent remote fetches and ffmpeg/encoder runs across direct and warm requests.
+	limit   chan struct{}
+	pruning atomic.Bool
 }
 
 // RemoteThumb answers with a WebP thumbnail of the picture fetch reads, made on first request and
@@ -108,8 +112,11 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 		f.remote.made++
 		prune := f.remote.made%256 == 0
 		f.remote.mu.Unlock()
-		if prune {
-			pruneRemote(dir)
+		if prune && f.remote.pruning.CompareAndSwap(false, true) {
+			go func() {
+				defer f.remote.pruning.Store(false)
+				pruneRemote(dir)
+			}()
 		}
 	}()
 	// Another request may have made it between the first look and taking its place.
@@ -120,6 +127,14 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 		return "", err
 	}
 	// A host that drops a connection usually answers the next one.
+	if f.remote.limit != nil {
+		select {
+		case f.remote.limit <- struct{}{}:
+			defer func() { <-f.remote.limit }()
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
 	err := f.makeRemoteThumb(ctx, dir, name, fetch)
 	for try := 1; err != nil && try < 3; try++ {
 		select {

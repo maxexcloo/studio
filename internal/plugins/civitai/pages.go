@@ -23,8 +23,8 @@ var pageID = regexp.MustCompile(`^[\w-]{1,64}$`)
 // pageParams are the filters each listing the browser opens takes (frontend civitai-options.ts).
 var pageParams = map[string][]string{
 	"/models": {"baseModels", "period", "query", "rating", "sort", "tag", "types", "username"},
-	"/images": {"baseModels", "modelId", "modelVersionId", "period", "prompt", "rating", "sort", "tag", "tagId", "username"},
-	"/videos": {"baseModels", "modelId", "modelVersionId", "period", "prompt", "rating", "sort", "tag", "tagId", "username"},
+	"/images": {"baseModels", "modelId", "modelVersionId", "period", "postId", "prompt", "rating", "sort", "tag", "tagId", "username"},
+	"/videos": {"baseModels", "modelId", "modelVersionId", "period", "postId", "prompt", "rating", "sort", "tag", "tagId", "username"},
 }
 
 // savedPage is a saved listing, such as a creator's models or a search, by the browser path it opens.
@@ -56,7 +56,7 @@ func pagePath(path string) bool {
 		}
 		for _, value := range values {
 			if value == "" || (key == "rating" && !slices.Contains([]string{"1", "2", "4", "8", "16"}, value)) ||
-				(key == "types" && modelTypes[value] == "") || ((key == "modelId" || key == "modelVersionId" || key == "tagId") && !positiveID(value)) {
+				(key == "types" && modelTypes[value] == "") || ((key == "modelId" || key == "modelVersionId" || key == "postId" || key == "tagId") && !positiveID(value)) {
 				return false
 			}
 		}

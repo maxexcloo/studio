@@ -1,7 +1,7 @@
 import { ImageOff } from "lucide";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
-import { playWhileSeen } from "../lib/play";
+import { playWhileSeen, releaseVideo } from "../lib/play";
 import { scrolling } from "../lib/scrolling";
 import { reducedMotion } from "../theme/motion";
 import { Icon } from "./icon";
@@ -94,21 +94,31 @@ const savesData = () =>
   !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData ||
   matchMedia("(prefers-reduced-data: reduce)").matches;
 
+/** Delay before hover-playing a tile video so sweeping across tiles doesn't fire aborted MP4 fetches. */
+const HOVER_DELAY_MS = 160;
+
 /**
  * A video tile's play on hover, which `HoverClip` shows: with a mouse only, one tile at a time, not
  * while anything scrolls, and never with Reduce Motion or data saving on. Touch never starts it.
  */
 export function useHoverPlay(video: () => boolean) {
   const tile = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const leave = () => {
+    clearTimeout(timer);
+    timer = undefined;
     if (untrack(hovered) === tile) setHovered(undefined);
   };
   onCleanup(leave);
   return {
     playing: () => hovered() === tile && !scrolling(),
     enter: (e: PointerEvent) => {
-      if (e.pointerType === "mouse" && video() && !reducedMotion.matches && !savesData())
+      if (e.pointerType !== "mouse" || !video() || reducedMotion.matches || savesData()) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
         setHovered(tile);
+      }, HOVER_DELAY_MS);
     },
     leave,
   };
@@ -122,7 +132,13 @@ export function HoverClip(props: { src: string; playing: boolean }) {
   return (
     <Show when={props.playing}>
       <video
-        ref={(v) => onCleanup(playWhileSeen(v))}
+        ref={(v) => {
+          const stop = playWhileSeen(v);
+          onCleanup(() => {
+            stop();
+            releaseVideo(v);
+          });
+        }}
         src={props.src}
         autoplay
         muted

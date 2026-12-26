@@ -111,7 +111,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
-    (await places(page)).getByRole("menuitem", { name: new RegExp(`^${feed}(?: 1)?$`) }),
+    (await places(page)).getByRole("menuitemradio", { name: new RegExp(`^${feed}(?: 1)?$`) }),
   ).toBeVisible();
   // Another feed can't take its name, and an entry that names no subreddit is pointed out.
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
@@ -425,7 +425,7 @@ test("A feed is renamed and edited from the places menu while it shows", async (
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill(sub);
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expectPlaceMenu(page, [feed, "Add to Feed", "Edit Feed…"], "Delete Feed");
+  await expectPlaceMenu(page, ["Add to Feed", "Edit Feed…"], "Delete Feed");
   await (await placeAction(page, "Rename Feed…")).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
   await page.getByRole("button", { name: "Rename", exact: true }).click();
@@ -574,7 +574,7 @@ test("A Reddit gallery fetches its next picture before it is swiped to", async (
     const res = await route.fetch();
     const json = await res.json();
     const gallery = json.items?.find((p: { media?: unknown[] }) => (p.media?.length ?? 0) > 1);
-    second = gallery?.media[1].file ?? second;
+    second = gallery?.media[1].thumbnail ?? second;
     await route.fulfill({ response: res, json });
   });
   const asked: string[] = [];

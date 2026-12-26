@@ -34,7 +34,7 @@ export function CivitaiViewer(props: {
   const saved = useSaved();
   const listing = useGrowingList(() => props.items);
   const opened = untrack(() => props.items[props.start]);
-  const [steppedAway, setSteppedAway] = createSignal(false);
+  const [steppedAway, setSteppedAway] = createSignal(false, { ownedWrite: true });
   const openedPost = useCivitaiPost(() => (!props.isPost ? opened?.postId : undefined));
   // When the opened item belongs to a multi-item post and the user hasn't swiped to another listing item,
   // present that post as a set with a thumbnail strip (like model previews and Reddit multi-item posts).
@@ -75,7 +75,7 @@ export function CivitaiViewer(props: {
     }));
   });
   // The image shown gives Use Prompt what its file says where its post says nothing.
-  const [at, setAt] = createSignal(initialStart);
+  const [at, setAt] = createSignal(initialStart, { ownedWrite: true });
   const current = () => list()[at()];
   const quiet = () => (current() && silent(current()!) ? current() : undefined);
   const file = useCivitaiMetadata(

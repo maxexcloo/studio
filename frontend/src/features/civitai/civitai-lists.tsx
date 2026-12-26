@@ -108,7 +108,13 @@ function NewList(props: { onMade: (id: number) => void }) {
         value={name()}
         onChange={setName}
       />
-      <Button type="submit" variant="secondary" label="Add Collection" disabled={!name().trim()}>
+      <Button
+        type="submit"
+        variant="secondary"
+        label="Add Collection"
+        disabled={!name().trim() || save.isPending}
+        pending={save.isPending}
+      >
         <Icon of={Plus} />
       </Button>
     </form>

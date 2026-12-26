@@ -14,7 +14,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -32,6 +35,11 @@ func (Plugin) Description() string {
 	return "Browses Reddit through Redlib and imports posts."
 }
 
+type cachedListing struct {
+	page    listingPage
+	expires time.Time
+}
+
 type service struct {
 	plugin.Services
 	// hiding keeps what each account hid from its listings.
@@ -44,6 +52,15 @@ type service struct {
 	link string
 	// blocked holds the subreddits Studio leaves out, lowercased.
 	blocked map[string]bool
+
+	listingFlight singleflight.Group
+	listingMu     sync.Mutex
+	listingCache  map[string]cachedListing
+
+	metaFlight singleflight.Group
+	metaSem    chan struct{}
+	metaMu     sync.Mutex
+	metaCache  map[string]*media.AIMetadata
 }
 
 // hides reports whether Studio leaves a subreddit out.
@@ -105,6 +122,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 30 * time.Second
+	transport.MaxIdleConnsPerHost = 24
 	blocked := map[string]bool{}
 	for _, name := range cfg.Blocked {
 		name = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "r/"))
@@ -114,7 +132,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		blocked[name] = true
 	}
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
-		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
+		files:        &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost},
+		listingCache: map[string]cachedListing{}, metaSem: make(chan struct{}, 4), metaCache: map[string]*media.AIMetadata{}}
 	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",

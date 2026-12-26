@@ -65,10 +65,12 @@ const Light = (props: { to: Fling; class: string }) => (
 );
 
 /** Keeps ahead-of-stack image cards decoding in the background while the deck rests. */
+const MAX_WARMED_REVIEW = 500;
 const warmedUrls = new Set<string>();
 function warmBrowseImages(cards: readonly BrowseCard[]) {
   for (const card of cards) {
     if (card.kind !== "image" || !card.url || warmedUrls.has(card.url)) continue;
+    if (warmedUrls.size >= MAX_WARMED_REVIEW) warmedUrls.delete(warmedUrls.values().next().value!);
     warmedUrls.add(card.url);
     const img = new Image();
     img.fetchPriority = "low";
@@ -319,9 +321,10 @@ export function BrowseReview<T extends BrowseCard>(props: {
   });
   const card = () => cards()[0];
 
+  // Also watch props.items.length so a fetched page with 0 unjudged items still asks for the next page.
   createEffect(
-    () => cards().length,
-    (n) => {
+    () => [cards().length, props.items.length] as const,
+    ([n]) => {
       if (n < 15) props.onLow?.();
     },
   );

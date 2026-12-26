@@ -226,12 +226,69 @@ export const setSort = (sort: string, period?: string) => {
     },
   });
 };
-/** The addresses gone through, newest last: Back returns to each before it leaves Civitai. */
-export const [trail, setTrail] = createSignal<string[]>([]);
-/** Notes where the browser is as it moves elsewhere: to another tab, listing or item. */
+/** One trail step: full view snapshot (including non-URL filters) plus the address (for open model/media). */
+export type TrailStep = {
+  address: string;
+  view: Pick<
+    View,
+    | "tab"
+    | "installed"
+    | "hideOwned"
+    | "q"
+    | "following"
+    | "saved"
+    | "list"
+    | "types"
+    | "bases"
+    | "ratings"
+    | "prompted"
+    | "lengths"
+    | "creator"
+    | "tag"
+    | "mediaTag"
+    | "model"
+    | "version"
+    | "post"
+    | "within"
+    | "sorts"
+  >;
+};
+const snapshot = (): TrailStep["view"] => ({
+  tab: view.tab,
+  installed: view.installed,
+  hideOwned: view.hideOwned,
+  q: view.q,
+  following: view.following,
+  saved: view.saved,
+  list: view.list,
+  types: [...view.types],
+  bases: [...view.bases],
+  ratings: [...view.ratings],
+  prompted: view.prompted,
+  lengths: [...view.lengths],
+  creator: view.creator,
+  tag: view.tag,
+  mediaTag: view.mediaTag,
+  model: view.model,
+  version: view.version,
+  post: view.post,
+  within: view.within,
+  sorts: {
+    models: { ...view.sorts.models },
+    images: { ...view.sorts.images },
+    videos: { ...view.sorts.videos },
+  },
+});
+/** The steps gone through, newest last: Back returns to each with its filters intact. */
+export const [trail, setTrail] = createSignal<TrailStep[]>([]);
+/** Notes where the browser is as it moves elsewhere: to another listing or item. */
 export function step() {
   const from = places().civitai;
-  if (from) setTrail((t) => [...t.slice(-19), from]);
+  if (from) setTrail((t) => [...t.slice(-19), { address: from, view: snapshot() }]);
+}
+/** Restores a saved trail step's full view state (including filters not carried in the URL). */
+export function restoreStep(saved: TrailStep) {
+  setView(saved.view);
 }
 /** Opens a listing of one thing, such as a creator's models, over whatever was filtered before. */
 export function showOnly(patch: Partial<View>) {
@@ -346,7 +403,7 @@ export function openPath(path: string) {
 }
 
 /** What the address carries beside the tab and its sort: what would otherwise go with a reload. */
-const HELD = ["q", "creator", "tag"] as const;
+const HELD = ["q", "creator"] as const;
 const NAMED = ["mediaTag", "model", "version", "post"] as const;
 /** A version the listing is of goes by `modelVersion`, as `version` is the open model's. */
 const param = (key: (typeof NAMED)[number]) => (key === "version" ? "modelVersion" : key);
@@ -364,6 +421,8 @@ export type Open = {
 export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
+  // Model tag belongs only to Models, never leaking into Images or Videos addresses.
+  if (view.tab === "models" && view.tag) p.set("tag", view.tag);
   if (view.following) p.set("following", "1");
   if (view.saved) p.set("saved", view.list ? String(view.list) : "");
   // A model's, version's or tag's scope is of images and videos, so Models' address leaves it out.

@@ -83,7 +83,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	}
 	f := &Files{db: db, hub: hub, root: root, dir: rootDir, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
 		making: map[string]chan struct{}{}, settled: map[string]error{}, wake: make(chan struct{}, 1),
-		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
+		remote: remoteThumbs{warming: make(chan struct{}, 4), limit: make(chan struct{}, 6)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
 	return f, nil
 }
 

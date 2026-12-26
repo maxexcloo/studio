@@ -105,31 +105,35 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
                     : 0) || collate(name(a), name(b)),
       );
   });
+  const onModels = () => view.tab === "models";
   return {
     entries,
     pending: () =>
       saved.query.isPending ||
-      (modelIds().length > 0 && !lastModels()) ||
-      (mediaIds().length > 0 && !lastMedia()),
+      (onModels() ? modelIds().length > 0 && !lastModels() : mediaIds().length > 0 && !lastMedia()),
     failed: () =>
       [
         saved.query,
-        ...(modelIds().length ? [models] : []),
-        ...(mediaIds().length ? [media] : []),
+        ...(onModels() ? (modelIds().length ? [models] : []) : mediaIds().length ? [media] : []),
       ].find((q) => q.isError),
     refresh: () => {
       setRefreshing(true);
       void Promise.allSettled([
-        modelIds().length && models.refetch(),
-        mediaIds().length && media.refetch(),
+        onModels() && modelIds().length && models.refetch(),
+        !onModels() && mediaIds().length && media.refetch(),
       ]).then(() => setRefreshing(false));
     },
     refreshing,
-    /** Saved things Civitai no longer lists, or lists above the account's rating. */
+    /** Saved things of the active kind Civitai no longer lists, or lists above the account's rating. */
     missing: () =>
-      (models.isSuccess ? modelIds().length - models.data.length : 0) +
-      (media.isSuccess ? mediaIds().length - media.data.length : 0),
-    empty: () => !modelIds().length && !mediaIds().length,
+      onModels()
+        ? models.isSuccess
+          ? modelIds().length - models.data.length
+          : 0
+        : media.isSuccess
+          ? mediaIds().length - media.data.length
+          : 0,
+    empty: () => (onModels() ? !modelIds().length : !mediaIds().length),
   };
 }
 export type SavedEntries = ReturnType<typeof useSavedEntries>;
