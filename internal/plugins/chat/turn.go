@@ -1183,9 +1183,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				var own struct {
 					Repeat bool
 					Scenes int
+					Kind   string
+					Models []string
+					DryRun bool `json:"dry_run"`
 				}
 				var unwritten error
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &own) == nil {
+					if !own.DryRun && s.Queue != nil {
+						s.preloadGenerateModel(ctx, a, own.Kind, own.Models)
+					}
 					earlier := slices.Clone(reply.Calls[:i])
 					for _, m := range records[:prior] {
 						earlier = append(earlier, m.Calls...)
@@ -1247,6 +1253,42 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	return nil, errToolRounds
+}
+
+// preloadGenerateModel asks Radiance (non-evicting, async) to start loading the target local media
+// model while Chat finishes writing scenes, checking prompts and naming the run.
+func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, kind string, models []string) {
+	target := ""
+	if len(models) > 0 {
+		target = strings.TrimSpace(models[0])
+	} else if kind == "" || kind == "image" || kind == "video" {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return
+		}
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return
+		}
+		defaults := work.For(prefs)
+		if kind == "video" {
+			target = defaults.VideoModel
+		} else {
+			target = defaults.ImageModel
+		}
+	}
+	if target == "" || radiance.CloudModel(target) {
+		return
+	}
+	base := s.Context
+	if base == nil {
+		base = ctx
+	}
+	s.wg.Go(func() {
+		pctx, cancel := context.WithTimeout(base, 5*time.Second)
+		defer cancel()
+		s.Queue.Preload(pctx, target)
+	})
 }
 
 // checked are a generate call's arguments with prompts that repeat the thread's earlier ones
