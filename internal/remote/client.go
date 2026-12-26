@@ -63,7 +63,9 @@ func New(origin, key string, timeout time.Duration) (*Client, error) {
 		return nil, fmt.Errorf("provide an HTTP or HTTPS upstream URL")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
-	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, CheckRedirect: FollowSameHost}}, nil
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = 24
+	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: FollowSameHost}}, nil
 }
 
 func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out any) error {

@@ -31,7 +31,7 @@ func (s *service) userComments(w http.ResponseWriter, r *http.Request, a store.A
 	}
 	page, err := s.fetchPage(r.Context(), path)
 	if err != nil {
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
 		return
 	}
 	items := []comment{}

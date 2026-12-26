@@ -335,6 +335,19 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 	plugin.JSON(w, 200, page)
 }
 
+// cloneListing copies Items and each post's Media slice so per-account markImported never mutates cached pages.
+func cloneListing(p listingPage) listingPage {
+	items := make([]post, len(p.Items))
+	for i, item := range p.Items {
+		if len(item.Media) > 0 {
+			item.Media = slices.Clone(item.Media)
+		}
+		items[i] = item
+	}
+	p.Items = items
+	return p
+}
+
 // read lists one of Redlib's pages, or says why not as a status and a message.
 func (s *service) read(ctx context.Context, raw, after string) (listingPage, int, string) {
 	search, slice, cursor := raw, 0, after
@@ -353,43 +366,91 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 			return listingPage{Items: []post{}}, 0, ""
 		}
 	}
-	detailsCtx, cancelDetails := context.WithCancel(ctx)
-	defer cancelDetails()
-	details := s.details(detailsCtx, route+query)
-	body, err := s.client.Download(ctx, s.client.Base.String()+route+".rss"+query, nil)
-	if err != nil {
-		cancelDetails()
-		slog.Warn("Redlib request failed", "error", err)
-		return listingPage{}, 502, "Redlib didn't answer; try again shortly"
-	}
-	defer body.Close()
-	page, _, err := readFeed(body)
-	if err != nil {
-		cancelDetails()
-		return listingPage{}, 502, "Redlib answered with a feed Studio can't read"
-	}
-	page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return s.hides(p.Subreddit) })
-	found, matched := details(), false
-	for i := range page.Items {
-		if more, ok := found.posts[page.Items[i].ID]; ok {
-			page.Items[i].add(more)
-			matched = true
+	cacheKey := route + query + "\x00" + search + "\x00" + strconv.Itoa(slice)
+	if s.listingCache != nil {
+		s.listingMu.Lock()
+		if hit, ok := s.listingCache[cacheKey]; ok && time.Now().Before(hit.expires) {
+			s.listingMu.Unlock()
+			return cloneListing(hit.page), 0, ""
 		}
+		s.listingMu.Unlock()
 	}
-	// The page knows whether another follows; without it, an empty feed is the end.
-	if matched {
-		page.Next = found.next
+	type readResult struct {
+		page    listingPage
+		status  int
+		problem string
 	}
-	if page.Next == cursor {
-		page.Next = ""
+	resCh := s.listingFlight.DoChan(cacheKey, func() (any, error) {
+		baseCtx := s.Context
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		fctx, cancel := context.WithTimeout(baseCtx, 45*time.Second)
+		defer cancel()
+		detailsCtx, cancelDetails := context.WithCancel(fctx)
+		defer cancelDetails()
+		details := s.details(detailsCtx, route+query)
+		body, err := s.client.Download(fctx, s.client.Base.String()+route+".rss"+query, nil)
+		if err != nil {
+			cancelDetails()
+			slog.Warn("Redlib request failed", "error", err)
+			return readResult{status: 502, problem: "Reddit didn't answer; try again shortly"}, nil
+		}
+		defer body.Close()
+		page, _, err := readFeed(body)
+		if err != nil {
+			cancelDetails()
+			return readResult{status: 502, problem: "Reddit answered with a feed Studio can't read"}, nil
+		}
+		page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return s.hides(p.Subreddit) })
+		found, matched := details(5*time.Second), false
+		for i := range page.Items {
+			if more, ok := found.posts[page.Items[i].ID]; ok {
+				page.Items[i].add(more)
+				matched = true
+			}
+		}
+		// The page knows whether another follows; without it, an empty feed is the end.
+		if matched {
+			page.Next = found.next
+		}
+		if page.Next == cursor {
+			page.Next = ""
+		}
+		if _, more := searchSlice(search, slice); more && page.Next == "" && (slice > 0 || len(page.Items) > 0) {
+			page.Next = "more:" + strconv.Itoa(slice)
+		}
+		if after == "" && (found.about == nil || !s.hides(found.about.Name)) {
+			page.About = found.about
+		}
+		if s.listingCache != nil {
+			s.listingMu.Lock()
+			if len(s.listingCache) >= 64 {
+				now := time.Now()
+				for k, v := range s.listingCache {
+					if now.After(v.expires) {
+						delete(s.listingCache, k)
+					}
+				}
+				if len(s.listingCache) >= 64 {
+					clear(s.listingCache)
+				}
+			}
+			s.listingCache[cacheKey] = cachedListing{page: page, expires: time.Now().Add(30 * time.Second)}
+			s.listingMu.Unlock()
+		}
+		return readResult{page: page}, nil
+	})
+	select {
+	case res := <-resCh:
+		out := res.Val.(readResult)
+		if out.status != 0 {
+			return listingPage{}, out.status, out.problem
+		}
+		return cloneListing(out.page), 0, ""
+	case <-ctx.Done():
+		return listingPage{}, 502, "Reddit didn't answer; try again shortly"
 	}
-	if _, more := searchSlice(search, slice); more && page.Next == "" && (slice > 0 || len(page.Items) > 0) {
-		page.Next = "more:" + strconv.Itoa(slice)
-	}
-	if after == "" && (found.about == nil || !s.hides(found.about.Name)) {
-		page.About = found.about
-	}
-	return page, 0, ""
 }
 
 // markImported names the gallery item of each image and video the account has imported.
@@ -472,7 +533,7 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	res, err := s.files.Do(req)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
 		return
 	}
 	defer res.Body.Close()
@@ -549,15 +610,15 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*p
 	if err != nil {
 		cancelDetails()
 		slog.Warn("Redlib request failed", "error", err)
-		return nil, nil, media.ImportError{Status: 502, Message: "Redlib didn't answer; try again shortly"}
+		return nil, nil, media.ImportError{Status: 502, Message: "Reddit didn't answer; try again shortly"}
 	}
 	defer body.Close()
 	page, comments, err := readFeed(body)
 	if err != nil {
 		cancelDetails()
-		return nil, nil, media.ImportError{Status: 502, Message: "Redlib answered with a feed Studio can't read"}
+		return nil, nil, media.ImportError{Status: 502, Message: "Reddit answered with a feed Studio can't read"}
 	}
-	found := details()
+	found := details(8 * time.Second)
 	if len(found.comments) > 0 {
 		comments = found.comments
 	}
@@ -608,10 +669,54 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		return
 	}
 	// Reddit's resized previews lose what the original holds.
-	found, err := media.FetchAIMetadata(r.Context(), s.files, s.client.Base.String()+original(path))
-	if err != nil {
-		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+	key := original(path)
+	if s.metaCache != nil {
+		s.metaMu.Lock()
+		if hit, ok := s.metaCache[key]; ok {
+			s.metaMu.Unlock()
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			plugin.JSON(w, 200, struct {
+				Metadata *media.AIMetadata `json:"metadata"`
+			}{hit})
+			return
+		}
+		s.metaMu.Unlock()
+	}
+	resCh := s.metaFlight.DoChan(key, func() (any, error) {
+		if s.metaSem != nil {
+			s.metaSem <- struct{}{}
+			defer func() { <-s.metaSem }()
+		}
+		baseCtx := s.Context
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		fctx, cancel := context.WithTimeout(baseCtx, 20*time.Second)
+		defer cancel()
+		found, err := media.FetchAIMetadata(fctx, s.files, s.client.Base.String()+key)
+		if err != nil {
+			return nil, err
+		}
+		if s.metaCache != nil {
+			s.metaMu.Lock()
+			if len(s.metaCache) >= 512 {
+				clear(s.metaCache)
+			}
+			s.metaCache[key] = found
+			s.metaMu.Unlock()
+		}
+		return found, nil
+	})
+	var found *media.AIMetadata
+	select {
+	case res := <-resCh:
+		if res.Err != nil {
+			slog.Warn("Redlib request failed", "error", res.Err)
+			plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
+			return
+		}
+		found, _ = res.Val.(*media.AIMetadata)
+	case <-r.Context().Done():
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
@@ -635,7 +740,7 @@ func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account)
 	to, err := s.client.Redirect(r.Context(), "/r/"+subreddit+"/s/"+code)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
 		return
 	}
 	target, _ := url.Parse(to)

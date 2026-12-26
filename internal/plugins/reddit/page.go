@@ -384,11 +384,11 @@ func (s *service) fetchPage(ctx context.Context, path string) (pageDetails, erro
 	return readPage(body)
 }
 
-// details starts reading the page beside a feed; the answer is empty when it doesn't arrive.
-func (s *service) details(ctx context.Context, path string) func() pageDetails {
+// details starts reading the page beside a feed; the answer is empty when it doesn't arrive within wait.
+func (s *service) details(ctx context.Context, path string) func(time.Duration) pageDetails {
 	done := make(chan pageDetails, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		page, err := s.fetchPage(ctx, path)
 		if err != nil {
@@ -396,7 +396,18 @@ func (s *service) details(ctx context.Context, path string) func() pageDetails {
 		}
 		done <- page
 	}()
-	return func() pageDetails { return <-done }
+	return func(wait time.Duration) pageDetails {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case page := <-done:
+			return page
+		case <-timer.C:
+			return pageDetails{}
+		case <-ctx.Done():
+			return pageDetails{}
+		}
+	}
 }
 
 // add fills in what a post's page says about it.
@@ -482,7 +493,7 @@ func (s *service) subreddits(w http.ResponseWriter, r *http.Request, _ store.Acc
 	page, err := s.fetchPage(r.Context(), "/search?"+url.Values{"q": {q}, "type": {"communities"}}.Encode())
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
 		return
 	}
 	items := slices.DeleteFunc(page.communities, func(c subredditInfo) bool { return s.hides(c.Name) })
