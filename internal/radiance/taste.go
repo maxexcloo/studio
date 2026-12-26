@@ -88,7 +88,9 @@ func (c *Client) Vision(ctx context.Context, model, instruction string, images [
 	return c.VisionReply(ctx, model, instruction, images, 400)
 }
 
-// VisionReply reads images with a vision chat model, replying in at most tokens.
+// VisionReply reads images with a vision chat model, replying in at most tokens. Images come
+// before the instruction so Radiance's content-hashed multimodal prefix cache can hit when the
+// same image is inspected with different prompts.
 func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error) {
 	asked, done := model, func() {}
 	if c.text == nil {
@@ -98,16 +100,29 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 		}
 	}
 	defer done()
-	content := []map[string]any{{"type": "text", "text": instruction}}
+	content := make([]map[string]any, 0, len(images)+1)
 	for _, image := range images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
 	}
-	payload, err := json.Marshal(map[string]any{
+	content = append(content, map[string]any{"type": "text", "text": instruction})
+	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
 		"model": asked, "max_completion_tokens": tokens, "stream": true, "stream_options": map[string]bool{"include_usage": true},
 		"reasoning_effort": "none", "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
-	})
+	}
+	format := ReplyFormat(ctx)
+	if format == nil && wantJSONObject(ctx) {
+		if CloudModel(model) {
+			format = map[string]string{"type": "json_object"}
+		} else if card, err := c.card(ctx, model); err == nil && card.Capabilities.Grammar {
+			format = map[string]string{"type": "json_object"}
+		}
+	}
+	if format != nil {
+		req["response_format"] = format
+	}
+	payload, err := json.Marshal(req)
 	if err != nil {
 		return "", err
 	}

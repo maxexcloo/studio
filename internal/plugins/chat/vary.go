@@ -2,7 +2,9 @@ package chat
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -78,6 +80,13 @@ func seeded() *rand.Rand {
 	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 }
 
+// seededFor returns a deterministic RNG for key so a conversation's system prompt stays stable
+// across turns for prefix caching while still varying across conversations.
+func seededFor(key string) *rand.Rand {
+	sum := sha256.Sum256([]byte(key))
+	return rand.New(rand.NewPCG(binary.LittleEndian.Uint64(sum[:8]), binary.LittleEndian.Uint64(sum[8:16])))
+}
+
 // variety tells the writer how far a batch's prompts should differ, as the chat's Variety asks.
 var variety = map[string]string{
 	"low":  " Keep the prompts of one batch close to one another: the same subject, composition and setting, varying only small details such as pose, expression or lighting, unless the person asks otherwise.",
@@ -98,12 +107,13 @@ func varietyAxes(variety string) []prompts.Axis {
 
 // varied is the chat's Variety for its writer and, unless it is low, choices drawn in code for
 // the reply's prompts, rotating craft examples and the subjects the person made lately elsewhere,
-// so batches don't settle on the writer's favourites.
+// so batches don't settle on the writer's favourites. Choices are seeded by conversation ID so the
+// system prompt stays stable across turns for prefix caching.
 func (s *service) varied(ctx context.Context, account int64, c Conversation) (string, error) {
 	if c.Variety == "low" {
 		return variety["low"], nil
 	}
-	rng := seeded()
+	rng := seededFor("vary:" + c.ID)
 	n := 8
 	if c.Variety == "high" {
 		n = 12

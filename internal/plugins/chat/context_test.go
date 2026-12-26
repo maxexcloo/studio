@@ -50,6 +50,15 @@ func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 	if _, err := fit(turns, 16000, failing); err == nil {
 		t.Error("a failed count should fail the turn")
 	}
+	// A conversation that fits whole should probe cuts[0] once rather than binary-searching.
+	var many []Message
+	for i := range 20 {
+		many = append(many, message(int64(2*i+1), "user"), message(int64(2*i+2), "assistant"))
+	}
+	calls := 0
+	if got, err := fit(many, 64000, func(int) (int, error) { calls++; return 1000, nil }); err != nil || got != 0 || calls != 1 {
+		t.Errorf("fit on fitting 20-turn chat: start=%d calls=%d err=%v, want start=0 calls=1", got, calls, err)
+	}
 }
 
 // Turns trimmed from a long chat reach the model as a summary, written once rather than every turn.

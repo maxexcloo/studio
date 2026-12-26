@@ -196,6 +196,25 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 	}
 }
 
+func TestWriteIdeaPrefersAwayModelOverWriterModelWhenUnattended(t *testing.T) {
+	t.Parallel()
+	s, a, sent := fakeChat(t, "cold", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+	var cloudUsed int
+	s.WriterModel = "cloud/writer"
+	s.Cloud = &plugin.Cloud{Converse: func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		cloudUsed++
+		return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
+	}}
+	s.Assistant = &radiance.Assistant{Away: "writer", Unattended: func(context.Context) bool { return true }}
+	c := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
+	if !s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"}) {
+		t.Fatal("writeIdea should succeed via local away-model")
+	}
+	if len(*sent) != 1 || cloudUsed != 0 {
+		t.Fatalf("expected local away-model to run without calling cloud WriterModel: local=%d cloud=%d", len(*sent), cloudUsed)
+	}
+}
+
 func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
