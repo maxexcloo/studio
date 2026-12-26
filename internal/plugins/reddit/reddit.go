@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -135,25 +136,25 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		files:        &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost},
 		listingCache: map[string]cachedListing{}, metaSem: make(chan struct{}, 4), metaCache: map[string]*media.AIMetadata{}}
 	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"},
-		Changed: func(account int64, change plugin.HideChange) { deps.Publish(account, "hides.changed", change) }}
+		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",
+	return plugin.Contribution{Migrations: migrations, Connections: []plugin.Connection{{Name: "Reddit", URL: cfg.Redlib, Uses: "Posts & Imports",
 		Settings: []string{"plugins.reddit.redlib-url", "plugins.reddit.redlib-link-url"}, Health: s.health}},
 		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: plugin.Handle(s.listFeeds)}, {Method: "PUT", Path: "/feeds", Handler: plugin.Handle(s.saveFeeds)},
 			{Method: "GET", Path: "/listing", Handler: plugin.Handle(s.listing)},
-			{Method: "GET", Path: "/metadata", Handler: s.metadata},
-			{Method: "GET", Path: "/share", Handler: s.share},
-			{Method: "GET", Path: "/site", Handler: s.site},
-			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
-			{Method: "GET", Path: "/subreddits", Handler: s.subredditsRoute},
-			{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
-			{Method: "GET", Path: "/thumb", Handler: s.thumb},
+			{Method: "GET", Path: "/metadata", Handler: plugin.Raw[mediaQuery, postMetadata]("json", s.metadata)},
+			{Method: "GET", Path: "/share", Handler: plugin.Handle(s.share)},
+			{Method: "GET", Path: "/site", Handler: plugin.Handle(s.site)},
+			{Method: "GET", Path: "/file/{path...}", Handler: plugin.Raw[fileRef, plugin.File]("binary", s.file)},
+			{Method: "GET", Path: "/subreddits", Handler: plugin.Raw[subredditQuery, subredditList]("json", s.subredditsRoute)},
+			{Method: "GET", Path: "/subreddits/{name}/status", Handler: plugin.Raw[subredditRef, subredditStanding]("json", s.status)},
+			{Method: "GET", Path: "/thumb", Handler: plugin.Raw[thumbQuery, plugin.File]("binary", s.thumb)},
 			{Method: "GET", Path: "/posts/{id}", Handler: plugin.Handle(s.post)},
 			{Method: "GET", Path: "/users/{name}/comments", Handler: plugin.Handle(s.userComments)},
 			{Method: "POST", Path: "/posts/{id}/import", Handler: plugin.HandleStatus(201, s.importMedia)},
 			{Method: "GET", Path: "/bookmarks", Handler: plugin.Handle(s.bookmarks)},
-			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.saveRoute},
+			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: plugin.Raw[saveForm, plugin.None]("json", s.saveRoute)},
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: plugin.Handle(s.unsave)},
 			{Method: "PUT", Path: "/collections/{name}", Handler: plugin.Handle(s.renameCollection)},
 			{Method: "DELETE", Path: "/collections/{name}", Handler: plugin.Handle(s.deleteCollection)},
@@ -161,6 +162,25 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Hide)},
 			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
 		}}, nil
+}
+
+var (
+	bookmarksChanged = events.Of[bookmarkChange]("reddit.bookmark.changed")
+	feedsChanged     = events.Of[feedsChange]("reddit.feeds.changed")
+	hidesChanged     = events.Of[plugin.HideChange]("reddit.hides.changed")
+)
+
+// bookmarkChange is a post, subreddit or user saved or removed, or with no kind a collection
+// renamed or removed.
+type bookmarkChange struct {
+	Action string `json:"action"`
+	Kind   string `json:"kind,omitempty"`
+	ID     string `json:"id,omitempty"`
+	List   string `json:"list"`
+}
+
+type feedsChange struct {
+	Action string `json:"action"`
 }
 
 // health asks Redlib for its settings page, which it serves without asking Reddit.
@@ -172,11 +192,13 @@ func (s *service) health(ctx context.Context) error {
 	return body.Close()
 }
 
+type redlibSite struct {
+	RedlibURL string `json:"redlibUrl"`
+}
+
 // site names the Redlib Open on Reddit opens, or nothing for reddit.com.
-func (s *service) site(w http.ResponseWriter, _ *http.Request, _ store.Account) {
-	plugin.JSON(w, 200, struct {
-		RedlibURL string `json:"redlibUrl"`
-	}{s.link})
+func (s *service) site(context.Context, store.Account, plugin.None) (redlibSite, error) {
+	return redlibSite{s.link}, nil
 }
 
 type importForm struct {

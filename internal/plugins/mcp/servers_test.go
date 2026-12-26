@@ -53,7 +53,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 		r := httptest.NewRequestWithContext(ctx, "POST", "/servers", strings.NewReader(string(body)))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		s.saveServer(w, r, a)
+		plugin.Handle(s.saveServer).Serve(w, r, a)
 		return w
 	}
 	if w := add(admin, "wrong"); w.Code != 502 {
@@ -63,7 +63,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	badNameReq := httptest.NewRequestWithContext(ctx, "POST", "/servers", strings.NewReader(string(body)))
 	badNameReq.Header.Set("Content-Type", "application/json")
 	badNameRec := httptest.NewRecorder()
-	s.saveServer(badNameRec, badNameReq, admin)
+	plugin.Handle(s.saveServer).Serve(badNameRec, badNameReq, admin)
 	if badNameRec.Code != 400 {
 		t.Fatalf("a punctuation-only server name was accepted: %d", badNameRec.Code)
 	}
@@ -102,7 +102,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	r := httptest.NewRequestWithContext(ctx, "GET", "/servers/"+saved.ID+"/tools", nil)
 	r.SetPathValue("id", saved.ID)
 	w = httptest.NewRecorder()
-	s.listServerTools(w, r, admin)
+	plugin.Handle(s.listServerTools).Serve(w, r, admin)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"turn.on"`) || !strings.Contains(w.Body.String(), `"changes":true`) {
 		t.Fatalf("listing gave %d %s", w.Code, w.Body)
 	}
@@ -110,7 +110,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.SetPathValue("id", saved.ID)
 	w = httptest.NewRecorder()
-	s.chooseServerTools(w, r, admin)
+	plugin.Handle(s.chooseServerTools).Serve(w, r, admin)
 	if w.Code != 200 {
 		t.Fatalf("choosing gave %d %s", w.Code, w.Body)
 	}
@@ -122,7 +122,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.SetPathValue("id", saved.ID)
 	w = httptest.NewRecorder()
-	s.tickServer(w, r, admin)
+	plugin.Handle(s.tickServer).Serve(w, r, admin)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"default":true`) {
 		t.Fatalf("ticking gave %d %s", w.Code, w.Body)
 	}
@@ -137,7 +137,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.SetPathValue("id", saved.ID)
 	w = httptest.NewRecorder()
-	s.shareServer(w, r, admin)
+	plugin.Handle(s.shareServer).Serve(w, r, admin)
 	if w.Code != 200 {
 		t.Fatalf("sharing gave %d %s", w.Code, w.Body)
 	}
@@ -152,7 +152,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.SetPathValue("id", saved.ID)
 	w = httptest.NewRecorder()
-	s.saveServer(w, r, other)
+	plugin.Handle(s.saveServer).Serve(w, r, other)
 	if w.Code != 404 {
 		t.Fatalf("another account's change gave %d %s", w.Code, w.Body)
 	}

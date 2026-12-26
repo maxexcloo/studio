@@ -19,6 +19,20 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// transferQuery is the query of a link transferLink signs.
+type transferQuery struct {
+	Object    string `json:"-" query:"object"`
+	Token     string `json:"-" query:"token"`
+	Expires   string `json:"-" query:"expires"`
+	Signature string `json:"-" query:"sig"`
+}
+
+type linkUpload struct {
+	plugin.File
+	transferQuery
+	ContentType string `json:"-" header:"Content-Type"`
+}
+
 func (s *service) transferLink(p principal, kind, object string, ttl time.Duration) string {
 	expires := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
 	values := url.Values{"object": {object}, "token": {p.tokenID}, "expires": {expires},

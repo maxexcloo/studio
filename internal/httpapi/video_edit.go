@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
@@ -8,59 +9,46 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	var form struct {
-		Edit string `json:"edit"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	switch form.Edit {
+type videoEditForm struct {
+	mediaID
+	Edit string `json:"edit"`
+}
+
+func (a API) videoEdit(ctx context.Context, account store.Account, in videoEditForm) (store.Media, error) {
+	switch in.Edit {
 	case "reverse", "loop", "smooth", "slow":
 	default:
-		plugin.Problem(w, 400, "Unknown video edit")
-		return
+		return store.Media{}, plugin.ToolError{Message: "Unknown video edit"}
 	}
-	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
-	if !lookup(w, err) {
-		return
+	item, err := a.DB.Media(ctx, account.ID, in.ID)
+	if err != nil {
+		return store.Media{}, itemError(err)
 	}
 	if item.Kind != "video" {
-		plugin.Problem(w, 422, "Select an available video")
-		return
+		return store.Media{}, plugin.Refuse(422, "Select an available video")
 	}
-	result, err := a.Media.EditVideo(r.Context(), item, form.Edit)
+	result, err := a.Media.EditVideo(ctx, item, in.Edit)
 	if _, ok := errors.AsType[media.EditRefusal](err); ok {
-		plugin.Problem(w, 422, err.Error())
-		return
+		err = plugin.Refuse(422, err.Error())
+	} else if errors.Is(err, media.ErrEditBusy) {
+		err = plugin.ConflictError(err.Error())
 	}
-	switch {
-	case errors.Is(err, media.ErrEditBusy):
-		plugin.Problem(w, 409, err.Error())
-	case err != nil:
-		plugin.Internal(w, err)
-	default:
-		plugin.JSON(w, 201, result)
-	}
+	return result, itemError(err)
 }
 
 // gif downloads one of the account's videos as a looping GIF.
-func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
+func (a API) gif(w http.ResponseWriter, r *http.Request, account store.Account) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	// The whole record, for the file's name.
-	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+	item, err := a.DB.Media(r.Context(), account.ID, n)
 	if !lookup(w, err) {
 		return
 	}

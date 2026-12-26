@@ -41,6 +41,11 @@ var (
 	errDocuments = errors.New("This text model cannot read PDFs")
 )
 
+type fileUpload struct {
+	plugin.File
+	Name string `json:"-" query:"name"`
+}
+
 // upload keeps a PDF or text file, its name in the query, for a message to attach.
 func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))

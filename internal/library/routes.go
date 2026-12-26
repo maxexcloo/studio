@@ -15,40 +15,48 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
-	kind := r.PathValue("kind")
-	owner, ok := l.scope(kind, a)
+type listQuery struct {
+	recordQuery
+	Limit string `json:"-" query:"limit"`
+}
+
+type recordPage struct {
+	Items      []Entry `json:"items"`
+	NextCursor string  `json:"nextCursor"`
+}
+
+func (l library) list(ctx context.Context, a store.Account, in listQuery) (recordPage, error) {
+	owner, ok := l.scope(in.Kind, a)
 	if !ok {
-		plugin.Problem(w, http.StatusForbidden, "Library collection unavailable")
-		return
+		return recordPage{}, plugin.Refuse(http.StatusForbidden, "Library collection unavailable")
 	}
 	limit := 100
-	if text := r.URL.Query().Get("limit"); text != "" {
-		n, err := strconv.Atoi(text)
+	if in.Limit != "" {
+		n, err := strconv.Atoi(in.Limit)
 		if err != nil || n < 1 || n > 100 {
-			plugin.Problem(w, http.StatusBadRequest, "Choose a limit from 1 to 100")
-			return
+			return recordPage{}, plugin.ToolError{Message: "Choose a limit from 1 to 100"}
 		}
 		limit = n
 	}
-	query, after := r.URL.Query().Get("q"), r.URL.Query().Get("after")
-	items, err := entries(r.Context(), l.Store, owner, kind, query, after, a, limit+1)
-	if !plugin.Respond(w, err, notFound) {
-		return
+	items, err := entries(ctx, l.Store, owner, in.Kind, in.Query, in.After, a, limit+1)
+	if err != nil {
+		return recordPage{}, err
 	}
-	if kind == "loras" {
-		if items, err = l.withInstalled(r.Context(), items, query, after); !plugin.Respond(w, err, notFound) {
-			return
+	if in.Kind == "loras" {
+		if items, err = l.withInstalled(ctx, items, in.Query, in.After); err != nil {
+			return recordPage{}, err
 		}
-		if l.Enabled("civitai") && !plugin.Respond(w, l.withLatest(r.Context(), items), notFound) {
-			return
+		if l.Enabled("civitai") {
+			if err := l.withLatest(ctx, items); err != nil {
+				return recordPage{}, err
+			}
 		}
-		unloadable := l.Radiance.UnloadableLoRAs(r.Context())
+		unloadable := l.Radiance.UnloadableLoRAs(ctx)
 		for n := range items {
 			items[n].Unloadable = unloadable[items[n].ID]
 		}
 	}
-	if kind == "styles" {
+	if in.Kind == "styles" {
 		markCustomised(items)
 	}
 	cursor := ""
@@ -56,7 +64,7 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 		items = items[:limit]
 		cursor = items[limit-1].ID
 	}
-	plugin.JSON(w, 200, map[string]any{"items": items, "nextCursor": cursor})
+	return recordPage{items, cursor}, nil
 }
 
 // recordRef is a route's record: its collection and ID.
@@ -90,6 +98,11 @@ func (l library) item(ctx context.Context, a store.Account, ref recordRef) (Entr
 		return Entry{}, plugin.Missing(err, notFound)
 	}
 	return e, nil
+}
+
+type recordForm struct {
+	recordRef
+	Entry
 }
 
 // putItem answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
@@ -129,7 +142,7 @@ func (l library) saveItem(ctx context.Context, a store.Account, ref recordRef, f
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
-	l.changed(ctx, "item.saved", saved)
+	l.changed(ctx, itemSaved, saved)
 	l.applyBase(ctx, saved)
 	return saved, nil
 }
@@ -170,40 +183,44 @@ func (l library) deleteItem(ctx context.Context, a store.Account, in deletion) (
 			err = nil
 		}
 	}
-	l.changed(ctx, "item.deleted", Entry{Owner: owner, Kind: kind, ID: id, Version: version})
+	l.changed(ctx, itemDeleted, Entry{Owner: owner, Kind: kind, ID: id, Version: version})
 	return plugin.None{}, plugin.DownloadError(err)
 }
 
-func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	models, err := l.Radiance.Catalogue(r.Context(), l.Store, a)
+type modelSummary struct {
+	Model json.RawMessage `json:"model"`
+	// Name is the record's name, else its card's, else its ID read as words.
+	Name string `json:"name"`
+	// Uncensored models are listed only to accounts with Uncensored Models access.
+	Uncensored bool `json:"uncensored,omitempty"`
+}
+
+type modelList struct {
+	Data []modelSummary `json:"data"`
+}
+
+func (l library) models(ctx context.Context, a store.Account, _ plugin.None) (modelList, error) {
+	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
-		plugin.Upstream(w, err)
-		return
+		return modelList{}, plugin.UpstreamError(err)
 	}
-	records, err := l.modelRecords(r.Context())
-	if !plugin.Respond(w, err, notFound) {
-		return
+	records, err := l.modelRecords(ctx)
+	if err != nil {
+		return modelList{}, err
 	}
-	type summary struct {
-		Model json.RawMessage `json:"model"`
-		// Name is the record's name, else its card's, else its ID read as words.
-		Name string `json:"name"`
-		// Uncensored models are listed only to accounts with Uncensored Models access.
-		Uncensored bool `json:"uncensored,omitempty"`
+	restricted, err := l.Store.RestrictedModels(ctx)
+	if err != nil {
+		return modelList{}, err
 	}
-	restricted, err := l.Store.RestrictedModels(r.Context())
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	out := []summary{}
+	out := []modelSummary{}
 	for _, m := range models {
 		// A pool's members are its variants, listed once as the pool, as /api/models lists them.
 		if m.Member {
 			continue
 		}
-		out = append(out, summary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted[m.ID]})
+		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted[m.ID]})
 	}
-	plugin.JSON(w, 200, map[string]any{"data": out})
+	return modelList{out}, nil
 }
 
 func (l library) modelRecords(ctx context.Context) (map[string]Entry, error) {

@@ -205,7 +205,7 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	}
 	switch err := s.fill(ctx, account, batch); {
 	case err == nil:
-		s.Publish(account, "vectors", nil)
+		vectorsUpdated.Publish(s.Publish, account, struct{}{})
 		return true, time.Time{}, nil
 	case errors.Is(err, errBusy):
 		// The batch waits for Background's next turn without counting against it.

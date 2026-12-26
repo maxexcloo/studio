@@ -22,13 +22,13 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	systems := make(chan string, 16)
-	turns := make(chan map[string]string, 32)
+	turns := make(chan plugin.ChatTurn, 32)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		systems <- messages[0].Content
 		return radiance.ChatMessage{Role: "assistant", Content: "Understood."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	if err := library.Migrate(ctx, s.Store); err != nil {
@@ -43,7 +43,14 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	}
 	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
 	changes := make(chan string, 8)
-	s.PublishCore = func(_ int64, kind string, _ any) error { changes <- kind; return nil }
+	publish := s.Publish
+	s.Publish = func(account int64, kind string, value any) error {
+		if kind != plugin.TasteChanged.Name() {
+			return publish(account, kind, value)
+		}
+		changes <- kind
+		return nil
+	}
 	ask := func(words string) string {
 		t.Helper()
 		say(t, s, a, turns, words)

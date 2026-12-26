@@ -17,7 +17,7 @@ func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 	read := func(query string) commentPage {
 		t.Helper()
 		w := httptest.NewRecorder()
-		plugin.Handle(f.s.comments)(w, httptest.NewRequest("GET", "/comments?"+query, nil), f.account)
+		plugin.Handle(f.s.comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), f.account)
 		var page commentPage
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 {
 			t.Fatalf("comments %s = %d %s", query, w.Code, w.Body)
@@ -53,7 +53,7 @@ func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 		t.Fatalf("missing image's comments = %+v", page)
 	}
 	w := httptest.NewRecorder()
-	plugin.Handle(f.s.comments)(w, httptest.NewRequest("GET", "/comments?kind=post&id=1", nil), f.account)
+	plugin.Handle(f.s.comments).Serve(w, httptest.NewRequest("GET", "/comments?kind=post&id=1", nil), f.account)
 	if w.Code != 400 {
 		t.Fatalf("unknown kind = %d", w.Code)
 	}
@@ -80,7 +80,7 @@ func TestCommentsGateUncensoredAccessAndUnflattenBounds(t *testing.T) {
 	restricted := store.Account{ID: 2, Access: store.Access{Features: map[string]bool{"uncensoredModels": false}}}
 	for _, query := range []string{"kind=model&id=7", "kind=media&id=10"} {
 		w := httptest.NewRecorder()
-		plugin.Handle(s.comments)(w, httptest.NewRequest("GET", "/comments?"+query, nil), restricted)
+		plugin.Handle(s.comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), restricted)
 		if w.Code != 404 {
 			t.Fatalf("restricted comments %s = %d %s, want 404", query, w.Code, w.Body)
 		}

@@ -4,11 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"net/http"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -25,18 +22,6 @@ func inserted(result sql.Result, err error) error {
 }
 
 const notFound = "Taste item not found"
-
-func respond(w http.ResponseWriter, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, errProvider):
-		plugin.Problem(w, 502, "Radiance could not analyse your preferences")
-	default:
-		return plugin.Respond(w, err, notFound)
-	}
-	return false
-}
 
 // scanSample reads a sample's columns in the order both its queries list them.
 func scanSample(rows *sql.Rows) (sample, error) {

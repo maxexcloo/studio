@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -123,86 +122,82 @@ func (s *service) draftKind(ctx context.Context, a store.Account, generation, wr
 	return c.Kind, reads, err
 }
 
-func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Model  string `json:"model"`
-		Prompt string `json:"prompt,omitempty"`
-		// GenerationModel and ReferenceIDs are the draft's, which the ideas are written for.
-		GenerationModel string   `json:"generationModel,omitempty"`
-		ReferenceIDs    []int64  `json:"referenceIds,omitempty"`
-		Offered         []string `json:"offered,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if input.Model == "" || len(input.Prompt) > 4000 {
-		plugin.Problem(w, 400, "Choose an available text model and keep the optional prompt under 4,000 bytes")
-		return
+type promptsForm struct {
+	Model  string `json:"model"`
+	Prompt string `json:"prompt,omitempty"`
+	// GenerationModel and ReferenceIDs are the draft's, which the ideas are written for.
+	GenerationModel string   `json:"generationModel,omitempty"`
+	ReferenceIDs    []int64  `json:"referenceIds,omitempty"`
+	Offered         []string `json:"offered,omitempty"`
+}
+
+type promptIdeas struct {
+	Ideas []promptIdea `json:"ideas"`
+}
+
+func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) (promptIdeas, error) {
+	if in.Model == "" || len(in.Prompt) > 4000 {
+		return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model and keep the optional prompt under 4,000 bytes"}
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.FeatureError("promptAssistant"))
-		return
+		return promptIdeas{}, store.FeatureError("promptAssistant")
 	}
-	ctx := radiance.WithJob(r.Context(), "taste-ideas")
+	ctx = radiance.WithJob(ctx, "taste-ideas")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	cloud := radiance.CloudModel(input.Model)
+	cloud := radiance.CloudModel(in.Model)
 	reads := false
 	if cloud {
 		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] ||
-			strings.HasSuffix(input.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
-			plugin.Problem(w, 400, "Choose an available text model")
-			return
+			strings.HasSuffix(in.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
+			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 		}
 		if !a.Access.Features["uncensoredModels"] {
 			restricted, err := s.Store.RestrictedModels(ctx)
-			if !respond(w, err) {
-				return
+			if err != nil {
+				return promptIdeas{}, err
 			}
-			if restricted[input.Model] {
-				plugin.Problem(w, 400, "Choose an available text model")
-				return
+			if restricted[in.Model] {
+				return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 			}
 		}
 		if s.Cloud.Models != nil {
 			listed, err := s.Cloud.Models(ctx)
 			if err != nil {
-				respond(w, errProvider)
-				return
+				return promptIdeas{}, errProvider
 			}
-			i := slices.IndexFunc(listed, func(m radiance.Model) bool { return m.ID == input.Model && m.Capabilities.Chat })
+			i := slices.IndexFunc(listed, func(m radiance.Model) bool { return m.ID == in.Model && m.Capabilities.Chat })
 			if i < 0 {
-				plugin.Problem(w, 400, "Choose an available text model")
-				return
+				return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 			}
 			reads = listed[i].Capabilities.ImageInput
 		}
-	} else if !respond(w, s.Store.CheckModel(ctx, a, input.Model)) {
-		return
+	} else if err := s.Store.CheckModel(ctx, a, in.Model); err != nil {
+		return promptIdeas{}, err
 	}
-	references := input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]
+	references := in.ReferenceIDs[:min(queue.MaxReferences, len(in.ReferenceIDs))]
 	kind := ""
-	if input.GenerationModel != "" || len(references) > 0 && !cloud {
+	if in.GenerationModel != "" || len(references) > 0 && !cloud {
 		var local bool
 		var err error
-		if kind, local, err = s.draftKind(ctx, a, input.GenerationModel, input.Model); !respond(w, err) {
-			return
+		if kind, local, err = s.draftKind(ctx, a, in.GenerationModel, in.Model); err != nil {
+			return promptIdeas{}, err
 		}
 		reads = reads || local
 	}
 	steering, err := s.steering(ctx, a.ID, "suggestions")
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return promptIdeas{}, err
 	}
 	var raw []sample
 	p := defaultPreferences()
 	if steering.On {
-		if raw, p, err = s.samples(ctx, a.ID); !respond(w, err) {
-			return
+		if raw, p, err = s.samples(ctx, a.ID); err != nil {
+			return promptIdeas{}, err
 		}
 	}
 	facts, err := ReadFacts(ctx, s.Services)
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return promptIdeas{}, err
 	}
 	training := slices.Clone(raw)
 	steer(training, p, facts)
@@ -217,8 +212,8 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 	}
 	scores, err := s.scores(ctx, a.ID, training, examples)
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return promptIdeas{}, err
 	}
 	order := make([]int, len(scores))
 	for i := range order {
@@ -230,16 +225,16 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		likedPrompts = append(likedPrompts, radiance.Truncate(examples[i].prompt, 360))
 	}
 	// An idea naming what they never include is dropped, unless their own prompt names it.
-	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(input.Prompt, e) })
+	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(in.Prompt, e) })
 	avoidCues := slices.Clone(never)
 	if steering.On {
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("words")...)
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("tags")...)
 	}
-	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
+	data, _ := json.Marshal(map[string]any{"startingPrompt": in.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
-		{Role: "system", Content: ideasInstruction(kind, len(references), input.Offered) +
+		{Role: "system", Content: ideasInstruction(kind, len(references), in.Offered) +
 			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
 			strings.Join(prompts.Cues(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), 4,
 				filterAxis(prompts.Settings, avoidCues), filterAxis(prompts.Actions, avoidCues),
@@ -247,18 +242,18 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		{Role: "user", Content: string(data)},
 	}
 	if reads {
-		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, references); !respond(w, err) {
-			return
+		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, references); err != nil {
+			return promptIdeas{}, err
 		}
 	}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if cloud {
-			return s.Cloud.Chat(ctx, input.Model, messages)
+			return s.Cloud.Chat(ctx, in.Model, messages)
 		}
 		// A local model answers without reasoning first and in a JSON object where its card offers
 		// them; one the catalogue can't list now answers as it is.
 		models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
-		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, input.Model), input.Model, messages, nil, nil)
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, in.Model), in.Model, messages, nil, nil)
 		return reply.Content, err
 	}
 	var kept []promptIdea
@@ -302,10 +297,9 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return ""
 	})
 	if err != nil {
-		respond(w, errProvider)
-		return
+		return promptIdeas{}, errProvider
 	}
-	plugin.JSON(w, 200, map[string][]promptIdea{"ideas": kept})
+	return promptIdeas{kept}, nil
 }
 
 // filterAxis removes values matching any avoided phrase, falling back to axis if none remain.

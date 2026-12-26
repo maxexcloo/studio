@@ -239,7 +239,7 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 		return nil, err
 	}
 	for _, job := range jobs {
-		q.hub.Publish(account, "job.progress", job)
+		store.JobProgress.Publish(q.hub.Publish, account, job)
 	}
 	return jobs, nil
 }

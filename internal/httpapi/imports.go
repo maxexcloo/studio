@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"io"
@@ -12,7 +13,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -24,25 +24,19 @@ type uploadResult struct {
 	Error string       `json:"error,omitempty"`
 }
 
-// uploadProblem is why an upload request as a whole failed, for the caller to report its own way.
-type uploadProblem struct {
-	status  int
-	message string
-}
-
 // receiveUploads stores the files of a multipart upload. It reads every part before storing any,
 // so a request over the limit stores nothing, and gives large uploads longer than the server's
 // usual read deadline.
-func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, *uploadProblem) {
+func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, error) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 4*media.MaxUpload)
 	multi, err := r.MultipartReader()
 	if err != nil {
-		return nil, &uploadProblem{400, "Send files as multipart form data"}
+		return nil, plugin.Refuse(400, "Send files as multipart form data")
 	}
 	scratch, err := a.Media.Scratch()
 	if err != nil {
-		return nil, &uploadProblem{500, "Studio could not store the upload"}
+		return nil, plugin.Refuse(500, "Studio could not store the upload")
 	}
 	defer os.RemoveAll(scratch)
 	type part struct{ name, path, problem string }
@@ -53,7 +47,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			break
 		}
 		if err != nil {
-			return nil, &uploadProblem{400, "Studio could not read the upload"}
+			return nil, plugin.Refuse(400, "Studio could not read the upload")
 		}
 		filename := next.FileName()
 		if filename == "" {
@@ -61,7 +55,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			continue
 		}
 		if len(parts) == 16 {
-			return nil, &uploadProblem{413, "Send at most 16 files at once"}
+			return nil, plugin.Refuse(413, "Send at most 16 files at once")
 		}
 		staged := part{name: filename, path: filepath.Join(scratch, strconv.Itoa(len(parts)))}
 		if err := saveTo(staged.path, http.MaxBytesReader(nil, next, media.MaxUpload)); err != nil {
@@ -74,7 +68,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		parts = append(parts, staged)
 	}
 	if len(parts) == 0 {
-		return nil, &uploadProblem{400, "Send at least one image or video"}
+		return nil, plugin.Refuse(400, "Send at least one image or video")
 	}
 	results := make([]uploadResult, 0, len(parts))
 	for _, staged := range parts {
@@ -104,30 +98,23 @@ func saveTo(path string, body io.Reader) error {
 	return errors.Join(err, file.Close())
 }
 
-func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
-	if failed != nil {
-		plugin.Problem(w, failed.status, failed.message)
-		return
+func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, account store.Account) {
+	results, err := a.receiveUploads(w, r, account.ID, "upload")
+	if lookup(w, err) {
+		plugin.JSON(w, 201, results)
 	}
-	plugin.JSON(w, 201, results)
 }
 
-func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		URL string `json:"url"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	item, err := a.Media.ImportURL(r.Context(), session.Account.ID, form.URL)
+type importForm struct {
+	URL string `json:"url"`
+}
+
+func (a API) importURL(ctx context.Context, account store.Account, in importForm) (store.Media, error) {
+	item, err := a.Media.ImportURL(ctx, account.ID, in.URL)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
-		plugin.Problem(w, refused.Status, refused.Message)
-		return
+		err = plugin.Refuse(refused.Status, refused.Message)
 	}
-	if lookup(w, err) {
-		plugin.JSON(w, 201, item)
-	}
+	return item, itemError(err)
 }
 
 // shareTarget takes files shared into the installed app and opens the composer with the first,
@@ -142,10 +129,10 @@ func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
 		plugin.Internal(w, err)
 		return
 	}
-	results, problem := a.receiveUploads(w, r, session.Account.ID, "share")
+	results, err := a.receiveUploads(w, r, session.Account.ID, "share")
 	reason := "Share a picture or video"
-	if problem != nil {
-		reason = problem.message
+	if err != nil {
+		reason = err.Error()
 	}
 	for _, result := range results {
 		if result.Media != nil {

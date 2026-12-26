@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -507,19 +506,8 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	return result, nil
 }
 
-func (s *service) animate(run bool) func(http.ResponseWriter, *http.Request, store.Account) {
-	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
-		var input AnimateInput
-		if !plugin.Decode(w, r, &input) {
-			return
-		}
-		result, err := s.Animate(r.Context(), a, input, run)
-		if respond(w, err) {
-			status := http.StatusOK
-			if run {
-				status = http.StatusAccepted
-			}
-			plugin.JSON(w, status, result)
-		}
+func (s *service) animate(run bool) plugin.Call[AnimateInput, animateResult] {
+	return func(ctx context.Context, a store.Account, in AnimateInput) (animateResult, error) {
+		return s.Animate(ctx, a, in, run)
 	}
 }

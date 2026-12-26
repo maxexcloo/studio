@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -66,7 +67,7 @@ func TestChatSummarisesTrimmedTurns(t *testing.T) {
 	t.Parallel()
 	var summaries atomic.Int32
 	systems := make(chan string, 8)
-	turns := make(chan map[string]string, 16)
+	turns := make(chan plugin.ChatTurn, 16)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		switch system := messages[0].Content; {
 		case strings.HasPrefix(system, summaryInstruction):
@@ -79,8 +80,8 @@ func TestChatSummarisesTrimmedTurns(t *testing.T) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
 		}
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {

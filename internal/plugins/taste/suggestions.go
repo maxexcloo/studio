@@ -213,7 +213,7 @@ func (s *service) tidy(ctx context.Context, account int64) error {
 		return err
 	})
 	if err == nil && changed {
-		s.Publish(account, "changed", map[string]string{"action": "suggestions"})
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "suggestions"})
 	}
 	return err
 }
@@ -369,7 +369,7 @@ func (s *service) decideSuggestion(ctx context.Context, a store.Account, in sugg
 	if err != nil {
 		return Suggestion{}, plugin.Missing(err, notFound)
 	}
-	s.Publish(a.ID, "changed", map[string]string{"action": "suggestions"})
+	plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "suggestions"})
 	return out, nil
 }
 
@@ -392,7 +392,7 @@ func (s *service) dropSuggestion(ctx context.Context, account, id int64) {
 		return err
 	})
 	if err == nil {
-		s.Publish(account, "changed", map[string]string{"action": "suggestions"})
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "suggestions"})
 	}
 }
 
@@ -418,7 +418,7 @@ func (s *service) undoSuggestion(ctx context.Context, a store.Account, in sugges
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "changed", map[string]string{"action": "suggestions"})
+		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "suggestions"})
 	}
 	return out, plugin.Missing(err, notFound)
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -20,7 +21,7 @@ var update = flag.Bool("update", false, "rewrite config/studio.example.yaml")
 func TestExampleMatchesSettings(t *testing.T) {
 	t.Parallel()
 	const path = "../../config/studio.example.yaml"
-	want := config.Example(plugin.SettingTypes(plugins))
+	want := config.Example(plugin.SettingTypes(plugins.All))
 	if *update {
 		if err := os.WriteFile(path, want, 0o644); err != nil {
 			t.Fatal(err)
@@ -37,7 +38,7 @@ func TestExampleMatchesSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil); err != nil {
+	if _, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins.All)), nil); err != nil {
 		t.Errorf("the example doesn't load: %v", err)
 	}
 }
@@ -67,7 +68,7 @@ func TestSamplesLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+		cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins.All)), nil)
 		if err == nil {
 			err = checkPlugins(cfg, plugin.Services{})
 		}
@@ -84,7 +85,7 @@ func TestDefaultPluginsConfigure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins.All)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestDefaultPluginsConfigure(t *testing.T) {
 // Every plugin configures from the example's settings with no services, as --check and a settings
 // check run it: Configure reads settings and declares, and leaves work to Init.
 func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
-	example := string(config.Example(plugin.SettingTypes(plugins)))
+	example := string(config.Example(plugin.SettingTypes(plugins.All)))
 	for _, match := range regexp.MustCompile(`-env: (\w+)`).FindAllStringSubmatch(example, -1) {
 		t.Setenv(match[1], strings.Repeat("k", 32))
 	}
@@ -115,11 +116,11 @@ func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins.All)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := range plugins {
+	for id := range plugins.All {
 		if !cfg.Plugins[id].Enabled {
 			t.Errorf("the example leaves %s off", id)
 		}
@@ -128,7 +129,7 @@ func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
 		t.Error(err)
 	}
 	// A plugin another needs can't be off while that one is on.
-	for id, kind := range plugin.SettingTypes(plugins) {
+	for id, kind := range plugin.SettingTypes(plugins.All) {
 		for _, need := range kind.Needs {
 			off := cfg
 			off.Plugins = maps.Clone(cfg.Plugins)

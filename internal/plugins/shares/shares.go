@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -87,16 +88,15 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "id":{"type":"integer","description":"The gallery item."},
 "share":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action","id"`),
 		Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."}
-	events := []string{"created", "revoked"}
 	routes := []plugin.Route{
 		{Method: "GET", Path: "/media/{id}", Handler: plugin.Handle(s.list)},
 		{Method: "POST", Path: "/media/{id}", Handler: plugin.HandleStatus(http.StatusCreated, s.create)},
 		{Method: "DELETE", Path: "/media/{id}/{share}", Handler: plugin.Handle(s.revoke)},
 	}
 	mounts := []plugin.Mount{
-		{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
-		{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
-		{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
+		{Pattern: "GET /share/{token}", Handler: plugin.Public[sharedToken, string]("html", s.page)},
+		{Pattern: "GET /api/shares/{token}/{part}", Handler: plugin.Public[sharedPart, plugin.File]("binary", s.public)},
+		{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: plugin.Public[sharedMedia, plugin.File]("binary", s.runFile)},
 	}
 	var observe map[string]func(int64, any)
 	if s.Enabled("chat") {
@@ -107,19 +107,17 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "share":{"type":"string","description":"revoke an item's link: its ID, from list. A chat has one link, so it needs none."}`, `"action"`)
 		tool.Description = "Make a public link anyone can open to an item or a chat, list links or revoke one. A chat's page shows its title, " +
 			"its messages so far and their pictures and videos; create again adds what was said and made since to the same link. Only when the user asks."
-		events = append([]string{"chat.changed"}, events...)
-		observe = map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted}
+		observe = map[string]func(int64, any){plugin.ChatDeleted.Name(): s.chatDeleted}
 		routes = append([]plugin.Route{
 			{Method: "GET", Path: "/chats", Handler: plugin.Handle(s.chats)},
 			{Method: "POST", Path: "/chats/{chat}", Handler: plugin.HandleStatus(http.StatusCreated, s.shareChat)},
 			{Method: "DELETE", Path: "/chats/{chat}", Handler: plugin.Handle(s.revokeChat)},
 		}, routes...)
-		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: http.HandlerFunc(s.publicChat)})
+		mounts = append(mounts, plugin.Mount{Pattern: "GET /api/shares/{token}/chat", Handler: plugin.Public[sharedToken, sharedChat]("json", s.publicChat)})
 	}
 	return plugin.Contribution{
 		Migrations: files,
 		Shares:     &plugin.Shares{Run: s.runLink},
-		Events:     events,
 		Observe:    observe,
 		Tasks:      []func(context.Context){s.shutdown},
 		Tools:      map[string]plugin.Tool{"share": tool},
@@ -156,6 +154,17 @@ type newLink struct {
 	share
 	URL string `json:"url"`
 }
+
+// linkChange is an item's link made or revoked.
+type linkChange struct {
+	ID      string `json:"id"`
+	MediaID int64  `json:"mediaId"`
+}
+
+var (
+	linkCreated = events.Of[linkChange]("shares.created")
+	linkRevoked = events.Of[linkChange]("shares.revoked")
+)
 
 func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]listed, error) {
 	var links []listed
@@ -195,7 +204,7 @@ func (s *service) create(ctx context.Context, a store.Account, in itemRef) (newL
 	if err != nil {
 		return newLink{}, plugin.Missing(err, notFound)
 	}
-	s.Publish(a.ID, "created", map[string]any{"id": link.ID, "mediaId": in.ID})
+	linkCreated.Publish(s.Publish, a.ID, linkChange{link.ID, in.ID})
 	return newLink{link, s.url(token)}, nil
 }
 
@@ -205,7 +214,7 @@ func (s *service) revoke(ctx context.Context, a store.Account, in linkRef) (plug
 			media_id=(SELECT id FROM media WHERE id=? AND account_id=?) RETURNING id`, in.Share, in.ID, a.ID).Scan(&in.Share)
 	})
 	if err == nil {
-		s.Publish(a.ID, "revoked", map[string]any{"id": in.Share, "mediaId": in.ID})
+		linkRevoked.Publish(s.Publish, a.ID, linkChange{in.Share, in.ID})
 	}
 	return plugin.None{}, plugin.Missing(err, notFound)
 }
@@ -256,6 +265,22 @@ func (s *service) signed(link share) string {
 
 func (s *service) url(token string) string {
 	return strings.TrimRight(s.PublicURL, "/") + "/share/" + token
+}
+
+// sharedToken, sharedPart and sharedMedia are what the public routes take.
+type sharedToken struct {
+	Token string `json:"-" path:"token"`
+}
+
+type sharedPart struct {
+	sharedToken
+	Part  string `json:"-" path:"part"`
+	Range string `json:"-" header:"Range"`
+}
+
+type sharedMedia struct {
+	sharedPart
+	Media string `json:"-" path:"media"`
 }
 
 // shared reads the item a link shows, while it and its owner's account are available.

@@ -1,204 +1,190 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
-	"go/ast"
-	"go/constant"
-	"go/types"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
-
-	"golang.org/x/tools/go/packages"
 )
 
-func (g *generator) expression(pkg *packages.Package, e ast.Expr, request bool) string {
-	if !request {
-		if lit, ok := e.(*ast.CompositeLit); ok {
-			if _, ok := pkg.TypesInfo.TypeOf(lit).Underlying().(*types.Map); ok && len(lit.Elts) > 0 {
-				props := map[string]string{}
-				for _, elt := range lit.Elts {
-					kv, ok := elt.(*ast.KeyValueExpr)
-					if !ok {
-						break
-					}
-					key := literal(pkg, kv.Key)
-					if key == "" {
-						break
-					}
-					props[key] = g.expression(pkg, kv.Value, false)
-				}
-				if len(props) == len(lit.Elts) {
-					return object(props, false)
-				}
-			}
-		}
-	}
-	return g.goType(pkg.TypesInfo.TypeOf(e), request, true)
+const module = "github.com/maxexcloo/studio/"
+
+// wire writes Go types as the TypeScript of their JSON.
+type wire struct {
+	// named are the exported TypeScript types by name, and from is the Go type each is of.
+	named map[string]string
+	from  map[string]reflect.Type
 }
 
-func (g *generator) goType(t types.Type, request, alias bool) string {
-	if t == nil {
+// typed is a Go type that names its TypeScript itself, as plugin.File is a Blob.
+type typed interface{ TypeScript() string }
+
+// typeScript is a type's TypeScript. In a request, a pointer may be left out and an untagged field is
+// named as the browser writes it, since Go reads any case.
+func (w *wire) typeScript(t reflect.Type, request bool) string {
+	switch {
+	case t == reflect.TypeFor[json.RawMessage]():
 		return "JSONValue"
+	case t == reflect.TypeFor[time.Time]():
+		return "string"
+	case t.Kind() != reflect.Interface && t.Implements(reflect.TypeFor[typed]()):
+		return reflect.Zero(t).Interface().(typed).TypeScript()
 	}
-	if a, ok := t.(*types.Alias); ok && a.Obj().Pkg() != nil &&
-		a.Obj().Pkg().Path() == "encoding/json" && a.Obj().Name() == "RawMessage" {
-		return "JSONValue"
-	}
-	t = types.Unalias(t)
-	switch t := t.(type) {
-	case *types.Basic:
-		switch {
-		case t.Kind() == types.UntypedNil:
-			return "null"
-		case t.Info()&types.IsBoolean != 0:
-			return "boolean"
-		case t.Info()&types.IsNumeric != 0:
-			return "number"
-		case t.Info()&types.IsString != 0:
-			return "string"
+	switch t.Kind() {
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16,
+		reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		return "number"
+	case reflect.String:
+		if choices, ok := t.MethodByName("Choices"); ok {
+			return w.name(t, "", func() string { return union(choices.Func.Call([]reflect.Value{reflect.Zero(t)})[0]) })
 		}
-	case *types.Named:
-		obj := t.Obj()
-		if obj.Pkg() != nil {
-			path := obj.Pkg().Path()
-			if (path == "encoding/json" && obj.Name() == "RawMessage") || (path == "encoding/json/jsontext" && obj.Name() == "Value") {
-				return "JSONValue"
-			}
-			if path == "time" && obj.Name() == "Time" {
-				return "string"
-			}
-			if alias && strings.HasPrefix(path, module+"/internal/") {
-				// A string type with constants of its own is a union of their values.
-				if values := enumValues(t); len(values) > 0 {
-					typeName := upperFirst(obj.Pkg().Name()) + upperFirst(obj.Name())
-					g.named[typeName] = strings.Join(values, " | ")
-					return typeName
-				}
-				if _, ok := t.Underlying().(*types.Struct); ok {
-					prefix := upperFirst(obj.Pkg().Name())
-					typeName := prefix + upperFirst(obj.Name())
-					if request {
-						typeName += "Input"
-					}
-					// Go local type declarations can reuse names in separate handlers.
-					if obj.Parent() != obj.Pkg().Scope() {
-						return g.goType(t.Underlying(), request, false)
-					}
-					if _, ok := g.named[typeName]; !ok {
-						g.named[typeName] = ""
-						g.named[typeName] = g.goType(t.Underlying(), request, false)
-					}
-					return typeName
-				}
-			}
-		}
-		return g.goType(t.Underlying(), request, alias)
-	case *types.Pointer:
-		return g.goType(t.Elem(), request, true) + " | null"
-	case *types.Struct:
-		props := map[string]string{}
-		g.fields(t, request, props)
-		return object(props, false)
-	case *types.Slice:
-		if b, ok := t.Elem().(*types.Basic); ok && b.Kind() == types.Byte {
+		return "string"
+	case reflect.Pointer:
+		return nullable(w.typeScript(t.Elem(), request))
+	case reflect.Slice:
+		if t.Elem().Kind() == reflect.Uint8 {
 			return "string | null"
 		}
-		return "Array<" + g.goType(t.Elem(), request, true) + "> | null"
-	case *types.Array:
-		return "Array<" + g.goType(t.Elem(), request, true) + ">"
-	case *types.Map:
-		return "Record<string, " + g.goType(t.Elem(), request, true) + "> | null"
-	case *types.Interface:
-		return "JSONValue"
+		return "Array<" + w.typeScript(t.Elem(), request) + "> | null"
+	case reflect.Array:
+		return "Array<" + w.typeScript(t.Elem(), request) + ">"
+	case reflect.Map:
+		return "Record<string, " + w.typeScript(t.Elem(), request) + "> | null"
+	case reflect.Struct:
+		inline := func() string { return object(w.fields(t, request)) }
+		// A generic type has no name of its own to export.
+		if t.Name() == "" || strings.Contains(t.Name(), "[") || !strings.HasPrefix(t.PkgPath(), module) {
+			return inline()
+		}
+		suffix := ""
+		if request {
+			suffix = "Input"
+		}
+		return w.name(t, suffix, inline)
 	}
 	return "JSONValue"
 }
 
-func (g *generator) fields(t *types.Struct, request bool, props map[string]string) {
-	var embedded []*types.Struct
-	for i := 0; i < t.NumFields(); i++ {
-		f := t.Field(i)
-		tag := reflect.StructTag(t.Tag(i)).Get("json")
-		key, options, _ := strings.Cut(tag, ",")
-		if key == "-" {
-			continue
+// name exports a type once, as its package's name and its own, and returns that.
+func (w *wire) name(t reflect.Type, suffix string, write func() string) string {
+	name := upperFirst(t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]) + upperFirst(t.Name()) + suffix
+	if from, ok := w.from[name]; ok {
+		if from != t {
+			panic(fmt.Sprintf("%s and %s would both be %s: rename one", from, t, name))
 		}
-		if f.Embedded() && key == "" {
-			inner := types.Unalias(f.Type())
-			if p, ok := inner.(*types.Pointer); ok {
-				inner = p.Elem()
-			}
-			if s, ok := inner.Underlying().(*types.Struct); ok {
-				embedded = append(embedded, s)
-				continue
-			}
-		}
-		if !f.Exported() {
-			continue
-		}
-		if key == "" {
-			key = f.Name()
-			if request {
-				key = lowerField(key)
-			}
-		}
-		fieldType := g.goType(f.Type(), request, true)
-		_, pointer := f.Type().(*types.Pointer)
-		if strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero") || request && pointer {
-			key += "?"
-			if !request {
-				fieldType = strings.TrimSuffix(fieldType, " | null")
-			}
-		}
-		if strings.Contains(options, "string") {
-			fieldType = "string"
-		}
-		props[key] = fieldType
+		return name
 	}
-	// As in encoding/json, a field hides an embedded struct's field of the same name.
-	for _, s := range embedded {
-		inner := map[string]string{}
-		g.fields(s, request, inner)
-		for key, fieldType := range inner {
-			name := strings.TrimSuffix(key, "?")
-			if _, ok := props[name]; !ok {
-				if _, ok := props[name+"?"]; !ok {
-					props[key] = fieldType
-				}
-			}
-		}
-	}
-}
-
-func enumValues(t *types.Named) []string {
-	var values []string
-	if basic, ok := t.Underlying().(*types.Basic); !ok || basic.Info()&types.IsString == 0 {
-		return nil
-	}
-	scope := t.Obj().Pkg().Scope()
-	for _, name := range scope.Names() {
-		if c, ok := scope.Lookup(name).(*types.Const); ok && types.Identical(c.Type(), t) {
-			values = append(values, strconv.Quote(constant.StringVal(c.Val())))
-		}
-	}
-	slices.Sort(values)
-	return values
-}
-
-func upperFirst(name string) string {
-	for i, r := range name {
-		return string(unicode.ToUpper(r)) + name[i+len(string(r)):]
-	}
+	w.from[name] = t
+	w.named[name] = write()
 	return name
 }
 
+// fields are a struct's JSON properties, an optional one's name ending in a question mark.
+func (w *wire) fields(t reflect.Type, request bool) map[string]string {
+	props := map[string]string{}
+	var embedded []reflect.Type
+	for f := range t.Fields() {
+		name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Tag.Get("json") == "-" {
+			continue
+		}
+		if f.Anonymous && name == "" {
+			inner := f.Type
+			if inner.Kind() == reflect.Pointer {
+				inner = inner.Elem()
+			}
+			if inner.Kind() == reflect.Struct {
+				embedded = append(embedded, inner)
+				continue
+			}
+		}
+		if !f.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+			if request {
+				name = lowerField(name)
+			}
+		}
+		value := w.typeScript(f.Type, request)
+		optional := strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
+		switch {
+		case !optional || request:
+		case f.Type.Kind() == reflect.Pointer:
+			value = w.typeScript(f.Type.Elem(), request)
+		default:
+			value = strings.TrimSuffix(value, " | null")
+		}
+		if strings.Contains(options, "string") {
+			value = "string"
+		}
+		if optional || request && f.Type.Kind() == reflect.Pointer {
+			name += "?"
+		}
+		props[name] = value
+	}
+	// As in encoding/json, a field hides an embedded struct's field of the same name.
+	for _, inner := range embedded {
+		for name, value := range w.fields(inner, request) {
+			bare := strings.TrimSuffix(name, "?")
+			if props[bare] == "" && props[bare+"?"] == "" {
+				props[name] = value
+			}
+		}
+	}
+	return props
+}
+
+func nullable(t string) string {
+	if strings.HasSuffix(t, " | null") {
+		return t
+	}
+	return t + " | null"
+}
+
+func union(choices reflect.Value) string {
+	var values []string
+	for i := range choices.Len() {
+		values = append(values, strconv.Quote(choices.Index(i).String()))
+	}
+	slices.Sort(values)
+	return strings.Join(values, " | ")
+}
+
+func object(fields map[string]string) string {
+	if len(fields) == 0 {
+		return "Record<string, never>"
+	}
+	var out strings.Builder
+	out.WriteString("{ ")
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		bare, optional := strings.CutSuffix(name, "?")
+		out.WriteString(strconv.Quote(bare))
+		if optional {
+			out.WriteString("?")
+		}
+		out.WriteString(": " + fields[name] + "; ")
+	}
+	return out.String() + "}"
+}
+
+func upperFirst(name string) string {
+	return string(unicode.ToUpper(rune(name[0]))) + name[1:]
+}
+
+// lowerField is a Go field as the browser names it: SetID as setId, URL as url.
 func lowerField(name string) string {
-	for _, suffix := range []string{"ID", "URL", "IDs", "URLs"} {
-		if before, ok := strings.CutSuffix(name, suffix); ok {
-			name = before + upperFirst(strings.ToLower(suffix))
+	for _, initials := range []string{"ID", "URL", "IDs", "URLs"} {
+		if before, ok := strings.CutSuffix(name, initials); ok {
+			name = before + upperFirst(strings.ToLower(initials))
 			break
 		}
 	}
@@ -213,22 +199,4 @@ func lowerField(name string) string {
 		runes[i] = unicode.ToLower(runes[i])
 	}
 	return string(runes)
-}
-
-func object(fields map[string]string, optional bool) string {
-	if len(fields) == 0 {
-		return "Record<string, never>"
-	}
-	var out strings.Builder
-	out.WriteString("{ ")
-	for _, key := range sortedKeys(fields) {
-		name, opt := strings.CutSuffix(key, "?")
-		if opt || optional {
-			fmt.Fprintf(&out, "%s?: %s; ", strconv.Quote(name), fields[key])
-		} else {
-			fmt.Fprintf(&out, "%s: %s; ", strconv.Quote(name), fields[key])
-		}
-	}
-	out.WriteString("}")
-	return out.String()
 }

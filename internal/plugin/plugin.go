@@ -3,8 +3,8 @@
 // reads its settings and declares contributions without starting work. The host applies
 // append-only, lexically ordered SQL migrations before starting background tasks or serving routes.
 //
-// Plugin routes live below /api/plugins/<id> and require a Studio session. Event and job names
-// are prefixed with the plugin ID. Background tasks return when their context is cancelled.
+// Plugin routes live below /api/plugins/<id> and require a Studio session. An event's
+// name starts with the plugin ID, as its events.Kind gives it, and a job's gains it. Background tasks return when their context is cancelled.
 // MCP tool input schemas are JSON Schema documents. MCP transport is a consumer of the
 // registered tool definitions.
 package plugin
@@ -38,9 +38,8 @@ type Plugin interface {
 }
 
 type Services struct {
-	PublishCore func(int64, string, any) error
-	Media       *media.Files
-	PublicURL   string
+	Media     *media.Files
+	PublicURL string
 	// DataDir is Studio's data directory, for a plugin's own files.
 	DataDir string
 	// Connected reports whether an account has an open event stream.
@@ -292,7 +291,6 @@ type Contribution struct {
 	Prepare    queue.Prepare
 	Expand     queue.Prepare
 	Routes     []Route
-	Events     []string
 	Observe    map[string]func(int64, any)
 	Migrations fs.FS
 	Tools      map[string]Tool
@@ -331,13 +329,13 @@ type Connection struct {
 type Mount struct {
 	Pattern string
 	Methods []string // Supported methods when the protocol handler dispatches a path-only mount.
-	Handler http.Handler
+	Handler Handler
 }
 
 type Route struct {
 	Method  string
 	Path    string
-	Handler func(http.ResponseWriter, *http.Request, store.Account)
+	Handler Handler
 }
 
 // Tool is an action Chat and MCP clients call. Names are lowercase snake_case; titles are
@@ -393,7 +391,7 @@ func (t Tool) Allowed(a store.Account) bool {
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub,
 	core func(Services) map[string]Tool) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
-	services.PublishCore = hub.Publish
+	services.Publish = hub.Publish
 	services.Connected = hub.HasConnections
 	services.Disconnect = func(account int64, removed bool) {
 		if removed {
@@ -414,20 +412,13 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	var migrations []store.PluginMigrations
 	for _, id := range ids {
 		cfg := configs[id]
-		var declared []string
 		deps := services
 		deps.Context = ctx
-		deps.Publish = func(account int64, event string, payload any) error {
-			if !slices.Contains(declared, event) {
-				return fmt.Errorf("plugin %s has no event %s", id, event)
-			}
-			return hub.Publish(account, id+"."+event, payload)
-		}
 		part, err := configure(registered, id, cfg, deps)
 		if err != nil {
 			return nil, err
 		}
-		declared, part.Core = part.Events, isCore(registered[id])
+		part.Core = isCore(registered[id])
 		if part.Library != nil {
 			*services.Library = *part.Library
 		}
@@ -547,9 +538,9 @@ func Migrate(ctx context.Context, db *store.Store, registered map[string]Plugin,
 	return db.MigratePlugins(ctx, migrations)
 }
 
-// Check configures every enabled plugin as Load does, without migrating, starting or serving
-// anything, and returns the Cloud plugin's chat gateway, nil without one.
-func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
+// Check configures every enabled plugin and core part as Load does, without migrating, starting or
+// serving anything, and returns what each contributes.
+func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (map[string]Contribution, error) {
 	ids, err := order(registered, configs)
 	if err != nil {
 		return nil, err
@@ -559,17 +550,16 @@ func Check(registered map[string]Plugin, configs map[string]config.Plugin, servi
 		return nil, err
 	}
 	services.Publish = func(int64, string, any) error { return nil }
-	var cloud *Cloud
+	parts := map[string]Contribution{}
 	for _, id := range ids {
 		part, err := configure(registered, id, configs[id], services)
 		if err != nil {
 			return nil, err
 		}
-		if part.Cloud != nil {
-			cloud = part.Cloud
-		}
+		part.Core = isCore(registered[id])
+		parts[id] = part
 	}
-	return cloud, nil
+	return parts, nil
 }
 
 // needs refuses an enabled plugin whose needs are off.

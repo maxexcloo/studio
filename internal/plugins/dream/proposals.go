@@ -216,7 +216,7 @@ func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal
 		return nil, err
 	}
 	for _, p := range made {
-		s.Publish(a.ID, "proposal", p)
+		proposalChanged.Publish(s.Publish, a.ID, proposalChange{ID: p.ID, Status: p.Status})
 	}
 	return made, nil
 }
@@ -876,7 +876,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
-	s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": item.ID, "aiScore": reply.Score})
+	plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: cardID, Reviewed: item.ID, AIScore: reply.Score})
 	if reply.Score <= missScore {
 		s.proposals.signal(account)
 	}

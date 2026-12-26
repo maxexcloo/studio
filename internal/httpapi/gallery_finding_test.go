@@ -274,13 +274,13 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		}
 	}
 	close(looked)
-	d.hub.Publish(1, "media.created", nil)
+	store.MediaCreated.Publish(d.hub.Publish, 1, store.Media{})
 	time.Sleep(100 * time.Millisecond)
 	if status := apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 4 {
 		t.Fatalf("worked beside a running job: %+v", status)
 	}
 	apitest.Exec(t, f, "UPDATE jobs SET status = 'done'")
-	d.hub.Publish(1, "job.done", nil)
+	store.JobDone.Publish(d.hub.Publish, 1, store.Job{})
 	for range items[:3] {
 		apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "media.updated" })
 	}
@@ -362,7 +362,7 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	d.hub.Publish(1, "media.created", nil)
+	store.MediaCreated.Publish(d.hub.Publish, 1, store.Media{})
 	var status gallery.Status
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if status = apitest.ReadJSON[gallery.Status](t, apitest.Request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors == 0 {

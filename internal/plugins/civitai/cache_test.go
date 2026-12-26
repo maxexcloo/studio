@@ -72,7 +72,7 @@ func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/versions/"+id+"/install", nil)
 		r.SetPathValue("id", id)
-		plugin.HandleStatus(202, s.install)(w, r, store.Account{Role: store.Administrator})
+		plugin.HandleStatus(202, s.install).Serve(w, r, store.Account{Role: store.Administrator})
 		if w.Code != 422 || !strings.Contains(w.Body.String(), why) {
 			t.Fatalf("version %s should be refused with 422, got %d: %s", id, w.Code, w.Body)
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -51,7 +52,7 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
+	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins.All))}
 	cfg, err := file.Resolve(settings.List, nil)
 	if err != nil {
 		t.Fatal(err)

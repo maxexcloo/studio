@@ -27,7 +27,7 @@ func (l library) markReviewed(ctx context.Context, a store.Account, in recordRef
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
-	l.changed(ctx, "item.saved", marked)
+	l.changed(ctx, itemSaved, marked)
 	return marked, nil
 }
 

@@ -122,7 +122,7 @@ func TestEmbeddingModelsReadTextAndImages(t *testing.T) {
 		"user":              "Administrator access required",
 	} {
 		w := httptest.NewRecorder()
-		c.embeddingModels(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
+		plugin.Handle(c.embeddingModels).Serve(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: %s", role, w.Body)
 		}
@@ -191,7 +191,7 @@ func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
 	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
 	for _, r := range part.Routes {
 		if r.Path == "/models" {
-			modelsHandler = r.Handler
+			modelsHandler = r.Handler.Serve
 		}
 	}
 	w := httptest.NewRecorder()
@@ -350,7 +350,7 @@ func TestChatOnlyCloudModeWithoutMediaURL(t *testing.T) {
 	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
 	for _, r := range part.Routes {
 		if r.Path == "/models" {
-			modelsHandler = r.Handler
+			modelsHandler = r.Handler.Serve
 		}
 	}
 	w := httptest.NewRecorder()

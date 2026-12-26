@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"maps"
@@ -151,7 +152,7 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 		if err != nil {
 			return nil, err
 		}
-		s.PublishCore(a.ID, "preferences.changed", prefs)
+		store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 		shown, err := s.chatPreferencesOf(prefs)
 		return map[string]any{"preferences": shown}, err
 	}
@@ -179,7 +180,7 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if err != nil {
 		return nil, err
 	}
-	s.PublishCore(a.ID, "preferences.changed", prefs)
+	store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 	shown, err := s.chatPreferencesOf(prefs)
 	return map[string]any{"preferences": shown}, err
 }
@@ -234,7 +235,8 @@ func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.R
 
 func (s services) changeAccounts(ctx context.Context, a store.Account, args accountArgs) (any, error) {
 	var account int64
-	var group, event string
+	var group string
+	var event events.Kind[store.AccessChange]
 	switch args.Action {
 	case "", "list":
 		return s.Store.Admin(ctx, a.ID)
@@ -254,7 +256,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if err != nil {
 			return nil, err
 		}
-		s.PublishCore(args.Account, "preferences.changed", prefs)
+		store.PreferencesChanged.Publish(s.Publish, args.Account, prefs)
 		return prefs.WorkOverrides, nil
 	case "save_group":
 		if args.Group == nil || !args.Group.Valid() {
@@ -267,7 +269,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if err := s.Store.SaveGroup(ctx, a.ID, *args.Group); err != nil {
 			return nil, err
 		}
-		group, event = args.Group.ID, "group.changed"
+		group, event = args.Group.ID, store.GroupChanged
 	case "set_default":
 		if args.GroupID == nil {
 			return nil, invalid("give set_default a group_id")
@@ -275,7 +277,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if err := s.Store.SetDefaultGroup(ctx, a.ID, *args.GroupID); err != nil {
 			return nil, err
 		}
-		group, event = *args.GroupID, "group.default"
+		group, event = *args.GroupID, store.GroupDefault
 	case "delete_group":
 		err := s.Store.DeleteGroup(ctx, a.ID, *args.GroupID)
 		if errors.Is(err, store.ErrAccountConflict) {
@@ -284,7 +286,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if err != nil {
 			return nil, err
 		}
-		group, event = *args.GroupID, "group.changed"
+		group, event = *args.GroupID, store.GroupChanged
 	case "set_user", "delete_user":
 		remove := args.Action == "delete_user"
 		if args.Account <= 0 || !remove && args.GroupID == nil && args.Role == nil && args.Disabled == nil {
@@ -303,7 +305,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if err != nil {
 			return nil, err
 		}
-		account, event = saved.ID, "account.changed"
+		account, event = saved.ID, store.AccountChanged
 		// The change ends the account's sessions, so its open pages go too, as from Settings.
 		defer s.Disconnect(saved.ID, remove)
 	default:
@@ -315,7 +317,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		slog.Error("find access event recipients", "error", err)
 	}
 	for _, id := range recipients {
-		s.PublishCore(id, event, map[string]any{"accountId": account, "groupId": group})
+		event.Publish(s.Publish, id, store.AccessChange{AccountID: account, GroupID: group})
 	}
 	return s.Store.Admin(ctx, a.ID)
 }

@@ -130,32 +130,32 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			deps.Queue.SetQuiet(cfg.idle())
 			return nil
 		},
-		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: tasks,
-		Observe: map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted, "job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
-			"media.marked": s.observeMark, "media.embedded": func(account int64, _ any) { s.signal(account) }, "settings.work": func(account int64, _ any) { s.signal(account) }},
+		Migrations: migrations, Tasks: tasks,
+		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.chatDeleted, store.JobDone.Name(): s.jobFinished, store.JobFailed.Name(): s.jobFinished, store.JobCancelled.Name(): s.jobFinished,
+			store.MediaMarked.Name(): s.observeMark, store.MediaEmbedded.Name(): func(account int64, _ any) { s.signal(account) }, store.WorkSaved.Name(): func(account int64, _ any) { s.signal(account) }},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: plugin.Handle(guard(s.state))},
-			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
-			{Method: "GET", Path: "/like-rates", Handler: s.access(s.likeRates)},
-			{Method: "GET", Path: "/quality", Handler: s.qualityOf},
-			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
+			{Method: "GET", Path: "/count", Handler: plugin.Handle(guard(s.cardCounts))},
+			{Method: "GET", Path: "/like-rates", Handler: plugin.Handle(guard(s.likeRates))},
+			{Method: "GET", Path: "/quality", Handler: plugin.Handle(s.qualityOf)},
+			{Method: "POST", Path: "/visit", Handler: plugin.Handle(guard(s.visit))},
 			{Method: "PUT", Path: "/allocation", Handler: plugin.Handle(guard(s.setAllocation))},
 			{Method: "POST", Path: "/reset-limit", Handler: plugin.Handle(guard(s.resetLimit))},
 			{Method: "PUT", Path: "/cards/{id}/notes", Handler: plugin.Handle(guard(s.notes))},
 			{Method: "GET", Path: "/projects", Handler: plugin.Handle(guard(s.projects))},
-			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},
+			{Method: "POST", Path: "/projects", Handler: plugin.HandleStatus(http.StatusCreated, guard(s.createProject))},
 			{Method: "GET", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.project))},
-			{Method: "PUT", Path: "/projects/{id}", Handler: s.access(s.editProject)},
-			{Method: "GET", Path: "/projects/{id}/changes", Handler: s.access(s.projectChanges)},
+			{Method: "PUT", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.editProject))},
+			{Method: "GET", Path: "/projects/{id}/changes", Handler: plugin.Handle(guard(s.projectChanges))},
 			{Method: "DELETE", Path: "/projects/{id}", Handler: plugin.Handle(guard(s.archiveProject))},
 			{Method: "POST", Path: "/projects/{id}/undo", Handler: plugin.Handle(guard(s.undoProject))},
 			{Method: "GET", Path: "/projects/{id}/results", Handler: plugin.Handle(guard(s.projectResults))},
 			{Method: "GET", Path: "/projects/{id}/sources", Handler: plugin.Handle(guard(s.projectSources))},
 			{Method: "POST", Path: "/projects/{id}/sources", Handler: plugin.HandleStatus(http.StatusCreated, guard(s.addSource))},
 			{Method: "DELETE", Path: "/projects/{id}/sources/{source}", Handler: plugin.Handle(guard(s.removeSource))},
-			{Method: "GET", Path: "/chats", Handler: s.access(s.chats)},
-			{Method: "PUT", Path: "/chats/{chat}", Handler: s.access(s.attachChat)},
-			{Method: "DELETE", Path: "/chats/{chat}", Handler: s.access(s.detachChat)},
+			{Method: "GET", Path: "/chats", Handler: plugin.Handle(guard(s.chats))},
+			{Method: "PUT", Path: "/chats/{chat}", Handler: plugin.Handle(guard(s.attachChat))},
+			{Method: "DELETE", Path: "/chats/{chat}", Handler: plugin.Handle(guard(s.detachChat))},
 			{Method: "GET", Path: "/inbox", Handler: plugin.Handle(guard(s.inbox))},
 			{Method: "POST", Path: "/inbox/clear", Handler: plugin.Handle(guard(s.clearInbox))},
 			{Method: "POST", Path: "/inbox/suggest", Handler: plugin.Handle(guard(s.suggest))},
@@ -180,19 +180,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}, nil
 }
 
-// access refuses a route to an account without Dream.
-func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.Account)) func(http.ResponseWriter, *http.Request, store.Account) {
-	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
-		if !a.Access.Features["dream"] {
-			replyError(w, store.FeatureError("dream"))
-			return
-		}
-		handler(w, r, a)
-	}
-}
-
-// guard is access for a call, which a tool makes as its route does. It names the record a call says
-// is missing.
+// guard refuses a call, which a tool makes as its route does, to an account without Dream. It names
+// the record a call says is missing.
 func guard[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, Out] {
 	return func(ctx context.Context, a store.Account, in In) (Out, error) {
 		if !a.Access.Features["dream"] {
@@ -203,8 +192,6 @@ func guard[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, Out] {
 		return out, plugin.Missing(err, notFound)
 	}
 }
-
-func replyError(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, notFound) }
 
 // named is a route's card, project, suggestion or discarded result.
 type named struct {

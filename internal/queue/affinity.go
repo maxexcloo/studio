@@ -304,7 +304,7 @@ func (q *Queue) showWait(job store.Job, why string) {
 		return
 	}
 	job.Waiting = why
-	if err := q.update(&run{job: job}, job, "job.progress"); err != nil {
+	if err := q.update(&run{job: job}, job, store.JobProgress); err != nil {
 		slog.Warn("show why a job waits", "job", job.ID, "error", err)
 	}
 }

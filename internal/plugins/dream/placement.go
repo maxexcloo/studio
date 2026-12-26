@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 // placementRemake is the placement mark at or below which Dream doesn't show an image it made:
@@ -83,7 +85,7 @@ func (s *service) remake(ctx context.Context, account, id int64, model, fault st
 	slog.Info("Dream set aside a badly placed image", "account", account, "card", id, "remake", again)
 	s.decided(account, id, "dislike", outcome)
 	if again != 0 {
-		s.Publish(account, "card", map[string]any{"id": again, "status": "pending"})
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: again, Status: "pending"})
 	}
 	return nil
 }

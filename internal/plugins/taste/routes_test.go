@@ -43,7 +43,7 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 		w := httptest.NewRecorder()
 		a := account
 		a.Access = store.Access{Features: features}
-		s.prompts(w, r, a)
+		plugin.Handle(s.prompts).Serve(w, r, a)
 		return w.Code
 	}
 	base := map[string]bool{"promptAssistant": true, "cloudModels": true}
@@ -107,7 +107,7 @@ func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
 	w := httptest.NewRecorder()
 	a := account
 	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
-	s.prompts(w, r, a)
+	plugin.Handle(s.prompts).Serve(w, r, a)
 	if w.Code != 200 || len(calls) != 2 {
 		t.Fatalf("status=%d calls=%d body=%s", w.Code, len(calls), w.Body)
 	}

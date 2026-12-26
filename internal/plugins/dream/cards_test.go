@@ -49,14 +49,14 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 		return out
 	}
 	feed := read(func(w *httptest.ResponseRecorder) {
-		plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
+		plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
 	})
 	if !slices.Equal(feed, []string{"explore", "series", "comparison"}) {
 		t.Fatalf("the feed should deal comparison %d and the set among the single results, newest first: %v", comparison, feed)
 	}
 	asked := func(query string) []string {
 		return read(func(w *httptest.ResponseRecorder) {
-			plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+			plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
 		})
 	}
 	if got := asked("source=likes"); !slices.Equal(got, []string{"series"}) {
@@ -122,7 +122,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	}
 	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }}
 	w := httptest.NewRecorder()
-	plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
+	plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
 	var page cardPage
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 		t.Fatal(w.Body.String())
@@ -132,7 +132,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	}
 	count := func() int {
 		w := httptest.NewRecorder()
-		s.cardCounts(w, httptest.NewRequestWithContext(ctx, "GET", "/count", nil), a)
+		plugin.Handle(s.cardCounts).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/count", nil), a)
 		var counts deckCounts
 		if err := json.Unmarshal(w.Body.Bytes(), &counts); err != nil {
 			t.Fatal(w.Body.String())
@@ -155,7 +155,7 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 	s := &service{Store: db, Taste: tasted(db, nil)}
 	visit := func() *int64 {
 		w := httptest.NewRecorder()
-		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
+		plugin.Handle(s.visit).Serve(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
 		var out struct{ Since *int64 }
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(w.Body.String())
@@ -202,7 +202,7 @@ func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
 	}
 	s.Publish = func(int64, string, any) error { return nil }
 	w := httptest.NewRecorder()
-	plugin.Handle(s.withdrawFailed)(w, httptest.NewRequest(http.MethodPost, "/failed/withdraw", nil), a)
+	plugin.Handle(s.withdrawFailed).Serve(w, httptest.NewRequest(http.MethodPost, "/failed/withdraw", nil), a)
 	err = db.Read(ctx, func(tx *sql.Tx) error {
 		counts, err = s.deck(ctx, tx, a.ID)
 		return err
@@ -367,7 +367,7 @@ func TestDeckFacetsAndFiltersCoverFormatAspectLengthAndLora(t *testing.T) {
 	fetch := func(query string) cardPage {
 		t.Helper()
 		w := httptest.NewRecorder()
-		plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
 		}
@@ -432,7 +432,7 @@ func TestSeededMixedDeckIsStableAndPutsUndoneCardFirst(t *testing.T) {
 	fetch := func(query string) []int64 {
 		t.Helper()
 		w := httptest.NewRecorder()
-		plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
 		}
@@ -517,7 +517,7 @@ func TestDeckFiltersAndFacetsByModelFamily(t *testing.T) {
 	fetch := func(query string) cardPage {
 		t.Helper()
 		w := httptest.NewRecorder()
-		plugin.Handle(s.cards)(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
+		plugin.Handle(s.cards).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/cards?"+query, nil), a)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET /cards?%s: %d %s", query, w.Code, w.Body.String())
 		}

@@ -242,7 +242,7 @@ func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json
 	case args.Action == "clear" && len(args.IDs) == 0:
 		cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
 		for account, n := range cleared {
-			s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
+			store.QueueCleared.Publish(s.Publish, account, store.Cleared{Cleared: n})
 		}
 		return map[string]any{"clearedByAccount": cleared}, err
 	}
@@ -363,7 +363,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 		slog.Error("find access event recipients", "error", err)
 	}
 	for _, id := range recipients {
-		s.PublishCore(id, "settings.work", saved)
+		store.WorkSaved.Publish(s.Publish, id, saved)
 	}
 	return saved, nil
 }

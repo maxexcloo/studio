@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -23,13 +22,17 @@ type attachedChat struct {
 	Title     string `json:"title"`
 }
 
+type attachedChats struct {
+	Chats []attachedChat `json:"chats"`
+}
+
 // chats lists the account's attached chats, newest chat first; none while Chat is off.
-func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) (attachedChats, error) {
 	list := []attachedChat{}
 	var err error
 	if s.Enabled("chat") {
-		err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(r.Context(), `SELECT d.chat_id,d.project_id FROM dream_chats d
+		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx, `SELECT d.chat_id,d.project_id FROM dream_chats d
 				JOIN dream_projects p ON p.id=d.project_id AND NOT p.archived WHERE d.account_id=?`, a.ID)
 			if err != nil {
 				return err
@@ -45,7 +48,7 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 				ids[i] = c.ChatID
 			}
 			// The chats' order, newest first, with their titles.
-			chats, err := s.Chats.Conversations(r.Context(), tx, a.ID, ids)
+			chats, err := s.Chats.Conversations(ctx, tx, a.ID, ids)
 			for _, c := range chats {
 				i := slices.IndexFunc(attached, func(d attachedChat) bool { return d.ChatID == c.ID })
 				list = append(list, attachedChat{ChatID: c.ID, ProjectID: attached[i].ProjectID, Title: c.Title})
@@ -53,21 +56,19 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 			return err
 		})
 	}
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string][]attachedChat{"chats": list})
-	}
+	return attachedChats{list}, err
 }
 
 // chatDeleted detaches a deleted chat from its project, off the publisher's path.
 func (s *service) chatDeleted(account int64, payload any) {
-	deleted, _ := payload.(map[string]string)
+	deleted := payload.(store.Removed)
 	ctx := s.Context
 	if ctx == nil || ctx.Err() != nil {
 		return
 	}
 	s.goTask(func() {
 		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted["id"])
+			_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted.ID)
 			return err
 		}); err != nil {
 			slog.Error("Dream could not detach a deleted chat", "error", err)
@@ -75,37 +76,35 @@ func (s *service) chatDeleted(account int64, payload any) {
 	})
 }
 
+type chatNamed struct {
+	Chat string `json:"-" path:"chat"`
+}
+
+type chatAttachment struct {
+	chatNamed
+	ProjectID int64 `json:"projectId"`
+}
+
 // attachChat attaches one of the account's chats to one of its projects, moving it from any other.
-func (s *service) attachChat(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		ProjectID int64 `json:"projectId"`
-	}
+func (s *service) attachChat(ctx context.Context, a store.Account, in chatAttachment) (plugin.None, error) {
 	if !s.Enabled("chat") {
-		replyError(w, sql.ErrNoRows)
-		return
+		return plugin.None{}, sql.ErrNoRows
 	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	chat := r.PathValue("chat")
-	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+	return plugin.None{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var found bool
-		if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM dream_projects WHERE account_id=? AND id=? AND NOT archived)`,
-			a.ID, input.ProjectID).Scan(&found); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_projects WHERE account_id=? AND id=? AND NOT archived)`,
+			a.ID, in.ProjectID).Scan(&found); err != nil {
 			return err
 		}
-		chats, err := s.Chats.Conversations(r.Context(), tx, a.ID, []string{chat})
+		chats, err := s.Chats.Conversations(ctx, tx, a.ID, []string{in.Chat})
 		if err != nil {
 			return err
 		}
 		if !found || len(chats) == 0 {
 			return sql.ErrNoRows
 		}
-		return attach(r.Context(), tx, a.ID, chat, input.ProjectID)
+		return attach(ctx, tx, a.ID, in.Chat, in.ProjectID)
 	})
-	if replyError(w, err) {
-		w.WriteHeader(http.StatusNoContent)
-	}
 }
 
 func attach(ctx context.Context, tx *sql.Tx, account int64, chat string, project int64) error {
@@ -114,14 +113,11 @@ func attach(ctx context.Context, tx *sql.Tx, account int64, chat string, project
 	return err
 }
 
-func (s *service) detachChat(w http.ResponseWriter, r *http.Request, a store.Account) {
-	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(r.Context(), "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", a.ID, r.PathValue("chat"))
+func (s *service) detachChat(ctx context.Context, a store.Account, in chatNamed) (plugin.None, error) {
+	return plugin.None{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", a.ID, in.Chat)
 		return err
 	})
-	if replyError(w, err) {
-		w.WriteHeader(http.StatusNoContent)
-	}
 }
 
 // brief is what a chat attached to a project keeps to, as lines for Chat's system prompt:

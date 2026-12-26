@@ -140,7 +140,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 		slog.Warn("run a failed job again automatically", "job", job.ID, "error", err)
 	}
 	job.RetryAt = 0
-	q.hub.Publish(job.AccountID, "job.failed", job)
+	store.JobFailed.Publish(q.hub.Publish, job.AccountID, job)
 }
 
 // Closest moves a job to the working model nearest its own that can take it: a cloud job's local

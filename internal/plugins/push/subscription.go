@@ -3,10 +3,11 @@ package push
 import (
 	"crypto/ecdh"
 	"encoding/base64"
-	"errors"
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 type BrowserSubscription struct {
@@ -26,7 +27,7 @@ type SubscribeRequest struct {
 	Subscription BrowserSubscription `json:"subscription"`
 }
 
-var ErrInput = errors.New("Provide a device ID, label and valid browser push subscription")
+var ErrInput error = plugin.InputError("Provide a device ID, label and valid browser push subscription")
 
 func (in SubscribeRequest) Record() (Subscription, error) {
 	s := in.Subscription

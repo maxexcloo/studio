@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 // A caption tag's rate counts the liked of its liked and passed results; accepted ones count for neither.
@@ -38,7 +40,7 @@ func TestLikeRatesListTagsByLikes(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	(&service{Store: db, Taste: tasted(db, nil)}).likeRates(w, httptest.NewRequest(http.MethodGet, "/", nil), a)
+	plugin.Handle((&service{Store: db, Taste: tasted(db, nil)}).likeRates).Serve(w, httptest.NewRequest(http.MethodGet, "/", nil), a)
 	var out struct {
 		Tags  []likeRate
 		Alike sameness

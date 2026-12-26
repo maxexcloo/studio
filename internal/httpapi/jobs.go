@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -21,48 +21,52 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
+type modelEntry struct {
+	ID string `json:"id"`
+	// Name is the Library record's name for the model, else its ID read as words.
+	Name string `json:"name"`
+	// State is the model's place in Radiance's router: cold, loading, resident, closing,
+	// failed or parked.
+	State        string             `json:"state"`
+	Capabilities queue.Capabilities `json:"capabilities"`
+	Family       string             `json:"family,omitempty"`
+	FamilyName   string             `json:"familyName,omitempty"`
+	// Civitai is the model page of a fine-tune, from its card.
+	Civitai string `json:"civitai,omitempty"`
+	// LoRABases are the base models whose LoRAs it takes, from its card.
+	LoRABases []string `json:"loraBases,omitempty"`
+	// TwoWays says it runs both alone on both cards and beside text, so its Speed can be chosen.
+	TwoWays bool `json:"twoWays,omitempty"`
+	// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
+	Unreviewed bool `json:"unreviewed,omitempty"`
+}
+
+// catalogue is the models Studio offers, as an OpenAI list.
+type catalogue struct {
+	Object string       `json:"object"`
+	Data   []modelEntry `json:"data"`
+}
+
+func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
+	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
-		plugin.Upstream(w, err)
-		return
+		return catalogue{}, plugin.UpstreamError(err)
 	}
-	type entry struct {
-		ID string `json:"id"`
-		// Name is the Library record's name for the model, else its ID read as words.
-		Name string `json:"name"`
-		// State is the model's place in Radiance's router: cold, loading, resident, closing,
-		// failed or parked.
-		State        string             `json:"state"`
-		Capabilities queue.Capabilities `json:"capabilities"`
-		Family       string             `json:"family,omitempty"`
-		FamilyName   string             `json:"familyName,omitempty"`
-		// Civitai is the model page of a fine-tune, from its card.
-		Civitai string `json:"civitai,omitempty"`
-		// LoRABases are the base models whose LoRAs it takes, from its card.
-		LoRABases []string `json:"loraBases,omitempty"`
-		// TwoWays says it runs both alone on both cards and beside text, so its Speed can be chosen.
-		TwoWays bool `json:"twoWays,omitempty"`
-		// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
-		Unreviewed bool `json:"unreviewed,omitempty"`
-	}
-	names, err := library.ModelNames(r.Context(), a.DB)
+	unread := plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
+	names, err := library.ModelNames(ctx, a.DB)
 	if err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-		return
+		return catalogue{}, unread
 	}
-	cards, err := library.Capabilities(r.Context(), a.DB, models)
+	cards, err := library.Capabilities(ctx, a.DB, models)
 	if err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-		return
+		return catalogue{}, unread
 	}
-	unreviewed, err := a.DB.Unreviewed(r.Context(), "models")
+	unreviewed, err := a.DB.Unreviewed(ctx, "models")
 	if err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-		return
+		return catalogue{}, unread
 	}
 	brands := radiance.Brands(models)
-	entries := make([]entry, 0, len(models))
+	entries := make([]modelEntry, 0, len(models))
 	for _, model := range models {
 		if model.Member {
 			continue
@@ -76,56 +80,57 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if !model.NoLoRAs() {
 			loraBases = model.Metadata.LoRABaseModels
 		}
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
+		entries = append(entries, modelEntry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
 	}
-	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
+	return catalogue{"list", entries}, nil
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.
-func (a API) modelTimes(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	times, err := a.DB.TypicalTimes(r.Context())
+func (a API) modelTimes(ctx context.Context, account store.Account, _ plugin.None) (map[string]float64, error) {
+	unread := plugin.Refuse(http.StatusInternalServerError, "Studio could not read model times")
+	times, err := a.DB.TypicalTimes(ctx)
 	if err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
-		return
+		return nil, unread
 	}
 	var restricted map[string]bool
-	if !session.Account.Access.Features["uncensoredModels"] {
-		restricted, err = a.DB.RestrictedModels(r.Context())
-		if err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
-			return
+	if !account.Access.Features["uncensoredModels"] {
+		if restricted, err = a.DB.RestrictedModels(ctx); err != nil {
+			return nil, unread
 		}
 	}
 	for model := range times {
-		if !session.Account.AllowsModel(model) || restricted[model] {
+		if !account.AllowsModel(model) || restricted[model] {
 			delete(times, model)
 		}
 	}
-	plugin.JSON(w, http.StatusOK, times)
+	return times, nil
 }
 
-// jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
+// jobForm is a job submission: a kind, a provider (Radiance when blank), a model, a request by
 // Studio's names, an optional parent, an optional Iterate trail and an optional run it shares with
 // its title. A cloud model makes one image a request, so its count is how many times the job repeats.
+type jobForm struct {
+	Kind     string         `json:"kind"`
+	Provider store.Provider `json:"provider,omitempty"`
+	Model    string         `json:"model"`
+	Request  store.JobInput `json:"request"`
+	ParentID *int64         `json:"parentId"`
+	// Action is what the job does to its parent, such as edit or animate.
+	Action string `json:"action,omitempty"`
+	// Trail is the Iterate trail the job adds a step to, kept as its origin reference.
+	Trail string `json:"trail,omitempty"`
+	// Run names what was submitted together, such as one step's variations, whose jobs share a set.
+	Run string `json:"run,omitempty"`
+	// Title names the run's set.
+	Title string `json:"title,omitempty"`
+}
+
+// jobInput reads a jobForm, up to the size of a mask's, answering a bad one itself.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
-	var input struct {
-		Kind     string         `json:"kind"`
-		Provider store.Provider `json:"provider,omitempty"`
-		Model    string         `json:"model"`
-		Request  store.JobInput `json:"request"`
-		ParentID *int64         `json:"parentId"`
-		// Action is what the job does to its parent, such as edit or animate.
-		Action string `json:"action,omitempty"`
-		// Trail is the Iterate trail the job adds a step to, kept as its origin reference.
-		Trail string `json:"trail,omitempty"`
-		// Run names what was submitted together, such as one step's variations, whose jobs share a set.
-		Run string `json:"run,omitempty"`
-		// Title names the run's set.
-		Title string `json:"title,omitempty"`
-	}
+	var input jobForm
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
 	if err == nil {
@@ -155,12 +160,12 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	return job, repeat, true
 }
 
-func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
+func (a API) createJob(w http.ResponseWriter, r *http.Request, account store.Account) {
 	job, repeat, ok := jobInput(w, r)
 	if !ok {
 		return
 	}
-	if err := a.Media.Extend(r.Context(), session.Account.ID, &job); errors.Is(err, media.ErrFrame) {
+	if err := a.Media.Extend(r.Context(), account.ID, &job); errors.Is(err, media.ErrFrame) {
 		plugin.Problem(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	} else if !lookup(w, err) {
@@ -168,116 +173,108 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	// The jobs submitted together are one run; the first answers and the rest arrive as events.
 	jobs := slices.Repeat([]store.Job{job}, repeat)
-	if lookup(w, a.Queue.AdmitBatch(r.Context(), session.Account, jobs, nil)) {
+	if lookup(w, a.Queue.AdmitBatch(r.Context(), account, jobs, nil)) {
 		plugin.JSON(w, http.StatusAccepted, jobs[0])
 	}
 }
 
-func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	query := r.URL.Query()
-	if rawIDs := query["id"]; len(rawIDs) > 0 {
-		if len(rawIDs) > 200 {
-			plugin.Problem(w, http.StatusBadRequest, "Too many job IDs")
-			return
+type jobQuery struct {
+	pageQuery
+	Group  string   `json:"-" query:"group"`
+	IDs    []string `json:"-" query:"id"`
+	Status string   `json:"-" query:"status"`
+}
+
+func (a API) listJobs(ctx context.Context, account store.Account, in jobQuery) (listPage[store.Job], error) {
+	var none listPage[store.Job]
+	if len(in.IDs) > 0 {
+		if len(in.IDs) > 200 {
+			return none, plugin.ToolError{Message: "Too many job IDs"}
 		}
-		ids := make([]int64, 0, len(rawIDs))
-		for _, raw := range rawIDs {
+		ids := make([]int64, 0, len(in.IDs))
+		for _, raw := range in.IDs {
 			id, err := positive(raw)
 			if err != nil {
-				plugin.Problem(w, http.StatusBadRequest, "Invalid job ID")
-				return
+				return none, plugin.ToolError{Message: "Invalid job ID"}
 			}
 			ids = append(ids, id)
 		}
-		jobs, err := a.DB.JobsByID(r.Context(), session.Account.ID, ids)
-		if lookup(w, err) {
-			page(w, jobs, len(jobs)+1, func(job store.Job) int64 { return job.ID })
-		}
-		return
+		jobs, err := a.DB.JobsByID(ctx, account.ID, ids)
+		return listPage[store.Job]{Items: jobs}, itemError(err)
 	}
-	before, limit, ok := pagination(w, r)
-	if !ok {
-		return
+	before, limit, err := in.before()
+	if err != nil {
+		return none, err
 	}
 	var statuses []string
-	if raw := query.Get("status"); raw != "" {
-		statuses = strings.Split(raw, ",")
+	if in.Status != "" {
+		statuses = strings.Split(in.Status, ",")
 		for _, status := range statuses {
 			if !slices.Contains([]string{"queued", "running", "cancelling", "done", "failed", "cancelled"}, status) {
-				plugin.Problem(w, http.StatusBadRequest, "Unknown job status")
-				return
+				return none, plugin.ToolError{Message: "Unknown job status"}
 			}
 		}
 	}
 	var group int64
-	if raw := query.Get("group"); raw != "" {
-		var err error
-		if group, err = positive(raw); err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid job group")
-			return
+	if in.Group != "" {
+		if group, err = positive(in.Group); err != nil {
+			return none, plugin.ToolError{Message: "Invalid job group"}
 		}
 	}
-	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, group, before, limit+1, statuses...)
-	if lookup(w, err) {
-		a.Queue.Annotate(r.Context(), jobs)
-		page(w, jobs, limit, func(job store.Job) int64 { return job.ID })
+	jobs, err := a.DB.ListJobs(ctx, account.ID, group, before, limit+1, statuses...)
+	if err != nil {
+		return none, itemError(err)
 	}
+	a.Queue.Annotate(ctx, jobs)
+	return pageOf(jobs, limit, func(job store.Job) int64 { return job.ID }), nil
 }
 
-func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.DB.Job(r.Context(), session.Account.ID, n)
+type jobID struct {
+	ID int64 `json:"-" path:"id" label:"job"`
+}
+
+func (a API) job(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+	job, err := a.DB.Job(ctx, account.ID, in.ID)
 	// An administrator may read anyone's job, as Unfinished Items lists them.
-	if errors.Is(err, sql.ErrNoRows) && session.Account.Role == store.Administrator {
-		job, err = a.DB.AnyJob(r.Context(), session.Account.ID, n)
+	if errors.Is(err, sql.ErrNoRows) && account.Role == store.Administrator {
+		job, err = a.DB.AnyJob(ctx, account.ID, in.ID)
 	}
-	if lookup(w, err) {
-		annotated := []store.Job{job}
-		a.Queue.Annotate(r.Context(), annotated)
-		plugin.JSON(w, http.StatusOK, annotated[0])
+	if err != nil {
+		return store.Job{}, itemError(err)
 	}
+	annotated := []store.Job{job}
+	a.Queue.Annotate(ctx, annotated)
+	return annotated[0], nil
+}
+
+type jobSettings struct {
+	Settings store.Settings `json:"settings"`
+	Mask     string         `json:"mask,omitempty"`
 }
 
 // jobSettings answers what a job asked for, by Studio's names and with its mask, for Edit in
 // Composer to restore.
-func (a API) jobSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.DB.JobRequest(r.Context(), session.Account.ID, n)
-	if !lookup(w, err) {
-		return
+func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (jobSettings, error) {
+	job, err := a.DB.JobRequest(ctx, account.ID, in.ID)
+	if err != nil {
+		return jobSettings{}, itemError(err)
 	}
 	var request struct {
 		Mask string `json:"mask"`
 	}
 	_ = json.Unmarshal(job.Request, &request)
-	plugin.JSON(w, http.StatusOK, struct {
-		Settings store.Settings `json:"settings"`
-		Mask     string         `json:"mask,omitempty"`
-	}{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask})
+	return jobSettings{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask}, nil
 }
 
-func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
-	job, err := a.Queue.Cancel(r.Context(), session.Account.ID, n)
+func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
+	job, err := a.Queue.Cancel(ctx, account.ID, in.ID)
 	if errors.Is(err, queue.ErrFinishing) {
-		plugin.Problem(w, http.StatusConflict, "Job results are being saved")
-		return
+		err = plugin.ConflictError("Job results are being saved")
 	}
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusAccepted, job)
-	}
+	return job, itemError(err)
 }
 
-func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Session) {
+func (a API) preview(w http.ResponseWriter, r *http.Request, account store.Account) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
@@ -287,7 +284,7 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		plugin.Problem(w, http.StatusNotFound, "Preview not found")
 		return
 	}
-	preview, ok := a.Queue.Preview(session.Account.ID, n, index)
+	preview, ok := a.Queue.Preview(account.ID, n, index)
 	if !ok {
 		plugin.Problem(w, http.StatusNotFound, "Preview not found")
 		return
@@ -299,23 +296,24 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	}
 }
 
-func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	options, err := a.Queue.UpscaleOptions(r.Context(), session.Account)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, options)
-	}
+func (a API) upscaleOptions(ctx context.Context, account store.Account, _ plugin.None) (queue.UpscaleOptions, error) {
+	options, err := a.Queue.UpscaleOptions(ctx, account)
+	return options, itemError(err)
+}
+
+type modelQuery struct {
+	Model string `json:"-" query:"model"`
+}
+
+type voices struct {
+	Voices []string `json:"voices"`
 }
 
 // voices lists the library voices Radiance offers an audio model.
-func (a API) voices(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	model := r.URL.Query().Get("model")
-	if !lookup(w, a.DB.CheckModel(r.Context(), session.Account, model)) {
-		return
+func (a API) voices(ctx context.Context, account store.Account, in modelQuery) (voices, error) {
+	if err := a.DB.CheckModel(ctx, account, in.Model); err != nil {
+		return voices{}, itemError(err)
 	}
-	voices, err := a.Radiance.Voices(r.Context(), model)
-	if err != nil {
-		plugin.Upstream(w, err)
-		return
-	}
-	plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
+	names, err := a.Radiance.Voices(ctx, in.Model)
+	return voices{names}, plugin.UpstreamError(err)
 }

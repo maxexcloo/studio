@@ -498,6 +498,15 @@ func (s *service) fetchMedia(path string) func(context.Context) (io.ReadCloser, 
 	}
 }
 
+type mediaQuery struct {
+	Path string `json:"-" query:"path"`
+}
+
+type thumbQuery struct {
+	mediaQuery
+	Range string `json:"-" header:"Range"`
+}
+
 func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account) {
 	path := r.URL.Query().Get("path")
 	if !validPath(mediaPath, path) {
@@ -513,6 +522,11 @@ var filePath = regexp.MustCompile(`^/(?:hls|style|img|packaged|preview|redgifs|v
 
 // fileTypes are the answers passed on; anything else, such as Redlib's error pages, is not.
 var fileTypes = regexp.MustCompile(`^(?:image|video|audio)/|^application/(?:vnd\.apple\.mpegurl|x-mpegurl)`)
+
+type fileRef struct {
+	Path  string `json:"-" path:"path"`
+	Range string `json:"-" header:"Range"`
+}
 
 // file streams one of Redlib's media files, ranges included. A playlist's relative parts resolve
 // under the same route.
@@ -666,6 +680,10 @@ func original(path string) string {
 	return path
 }
 
+type postMetadata struct {
+	Metadata *media.AIMetadata `json:"metadata"`
+}
+
 // metadata says whether a post's image carries generation metadata (Automatic1111 or ComfyUI), and
 // what it says, reading only the head of the file, where PNG writers put it.
 func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Account) {
@@ -681,9 +699,7 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		if hit, ok := s.metaCache[key]; ok {
 			s.metaMu.Unlock()
 			w.Header().Set("Cache-Control", "private, max-age=86400")
-			plugin.JSON(w, 200, struct {
-				Metadata *media.AIMetadata `json:"metadata"`
-			}{hit})
+			plugin.JSON(w, 200, postMetadata{hit})
 			return
 		}
 		s.metaMu.Unlock()
@@ -726,28 +742,32 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	plugin.JSON(w, 200, struct {
-		Metadata *media.AIMetadata `json:"metadata"`
-	}{found})
+	plugin.JSON(w, 200, postMetadata{found})
+}
+
+type shareQuery struct {
+	Subreddit string `json:"-" query:"subreddit"`
+	Code      string `json:"-" query:"code"`
+}
+
+type sharedPost struct {
+	ID        string `json:"id"`
+	Subreddit string `json:"subreddit"`
 }
 
 // share resolves a Reddit share link, /r/<subreddit>/s/<code>, to its post: Redlib follows Reddit's
 // redirect for it and answers with the post's own address.
-func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account) {
-	subreddit, code := r.URL.Query().Get("subreddit"), r.URL.Query().Get("code")
-	if !community.MatchString(subreddit) || !shareCode.MatchString(code) {
-		plugin.Problem(w, 400, "Choose a Reddit share link")
-		return
+func (s *service) share(ctx context.Context, _ store.Account, in shareQuery) (sharedPost, error) {
+	if !community.MatchString(in.Subreddit) || !shareCode.MatchString(in.Code) {
+		return sharedPost{}, plugin.ToolError{Message: "Choose a Reddit share link"}
 	}
-	if s.hides(subreddit) {
-		plugin.Problem(w, 404, "Reddit has no post for that share link")
-		return
+	if s.hides(in.Subreddit) {
+		return sharedPost{}, plugin.Refuse(404, "Reddit has no post for that share link")
 	}
-	to, err := s.client.Redirect(r.Context(), "/r/"+subreddit+"/s/"+code)
+	to, err := s.client.Redirect(ctx, "/r/"+in.Subreddit+"/s/"+in.Code)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Reddit didn't answer; try again shortly")
-		return
+		return sharedPost{}, plugin.Refuse(502, "Reddit didn't answer; try again shortly")
 	}
 	target, _ := url.Parse(to)
 	if target == nil {
@@ -755,11 +775,7 @@ func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account)
 	}
 	found := permalink.FindStringSubmatch(target.Path)
 	if found == nil || (found[1] == "r" && s.hides(found[2])) {
-		plugin.Problem(w, 404, "Reddit has no post for that share link")
-		return
+		return sharedPost{}, plugin.Refuse(404, "Reddit has no post for that share link")
 	}
-	plugin.JSON(w, 200, struct {
-		ID        string `json:"id"`
-		Subreddit string `json:"subreddit"`
-	}{found[3], found[2]})
+	return sharedPost{found[3], found[2]}, nil
 }

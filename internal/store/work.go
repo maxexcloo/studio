@@ -15,6 +15,11 @@ const (
 	ProviderRadiance Provider = "radiance"
 )
 
+// Choices lists every Provider.
+func (Provider) Choices() []Provider {
+	return []Provider{ProviderCloud, ProviderRadiance}
+}
+
 // WorkDefaults are Settings › Models: each kind's default model, the starting image count (0 for
 // one) and the starting video length, Dream's too (0 for each model's own). Blank models leave the choice to the client.
 type WorkDefaults struct {

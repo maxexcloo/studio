@@ -5,8 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +14,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,14 +26,75 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 	return f.Valid(compare)
 }
 
-func (a API) parseGallery(ctx context.Context, values url.Values) (store.GalleryFilter, error) {
-	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Families: values["family"], Verdict: values.Get("verdict"),
-		Search: values.Get("q"), Sort: values.Get("sort"), Seed: values.Get("seed"),
-		OriginRef: values.Get("origin-ref"), OriginRefPrefix: values.Get("origin-ref-prefix"), Review: values.Get("review"), Collection: values.Get("collection"),
-		LoRAs: values["lora"], Tags: values["tag"], Sizes: values["size"], Aspects: values["aspect"], Origins: values["origin"],
-		Comparison: values.Get("comparison")}
-	for key, out := range map[string]*int64{"comparison-id": &f.ComparisonID, "set": &f.Set} {
-		if v := values.Get(key); v != "" {
+// filterQuery is a gallery filter as an address's query gives it.
+type filterQuery struct {
+	Aspects         []string `json:"-" query:"aspect"`
+	Chats           string   `json:"-" query:"chats"`
+	Collection      string   `json:"-" query:"collection"`
+	Comparison      string   `json:"-" query:"comparison"`
+	ComparisonID    string   `json:"-" query:"comparison-id"`
+	Comparisons     string   `json:"-" query:"comparisons"`
+	Families        []string `json:"-" query:"family"`
+	Folded          string   `json:"-" query:"folded"`
+	From            string   `json:"-" query:"from"`
+	HasVideo        string   `json:"-" query:"has-video"`
+	Imported        string   `json:"-" query:"imported"`
+	Kind            string   `json:"-" query:"kind"`
+	LoRAs           []string `json:"-" query:"lora"`
+	MaxDuration     string   `json:"-" query:"max-duration"`
+	MinDuration     string   `json:"-" query:"min-duration"`
+	Models          []string `json:"-" query:"model"`
+	Origins         []string `json:"-" query:"origin"`
+	OriginRef       string   `json:"-" query:"origin-ref"`
+	OriginRefPrefix string   `json:"-" query:"origin-ref-prefix"`
+	Originals       string   `json:"-" query:"originals"`
+	Review          string   `json:"-" query:"review"`
+	Search          string   `json:"-" query:"q"`
+	Seed            string   `json:"-" query:"seed"`
+	Set             string   `json:"-" query:"set"`
+	Sizes           []string `json:"-" query:"size"`
+	Sort            string   `json:"-" query:"sort"`
+	Tags            []string `json:"-" query:"tag"`
+	Until           string   `json:"-" query:"until"`
+	Uploads         string   `json:"-" query:"uploads"`
+	Upscales        string   `json:"-" query:"upscales"`
+	Verdict         string   `json:"-" query:"verdict"`
+	Viewed          string   `json:"-" query:"viewed"`
+}
+
+// mediaQuery is a gallery listing's filter with the ways it names items.
+type mediaQuery struct {
+	filterQuery
+	// IDs keeps each item named, in the order given, such as the media a comparison shows.
+	IDs []string `json:"-" query:"id"`
+	// Similar lists the items that look most like that one, closest first, within the filter.
+	Similar    string `json:"-" query:"similar"`
+	Strictness string `json:"-" query:"strictness"`
+}
+
+// mediaQueryOf reads a listing's query string as plugin.Handle reads its address.
+func mediaQueryOf(values url.Values) mediaQuery {
+	var q mediaQuery
+	for _, part := range []reflect.Value{reflect.ValueOf(&q).Elem(), reflect.ValueOf(&q.filterQuery).Elem()} {
+		for f, v := range part.Fields() {
+			if f.Type.Kind() == reflect.Slice {
+				v.Set(reflect.ValueOf(values[f.Tag.Get("query")]))
+			} else if f.Type.Kind() == reflect.String {
+				v.SetString(values.Get(f.Tag.Get("query")))
+			}
+		}
+	}
+	return q
+}
+
+func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilter, error) {
+	f := store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
+		Search: q.Search, Sort: q.Sort, Seed: q.Seed,
+		OriginRef: q.OriginRef, OriginRefPrefix: q.OriginRefPrefix, Review: q.Review, Collection: q.Collection,
+		LoRAs: q.LoRAs, Tags: q.Tags, Sizes: q.Sizes, Aspects: q.Aspects, Origins: q.Origins,
+		Comparison: q.Comparison}
+	for out, v := range map[*int64]string{&f.ComparisonID: q.ComparisonID, &f.Set: q.Set} {
+		if v != "" {
 			n, err := positive(v)
 			if err != nil {
 				return f, err
@@ -42,8 +102,8 @@ func (a API) parseGallery(ctx context.Context, values url.Values) (store.Gallery
 			*out = n
 		}
 	}
-	for key, out := range map[string]**int64{"from": &f.From, "until": &f.Until} {
-		if v := values.Get(key); v != "" {
+	for out, v := range map[**int64]string{&f.From: q.From, &f.Until: q.Until} {
+		if v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil {
 				t, err := time.Parse(time.RFC3339, v)
@@ -58,8 +118,8 @@ func (a API) parseGallery(ctx context.Context, values url.Values) (store.Gallery
 			*out = &n
 		}
 	}
-	for key, out := range map[string]**float64{"min-duration": &f.MinDuration, "max-duration": &f.MaxDuration} {
-		if v := values.Get(key); v != "" {
+	for out, v := range map[**float64]string{&f.MinDuration: q.MinDuration, &f.MaxDuration: q.MaxDuration} {
+		if v != "" {
 			n, err := strconv.ParseFloat(v, 64)
 			if err != nil {
 				return f, err
@@ -67,17 +127,23 @@ func (a API) parseGallery(ctx context.Context, values url.Values) (store.Gallery
 			*out = &n
 		}
 	}
-	for key, out := range map[string]func(bool){"has-video": func(b bool) { f.Video = &b },
-		"viewed": func(b bool) { f.Viewed = &b }, "originals": func(b bool) { f.Originals = b },
-		"imported": func(b bool) { f.Imported = b }, "uploads": func(b bool) { f.Uploads = b },
-		"upscales": func(b bool) { f.Upscales = b }, "folded": func(b bool) { f.Folded = b },
-		"chats": func(b bool) { f.Chats = b }, "comparisons": func(b bool) { f.Comparisons = b }} {
-		if v := values.Get(key); v != "" {
+	for out, v := range map[**bool]string{&f.Video: q.HasVideo, &f.Viewed: q.Viewed} {
+		if v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
 				return f, err
 			}
-			out(b)
+			*out = &b
+		}
+	}
+	for out, v := range map[*bool]string{&f.Originals: q.Originals, &f.Imported: q.Imported, &f.Uploads: q.Uploads, &f.Upscales: q.Upscales,
+		&f.Folded: q.Folded, &f.Chats: q.Chats, &f.Comparisons: q.Comparisons} {
+		if v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return f, err
+			}
+			*out = b
 		}
 	}
 	if !a.filterValid(f) {
@@ -89,316 +155,267 @@ func (a API) parseGallery(ctx context.Context, values url.Values) (store.Gallery
 	return f, nil
 }
 
-// galleryQuery reads a listing's filter from its query, answering a bad one itself; empty is true
-// when similar finds nothing alike, which lists nothing rather than everything, and pending when
-// that is because its item has no vector yet.
-func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int64, query url.Values) (f store.GalleryFilter, empty, pending, ok bool) {
-	f, err := a.parseGallery(ctx, query)
+// listing reads a listing's filter from its query; empty is true when similar finds nothing alike,
+// which lists nothing rather than everything, and pending when that is because its item has no
+// vector yet.
+func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.GalleryFilter, empty, pending bool, err error) {
+	f, err = a.parseGallery(ctx, q.filterQuery)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; shuffle sort needs a seed")
-		return f, false, false, false
+		return f, false, false, plugin.ToolError{Message: "Invalid gallery filter; shuffle sort needs a seed"}
 	}
-	// Each id keeps that item, in the order given, such as the media a comparison shows.
-	for _, raw := range query["id"] {
+	for _, raw := range q.IDs {
 		id, err := positive(raw)
 		if err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return f, false, false, false
+			return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
 		}
 		f.IDs = append(f.IDs, id)
 	}
 	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
 	f.Chosen = len(f.IDs) > 0
-	// similar lists the items that look most like that one, closest first, within the filter.
-	if v := query.Get("similar"); v != "" {
-		id, err := positive(v)
-		if err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return f, false, false, false
-		}
-		if _, err := a.DB.Media(ctx, owner, id); !lookup(w, err) {
-			return f, false, false, false
-		}
-		strictness := cmp.Or(query.Get("strictness"), "similar")
-		if gallery.Strictness[strictness] == 0 {
-			plugin.Problem(w, http.StatusBadRequest, "Choose a strictness of close, similar or loose")
-			return f, false, false, false
-		}
-		f.IDs, pending, err = a.Gallery.Similar(ctx, owner, id, strictness)
-		if errors.Is(err, gallery.ErrOff) {
-			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
-			return f, false, false, false
-		}
-		if !lookup(w, err) {
-			return f, false, false, false
-		}
-		if len(f.IDs) == 0 {
-			return f, true, pending, true
-		}
+	if q.Similar == "" {
+		return f, false, false, nil
 	}
-	return f, false, false, true
+	id, err := positive(q.Similar)
+	if err != nil {
+		return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
+	}
+	if _, err := a.DB.Media(ctx, owner, id); err != nil {
+		return f, false, false, itemError(err)
+	}
+	strictness := cmp.Or(q.Strictness, "similar")
+	if gallery.Strictness[strictness] == 0 {
+		return f, false, false, plugin.ToolError{Message: "Choose a strictness of close, similar or loose"}
+	}
+	f.IDs, pending, err = a.Gallery.Similar(ctx, owner, id, strictness)
+	if errors.Is(err, gallery.ErrOff) {
+		return f, false, false, plugin.ConflictError("Similar needs a gallery embedding model")
+	}
+	if err != nil {
+		return f, false, false, itemError(err)
+	}
+	empty = len(f.IDs) == 0
+	return f, empty, empty && pending, nil
 }
 
-func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	query := r.URL.Query()
-	owner := session.Account.ID
-	f, empty, pending, ok := a.galleryQuery(w, r.Context(), owner, query)
-	if !ok {
-		return
+type mediaListing struct {
+	mediaQuery
+	pageQuery
+	// All answers every match's ID instead of a page of items.
+	All string `json:"-" query:"ids"`
+}
+
+type mediaPage struct {
+	Items []store.Media `json:"items"`
+	// IDs answers ids=true: every match's ID, in no order, without the items.
+	IDs        []int64 `json:"ids,omitempty"`
+	NextCursor string  `json:"nextCursor,omitempty"`
+	// Pending means similar's item has no vector yet, so nothing is listed for now.
+	Pending bool `json:"pending,omitempty"`
+}
+
+func (a API) listMedia(ctx context.Context, account store.Account, in mediaListing) (mediaPage, error) {
+	f, empty, pending, err := a.listing(ctx, account.ID, in.mediaQuery)
+	if err != nil {
+		return mediaPage{}, err
 	}
-	limit, ok := pageLimit(w, r)
-	if !ok {
-		return
+	limit, err := in.limit()
+	if err != nil {
+		return mediaPage{}, err
 	}
-	result := struct {
-		Items []store.Media `json:"items"`
-		// IDs answers ids=true: every match's ID, in no order, without the items.
-		IDs        []int64 `json:"ids,omitempty"`
-		NextCursor string  `json:"nextCursor,omitempty"`
-		// Pending means similar's item has no vector yet, so nothing is listed for now.
-		Pending bool `json:"pending,omitempty"`
-	}{Items: []store.Media{}, Pending: pending}
+	result := mediaPage{Items: []store.Media{}, Pending: pending}
 	if empty {
-		plugin.JSON(w, http.StatusOK, result)
-		return
+		return result, nil
 	}
-	if query.Get("ids") == "true" {
-		var err error
-		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
-		if lookup(w, err) {
-			plugin.JSON(w, http.StatusOK, result)
-		}
-		return
+	if in.All == "true" {
+		result.IDs, err = a.DB.GalleryIDs(ctx, account.ID, f)
+		return result, itemError(err)
 	}
 	chronological := store.ChronologicalSort(f.Sort) && len(f.IDs) == 0
-	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), chronological)
+	cursor, ok := store.ParseGalleryCursor(in.Cursor, chronological)
 	if !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
-		return
+		return mediaPage{}, plugin.ToolError{Message: "Invalid cursor"}
 	}
-	items, err := a.DB.Gallery(r.Context(), owner, f, cursor, limit+1)
-	if !lookup(w, err) {
-		return
+	result.Items, err = a.DB.Gallery(ctx, account.ID, f, cursor, limit+1)
+	if err != nil {
+		return mediaPage{}, itemError(err)
 	}
-	result.Items = items
-	if len(items) > limit {
-		result.Items = items[:limit]
-		result.NextCursor = store.NextGalleryCursor(items[limit-1], cursor, limit, chronological)
+	if len(result.Items) > limit {
+		result.Items = result.Items[:limit]
+		result.NextCursor = store.NextGalleryCursor(result.Items[limit-1], cursor, limit, chronological)
 	}
-	plugin.JSON(w, http.StatusOK, result)
+	return result, nil
 }
 
-func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
+type mediaID struct {
+	ID int64 `json:"-" path:"id" label:"media"`
+}
+
+func (a API) versions(ctx context.Context, account store.Account, in mediaID) ([]store.Media, error) {
+	if _, err := a.DB.Media(ctx, account.ID, in.ID); err != nil {
+		return nil, itemError(err)
 	}
-	if _, err := a.DB.Media(r.Context(), session.Account.ID, n); !lookup(w, err) {
-		return
-	}
-	versions, err := a.DB.Versions(r.Context(), session.Account.ID, n)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, versions)
-	}
+	versions, err := a.DB.Versions(ctx, account.ID, in.ID)
+	return versions, itemError(err)
 }
 
 // upscales lists an item's upscaled copies, newest first, each upscaler named as its card would be.
-func (a API) upscales(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	upscales, err := a.DB.Upscales(r.Context(), session.Account.ID, n)
-	if !lookup(w, err) {
-		return
+func (a API) upscales(ctx context.Context, account store.Account, in mediaID) ([]store.Upscale, error) {
+	upscales, err := a.DB.Upscales(ctx, account.ID, in.ID)
+	if err != nil {
+		return nil, itemError(err)
 	}
 	if len(upscales) > 0 {
-		nameOf := radiance.ModelNamer(r.Context(), a.DB)
+		nameOf := radiance.ModelNamer(ctx, a.DB)
 		for i, u := range upscales {
 			if u.ModelName == "" && u.Model != "" {
 				upscales[i].ModelName = nameOf(u.Model)
 			}
 		}
 	}
-	plugin.JSON(w, http.StatusOK, upscales)
+	return upscales, nil
 }
 
-func (a API) derived(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	derived, err := a.DB.Derived(r.Context(), session.Account.ID, n)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, derived)
-	}
+func (a API) derived(ctx context.Context, account store.Account, in mediaID) ([]store.Media, error) {
+	derived, err := a.DB.Derived(ctx, account.ID, in.ID)
+	return derived, itemError(err)
 }
 
-func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
+type detailsForm struct {
+	mediaID
+	Title *string `json:"title"`
+	Notes *string `json:"notes"`
+}
+
+func (a API) editMedia(ctx context.Context, account store.Account, in detailsForm) (store.Media, error) {
+	if err := store.CheckDetails(in.Title, in.Notes); err != nil {
+		return store.Media{}, plugin.ToolError{Message: err.Error()}
 	}
-	var form struct{ Title, Notes *string }
-	if !plugin.Decode(w, r, &form) {
-		return
+	item, err := a.DB.EditMedia(ctx, account.ID, in.ID, in.Title, in.Notes)
+	if err == nil {
+		store.MediaUpdated.Publish(a.Events.Publish, account.ID, item)
 	}
-	if err := store.CheckDetails(form.Title, form.Notes); err != nil {
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	item, err := a.DB.EditMedia(r.Context(), session.Account.ID, n, form.Title, form.Notes)
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "media.updated", item)
-		plugin.JSON(w, http.StatusOK, item)
-	}
+	return item, itemError(err)
+}
+
+type upscaleForm struct {
+	mediaID
+	UpscaleID *int64 `json:"upscaleId"`
 }
 
 // showUpscale shows one of an item's upscaled copies in its place, or the original without one.
-func (a API) showUpscale(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
+func (a API) showUpscale(ctx context.Context, account store.Account, in upscaleForm) (store.Media, error) {
+	item, err := a.DB.ShowUpscale(ctx, account.ID, in.ID, in.UpscaleID)
+	if err == nil {
+		store.MediaUpdated.Publish(a.Events.Publish, account.ID, item)
 	}
-	var form struct {
-		UpscaleID *int64 `json:"upscaleId"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	item, err := a.DB.ShowUpscale(r.Context(), session.Account.ID, n, form.UpscaleID)
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "media.updated", item)
-		plugin.JSON(w, http.StatusOK, item)
-	}
+	return item, itemError(err)
 }
 
-func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
+type verdictForm struct {
+	mediaID
+	Verdict string `json:"verdict"`
+}
+
+func (a API) rate(ctx context.Context, account store.Account, in verdictForm) (store.Media, error) {
+	if !validVerdict(in.Verdict) {
+		return store.Media{}, plugin.ToolError{Message: "Choose star, hide or neutral"}
 	}
-	var value *string
-	if r.Method == http.MethodPut {
-		var form struct {
-			Verdict string `json:"verdict"`
-		}
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		if !validVerdict(form.Verdict) {
-			plugin.Problem(w, http.StatusBadRequest, "Choose star, hide or neutral")
-			return
-		}
-		value = &form.Verdict
+	return a.setVerdict(ctx, account.ID, in.ID, &in.Verdict)
+}
+
+func (a API) undoVerdict(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
+	return a.setVerdict(ctx, account.ID, in.ID, nil)
+}
+
+func (a API) setVerdict(ctx context.Context, account, id int64, verdict *string) (store.Media, error) {
+	item, err := a.DB.Verdict(ctx, account, id, verdict)
+	if err == nil {
+		store.MediaVerdict.Publish(a.Events.Publish, account, item)
 	}
-	item, err := a.DB.Verdict(r.Context(), session.Account.ID, n, value)
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "media.verdict", item)
-		plugin.JSON(w, http.StatusOK, item)
-	}
+	return item, itemError(err)
+}
+
+type reportForm struct {
+	mediaID
+	Issue string `json:"issue"`
 }
 
 // report records what is wrong with an item, which Taste and Dream read as a signal.
-func (a API) report(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	var form struct {
-		Issue string `json:"issue"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	issue, err := store.CleanIssue(form.Issue)
+func (a API) report(ctx context.Context, account store.Account, in reportForm) (store.Media, error) {
+	issue, err := store.CleanIssue(in.Issue)
 	if err != nil {
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
-		return
+		return store.Media{}, plugin.ToolError{Message: err.Error()}
 	}
-	item, err := a.DB.ReportMedia(r.Context(), session.Account.ID, n, issue)
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "media.marked", item)
-		plugin.JSON(w, http.StatusOK, item)
+	item, err := a.DB.ReportMedia(ctx, account.ID, in.ID, issue)
+	if err == nil {
+		store.MediaMarked.Publish(a.Events.Publish, account.ID, item)
 	}
+	return item, itemError(err)
 }
 
-func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	query := r.URL.Query()
-	sort := query.Get("sort")
-	query.Del("sort")
-	f, err := a.parseGallery(r.Context(), query)
+type setListing struct {
+	filterQuery
+	pageQuery
+}
+
+func (a API) listSets(ctx context.Context, account store.Account, in setListing) (listPage[store.GallerySet], error) {
+	var none listPage[store.GallerySet]
+	sort := in.Sort
+	in.Sort = ""
+	f, err := a.parseGallery(ctx, in.filterQuery)
 	if err != nil || !store.ValidSetSort(sort) {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid set filter")
-		return
+		return none, plugin.ToolError{Message: "Invalid set filter"}
 	}
 	f.Sort = sort
-	limit, ok := pageLimit(w, r)
-	if !ok {
-		return
+	limit, err := in.limit()
+	if err != nil {
+		return none, err
 	}
-	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), false)
+	cursor, ok := store.ParseGalleryCursor(in.Cursor, false)
 	if !ok {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
-		return
+		return none, plugin.ToolError{Message: "Invalid cursor"}
 	}
 	offset := 0
 	if cursor != nil {
 		offset = cursor.Offset
 	}
-	items, err := a.DB.Sets(r.Context(), session.Account.ID, f, offset, limit+1)
-	if !lookup(w, err) {
-		return
+	items, err := a.DB.Sets(ctx, account.ID, f, offset, limit+1)
+	if err != nil {
+		return none, itemError(err)
 	}
-	result := struct {
-		Items      []store.GallerySet `json:"items"`
-		NextCursor string             `json:"nextCursor,omitempty"`
-	}{Items: items}
-	if len(items) > limit {
-		result.Items = items[:limit]
-		result.NextCursor = strconv.Itoa(offset + limit)
-	}
-	plugin.JSON(w, http.StatusOK, result)
+	return pageOf(items, limit, func(store.GallerySet) int64 { return int64(offset + limit) }), nil
 }
 
-func (a API) updateSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		Title  *string
-		Notes  *string
-		Pinned *bool
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.Title != nil {
-		*form.Title = strings.TrimSpace(*form.Title)
-		if len(*form.Title) > store.MaxTitle {
-			plugin.Problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
-			return
+type setForm struct {
+	Set    int64   `json:"-" path:"set" label:"set"`
+	Title  *string `json:"title"`
+	Notes  *string `json:"notes"`
+	Pinned *bool   `json:"pinned"`
+}
+
+func (a API) updateSet(ctx context.Context, account store.Account, in setForm) (store.GallerySet, error) {
+	if in.Title != nil {
+		*in.Title = strings.TrimSpace(*in.Title)
+		if len(*in.Title) > store.MaxTitle {
+			return store.GallerySet{}, plugin.ToolError{Message: "Keep the set title within its length limit"}
 		}
 	}
-	if form.Notes != nil {
-		*form.Notes = strings.TrimSpace(*form.Notes)
-		if len(*form.Notes) > store.MaxNotes {
-			plugin.Problem(w, http.StatusBadRequest, "Keep the set notes within their length limit")
-			return
+	if in.Notes != nil {
+		*in.Notes = strings.TrimSpace(*in.Notes)
+		if len(*in.Notes) > store.MaxNotes {
+			return store.GallerySet{}, plugin.ToolError{Message: "Keep the set notes within their length limit"}
 		}
 	}
-	set, ok := plugin.PathID(w, r, "set", "set")
-	if !ok {
-		return
+	if err := a.DB.UpdateSet(ctx, account.ID, in.Set, in.Title, in.Notes, in.Pinned); err != nil {
+		return store.GallerySet{}, itemError(err)
 	}
-	filter := store.GalleryFilter{Set: set}
-	err := a.DB.UpdateSet(r.Context(), session.Account.ID, set, form.Title, form.Notes, form.Pinned)
-	var found []store.GallerySet
-	if err == nil {
-		found, err = a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)
-	}
+	found, err := a.DB.Sets(ctx, account.ID, store.GalleryFilter{Set: in.Set}, 0, 1)
 	if err == nil && len(found) == 0 {
 		err = sql.ErrNoRows
 	}
-	if lookup(w, err) {
-		a.Events.Publish(session.Account.ID, "set.updated", found[0])
-		plugin.JSON(w, http.StatusOK, found[0])
+	if err != nil {
+		return store.GallerySet{}, itemError(err)
 	}
+	store.SetUpdated.Publish(a.Events.Publish, account.ID, found[0])
+	return found[0], nil
 }

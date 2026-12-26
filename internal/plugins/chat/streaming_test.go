@@ -54,14 +54,14 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	gateway := radiance.New(server.URL, "")
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat = true
-	turns := make(chan map[string]string, 4)
+	turns := make(chan plugin.ChatTurn, 4)
 	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error {
 			switch kind {
-			case "delta":
-				published <- value.(map[string]string)["text"]
-			case "turn":
-				turns <- value.(map[string]string)
+			case "chat.delta":
+				published <- value.(streamedText).Text
+			case "chat.turn":
+				turns <- value.(plugin.ChatTurn)
 			}
 			return nil
 		},
@@ -82,7 +82,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	for {
 		select {
 		case turn := <-turns:
-			if turn["status"] != "running" {
+			if turn.Status != "running" {
 				m, err := s.records(ctx, a.ID, "c", 0, true)
 				if err != nil || len(m) == 0 || m[len(m)-1].Content != "The sky is blue." {
 					t.Fatalf("the turn ended %v without the whole reply: %v", turn, err)

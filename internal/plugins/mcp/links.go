@@ -76,6 +76,12 @@ func (s *service) rewrite(p principal, value any) any {
 	return value
 }
 
+type assetLink struct {
+	Token     string `json:"-" query:"token"`
+	Signature string `json:"-" query:"sig"`
+	Range     string `json:"-" header:"Range"`
+}
+
 func (s *service) asset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	id, kind := r.PathValue("id"), r.PathValue("kind")

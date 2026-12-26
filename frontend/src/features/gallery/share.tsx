@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../api/media";
-import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
+import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
@@ -45,7 +45,7 @@ export const download = async (m: StoreMedia) => save(fileOf(m), await nameOf(m)
  */
 export function downloadAll(
   list: StoreMedia[],
-  chosen: HttpapiMediaSelectionInput = { ids: list.map((m) => m.id) },
+  chosen: HttpapiCollectionMediaFormInput = { ids: list.map((m) => m.id) },
 ) {
   const ids = chosen.ids ?? [];
   if (!chosen.query && ids.length === 1 && list[0]) return download(list[0]);

@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -647,8 +648,8 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 	s := service{
 		Store: db,
 		Publish: func(_ int64, event string, payload any) error {
-			if m, ok := payload.(map[string]any); ok {
-				published = append(published, event+":"+m["status"].(string))
+			if card, ok := payload.(plugin.DreamCard); ok {
+				published = append(published, event+":"+card.Status)
 			}
 			return nil
 		},
@@ -664,8 +665,8 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 	if status, errMsg, attempts := cardState(refusedCard); status != "withdrawn" || errMsg != "" || attempts != 0 {
 		t.Fatalf("refused card = (%q, %q, attempts=%d), want (withdrawn, \"\", 0)", status, errMsg, attempts)
 	}
-	if !slices.Contains(published, "card:withdrawn") {
-		t.Fatalf("expected card:withdrawn event, got %v", published)
+	if !slices.Contains(published, "dream.card:withdrawn") {
+		t.Fatalf("expected dream.card:withdrawn event, got %v", published)
 	}
 	if _, _, ready := s.scheduler.ready(nil); !ready {
 		t.Fatal("expected Dream to signal the account immediately after withdrawing a refused card")

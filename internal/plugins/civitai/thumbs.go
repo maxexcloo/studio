@@ -48,6 +48,11 @@ func withOptions(raw, options string) string {
 	return strings.Join(append(parts[:len(parts)-1:len(parts)-1], options, parts[len(parts)-1]), "/")
 }
 
+type thumbQuery struct {
+	Src   string `json:"-" query:"src"`
+	Range string `json:"-" header:"Range"`
+}
+
 func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account) {
 	src := r.URL.Query().Get("src")
 	if !strings.HasPrefix(src, imageHost) || len(src) > 2048 {

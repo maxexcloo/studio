@@ -25,7 +25,7 @@
 
 ## Verification
 
-- Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload so `frontend/src/api/types.gen.ts` stays in sync.
+- Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload so `frontend/src/api/types.gen.ts` stays in sync. It reads the types routes and events carry, so serve JSON through `plugin.Handle`, whose compiler-checked types can't drift; `plugin.Raw` is for files, streams and headers. Declare an event once with `events.Of`.
 - Run `mise run check` (or `cd frontend && npm run check && npm test` and `go vet ./... && go test -vet=off ./...`).
 - `mise run tour` saves a screenshot of every screen on desktop, tablet and phone, light and dark, in `.studio-ci/tour`, with the fake Radiance answering from the CC0 pictures in `frontend/e2e/samples`; after a visible change to the gallery, viewer, composer or Dream, copy those four into `docs/screenshots`.
 - Browser specs (`frontend/e2e`) run in CI or via `mise run browser` against Studio and `cmd/fake-radiance`; tag device- and engine-independent cases `@shared`. Keep runtime data out of Git and test output, and never generate real media or call cloud providers in tests.

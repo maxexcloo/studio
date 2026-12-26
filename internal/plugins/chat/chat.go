@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -69,20 +70,20 @@ type draft struct {
 }
 
 // stream publishes streamed text or reasoning and keeps it for threads opened later.
-func (s *service) stream(account int64, c Conversation, kind, text string) {
+func (s *service) stream(account int64, c Conversation, kind events.Kind[streamedText], text string) {
 	s.mu.Lock()
 	d := s.drafts[c.ID]
 	if d == nil || d.Turn != c.Turn {
 		d = &draft{Turn: c.Turn}
 		s.drafts[c.ID] = d
 	}
-	if kind == "delta" {
+	if kind == replyStreamed {
 		d.Text += text
 	} else {
 		d.Thinking += text
 	}
 	s.mu.Unlock()
-	s.Publish(account, kind, map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
+	kind.Publish(s.Publish, account, streamedText{c.ID, c.Turn, text})
 }
 
 // draftOf is the reply a conversation has streamed so far, nil when none is under way.
@@ -94,6 +95,40 @@ func (s *service) draftOf(id string) *draft {
 		return &copied
 	}
 	return nil
+}
+
+var (
+	conversationChanged = events.Of[Conversation]("chat.conversation.changed")
+	messageSaved        = events.Of[threadMessage]("chat.message")
+	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
+	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
+	nextStepsReady      = events.Of[nextStepsWritten]("chat.next-steps")
+	recreationReady     = events.Of[recreation]("chat.recreation")
+	replyStreamed       = events.Of[streamedText]("chat.delta")
+	thinkingStreamed    = events.Of[streamedText]("chat.thinking")
+	trailStepReady      = events.Of[trailStepWritten]("chat.trail-step")
+)
+
+type threadMessage struct {
+	ConversationID string  `json:"conversationId"`
+	Message        Message `json:"message"`
+}
+
+type deletedMessages struct {
+	ConversationID string  `json:"conversationId"`
+	IDs            []int64 `json:"ids"`
+}
+
+// removedAfter says a thread drops every message after one, as another branch takes their place.
+type removedAfter struct {
+	After          int64  `json:"after"`
+	ConversationID string `json:"conversationId"`
+}
+
+type streamedText struct {
+	ConversationID string `json:"conversationId"`
+	Turn           string `json:"turn"`
+	Text           string `json:"text"`
 }
 
 var errInput = errors.New("Invalid Chat input")
@@ -120,39 +155,38 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
 		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said},
-		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
-		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
+		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
 		Tasks:   tasks,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: s.models},
-			{Method: "POST", Path: "/assistant", Handler: s.assistant},
-			{Method: "POST", Path: "/assistant/inspect", Handler: s.inspect},
-			{Method: "POST", Path: "/assistant/trail-step", Handler: s.trailStep},
-			{Method: "GET", Path: "/next-steps/{id}", Handler: s.savedNextSteps},
-			{Method: "GET", Path: "/recreate/{id}", Handler: s.recreate},
-			{Method: "POST", Path: "/animate", Handler: s.animate(true)},
-			{Method: "POST", Path: "/animate/prompts", Handler: s.animate(false)},
-			{Method: "POST", Path: "/edit", Handler: s.edit},
-			{Method: "POST", Path: "/more", Handler: s.more},
-			{Method: "GET", Path: "/conversations", Handler: s.conversations},
-			{Method: "POST", Path: "/conversations", Handler: s.conversations},
-			{Method: "GET", Path: "/conversations/{id}", Handler: s.conversation},
-			{Method: "PUT", Path: "/conversations/{id}", Handler: s.conversation},
-			{Method: "DELETE", Path: "/conversations/{id}", Handler: s.conversation},
-			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: s.runCall},
-			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: s.allowCall},
-			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: s.setUnsent},
-			{Method: "POST", Path: "/conversations/{id}/fork", Handler: s.fork},
-			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
-			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: s.resend},
-			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: s.remove},
-			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: s.steer},
-			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: s.version},
-			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
-			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
-			{Method: "POST", Path: "/files", Handler: s.upload},
-			{Method: "GET", Path: "/files/{fileId}", Handler: s.file},
-			{Method: "GET", Path: "/tools", Handler: s.listTools},
+			{Method: "GET", Path: "/models", Handler: handle(200, s.models)},
+			{Method: "POST", Path: "/assistant", Handler: handle(200, s.assistant)},
+			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.inspect)},
+			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[trailStepInput, trailStepStarted]("json", s.trailStep)},
+			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[nextStepsQuery, nextStepsAnswer]("json", s.savedNextSteps)},
+			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[recreateQuery, recreateAnswer]("json", s.recreate)},
+			{Method: "POST", Path: "/animate", Handler: handle(202, s.animate(true))},
+			{Method: "POST", Path: "/animate/prompts", Handler: handle(200, s.animate(false))},
+			{Method: "POST", Path: "/edit", Handler: handle(202, s.edit)},
+			{Method: "POST", Path: "/more", Handler: handle(202, s.More)},
+			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},
+			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},
+			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, s.openConversation)},
+			{Method: "PUT", Path: "/conversations/{id}", Handler: handle(200, s.editConversation)},
+			{Method: "DELETE", Path: "/conversations/{id}", Handler: handle(200, s.deleteConversation)},
+			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: handle(202, s.runCall)},
+			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: handle(202, s.allowCall)},
+			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: handle(200, s.setUnsent)},
+			{Method: "POST", Path: "/conversations/{id}/fork", Handler: handle(201, s.fork)},
+			{Method: "POST", Path: "/conversations/{id}/messages", Handler: handle(202, s.start)},
+			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(202, s.resend)},
+			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, s.remove)},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: handle(202, s.steer)},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, s.version)},
+			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: handle(202, s.regenerate)},
+			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
+			{Method: "POST", Path: "/files", Handler: plugin.Raw[fileUpload, File]("json", s.upload)},
+			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.file)},
+			{Method: "GET", Path: "/tools", Handler: handle(200, s.listTools)},
 		},
 	}, nil
 }
@@ -270,43 +304,52 @@ func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
 	return radiance.Model{}, errModel
 }
 
-func respond(w http.ResponseWriter, err error) bool {
+// answer is an error as a route answers it: Chat's own with their statuses, others as Studio's.
+func answer(err error) error {
 	switch {
-	case err == nil:
-		return true
 	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate):
-		plugin.Problem(w, 400, err.Error())
+		return plugin.InputError(err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
-		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
+		return queue.FieldError{Field: "images", Err: err}
 	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
-		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "files"})
+		return queue.FieldError{Field: "files", Err: err}
 	case errors.Is(err, errReply):
-		plugin.Problem(w, 502, err.Error())
+		return plugin.Refuse(http.StatusBadGateway, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
-		plugin.Problem(w, 504, "The text model took too long to answer")
+		return plugin.Refuse(http.StatusGatewayTimeout, "The text model took too long to answer")
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
-		plugin.Problem(w, 409, err.Error())
+		return plugin.ConflictError(err.Error())
 	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, errStopping):
-		plugin.Problem(w, 503, err.Error())
-	default:
-		return plugin.Respond(w, err, "Chat record not found")
+		return plugin.Refuse(http.StatusServiceUnavailable, err.Error())
 	}
-	return false
+	return plugin.Missing(err, "Chat record not found")
 }
 
-func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	models, err := s.Radiance.Catalogue(r.Context(), s.Store, a)
+func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, answer(err), "") }
+
+type textModels struct {
+	// Automatic is Default with no text model chosen, for Administration › Generation to name.
+	Automatic string `json:"automatic"`
+	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike.
+	Data []any `json:"data"`
+	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
+	Default string `json:"default"`
+	// Vision says Inspect Image has a model to read images with.
+	Vision bool `json:"vision"`
+}
+
+func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (textModels, error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		plugin.Upstream(w, err)
-		return
+		return textModels{}, plugin.UpstreamError(err)
 	}
-	names, err := library.ModelNames(r.Context(), s.Store)
-	if !respond(w, err) {
-		return
+	names, err := library.ModelNames(ctx, s.Store)
+	if err != nil {
+		return textModels{}, err
 	}
-	unreviewed, err := s.Store.Unreviewed(r.Context(), "models")
-	if !respond(w, err) {
-		return
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return textModels{}, err
 	}
 	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
 	poolOf := map[string]radiance.Model{}
@@ -322,8 +365,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		card := map[string]any{}
 		if err := json.Unmarshal(m.Card, &card); err != nil {
-			plugin.Internal(w, err)
-			return
+			return textModels{}, err
 		}
 		named := m
 		if pool, ok := poolOf[m.ID]; ok {
@@ -338,7 +380,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	slices.SortStableFunc(list, func(a, b any) int {
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
-	clouds, err := s.cloudModels(r.Context(), a)
+	clouds, err := s.cloudModels(ctx, a)
 	if err != nil {
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
@@ -348,13 +390,10 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
-	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
-	fallback, _ := s.writer(r.Context(), a, "")
-	// Vision says Inspect Image has a model to read images with.
-	vision := a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(r.Context(), models)
-	// Automatic is that model with no text model chosen, for Administration › Generation to name.
-	automatic, _ := tools.UnsetModel(r.Context(), s.Services, a, "chat")
-	plugin.JSON(w, 200, map[string]any{"automatic": automatic, "data": list, "default": fallback, "vision": vision})
+	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
+	out.Default, _ = s.writer(ctx, a, "")
+	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
+	return out, nil
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
@@ -399,12 +438,12 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		return
 	}
 	for _, m := range records {
-		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
 	}
 	if stopped {
 		status = "stopped"
 	}
-	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message, "title": c.Title})
+	plugin.ChatTurnEnded.Publish(s.Publish, a.ID, plugin.ChatTurn{ConversationID: c.ID, Turn: c.Turn, Status: status, Error: message, Title: c.Title})
 }
 
 // failed says why a reply failed: one plain sentence for the thread to show beside Retry, then on

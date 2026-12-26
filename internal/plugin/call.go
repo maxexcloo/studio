@@ -23,13 +23,13 @@ func (None) MarshalJSON() ([]byte, error) { return []byte(`{"ok":true}`), nil }
 // Handle serves a call as a route, answering 200 with its output as JSON. The call's input takes a
 // field tagged path from the route's path, one tagged query from the address's query, both tagged
 // json:"-", and the others from the JSON body.
-func Handle[In, Out any](call Call[In, Out]) func(http.ResponseWriter, *http.Request, store.Account) {
+func Handle[In, Out any](call Call[In, Out]) Handler {
 	return HandleStatus(http.StatusOK, call)
 }
 
 // HandleStatus is Handle for a call that answers another status, such as 202 for one that queues work.
-func HandleStatus[In, Out any](status int, call Call[In, Out]) func(http.ResponseWriter, *http.Request, store.Account) {
-	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
+func HandleStatus[In, Out any](status int, call Call[In, Out]) Handler {
+	return Raw[In, Out]("json", func(w http.ResponseWriter, r *http.Request, a store.Account) {
 		var in In
 		if hasBody(reflect.TypeFor[In]()) && !DecodeLimit(w, r, &in, 1<<20) {
 			return
@@ -50,7 +50,7 @@ func HandleStatus[In, Out any](status int, call Call[In, Out]) func(http.Respons
 			return
 		}
 		JSON(w, status, out)
-	}
+	})
 }
 
 // hasBody reports whether an input takes any field from the request's body.

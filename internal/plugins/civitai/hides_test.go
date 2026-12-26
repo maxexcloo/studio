@@ -13,7 +13,6 @@ func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 	t.Parallel()
 	f := newSyncFixture(t)
 	f.s.Enabled = func(string) bool { return false }
-	f.s.PublishCore = f.s.Publish
 	f.s.hiding = plugin.Hides{Services: f.s.Services, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
 		Changed: func(int64, plugin.HideChange) {}}
 	call := func(method, kind, key, body string) *httptest.ResponseRecorder {
@@ -22,9 +21,9 @@ func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 		r.SetPathValue("kind", kind)
 		r.SetPathValue("key", key)
 		if method == "PUT" {
-			plugin.Handle(f.s.hiding.Hide)(w, r, f.account)
+			plugin.Handle(f.s.hiding.Hide).Serve(w, r, f.account)
 		} else {
-			plugin.Handle(f.s.hiding.Unhide)(w, r, f.account)
+			plugin.Handle(f.s.hiding.Unhide).Serve(w, r, f.account)
 		}
 		return w
 	}

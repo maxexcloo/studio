@@ -42,8 +42,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
 	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
-		Publish:     func(_ int64, kind string, value any) error { publish(kind, value); return nil },
-		PublishCore: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
+		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: converse}},
@@ -53,7 +52,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 }
 
 // say starts a turn on "c" with the person's words and waits for it to end, returning its last event.
-func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]string, words string) map[string]string {
+func say(t *testing.T, s *service, a store.Account, turns <-chan plugin.ChatTurn, words string) plugin.ChatTurn {
 	t.Helper()
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
@@ -64,7 +63,7 @@ func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]stri
 	for {
 		select {
 		case turn := <-turns:
-			if turn["status"] != "running" {
+			if turn.Status != "running" {
 				return turn
 			}
 		case <-time.After(20 * time.Second):
@@ -82,7 +81,7 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 		tools  []string
 	}
 	requests := make(chan asked, 4)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		r := asked{system: messages[0].Content}
 		for _, tool := range tools {
@@ -91,8 +90,8 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 		requests <- r
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Enabled = func(id string) bool { return id == "taste" }
@@ -115,7 +114,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		last   radiance.ChatMessage
 	}
 	requests := make(chan asked, 4)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		requests <- asked{system: messages[0].Content, last: messages[len(messages)-1]}
 		if len(requests) == 1 {
@@ -125,8 +124,8 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
@@ -151,12 +150,12 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 // message names.
 func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 	t.Parallel()
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{Role: "assistant", Content: "Hello."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
@@ -176,8 +175,8 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 		t.Fatalf("the chat did not move to the named model: %+v %v", c, err)
 	}
 	for turn := range turns {
-		if turn["status"] != "running" {
-			if turn["status"] != "idle" {
+		if turn.Status != "running" {
+			if turn.Status != "idle" {
 				t.Fatalf("the reply failed: %v", turn)
 			}
 			break
@@ -206,7 +205,7 @@ func TestClaimsResultsOnlyForMedia(t *testing.T) {
 func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
 	t.Parallel()
 	systems := make(chan string, 2)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if len(tools) > 0 {
 			t.Error("a model without tool calls was offered tools")
@@ -214,8 +213,8 @@ func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
 		systems <- messages[0].Content
 		return radiance.ChatMessage{Role: "assistant", Content: "This model can't make pictures."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
@@ -235,7 +234,7 @@ func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
 func TestChatKeepsStandingInstructions(t *testing.T) {
 	t.Parallel()
 	systems := make(chan string, 4)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if strings.HasPrefix(messages[0].Content, titleInstruction) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Portraits"}, nil
@@ -248,8 +247,8 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	say(t, s, a, turns, "Portrait orientation from now on")
@@ -267,7 +266,7 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 func TestChatOffersOutsideServerTools(t *testing.T) {
 	t.Parallel()
 	offered := make(chan []string, 4)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	calls := 0
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		var names []string
@@ -280,8 +279,8 @@ func TestChatOffersOutsideServerTools(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Servers = &plugin.Servers{Tools: func(_ context.Context, _ store.Account, ids []string) (map[string]plugin.Tool, []string, error) {
@@ -315,15 +314,15 @@ func testAssistant() *radiance.Assistant {
 // A finished reply offers next messages, and the next turn clears them.
 func TestChatOffersNextMessages(t *testing.T) {
 	t.Parallel()
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	changed := make(chan Conversation, 8)
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{Role: "assistant", Content: "Here you go."}, nil
 	}, func(kind string, value any) {
 		switch kind {
-		case "turn":
-			turns <- value.(map[string]string)
-		case "conversation.changed":
+		case "chat.turn":
+			turns <- value.(plugin.ChatTurn)
+		case "chat.conversation.changed":
 			changed <- value.(Conversation)
 		}
 	})
@@ -353,7 +352,7 @@ func TestChatOffersNextMessages(t *testing.T) {
 func TestChatRemembersAcrossChats(t *testing.T) {
 	t.Parallel()
 	systems := make(chan string, 8)
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		systems <- messages[0].Content
 		if last := messages[len(messages)-1]; last.Role == "user" && strings.Contains(last.Content, "Remember") {
@@ -361,8 +360,8 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	say(t, s, a, turns, "Remember that I live in Sydney")
@@ -386,17 +385,17 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 	t.Parallel()
 	var asked []string
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		asked = append(asked, messages[len(messages)-1].Content)
 		return radiance.ChatMessage{Role: "assistant", Content: " "}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	turn := say(t, s, a, turns, "Hi")
-	if turn["status"] != "failed" || turn["error"] != errBlank.Error() || len(asked) != 2 || asked[1] != blankNudge {
+	if turn.Status != "failed" || turn.Error != errBlank.Error() || len(asked) != 2 || asked[1] != blankNudge {
 		t.Fatalf("an empty reply should be asked for once, then fail: %v %q", turn, asked)
 	}
 }
@@ -406,7 +405,7 @@ func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 func TestChatAskEndsTheReply(t *testing.T) {
 	t.Parallel()
 	var rounds int
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if len(tools) == 0 {
 			return radiance.ChatMessage{Role: "assistant", Content: `{"title":"Poster"}`}, nil
@@ -418,14 +417,14 @@ func TestChatAskEndsTheReply(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: fmt.Sprint(rounds), Type: "function", Function: radiance.ChatFunction{Name: askTool, Arguments: arguments}}}}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	turn := say(t, s, a, turns, "Make a poster")
 	s.wg.Wait()
 	records, err := s.records(t.Context(), a.ID, "c", 0, true)
-	if err != nil || turn["status"] != "idle" || rounds != 2 {
+	if err != nil || turn.Status != "idle" || rounds != 2 {
 		t.Fatalf("turn %v after %d rounds, %v", turn, rounds, err)
 	}
 	if last := records[len(records)-1]; last.Role != "tool" || !strings.Contains(last.Content, "asked") {
@@ -447,15 +446,15 @@ func TestChatPlanSteps(t *testing.T) {
 // An outside tool that changes things waits for the person, and runs once they allow it.
 func TestChatHoldsAnOutsideChange(t *testing.T) {
 	t.Parallel()
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: last.Content, Type: "function", Function: radiance.ChatFunction{Name: "home__on", Arguments: `{}`}}}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	ran := 0
@@ -494,15 +493,15 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 // A risky change of Studio's own waits too, and allowing it allows only what the person saw.
 func TestChatHoldsARiskyChange(t *testing.T) {
 	t.Parallel()
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if last := messages[len(messages)-1]; len(tools) > 0 && last.Role == "user" {
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: last.Content, Type: "function", Function: radiance.ChatFunction{Name: "maintenance", Arguments: `{ "action":"restart" }`}}}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	ran := 0
@@ -553,7 +552,7 @@ func TestChatFindsConnectedTools(t *testing.T) {
 func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	t.Parallel()
 	var seen [][]radiance.ChatMessage
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		if len(tools) == 0 {
 			return radiance.ChatMessage{Role: "assistant", Content: `{"title":"Resumed"}`}, nil
@@ -561,8 +560,8 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 		seen = append(seen, slices.Clone(messages))
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued 2 images for you."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
@@ -589,12 +588,12 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var last map[string]string
-	for last["status"] != "idle" && last["status"] != "failed" {
+	var last plugin.ChatTurn
+	for last.Status != "idle" && last.Status != "failed" {
 		last = <-turns
 	}
 	s.wg.Wait()
-	if last["status"] != "idle" || len(seen) != 1 {
+	if last.Status != "idle" || len(seen) != 1 {
 		t.Fatalf("resumed turn should finish in one round without unmadeNudge: status=%v rounds=%d", last, len(seen))
 	}
 	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != continueNudge {
@@ -648,7 +647,7 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 
 	var offeredBlind, offeredVision []string
 	var sawImage bool
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	round := 0
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		round++
@@ -680,8 +679,8 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Looks great."}, nil
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	a.Role = store.Administrator
@@ -742,7 +741,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 	t.Run("transient_then_succeeds", func(t *testing.T) {
 		var mu sync.Mutex
 		var waited []string
-		turns := make(chan map[string]string, 8)
+		turns := make(chan plugin.ChatTurn, 8)
 		calls := 0
 		errs := []error{
 			&radiance.HTTPError{Status: 502, Upstream: "Cloud gateway"},
@@ -759,9 +758,9 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Recovered."}, nil
 		}, func(kind string, value any) {
 			switch kind {
-			case "turn":
-				turns <- value.(map[string]string)
-			case "conversation.changed":
+			case "chat.turn":
+				turns <- value.(plugin.ChatTurn)
+			case "chat.conversation.changed":
 				if w := value.(Conversation).Waiting; w != "" {
 					mu.Lock()
 					waited = append(waited, w)
@@ -771,7 +770,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		})
 		end := say(t, s, a, turns, "Hello")
 		s.wg.Wait()
-		if end["status"] != "idle" || calls != 3 {
+		if end.Status != "idle" || calls != 3 {
 			t.Fatalf("status=%v calls=%d, want idle after 3 calls", end, calls)
 		}
 		mu.Lock()
@@ -785,18 +784,18 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 	t.Run("non_retryable_fails_immediately", func(t *testing.T) {
 		for _, status := range []int{400, 401} {
 			calls := 0
-			turns := make(chan map[string]string, 8)
+			turns := make(chan plugin.ChatTurn, 8)
 			s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 				calls++
 				return radiance.ChatMessage{}, &radiance.HTTPError{Status: status, Upstream: "Cloud gateway", Message: "bad"}
 			}, func(kind string, value any) {
-				if kind == "turn" {
-					turns <- value.(map[string]string)
+				if kind == "chat.turn" {
+					turns <- value.(plugin.ChatTurn)
 				}
 			})
 			end := say(t, s, a, turns, "Hi")
 			s.wg.Wait()
-			if end["status"] != "failed" || calls != 1 {
+			if end.Status != "failed" || calls != 1 {
 				t.Fatalf("HTTP %d: status=%v calls=%d, want failed after 1 call", status, end, calls)
 			}
 		}
@@ -805,7 +804,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 	t.Run("mid_stream_drop_continues_once", func(t *testing.T) {
 		calls := 0
 		var lastPrompts []string
-		turns := make(chan map[string]string, 8)
+		turns := make(chan plugin.ChatTurn, 8)
 		s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 			calls++
 			lastPrompts = append(lastPrompts, messages[len(messages)-1].Content)
@@ -816,13 +815,13 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 			delta(" second half.")
 			return radiance.ChatMessage{Role: "assistant", Content: " second half."}, nil
 		}, func(kind string, value any) {
-			if kind == "turn" {
-				turns <- value.(map[string]string)
+			if kind == "chat.turn" {
+				turns <- value.(plugin.ChatTurn)
 			}
 		})
 		end := say(t, s, a, turns, "Write a sentence")
 		s.wg.Wait()
-		if end["status"] != "idle" || calls != 2 || lastPrompts[1] != continueNudge {
+		if end.Status != "idle" || calls != 2 || lastPrompts[1] != continueNudge {
 			t.Fatalf("status=%v calls=%d prompts=%q", end, calls, lastPrompts)
 		}
 	})
@@ -831,16 +830,16 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		RetryDelays = []time.Duration{5 * time.Second}
 		defer func() { RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond} }()
 		retrying := make(chan struct{}, 1)
-		turns := make(chan map[string]string, 8)
+		turns := make(chan plugin.ChatTurn, 8)
 		calls := 0
 		s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 			calls++
 			return radiance.ChatMessage{}, &radiance.HTTPError{Status: 503, Upstream: "Cloud gateway"}
 		}, func(kind string, value any) {
 			switch kind {
-			case "turn":
-				turns <- value.(map[string]string)
-			case "conversation.changed":
+			case "chat.turn":
+				turns <- value.(plugin.ChatTurn)
+			case "chat.conversation.changed":
 				if strings.HasPrefix(value.(Conversation).Waiting, "Retrying ") {
 					select {
 					case retrying <- struct{}{}:
@@ -860,12 +859,12 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		cancel := s.running["c"]
 		s.mu.Unlock()
 		cancel(errStopped)
-		var end map[string]string
-		for end["status"] != "stopped" && end["status"] != "failed" && end["status"] != "idle" {
+		var end plugin.ChatTurn
+		for end.Status != "stopped" && end.Status != "failed" && end.Status != "idle" {
 			end = <-turns
 		}
 		s.wg.Wait()
-		if end["status"] != "stopped" || calls != 1 {
+		if end.Status != "stopped" || calls != 1 {
 			t.Fatalf("stopped during retry: status=%v calls=%d", end, calls)
 		}
 	})
@@ -879,7 +878,7 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	var offered [][]string
 	var systems []string
 	var directCalled, foundCalled bool
-	turns := make(chan map[string]string, 8)
+	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		round++
 		var names []string
@@ -902,8 +901,8 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 			return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
 		}
 	}, func(kind string, value any) {
-		if kind == "turn" {
-			turns <- value.(map[string]string)
+		if kind == "chat.turn" {
+			turns <- value.(plugin.ChatTurn)
 		}
 	})
 	s.Tools = map[string]plugin.Tool{

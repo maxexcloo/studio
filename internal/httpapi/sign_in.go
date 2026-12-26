@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,20 +10,24 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// signIn tells the sign-in screen how to ask: the mode, and for local sign-in whether Studio
-// still needs its first administrator, which the first visit sets up.
-func (a API) signIn(w http.ResponseWriter, r *http.Request) {
-	setUp, err := a.Auth.NeedsSetUp(r.Context())
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, http.StatusOK, struct {
-		Mode string `json:"mode"`
-		// Password says single sign-on also takes an administrator's password.
-		Password bool `json:"password"`
-		SetUp    bool `json:"setUp"`
-	}{a.Auth.Mode(), a.Auth.Passwords(), setUp})
+// signInOptions tell the sign-in screen how to ask.
+type signInOptions struct {
+	Mode string `json:"mode"`
+	// Password says single sign-on also takes an administrator's password.
+	Password bool `json:"password"`
+	// SetUp says local sign-in still needs its first administrator, which the first visit sets up.
+	SetUp bool `json:"setUp"`
+}
+
+func (a API) signIn(ctx context.Context, _ store.Account, _ plugin.None) (signInOptions, error) {
+	setUp, err := a.Auth.NeedsSetUp(ctx)
+	return signInOptions{a.Auth.Mode(), a.Auth.Passwords(), setUp}, err
+}
+
+// signInAnswer is what the single sign-on provider sends the browser back with.
+type signInAnswer struct {
+	Code  string `json:"-" query:"code"`
+	State string `json:"-" query:"state"`
 }
 
 type credentials struct {
@@ -33,67 +38,58 @@ type credentials struct {
 // password signs a local account in with its username and password.
 func (a API) password(w http.ResponseWriter, r *http.Request) {
 	var body credentials
-	if plugin.Decode(w, r, &body) {
-		signInResult(w, a.Auth.SignInWithPassword(w, r, body.Username, body.Password))
+	if plugin.Decode(w, r, &body) && plugin.Respond(w, signInError(a.Auth.SignInWithPassword(w, r, body.Username, body.Password)), "") {
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // setUp makes local sign-in's first administrator, once.
 func (a API) setUp(w http.ResponseWriter, r *http.Request) {
 	var body credentials
-	if plugin.Decode(w, r, &body) {
-		signInResult(w, a.Auth.SetUp(w, r, body.Username, body.Password))
+	if plugin.Decode(w, r, &body) && plugin.Respond(w, signInError(a.Auth.SetUp(w, r, body.Username, body.Password)), "") {
+		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+type passwordChange struct {
+	Current  string `json:"current"`
+	Password string `json:"password"`
 }
 
 // changePassword replaces the account's own local password.
-func (a API) changePassword(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var body struct {
-		Current  string `json:"current"`
-		Password string `json:"password"`
+func (a API) changePassword(ctx context.Context, account store.Account, in passwordChange) (plugin.None, error) {
+	ended, err := a.Auth.ChangePassword(ctx, account.ID, sessionOf(ctx).Key, in.Current, in.Password)
+	if err != nil {
+		return plugin.None{}, signInError(err)
 	}
-	if !plugin.Decode(w, r, &body) {
-		return
-	}
-	ended, err := a.Auth.ChangePassword(r.Context(), session.Account.ID, session.Key, body.Current, body.Password)
-	if err == nil {
-		for id, hash := range ended {
-			a.Events.Disconnect(hash)
-			a.Events.Publish(session.Account.ID, "session.revoked", map[string]string{"id": id})
-		}
-	}
-	signInResult(w, err)
+	a.sessionsEnded(account.ID, ended)
+	return plugin.None{}, nil
+}
+
+type usernameChange struct {
+	Current  string `json:"current"`
+	Username string `json:"username"`
 }
 
 // changeUsername renames the username the account signs in with, behind its current password.
-func (a API) changeUsername(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var body struct {
-		Current  string `json:"current"`
-		Username string `json:"username"`
+func (a API) changeUsername(ctx context.Context, account store.Account, in usernameChange) (plugin.None, error) {
+	if err := a.Auth.ChangeUsername(ctx, account.ID, in.Current, in.Username); err != nil {
+		return plugin.None{}, signInError(err)
 	}
-	if !plugin.Decode(w, r, &body) {
-		return
-	}
-	err := a.Auth.ChangeUsername(r.Context(), session.Account.ID, body.Current, body.Username)
-	if err == nil {
-		a.notifyAccess(r, "account.changed", session.Account.ID, "")
-	}
-	signInResult(w, err)
+	a.notifyAccess(ctx, store.AccountChanged, account.ID, "")
+	return plugin.None{}, nil
 }
 
-func signInResult(w http.ResponseWriter, err error) {
+func signInError(err error) error {
 	switch {
 	case errors.Is(err, auth.ErrWrongPassword):
-		plugin.Problem(w, http.StatusUnauthorized, err.Error())
+		return plugin.Refuse(http.StatusUnauthorized, err.Error())
 	case errors.Is(err, auth.ErrTooManyTries):
-		plugin.Problem(w, http.StatusTooManyRequests, err.Error())
+		return plugin.Refuse(http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
+		return plugin.ToolError{Message: err.Error()}
 	case errors.Is(err, store.ErrSetUp), errors.Is(err, store.ErrUsernameTaken):
-		plugin.Problem(w, http.StatusConflict, err.Error())
-	case err != nil:
-		plugin.Internal(w, err)
-	default:
-		w.WriteHeader(http.StatusNoContent)
+		return plugin.Refuse(http.StatusConflict, err.Error())
 	}
+	return err
 }

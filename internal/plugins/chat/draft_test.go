@@ -10,13 +10,13 @@ func TestThreadsOpenedMidReplyGetTheDraftSoFar(t *testing.T) {
 	t.Parallel()
 	s := &service{Services: plugin.Services{Publish: func(int64, string, any) error { return nil }}, drafts: map[string]*draft{}}
 	c := Conversation{ID: "c1", Turn: "t1"}
-	s.stream(1, c, "thinking", "Greet ")
-	s.stream(1, c, "delta", "Hel")
-	s.stream(1, c, "delta", "lo")
+	s.stream(1, c, thinkingStreamed, "Greet ")
+	s.stream(1, c, replyStreamed, "Hel")
+	s.stream(1, c, replyStreamed, "lo")
 	if got := s.draftOf("c1"); got == nil || *got != (draft{Turn: "t1", Text: "Hello", Thinking: "Greet "}) {
 		t.Fatalf("draft = %+v", got)
 	}
-	s.stream(1, Conversation{ID: "c1", Turn: "t2"}, "delta", "New")
+	s.stream(1, Conversation{ID: "c1", Turn: "t2"}, replyStreamed, "New")
 	if got := s.draftOf("c1"); got == nil || got.Text != "New" {
 		t.Fatalf("a new turn's draft = %+v", got)
 	}

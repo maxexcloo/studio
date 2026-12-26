@@ -197,6 +197,6 @@ func (l library) restoreTemplate(ctx context.Context, a store.Account, in restor
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
-	l.changed(ctx, "item.saved", restored)
+	l.changed(ctx, itemSaved, restored)
 	return restored, nil
 }

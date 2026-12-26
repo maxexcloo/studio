@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -136,7 +137,7 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 		return err
 	})
 	if changed {
-		s.Publish(id, "state", map[string]any{"status": status, "error": message, "resumesAt": at})
+		plugin.DreamStateChanged.Publish(s.Publish, id, plugin.DreamState{Status: status, Error: message, ResumesAt: at})
 	}
 	return err
 }
@@ -181,7 +182,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	})
 	if err == nil {
 		for _, c := range changes {
-			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
+			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: c.ID, Status: c.Status})
 			if c.Status == "ready" && s.Models.Vision != "" {
 				// qualityStep also scores project-brief adherence and gallery captions in one vision
 				// call, signalling s.reviews only if brief_score was omitted.
@@ -859,7 +860,7 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
-	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
+	plugin.DreamCardChanged.Publish(s.Publish, id, plugin.DreamCard{ID: pending.ID, Status: "generating"})
 	// The next step fills another GPU or writes ahead.
 	s.signal(id)
 	status := learning
@@ -1074,7 +1075,7 @@ func (s *service) failCard(ctx context.Context, account, id int64, message strin
 		return err
 	})
 	if err == nil {
-		s.Publish(account, "card", map[string]any{"id": id, "status": "failed", "error": message})
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: id, Status: "failed", Error: message})
 		s.signal(account)
 	}
 	return err
@@ -1135,7 +1136,7 @@ func (s *service) withdraw(ctx context.Context, account int64, status string, id
 		return err
 	})
 	for _, id := range withdrawn {
-		s.Publish(account, "card", map[string]any{"id": id, "status": "withdrawn"})
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: id, Status: "withdrawn"})
 	}
 	return err
 }

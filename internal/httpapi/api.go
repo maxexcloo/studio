@@ -53,15 +53,11 @@ type API struct {
 	pluginNames []string
 }
 
-type handler func(http.ResponseWriter, *http.Request, auth.Session)
-
 // Admin is the actions core tools share with their screens' routes.
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
 		Connections: untyped(a.connections), ConnectionHealth: untyped(a.connectionsHealth), AccountWork: untyped(a.accountWork),
-		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: func(w http.ResponseWriter, r *http.Request, account store.Account) {
-			a.export(w, r, auth.Session{Account: account})
-		}}
+		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
 	}
@@ -79,6 +75,192 @@ func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 	return func(ctx context.Context, account store.Account, in In) (any, error) { return call(ctx, account, in) }
 }
 
+// Route is one of Studio's routes and the wire types it serves.
+type Route struct {
+	Pattern string
+	// Methods are those a Pattern without one serves.
+	Methods []string
+	Handler plugin.Handler
+	// open is a route that signs its caller in itself, or needs no account.
+	open bool
+}
+
+// Routes are Studio's own routes, then each plugin's.
+func (a API) Routes() []Route {
+	routes := []Route{
+		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
+		{Pattern: "GET /api/auth/login", Handler: plugin.Public[plugin.None, plugin.None]("redirect", a.Auth.Login), open: true},
+		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
+		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
+		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
+		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
+		{Pattern: "PUT /api/me/password", Handler: plugin.Handle(a.changePassword)},
+		{Pattern: "PUT /api/me/username", Handler: plugin.Handle(a.changeUsername)},
+		{Pattern: "POST /api/auth/logout", Handler: plugin.Public[plugin.None, plugin.None]("json", a.logout), open: true},
+		{Pattern: "GET /api/me", Handler: plugin.Handle(a.me)},
+		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
+		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
+		{Pattern: "GET /api/models/times", Handler: plugin.Handle(a.modelTimes)},
+		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, store.Job]("json", a.createJob)},
+		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
+		{Pattern: "GET /api/jobs", Handler: plugin.Handle(a.listJobs)},
+		{Pattern: "GET /api/jobs/{id}", Handler: plugin.Handle(a.job)},
+		{Pattern: "GET /api/jobs/{id}/settings", Handler: plugin.Handle(a.jobSettings)},
+		{Pattern: "GET /api/jobs/{id}/previews/{index}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.preview)},
+		{Pattern: "DELETE /api/jobs/{id}", Handler: plugin.HandleStatus(http.StatusAccepted, a.cancelJob)},
+		{Pattern: "GET /api/upscale", Handler: plugin.Handle(a.upscaleOptions)},
+		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.voices)},
+		{Pattern: "GET /api/media", Handler: plugin.Handle(a.listMedia)},
+		{Pattern: "GET /api/media/{id}", Handler: plugin.Handle(a.getMedia)},
+		{Pattern: "DELETE /api/media/{id}", Handler: plugin.Handle(a.deleteMedia)},
+		{Pattern: "GET /api/media/{id}/file", Handler: plugin.Raw[fileQuery, plugin.File]("binary", a.file)},
+		{Pattern: "GET /api/media/{id}/thumb", Handler: plugin.Raw[ranged, plugin.File]("binary", a.thumb)},
+		{Pattern: "GET /api/media/{id}/waveform", Handler: plugin.Raw[plugin.None, media.Waveform]("json", a.waveform)},
+		{Pattern: "POST /api/media/{id}/mask", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.mask)},
+		{Pattern: "PATCH /api/media/{id}", Handler: plugin.Handle(a.editMedia)},
+		{Pattern: "PUT /api/media/{id}/verdict", Handler: plugin.Handle(a.rate)},
+		{Pattern: "PUT /api/media/{id}/upscale", Handler: plugin.Handle(a.showUpscale)},
+		{Pattern: "DELETE /api/media/{id}/verdict", Handler: plugin.Handle(a.undoVerdict)},
+		{Pattern: "POST /api/media/{id}/report", Handler: plugin.Handle(a.report)},
+		{Pattern: "GET /api/media/{id}/derived", Handler: plugin.Handle(a.derived)},
+		{Pattern: "GET /api/media/{id}/versions", Handler: plugin.Handle(a.versions)},
+		{Pattern: "GET /api/media/{id}/upscales", Handler: plugin.Handle(a.upscales)},
+		{Pattern: "GET /api/sets", Handler: plugin.Handle(a.listSets)},
+		{Pattern: "PUT /api/sets/{set}", Handler: plugin.Handle(a.updateSet)},
+		{Pattern: "GET /api/characters", Handler: plugin.Handle(a.characters)},
+		{Pattern: "GET /api/characters/cards", Handler: plugin.Handle(characterCards)},
+		{Pattern: "POST /api/characters", Handler: plugin.Handle(a.createCharacter)},
+		{Pattern: "PUT /api/characters/{id}", Handler: plugin.Handle(a.saveCharacter)},
+		{Pattern: "DELETE /api/characters/{id}", Handler: plugin.Handle(a.deleteCharacter)},
+		{Pattern: "GET /api/gallery/views", Handler: plugin.Handle(a.views)},
+		{Pattern: "POST /api/gallery/views", Handler: plugin.HandleStatus(http.StatusCreated, a.saveView)},
+		{Pattern: "PUT /api/gallery/views/{view}", Handler: plugin.Handle(a.saveView)},
+		{Pattern: "DELETE /api/gallery/views/{view}", Handler: plugin.Handle(a.deleteView)},
+		{Pattern: "GET /api/admin", Handler: plugin.Handle(a.admin)},
+		{Pattern: "POST /api/admin/accounts", Handler: plugin.HandleStatus(http.StatusCreated, a.addAccount)},
+		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: plugin.Handle(a.editAccount)},
+		{Pattern: "DELETE /api/admin/accounts/{id}", Handler: plugin.Handle(a.deleteAccount)},
+		{Pattern: "POST /api/admin/groups", Handler: plugin.HandleStatus(http.StatusCreated, a.addGroup)},
+		{Pattern: "PUT /api/admin/groups/{group}", Handler: plugin.Handle(a.saveGroup)},
+		{Pattern: "DELETE /api/admin/groups/{group}", Handler: plugin.Handle(a.deleteGroup)},
+		{Pattern: "PUT /api/admin/default-group", Handler: plugin.Handle(a.setDefaultGroup)},
+		{Pattern: "GET /api/admin/update", Handler: plugin.Handle(a.updateStatus)},
+		{Pattern: "POST /api/admin/update/check", Handler: plugin.Handle(a.checkUpdate)},
+		{Pattern: "POST /api/admin/update", Handler: plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)},
+		{Pattern: "PUT /api/me/features", Handler: plugin.Handle(a.setPersonalFeatures)},
+		{Pattern: "GET /api/events", Handler: plugin.Raw[streamStart, plugin.EventStream]("event-stream", a.stream)},
+		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready), open: true},
+		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.diagnostics)},
+		{Pattern: "GET /api/services/status", Handler: plugin.Handle(a.servicesStatus)},
+		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.usage)},
+		{Pattern: "GET /api/stats", Handler: plugin.Handle(a.stats)},
+		{Pattern: "POST /api/estimate", Handler: withJob(a.estimate)},
+		{Pattern: "GET /api/queue", Handler: plugin.Handle(a.queueState)},
+		{Pattern: "PUT /api/queue", Handler: plugin.Handle(a.pauseQueue)},
+		{Pattern: "DELETE /api/queue/failed", Handler: plugin.Handle(a.clearFailed)},
+		{Pattern: "POST /api/queue/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailed)},
+		{Pattern: "POST /api/queue/cancel", Handler: plugin.Handle(a.stopAll)},
+		{Pattern: "POST /api/queue/groups/{group}/pause", Handler: plugin.Handle(a.pauseGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/resume", Handler: plugin.Handle(a.resumeGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/cancel", Handler: plugin.Handle(a.cancelGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/cancel-waiting", Handler: plugin.Handle(a.cancelWaitingGroup)},
+		{Pattern: "POST /api/queue/groups/{group}/retry-failed", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryFailedGroup)},
+		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: plugin.Handle(a.clearFailedGroup)},
+		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: plugin.Handle(a.setGroupSpeed)},
+		{Pattern: "PUT /api/admin/queue", Handler: plugin.Handle(a.holdQueue)},
+		{Pattern: "GET /api/admin/paused-models", Handler: plugin.Handle(a.pausedModels)},
+		{Pattern: "DELETE /api/admin/paused-models", Handler: plugin.Handle(a.resumeModel)},
+		{Pattern: "POST /api/admin/services/{service}/pause", Handler: plugin.Handle(a.pauseService)},
+		{Pattern: "POST /api/admin/services/{service}/resume", Handler: plugin.Handle(a.resumeService)},
+		{Pattern: "POST /api/admin/services/{service}/stop", Handler: plugin.Handle(a.stopService)},
+		{Pattern: "GET /api/admin/cards", Handler: plugin.Handle(a.cards)},
+		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.performance)},
+		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.listBenchmarks)},
+		{Pattern: "GET /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.benchmarkDetails)},
+		{Pattern: "POST /api/admin/benchmarks", Handler: plugin.Raw[benchmarkFile, []store.Benchmark]("json", a.addBenchmark)},
+		{Pattern: "DELETE /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.deleteBenchmark)},
+		{Pattern: "POST /api/admin/benchmarks/run", Handler: plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)},
+		{Pattern: "DELETE /api/admin/benchmarks/run", Handler: plugin.Handle(a.stopBenchmark)},
+		{Pattern: "GET /api/admin/jobs", Handler: plugin.Handle(a.openJobs)},
+		{Pattern: "POST /api/admin/jobs", Handler: plugin.Handle(a.maintainJobs)},
+		{Pattern: "POST /api/jobs/{id}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, a.retryJob)},
+		{Pattern: "POST /api/jobs/{id}/local", Handler: plugin.HandleStatus(http.StatusAccepted, a.runLocally)},
+		{Pattern: "POST /api/jobs/{id}/smaller", Handler: plugin.HandleStatus(http.StatusAccepted, a.retrySmaller)},
+		{Pattern: "PATCH /api/queue/position", Handler: plugin.Handle(a.moveJobs)},
+		{Pattern: "POST /share", Handler: plugin.Public[plugin.Form, plugin.None]("redirect", a.shareTarget), open: true},
+		{Pattern: "GET /api/gallery/export", Handler: plugin.Raw[exportQuery, plugin.File]("binary", a.export)},
+		{Pattern: "POST /api/media/import", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadMedia)},
+		{Pattern: "POST /api/media/import/url", Handler: plugin.HandleStatus(http.StatusCreated, a.importURL)},
+		{Pattern: "GET /api/media/{id}/frame", Handler: plugin.Raw[frameQuery, plugin.File]("binary", a.frame)},
+		{Pattern: "GET /api/media/{id}/gif", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.gif)},
+		{Pattern: "POST /api/media/{id}/frames", Handler: plugin.HandleStatus(http.StatusCreated, a.keepFrame)},
+		{Pattern: "POST /api/media/{id}/video-edit", Handler: plugin.HandleStatus(http.StatusCreated, a.videoEdit)},
+		{Pattern: "GET /api/reference-assets", Handler: plugin.Handle(a.listReferences)},
+		{Pattern: "POST /api/reference-assets/from-gallery", Handler: plugin.HandleStatus(http.StatusCreated, a.saveReference)},
+		{Pattern: "POST /api/reference-assets/upload", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadReference)},
+		{Pattern: "GET /api/reference-assets/{id}/file", Handler: plugin.Raw[ranged, plugin.File]("binary", a.referenceFile)},
+		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
+		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
+		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
+		{Pattern: "DELETE /api/admin/accounts/{id}/gallery", Handler: plugin.Handle(a.deleteGallery)},
+		{Pattern: "GET /api/gallery/timeline", Handler: plugin.Handle(a.timeline)},
+		{Pattern: "GET /api/gallery/counts", Handler: plugin.Handle(a.pageCounts)},
+		{Pattern: "GET /api/gallery/filters", Handler: plugin.Handle(a.facets)},
+		{Pattern: "GET /api/gallery/tags", Handler: plugin.Handle(a.tags)},
+		{Pattern: "GET /api/admin/gallery/descriptions", Handler: plugin.Handle(a.descriptions)},
+		{Pattern: "GET /api/admin/assistant", Handler: plugin.Handle(a.assistantStatus)},
+		{Pattern: "GET /api/admin/connections", Handler: plugin.Handle(a.connections)},
+		{Pattern: "GET /api/admin/connections/health", Handler: plugin.Handle(a.connectionsHealth)},
+		{Pattern: "POST /api/admin/radiance/test", Handler: plugin.Handle(a.testRadiance)},
+		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
+		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
+		{Pattern: "GET /api/gallery/collections", Handler: plugin.Handle(a.collections)},
+		{Pattern: "POST /api/gallery/collections", Handler: plugin.Handle(a.saveCollection)},
+		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: plugin.Handle(a.saveCollection)},
+		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: plugin.Handle(a.deleteCollection)},
+		{Pattern: "POST /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.collect)},
+		{Pattern: "DELETE /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.uncollect)},
+		{Pattern: "PATCH /api/media/{id}/marks", Handler: plugin.Handle(a.markMedia)},
+		{Pattern: "POST /api/media/bulk", Handler: plugin.Handle(a.bulkMedia)},
+		{Pattern: "GET /api/preferences", Handler: plugin.Handle(a.preferences)},
+		{Pattern: "PATCH /api/preferences", Handler: plugin.Handle(a.editPreferences)},
+		{Pattern: "DELETE /api/preferences", Handler: plugin.Handle(a.resetPreferences)},
+		{Pattern: "GET /api/sessions", Handler: plugin.Handle(a.sessions)},
+		{Pattern: "DELETE /api/sessions", Handler: plugin.Handle(a.signOutOthers)},
+		{Pattern: "DELETE /api/sessions/{id}", Handler: plugin.Handle(a.signOutSession)},
+		{Pattern: "GET /api/prompts", Handler: plugin.Handle(a.prompts)},
+		{Pattern: "POST /api/prompts", Handler: plugin.Handle(a.likePrompt)},
+		{Pattern: "PATCH /api/prompts/{id}", Handler: plugin.Handle(a.pinPrompt)},
+		{Pattern: "DELETE /api/prompts/{id}", Handler: plugin.Handle(a.forgetPrompt)},
+		{Pattern: "DELETE /api/prompts", Handler: plugin.Handle(a.clearPrompts)},
+		{Pattern: "GET /api/settings/deployment", Handler: plugin.Handle(a.deploymentSettings)},
+		{Pattern: "GET /api/settings/work", Handler: plugin.Handle(a.workDefaults)},
+		{Pattern: "PUT /api/admin/work", Handler: plugin.Handle(a.saveWorkDefaults)},
+	}
+	if a.Settings != nil {
+		routes = append(routes, []Route{
+			{Pattern: "GET /api/admin/settings", Handler: plugin.Handle(a.appSettings)},
+			{Pattern: "PUT /api/admin/settings/{key}", Handler: plugin.Handle(a.setAppSetting)},
+			{Pattern: "GET /api/settings/export", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.exportSettings)},
+			{Pattern: "POST /api/admin/restart", Handler: plugin.HandleStatus(http.StatusAccepted, a.restart)},
+			{Pattern: "POST /api/admin/setup", Handler: plugin.Handle(a.finishSetup)},
+		}...)
+	}
+	for id, part := range a.Plugins {
+		for _, mount := range part.Mounts {
+			routes = append(routes, Route{Pattern: mount.Pattern, Methods: mount.Methods, Handler: mount.Handler, open: true})
+		}
+		prefix := "/api/plugins/" + id
+		if part.Core {
+			prefix = "/api/" + id
+		}
+		for _, route := range part.Routes {
+			routes = append(routes, Route{Pattern: route.Method + " " + prefix + route.Path, Handler: route.Handler})
+		}
+	}
+	return routes
+}
+
 func (a API) Handler() http.Handler {
 	for id, part := range a.Plugins {
 		if !part.Core {
@@ -87,181 +269,17 @@ func (a API) Handler() http.Handler {
 	}
 	slices.Sort(a.pluginNames)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
-		plugin.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
-	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
-	mux.HandleFunc("GET /api/sign-in", a.signIn)
-	mux.HandleFunc("POST /api/sign-in", a.password)
-	mux.HandleFunc("POST /api/sign-in/set-up", a.setUp)
-	mux.HandleFunc("PUT /api/me/password", a.authenticated(a.changePassword))
-	mux.HandleFunc("PUT /api/me/username", a.authenticated(a.changeUsername))
-	mux.HandleFunc("POST /api/auth/logout", a.logout)
-	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
-	mux.HandleFunc("PATCH /api/me", a.authenticated(a.updateMe))
-	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
-	mux.HandleFunc("GET /api/models/times", a.authenticated(a.modelTimes))
-	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
-	mux.HandleFunc("POST /api/jobs/check", a.authenticated(a.checkJob))
-	mux.HandleFunc("GET /api/jobs", a.authenticated(a.listJobs))
-	mux.HandleFunc("GET /api/jobs/{id}", a.authenticated(a.job))
-	mux.HandleFunc("GET /api/jobs/{id}/settings", a.authenticated(a.jobSettings))
-	mux.HandleFunc("GET /api/jobs/{id}/previews/{index}", a.authenticated(a.preview))
-	mux.HandleFunc("DELETE /api/jobs/{id}", a.authenticated(a.cancelJob))
-	mux.HandleFunc("GET /api/upscale", a.authenticated(a.upscaleOptions))
-	mux.HandleFunc("GET /api/audio/voices", a.authenticated(a.voices))
-	mux.HandleFunc("GET /api/media", a.authenticated(a.listMedia))
-	mux.HandleFunc("GET /api/media/{id}", a.authenticated(a.getMedia))
-	mux.HandleFunc("DELETE /api/media/{id}", a.authenticated(a.deleteMedia))
-	mux.HandleFunc("GET /api/media/{id}/file", a.authenticated(a.file))
-	mux.HandleFunc("GET /api/media/{id}/thumb", a.authenticated(a.thumb))
-	mux.HandleFunc("GET /api/media/{id}/waveform", a.authenticated(a.waveform))
-	mux.HandleFunc("POST /api/media/{id}/mask", a.authenticated(a.mask))
-	mux.HandleFunc("PATCH /api/media/{id}", a.authenticated(a.editMedia))
-	mux.HandleFunc("PUT /api/media/{id}/verdict", a.authenticated(a.verdict))
-	mux.HandleFunc("PUT /api/media/{id}/upscale", a.authenticated(a.showUpscale))
-	mux.HandleFunc("DELETE /api/media/{id}/verdict", a.authenticated(a.verdict))
-	mux.HandleFunc("POST /api/media/{id}/report", a.authenticated(a.report))
-	mux.HandleFunc("GET /api/media/{id}/derived", a.authenticated(a.derived))
-	mux.HandleFunc("GET /api/media/{id}/versions", a.authenticated(a.versions))
-	mux.HandleFunc("GET /api/media/{id}/upscales", a.authenticated(a.upscales))
-	mux.HandleFunc("GET /api/sets", a.authenticated(a.listSets))
-	mux.HandleFunc("PUT /api/sets/{set}", a.authenticated(a.updateSet))
-	mux.HandleFunc("GET /api/characters", a.authenticated(a.characters))
-	mux.HandleFunc("GET /api/characters/cards", a.authenticated(a.characterCards))
-	mux.HandleFunc("POST /api/characters", a.authenticated(a.characters))
-	mux.HandleFunc("PUT /api/characters/{id}", a.authenticated(a.characters))
-	mux.HandleFunc("DELETE /api/characters/{id}", a.authenticated(a.characters))
-	mux.HandleFunc("GET /api/gallery/views", a.authenticated(a.views))
-	mux.HandleFunc("POST /api/gallery/views", a.authenticated(a.views))
-	mux.HandleFunc("PUT /api/gallery/views/{view}", a.authenticated(a.views))
-	mux.HandleFunc("DELETE /api/gallery/views/{view}", a.authenticated(a.views))
-	mux.HandleFunc("GET /api/admin", a.authenticated(a.admin))
-	mux.HandleFunc("POST /api/admin/accounts", a.authenticated(a.adminAccount))
-	mux.HandleFunc("PATCH /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
-	mux.HandleFunc("DELETE /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
-	mux.HandleFunc("POST /api/admin/groups", a.authenticated(a.adminGroup))
-	mux.HandleFunc("PUT /api/admin/groups/{group}", a.authenticated(a.adminGroup))
-	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
-	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
-	if a.Settings != nil {
-		mux.HandleFunc("GET /api/admin/settings", a.account(plugin.Handle(a.appSettings)))
-		mux.HandleFunc("PUT /api/admin/settings/{key}", a.account(plugin.Handle(a.setAppSetting)))
-		mux.HandleFunc("GET /api/settings/export", a.authenticated(a.exportSettings))
-		mux.HandleFunc("POST /api/admin/restart", a.account(plugin.HandleStatus(http.StatusAccepted, a.restart)))
-		mux.HandleFunc("POST /api/admin/setup", a.authenticated(a.finishSetup))
+	for _, route := range a.Routes() {
+		serve := func(w http.ResponseWriter, r *http.Request) {
+			route.Handler.Serve(w, r, sessionOf(r.Context()).Account)
+		}
+		if !route.open {
+			serve = a.authenticated(serve)
+		}
+		mux.HandleFunc(route.Pattern, serve)
 	}
-	mux.HandleFunc("GET /api/admin/update", a.account(plugin.Handle(a.updateStatus)))
-	mux.HandleFunc("POST /api/admin/update/check", a.account(plugin.Handle(a.checkUpdate)))
-	mux.HandleFunc("POST /api/admin/update", a.account(plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)))
-	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
-	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
-	mux.HandleFunc("GET /api/ready", a.ready)
-	mux.HandleFunc("GET /api/diagnostics", a.account(plugin.Handle(a.diagnostics)))
-	mux.HandleFunc("GET /api/services/status", a.account(plugin.Handle(a.servicesStatus)))
-	mux.HandleFunc("GET /api/usage-statistics", a.account(plugin.Handle(a.usage)))
-	mux.HandleFunc("GET /api/stats", a.account(plugin.Handle(a.stats)))
-	mux.HandleFunc("POST /api/estimate", a.authenticated(a.estimate))
-	mux.HandleFunc("GET /api/queue", a.authenticated(a.queueState))
-	mux.HandleFunc("PUT /api/queue", a.authenticated(a.pauseQueue))
-	mux.HandleFunc("DELETE /api/queue/failed", a.authenticated(a.clearFailed))
-	mux.HandleFunc("POST /api/queue/retry-failed", a.authenticated(a.retryFailed))
-	mux.HandleFunc("POST /api/queue/cancel", a.authenticated(a.stopAll))
-	mux.HandleFunc("POST /api/queue/groups/{group}/pause", a.authenticated(a.pauseGroup))
-	mux.HandleFunc("POST /api/queue/groups/{group}/resume", a.authenticated(a.resumeGroup))
-	mux.HandleFunc("POST /api/queue/groups/{group}/cancel", a.authenticated(a.cancelGroup))
-	mux.HandleFunc("POST /api/queue/groups/{group}/cancel-waiting", a.authenticated(a.cancelWaitingGroup))
-	mux.HandleFunc("POST /api/queue/groups/{group}/retry-failed", a.authenticated(a.retryFailedGroup))
-	mux.HandleFunc("DELETE /api/queue/groups/{group}/failed", a.authenticated(a.clearFailedGroup))
-	mux.HandleFunc("PUT /api/queue/groups/{group}/speed", a.authenticated(a.setGroupSpeed))
-	mux.HandleFunc("PUT /api/admin/queue", a.authenticated(a.holdQueue))
-	mux.HandleFunc("GET /api/admin/paused-models", a.authenticated(a.pausedModels))
-	mux.HandleFunc("DELETE /api/admin/paused-models", a.authenticated(a.pausedModels))
-	mux.HandleFunc("POST /api/admin/services/{service}/pause", a.authenticated(a.pauseService))
-	mux.HandleFunc("POST /api/admin/services/{service}/resume", a.authenticated(a.resumeService))
-	mux.HandleFunc("POST /api/admin/services/{service}/stop", a.authenticated(a.stopService))
-	mux.HandleFunc("GET /api/admin/cards", a.authenticated(a.cards))
-	mux.HandleFunc("GET /api/admin/performance", a.account(plugin.Handle(a.performance)))
-	mux.HandleFunc("GET /api/admin/benchmarks", a.account(plugin.Handle(a.listBenchmarks)))
-	mux.HandleFunc("GET /api/admin/benchmarks/{id}", a.authenticated(a.benchmarkDetails))
-	mux.HandleFunc("POST /api/admin/benchmarks", a.authenticated(a.addBenchmark))
-	mux.HandleFunc("DELETE /api/admin/benchmarks/{id}", a.account(plugin.Handle(a.deleteBenchmark)))
-	mux.HandleFunc("POST /api/admin/benchmarks/run", a.account(plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)))
-	mux.HandleFunc("DELETE /api/admin/benchmarks/run", a.account(plugin.Handle(a.stopBenchmark)))
-	mux.HandleFunc("GET /api/admin/jobs", a.authenticated(a.adminJobs))
-	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
-	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))
-	mux.HandleFunc("POST /api/jobs/{id}/local", a.authenticated(a.runLocally))
-	mux.HandleFunc("POST /api/jobs/{id}/smaller", a.authenticated(a.retrySmaller))
-	mux.HandleFunc("PATCH /api/queue/position", a.authenticated(a.moveJobs))
-	mux.HandleFunc("POST /share", a.shareTarget)
-	mux.HandleFunc("GET /api/gallery/export", a.authenticated(a.export))
-	mux.HandleFunc("POST /api/media/import", a.authenticated(a.uploadMedia))
-	mux.HandleFunc("POST /api/media/import/url", a.authenticated(a.importURL))
-	mux.HandleFunc("GET /api/media/{id}/frame", a.authenticated(a.frame))
-	mux.HandleFunc("GET /api/media/{id}/gif", a.authenticated(a.gif))
-	mux.HandleFunc("POST /api/media/{id}/frames", a.authenticated(a.keepFrame))
-	mux.HandleFunc("POST /api/media/{id}/video-edit", a.authenticated(a.videoEdit))
-	mux.HandleFunc("GET /api/reference-assets", a.authenticated(a.listReferences))
-	mux.HandleFunc("POST /api/reference-assets/from-gallery", a.authenticated(a.referenceRoutes))
-	mux.HandleFunc("POST /api/reference-assets/upload", a.authenticated(a.uploadReference))
-	mux.HandleFunc("GET /api/reference-assets/{id}/file", a.authenticated(a.referenceFile))
-	mux.HandleFunc("GET /api/gallery/owners", a.authenticated(a.owners))
-	mux.HandleFunc("GET /api/admin/accounts/{id}/work", a.account(plugin.Handle(a.accountWork)))
-	mux.HandleFunc("PATCH /api/admin/accounts/{id}/work", a.account(plugin.Handle(a.setAccountWork)))
-	mux.HandleFunc("DELETE /api/admin/accounts/{id}/gallery", a.authenticated(a.deleteGallery))
-	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
-	mux.HandleFunc("GET /api/gallery/counts", a.authenticated(a.pageCounts))
-	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))
-	mux.HandleFunc("GET /api/gallery/tags", a.authenticated(a.tags))
-	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
-	mux.HandleFunc("GET /api/admin/assistant", a.authenticated(a.assistantStatus))
-	mux.HandleFunc("GET /api/admin/connections", a.account(plugin.Handle(a.connections)))
-	mux.HandleFunc("GET /api/admin/connections/health", a.account(plugin.Handle(a.connectionsHealth)))
-	mux.HandleFunc("POST /api/admin/radiance/test", a.authenticated(a.testRadiance))
-	mux.HandleFunc("GET /api/admin/radiance/history", a.authenticated(a.radianceHistory))
 	mux.HandleFunc(radianceProxyPrefix, a.authenticated(a.radianceRedirect))
 	mux.HandleFunc(radianceProxyPrefix+"/", a.authenticated(a.radianceProxy(a.Radiance.Proxy(radianceProxyPrefix))))
-	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
-	mux.HandleFunc("GET /api/gallery/collections", a.authenticated(a.collections))
-	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))
-	mux.HandleFunc("PUT /api/gallery/collections/{collection}", a.authenticated(a.collections))
-	mux.HandleFunc("DELETE /api/gallery/collections/{collection}", a.authenticated(a.collections))
-	mux.HandleFunc("POST /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
-	mux.HandleFunc("DELETE /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
-	mux.HandleFunc("PATCH /api/media/{id}/marks", a.authenticated(a.markMedia))
-	mux.HandleFunc("POST /api/media/bulk", a.authenticated(a.bulkMedia))
-	mux.HandleFunc("GET /api/preferences", a.authenticated(a.preferences))
-	mux.HandleFunc("PATCH /api/preferences", a.authenticated(a.preferences))
-	mux.HandleFunc("DELETE /api/preferences", a.authenticated(a.preferences))
-	mux.HandleFunc("GET /api/sessions", a.authenticated(a.sessions))
-	mux.HandleFunc("DELETE /api/sessions", a.authenticated(a.signOutOthers))
-	mux.HandleFunc("DELETE /api/sessions/{id}", a.authenticated(a.sessions))
-	mux.HandleFunc("GET /api/prompts", a.authenticated(a.prompts))
-	mux.HandleFunc("POST /api/prompts", a.authenticated(a.prompts))
-	mux.HandleFunc("PATCH /api/prompts/{id}", a.authenticated(a.prompts))
-	mux.HandleFunc("DELETE /api/prompts/{id}", a.authenticated(a.prompts))
-	mux.HandleFunc("DELETE /api/prompts", a.authenticated(a.prompts))
-	mux.HandleFunc("GET /api/settings/deployment", a.authenticated(a.deploymentSettings))
-	mux.HandleFunc("GET /api/settings/work", a.authenticated(a.workDefaults))
-	mux.HandleFunc("PUT /api/admin/work", a.authenticated(a.workDefaults))
-
-	for id, part := range a.Plugins {
-		for _, mount := range part.Mounts {
-			mux.Handle(mount.Pattern, mount.Handler)
-		}
-		prefix := "/api/plugins/" + id
-		if part.Core {
-			prefix = "/api/" + id
-		}
-		for _, route := range part.Routes {
-			mux.HandleFunc(route.Method+" "+prefix+route.Path,
-				a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-					route.Handler(w, r, session.Account)
-				}))
-		}
-	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
@@ -330,7 +348,21 @@ func effectivePort(u *url.URL) string {
 	return "80"
 }
 
-func (a API) authenticated(next handler) http.HandlerFunc {
+type pong struct {
+	Status string `json:"status"`
+}
+
+func ping(context.Context, store.Account, plugin.None) (pong, error) { return pong{"ok"}, nil }
+
+type sessionKey struct{}
+
+// sessionOf is the session a signed-in request came with, for a call that needs more than its account.
+func sessionOf(ctx context.Context) auth.Session {
+	session, _ := ctx.Value(sessionKey{}).(auth.Session)
+	return session
+}
+
+func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, err := a.Auth.Authenticate(w, r)
 		switch {
@@ -341,16 +373,11 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 		default:
 			a.Background.Touch()
 			account := session.Account.ID
-			next(w, r.WithContext(radiance.WithLoading(r.Context(), func(model string) {
-				a.Events.Publish(account, "model.loading", map[string]string{"model": model})
-			})), session)
+			next(w, r.WithContext(radiance.WithLoading(context.WithValue(r.Context(), sessionKey{}, session), func(model string) {
+				store.ModelLoads.Publish(a.Events.Publish, account, store.ModelLoading{Model: model})
+			})))
 		}
 	}
-}
-
-// account serves a route that needs only the session's account.
-func (a API) account(next func(http.ResponseWriter, *http.Request, store.Account)) http.HandlerFunc {
-	return a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) { next(w, r, session.Account) })
 }
 
 func (a API) logout(w http.ResponseWriter, r *http.Request) {
@@ -374,31 +401,36 @@ func positive(value string) (int64, error) {
 	return n, err
 }
 
-func pagination(w http.ResponseWriter, r *http.Request) (before int64, limit int, ok bool) {
-	before, limit = math.MaxInt64, 50
-	var err error
-	if raw := r.URL.Query().Get("cursor"); raw != "" {
-		before, err = positive(raw)
-		if err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
-			return 0, 0, false
-		}
-	}
-	limit, ok = pageLimit(w, r)
-	return before, limit, ok
+// itemError names a missing record as an item.
+func itemError(err error) error { return plugin.Missing(err, "Item not found") }
+
+// pageQuery is the place and size of a listing's page.
+type pageQuery struct {
+	Cursor string `json:"-" query:"cursor"`
+	Limit  string `json:"-" query:"limit"`
 }
 
-func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
-	raw := r.URL.Query().Get("limit")
-	if raw == "" {
-		return 50, true
+// before is the ID the page's items come before, with its size.
+func (q pageQuery) before() (id int64, limit int, err error) {
+	id = math.MaxInt64
+	if q.Cursor != "" {
+		if id, err = positive(q.Cursor); err != nil {
+			return 0, 0, plugin.ToolError{Message: "Invalid cursor"}
+		}
 	}
-	n, err := positive(raw)
+	limit, err = q.limit()
+	return id, limit, err
+}
+
+func (q pageQuery) limit() (int, error) {
+	if q.Limit == "" {
+		return 50, nil
+	}
+	n, err := positive(q.Limit)
 	if err != nil || n > 100 {
-		plugin.Problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
-		return 0, false
+		return 0, plugin.ToolError{Message: "Limit must be between 1 and 100"}
 	}
-	return int(n), true
+	return int(n), nil
 }
 
 type listPage[T any] struct {
@@ -406,54 +438,48 @@ type listPage[T any] struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
-func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64) {
-	result := listPage[T]{Items: items}
-	if len(items) > limit {
-		result.Items = items[:limit]
-		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)
+// pageOf is a page of items read one past its limit.
+func pageOf[T any](items []T, limit int, key func(T) int64) listPage[T] {
+	if len(items) <= limit {
+		return listPage[T]{Items: items}
 	}
-	plugin.JSON(w, http.StatusOK, result)
+	return listPage[T]{Items: items[:limit], NextCursor: strconv.FormatInt(key(items[limit-1]), 10)}
 }
 
-func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	password, err := a.Auth.HasPassword(r.Context(), session.Account.ID)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	setup, err := a.needsSetup(r, session.Account)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, struct {
-		store.Account
-		EnabledPlugins []string `json:"enabledPlugins"`
-		// Password says the account signs in with a password, which it can change.
-		Password bool `json:"password"`
-		// Setup opens the setup steps, for the first administrator of a new Studio.
-		Setup   bool   `json:"setup"`
-		Updates bool   `json:"updates,omitempty"`
-		Version string `json:"version"`
-	}{session.Account, a.pluginNames, password, setup, session.Account.Role == store.Administrator && a.Updater != nil, a.Version})
+// me is the signed-in account and what the web app starts from.
+type me struct {
+	store.Account
+	EnabledPlugins []string `json:"enabledPlugins"`
+	// Password says the account signs in with a password, which it can change.
+	Password bool `json:"password"`
+	// Setup opens the setup steps, for the first administrator of a new Studio.
+	Setup   bool   `json:"setup"`
+	Updates bool   `json:"updates,omitempty"`
+	Version string `json:"version"`
 }
 
-func (a API) updateMe(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var body struct {
-		Name string `json:"name"`
+func (a API) me(ctx context.Context, account store.Account, _ plugin.None) (me, error) {
+	password, err := a.Auth.HasPassword(ctx, account.ID)
+	if err != nil {
+		return me{}, err
 	}
-	if !plugin.Decode(w, r, &body) {
-		return
-	}
-	name := strings.TrimSpace(body.Name)
+	setup, err := a.needsSetup(ctx, account)
+	return me{account, a.pluginNames, password, setup, account.Role == store.Administrator && a.Updater != nil, a.Version}, err
+}
+
+type displayName struct {
+	Name string `json:"name"`
+}
+
+func (a API) updateMe(ctx context.Context, account store.Account, in displayName) (store.Account, error) {
+	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > store.MaxAccountName {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a display name of up to 128 characters")
-		return
+		return store.Account{}, plugin.ToolError{Message: "Provide a display name of up to 128 characters"}
 	}
-	account, err := a.DB.RenameAccount(r.Context(), session.Account.ID, name)
-	if !lookup(w, err) {
-		return
+	account, err := a.DB.RenameAccount(ctx, account.ID, name)
+	if err != nil {
+		return store.Account{}, itemError(err)
 	}
-	a.notifyAccess(r, "account.changed", account.ID, "")
-	plugin.JSON(w, http.StatusOK, account)
+	a.notifyAccess(ctx, store.AccountChanged, account.ID, "")
+	return account, nil
 }

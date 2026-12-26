@@ -196,7 +196,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 		t.Errorf("only the liked result should teach Taste, not the accepted one: %+v", liked)
 	}
 	w := httptest.NewRecorder()
-	s.likeRates(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil), a)
+	plugin.Handle(s.likeRates).Serve(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil), a)
 	var rates struct{ Profiles []likeRate }
 	if err := json.Unmarshal(w.Body.Bytes(), &rates); err != nil {
 		t.Fatal(err)

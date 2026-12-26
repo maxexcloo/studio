@@ -220,6 +220,11 @@ func (l library) addFile(ctx context.Context, a store.Account, in downloadForm) 
 	return d, plugin.DownloadError(err)
 }
 
+type fileUpload struct {
+	namedFile
+	plugin.File
+}
+
 // uploadFile streams a file from the browser onto Radiance's disks, which may take far longer
 // than the server's usual read deadline.
 func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -270,7 +275,7 @@ func (l library) dropFile(ctx context.Context, directory, name string) error {
 
 func (l library) fileRemoved(ctx context.Context, directory, name string) {
 	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "file.removed", folderFile{directory, name})
+		fileGone.Publish(l.Publish, id, folderFile{directory, name})
 	}
 }
 
@@ -341,7 +346,7 @@ func (l library) followRunning(ctx context.Context) {
 func (l library) announce(ctx context.Context, d agent.Download) {
 	titled := l.titled(ctx, []agent.Download{d})[0]
 	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "download", titled)
+		downloadMoved.Publish(l.Publish, id, titled)
 	}
 }
 

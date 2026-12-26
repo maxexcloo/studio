@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -42,52 +41,48 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
 }
 
+type runRequest struct {
+	conversationPath
+	CallID    string          `json:"-" path:"callId"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
 // runCall runs a call from the thread again as the person's own turn, with the arguments the form
 // gives in place of its own. The new call and its result join the thread through the tool's usual
 // checks, the result telling the model the person ran it and what they changed; no reply follows.
-func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Arguments json.RawMessage `json:"arguments,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
+func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (Conversation, error) {
+	c, err := s.lookup(ctx, a.ID, in.ID)
+	if err != nil {
+		return c, err
 	}
 	records, err := s.records(ctx, a.ID, c.ID, 0, true)
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return c, err
 	}
 	var call radiance.ChatCall
 	for _, m := range records {
-		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == r.PathValue("callId") }); i >= 0 {
+		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
 			call = m.Calls[i]
 		}
 	}
 	name := call.Function.Name
 	tool, ok := s.Tools[name]
 	if !ok || !rerunnable[name] || !allowedTool(name, tool, a) {
-		respond(w, errInput)
-		return
+		return c, errInput
 	}
 	args := json.RawMessage(call.Function.Arguments)
-	if len(form.Arguments) > 0 {
-		args = form.Arguments
+	if len(in.Arguments) > 0 {
+		args = in.Arguments
 	}
 	changed, err := changedArguments(json.RawMessage(call.Function.Arguments), args)
 	if err != nil || unclear(string(args)) {
-		respond(w, errInput)
-		return
+		return c, errInput
 	}
 	again := radiance.ChatCall{ID: rand.Text(), Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: string(args)}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.Context.Err() != nil {
-		respond(w, errStopping)
-		return
+		return c, errStopping
 	}
 	var saved []Message
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -102,11 +97,11 @@ func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 		return err
 	})
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return c, err
 	}
-	s.Publish(a.ID, "conversation.changed", c)
-	s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": saved[0]})
+	conversationChanged.Publish(s.Publish, a.ID, c)
+	messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, saved[0]})
 	work, cancel := context.WithCancelCause(s.Context)
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
@@ -123,7 +118,7 @@ func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 		cancel(nil)
 	})
-	plugin.JSON(w, 202, c)
+	return c, nil
 }
 
 // changedArguments names, A–Z, the arguments of a call that differ from its earlier ones, which

@@ -150,9 +150,9 @@ func (s *service) addSource(ctx context.Context, a store.Account, in sourceInput
 		return source{}, err
 	}
 	if changed != nil {
-		s.Publish(a.ID, "project", map[string]any{"project": changed, "action": "saved"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{changed.ID, "saved"})
 	}
-	s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "sources"})
+	projectChanged.Publish(s.Publish, a.ID, projectAction{in.ID, "sources"})
 	s.signal(a.ID)
 	return saved, nil
 }
@@ -338,7 +338,7 @@ func (s *service) removeSource(ctx context.Context, a store.Account, in sourceNa
 		return nil
 	})
 	if err == nil {
-		s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "sources"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{in.ID, "sources"})
 	}
 	return plugin.None{}, err
 }

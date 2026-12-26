@@ -81,7 +81,7 @@ func (l library) setAdapter(ctx context.Context, a store.Account, id string, loa
 	}
 	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
-			l.Publish(id, "adapter.changed", result)
+			adapterChanged.Publish(l.Publish, id, result)
 		}
 	}
 	return result, nil

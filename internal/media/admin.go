@@ -32,9 +32,7 @@ func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64,
 			ids[i] = item.ID
 		}
 		total += int64(len(ids))
-		f.hub.Publish(account, "gallery.purged", struct {
-			IDs []int64 `json:"ids"`
-		}{ids})
+		store.GalleryPurged.Publish(f.hub.Publish, account, store.IDs{IDs: ids})
 	}
 }
 

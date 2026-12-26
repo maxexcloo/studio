@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -22,7 +23,7 @@ const qwenCard = `{"id":"qwen","capabilities":{"chat":true},"metadata":{"display
 // for: Chat's turn on c ends with its last turn event, and waited collects what the conversation
 // showed it waiting for.
 func localChat(t *testing.T, limit time.Duration, card string, count func(http.ResponseWriter, *http.Request, *service),
-	reply http.HandlerFunc) (end map[string]string, waited []string, content string) {
+	reply http.HandlerFunc) (end plugin.ChatTurn, waited []string, content string) {
 	t.Helper()
 	var served atomic.Pointer[service]
 	poll, kept := holdPoll, holdLimit
@@ -43,13 +44,13 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		}
 	}))
 	t.Cleanup(radianceStub.Close)
-	turns := make(chan map[string]string, 16)
+	turns := make(chan plugin.ChatTurn, 16)
 	waits := make(chan string, 64)
 	s, a := testChat(t, nil, func(kind string, value any) {
 		switch kind {
-		case "turn":
-			turns <- value.(map[string]string)
-		case "conversation.changed":
+		case "chat.turn":
+			turns <- value.(plugin.ChatTurn)
+		case "chat.conversation.changed":
 			waits <- value.(Conversation).Waiting
 		}
 	})
@@ -104,7 +105,7 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		streamed(w, ": loading model qwen", answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 }
@@ -114,7 +115,7 @@ func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
 	end, _, _ := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen", `event: error`+"\n"+`data: {"error":{"message":"model load timed out","code":"load_timeout"}}`)
 	})
-	if end["status"] != "failed" || end["error"] != "The model took too long to load" {
+	if end.Status != "failed" || end.Error != "The model took too long to load" {
 		t.Fatalf("turn %v", end)
 	}
 }
@@ -133,7 +134,7 @@ func TestLocalReplyWaitsForMemory(t *testing.T) {
 		}
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 }
@@ -147,7 +148,7 @@ func TestLocalReplyStopsWaitingForAModelThatNeverStarts(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	})
-	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+	if end.Status != "failed" || end.Error != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
 		t.Fatalf("turn %v", end)
 	}
 }
@@ -172,7 +173,7 @@ func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || shown != "Loading Qwen Local" || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || shown != "Loading Qwen Local" || fmt.Sprint(waited) != "[Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, shown %q, waited %v", end, content, shown, waited)
 	}
 }
@@ -195,7 +196,7 @@ func TestLocalReplyStopsWhileCounting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := m[len(m)-1]; end["status"] != "stopped" || last.Role != "assistant" || last.Stats == nil || !last.Stats.Stopped {
+	if last := m[len(m)-1]; end.Status != "stopped" || last.Role != "assistant" || last.Stats == nil || !last.Stats.Stopped {
 		t.Fatalf("turn %v, last %+v", end, last)
 	}
 }
@@ -208,7 +209,7 @@ func TestLocalReplyStopsWaitingForACount(t *testing.T) {
 		case <-time.After(5 * time.Second):
 		}
 	}, nil)
-	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+	if end.Status != "failed" || end.Error != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
 		t.Fatalf("turn %v", end)
 	}
 }
@@ -223,7 +224,7 @@ func TestLocalReplyCountsAnOpenModel(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || !counted || len(waited) > 0 {
+	if end.Status != "idle" || content != "Herons wait." || !counted || len(waited) > 0 {
 		t.Fatalf("turn %v, reply %q, counted %v, waited %v", end, content, counted, waited)
 	}
 }
@@ -244,14 +245,14 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
+	if end.Status != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for Memory Loading Qwen Local]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 	end, _, _ = localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		fmt.Fprint(w, `{"error":{"code":"model_failed","message":"the model failed to open"}}`)
 	}, nil)
-	if end["status"] != "failed" || end["error"] == "" || strings.Contains(end["error"], "15 minutes") {
+	if end.Status != "failed" || end.Error == "" || strings.Contains(end.Error, "15 minutes") {
 		t.Fatalf("turn %v", end)
 	}
 }

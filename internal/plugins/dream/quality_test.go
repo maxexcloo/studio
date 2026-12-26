@@ -276,8 +276,7 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 		Services: plugin.Services{
 			Store: db, Media: files, Radiance: client, Background: bg, Gallery: gal,
 			Models: config.Models{Vision: "vis"}, Switches: config.Background{Captions: true, DreamReviews: true},
-			Publish:     func(int64, string, any) error { return nil },
-			PublishCore: func(int64, string, any) error { return nil },
+			Publish: func(int64, string, any) error { return nil },
 		},
 		quality: &q, proposals: &p, reviews: &r,
 	}

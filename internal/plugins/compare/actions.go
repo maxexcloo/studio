@@ -115,7 +115,7 @@ func (s *service) pick(ctx context.Context, a store.Account, in pickForm) (plugi
 		return plugin.None{}, plugin.Missing(err, notFound)
 	}
 	for _, m := range changed {
-		_ = s.PublishCore(a.ID, "media.verdict", m)
+		store.MediaVerdict.Publish(s.Publish, a.ID, m)
 	}
 	s.changed(a.ID, in.ID, "picked")
 	return plugin.None{}, nil

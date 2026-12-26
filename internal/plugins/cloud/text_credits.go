@@ -98,21 +98,22 @@ func newCreditCache(sources []creditSource, dashboards []dashboard, grok *grokUs
 	return c, nil
 }
 
-func (c *creditCache) serve(w http.ResponseWriter, r *http.Request, a store.Account) {
+type creditReport struct {
+	Providers  []textCredit `json:"providers"`
+	Dashboards []dashboard  `json:"dashboards"`
+	// Held is whether Grok's weekly credits are nearly used, so cloud work runs locally.
+	Held bool `json:"held"`
+}
+
+func (c *creditCache) serve(ctx context.Context, a store.Account, _ plugin.None) (creditReport, error) {
 	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
+		return creditReport{}, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
-	providers := c.read(r.Context())
+	providers := c.read(ctx)
 	if c.grok != nil {
-		providers = append(slices.Clone(providers), c.grok.read(r.Context())...)
+		providers = append(slices.Clone(providers), c.grok.read(ctx)...)
 	}
-	plugin.JSON(w, 200, struct {
-		Providers  []textCredit `json:"providers"`
-		Dashboards []dashboard  `json:"dashboards"`
-		// Held is whether Grok's weekly credits are nearly used, so cloud work runs locally.
-		Held bool `json:"held"`
-	}{providers, c.dashboards, c.grok.held(r.Context())})
+	return creditReport{providers, c.dashboards, c.grok.held(ctx)}, nil
 }
 
 func (c *creditCache) read(ctx context.Context) []textCredit {

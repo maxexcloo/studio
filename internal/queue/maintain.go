@@ -43,7 +43,7 @@ func (q *Queue) Maintain(ctx context.Context, actor int64, action string, ids []
 		case "clear":
 			var n int64
 			if n, err = q.db.ArchiveJobs(ctx, account, ids); err == nil && n > 0 {
-				q.hub.Publish(account, "queue.cleared", map[string]int64{"cleared": n})
+				store.QueueCleared.Publish(q.hub.Publish, account, store.Cleared{Cleared: n})
 			}
 		}
 		if err != nil {

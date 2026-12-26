@@ -39,7 +39,7 @@ const (
 	callTime      = 2 * time.Minute
 )
 
-var errServer = errors.New("Server not found")
+var errServer = plugin.Refuse(http.StatusNotFound, "Server not found")
 
 type outsideServer struct {
 	ID      string `json:"id"`
@@ -83,46 +83,35 @@ func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideS
 	return list, err
 }
 
-func (s *service) listServers(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list, err := s.outsideServers(r.Context(), a.ID)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, list)
+func (s *service) listServers(ctx context.Context, a store.Account, _ plugin.None) ([]outsideServer, error) {
+	return s.outsideServers(ctx, a.ID)
+}
+
+type serverForm struct {
+	byID
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Token   string `json:"token,omitempty"`
 }
 
 // saveServer adds a server, or changes the one the path names, once it answers with its tools. A
 // change without a token keeps the one Studio holds.
-func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var form struct {
-		Name    string `json:"name"`
-		Address string `json:"address"`
-		Token   string `json:"token,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	saved := outsideServer{ID: r.PathValue("id"), Name: strings.TrimSpace(form.Name), Address: strings.TrimSpace(form.Address)}
-	form.Token = strings.TrimSpace(form.Token)
+func (s *service) saveServer(ctx context.Context, a store.Account, in serverForm) (outsideServer, error) {
+	saved := outsideServer{ID: in.ID, Name: strings.TrimSpace(in.Name), Address: strings.TrimSpace(in.Address)}
+	in.Token = strings.TrimSpace(in.Token)
 	u, err := url.Parse(saved.Address)
-	if saved.Name == "" || len(saved.Name) > MaxServerName || len(saved.Address) > maxAddress || len(form.Token) > maxServerToken {
-		plugin.Problem(w, 400, "Provide a server name and address")
-		return
+	if saved.Name == "" || len(saved.Name) > MaxServerName || len(saved.Address) > maxAddress || len(in.Token) > maxServerToken {
+		return saved, plugin.ToolError{Message: "Provide a server name and address"}
 	}
 	if toolPrefix(saved.Name) == "__" {
-		plugin.Problem(w, 400, "Provide a server name with letters or numbers")
-		return
+		return saved, plugin.ToolError{Message: "Provide a server name with letters or numbers"}
 	}
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
-		plugin.Problem(w, 400, "Provide the server's HTTP or HTTPS address")
-		return
+		return saved, plugin.ToolError{Message: "Provide the server's HTTP or HTTPS address"}
 	}
 	list, err := s.outsideServers(ctx, a.ID)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return saved, err
 	}
 	added := saved.ID == ""
 	if added {
@@ -130,24 +119,19 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID && o.Mine }); i >= 0 {
 		saved.sealed, saved.Tools, saved.Default, saved.Shared, saved.Mine = list[i].sealed, list[i].Tools, list[i].Default, list[i].Shared, list[i].Mine
 	} else {
-		plugin.Problem(w, 404, errServer.Error())
-		return
+		return saved, errServer
 	}
 	if slices.ContainsFunc(list, func(o outsideServer) bool { return o.ID != saved.ID && toolPrefix(o.Name) == toolPrefix(saved.Name) }) {
-		plugin.Problem(w, 409, "Another server has that name")
-		return
+		return saved, plugin.ConflictError("Another server has that name")
 	}
-	if form.Token != "" {
-		if saved.sealed, err = s.seal(saved.ID, form.Token); err != nil {
-			plugin.Internal(w, err)
-			return
+	if in.Token != "" {
+		if saved.sealed, err = s.seal(saved.ID, in.Token); err != nil {
+			return saved, err
 		}
 	}
 	saved.Kept = saved.sealed != nil
 	if _, err := s.listTools(ctx, a, saved, true); err != nil {
-		slog.Info("MCP server did not answer", "account", a.ID, "server", saved.ID, "error", err)
-		plugin.Problem(w, 502, "Couldn't connect to the server. Check its address and token.")
-		return
+		return saved, unanswered(a, saved, err)
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if added {
@@ -158,50 +142,47 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET name=?,address=?,sealed=? WHERE id=? AND account_id=? RETURNING id",
 			saved.Name, saved.Address, saved.sealed, saved.ID, a.ID).Scan(&saved.ID)
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, errServer.Error())
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return saved, missingServer(err)
 	}
 	s.publishServerChanged(ctx, a.ID, saved.ID, saved.Shared)
-	plugin.JSON(w, 200, saved)
+	return saved, nil
 }
 
-func (s *service) removeServer(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx, id := r.Context(), r.PathValue("id")
+func missingServer(err error) error { return plugin.Missing(err, errServer.Error()) }
+
+// unanswered refuses what needs a server that didn't answer.
+func unanswered(a store.Account, o outsideServer, err error) error {
+	slog.Info("MCP server did not answer", "account", a.ID, "server", o.ID, "error", err)
+	return plugin.Refuse(http.StatusBadGateway, "Couldn't connect to the server. Check its address and token.")
+}
+
+func (s *service) removeServer(ctx context.Context, a store.Account, in byID) (plugin.None, error) {
 	var shared bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING shared", id, a.ID).Scan(&shared)
+		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING shared", in.ID, a.ID).Scan(&shared)
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, 404, errServer.Error())
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return plugin.None{}, missingServer(err)
 	}
-	s.publishServerChanged(ctx, a.ID, id, shared)
-	w.WriteHeader(204)
+	s.publishServerChanged(ctx, a.ID, in.ID, shared)
+	return plugin.None{}, nil
 }
 
 // publishServerChanged notifies every account when a shared server changes, else only its owner.
 func (s *service) publishServerChanged(ctx context.Context, owner int64, id string, shared bool) {
-	payload := map[string]string{"id": id}
+	payload := changed{id}
 	if !shared {
-		s.Publish(owner, "server.changed", payload)
+		serverChanged.Publish(s.Publish, owner, payload)
 		return
 	}
 	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
 	if err != nil {
-		s.Publish(owner, "server.changed", payload)
+		serverChanged.Publish(s.Publish, owner, payload)
 		return
 	}
 	for _, account := range recipients {
-		s.Publish(account, "server.changed", payload)
+		serverChanged.Publish(s.Publish, account, payload)
 	}
 }
 

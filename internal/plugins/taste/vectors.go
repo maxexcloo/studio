@@ -8,16 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 var (
-	errProvider = errors.New("Taste provider unavailable")
+	errProvider = plugin.Refuse(http.StatusBadGateway, "Radiance could not analyse your preferences")
 	errBusy     = errors.New("the embedding model's server is busy")
 )
 

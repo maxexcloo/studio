@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/updater"
 )
+
+var updateChanged = events.Of[updater.Status]("update.changed")
 
 // PublishUpdate sends an updater status change to every administrator's event stream.
 func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
@@ -20,7 +23,7 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 		return
 	}
 	for _, id := range ids {
-		a.Events.Publish(id, "update.changed", status)
+		updateChanged.Publish(a.Events.Publish, id, status)
 	}
 }
 

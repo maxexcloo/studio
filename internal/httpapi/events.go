@@ -7,17 +7,25 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session) {
+// streamStart is where a stream resumes from.
+type streamStart struct {
+	Last  string `json:"-" header:"Last-Event-ID"`
+	Since string `json:"-" query:"since"`
+	Age   string `json:"-" query:"age"`
+}
+
+func (a API) stream(w http.ResponseWriter, r *http.Request, account store.Account) {
 	if r.Method == http.MethodHead {
 		w.Header().Set("Allow", "GET")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	ctx := r.Context()
+	session := sessionOf(ctx)
 	controller := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store, no-transform")
@@ -29,13 +37,13 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 	if last == "" {
 		last = r.URL.Query().Get("since")
 	}
-	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, last)
+	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(account.ID, session.Key, last)
 	defer unsubscribe()
 	// A page's first stream has no cursor, only how long ago (`age`, in ms) it began reading; a
 	// change since then may be in none of its reads, so it rereads them.
 	if age, err := strconv.Atoi(r.URL.Query().Get("age")); last == "" && err == nil &&
-		a.Events.PublishedSince(session.Account.ID, time.Now().Add(-time.Duration(age)*time.Millisecond)) {
-		replay = []events.Event{{ID: cursor, Type: "reset", Data: []byte("{}")}}
+		a.Events.PublishedSince(account.ID, time.Now().Add(-time.Duration(age)*time.Millisecond)) {
+		replay = []events.Event{{ID: cursor, Type: events.Reset.Name(), Data: []byte("{}")}}
 	}
 	write := func(ev events.Event) error {
 		select {
@@ -65,7 +73,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 			return
 		}
 	}
-	if err := write(events.Event{ID: cursor, Type: "heartbeat", Data: []byte("{}")}); err != nil {
+	if err := write(events.Event{ID: cursor, Type: events.Heartbeat.Name(), Data: []byte("{}")}); err != nil {
 		return
 	}
 	heartbeat := time.NewTicker(15 * time.Second)
@@ -81,7 +89,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 				return
 			}
 		case <-heartbeat.C:
-			if !a.Auth.Active(ctx, session) || write(events.Event{Type: "heartbeat", Data: []byte("{}")}) != nil {
+			if !a.Auth.Active(ctx, session) || write(events.Event{Type: events.Heartbeat.Name(), Data: []byte("{}")}) != nil {
 				return
 			}
 		}

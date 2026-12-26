@@ -54,7 +54,7 @@ func (s *service) checkUpdates(ctx context.Context) {
 	}
 	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, account := range recipients {
-			s.Publish(account, "updates.checked", struct{}{})
+			updatesChecked.Publish(s.Publish, account, struct{}{})
 		}
 	}
 }

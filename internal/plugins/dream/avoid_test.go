@@ -160,7 +160,7 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
 	r.SetPathValue("id", fmt.Sprint(last))
 	w := httptest.NewRecorder()
-	plugin.Handle(s.undo)(w, r, a)
+	plugin.Handle(s.undo).Serve(w, r, a)
 	if got := suggested(); w.Code != 204 || len(got) != 0 {
 		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
 	}

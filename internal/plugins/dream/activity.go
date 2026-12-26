@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -68,39 +67,38 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 }
 
 // cardCounts counts the header's badges; the deck shows nothing while Dream is off.
-func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) cardCounts(ctx context.Context, a store.Account, _ plugin.None) (deckCounts, error) {
 	var out deckCounts
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		state, err := s.readState(r.Context(), tx, a)
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		state, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		out, err = s.deck(r.Context(), tx, a.ID)
+		out, err = s.deck(ctx, tx, a.ID)
 		if state.off {
 			out.Image.Ready, out.Video.Ready = 0, 0
 		}
 		return err
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, out)
-	}
+	return out, err
 }
 
 // visitGap joins views of Dream this close together into one visit.
 const visitGap = 30 * time.Minute
 
+type visited struct {
+	Since *int64 `json:"since"`
+}
+
 // visit notes a view of Dream and answers when the visit before this one ended.
-func (s *service) visit(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var since *int64
+func (s *service) visit(ctx context.Context, a store.Account, _ plugin.None) (visited, error) {
+	var out visited
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_visits(account_id,visited_at) VALUES (?1,?2)
 			ON CONFLICT(account_id) DO UPDATE SET since=CASE WHEN ?2-visited_at<?3 THEN since ELSE visited_at END,visited_at=?2
-			RETURNING since`, a.ID, time.Now().UnixMilli(), visitGap.Milliseconds()).Scan(&since)
+			RETURNING since`, a.ID, time.Now().UnixMilli(), visitGap.Milliseconds()).Scan(&out.Since)
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"since": since})
-	}
+	return out, err
 }
 
 type noteForm struct {
@@ -117,7 +115,7 @@ func (s *service) notes(ctx context.Context, a store.Account, in noteForm) (plug
 			RETURNING id`, in.Text, in.ID, a.ID).Scan(&in.ID)
 	})
 	if err == nil {
-		s.Publish(a.ID, "card", map[string]any{"id": in.ID, "notes": in.Text})
+		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: in.ID, Notes: &in.Text})
 	}
 	return plugin.None{}, err
 }
@@ -141,14 +139,20 @@ type sameness struct {
 	Results []int64 `json:"results"`
 }
 
-func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Account) {
-	profiles, loras, tags := []likeRate{}, []likeRate{}, []likeRate{}
-	var learnt map[string]float64
-	var same sameness
-	ctx := r.Context()
+type likeRates struct {
+	Profiles []likeRate `json:"profiles"`
+	LoRAs    []likeRate `json:"loras"`
+	Tags     []likeRate `json:"tags"`
+	// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.
+	Learnt map[string]float64 `json:"learnt"`
+	Alike  sameness           `json:"alike"`
+}
+
+func (s *service) likeRates(ctx context.Context, a store.Account, _ plugin.None) (likeRates, error) {
+	out := likeRates{Profiles: []likeRate{}, LoRAs: []likeRate{}, Tags: []likeRate{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if learnt, err = axisScores(ctx, tx, a.ID, s.picks); err != nil {
+		if out.Learnt, err = axisScores(ctx, tx, a.ID, s.picks); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
@@ -171,17 +175,17 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 				return err
 			}
 			if category == "model" {
-				profiles = append(profiles, item)
+				out.Profiles = append(out.Profiles, item)
 				continue
 			}
 			top := 0.0
-			for attr, score := range learnt {
+			for attr, score := range out.Learnt {
 				if strength, found := strings.CutPrefix(attr, "strength:"+item.Name+"@"); found && score > top {
 					top = score
 					item.Strength, _ = strconv.ParseFloat(strength, 64)
 				}
 			}
-			loras = append(loras, item)
+			out.LoRAs = append(out.LoRAs, item)
 		}
 		if err := rows.Err(); err != nil {
 			return err
@@ -196,26 +200,23 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		if err != nil {
 			return err
 		}
-		if tags, err = store.Collect(rated, func(rows *sql.Rows) (item likeRate, err error) {
+		if out.Tags, err = store.Collect(rated, func(rows *sql.Rows) (item likeRate, err error) {
 			return item, rows.Scan(&item.Name, &item.Liked, &item.Decided)
 		}); err != nil {
 			return err
 		}
 		latest := `SELECT m.id,v.vector FROM media m JOIN media_vectors v ON v.media_id=m.id
 			WHERE m.account_id=? AND m.kind='image' AND m.deleted_at IS NULL AND %s ORDER BY m.id DESC LIMIT ?`
-		if same.Likes, err = alike(ctx, tx, fmt.Sprintf(latest, "m.verdict='star'"), a.ID, 2*sameWindow); err != nil {
+		if out.Alike.Likes, err = alike(ctx, tx, fmt.Sprintf(latest, "m.verdict='star'"), a.ID, 2*sameWindow); err != nil {
 			return err
 		}
-		same.Results, err = alike(ctx, tx, fmt.Sprintf(latest, "m.origin NOT IN ('upload','share','import','civitai','reddit')"), a.ID, 2*sameWindow)
+		out.Alike.Results, err = alike(ctx, tx, fmt.Sprintf(latest, "m.origin NOT IN ('upload','share','import','civitai','reddit')"), a.ID, 2*sameWindow)
 		return err
 	})
-	for i, p := range profiles {
-		profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store, p.Name)
+	for i, p := range out.Profiles {
+		out.Profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store, p.Name)
 	}
-	if replyError(w, err) {
-		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.
-		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "tags": tags, "learnt": learnt, "alike": same})
-	}
+	return out, err
 }
 
 type withdrawn struct {

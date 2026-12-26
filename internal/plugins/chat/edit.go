@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -108,16 +107,10 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	return editResult{Prompt: prompt, Jobs: jobs}, err
 }
 
-func (s *service) edit(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input EditInput
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	result, err := s.Edit(r.Context(), a, input)
+func (s *service) edit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {
+	result, err := s.Edit(ctx, a, in)
 	if err == nil {
-		s.heard(r.Context(), a.ID, "", input.Change)
+		s.heard(ctx, a.ID, "", in.Change)
 	}
-	if respond(w, err) {
-		plugin.JSON(w, http.StatusAccepted, result)
-	}
+	return result, err
 }

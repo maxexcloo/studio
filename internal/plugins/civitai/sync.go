@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,45 +102,36 @@ func (s *service) sync(ctx context.Context, a store.Account, _ plugin.None) (syn
 	return s.syncStatus(ctx, a.ID)
 }
 
+type keyForm struct {
+	Key string `json:"key"`
+}
+
 // connect keeps the account's Civitai API key, once Civitai says whose it is, and syncs.
-func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Key string `json:"key"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	key := strings.TrimSpace(input.Key)
+func (s *service) connect(ctx context.Context, a store.Account, in keyForm) (syncStatus, error) {
+	key := strings.TrimSpace(in.Key)
 	if key == "" || len(key) > maxKey {
-		plugin.Problem(w, 400, "Enter a Civitai API key")
-		return
+		return syncStatus{}, plugin.ToolError{Message: "Enter a Civitai API key"}
 	}
-	ctx := r.Context()
 	client, err := remote.New(s.client.Base.String(), key, 20*time.Second)
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return syncStatus{}, err
 	}
 	var me struct {
 		Username string `json:"username"`
 	}
 	if err := client.JSON(ctx, "GET", "/me", nil, &me); err != nil {
 		if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == 401 || upstream.Status == 403) {
-			plugin.Problem(w, 400, "Civitai refused that key")
-			return
+			return syncStatus{}, plugin.ToolError{Message: "Civitai refused that key"}
 		}
 		slog.Warn("Studio could not check a Civitai API key", "error", err)
-		plugin.Problem(w, 502, "Civitai isn't answering")
-		return
+		return syncStatus{}, plugin.Refuse(502, "Civitai isn't answering")
 	}
 	if me.Username == "" {
-		plugin.Problem(w, 502, "Civitai isn't answering")
-		return
+		return syncStatus{}, plugin.Refuse(502, "Civitai isn't answering")
 	}
 	aead, err := s.sealer()
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return syncStatus{}, err
 	}
 	sealed := aead.Seal(nil, nil, []byte(key), []byte(strconv.FormatInt(a.ID, 10)))
 	// A sync under way holds the key and links read before this; it stops first.
@@ -161,17 +151,15 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return err
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return syncStatus{}, err
 	}
 	s.goTask(func() { s.syncAccount(s.Context, a.ID) })
-	plugin.JSON(w, 200, syncStatus{Username: me.Username, Syncing: true})
+	return syncStatus{Username: me.Username, Syncing: true}, nil
 }
 
 // disconnect forgets the account's key and which collections its lists synced with; the lists and
 // the collections stay as they are.
-func (s *service) disconnect(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
+func (s *service) disconnect(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
 	s.stopSync(a.ID)
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
@@ -186,11 +174,10 @@ func (s *service) disconnect(w http.ResponseWriter, r *http.Request, a store.Acc
 		return nil
 	})
 	if err != nil {
-		plugin.Internal(w, err)
-		return
+		return plugin.None{}, err
 	}
-	s.Publish(a.ID, "sync.changed", struct{}{})
-	w.WriteHeader(204)
+	syncChanged.Publish(s.Publish, a.ID, struct{}{})
+	return plugin.None{}, nil
 }
 
 // syncNow starts a sync for a connected account; the event says when it is done.
@@ -266,7 +253,7 @@ func (s *service) syncAccount(ctx context.Context, account int64) {
 		held.(*syncRun).again.Store(true)
 		return
 	}
-	s.Publish(account, "sync.changed", struct{}{})
+	syncChanged.Publish(s.Publish, account, struct{}{})
 	changed, err := s.syncLists(within, account)
 	failed, stopped := "", false
 	upstream, _ := errors.AsType[*remote.Error](err)
@@ -294,9 +281,9 @@ func (s *service) syncAccount(ctx context.Context, account int64) {
 	s.syncing.Delete(account)
 	close(run.done)
 	if changed {
-		s.Publish(account, "bookmark.changed", struct{}{})
+		bookmarksChanged.Publish(s.Publish, account, struct{}{})
 	}
-	s.Publish(account, "sync.changed", struct{}{})
+	syncChanged.Publish(s.Publish, account, struct{}{})
 	if run.again.Load() && within.Err() == nil {
 		s.syncAccount(ctx, account)
 	}

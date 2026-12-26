@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+// Heartbeat keeps a stream open; Reset has the browser reread everything, since its replay is gone.
+var (
+	Heartbeat = Of[struct{}]("heartbeat")
+	Reset     = Of[struct{}]("reset")
+)
+
 const replayCount = 128
 
 // liveOnly are frequent progress events that later saved events supersede, so they reach open
@@ -48,7 +54,7 @@ func (f *feed) after(id string) []Event {
 		found = found || ev.ID == id
 	}
 	if !found {
-		return []Event{{ID: f.cursor, Type: "reset", Data: []byte("{}")}}
+		return []Event{{ID: f.cursor, Type: Reset.name, Data: []byte("{}")}}
 	}
 	return replay
 }

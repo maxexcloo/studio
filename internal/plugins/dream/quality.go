@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -262,7 +261,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			return nil
 		})
 		if err == nil && reviewed {
-			s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": mediaID, "aiScore": reply.BriefScore})
+			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: cardID, Reviewed: mediaID, AIScore: reply.BriefScore})
 			if reply.BriefScore <= missScore && s.proposals != nil {
 				s.proposals.signal(account)
 			}
@@ -273,7 +272,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		if err == nil && wantCaption {
 			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
 				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version, desc); derr == nil && !saved.Hidden {
-					s.PublishCore(saved.AccountID, "media.updated", saved)
+					store.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
 				}
 			}
 		}
@@ -453,13 +452,16 @@ func qualityReport(items []checked) []modelQuality {
 	return report
 }
 
+type qualityAnswer struct {
+	Models   []modelQuality `json:"models"`
+	Steering bool           `json:"steering"`
+}
+
 // qualityOf answers Administration's report: every account's checked images by model.
-func (s *service) qualityOf(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) qualityOf(ctx context.Context, a store.Account, _ plugin.None) (qualityAnswer, error) {
 	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
+		return qualityAnswer{}, store.ErrForbidden
 	}
-	ctx := r.Context()
 	var items []checked
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		items, err = readChecked(ctx, tx, 0)
@@ -469,7 +471,5 @@ func (s *service) qualityOf(w http.ResponseWriter, r *http.Request, a store.Acco
 	for i, q := range report {
 		report[i].ModelName = radiance.NameOfModel(ctx, s.Store, q.Model)
 	}
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"models": report, "steering": s.QualitySteering})
-	}
+	return qualityAnswer{report, s.QualitySteering}, err
 }

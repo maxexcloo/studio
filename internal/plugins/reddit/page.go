@@ -429,6 +429,14 @@ func (p *post) add(e extras) {
 	}
 }
 
+type subredditRef struct {
+	Name string `json:"-" path:"name"`
+}
+
+type subredditStanding struct {
+	Status string `json:"status"`
+}
+
 // status says whether a subreddit still lists, as Redlib's page for it says: its wall stands before
 // a quarantined or gated one and its error page names a banned or private one. Anything else reads
 // unknown.
@@ -456,9 +464,7 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=900")
-	plugin.JSON(w, 200, struct {
-		Status string `json:"status"`
-	}{status})
+	plugin.JSON(w, 200, subredditStanding{status})
 }
 
 func subredditStatus(root *html.Node, name string) string {
@@ -503,6 +509,10 @@ func (s *service) subreddits(ctx context.Context, q string) (subredditList, erro
 		items = []subredditInfo{}
 	}
 	return subredditList{items}, nil
+}
+
+type subredditQuery struct {
+	Q string `json:"-" query:"q"`
 }
 
 // subredditsRoute answers subreddits for the browser to keep for an hour.

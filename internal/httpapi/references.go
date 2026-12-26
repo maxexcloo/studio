@@ -2,51 +2,56 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) listReferences(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	before, limit, ok := pagination(w, r)
-	if !ok {
-		return
+func (a API) listReferences(ctx context.Context, account store.Account, in pageQuery) (listPage[store.Media], error) {
+	before, limit, err := in.before()
+	if err != nil {
+		return listPage[store.Media]{}, err
 	}
-	list, err := a.DB.References(r.Context(), session.Account.ID, before, limit+1)
-	if lookup(w, err) {
-		page(w, list, limit, func(m store.Media) int64 { return m.ID })
-	}
+	list, err := a.DB.References(ctx, account.ID, before, limit+1)
+	return pageOf(list, limit, func(m store.Media) int64 { return m.ID }), itemError(err)
 }
 
-func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	account := session.Account.ID
-	var form struct {
-		MediaID int64    `json:"mediaId"`
-		At      *float64 `json:"at,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.At != nil {
-		item, ok := a.saveFrame(w, r, account, form.MediaID, *form.At)
-		if !ok {
-			return
+type referenceForm struct {
+	MediaID int64    `json:"mediaId"`
+	At      *float64 `json:"at,omitempty"`
+}
+
+func (a API) saveReference(ctx context.Context, account store.Account, in referenceForm) (store.Media, error) {
+	if in.At != nil {
+		item, err := a.saveFrame(ctx, account.ID, in.MediaID, *in.At)
+		if err != nil {
+			return store.Media{}, err
 		}
-		form.MediaID = item.ID
+		in.MediaID = item.ID
 	}
-	a.saveReference(w, r, account, form.MediaID)
+	return a.addReference(ctx, account.ID, in.MediaID)
 }
 
-func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
-	if failed != nil {
-		plugin.Problem(w, failed.status, failed.message)
+func (a API) addReference(ctx context.Context, account, id int64) (store.Media, error) {
+	item, err := a.DB.AddReference(ctx, account, id)
+	if errors.Is(err, store.ErrNotImage) {
+		return store.Media{}, plugin.Refuse(422, "Choose an image as a reference")
+	}
+	if err == nil {
+		store.ReferenceSaved.Publish(a.Events.Publish, account, item)
+	}
+	return item, itemError(err)
+}
+
+func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account store.Account) {
+	results, err := a.receiveUploads(w, r, account.ID, "upload")
+	if !lookup(w, err) {
 		return
 	}
 	// Pictures also join the saved references; a clip or sound is chosen from the gallery as it is.
@@ -54,40 +59,31 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session aut
 		if result.Media == nil || result.Media.Kind != "image" {
 			continue
 		}
-		item, err := a.DB.AddReference(r.Context(), session.Account.ID, result.Media.ID)
+		item, err := a.addReference(r.Context(), account.ID, result.Media.ID)
 		if !lookup(w, err) {
 			return
 		}
-		a.Events.Publish(session.Account.ID, "reference.saved", item)
 		results[i].Media = &item
 	}
 	plugin.JSON(w, 201, results)
 }
 
-func (a API) saveReference(w http.ResponseWriter, r *http.Request, account, n int64) {
-	item, err := a.DB.AddReference(r.Context(), account, n)
-	if errors.Is(err, store.ErrNotImage) {
-		plugin.Problem(w, 422, "Choose an image as a reference")
-		return
-	}
-	if lookup(w, err) {
-		a.Events.Publish(account, "reference.saved", item)
-		plugin.JSON(w, 201, item)
-	}
-}
-
-func (a API) referenceFile(w http.ResponseWriter, r *http.Request, session auth.Session) {
+func (a API) referenceFile(w http.ResponseWriter, r *http.Request, account store.Account) {
 	n, ok := plugin.PathID(w, r, "id", "reference")
 	if !ok {
 		return
 	}
-	item, err := a.DB.Reference(r.Context(), session.Account.ID, n)
+	item, err := a.DB.Reference(r.Context(), account.ID, n)
 	if lookup(w, err) {
 		a.serveMedia(w, r, item, "")
 	}
 }
 
-func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session) {
+type frameQuery struct {
+	At string `json:"-" query:"at"`
+}
+
+func (a API) frame(w http.ResponseWriter, r *http.Request, account store.Account) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
@@ -97,70 +93,53 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session)
 		plugin.Problem(w, 400, "Provide a frame position in seconds")
 		return
 	}
-	data, ok := a.videoFrame(w, r, session.Account.ID, n, at)
-	if ok {
-		w.Header().Set("Content-Type", "image/webp")
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-		w.Header().Set("Vary", "Cookie")
-		http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
-	}
-}
-
-func (a API) videoFrame(w http.ResponseWriter, r *http.Request, account, n int64, at float64) ([]byte, bool) {
-	item, ok := a.frameSource(w, r, account, n, at)
-	if !ok {
-		return nil, false
+	item, err := a.frameSource(r.Context(), account.ID, n, at)
+	if !lookup(w, err) {
+		return
 	}
 	data, err := a.Media.Frame(r.Context(), item, at)
 	if err != nil || len(data) == 0 {
 		plugin.Problem(w, 422, media.ErrFrame.Error())
-		return nil, false
+		return
 	}
-	return data, true
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Cookie")
+	http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
 }
 
-func (a API) frameSource(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
+func (a API) frameSource(ctx context.Context, account, id int64, at float64) (store.Media, error) {
 	if errors.Is(media.CheckFrame(store.Media{Kind: "video"}, at), media.ErrFramePosition) {
-		plugin.Problem(w, 400, media.ErrFramePosition.Error())
-		return store.Media{}, false
+		return store.Media{}, plugin.ToolError{Message: media.ErrFramePosition.Error()}
 	}
-	item, err := a.DB.Media(r.Context(), account, n)
-	if !lookup(w, err) {
-		return store.Media{}, false
+	item, err := a.DB.Media(ctx, account, id)
+	if err != nil {
+		return store.Media{}, itemError(err)
 	}
 	if err := media.CheckFrame(item, at); err != nil {
-		plugin.Problem(w, 422, err.Error())
-		return store.Media{}, false
+		return store.Media{}, plugin.Refuse(422, err.Error())
 	}
-	return item, true
+	return item, nil
 }
 
-func (a API) saveFrame(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
-	item, ok := a.frameSource(w, r, account, n, at)
-	if !ok {
-		return item, false
+func (a API) saveFrame(ctx context.Context, account, id int64, at float64) (store.Media, error) {
+	item, err := a.frameSource(ctx, account, id, at)
+	if err != nil {
+		return store.Media{}, err
 	}
-	saved, err := a.Media.SaveFrame(r.Context(), item, at)
+	saved, err := a.Media.SaveFrame(ctx, item, at)
 	if errors.Is(err, media.ErrFrame) {
-		plugin.Problem(w, 422, err.Error())
-		return saved, false
+		err = plugin.Refuse(422, err.Error())
 	}
-	return saved, lookup(w, err)
+	return saved, itemError(err)
+}
+
+type frameForm struct {
+	mediaID
+	At float64 `json:"at"`
 }
 
 // keepFrame saves a video frame to the gallery as an image (Save Frame as Image).
-func (a API) keepFrame(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	var form struct {
-		At float64 `json:"at"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if item, ok := a.saveFrame(w, r, session.Account.ID, n, form.At); ok {
-		plugin.JSON(w, 201, item)
-	}
+func (a API) keepFrame(ctx context.Context, account store.Account, in frameForm) (store.Media, error) {
+	return a.saveFrame(ctx, account.ID, in.ID, in.At)
 }

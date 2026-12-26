@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -37,6 +38,9 @@ type PausedModels struct {
 	Models  []PausedModel `json:"models"`
 	Tripped string        `json:"tripped,omitempty"`
 }
+
+// ModelsPaused tells administrators which models are paused.
+var ModelsPaused = events.Of[PausedModels]("models.paused")
 
 // SetBreaker sets after how many failures in a row, and for how long, a model's work pauses.
 func (q *Queue) SetBreaker(b Breaker) {
@@ -131,7 +135,7 @@ func (q *Queue) announcePauses(ctx context.Context, tripped string) {
 	}
 	state := PausedModels{Models: q.Paused(), Tripped: tripped}
 	for _, account := range admins {
-		q.hub.Publish(account, "models.paused", state)
+		ModelsPaused.Publish(q.hub.Publish, account, state)
 	}
 }
 

@@ -315,7 +315,7 @@ func (s *service) editProfileOf(ctx context.Context, account int64, edit prefere
 	if err != nil {
 		return profile{}, err
 	}
-	s.Publish(account, "changed", map[string]string{"action": "preferences"})
+	plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "preferences"})
 	return s.profile(ctx, account)
 }
 
@@ -352,7 +352,7 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 		if clear {
 			action = "cleared"
 		}
-		s.Publish(account, "changed", map[string]string{"action": action})
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: action})
 	}
 	return err
 }

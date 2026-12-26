@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -143,6 +143,14 @@ type projectInput struct {
 	Enabled  bool  `json:"enabled"`
 	Version  int64 `json:"version,omitempty"`
 }
+
+// projectAction is what was done to a project: saved, archived, restored or its sources changed.
+type projectAction struct {
+	ID     int64  `json:"id"`
+	Action string `json:"action"`
+}
+
+var projectChanged = events.Of[projectAction]("dream.project")
 
 // maxDescription is the longest a brief's description may be, in bytes.
 const maxDescription = 8192
@@ -366,38 +374,33 @@ func (s *service) project(ctx context.Context, a store.Account, in named) (proje
 	return target, err
 }
 
-func (s *service) createProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.saveProject(w, r, a, 0)
+func (s *service) createProject(ctx context.Context, a store.Account, in projectInput) (project, error) {
+	p, err := s.saveProject(ctx, a, 0, in)
+	if err != nil {
+		return project{}, err
+	}
+	// Says which project is already close, never blocking the new one.
+	if close, err := s.closest(ctx, a.ID, p.ID, p.Name, p.Brief.Description); err == nil && close != nil {
+		p.Close = &closeProject{close.ID, close.Name, close.Archived}
+	}
+	return p, nil
 }
 
-func (s *service) editProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if ok {
-		s.saveProject(w, r, a, id)
-	}
+type projectEdit struct {
+	named
+	projectInput
 }
 
-func (s *service) saveProject(w http.ResponseWriter, r *http.Request, a store.Account, id int64) {
-	var input projectInput
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	p, err := s.storeProject(r.Context(), a.ID, id, input, change{by: "you"})
+func (s *service) editProject(ctx context.Context, a store.Account, in projectEdit) (project, error) {
+	return s.saveProject(ctx, a, in.ID, in.projectInput)
+}
+
+func (s *service) saveProject(ctx context.Context, a store.Account, id int64, in projectInput) (project, error) {
+	p, err := s.storeProject(ctx, a.ID, id, in, change{by: "you"})
 	if errors.Is(err, plugin.ErrToolArguments) {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a project name, brief, valid limits and the current version for edits")
-		return
+		err = plugin.ToolError{Message: "Provide a project name, brief, valid limits and the current version for edits"}
 	}
-	if replyError(w, err) {
-		status := http.StatusOK
-		if id == 0 {
-			status = http.StatusCreated
-			// Says which project is already close, never blocking the new one.
-			if close, err := s.closest(r.Context(), a.ID, p.ID, p.Name, p.Brief.Description); err == nil && close != nil {
-				p.Close = &closeProject{close.ID, close.Name, close.Archived}
-			}
-		}
-		plugin.JSON(w, status, p)
-	}
+	return p, err
 }
 
 // change names who changed a project (you, chat or dream) and why.
@@ -414,7 +417,7 @@ func (s *service) storeProject(ctx context.Context, account, id int64, input pro
 		return err
 	})
 	if err == nil {
-		s.Publish(account, "project", map[string]any{"project": p, "action": "saved"})
+		projectChanged.Publish(s.Publish, account, projectAction{p.ID, "saved"})
 		s.signal(account)
 	}
 	return p, err
@@ -493,7 +496,7 @@ func (s *service) archiveProject(ctx context.Context, a store.Account, in named)
 		return archiveProject(ctx, tx, a.ID, in.ID, change{by: "you"})
 	})
 	if err == nil {
-		s.Publish(a.ID, "project", map[string]any{"id": in.ID, "action": "archived"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{in.ID, "archived"})
 		s.signal(a.ID)
 	}
 	return plugin.None{}, err
@@ -524,7 +527,7 @@ func (s *service) undoProject(ctx context.Context, a store.Account, in named) (p
 		return err
 	})
 	if err == nil {
-		s.Publish(a.ID, "project", map[string]any{"project": updated, "action": "restored"})
+		projectChanged.Publish(s.Publish, a.ID, projectAction{updated.ID, "restored"})
 		s.signal(a.ID)
 	}
 	return updated, err
@@ -582,20 +585,19 @@ type projectChange struct {
 	Undoable bool         `json:"undoable"`
 }
 
-func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+type projectHistory struct {
+	Changes []projectChange `json:"changes"`
+}
+
+func (s *service) projectChanges(ctx context.Context, a store.Account, in named) (projectHistory, error) {
 	changes := []projectChange{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		current, err := getProject(ctx, tx, a.ID, id)
+		current, err := getProject(ctx, tx, a.ID, in.ID)
 		if err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,undone,name,description,styles,avoid,enabled,options,local_taste,favoured
-			FROM dream_project_versions WHERE project_id=? ORDER BY version DESC LIMIT 50`, id)
+			FROM dream_project_versions WHERE project_id=? ORDER BY version DESC LIMIT 50`, in.ID)
 		if err != nil {
 			return err
 		}
@@ -638,9 +640,7 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 		}
 		return rows.Err()
 	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"changes": changes})
-	}
+	return projectHistory{changes}, err
 }
 
 func fields(p projectInput, archived bool) map[string]json.RawMessage {

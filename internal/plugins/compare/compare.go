@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/http"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -42,7 +43,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}
 	return plugin.Contribution{
 		Migrations: files,
-		Events:     []string{"changed"},
 		Routes: []plugin.Route{
 			{Method: "POST", Path: "/comparisons", Handler: plugin.HandleStatus(http.StatusAccepted, s.run)},
 			{Method: "GET", Path: "/comparisons/{id}", Handler: plugin.Handle(s.detail)},
@@ -94,8 +94,10 @@ type change struct {
 	Action string `json:"action"`
 }
 
+var comparisonChanged = events.Of[change]("compare.changed")
+
 func (s *service) changed(account, id int64, action string) {
-	s.Publish(account, "changed", change{ID: id, Action: action})
+	comparisonChanged.Publish(s.Publish, account, change{ID: id, Action: action})
 }
 
 func (s *service) providerFor(kind, model string) store.Provider {

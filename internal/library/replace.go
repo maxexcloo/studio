@@ -128,8 +128,8 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64, s
 		return err
 	})
 	if err == nil && recorded {
-		l.changed(ctx, "item.saved", saved)
-		l.changed(ctx, "item.deleted", old)
+		l.changed(ctx, itemSaved, saved)
+		l.changed(ctx, itemDeleted, old)
 		l.applyBase(ctx, saved)
 	}
 	return err

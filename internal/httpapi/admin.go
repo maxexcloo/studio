@@ -1,20 +1,18 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-func adminResult(w http.ResponseWriter, err error) bool {
-	return plugin.Respond(w, adminError(err), "")
-}
 
 // adminError words the errors Administration's actions share.
 func adminError(err error) error {
@@ -23,8 +21,10 @@ func adminError(err error) error {
 		return plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	case errors.Is(err, store.ErrAccountConflict):
 		return plugin.Refuse(http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
+	case errors.Is(err, store.ErrInvalidAccount):
+		return plugin.ToolError{Message: "Provide a name of up to 128 characters and a valid role"}
 	}
-	return plugin.Missing(err, "Item not found")
+	return itemError(err)
 }
 
 // administrators refuses an account that isn't an administrator.
@@ -33,212 +33,221 @@ func administrators(account store.Account) error {
 		return adminError(store.ErrForbidden)
 	}
 	return nil
-
 }
 
-func (a API) notifyAccess(r *http.Request, kind string, account int64, group string) {
-	ids, err := a.DB.AccessRecipients(r.Context(), account, group)
+func (a API) notifyAccess(ctx context.Context, kind events.Kind[store.AccessChange], account int64, group string) {
+	ids, err := a.DB.AccessRecipients(ctx, account, group)
 	if err != nil {
 		slog.Error("find access event recipients", "error", err)
 		return
 	}
 	for _, recipient := range ids {
-		a.Events.Publish(recipient, kind, map[string]any{"accountId": account, "groupId": group})
+		kind.Publish(a.Events.Publish, recipient, store.AccessChange{AccountID: account, GroupID: group})
 	}
 }
 
-func (a API) admin(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	state, err := a.DB.Admin(r.Context(), session.Account.ID)
-	if adminResult(w, err) {
-		plugin.JSON(w, http.StatusOK, state)
-	}
+func (a API) admin(ctx context.Context, account store.Account, _ plugin.None) (store.AdminState, error) {
+	state, err := a.DB.Admin(ctx, account.ID)
+	return state, adminError(err)
 }
 
-func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		adminResult(w, store.ErrForbidden)
-		return
+type accountForm struct {
+	Name     *string `json:"name,omitempty"`
+	Role     *string `json:"role,omitempty"`
+	Subject  string  `json:"subject,omitempty"`
+	GroupID  *string `json:"groupId,omitempty"`
+	Disabled *bool   `json:"disabled,omitempty"`
+	// Password is a local account's new password.
+	Password *string `json:"password,omitempty"`
+}
+
+type accountEdit struct {
+	plugin.AccountID
+	accountForm
+}
+
+var errSubject = plugin.ToolError{Message: "Provide a username or single sign-on subject for new accounts"}
+
+func (a API) addAccount(ctx context.Context, account store.Account, in accountForm) (store.AdminAccount, error) {
+	if err := administrators(account); err != nil {
+		return store.AdminAccount{}, err
 	}
-	var target store.AdminAccount
-	var ok bool
-	if r.Method != http.MethodPost {
-		target.ID, ok = plugin.PathID(w, r, "id", "account")
-		if !ok {
-			return
-		}
-	}
-	var saved store.AdminAccount
-	var err error
 	// hash is a local account's new password hash.
 	var hash string
-	switch r.Method {
-	case http.MethodDelete:
-		saved, err = a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, true)
-	default:
-		var form struct {
-			Name     *string `json:"name,omitempty"`
-			Role     *string `json:"role,omitempty"`
-			Subject  string  `json:"subject,omitempty"`
-			GroupID  *string `json:"groupId,omitempty"`
-			Disabled *bool   `json:"disabled,omitempty"`
-			// Password is a local account's new password.
-			Password *string `json:"password,omitempty"`
-		}
-		if !plugin.Decode(w, r, &form) {
-			return
-		}
-		local := a.Auth.Mode() == "local"
-		// Beside single sign-on, only an account that already signs in with a password has a
-		// username and takes a password.
-		passwords := local
-		if !local && r.Method == http.MethodPatch && (form.Name != nil || form.Password != nil) {
-			if passwords, err = a.Auth.HasPassword(r.Context(), target.ID); !adminResult(w, err) {
-				return
+	if a.Auth.Mode() == "local" {
+		var err error
+		if in.Subject != "" {
+			if in.Subject, err = auth.Username(in.Subject); err != nil {
+				return store.AdminAccount{}, plugin.ToolError{Message: err.Error()}
 			}
 		}
-		// A password account's name is the username it signs in with, so a rename moves both.
-		rename := passwords && r.Method == http.MethodPatch && form.Name != nil
-		if rename {
-			form.Subject = *form.Name
-		}
-		if (local || rename) && form.Subject != "" {
-			if form.Subject, err = auth.Username(form.Subject); err != nil {
-				plugin.Problem(w, http.StatusBadRequest, err.Error())
-				return
-			}
-		}
-		if rename {
-			*form.Name = form.Subject
-		}
-		if passwords && (form.Password != nil || r.Method == http.MethodPost) {
-			if hash, err = auth.Hash(ptrValue(form.Password)); err != nil {
-				plugin.Problem(w, http.StatusBadRequest, err.Error())
-				return
-			}
-		}
-		if form.Name != nil {
-			*form.Name = strings.TrimSpace(*form.Name)
-		}
-		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
-			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
-		if rename {
-			patch.Subject = auth.PasswordIdentity(form.Subject)
-		}
-		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > store.MaxSubject || (r.Method == http.MethodPost && patch.Subject == "") {
-			plugin.Problem(w, http.StatusBadRequest, "Provide a username or single sign-on subject for new accounts")
-			return
-		}
-		if r.Method == http.MethodPost {
-			target.Subject = patch.Subject
-			if form.Name != nil {
-				target.Name = *form.Name
-			}
-			if form.Role != nil {
-				target.Role = *form.Role
-			}
-			if form.Disabled != nil {
-				target.Disabled = *form.Disabled
-			}
-			target.GroupID = form.GroupID
-			if target.Name == "" || len(target.Name) > store.MaxAccountName || (target.Role != store.Administrator && target.Role != store.User) {
-				err = store.ErrInvalidAccount
-				break
-			}
-			saved, err = a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, false)
-		} else {
-			saved, err = a.DB.EditAdminAccount(r.Context(), session.Account.ID, target.ID, patch)
+		if hash, err = auth.Hash(orZero(in.Password)); err != nil {
+			return store.AdminAccount{}, plugin.ToolError{Message: err.Error()}
 		}
 	}
-	if errors.Is(err, store.ErrInvalidAccount) {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a name of up to 128 characters and a valid role")
-		return
+	target := store.AdminAccount{Name: strings.TrimSpace(orZero(in.Name)), Subject: a.Auth.Identity(strings.TrimSpace(in.Subject)),
+		Role: orZero(in.Role), GroupID: in.GroupID, Disabled: orZero(in.Disabled)}
+	if target.Subject == "" || len(in.Subject) > store.MaxSubject {
+		return store.AdminAccount{}, errSubject
 	}
-	if err == nil && hash != "" {
-		err = a.DB.SetPassword(r.Context(), session.Account.ID, saved.ID, hash)
+	if target.Name == "" || len(target.Name) > store.MaxAccountName || (target.Role != store.Administrator && target.Role != store.User) {
+		return store.AdminAccount{}, adminError(store.ErrInvalidAccount)
+	}
+	saved, err := a.DB.SaveAdminAccount(ctx, account.ID, target, false)
+	if err != nil {
+		return store.AdminAccount{}, adminError(err)
+	}
+	return a.accountSaved(ctx, account, saved, hash)
+}
+
+func (a API) editAccount(ctx context.Context, account store.Account, in accountEdit) (store.AdminAccount, error) {
+	if err := administrators(account); err != nil {
+		return store.AdminAccount{}, err
+	}
+	local := a.Auth.Mode() == "local"
+	// Beside single sign-on, only an account that already signs in with a password has a
+	// username and takes a password.
+	passwords := local
+	var err error
+	if !local && (in.Name != nil || in.Password != nil) {
+		if passwords, err = a.Auth.HasPassword(ctx, in.ID); err != nil {
+			return store.AdminAccount{}, adminError(err)
+		}
+	}
+	// A password account's name is the username it signs in with, so a rename moves both.
+	rename := passwords && in.Name != nil
+	if rename {
+		in.Subject = *in.Name
+	}
+	if (local || rename) && in.Subject != "" {
+		if in.Subject, err = auth.Username(in.Subject); err != nil {
+			return store.AdminAccount{}, plugin.ToolError{Message: err.Error()}
+		}
+	}
+	if rename {
+		*in.Name = in.Subject
+	}
+	// hash is a local account's new password hash.
+	var hash string
+	if passwords && in.Password != nil {
+		if hash, err = auth.Hash(*in.Password); err != nil {
+			return store.AdminAccount{}, plugin.ToolError{Message: err.Error()}
+		}
+	}
+	if in.Name != nil {
+		*in.Name = strings.TrimSpace(*in.Name)
+	}
+	patch := store.AccountPatch{Name: in.Name, Role: in.Role, GroupID: in.GroupID, Disabled: in.Disabled,
+		Subject: a.Auth.Identity(strings.TrimSpace(in.Subject))}
+	if rename {
+		patch.Subject = auth.PasswordIdentity(in.Subject)
+	}
+	if (in.Subject != "" && patch.Subject == "") || len(in.Subject) > store.MaxSubject {
+		return store.AdminAccount{}, errSubject
+	}
+	saved, err := a.DB.EditAdminAccount(ctx, account.ID, in.ID, patch)
+	if err != nil {
+		return store.AdminAccount{}, adminError(err)
+	}
+	return a.accountSaved(ctx, account, saved, hash)
+}
+
+// accountSaved gives a saved account its new password, if any, and has its browsers read their access again.
+func (a API) accountSaved(ctx context.Context, account store.Account, saved store.AdminAccount, hash string) (store.AdminAccount, error) {
+	if hash != "" {
+		if err := a.DB.SetPassword(ctx, account.ID, saved.ID, hash); err != nil {
+			return store.AdminAccount{}, adminError(err)
+		}
 		saved.Password = true
 	}
-	if !adminResult(w, err) {
-		return
-	}
-	a.notifyAccess(r, "account.changed", saved.ID, "")
-	if r.Method == http.MethodDelete {
-		a.Events.DeleteAccount(saved.ID)
-	} else {
-		a.Events.DisconnectAccount(saved.ID)
-	}
-	switch r.Method {
-	case http.MethodDelete:
-		w.WriteHeader(http.StatusNoContent)
-	case http.MethodPost:
-		plugin.JSON(w, http.StatusCreated, saved)
-	default:
-		plugin.JSON(w, http.StatusOK, saved)
-	}
+	a.notifyAccess(ctx, store.AccountChanged, saved.ID, "")
+	a.Events.DisconnectAccount(saved.ID)
+	return saved, nil
 }
 
-func (a API) adminGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		adminResult(w, store.ErrForbidden)
-		return
+func (a API) deleteAccount(ctx context.Context, account store.Account, in plugin.AccountID) (plugin.None, error) {
+	if err := administrators(account); err != nil {
+		return plugin.None{}, err
 	}
-	key := r.PathValue("group")
-	if r.Method == http.MethodDelete {
-		if adminResult(w, a.DB.DeleteGroup(r.Context(), session.Account.ID, key)) {
-			a.notifyAccess(r, "group.changed", 0, key)
-			w.WriteHeader(http.StatusNoContent)
-		}
-		return
+	saved, err := a.DB.SaveAdminAccount(ctx, account.ID, store.AdminAccount{ID: in.ID}, true)
+	if err != nil {
+		return plugin.None{}, adminError(err)
 	}
-	var group store.Group
-	if !plugin.Decode(w, r, &group) {
-		return
+	a.notifyAccess(ctx, store.AccountChanged, saved.ID, "")
+	a.Events.DeleteAccount(saved.ID)
+	return plugin.None{}, nil
+}
+
+type groupKey struct {
+	Key string `json:"-" path:"group"`
+}
+
+type groupEdit struct {
+	groupKey
+	store.Group
+}
+
+func (a API) addGroup(ctx context.Context, account store.Account, in store.Group) (store.Group, error) {
+	return a.saveGroup(ctx, account, groupEdit{groupKey{rand.Text()}, in})
+}
+
+func (a API) saveGroup(ctx context.Context, account store.Account, in groupEdit) (store.Group, error) {
+	if err := administrators(account); err != nil {
+		return store.Group{}, err
 	}
-	group.Name = strings.TrimSpace(group.Name)
+	group := in.Group
+	group.ID, group.Name = in.Key, strings.TrimSpace(group.Name)
 	if !group.Valid() {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a group name, valid model grants and only known features")
-		return
+		return store.Group{}, plugin.ToolError{Message: "Provide a group name, valid model grants and only known features"}
 	}
-	status := http.StatusOK
-	if key == "" {
-		key = rand.Text()
-		status = http.StatusCreated
+	if err := a.DB.SaveGroup(ctx, account.ID, group); err != nil {
+		return store.Group{}, adminError(err)
 	}
-	group.ID = key
-	if adminResult(w, a.DB.SaveGroup(r.Context(), session.Account.ID, group)) {
-		a.notifyAccess(r, "group.changed", 0, key)
-		plugin.JSON(w, status, group)
-	}
+	a.notifyAccess(ctx, store.GroupChanged, 0, group.ID)
+	return group, nil
 }
 
-func (a API) adminDefault(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct{ GroupID string }
-	if !plugin.Decode(w, r, &form) {
-		return
+func (a API) deleteGroup(ctx context.Context, account store.Account, in groupKey) (plugin.None, error) {
+	if err := administrators(account); err != nil {
+		return plugin.None{}, err
 	}
-	if adminResult(w, a.DB.SetDefaultGroup(r.Context(), session.Account.ID, form.GroupID)) {
-		a.notifyAccess(r, "group.default", 0, form.GroupID)
-		w.WriteHeader(http.StatusNoContent)
+	if err := a.DB.DeleteGroup(ctx, account.ID, in.Key); err != nil {
+		return plugin.None{}, adminError(err)
 	}
+	a.notifyAccess(ctx, store.GroupChanged, 0, in.Key)
+	return plugin.None{}, nil
 }
 
-func (a API) personalFeatures(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	// Uncensored is the one feature a person turns off for themselves; groups decide the rest.
-	var off struct {
-		UncensoredModels bool `json:"uncensoredModels"`
-	}
-	if !plugin.Decode(w, r, &off) {
-		return
-	}
-	account, err := a.DB.SetPersonalFeatures(r.Context(), session.Account.ID, map[string]bool{"uncensoredModels": off.UncensoredModels})
-	if lookup(w, err) {
-		a.Events.Publish(account.ID, "account.changed", map[string]int64{"accountId": account.ID})
-		plugin.JSON(w, http.StatusOK, account)
-	}
+type defaultGroup struct {
+	GroupID string `json:"groupId"`
 }
 
-func ptrValue(s *string) string {
-	if s == nil {
-		return ""
+func (a API) setDefaultGroup(ctx context.Context, account store.Account, in defaultGroup) (plugin.None, error) {
+	if err := a.DB.SetDefaultGroup(ctx, account.ID, in.GroupID); err != nil {
+		return plugin.None{}, adminError(err)
 	}
-	return *s
+	a.notifyAccess(ctx, store.GroupDefault, 0, in.GroupID)
+	return plugin.None{}, nil
+}
+
+// personalFeatures are those a person turns off for themselves, which is Uncensored alone; groups
+// decide the rest.
+type personalFeatures struct {
+	UncensoredModels bool `json:"uncensoredModels"`
+}
+
+func (a API) setPersonalFeatures(ctx context.Context, account store.Account, in personalFeatures) (store.Account, error) {
+	account, err := a.DB.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": in.UncensoredModels})
+	if err != nil {
+		return store.Account{}, itemError(err)
+	}
+	store.AccountChanged.Publish(a.Events.Publish, account.ID, store.AccessChange{AccountID: account.ID})
+	return account, nil
+}
+
+func orZero[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
 }

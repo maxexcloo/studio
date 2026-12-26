@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -195,11 +196,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		tasks = append(tasks, s.checkDaily)
 	}
 	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"},
-		Changed: func(account int64, change plugin.HideChange) { deps.Publish(account, "hides.changed", change) }}
+		Changed: func(account int64, change plugin.HideChange) { hidesChanged.Publish(deps.Publish, account, change) }}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"bookmark.changed", "follows.changed", "hides.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
 		Tools:      s.tools(),
 		Installs:   &plugin.Installs{Civitai: s.installLink},
@@ -210,8 +210,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: plugin.Handle(s.models)}, {Method: "GET", Path: "/models/{id}", Handler: plugin.Handle(s.detail)},
 			{Method: "GET", Path: "/media", Handler: plugin.Handle(s.browse)},
 			{Method: "POST", Path: "/media/{id}/import", Handler: plugin.HandleStatus(201, s.importMedia)},
-			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadataRoute},
-			{Method: "GET", Path: "/thumb", Handler: s.thumb},
+			{Method: "GET", Path: "/media/{id}/metadata", Handler: plugin.Raw[mediaRef, mediaMetadata]("json", s.metadataRoute)},
+			{Method: "GET", Path: "/thumb", Handler: plugin.Raw[thumbQuery, plugin.File]("binary", s.thumb)},
 			{Method: "GET", Path: "/enums", Handler: plugin.Handle(s.enums)},
 			{Method: "GET", Path: "/resources", Handler: plugin.Handle(s.resources)},
 			{Method: "GET", Path: "/comments", Handler: plugin.Handle(s.comments)},
@@ -222,8 +222,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/lists", Handler: plugin.Handle(s.createList)},
 			{Method: "PUT", Path: "/lists/{id}", Handler: plugin.Handle(s.renameList)},
 			{Method: "DELETE", Path: "/lists/{id}", Handler: plugin.Handle(s.deleteList)},
-			{Method: "GET", Path: "/sync", Handler: plugin.Handle(s.sync)}, {Method: "PUT", Path: "/sync", Handler: s.connect},
-			{Method: "POST", Path: "/sync", Handler: plugin.HandleStatus(202, s.syncNow)}, {Method: "DELETE", Path: "/sync", Handler: s.disconnect},
+			{Method: "GET", Path: "/sync", Handler: plugin.Handle(s.sync)}, {Method: "PUT", Path: "/sync", Handler: plugin.Handle(s.connect)},
+			{Method: "POST", Path: "/sync", Handler: plugin.HandleStatus(202, s.syncNow)}, {Method: "DELETE", Path: "/sync", Handler: plugin.Handle(s.disconnect)},
 			{Method: "GET", Path: "/pages", Handler: plugin.Handle(s.listPages)},
 			{Method: "PUT", Path: "/pages/{id}", Handler: plugin.Handle(s.savePage)},
 			{Method: "DELETE", Path: "/pages/{id}", Handler: plugin.Handle(s.deletePage)},
@@ -236,6 +236,25 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: plugin.Handle(s.hiding.Unhide)},
 		},
 	}, nil
+}
+
+var (
+	bookmarksChanged = events.Of[struct{}]("civitai.bookmark.changed")
+	followsChanged   = events.Of[followChange]("civitai.follows.changed")
+	hidesChanged     = events.Of[plugin.HideChange]("civitai.hides.changed")
+	pagesChanged     = events.Of[pageChange]("civitai.pages.changed")
+	syncChanged      = events.Of[struct{}]("civitai.sync.changed")
+	updatesChecked   = events.Of[struct{}]("civitai.updates.checked")
+)
+
+type followChange struct {
+	Action   string `json:"action"`
+	Username string `json:"username"`
+}
+
+type pageChange struct {
+	Action string `json:"action"`
+	ID     string `json:"id"`
 }
 
 // modelTypes are Civitai's names for the kinds of model Studio browses.

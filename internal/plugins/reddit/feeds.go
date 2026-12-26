@@ -102,6 +102,6 @@ func (s *service) saveFeeds(ctx context.Context, a store.Account, input feedsFor
 	if err != nil {
 		return feedList{}, err
 	}
-	s.Publish(a.ID, "feeds.changed", map[string]string{"action": "saved"})
+	feedsChanged.Publish(s.Publish, a.ID, feedsChange{"saved"})
 	return s.listFeeds(ctx, a, plugin.None{})
 }

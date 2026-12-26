@@ -139,9 +139,9 @@ func (l library) merge(ctx context.Context, a store.Account, form mergeForm) (En
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
-	l.changed(ctx, "item.saved", saved)
+	l.changed(ctx, itemSaved, saved)
 	for _, r := range removed {
-		l.changed(ctx, "item.deleted", r)
+		l.changed(ctx, itemDeleted, r)
 	}
 	return saved, nil
 }
