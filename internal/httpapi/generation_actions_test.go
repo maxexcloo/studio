@@ -106,6 +106,14 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if params := apitest.RequestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
+	repeated, _ := recreate(t, f, queue.Reuse{Kind: "video", Model: radiancefake.VideoModel, Prompts: []string{"dawn", " ", "dusk"}, Count: 2}, item.ID)
+	ran := []string{}
+	for _, job := range repeated {
+		ran = append(ran, string(apitest.RequestOf(t, f, job.ID)["prompt"]))
+	}
+	if want := []string{`"dawn"`, `"dawn"`, `"dusk"`, `"dusk"`}; !slices.Equal(ran, want) {
+		t.Fatalf("each prompt's video should run Count times: %v", ran)
+	}
 	const animate = "/api/plugins/chat/animate"
 	body := func(extra string) string {
 		return fmt.Sprintf(`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"seconds":5%s}`, item.ID, radiancefake.VideoModel, extra)
