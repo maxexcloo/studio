@@ -324,6 +324,9 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 			draft := p.input()
 			draft.Version = p.Version
 			draft.Brief.Avoid = strings.TrimPrefix(draft.Brief.Avoid+", "+issue.avoid, ", ")
+			if len(draft.Brief.Avoid) > 2048 {
+				continue
+			}
 			out = append(out, proposal{by: "dream", Kind: "brief", key: "issue:" + strconv.FormatInt(id, 10) + ":" + issue.avoid,
 				Title: "Avoid " + issue.avoid + " in " + p.Name, Why: fmt.Sprintf("You reported %s in %d of its results", issue.avoid, len(evidence)),
 				ProjectID: &id, Draft: draft, Evidence: evidence})
@@ -548,9 +551,11 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 					break
 				}
 			}
-			if chat.ids, chat.prompts, err = pairs(ctx, tx, `SELECT id,prompt FROM media WHERE account_id=? AND origin='chat' AND origin_ref=?
-				AND verdict='star' AND deleted_at IS NULL AND prompt<>'' ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {
-				return err
+			if chat.id != "" {
+				if chat.ids, chat.prompts, err = pairs(ctx, tx, `SELECT id,prompt FROM media WHERE account_id=? AND origin='chat' AND origin_ref=?
+					AND verdict='star' AND deleted_at IS NULL AND prompt<>'' ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {
+					return err
+				}
 			}
 		}
 		likes, err := tx.QueryContext(ctx, `SELECT id,prompt FROM media WHERE account_id=? AND verdict='star' AND deleted_at IS NULL
@@ -587,7 +592,20 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			Skip             bool
 			Field, Text, Why string
 		}) string {
-			if !reply.Skip && (reply.Text == "" || len(reply.Text) > 2048) {
+			if reply.Skip {
+				return ""
+			}
+			reply.Field = strings.ToLower(strings.TrimSpace(reply.Field))
+			reply.Text = strings.TrimSpace(reply.Text)
+			limit := 2048
+			switch reply.Field {
+			case "description":
+				limit = maxDescription
+			case "styles", "avoid":
+			default:
+				return `Set "field" to "description", "styles" or "avoid", or reply {"skip":true}.`
+			}
+			if reply.Text == "" || len(reply.Text) > limit {
 				return `Your reply had no usable "text".`
 			}
 			return ""
@@ -623,12 +641,15 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			prompts.JSON(`{`+newProject+`}`),
 			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
 			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
-		reply, err := askDraft(ctx, s, a, instruction, func(*struct {
+		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
 			Skip                                  bool
 			Name, Description, Styles, Scope, Why string
 			Examples                              []string
 		}) string {
-			return ""
+			if reply.Skip {
+				return ""
+			}
+			return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
 		})
 		if err != nil && !errors.Is(err, radiance.ErrUnusable) {
 			return out, err
@@ -661,13 +682,29 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		strings.Join(names, ", ") + ")" + unlike + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
 		prompts.JSON(`{"projects": [{`+newProject+`, "results": [<numbers>]}]}`) +
 		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
+	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
 		Projects []struct {
 			Name, Description, Styles, Scope, Why string
 			Examples                              []string
 			Results                               []int
 		}
 	}) string {
+		if len(reply.Projects) == 0 {
+			return ""
+		}
+		idea := reply.Projects[0]
+		if problem := checkNewProject(idea.Name, idea.Description, idea.Styles, idea.Examples, names); problem != "" {
+			return problem
+		}
+		var seen []int
+		for _, n := range idea.Results {
+			if n >= 1 && n <= len(liked) && !slices.Contains(seen, n) {
+				seen = append(seen, n)
+			}
+		}
+		if len(seen) < 4 {
+			return `List at least four distinct prompt numbers in "results", or reply {"projects":[]}.`
+		}
 		return ""
 	})
 	if errors.Is(err, radiance.ErrUnusable) {
@@ -710,6 +747,9 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
+	if s.Assistant == nil || s.Radiance == nil {
+		return *new(T), errNoWriter
+	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -811,9 +851,10 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	var text string
 	if err == nil {
 		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(ctx, s.Models.Vision, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
-				prompts.JSON(`{"score": 7, "note": "<one short line on what misses or works>"}`)+"\nBrief: "+b.Description+
-				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
+			prompt := prompts.Lines("Score how well this image meets the brief from 1 (misses it) to 10 (meets it).",
+				prompts.JSON(`{"score": 7, "note": "<one short line on what misses or works>"}`),
+				prompts.Data("the brief below")) + "\n" + strings.Join(b.lines(), "\n")
+			text, err = s.Radiance.Vision(ctx, s.Models.Vision, prompt, []string{image})
 			return err
 		})
 	}

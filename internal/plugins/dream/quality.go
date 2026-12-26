@@ -197,6 +197,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 }
 
 func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note, fault string, at time.Time) error {
+	note, fault = cleanNone(note), cleanNone(fault)
 	if m.Placement > placementPoor {
 		fault = ""
 	}
@@ -205,8 +206,16 @@ func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note, faul
 		placement=excluded.placement,lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,
 		adherence=excluded.adherence,note=excluded.note,placement_fault=excluded.placement_fault,scored_at=excluded.scored_at`,
 		media, m.Artefacts, m.Anatomy, m.Placement, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
-		radiance.Truncate(strings.TrimSpace(note), 300), radiance.Truncate(strings.TrimSpace(fault), 300), at.UnixMilli())
+		radiance.Truncate(note, 300), radiance.Truncate(fault, 300), at.UnixMilli())
 	return err
+}
+
+func cleanNone(text string) string {
+	text = strings.TrimSpace(text)
+	if strings.EqualFold(text, "none") || strings.EqualFold(text, "n/a") {
+		return ""
+	}
+	return text
 }
 
 // checked is one checked image with what made it.

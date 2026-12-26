@@ -68,12 +68,15 @@ func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, take
 	instruction := prompts.Lines("These describe pictures a person saved while browsing other sites, newest first. Only if a clear idea recurs across at least four of them that is distinct from existing projects ("+
 		strings.Join(names, ", ")+")"+unlike+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
 		prompts.JSON(`{`+newProject+`}`), whySpelling, prompts.Data("the descriptions")) + "\n" + list.String()
-	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
+	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
 		Skip                                  bool
 		Name, Description, Styles, Scope, Why string
 		Examples                              []string
 	}) string {
-		return ""
+		if reply.Skip {
+			return ""
+		}
+		return checkNewProject(reply.Name, reply.Description, reply.Styles, reply.Examples, names)
 	})
 	if errors.Is(err, radiance.ErrUnusable) || err == nil && reply.Skip {
 		return nil, nil

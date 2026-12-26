@@ -461,6 +461,9 @@ func (w writing) problem(prompt string) string {
 	if len(listed.FindAllString(prompt, 2)) > 1 {
 		return "Your prompt is a list; describe one single picture of one moment in plain prose."
 	}
+	if found := prompts.RefersBack(prompt); found != "" {
+		return `Your prompt refers to another prompt ("` + found + `"); write it to stand on its own.`
+	}
 	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
 		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
 	}
@@ -758,6 +761,8 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 			return "Your reply had no prompt."
 		case normalised(written.Prompt) == normalised(w.source):
 			return "Your prompt is the source prompt unchanged; apply the change."
+		case w.mode != "edit" && prompts.RefersBack(written.Prompt) != "":
+			return `Your prompt refers to another prompt ("` + prompts.RefersBack(written.Prompt) + `"); write it to stand on its own.`
 		case excluded(written.Prompt, w.excluded):
 			return "Your prompt includes something their taste says never to include."
 		}
@@ -789,10 +794,12 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}
 	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. Keep the exact same core subject, appearance, clothing, pose, setting, lighting and framing so models are compared fairly; change only the format, phrasing and structure to suit this model. Remove idioms that harm this model (such as smartphone/amateur/grain degradation phrases or tag lists when its guide calls for clean descriptive prose, or negations when its guide forbids them)."
+	craft := ""
 	if !sameScene {
 		goal = "Write a fresh variation of this loved image idea for the image model " + targetModel + " following its prompting guide below. Keep the subject and visual appeal the person loved, vary the pose, framing, setting detail or moment, and match this model's exact format and conventions. Remove idioms that harm this model."
+		craft = prompts.Craft
 	}
-	system := prompts.Lines(goal, prompts.Data("the prompt"), contentRule(a.Access.Features["uncensoredModels"]),
+	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), contentRule(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(targetModel, guides))
 	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
@@ -800,6 +807,10 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		switch {
 		case written.Prompt == "":
 			return "Your reply had no prompt."
+		case !sameScene && normalised(written.Prompt) == normalised(sourcePrompt):
+			return "Your prompt is the original unchanged; write a fresh variation."
+		case prompts.RefersBack(written.Prompt) != "":
+			return `Your prompt refers to another prompt ("` + prompts.RefersBack(written.Prompt) + `"); write it to stand on its own.`
 		case excluded(written.Prompt, never):
 			return "Your prompt includes something their taste says never to include."
 		}
@@ -1127,7 +1138,13 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if c.Source == "extend" && normalised(h3.Descriptive(written.Prompt)) == normalised(h3.Descriptive(sourcePrompt)) {
 			return "Your prompt repeats the previous clip's prompt; continue from where it ended with new action instead of replaying it."
 		}
-		if i := slices.IndexFunc(w.avoided, func(phrase string) bool { return excluded(written.Prompt, []string{phrase}) }); i >= 0 {
+		given := sourcePrompt + " " + w.context
+		if brief.Opening != nil {
+			given += " " + brief.Opening.Caption
+		}
+		if i := slices.IndexFunc(w.avoided, func(phrase string) bool {
+			return excluded(written.Prompt, []string{phrase}) && !excluded(given, []string{phrase})
+		}); i >= 0 {
 			return `Your prompt includes "` + w.avoided[i] + `", which their taste dislikes; rewrite it without that.`
 		}
 		return ""
@@ -1198,7 +1215,8 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	}
 	targetFamily, sourceFamily := familyOf(in.Model), familyOf(sourceModel)
 	needsH3 := targetFamily == motion.H3Family && !strings.Contains(c.Prompt, "integrated_multimodal_description:")
-	if !needsH3 && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+	leavesH3 := targetFamily != motion.H3Family && strings.Contains(c.Prompt, "integrated_multimodal_description:")
+	if !needsH3 && !leavesH3 && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
 		return
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
@@ -1206,13 +1224,24 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
 	capabilities, _ := library.Capabilities(ctx, s.Store, models)
-	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never}
+	theme := c.Prompt
+	if strings.Contains(c.Prompt, "[Shot 2]") {
+		theme += " multiple shots"
+	}
+	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Theme: theme, Guides: guides, Never: never}
 	if len(in.References) > 0 {
 		brief.Opening = &store.Media{Kind: "image"}
 	}
+	if slices.Contains(in.Roles, "end") {
+		brief.Closing = &store.Media{Kind: "image"}
+	}
 	goal := "Rewrite this video prompt for the video model " + in.Model + " in its required format. Keep the exact same subject, action, mood, camera move, and sound; change only the format and structure to fit this model."
 	if targetFamily == motion.H3Family {
-		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (starting with [Shot 1] and referencing <Picture 1> when there is a first frame), overall_soundscape:, and non_diegetic_music: (N/A unless the source asks for music). Studio adds H3's first-frame line itself, so don't write it."
+		closing := ""
+		if brief.Closing != nil {
+			closing = " and ending on <Picture 2>"
+		}
+		goal += "\nUse MiniMax H3's three sections in order: integrated_multimodal_description: (starting with [Shot 1], referencing <Picture 1> when there is a first frame" + closing + "), overall_soundscape:, and non_diegetic_music: (N/A unless the source asks for music). Studio adds H3's first-frame line itself, so don't write it."
 	} else {
 		goal += "\nWrite one clean present-tense paragraph without H3 section labels, [Shot] markers, <Picture 1> tags, or <d> dialogue tags."
 	}
@@ -1223,8 +1252,8 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		if problem := brief.Check(written); problem != "" {
 			return problem
 		}
-		if excluded(written.Prompt, never) {
-			return "Your prompt includes something their taste says never to include."
+		if targetFamily != motion.H3Family && (h3.Descriptive(written.Prompt) != written.Prompt || strings.Contains(written.Prompt, "<Picture ")) {
+			return "Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph."
 		}
 		return ""
 	})
@@ -1317,11 +1346,6 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 		return "", false, nil
 	}
 	return radiance.WithoutThinking(reply.Content), true, nil
-}
-
-// writerSampling samples Dream's idea writers freely, so ideas vary, and caps their replies.
-func writerSampling(ctx context.Context) context.Context {
-	return radiance.WithTemperature(radiance.WithMaxTokens(ctx, writerTokens), 1)
 }
 
 const (

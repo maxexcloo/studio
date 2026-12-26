@@ -224,8 +224,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 // completePrompt applies Taste's Always phrases without corrupting MiniMax H3's trailing
 // overall_soundscape / non_diegetic_music sections.
 func completePrompt(s taste.Steering, prompt string) string {
-	if i := strings.Index(prompt, "\n\noverall_soundscape:"); i >= 0 {
-		return s.Complete(prompt[:i]) + prompt[i:]
+	if i := strings.Index(prompt, "\noverall_soundscape:"); i >= 0 {
+		cut := i
+		for cut > 0 && prompt[cut-1] == '\n' {
+			cut--
+		}
+		return s.Complete(prompt[:cut]) + prompt[cut:]
 	}
 	return s.Complete(prompt)
 }
