@@ -87,6 +87,14 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	return f, nil
 }
 
+// Close releases the underlying media directory handle.
+func (f *Files) Close() error {
+	if f.dir == nil {
+		return nil
+	}
+	return f.dir.Close()
+}
+
 func thumbnail(ctx context.Context, input, output string) error {
 	return webp(ctx, input, output, 512, 75)
 }

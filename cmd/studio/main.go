@@ -173,6 +173,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err != nil {
 		return err
 	}
+	defer files.Close()
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
 	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)

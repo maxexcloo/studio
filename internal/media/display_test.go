@@ -37,6 +37,7 @@ func TestDisplayCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	made := 0
 	files.display = func(ctx context.Context, input, output string) error {
 		made++
@@ -111,6 +112,7 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { _ = files.Close() })
 		files.thumbnail = func(_ context.Context, _, output string) error {
 			return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 		}
@@ -220,6 +222,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
@@ -285,6 +288,7 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
@@ -305,8 +309,8 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = files.Display(ctx, item)
-	// ffmpeg's own complaint follows its exit status.
-	if !errors.Is(err, ErrNoDisplay) || !regexp.MustCompile(`exit status \d+: \S`).MatchString(err.Error()) {
+	// ffmpeg's own complaint follows its exit status (decimal on Unix, hex on Windows for negative codes).
+	if !errors.Is(err, ErrNoDisplay) || !regexp.MustCompile(`exit status (?:0x[0-9a-f]+|\d+): \S`).MatchString(err.Error()) {
 		t.Fatalf("first display = %v", err)
 	}
 	if _, err := files.Display(ctx, item); !errors.Is(err, ErrNoDisplay) || made != 1 {
@@ -327,6 +331,7 @@ func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer files.Close()
 	a, err := db.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)

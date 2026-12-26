@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -67,11 +68,16 @@ func TestSQLiteFileURI(t *testing.T) {
 
 func TestOpenHandlesSpacesAndSpecialCharacters(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join(t.TempDir(), "my dir #1?%20")
+	sub, name := "my dir #1?%20", "studio#1?%25.sqlite"
+	if runtime.GOOS == "windows" {
+		// '?' is forbidden in Windows filenames.
+		sub, name = "my dir #1 %20", "studio#1%25.sqlite"
+	}
+	dir := filepath.Join(t.TempDir(), sub)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "studio#1?%25.sqlite")
+	path := filepath.Join(dir, name)
 	s, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open(%q): %v", path, err)

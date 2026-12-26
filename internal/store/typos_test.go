@@ -14,6 +14,7 @@ func TestGallerySearchForgivesTypos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.Close()
 	account, err := s.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)

@@ -33,6 +33,7 @@ func cleaner(t *testing.T) (*Files, func(name string, data []byte) store.Media) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = files.Close() })
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
