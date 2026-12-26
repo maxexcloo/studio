@@ -273,7 +273,7 @@ func defaultPartialImages(job store.Job, request map[string]json.RawMessage, car
 	var steps int
 	_ = json.Unmarshal(request["num_inference_steps"], &steps)
 	if steps <= 0 {
-		steps = cmp.Or(card.Capabilities.ImageFixedSteps, card.Capabilities.ImageDefaultSteps)
+		steps = cmp.Or(card.Capabilities.ImageFixedSteps, int(requestDefault(card, "num_inference_steps")), card.Capabilities.ImageDefaultSteps)
 	}
 	switch {
 	case job.Origin == "chat" && steps > 0 && steps <= 10:

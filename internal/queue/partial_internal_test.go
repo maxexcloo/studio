@@ -28,6 +28,11 @@ func TestDefaultPartialImages(t *testing.T) {
 		{"composer standard 25 steps", store.Job{Origin: store.OriginComposer}, nil, card(0, 25), 3},
 		{"composer turbo 8 steps", store.Job{Origin: store.OriginComposer}, nil, card(0, 8), 1},
 		{"composer lightning 4 steps", store.Job{Origin: store.OriginComposer}, nil, card(4, 0), 0},
+		{"composer request_defaults 8 steps", store.Job{Origin: store.OriginComposer}, nil, func() radiance.Model {
+			m := card(0, 25)
+			m.RequestDefaults = map[string]json.RawMessage{"num_inference_steps": json.RawMessage("8")}
+			return m
+		}(), 1},
 		{"composer request 8 steps override", store.Job{Origin: store.OriginComposer}, map[string]json.RawMessage{"num_inference_steps": json.RawMessage("8")}, card(0, 25), 1},
 		{"chat turbo 8 steps", store.Job{Origin: "chat"}, nil, card(0, 8), 0},
 		{"chat standard 25 steps", store.Job{Origin: "chat"}, nil, card(0, 25), 1},
