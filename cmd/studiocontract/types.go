@@ -116,7 +116,11 @@ func (w *wire) fields(t reflect.Type, request bool) map[string]string {
 		}
 		value := w.typeScript(f.Type, request)
 		optional := strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
-		if optional && !request {
+		switch {
+		case !optional || request:
+		case f.Type.Kind() == reflect.Pointer:
+			value = w.typeScript(f.Type.Elem(), request)
+		default:
 			value = strings.TrimSuffix(value, " | null")
 		}
 		if strings.Contains(options, "string") {
