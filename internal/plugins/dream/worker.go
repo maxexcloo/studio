@@ -183,10 +183,9 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		for _, c := range changes {
 			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
 			if c.Status == "ready" && s.Models.Vision != "" {
+				// qualityStep also scores project-brief adherence and gallery captions in one vision
+				// call, signalling s.reviews only if brief_score was omitted.
 				s.quality.signal(account)
-				if c.Project {
-					s.reviews.signal(account)
-				}
 			}
 		}
 		if slices.ContainsFunc(changes, func(c change) bool { return c.Status == "withdrawn" }) {

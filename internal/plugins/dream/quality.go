@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -65,11 +66,14 @@ func (m marks) valid() bool {
 	return !slices.ContainsFunc(append(m.list(), m.Placement), func(v float64) bool { return v < 1 || v > 10 })
 }
 
-const qualityReply = `{"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"}`
+const qualityReply = `"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"`
 
-// qualityCheck asks for an image's marks against the prompt that made it.
-func qualityCheck(prompt string) string {
-	return prompts.Lines("Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
+// qualityCheck asks for an image's marks against the prompt that made it, and—in the same vision
+// call when requested—also scores project-brief adherence and writes the gallery title, caption
+// and tags so each Dream image needs one vision pass instead of up to three.
+func qualityCheck(prompt string, projectBrief *brief, wantCaption bool) string {
+	lines := []string{
+		"Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
 		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
@@ -77,7 +81,42 @@ func qualityCheck(prompt string) string {
 		"- sharpness: the subject is in focus, without unwanted blur or haze.",
 		"- composition: the framing and cropping suit the subject.",
 		"- adherence: it shows what the prompt describes, with nothing important missing or changed.",
-		prompts.JSON(qualityReply), prompts.Data("the prompt below")) + "\nPrompt: " + prompt
+	}
+	shape := qualityReply
+	if projectBrief != nil {
+		lines = append(lines, "- brief_score: how well this image meets the project brief below from 1 (misses it) to 10 (meets it).",
+			"- brief_note: one short line on what misses or works against the brief.")
+		shape += `, "brief_score": 1-10, "brief_note": "<one short line on what misses or works>"`
+	}
+	if wantCaption {
+		lines = append(lines, "- title: a plain title of at most six words for a searchable media library.",
+			"- caption: one or two plain sentences on what is visible: subject, setting, composition, lighting and style.",
+			"- tags: up to 15 short lowercase tags of one or two words each for what is visible.")
+		shape += `, "title": "...", "caption": "...", "tags": ["..."]`
+	}
+	lines = append(lines, prompts.JSON("{"+shape+"}"), prompts.Data("the prompt and brief below"))
+	out := prompts.Lines(lines...) + "\nPrompt: " + prompt
+	if projectBrief != nil {
+		out += "\n" + strings.Join(projectBrief.lines(), "\n")
+	}
+	return out
+}
+
+func cleanDescription(title, caption string, tags []string) (store.Description, bool) {
+	d := store.Description{
+		Title:   radiance.Truncate(strings.TrimSpace(title), 80),
+		Caption: radiance.Truncate(strings.TrimSpace(caption), 600),
+		Tags:    []string{},
+	}
+	seen := map[string]bool{}
+	for _, tag := range tags {
+		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
+		if tag != "" && utf8.RuneCountInString(tag) <= 40 && !seen[tag] && len(d.Tags) < 15 {
+			seen[tag] = true
+			d.Tags = append(d.Tags, tag)
+		}
+	}
+	return d, d.Caption != ""
 }
 
 // unchecked selects from the images still waiting for a check at time ?1, as c (card) and x (media).
@@ -103,14 +142,17 @@ func (s *service) qualityStartup(ctx context.Context) error {
 }
 
 // qualityStep checks the account's next image, newest first, then queues the next: one vision
-// request with a thumbnail of at most 1 MiB and a short JSON reply. Images older than a day are
-// caught up at most reviewBackfill a day.
+// request with a thumbnail of at most 1 MiB and a structured JSON reply that also performs
+// project-brief review and gallery captioning in the same pass when needed. Images older than a
+// day are caught up at most reviewBackfill a day.
 func (s *service) qualityStep(ctx context.Context, account int64) error {
 	ctx = radiance.WithJob(ctx, "quality")
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
-	var prompt string
+	var prompt, described string
+	var b brief
+	var needsReview bool
 	var next *int64
 	var waiting bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -124,8 +166,13 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
 		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
-		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt)`+unchecked+
-			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).Scan(&mediaID, &cardID, &prompt)
+		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt),x.described,
+			coalesce((SELECT p.description FROM dream_projects p WHERE p.id=c.project_id),''),
+			coalesce((SELECT p.styles FROM dream_projects p WHERE p.id=c.project_id),''),
+			coalesce((SELECT p.avoid FROM dream_projects p WHERE p.id=c.project_id),''),
+			c.project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id AND m.ai_score IS NOT NULL)`+unchecked+
+			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).
+			Scan(&mediaID, &cardID, &prompt, &described, &b.Description, &b.Styles, &b.Avoid, &needsReview)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -151,11 +198,20 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
+	var projectBrief *brief
+	if needsReview && b.Description != "" {
+		projectBrief = &b
+	}
+	wantCaption := s.Gallery != nil && s.Switches.Captions && described != s.Gallery.Version
+	tokens := 400
+	if projectBrief != nil || wantCaption {
+		tokens = 650
+	}
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
 		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt)), []string{image})
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt), projectBrief, wantCaption), []string{image}, tokens)
 			return err
 		})
 	}
@@ -167,7 +223,12 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		marks
 		Artifacts      float64
 		Note           string
-		PlacementFault string `json:"placement_fault"`
+		PlacementFault string   `json:"placement_fault"`
+		BriefScore     int      `json:"brief_score"`
+		BriefNote      string   `json:"brief_note"`
+		Title          string   `json:"title"`
+		Caption        string   `json:"caption"`
+		Tags           []string `json:"tags"`
 	}
 	if err == nil {
 		err = radiance.ReplyJSON(text, &reply)
@@ -182,10 +243,40 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 				ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+1,due=?2+60000*(1<<attempts)`, mediaID, now.Add(time.Minute).UnixMilli())
 			return err
 		})
+		if err == nil && projectBrief != nil && s.reviews != nil {
+			s.reviews.signal(account)
+		}
 	} else {
+		reviewed := projectBrief != nil && reply.BriefScore >= 1 && reply.BriefScore <= 10
+		briefNote := radiance.Truncate(strings.TrimSpace(reply.BriefNote), 300)
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			return saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now)
+			if err := saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now); err != nil {
+				return err
+			}
+			if reviewed {
+				_, err = tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note,ai_reviewed_at) VALUES (?,?,?,?,?)
+					ON CONFLICT(card_id,media_id) DO UPDATE SET ai_score=excluded.ai_score,ai_note=excluded.ai_note,ai_reviewed_at=excluded.ai_reviewed_at`,
+					cardID, mediaID, reply.BriefScore, briefNote, now.UnixMilli())
+				return err
+			}
+			return nil
 		})
+		if err == nil && reviewed {
+			s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": mediaID, "aiScore": reply.BriefScore})
+			if reply.BriefScore <= missScore && s.proposals != nil {
+				s.proposals.signal(account)
+			}
+		} else if err == nil && projectBrief != nil && s.reviews != nil {
+			// Fall back to the standalone review pass if the vision model omitted brief_score.
+			s.reviews.signal(account)
+		}
+		if err == nil && wantCaption {
+			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
+				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version, desc); derr == nil && !saved.Hidden {
+					s.PublishCore(saved.AccountID, "media.updated", saved)
+				}
+			}
+		}
 		if err == nil && reply.Placement <= placementRemake {
 			err = s.remake(ctx, account, cardID, item.Model, reply.PlacementFault)
 		}

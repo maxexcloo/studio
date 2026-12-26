@@ -398,13 +398,19 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 	return nil
 }
 
-// write asks the assistant model for a title, caption and tags from prompt, or a resident Radiance
-// model as Background paces it while that is out; ok is false when none was ready, Radiance was
-// busy or the reply was unusable twice.
+// write asks a free resident Radiance chat model for a title, caption and tags from prompt when
+// Studio's queue is idle, falling back to the cloud assistant model (or a resident local model
+// while cloud is out); ok is false when none was ready, Radiance was busy or the reply was
+// unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if idle, ierr := s.db.QueueIdle(ctx); ierr == nil && idle {
+			if reply, rerr := s.resident(ctx, account, messages); rerr == nil {
+				return reply, nil
+			}
+		}
 		model, _ := s.assistant.For(ctx)
 		reply, ok, err := s.assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages)
 		if !ok && err == nil {

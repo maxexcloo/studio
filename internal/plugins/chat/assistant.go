@@ -1067,7 +1067,16 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		s.mu.Unlock()
 		return
 	}
+	// Non-blocking slot acquisition prevents large batches (e.g. 20 images) from queueing 20
+	// speculative cloud vision calls while still warming single results immediately.
+	select {
+	case s.preloadSem <- struct{}{}:
+	default:
+		s.mu.Unlock()
+		return
+	}
 	s.wg.Go(func() {
+		defer func() { <-s.preloadSem }()
 		a, err := s.Store.EnabledAccount(s.Context, account)
 		if err != nil || !a.Access.Features["promptAssistant"] {
 			return
@@ -1076,18 +1085,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		if _, ok := s.saved.get(key); ok {
 			return
 		}
-		// Acquire the concurrency slot before marking the key in-flight so interactive requests
-		// are never held behind queued speculative preloads.
-		select {
-		case s.preloadSem <- struct{}{}:
-			defer func() { <-s.preloadSem }()
-		case <-s.Context.Done():
-			return
-		}
 		if !writes() {
-			return
-		}
-		if _, ok := s.saved.get(key); ok {
 			return
 		}
 		if gen, started := s.saved.start(key); started {
