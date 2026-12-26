@@ -180,6 +180,35 @@ func TestMigrationsApplyByName(t *testing.T) {
 	if err != nil || versions.Plugins["fixture"] != 3 || versions.Store == 0 {
 		t.Fatalf("unexpected schema versions %+v: %v", versions, err)
 	}
+
+	// A CRLF history.sql (as from a Windows checkout) keeps clean names and pairs with later files.
+	crlf := fstest.MapFS{
+		"baseline.sql": {Data: []byte("CREATE TABLE crlf_a (id INTEGER);\r\nCREATE TABLE crlf_b (id INTEGER);\r\n")},
+		"history.sql":  {Data: []byte("-- migration: 001_a.sql\r\nCREATE TABLE crlf_a (id INTEGER);\r\n\r\n-- migration: 002_b.sql\r\nCREATE TABLE crlf_b (id INTEGER);\r\n")},
+		"003_c.sql":    table("crlf_c"),
+	}
+	if err := db.MigratePlugin(ctx, "crlf", crlf); err != nil {
+		t.Fatalf("baseline + incremental with CRLF history: %v", err)
+	}
+	if err := db.MigratePlugin(ctx, "crlf", crlf); err != nil {
+		t.Fatalf("re-running CRLF history: %v", err)
+	}
+	var names []string
+	rows, err := db.read.QueryContext(ctx, "SELECT name FROM schema_migrations WHERE scope='crlf' ORDER BY name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	if !slices.Equal(names, []string{"001_a.sql", "002_b.sql", "003_c.sql"}) {
+		t.Fatalf("recorded CRLF migration names = %q", names)
+	}
 }
 
 // Deleting an item or a Dream card must find what references it by index, since a scan of a
