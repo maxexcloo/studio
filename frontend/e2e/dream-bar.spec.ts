@@ -25,12 +25,16 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
     sourceGroup,
     status: "ready",
   });
-  const all = [card(1, "image", "explore", "ideas"), card(2, "video", "comparison", "comparisons")];
+  const all = [
+    card(1, "image", "explore", "ideas"),
+    card(3, "image", "explore", "ideas"),
+    card(2, "video", "comparison", "comparisons"),
+  ];
   const asked: URLSearchParams[] = [];
   await page.route("**/api/plugins/dream/count", (route) =>
     route.fulfill({
       json: {
-        image: { comparisons: 0, failed: 0, pending: 0, ready: 1 },
+        image: { comparisons: 0, failed: 0, pending: 0, ready: 2 },
         video: { comparisons: 1, failed: 0, pending: 0, ready: 0 },
       },
     }),
@@ -38,11 +42,15 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   await page.route("**/api/plugins/dream/cards?*", (route) => {
     const q = new URL(route.request().url()).searchParams;
     asked.push(q);
-    const cards = all.filter(
+    const filtered = all.filter(
       (c) =>
         (!q.get("kind") || c.kind === q.get("kind")) &&
         (!q.get("source") || c.sourceGroup === q.get("source")),
     );
+    const cards =
+      q.get("sort") === "oldest"
+        ? filtered.toSorted((a, b) => a.id - b.id)
+        : filtered.toSorted((a, b) => b.id - a.id);
     return route.fulfill({
       json: {
         cards,
@@ -65,10 +73,13 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
-  // Images is the default with its ready count; Sort sits directly left of More, and the bar has no Pause or Resume of its own.
+  // Images is the default with its ready count; Filters sits left of Undo; Sort sits directly left of More.
   const imagesBtn = page.getByRole("button", { name: /^Images\b/ });
-  await expect(imagesBtn).toContainText("1");
+  await expect(imagesBtn).toContainText("2");
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
+  const filtersBox = (await page.getByRole("button", { name: "Filters" }).boundingBox())!;
+  const undoBox = (await page.getByRole("button", { name: "Undo" }).first().boundingBox())!;
+  expect(filtersBox.x + filtersBox.width).toBeLessThanOrEqual(undoBox.x + 2);
   const sortBox = (await page.getByRole("button", { name: "Sort" }).boundingBox())!;
   const moreBox = (await page.getByRole("button", { name: "More" }).boundingBox())!;
   expect(sortBox.x + sortBox.width).toBeLessThanOrEqual(moreBox.x + 2);
@@ -76,7 +87,7 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
 
   await imagesBtn.click();
   await expect(page.getByRole("menuitemradio", { name: /^All\b/ })).toHaveCount(0);
-  await expect(page.getByRole("menuitemradio", { name: /^Images\b/ })).toContainText("1");
+  await expect(page.getByRole("menuitemradio", { name: /^Images\b/ })).toContainText("2");
   await expect(page.getByRole("menuitemradio", { name: /^Videos\b/ })).toContainText("1");
   await page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
   await expect(face).toContainText("Bar card 2");
@@ -91,13 +102,20 @@ test("Dream's bar defaults to Images, narrows by kind and source, sorts, and pau
   await page.getByRole("radio", { name: "New Ideas" }).click();
   await expect.poll(() => asked.at(-1)?.get("source")).toBe("ideas");
   await page.keyboard.press("Escape");
-  await expect(face).toContainText("Bar card 1");
+  await expect(face).toContainText("Bar card 3");
   await expect(page.getByText("Bar card 2")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Images\b/ })).toContainText("1");
+  await expect(page.getByRole("button", { name: /^Images\b/ })).toContainText("2");
 
+  // Changing sort updates the shown card immediately instead of staying pinned on the previous top card.
   await page.getByRole("button", { name: "Sort" }).click();
   await page.getByRole("menuitemradio", { name: "Oldest First" }).click();
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("oldest");
+  await expect(face).toContainText("Bar card 1");
+
+  await page.getByRole("button", { name: "Sort" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest First" }).click();
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("newest");
+  await expect(face).toContainText("Bar card 3");
 
   // Pause or Resume, as Dream is.
   const toggled = page.waitForRequest(/\/api\/plugins\/dream\/(pause|resume)$/);

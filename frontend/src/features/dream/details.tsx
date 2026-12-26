@@ -224,7 +224,7 @@ export function Details(props: {
         }
       >
         {(m) => (
-          <div class="border-t border-separator">
+          <div class="mt-3 border-t border-separator pt-3">
             <Shown media={m()} onLeave={() => props.onOpenChange(false)} />
           </div>
         )}

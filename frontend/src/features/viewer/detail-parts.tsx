@@ -28,6 +28,10 @@ export function FactSection(props: {
   rows: Fact[];
   /** Keeps the rows' order, as Timing's is the order things happened. */
   keep?: boolean;
+  card?: boolean;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+  summary?: string;
   children?: JSX.Element;
 }) {
   const rows = () => shown(props.rows, props.keep);
@@ -37,27 +41,36 @@ export function FactSection(props: {
       .join("\n");
   return (
     <Show when={rows().length}>
-      <Section title={props.title} copy={{ text: text(), label: `Copy ${props.title}` }}>
-        <For each={rows()} keyed={([label, v]) => `${label} ${v}`}>
-          {(row) => (
-            <Row dense label={row()[0]} class="tabular-nums">
-              <Show
-                when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
-                fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
-              >
-                {(link) => (
-                  <DetailLink
-                    href={link().href}
-                    title={link().title}
-                    onClick={(e: MouseEvent) => follow(e, link().open)}
-                  >
-                    {row()[1]}
-                  </DetailLink>
-                )}
-              </Show>
-            </Row>
-          )}
-        </For>
+      <Section
+        title={props.title}
+        card={props.card}
+        collapsible={props.collapsible}
+        defaultOpen={props.defaultOpen}
+        summary={props.summary}
+        copy={{ text: text(), label: `Copy ${props.title}` }}
+      >
+        <div class="divide-y divide-separator/40">
+          <For each={rows()} keyed={([label, v]) => `${label} ${v}`}>
+            {(row) => (
+              <Row dense label={row()[0]} class="tabular-nums">
+                <Show
+                  when={row()[2] === "stored" ? undefined : (row()[2] as FactLink | undefined)}
+                  fallback={row()[2] === "stored" ? <NameOrId id={row()[1]!} /> : row()[1]}
+                >
+                  {(link) => (
+                    <DetailLink
+                      href={link().href}
+                      title={link().title}
+                      onClick={(e: MouseEvent) => follow(e, link().open)}
+                    >
+                      {row()[1]}
+                    </DetailLink>
+                  )}
+                </Show>
+              </Row>
+            )}
+          </For>
+        </div>
         {props.children}
       </Section>
     </Show>
@@ -72,15 +85,19 @@ export function TitleSection(props: {
   children?: JSX.Element;
 }) {
   return (
-    <section class="py-2">
+    <section class="pb-1">
       {/* A phone's bar cuts a long title short, so Details holds it whole. */}
-      <div class="flex min-h-11 items-start gap-2">
-        <p class="mt-2.5 line-clamp-2 flex-1 text-base font-medium" title={props.title}>
+      <div class="flex min-h-10 items-start gap-1.5">
+        <p class="mt-2 line-clamp-2 flex-1 text-base font-semibold" title={props.title}>
           {props.title}
         </p>
         {props.actions}
         <Show when={props.title}>
-          <CopyButton text={props.title!} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
+          <CopyButton
+            text={props.title!}
+            label="Copy Title"
+            class="mt-0.5 -mr-2 opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 md:mt-1"
+          />
         </Show>
       </div>
       {props.children}
@@ -89,18 +106,27 @@ export function TitleSection(props: {
 }
 
 /** The prompt, with its negative under it, each with its own Copy. */
-export function PromptSection(props: { prompt: string; negative?: string; of: unknown }) {
+export function PromptSection(props: {
+  prompt: string;
+  negative?: string;
+  of: unknown;
+  card?: boolean;
+}) {
   return (
-    <Section title="Prompt" copy={{ text: props.prompt, label: "Copy Prompt" }}>
+    <Section title="Prompt" card={props.card} copy={{ text: props.prompt, label: "Copy Prompt" }}>
       <LongText of={props.of}>{props.prompt}</LongText>
       <Show when={props.negative}>
         {(negative) => (
-          <div class="mt-2 flex items-start justify-between gap-2">
+          <div class="mt-2.5 flex items-start justify-between gap-2 border-t border-separator/40 pt-2">
             <LongText of={props.of} class="text-muted">
               <span class="text-foreground">Negative: </span>
               {negative()}
             </LongText>
-            <CopyButton text={negative()} label="Copy Negative Prompt" class="-my-1 -mr-2" />
+            <CopyButton
+              text={negative()}
+              label="Copy Negative Prompt"
+              class="-my-1 -mr-2 opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            />
           </div>
         )}
       </Show>
