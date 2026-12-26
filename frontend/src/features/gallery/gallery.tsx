@@ -56,7 +56,7 @@ export function Gallery(props: { kind: Kind }) {
       if (gone) choose(props.kind, { view: c().view === "uploads" ? "imported" : "all" });
     },
   );
-  // A date jump narrows the list but not the timeline the scrubber reads.
+  // A date jump only moves the scroll window, not the timeline the scrubber reads.
   const filter = createMemo(() =>
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
   );
@@ -81,7 +81,7 @@ export function Gallery(props: { kind: Kind }) {
   useNarrowHistory(() => props.kind);
   useScrollMemory(
     view,
-    () => JSON.stringify([c().view, filterOf(props.kind, c(), transient(props.kind))]),
+    () => JSON.stringify([c().view, filter()]),
     () => !!transient(props.kind).jump,
   );
   // Chat's results list their own items, which the timeline doesn't narrow to.

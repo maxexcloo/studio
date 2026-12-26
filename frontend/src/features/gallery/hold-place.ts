@@ -54,7 +54,10 @@ export function createHeldPlace(
       landed = day;
       return;
     }
-    if (day === undefined) landed = undefined;
+    if (day === undefined && landed !== undefined) {
+      landed = undefined;
+      anchor = undefined;
+    }
     const a = anchor;
     const y = a && next.tops.get(a.key);
     // With the tile it held gone, as from a new list, it holds the first one in view from here on.

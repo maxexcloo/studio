@@ -15,7 +15,6 @@ import type { StoreJob } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
-import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
@@ -181,6 +180,11 @@ export function Results(props: {
   // A day not yet loaded restarts the list there, with the days before it paging in above.
   const jump = (day: string) => {
     if (grid?.scrollToDay(day)) return;
+    if (day === props.days?.[0]?.period) {
+      setTransient(props.kind, { ...transient(props.kind), jump: undefined });
+      props.scroller().scrollTo({ top: 0 });
+      return;
+    }
     const [y, m, d] = day.split("-").map(Number);
     setTransient(props.kind, {
       ...transient(props.kind),
@@ -188,7 +192,6 @@ export function Results(props: {
         day,
         from: new Date(y, m - 1, d).getTime(),
         until: new Date(y, m - 1, d + 1).getTime(),
-        label: dayLabel(new Date(y, m - 1, d).getTime()),
       },
     });
     props.scroller().scrollTo({ top: 0 });
