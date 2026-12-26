@@ -142,9 +142,9 @@ export function DeckFilters() {
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (aspect) => savePrefs({ aspect }),
       });
-    // Names wait for the model lists, so no ID shows meanwhile.
-    const families =
-      models.isSuccess && cloud.isSuccess ? keep(f?.families ?? [], prefs.family) : [];
+    // Names wait for the model lists, so no ID shows meanwhile; a failed cloud read still shows local models.
+    const modelsReady = models.isSuccess && (cloud.isSuccess || cloud.isError);
+    const families = modelsReady ? keep(f?.families ?? [], prefs.family) : [];
     if (families.length > 1 || prefs.family)
       list.push({
         title: "Family",
@@ -201,7 +201,7 @@ export function DeckFilters() {
         onChange: (source) => savePrefs({ source }),
       });
     // Names wait for the model lists, so no ID shows meanwhile.
-    const modelIds = models.isSuccess && cloud.isSuccess ? keep(f?.models ?? [], prefs.model) : [];
+    const modelIds = modelsReady ? keep(f?.models ?? [], prefs.model) : [];
     if (modelIds.length > 1 || prefs.model)
       list.push({
         title: "Model",
