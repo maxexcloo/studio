@@ -2,6 +2,9 @@ package cloud
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +14,55 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
+
+var transientBackoff = []time.Duration{time.Second, 3 * time.Second}
+
+// retryTransient retries a gateway or download call on transient network/5xx/short-429 blips.
+func retryTransient[T any](ctx context.Context, fn func() (T, error)) (T, error) {
+	var zero T
+	for attempt := 0; ; attempt++ {
+		val, err := fn()
+		if err == nil || attempt >= len(transientBackoff) || ctx.Err() != nil {
+			return val, err
+		}
+		delay, ok := transientDelay(err, transientBackoff[attempt])
+		if !ok {
+			return zero, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, false
+	}
+	if failed, ok := errors.AsType[*remote.Error](err); ok {
+		if radiance.IsBillingError(failed.Status, failed.Message, "") || radiance.ContentError(failed.Status, failed.Message) {
+			return 0, false
+		}
+		if failed.Status == 429 && failed.RetryAfter <= 15*time.Second {
+			return max(fallback, failed.RetryAfter), true
+		}
+		if failed.Status >= 500 && failed.Status <= 504 {
+			return fallback, true
+		}
+		return 0, false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fallback, true
+	}
+	if ne, ok := errors.AsType[net.Error](err); ok && ne != nil {
+		return fallback, true
+	}
+	return 0, false
+}
 
 // gatewayModels keeps a gateway's models with the context length and modalities it lists.
 // The first request waits for the list; later ones get the kept list at once, which refreshes in
@@ -27,7 +79,7 @@ func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	m.mu.Lock()
 	if m.at.IsZero() {
 		m.mu.Unlock()
-		return m.fetch(ctx)
+		return retryTransient(ctx, func() ([]radiance.Model, error) { return m.fetch(ctx) })
 	}
 	models := m.models
 	if time.Since(m.at) >= time.Minute && !m.refreshing {

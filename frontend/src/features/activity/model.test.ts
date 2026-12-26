@@ -11,6 +11,7 @@ import {
   runState,
   runTitle,
   timeLeft,
+  waitSeconds,
 } from "./model.ts";
 
 const job = (id: number, groupId: number, status: string, more: Partial<StoreJob> = {}) =>
@@ -24,7 +25,7 @@ const job = (id: number, groupId: number, status: string, more: Partial<StoreJob
     ...more,
   }) as StoreJob;
 
-test("runs keep running and waiting jobs together by run, then failed newest first", () => {
+test("runs separate running, waiting and failed sections, with failed newest first", () => {
   const ids = (jobs: StoreJob[]) => runs(jobs).map((run) => run.map((j) => j.id));
   expect(
     ids([
@@ -37,7 +38,22 @@ test("runs keep running and waiting jobs together by run, then failed newest fir
       job(7, 20, "failed"),
       job(8, 50, "queued"),
     ]),
-  ).toEqual([[6, 8], [2], [4], [5], [3], [7], [1]]);
+  ).toEqual([[6], [2], [4], [8], [5], [3], [7], [1]]);
+});
+
+test("waitSeconds counts down waiting jobs behind active and earlier queued work per provider", () => {
+  const times = { img: 30_000, vid: 60_000 };
+  const active = [
+    job(1, 1, "running", { model: "img", provider: "radiance", startedAt: 10_000 }),
+    job(2, 2, "queued", { model: "img", provider: "radiance", line: 1 }),
+    job(3, 3, "queued", { model: "vid", provider: "radiance", line: 2 }),
+    job(4, 4, "queued", { model: "img", provider: "cloud", line: 3 }),
+  ];
+  const waits = waitSeconds(active, times, 20_000);
+  // Running local job has 20s left -> job 2 waits ~20s, job 3 waits ~20s + 30s = 50s; cloud lane is free -> 0s.
+  expect(waits.get(2)).toBe(20);
+  expect(waits.get(3)).toBe(50);
+  expect(waits.get(4)).toBe(0);
 });
 
 test("a run says what it is and its jobs what tells them apart", () => {
@@ -223,10 +239,9 @@ test("placedRun places a dragged run before the next waiting row rather than aft
   ];
   const base = entries(jobs);
   const waiting = linePositions(jobs);
-  // Dragging run 30 above run 20 places it before run 20 (position 0), not after run 10's tail job 5.
-  const reordered = [base[0]!, base[2]!, base[1]!];
+  // base: [Running 10, Waiting 20, Waiting 30, Waiting 10]. Dragging run 30 above run 20 places it at position 0.
+  const reordered = [base[0]!, base[2]!, base[1]!, base[3]!];
   expect(placedRun(reordered, waiting, base[2]!.id)).toEqual({ ids: [3], position: 0 });
-  // Dragging run 20 to the bottom (no waiting row below) places it after run 30.
-  const toEnd = [base[0]!, base[2]!, base[1]!];
-  expect(placedRun(toEnd, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
+  // Dragging run 20 below run 30 places it before run 10's tail job (position 1).
+  expect(placedRun(reordered, waiting, base[1]!.id)).toEqual({ ids: [2], position: 1 });
 });

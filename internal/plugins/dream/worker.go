@@ -615,7 +615,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
-			return comparisonsFull
+			return comparisonsFull || (kind == "video" && v.deck.Video.Comparisons >= videoComparisonUnseen)
 		}
 		return kindFull(kind)
 	}
@@ -821,7 +821,9 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
 		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
-		    AND `+apart+`=?4 AND (?4 OR c.kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
+		    AND `+apart+`=?4 AND (?4 OR c.kind=?5)) < ?3)
+		    AND (NOT ?4 OR ?5!='video' OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
+		    AND c.kind='video' AND `+apart+`=1) < ?6) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind, videoComparisonUnseen).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}

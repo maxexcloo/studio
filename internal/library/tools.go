@@ -431,8 +431,10 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		return nil, err
 	}
 	type lora struct {
-		Name        string `json:"name"`
-		Description string `json:"description,omitempty"`
+		Name          string    `json:"name"`
+		Description   string    `json:"description,omitempty"`
+		Strength      float64   `json:"strength,omitempty"`
+		StrengthRange []float64 `json:"strengthRange,omitempty"`
 		// EditOnly is a LoRA only edits and outpainting take.
 		EditOnly bool `json:"editOnly,omitempty"`
 	}
@@ -445,7 +447,14 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		if len(description) > 160 {
 			description = append(description[:160], '…')
 		}
-		out = append(out, lora{d.ID, string(description), k.Of(d.ID).Role == RoleEdit})
+		rec := k.Of(d.ID)
+		out = append(out, lora{
+			Name:          d.ID,
+			Description:   string(description),
+			Strength:      rec.Strength,
+			StrengthRange: rec.StrengthRange,
+			EditOnly:      rec.Role == RoleEdit,
+		})
 	}
 	return out, nil
 }

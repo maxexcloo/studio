@@ -38,21 +38,19 @@ import {
 } from "./state";
 
 export const KINDS = [
-  { value: "", label: "All" },
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
 ] as const;
 
-/** All, Images or Videos, remembered, with each kind's live count in the menu and trigger. */
+/** Images or Videos, remembered, with each kind's live count in the menu and trigger. */
 export function KindMenu() {
   const count = useDreamCount();
   const deck = useDeckPage(() => prefs);
-  const perKind = (): Record<DeckView["kind"], number> | undefined => {
+  const perKind = (): Record<"image" | "video", number> | undefined => {
     if (!count.isSuccess) return undefined;
-    const image = count.data.image.ready;
-    const video = count.data.video.ready;
-    return { "": image + video, image, video };
+    return { image: count.data.image.ready, video: count.data.video.ready };
   };
+  const kind = (): "image" | "video" => (prefs.kind === "video" ? "video" : "image");
   const shownCount = (): number | undefined => {
     if (activeFilters(prefs)) {
       if (!deck.isSuccess) return undefined;
@@ -62,9 +60,9 @@ export function KindMenu() {
       const back = revivedShown().filter((c) => !cards.some((x) => x.id === c.id)).length;
       return Math.max(0, base - gone + back);
     }
-    return perKind()?.[prefs.kind];
+    return perKind()?.[kind()];
   };
-  const label = () => KINDS.find((k) => k.value === prefs.kind)?.label ?? "All";
+  const label = () => KINDS.find((k) => k.value === kind())!.label;
   return (
     <Menu
       label="Show"
@@ -74,7 +72,7 @@ export function KindMenu() {
         return KINDS.map((k) => ({
           label: k.label,
           hint: totals ? String(totals[k.value]) : undefined,
-          checked: k.value === prefs.kind,
+          checked: k.value === kind(),
           onSelect: () => savePrefs({ kind: k.value }),
         }));
       }}

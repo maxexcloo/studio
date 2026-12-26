@@ -90,8 +90,12 @@ func (p personal) unseen(rules settings, kind string) int {
 }
 
 // comparisonUnseen is the number of waiting comparisons at which Dream stops planning more. They
-// wait apart from the feed, so they count apart from the feed's unseen limit.
-const comparisonUnseen = 20
+// wait apart from the feed, so they count apart from the feed's unseen limit. Video comparisons
+// cost far more GPU time, so their own waiting lane caps earlier.
+const (
+	comparisonUnseen      = 20
+	videoComparisonUnseen = 4
+)
 
 // validUnseen allows from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
 func validUnseen(n int, rules settings) bool {

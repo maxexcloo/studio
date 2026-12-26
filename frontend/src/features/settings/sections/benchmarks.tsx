@@ -169,7 +169,7 @@ function BenchmarkDetailModal(props: {
   benchmark: StoreBenchmark;
   onClose: () => void;
 }) {
-  const detail = useBenchmarkDetails(() => (props.open ? props.benchmark.id : undefined));
+  const detail = useBenchmarkDetails(() => props.benchmark.id);
   const payload = createMemo(() => detail.data?.details ?? detail.data ?? props.benchmark);
   const pretty = createMemo(() =>
     detail.data?.details !== undefined ? JSON.stringify(detail.data.details, null, 2) : "",

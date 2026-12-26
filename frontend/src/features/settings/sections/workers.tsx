@@ -31,7 +31,7 @@ import { gib } from "./measures";
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
 const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
-type Status = "waiting" | "failed";
+type Status = "running" | "waiting" | "failed";
 
 /** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide hold, Radiance, each Radiance service's health and load with its controls. */
 export default function Workers() {
@@ -80,6 +80,7 @@ export default function Workers() {
           </Button>
         }
       />
+      <Unfinished status="running" />
       <Unfinished status="waiting" />
       <Unfinished status="failed" />
       <Group title="Generations">
@@ -285,7 +286,7 @@ export default function Workers() {
   );
 }
 
-/** Each person's queued and running work with Stop, or, while there is any, the failed and cancelled with Retry and Clear. */
+/** Each person's running or waiting work with Stop, or, while there is any, the failed and cancelled with Retry and Clear. */
 function Unfinished(props: { status: Status }) {
   const status = () => props.status;
   const jobs = useAdminJobs();
@@ -293,7 +294,14 @@ function Unfinished(props: { status: Status }) {
   const modelName = useModelNameOrId();
   // Failed and cancelled work has ended: it waits for Retry or Clear, never for Stop.
   const ended = (j: StoreAccountJob) => j.status === "failed" || j.status === "cancelled";
-  const shown = () => (jobs.data ?? []).filter((j) => (status() === "failed") === ended(j));
+  const shown = () =>
+    (jobs.data ?? []).filter((j) =>
+      status() === "failed"
+        ? ended(j)
+        : status() === "waiting"
+          ? j.status === "queued"
+          : !ended(j) && j.status !== "queued",
+    );
   const people = () => {
     const by = new Map<string, StoreAccountJob[]>();
     for (const j of shown()) by.set(j.account, [...(by.get(j.account) ?? []), j]);
@@ -337,10 +345,16 @@ function Unfinished(props: { status: Status }) {
   );
   const flat = () => people().flatMap(([account, jobs]) => jobs.map((j) => ({ account, job: j })));
   return (
-    <Show when={status() === "waiting" || shown().length}>
+    <Show when={status() === "running" || shown().length}>
       <Group
         collapsible
-        title={status() === "failed" ? "Failed & Stopped" : "Running & Waiting"}
+        title={
+          status() === "failed"
+            ? "Failed & Stopped"
+            : status() === "waiting"
+              ? "Waiting"
+              : "Running"
+        }
         note={shown().length || undefined}
         action={
           shown().length > 1 && (
@@ -350,7 +364,7 @@ function Unfinished(props: { status: Status }) {
             </Show>
           )
         }
-        empty={!shown().length && "Nothing Running or Waiting"}
+        empty={!shown().length && "Nothing Running"}
       >
         <Preview items={flat()}>
           {({ account, job: j }) => (

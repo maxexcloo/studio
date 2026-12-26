@@ -51,10 +51,12 @@ import {
 import { Sent } from "./sent";
 import { useSpeedItem } from "./speed";
 
-/** Shared context for rows: which runs are paused and places in line. */
+/** Shared context for rows: which runs are paused, places in line and wait estimates. */
 export type RowContext = {
   held: number[];
   line: Map<number, number>;
+  wait: Map<number, number>;
+  paused: boolean;
   close: () => void;
   /** Which rows are open, kept by the panel so a row its group remounts stays open. */
   open: (id: number) => boolean;
@@ -147,6 +149,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
+  const waitIn = () => {
+    if (!queued() || held() || props.ctx.paused) return undefined;
+    const secs = props.ctx.wait.get(job().id);
+    return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
+  };
   const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
   // A job of its own says who asked for it, where a run's row says so above.
   const asker = () => (props.run ? [] : [heading(job()), job().originDetail]);
@@ -158,6 +165,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       // reason to wait takes the model's place, so a phone shows it whole.
       !props.run && !reason() && name(),
       reason(),
+      waitIn(),
       !props.run && (live() || queued()) && !job().speed && job().sideBySide && "Side by Side",
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),

@@ -12,6 +12,7 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
+import { Clip } from "./clip";
 import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { warmDeckImages } from "./image-ahead";
@@ -236,9 +237,13 @@ export function Deck(props: {
   ) => {
     const top = () => role() === "top";
     // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves,
-    // except leaving cards stop immediately so fast-swiping never keeps multiple off-screen videos playing.
+    // except leaving cards and cards flipped to Original stop immediately so hidden videos never play audio.
     const playing = createMemo<boolean>(
-      (was) => props.active && role() !== "leaving" && (moving() ? !!was : top()),
+      (was) =>
+        props.active &&
+        role() !== "leaving" &&
+        !(top() && original()) &&
+        (moving() ? !!was : top()),
     );
     const loaded = createMemo<boolean>(
       (was) => props.active && (!!was || (!moving() && (top() || (role() === "next" && rested())))),
@@ -257,16 +262,24 @@ export function Deck(props: {
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >
-        {/* The original stays decoded over the result, so Original shows it at once. */}
+        {/* The original stays decoded over the result, so Original shows it at once; video originals play only while shown. */}
         <Show when={c().parent}>
           {(p) => (
             <div
               class={[
-                "pointer-events-none absolute inset-0 bg-surface",
-                { "opacity-0": !(top() && original()) },
+                "absolute inset-0 bg-surface",
+                top() && original() ? "pointer-events-auto" : "pointer-events-none opacity-0",
               ]}
             >
               <Still media={p()} priority="low" />
+              <Show when={p().kind !== "image" && loaded()}>
+                <Clip
+                  media={p()}
+                  active={props.active && top() && original()}
+                  controls={controls()}
+                  alone={bare() && top()}
+                />
+              </Show>
             </div>
           )}
         </Show>

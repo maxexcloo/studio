@@ -1,14 +1,17 @@
 import type { StoreMedia } from "../../api/types.gen";
+import type { MediaFilter } from "../../data/core";
 import { cachedMedia, useTimeline } from "../../queries/media";
 import { filterOf, pileFilter } from "../gallery/filters";
 import { comparisonOf, ofChats } from "../gallery/stack";
 import { choices, pile, transient, type Kind } from "../gallery/state";
 
 /**
- * What a viewer over the gallery pages through when it shows one of an open pile's items: the
- * pile's items.
+ * What a viewer over the gallery pages through when it shows one of an open pile's items or a
+ * `?ids=` narrowing (such as a Chat tool call's Show in Gallery): those items alone.
  */
-export const viewerFilter = (kind: Kind, id: number) => {
+export const viewerFilter = (kind: Kind, id: number): MediaFilter | undefined => {
+  const listed = (transient(kind).ids ?? "").split(",").map(Number).filter(Boolean);
+  if (listed.length && listed.includes(id)) return { id: listed.map(String) };
   const p = pile(kind),
     m = p && cachedMedia(id);
   const dealt =

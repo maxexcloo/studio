@@ -30,11 +30,14 @@ test("a gallery link opens a view, or the plain list narrowed to a thread or a r
   expect(linkTarget("", has)).toBeUndefined();
 });
 
-test("imported views follow the enabled browse plugins and stay single on audio", () => {
+test("imported and review views follow enabled plugins and audio rules", () => {
   const only =
     (...plugins: string[]) =>
     (id: string) =>
       plugins.includes(id);
+  expect(hasView("review", "image", only())).toBe(true);
+  expect(hasView("review", "video", only())).toBe(true);
+  expect(hasView("review", "audio", only())).toBe(false);
   expect(hasView("imported", "image", only())).toBe(true);
   expect(hasView("uploads", "image", only())).toBe(false);
   expect(hasView("civitai", "image", only())).toBe(false);
@@ -42,8 +45,9 @@ test("imported views follow the enabled browse plugins and stay single on audio"
   expect(hasView("uploads", "image", only("civitai"))).toBe(true);
   expect(hasView("civitai", "image", only("civitai"))).toBe(true);
   expect(hasView("reddit", "image", only("civitai"))).toBe(false);
-  expect(hasView("imported", "audio", only("civitai", "reddit"))).toBe(true);
-  expect(hasView("uploads", "audio", only("civitai", "reddit"))).toBe(false);
+  expect(hasView("imported", "audio", only())).toBe(true);
+  expect(hasView("uploads", "audio", only())).toBe(true);
+  expect(hasView("uploads", "audio", only("civitai", "reddit"))).toBe(true);
   expect(hasView("civitai", "audio", only("civitai", "reddit"))).toBe(false);
   expect(hasView("reddit", "audio", only("civitai", "reddit"))).toBe(false);
 });

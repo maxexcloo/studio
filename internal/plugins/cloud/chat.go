@@ -144,12 +144,20 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		return ""
 	}
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-		reply, err := gateway.Chat(ctx, resolve(ctx, model), messages, tools, delta)
+		run := func(target string) (radiance.ChatMessage, error) {
+			if delta != nil {
+				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, delta)
+			}
+			return retryTransient(ctx, func() (radiance.ChatMessage, error) {
+				return gateway.Chat(ctx, resolve(ctx, target), messages, tools, nil)
+			})
+		}
+		reply, err := run(model)
 		// A streamed reply has been shown as it came, so only one nobody watched retries.
 		if delta == nil && radiance.Declined(reply.Content, err) {
 			if other := uncensored(ctx, model); other != "" {
 				slog.Info("A refused request retries on the uncensored model", "model", model, "job", radiance.Job(ctx))
-				return gateway.Chat(ctx, resolve(ctx, other), messages, tools, nil)
+				return run(other)
 			}
 		}
 		return reply, err

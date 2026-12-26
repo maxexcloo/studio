@@ -148,20 +148,15 @@ export function Gallery(props: { kind: Kind }) {
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    if (e.dataTransfer?.files.length) imports.files(await droppedFiles(e.dataTransfer));
+    if (c().view !== "review" && e.dataTransfer?.files.length)
+      imports.files(await droppedFiles(e.dataTransfer));
   };
 
   return (
     <div class="relative h-full">
       {/* Registered before Results so Review's DeckKeys mounts later and stays in front. */}
-      <Show when={page() === pageName()}>
-        {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
-        <Show
-          when={c().view === "review"}
-          fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
-        >
-          <GalleryKeys kind={props.kind} search={() => openSearch()} />
-        </Show>
+      <Show when={page() === pageName() && c().view !== "review"}>
+        <GalleryKeys kind={props.kind} search={() => openSearch()} />
       </Show>
       <div
         ref={setPane}
@@ -171,7 +166,7 @@ export function Gallery(props: { kind: Kind }) {
           { "pb-(--dock-clear) scroll-pb-(--dock-clear)": c().view !== "review" },
         ]}
         onDragOver={(e) => {
-          if (e.dataTransfer?.types.includes("Files")) {
+          if (c().view !== "review" && e.dataTransfer?.types.includes("Files")) {
             e.preventDefault();
             setDragging(true);
           }

@@ -116,10 +116,16 @@ func (c card) plain() bool {
 	return c.Kind == "video" && (c.Source == "explore" || c.Source == "taste")
 }
 
-// deckOrder lists the mix categories furthest below their share of the recent deck first.
-func deckOrder(counts map[string]int, p personal) []string {
-	mix := map[string]int{"new": p.MixNew, "comparison": p.MixComparisons, "existing": p.MixExisting}
-	sum := float64(p.MixNew + p.MixComparisons + p.MixExisting)
+// deckOrder lists the mix categories furthest below their share of the recent deck first. Videos
+// cost much more time per comparison, so their comparison share scales down while keeping user
+// ratios intact (0 stays 0; 100% comparison stays comparison).
+func deckOrder(counts map[string]int, kind string, p personal) []string {
+	comp := p.MixComparisons
+	if kind == "video" && comp > 0 && p.MixNew+p.MixExisting > 0 {
+		comp = max(1, comp/4)
+	}
+	mix := map[string]int{"new": p.MixNew, "comparison": comp, "existing": p.MixExisting}
+	sum := float64(mix["new"] + mix["comparison"] + mix["existing"])
 	total := float64(counts["new"] + counts["comparison"] + counts["existing"])
 	deficit := func(kind string) float64 {
 		have := 0.0
@@ -314,7 +320,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
 			}
-			for _, group := range deckOrder(counts, current.Effective) {
+			for _, group := range deckOrder(counts, kind, current.Effective) {
 				if full(group) || group == "new" && skipNew {
 					continue
 				}

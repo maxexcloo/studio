@@ -68,9 +68,9 @@ export function Toolbar(props: {
       // The counts bring the view's total, widening the View menu, so the row shows once they're in.
       class={pages.isPending ? "invisible" : undefined}
       noun={TABS[galleryPage(props.kind)].label}
-      q={text()}
-      onQ={type}
-      searchDisabled={empty()}
+      q={c().view === "review" ? "" : text()}
+      onQ={c().view === "review" ? undefined : type}
+      searchDisabled={c().view === "review" ? undefined : empty()}
       opener={untrack(() => props.search)}
       start={
         <>
@@ -103,7 +103,7 @@ export function Toolbar(props: {
         />
       }
       tools={
-        // Review shows one card, so View gives way to Review's More menu.
+        // Review shows one card, so View gives way to Review's Mark Viewed menu.
         <Show
           when={c().view !== "review"}
           fallback={
@@ -129,14 +129,16 @@ export function Toolbar(props: {
         </FilterPopup>
       }
       imports={
-        <ImportMenu
-          kind={props.kind}
-          trigger={(p) => (
-            <Button {...p} variant="ghost" label="Import">
-              <Icon of={Upload} />
-            </Button>
-          )}
-        />
+        <Show when={c().view !== "review"}>
+          <ImportMenu
+            kind={props.kind}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="Import">
+                <Icon of={Upload} />
+              </Button>
+            )}
+          />
+        </Show>
       }
       select={
         // Review shows one card, so there is nothing to select.
