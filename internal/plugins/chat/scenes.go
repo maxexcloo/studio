@@ -105,7 +105,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 		if c.Variety == "low" {
 			drawn = strings.TrimSpace(variety["low"])
 		}
-		messages[i] = written(prompts.Lines(sceneInstruction, guide, steering, drawn, prompts.Examples(rng, 1)), args.Prompt)
+		messages[i] = written(a, prompts.Lines(sceneInstruction, guide, steering, drawn, prompts.Examples(rng, 1)), args.Prompt)
 	}
 	list, err := s.eachPrompt(ctx, a, c.Model, messages)
 	if err != nil {
@@ -174,7 +174,7 @@ func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model st
 	order := slices.Sorted(maps.Keys(positions))
 	messages := make([][]radiance.ChatMessage, len(order))
 	for i, p := range order {
-		messages[i] = written(skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
+		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
 	rewritten, err := s.eachPrompt(ctx, a, model, messages)
 	if err != nil {

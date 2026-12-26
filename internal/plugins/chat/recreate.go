@@ -338,13 +338,13 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		}
 		return ""
 	}
-	parsed, err := radiance.Write(ctx, written(instruction, text), s.askCloud, check)
+	parsed, err := radiance.Write(ctx, written(a, instruction, text), s.askCloud, check)
 	if errors.Is(err, errCloudOut) {
 		var local string
 		if local, err = s.localModel(ctx, a, ""); err != nil {
 			return recreation{}, err
 		}
-		parsed, err = writeAs(ctx, s, a, local, written(instruction, text), check)
+		parsed, err = writeAs(ctx, s, a, local, written(a, instruction, text), check)
 	}
 	if err != nil {
 		return recreation{}, err

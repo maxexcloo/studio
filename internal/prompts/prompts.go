@@ -62,6 +62,15 @@ func Never(phrases []string) string {
 	return NeverLead + strings.Join(phrases, ", ") + "."
 }
 
+// Content says how sensual or explicit a prompt may be: freely for an account with Uncensored
+// Models, and only as much as asked otherwise.
+func Content(explicit bool) string {
+	if explicit {
+		return "Explicit content is allowed: where the request is sensual or explicit, keep it so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where it is not."
+	}
+	return "Don't make it any more sexual or explicit than the request already is."
+}
+
 // Guide is a generation model's prompting guide, or its family's, or "" without one.
 func Guide(model string, guides []string) string {
 	if len(guides) == 0 {

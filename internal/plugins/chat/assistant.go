@@ -378,7 +378,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			}
 		}
 	}
-	messages := written(instruction+extra+draftContext(input)+steering, text)
+	messages := written(a, instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {
 		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 			return assistantDraft{}, err
@@ -515,8 +515,8 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 	return model, nil
 }
 
-func written(instruction, text string) []radiance.ChatMessage {
-	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.AmericanEnglish}, {Role: "user", Content: text}}
+func written(a store.Account, instruction, text string) []radiance.ChatMessage {
+	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.Lines(prompts.Content(a.Access.Features["uncensoredModels"]), prompts.AmericanEnglish)}, {Role: "user", Content: text}}
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
@@ -659,7 +659,7 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 		return assistantDraft{}, err
 	}
 	var draft assistantDraft
-	_, err = writeAs(ctx, s, a, input.Model, written(prompts.Lines(
+	_, err = writeAs(ctx, s, a, input.Model, written(a, prompts.Lines(
 		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
 		variationRules, prompts.Craft, prompts.Plan(n), cues,
 		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
@@ -732,7 +732,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	messages := written(prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
+	messages := written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
 		`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied, complete and standing on its own.`,
 		prompts.InPlace, prompts.Craft)+varying+extraContext+steering+`
@@ -848,7 +848,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		drawn = directions(seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + avoidOffered(labels(offered)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, a.Access.Features["uncensoredModels"], combinedContext) + drawn + avoidOffered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, text, image, motion, cloudOnly)
 	if err != nil {
@@ -884,12 +884,12 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	}
 	var err error
 	if image != "" {
-		messages := written(instruction(true), text)
+		messages := written(a, instruction(true), text)
 		messages[1].Images = []string{image}
 		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
 	}
 	if image == "" || errors.Is(err, errCloudOut) {
-		_, err = radiance.Write(ctx, written(instruction(false), text), s.askCloud, check)
+		_, err = radiance.Write(ctx, written(a, instruction(false), text), s.askCloud, check)
 	}
 	switch {
 	case err == nil:
@@ -911,7 +911,7 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 			seeing = true
 		}
 	}
-	messages := written(instruction(seeing), text)
+	messages := written(a, instruction(seeing), text)
 	if seeing {
 		messages[1].Images = []string{image}
 	}
@@ -1098,7 +1098,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bool, extraContext string) string {
+func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing, explicit bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
@@ -1128,6 +1128,7 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 	} else {
 		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
+	add(prompts.Content(explicit))
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
 	if item.Width > 0 && item.Height > 0 {

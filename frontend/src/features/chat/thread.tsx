@@ -262,7 +262,10 @@ export function Thread(props: { id: string }) {
         </div>
       </div>
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
-      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) frosted px-(--dock-inset)">
+      <div
+        ref={box}
+        class="composer-dock inset-x-0 z-(--layer-raised) bg-background px-(--dock-inset) md:frosted"
+      >
         <div class="relative mx-auto max-w-(--composer-width)">
           {/* Over the thread's foot; its transform holds the pill there even as the window scrolls the thread. */}
           <Show when={unread()}>
