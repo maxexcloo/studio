@@ -48,8 +48,11 @@ func displayName(item store.Media) string {
 // A video's is too heavy to make while a request waits, so only MakeDisplays makes it.
 func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, error) {
 	suffix := displayName(record)
-	cached := f.derivedPath(record.Path, suffix)
-	if file, err := os.Open(cached); !errors.Is(err, os.ErrNotExist) {
+	if suffix == "" {
+		return nil, ErrNoDisplay
+	}
+	name := record.Path + suffix
+	if file, err := f.dir.Open(name); !errors.Is(err, os.ErrNotExist) {
 		return file, err
 	}
 	if suffix == playbackSuffix {
@@ -58,7 +61,7 @@ func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, erro
 	if err := f.makeDisplay(ctx, record, suffix, true); err != nil {
 		return nil, err
 	}
-	return os.Open(cached)
+	return f.dir.Open(name)
 }
 
 func display(ctx context.Context, input, output string) error {

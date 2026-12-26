@@ -43,6 +43,9 @@ func Fetch(ctx context.Context, client *http.Client, raw string) (io.ReadCloser,
 		return nil, "", errTooLarge
 	}
 	filename := path.Base(req.URL.Path)
+	if res.Request != nil && res.Request.URL != nil {
+		filename = path.Base(res.Request.URL.Path)
+	}
 	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 		filename = params["filename"]
 	}
