@@ -229,7 +229,10 @@ const SCREENS: Screen[] = [
         "video",
         "Lenticular clouds drifting over a range, take",
       );
-      await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
+      await open(c.page, "/dream");
+      await c.page.getByRole("button", { name: /^Images\b/ }).click();
+      await c.page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
+      await expect(c.page.getByRole("button", { name: "Details" }).first()).toBeVisible();
     },
   ],
   [
@@ -241,7 +244,7 @@ const SCREENS: Screen[] = [
         await route.fulfill({ response, json: { ...(await response.json()), paused: false } });
       });
       await open(c.page, "/dream");
-      await expect(c.page.getByText("No More Results")).toBeVisible();
+      await expect(c.page.getByText("No More Images")).toBeVisible();
     },
   ],
   [

@@ -78,7 +78,7 @@ export function Toolbar(props: {
         </>
       }
       after={
-        <Show when={desktop()}>
+        <Show when={desktop() && c().view !== "review"}>
           <FilterChips kind={props.kind} inline />
         </Show>
       }

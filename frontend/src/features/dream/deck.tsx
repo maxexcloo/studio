@@ -12,7 +12,8 @@ import { CardFace, Still } from "./card";
 import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
-import { Stack, type Role, type StackControl } from "./deck-stack";
+import { DEPTH, Stack, type Role, type StackControl } from "./deck-stack";
+import { warmDeckImages } from "./image-ahead";
 import type { DeckMenus } from "./menus";
 import { MixBadge } from "./mix";
 import type { Fling } from "./release";
@@ -87,6 +88,7 @@ export function Deck(props: {
   const [liked, setLiked] = createSignal(false);
   const [bare, setBare] = createSignal(false);
   const [details, setDetails] = createSignal(false);
+  const [rested, setRested] = createSignal(false);
   const media = () => card()?.media;
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
@@ -184,6 +186,22 @@ export function Deck(props: {
       if (m) props.onShown?.(m);
     },
   );
+  // Once the top card has settled, warm image cards past the mounted stack so swiping stays instant.
+  let warmed = false;
+  createEffect(
+    () => {
+      if (!props.active) {
+        warmed = false;
+        return [];
+      }
+      if (rested()) warmed = true;
+      if (!warmed) return [];
+      return props.cards
+        .slice(DEPTH, DEPTH + 8)
+        .flatMap((c) => (c.media?.kind === "image" ? [c.media] : []));
+    },
+    (ahead) => warmDeckImages(ahead),
+  );
   const pullDetails = (el: HTMLDivElement) => {
     bar = el;
     drag(el, {
@@ -229,6 +247,7 @@ export function Deck(props: {
       <CardFace
         playing={playing()}
         loaded={loaded()}
+        priority={top() ? "high" : "low"}
         title={c().title}
         caption={c().caption}
         media={c().media}
@@ -247,7 +266,7 @@ export function Deck(props: {
                 { "opacity-0": !(top() && original()) },
               ]}
             >
-              <Still media={p()} />
+              <Still media={p()} priority="low" />
             </div>
           )}
         </Show>
@@ -287,6 +306,7 @@ export function Deck(props: {
         <Stack
           cards={props.cards}
           control={(c) => (stack = c)}
+          onRested={setRested}
           stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", down: "Liked." }}
           bar={() => bar}
           // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.

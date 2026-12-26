@@ -5,6 +5,7 @@ import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
 import { preloadActivity } from "../activity/activity";
 import { listFilter } from "../gallery/filters";
+import { Review } from "../gallery/review-preload";
 import { kindAt } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
 import { type Page, PAGES, TABS } from "./pages";
@@ -105,6 +106,7 @@ export function warmPages() {
     () => me.data?.role === "administrator" && preloadAdministration(slowLink()),
     () => void screens.settings.preload(),
     () => void FilterBody.preload(),
+    () => void Review.preload(),
     () => {
       if (slowLink()) return;
       setWarm(true);

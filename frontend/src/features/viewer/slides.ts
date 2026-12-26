@@ -6,7 +6,7 @@ import { createSignal, untrack } from "solid-js";
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, shown, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
-import { releaseVideo } from "../../lib/play";
+import { play, releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -182,10 +182,7 @@ export function slideContent(
     if (v && content.data.at !== undefined) delete content.data.at;
     else if (v && !content.data.audio) {
       v.muted = sound.muted;
-      void v.play().catch(() => {
-        v.muted = true;
-        return v.play().catch(() => {});
-      });
+      play(v);
     }
     onVideo(v);
   });

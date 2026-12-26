@@ -26,6 +26,7 @@ import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view
 import { TABS } from "../shell/pages";
 import { RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "./link";
+import { preloadReview } from "./review-preload";
 import {
   choices,
   choose,
@@ -345,6 +346,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     <Menu
       label="Show"
       placement="bottom-start"
+      onOpen={() => {
+        if (c().view !== "review") preloadReview(props.kind);
+      }}
       items={viewItems()}
       trigger={(p) => (
         <Button

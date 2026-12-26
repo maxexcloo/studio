@@ -28,6 +28,7 @@ import { filterOf, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
+import { Review } from "./review-preload";
 import { selecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
 import {
@@ -46,7 +47,6 @@ import { galleryShow } from "./view-menu";
 // The scrubber shows only on long lists by date, so its code waits for one.
 const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
-const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
 const ACTIVE = ["queued", "running", "cancelling"];
 
 /** The grid of finished results, with the date scrubber and the selection bar. */
@@ -110,12 +110,17 @@ export function Results(props: {
     () => !!opened(),
     () => setPile(props.kind),
   );
-  createEffect(items, warmPlaceholders);
+  const review = () => c().view === "review";
+  createEffect(
+    () => (review() ? [] : items()),
+    (list) => warmPlaceholders([...list]),
+  );
   // An upscale shows on the tile it upscales, not as a tile of its own.
   const upscales = createMemo(
     () => new Map((upscaling.isSuccess ? upscaling.data : []).map((j) => [j.parentId!, j])),
   );
   const cells = createMemo((): Cell[] => {
+    if (review()) return [];
     const from = opened(),
       dealtIds = new Set(fanned().map((m) => m.id));
     return items().map((item) => ({
@@ -134,12 +139,14 @@ export function Results(props: {
   // Items are read untracked: their settings never change, and subscribing to every one would
   // make each page's arrival settle them all.
   const differs = createMemo(() => {
+    if (review()) return new Map();
     const all = cells();
     return untrack(() => differences(all));
   });
   // Desktop writes them under the pictures unless Show › Differences is Never; a phone tile shows
   // a badge instead.
   const lines = createMemo(() => {
+    if (review()) return new Map<number, string>();
     return new Map(
       desktop() && galleryShow(prefs.data).differences !== "never"
         ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const).filter(([, line]) => line)

@@ -88,6 +88,8 @@ const reviewing = (): Choices => ({
 });
 const reviews = perKind((k) => persisted(`gallery-review-${k}`, reviewing(), false, ["q"]));
 const inReview = (kind: Scope) => stores[kind][0].view === "review";
+/** Review's remembered choices for `kind`, even while another view is showing. */
+export const reviewChoices = (kind: Kind) => reviews[kind][0];
 /** The page's choices; Review's filters and sort are kept apart, starting at Unviewed. */
 export const choices = (kind: Scope) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
 /** Changes a choice; changing a filter leaves the saved view it came from. A change of view goes to the main choices. */
@@ -258,6 +260,16 @@ export const SORTS: SortChoice<Sort>[][] = [
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
+/** Whether the gallery is in Review at its default filters with no search or narrowing. */
+export const unfilteredReview = (kind: Kind) => {
+  const c = choices(kind);
+  return (
+    c.view === "review" &&
+    !filtersChanged(kind) &&
+    !c.q.trim() &&
+    !Object.keys(transient(kind)).length
+  );
+};
 /** The grid's columns on this device; a feed has one. */
 export const columnsOf = (c: Choices) => (c.layout === "feed" ? 1 : columnsOn(c.columns));
 /** Whether the grid heads each day, as it does sorted by date. */

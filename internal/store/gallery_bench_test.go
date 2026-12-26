@@ -134,7 +134,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		&got.Imported:    {Imported: true},
 		&got.Liked:       {Verdict: "star"},
 		&got.Reddit:      {Origins: []string{"reddit"}},
-		&got.Review:      {Review: "pending", Viewed: &unviewed},
+		&got.Review:      {Review: "pending", Verdict: "neutral", Viewed: &unviewed},
 		&got.Runs:        {Folded: true},
 		&got.Uploads:     {Uploads: true},
 	} {

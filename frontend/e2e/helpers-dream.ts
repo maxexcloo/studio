@@ -54,6 +54,10 @@ export async function showCard(page: Page, api: APIRequestContext, kind: string,
   const id = await upload(api, `${unique("Swipe")}.png`, colour);
   await routeCards(page, api, id, kind, "A swiped card", count);
   await open(page, "/dream");
+  if (kind === "video") {
+    await page.getByRole("button", { name: /^Images\b/ }).click();
+    await page.getByRole("menuitemradio", { name: /^Videos\b/ }).click();
+  }
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
   // The top card: the one the stack leaves interactive.

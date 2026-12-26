@@ -473,6 +473,8 @@ export function Menu(props: {
   lone?: true | ((item: MenuItem) => JSX.Element);
   /** Rows as wide as their labels and descriptions need, for choices told apart by long text. */
   wide?: boolean;
+  /** Runs when the menu opens. */
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -487,6 +489,7 @@ export function Menu(props: {
     if (next) {
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
+      props.onOpen?.();
     } else closing(close);
     setOpen(next);
   };

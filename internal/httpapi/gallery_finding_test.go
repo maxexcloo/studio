@@ -129,7 +129,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	}
 	apitest.Exec(t, f, "UPDATE media SET viewed_at = 1 WHERE id = ?", items[0])
 	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
-	if review := apitest.IDs(t, f, "/api/media?kind=image&review=pending&viewed=false"); counts.Review != len(review) || counts.Review != 3 {
+	if review := apitest.IDs(t, f, "/api/media?kind=image&review=pending&verdict=neutral&viewed=false"); counts.Review != len(review) || counts.Review != 2 {
 		t.Fatalf("the Review badge should count what Review opens on: %d, %v", counts.Review, review)
 	}
 	if timeline := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {

@@ -5,7 +5,7 @@ import { queryClient } from "../../queries/client";
 import { preloadModels } from "../../queries/library";
 import { timelineQuery } from "../../queries/media";
 import { filterOf } from "../gallery/filters";
-import { choices, transient, type Kind } from "../gallery/state";
+import { choices, transient, unfilteredReview, type Kind } from "../gallery/state";
 import { trails } from "../iterate/shown";
 import type { Page } from "./pages";
 import { PLUGINS } from "./plugins";
@@ -29,7 +29,7 @@ export function preloadGallery(kind: Kind) {
   const c = choices(kind);
   const filter = filterOf(kind, c, transient(kind));
   void queryClient.prefetchInfiniteQuery(queries.media(filter));
-  void queryClient.prefetchQuery(timelineQuery(filter));
+  if (!unfilteredReview(kind)) void queryClient.prefetchQuery(timelineQuery(filter));
   void queryClient.prefetchQuery(queries.pageCounts(kind));
 }
 

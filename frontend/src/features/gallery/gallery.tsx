@@ -5,7 +5,7 @@ import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/docume
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { useTimeline } from "../../queries/media";
+import { usePageCounts, useTimeline } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DropHint } from "../../ui/drop-hint";
 import { LoadingState } from "../../ui/empty";
@@ -23,7 +23,16 @@ import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { clearSelection, selecting, setSelecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
-import { byDay, choices, choose, columnsOf, transient, galleryPage, type Kind } from "./state";
+import {
+  byDay,
+  choices,
+  choose,
+  columnsOf,
+  transient,
+  unfilteredReview,
+  galleryPage,
+  type Kind,
+} from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
@@ -51,7 +60,10 @@ export function Gallery(props: { kind: Kind }) {
   const filter = createMemo(() =>
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
   );
-  const timeline = useTimeline(filter);
+  // Default Review uses no scrubber or day timeline and reads its remaining count from page counts.
+  const plainReview = () => unfilteredReview(props.kind);
+  const pages = usePageCounts(() => props.kind);
+  const timeline = useTimeline(filter, () => !plainReview());
   // A change of search, filters or view empties the selection, so nothing off screen is rated or
   // deleted. A sort lists the same items, and a date range's start moves by the hour.
   createEffect(
@@ -76,6 +88,7 @@ export function Gallery(props: { kind: Kind }) {
   const total = () => {
     const ids = transient(props.kind).ids;
     if (ids) return ids.split(",").filter(Number).length;
+    if (plainReview()) return pages.isSuccess ? pages.data.review : undefined;
     return timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
   };
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
@@ -174,7 +187,7 @@ export function Gallery(props: { kind: Kind }) {
             class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) frosted px-(--page-inset)"
           >
             <Toolbar kind={props.kind} count={total()} search={(open) => (openSearch = open)} />
-            <Show when={!desktop()}>
+            <Show when={!desktop() && c().view !== "review"}>
               <FilterChips kind={props.kind} />
             </Show>
           </div>

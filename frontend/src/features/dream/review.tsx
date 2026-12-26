@@ -70,7 +70,7 @@ export function Review(props: {
   createEffect(
     () => left().length,
     (n) => {
-      if (n < 6) props.onLow?.();
+      if (n < 15) props.onLow?.();
     },
   );
   const undo = () => {
