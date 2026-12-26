@@ -75,7 +75,7 @@ var (
 		"observational: unguarded, caught in passing, nobody performing",
 		"restrained drama: understated posture, measured timing, room tone",
 		"tense: quiet alertness, weight held back, something unresolved",
-		"intimate: close physical presence, soft breathing room, unhurried attention",
+		"intimate: close physical presence, soft breathing room, quiet, steady attention",
 		"kinetic: brisk momentum, physical weight, decisive follow-through",
 		"wry: dry, understated humor without winking or mugging",
 		"atmospheric: weather, light, or environment sharing the frame with the subject",

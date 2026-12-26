@@ -121,6 +121,9 @@ func wantsCut(theme string) bool {
 // take unless its plan or an explicit cut request asks for cuts, avoiding jarring jump-cuts and
 // identity drift on image-to-video and extend clips.
 func (b Brief) shots() int {
+	if oneTakeAsk.MatchString(b.Theme) {
+		return 1
+	}
 	for _, m := range b.Modifiers {
 		if oneTakeAsk.MatchString(m) {
 			return 1
@@ -292,9 +295,37 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
 	add(prompts.Taste(b.Taste))
-	add(prompts.Never(b.Never))
+	add(prompts.Never(b.extraNever()))
 	add(prompts.Guide(b.Model, b.Guides))
 	return prompts.Lines(parts...)
+}
+
+// extraNever returns the phrases in b.Never not already listed in a NeverLead line of b.Taste,
+// so callers that pass both steering.Lines() and steering.Phrases() do not duplicate the Never rule.
+func (b Brief) extraNever() []string {
+	if len(b.Never) == 0 {
+		return nil
+	}
+	var listed []string
+	for _, line := range b.Taste {
+		if body, ok := strings.CutPrefix(line, prompts.NeverLead); ok {
+			for part := range strings.SplitSeq(body, ",") {
+				if p := strings.TrimSpace(strings.TrimSuffix(part, ".")); p != "" {
+					listed = append(listed, p)
+				}
+			}
+		}
+	}
+	if len(listed) == 0 {
+		return b.Never
+	}
+	var out []string
+	for _, phrase := range b.Never {
+		if !taste.HasFold(listed, phrase) {
+			out = append(out, phrase)
+		}
+	}
+	return out
 }
 
 // cameraLead is the camera move the writer leads with: the plan's drawn move and lens, or its own
@@ -373,9 +404,13 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// h3CutTime is an example cut time for a clip of seconds, in H3's MM:SS.mmm, about two fifths in.
+// h3CutTime is an example cut time for a clip of seconds, in H3's MM:SS.mmm: about two fifths in
+// for a short clip, or one shot's pace for a long multi-beat clip.
 func h3CutTime(seconds float64) string {
 	at := max(2, math.Round(seconds*0.8)/2)
+	if seconds >= LongSeconds {
+		at = max(3, math.Round(seconds/float64(Shots(seconds))*2)/2)
+	}
 	return fmt.Sprintf("00:%06.3f", at)
 }
 
@@ -468,6 +503,9 @@ func (b Brief) Check(w *Written) string {
 		}
 		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
 			return "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts."
+		}
+		if b.Opening != nil && b.Closing != nil && !strings.Contains(description, "<Picture 2>") {
+			return "Your integrated_multimodal_description never names <Picture 2>; end [Shot 1] on what <Picture 2> shows."
 		}
 		if b.Seconds >= LongSeconds && b.shots() > 1 && !strings.Contains(description, "[Shot 2]") {
 			return "This is a long clip and must progress across multiple sequential shots; add later [Shot 2], [Shot 3], ... cuts that advance the scene rather than one continuous take."
