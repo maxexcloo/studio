@@ -146,3 +146,17 @@ func TestCloudAskOutOfItsCallersTimeRestsNothing(t *testing.T) {
 		t.Fatalf("a caller out of time should rest nothing: %v %v out=%v", ok, err, a.CloudOut())
 	}
 }
+
+// A cloud model configured without a chat gateway falls back cleanly instead of panicking.
+func TestCloudModelWithoutGatewayFallsBack(t *testing.T) {
+	a := &Assistant{Model: "cloud/text"}
+	if !a.CloudOut() {
+		t.Fatal("CloudOut should be true without CloudChat")
+	}
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil {
+		t.Fatalf("AskCloud without CloudChat: ok=%v err=%v", ok, err)
+	}
+	if a.ReadsImages(t.Context(), nil) {
+		t.Fatal("ReadsImages should be false without CloudChat")
+	}
+}

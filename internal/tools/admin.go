@@ -18,11 +18,16 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var workSchema = `"imageModel":{"type":"string","description":"Default image model ID; empty leaves the choice to the client."},
-"videoModel":{"type":"string","description":"Default video model ID."},
-"textModel":{"type":"string","description":"Default text model ID for prompt writing."},
+func (s services) workSchema() string {
+	textModel := ""
+	if s.enabled("chat") {
+		textModel = "\n\"textModel\":{\"type\":\"string\",\"description\":\"Default text model ID for prompt writing.\"},"
+	}
+	return `"imageModel":{"type":"string","description":"Default image model ID; empty leaves the choice to the client."},
+"videoModel":{"type":"string","description":"Default video model ID."},` + textModel + `
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
+}
 
 func (s services) maintenanceActions() []string {
 	actions := []string{"status", "usage", "performance", "connections", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart"}
@@ -46,18 +51,25 @@ func (s services) adminTools() map[string]plugin.Tool {
 	actionDesc := "status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; " + connectionsDesc + "; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart"
 	modelDesc := "resume_model: the paused model"
 	benchProps := ""
-	maintDesc := "Read Studio's health, usage, performance, connections and unfinished work, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, or restart Studio."
+	readParts := []string{"health", "usage", "performance", "connections", "unfinished work"}
+	actParts := []string{"pause, resume or stop a Radiance service", "resume a paused model", "start describing the gallery", "restart Studio"}
 	if hasBenchmarks {
 		actionDesc += "; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs"
 		modelDesc += "; run_benchmark: the model, a text model for betterbench, microbenchmark or qualitybench, an image or video model for media or mediabench; benchmarks: only this model's results"
 		benchProps = `
 "suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
 "quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},`
-		maintDesc = "Read Studio's health, usage, performance, connections, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."
+		readParts = append(readParts, "benchmarks")
+		actParts = append(actParts, "run or stop a benchmark")
 	}
 	if hasUpdater {
 		actionDesc += "; check_update checks GitHub Releases for a newer standalone binary; update downloads, verifies and installs it and restarts Studio"
+		actParts = append(actParts, "check for or install a standalone update")
 	}
+	joinDesc := func(items []string, conj string) string {
+		return strings.Join(items[:len(items)-1], ", ") + " " + conj + " " + items[len(items)-1]
+	}
+	maintDesc := "Read Studio's " + joinDesc(readParts, "and") + ", or, only when asked, " + joinDesc(actParts, "or") + "."
 	out := map[string]plugin.Tool{
 		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Asks: asksFor("restart", "stop_service", "update"), Call: s.maintenance, InputSchema: plugin.Schema(`
 "action":{"enum":`+string(actionsJSON)+`,"description":"`+actionDesc+`."},
@@ -73,13 +85,13 @@ func (s services) adminTools() map[string]plugin.Tool {
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration's settings: each setting's key, value, source (env, file, app or default, empty while unset), envVar, what runs while it is unset, the environment variable an off plugin still needs (missing) and whether it waits on a restart."},
-		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Asks: asksForSettings, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
+		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Asks: asksForSettings, Call: s.setSettings, InputSchema: plugin.Schema(s.workSchema()+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
 "app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from an environment variable or read-only studio.yaml can't change."}`, ""),
 			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
 	}
 	if hasBenchmarks {
-		out["delete_benchmark"] = plugin.Tool{Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
+		out["delete_benchmark"] = plugin.Tool{Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteBenchmark,
 			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
 			Description: "Delete a benchmark result for good. Only when the user asks."}
 	}
@@ -202,7 +214,18 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		return nil, err
 	}
 	health, err := s.read(ctx, s.admin().Health, a, "/", nil)
-	return map[string]any{"services": services, "health": health, "schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}, err
+	if err != nil {
+		return nil, err
+	}
+	status := map[string]any{"services": services, "health": health, "schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}
+	if s.admin().UpdateStatus != nil {
+		update, err := s.read(ctx, s.admin().UpdateStatus, a, "/", nil)
+		if err != nil {
+			return nil, err
+		}
+		status["update"] = update
+	}
+	return status, nil
 }
 
 func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -282,8 +305,8 @@ func (s services) shownSettings(listed any, keys []string) []map[string]any {
 		case keys != nil && !slices.Contains(keys, key):
 		case len(parts) == 3 && parts[0] == "plugins" && parts[2] == "enabled":
 			out = append(out, row)
-		case len(parts) > 1 && parts[0] == "plugins" && !s.Enabled(parts[1]) && !required:
-		case needs != "" && !s.Enabled(needs):
+		case len(parts) > 1 && parts[0] == "plugins" && !s.enabled(parts[1]) && !required:
+		case needs != "" && !s.enabled(needs):
 		default:
 			out = append(out, row)
 		}
@@ -390,8 +413,14 @@ func (s services) benchmarks(ctx context.Context, a store.Account, action, suite
 	}
 	switch action {
 	case "run_benchmark":
+		if admin.RunBenchmark == nil {
+			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
+		}
 		return plugin.Invoke(ctx, admin.RunBenchmark, a, http.MethodPost, "/", nil, map[string]any{"suite": suite, "model": model, "quick": quick})
 	case "stop_benchmark":
+		if admin.StopBenchmark == nil {
+			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
+		}
 		return plugin.Invoke(ctx, admin.StopBenchmark, a, http.MethodDelete, "/", nil, nil)
 	}
 	return plugin.Invoke(ctx, admin.Benchmarks, a, http.MethodGet, "/?"+url.Values{"suite": {suite}, "model": {model}}.Encode(), nil, nil)

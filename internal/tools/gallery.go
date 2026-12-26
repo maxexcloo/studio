@@ -29,29 +29,29 @@ const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":
 func (s services) searchSchema() json.RawMessage {
 	origins := []string{"composer"}
 	originText := []string{"Studio's composer"}
-	if s.Enabled("chat") {
+	if s.enabled("chat") {
 		origins = append(origins, "chat")
 		originText = append(originText, "its chat")
 	}
-	if s.Enabled("mcp") {
+	if s.enabled("mcp") {
 		origins = append(origins, "mcp")
 		originText = append(originText, "an MCP client")
 	}
-	if s.Enabled("dream") {
+	if s.enabled("dream") {
 		origins = append(origins, "dream")
 		originText = append(originText, "Dream")
 	}
-	if s.Enabled("compare") {
+	if s.enabled("compare") {
 		origins = append(origins, "compare")
 		originText = append(originText, "Compare")
 	}
 	origins = append(origins, "upload", "share", "import")
 	external := []string{"a URL"}
-	if s.Enabled("civitai") {
+	if s.enabled("civitai") {
 		origins = append(origins, "civitai")
 		external = append(external, "Civitai")
 	}
-	if s.Enabled("reddit") {
+	if s.enabled("reddit") {
 		origins = append(origins, "reddit")
 		external = append(external, "Reddit")
 	}
@@ -67,7 +67,7 @@ func (s services) searchSchema() json.RawMessage {
 	importedDesc := "Only what the Imported view lists (" + externalList + "), narrowed by origins when given."
 	uploadsDesc := "Only what the Uploads view lists (files uploaded, shared, or imported from a URL), narrowed by origins when given."
 	comparison := ""
-	if s.Enabled("compare") {
+	if s.enabled("compare") {
 		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
 	}
 	return plugin.Schema(`
@@ -142,7 +142,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 // importTool offers a Reddit post's link only while Reddit runs, which reads the post.
 func importTool(s services) plugin.Tool {
 	link, saves := "A public link to an image or video.", "Save an image or video from a public link into the user's gallery as an import."
-	if s.Enabled("reddit") {
+	if s.enabled("reddit") {
 		link = "A public link to an image or video, or to a Reddit post, whose images and videos all import."
 		saves = "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."
 	}
@@ -373,7 +373,7 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 		ms := day.UnixMilli()
 		*target = &ms
 	}
-	if !filter.Valid(s.Enabled("compare")) {
+	if !filter.Valid(s.enabled("compare")) {
 		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
 	}
 	return filter, nil

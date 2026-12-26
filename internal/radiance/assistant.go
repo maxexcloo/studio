@@ -162,7 +162,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 // ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
 // use: a cloud model the gateway says reads images, or a Radiance one among models.
 func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
-	if CloudModel(a.Model) && a.CloudModels != nil {
+	if CloudModel(a.Model) && a.CloudChat != nil && a.CloudModels != nil {
 		if listed, err := a.CloudModels(ctx); err == nil && slices.ContainsFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }) {
 			return true
 		}
@@ -175,7 +175,7 @@ func (a *Assistant) ask(ctx context.Context, model string, away bool, messages [
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
-	if !CloudModel(model) || resting {
+	if !CloudModel(model) || a.CloudChat == nil || resting {
 		return "", false, nil
 	}
 	noteWriterModel(ctx, model)
@@ -228,7 +228,7 @@ func (a *Assistant) cloudChat(ctx context.Context, model string, messages []Chat
 func (a *Assistant) CloudOut() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return !CloudModel(a.Model) || time.Now().Before(a.until[a.Model])
+	return !CloudModel(a.Model) || a.CloudChat == nil || time.Now().Before(a.until[a.Model])
 }
 
 // Local names the Radiance model to answer with. A Radiance away model answers background work
