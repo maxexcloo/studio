@@ -38,13 +38,13 @@ Step-by-step installation, deployment, upgrades, backups and integrations for St
 
 Download the static binary for your platform from the [latest release](https://github.com/maxexcloo/studio/releases/latest):
 
-| Platform              | Asset Name                  |
-| --------------------- | --------------------------- |
-| Linux (x86_64)        | `studio-Linux-x86_64`       |
-| Linux (ARM64)         | `studio-Linux-aarch64`      |
-| macOS (Intel)         | `studio-Darwin-x86_64`      |
-| macOS (Apple Silicon) | `studio-Darwin-arm64`       |
-| Windows (x86_64)      | `studio-Windows-x86_64.exe` |
+| Platform              | Studio Asset                | Studio Agent Asset                |
+| --------------------- | --------------------------- | --------------------------------- |
+| Linux (x86_64)        | `studio-Linux-x86_64`       | `studio-agent-Linux-x86_64`       |
+| Linux (ARM64)         | `studio-Linux-aarch64`      | `studio-agent-Linux-aarch64`      |
+| macOS (Intel)         | `studio-Darwin-x86_64`      | `studio-agent-Darwin-x86_64`      |
+| macOS (Apple Silicon) | `studio-Darwin-arm64`       | `studio-agent-Darwin-arm64`       |
+| Windows (x86_64)      | `studio-Windows-x86_64.exe` | `studio-agent-Windows-x86_64.exe` |
 
 Each release also includes `SHA256SUMS` to verify your download (`sha256sum -c SHA256SUMS --ignore-missing`).
 
@@ -122,7 +122,7 @@ A new Studio opens its 5-step guided setup (**Set Up Studio**) for its first adm
 4. **Choose Plugins:** enables or disables compiled-in plugins and shows any required setting or environment variable an off plugin needs. Changing plugins restarts Studio automatically (taking a few seconds).
 5. **Make a First Picture:** runs a sample or custom prompt and takes you to Images to watch it generate.
 
-Reopen the wizard any time from **Administration › Upkeep › Set Up Studio**. Studio loads settings in strict order — **environment variables (`STUDIO_<KEY>`) › `studio.yaml` › in-app settings › defaults** — so values set by environment variables or a read-only `studio.yaml` appear locked, while a writable `studio.yaml` updates in place.
+Reopen the wizard any time from **Administration › Upkeep › Set Up Studio**, and download your effective non-default settings (without secrets) as a `studio.yaml` file via **Administration › Upkeep › Export Settings**. Studio loads settings in strict order — **environment variables (`STUDIO_<KEY>`) › `studio.yaml` › in-app settings › defaults** — so values set by environment variables or a read-only `studio.yaml` appear locked, while a writable `studio.yaml` updates in place.
 
 A few items always live outside the app because they hold secrets or external services:
 
@@ -175,7 +175,7 @@ Studio does not terminate TLS itself. Whenever Studio is reached from another co
   studio-agent --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_API_KEY
   ```
 
-  Optional flags: `--hf-token-env`, `--civitai-token-env` and `--max-bytes` (default 256 GiB). Point Studio at it with `agent.url` and the same `STUDIO_AGENT_API_KEY`. Run `studio-agent` on a private network reachable only by Studio, with file ownership matching Radiance's models volume.
+  Optional flags: `--hf-token-env`, `--civitai-token-env` and `--max-bytes` (default 256 GiB). Standalone `studio-agent` binaries also support `studio-agent update` (`--check`, `--force`) and `studio-agent version`. Point Studio at it with `agent.url` and the same `STUDIO_AGENT_API_KEY`. Run `studio-agent` on a private network reachable only by Studio, with file ownership matching Radiance's models volume.
 
 ## Use From Other Apps
 
@@ -210,7 +210,7 @@ Clients connect over Streamable HTTP with `Authorization: Bearer <token>`.
 ## Upgrades & Backups
 
 - **Upgrades:** Studio runs database migrations automatically on startup. Unfinished Radiance jobs resume automatically. Connected browsers see an update banner (`A new version of Studio is ready`) and can refresh or use **Administration › About › Reload Studio**.
-  - **Standalone binaries:** configure `updates.mode` (`off`, `check` (default), or `auto`) in `studio.yaml`, `STUDIO_UPDATES_MODE`, or **Administration › Upkeep › Updates**. In `check` mode, Studio checks GitHub Releases periodically, notifies administrators when a release is available, and offers one-click **Update** with a release notes link; in `auto` mode, it downloads the matching release, verifies its `SHA256SUMS` entry, runs a self-check, replaces the binary and restarts once no jobs are running and Studio is idle. You can also run `./studio update` (or `./studio update --check`) and `./studio version` from the command line, and standalone `studio-agent` binaries support `./studio-agent update` and `./studio-agent version`.
+  - **Standalone binaries:** configure `updates.mode` (`off`, `check` (default), or `auto`) in `studio.yaml`, `STUDIO_UPDATES_MODE`, or **Administration › Upkeep › Updates**. In `check` mode, Studio checks GitHub Releases periodically, shows an administrator update banner (`Studio <version> is available.`) when a release is ready, and offers one-click **Update** with a release notes link; in `auto` mode, it downloads the matching release, verifies its `SHA256SUMS` entry, runs a self-check, replaces the binary and restarts once no jobs are running and Studio is idle. You can also run `./studio update` (`--check` or `--force`) and `./studio version` from the command line, and standalone `studio-agent` binaries support `./studio-agent update` (`--check` or `--force`) and `./studio-agent version`.
   - **Containers:** self-updates are automatically disabled inside containers; pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or a pinned release tag) and restart.
 - **Backups:** all persistent state lives in `data-dir` (`/data` in containers):
   - `studio.sqlite` — Studio's SQLite database (in WAL mode). Back it up either while Studio is stopped (copying `studio.sqlite`, `studio.sqlite-wal` and `studio.sqlite-shm` together) or online with `sqlite3 /path/to/data/studio.sqlite ".backup /path/to/studio-backup.sqlite"`.

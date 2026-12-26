@@ -22,7 +22,7 @@ The composer sits under the gallery pages — and can also open over the viewer 
 - **References:** attach gallery items or uploaded files as pictures to edit from, a video's start and end frames, source video clips, sounds or a song.
 - **LoRAs:** stack LoRAs with individual strengths, automatic trigger words, and **Suggest LoRAs** to pick ones that fit your prompt.
 - **Audio:** generate speech using a model's built-in voices, library voices or a custom voice name with spoken delivery instructions, or generate music from lyrics and a style description.
-- **AI Tools:** **Enhance** rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. **Review Prompt First** lets you check or edit the rewritten prompt before generation starts.
+- **AI Tools:** **Enhance** rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. **Review Prompt First** lets you check or edit the rewritten prompt before generation starts, and a non-blocking review strip beneath an assistant rewrite suggests compatible LoRAs and concrete prompt changes without interrupting typing or Generate.
 - **Upscale:** in the composer's settings, automatically upscale each finished image.
 - **Speed & GPU Sharing:** on multi-GPU Radiance fleets where a model runs on either one card or across cards, choose **Speed** (`Automatic`, `Full Speed` or `Side by Side`) per run in the composer or for queued runs in Activity. `Full Speed` gives the run all cards alone; `Side by Side` keeps it on one card so local text stays responsive.
 - **Recent Prompts:** search earlier prompts and pin favourites to the top.
@@ -69,12 +69,12 @@ The viewer's **Details** panel shows an item's full version family from original
 ## Decide Between Options
 
 - **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds — up to 26 variations at once. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
-- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip.
+- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs.
 - **Differences:** toggle in the gallery's View menu to show a short label on each tile describing what sets it apart from the rest of its run.
 
 ## Ask for It in Chat
 
-Chat connects a text model to Studio's tools so it can write prompts, generate, edit, animate and upscale media, inspect results, search your gallery, run comparisons, rate items and organise collections. Results appear inline with the full set of item actions.
+Chat connects a text model to Studio's tools so it can write prompts, generate, edit, animate and upscale media, inspect results (including Civitai and Reddit images and video previews), install Civitai LoRAs into Library, search your gallery, run comparisons, rate items and organise collections. Results appear inline with the full set of item actions.
 
 - **Attachments:** drop in gallery items, uploaded images, PDFs and text files (as supported by the chosen model).
 - **Plans & Questions:** multi-step requests display their plan as steps finish, and Chat can ask structured questions with clickable options.
@@ -89,7 +89,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 ## Let Studio Work While You're Away
 
-**Dream** generates images and videos while Radiance is idle and deals them as a deck of cards. **Accept** keeps a card neutrally, **Like** keeps it and teaches Taste, and **Dislike** moves it to **Discards** (with an optional reason). **Steer Dream Toward This** nudges upcoming ideas toward a card, and every card explains why Dream made it.
+**Dream** generates images and videos while Radiance is idle and deals them as a deck of cards (filterable by kind, source, model **Family** and project). **Accept** keeps a card neutrally, **Like** keeps it and teaches Taste, and **Dislike** moves it to **Discards** (with an optional reason). **Steer Dream Toward This** nudges upcoming ideas toward a card, and every card explains why Dream made it.
 
 - **What It Makes:** fresh ideas, comparisons, short character series, new takes on items you liked (edited, animated, extended or remade on a better model) and **Long Videos** (`Off`, `Sometimes` or `Often` in Settings › Dream when a video model supports long clips).
 - **Projects:** give Dream a brief with preferred styles, avoidances, LoRAs and limits, plus reference sources (pictures, Civitai/Reddit posts, LoRAs or models) that Dream explores on its own.
@@ -104,15 +104,16 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 ## Browse Civitai & Reddit
 
-Open Civitai or Reddit directly from the Studio header menu; going back returns to where you left off.
+Open Civitai or Reddit directly from the Studio header menu (or swipe horizontally between them on touch screens); going back returns to where you left off.
 
 - **Civitai:** browse Models, Images and Videos with search, sorts, ratings, video lengths, prompted-only filters, comments and full generation parameters. LoRA tiles and model versions display **`Works Here`** or **`Won't Run Here`** based on the base models your Studio serves, and the Base Model filter lists your Studio's own base models first alongside **`Installed`** and **`Hide Imported`** filters. Install LoRAs straight into Library, import one or all example images and videos, jump to community media made with a model, and sync your personal Civitai collections by adding your API key in Settings › Connections.
 - **Reddit:** browse subreddits, users, search results, posts and comments via Redlib without a Reddit account. Group subreddits into feeds, collect posts, and hide creators or subreddits.
+- **Review Swipe Deck:** switch Civitai Images/Videos or Reddit Media into **Review** to triage items one card at a time with like, dislike, skip, undo and Details.
 - **Import, Projects & Taste:** import single items, selections or whole posts while preserving Automatic1111 and ComfyUI prompts and settings for recreation; send any picture, post, LoRA or model straight to a Dream project; likes teach Taste and can inspire Dream project suggestions (`Learn From Civitai` / `Learn From Reddit`).
 
 ## Organise & Share
 
-- **Finding Things:** search prompts, titles and notes; filter by model, LoRA, tag, rating, size, date and more; let a vision model caption and tag items in the background; save any filter combination as a view.
+- **Finding Things:** search prompts, titles and notes; filter by model, **Family**, LoRA, tag, rating, size, date and more; switch between built-in **Imported** (keeping imported media separate from generated items) and **Disliked** views; let a vision model caption and tag items in the background; save any filter combination as a view.
 - **Grouping:** fold the gallery by run, chat or comparison (fanning out in place like a deck of cards), or gather items into collections.
 - **Bringing Things In:** upload files or whole folders, paste from the clipboard, import from a URL, or share into Studio from another app where supported.
 - **Taking Things Out:** create revocable public links for items or chats (the `shares` plugin), download a video or GIF, download a selection as a ZIP, or export your full non-disliked gallery from Settings › Account.
@@ -130,11 +131,11 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 
 - **Guided Setup Wizard:** a new Studio opens **Set Up Studio** for its first administrator to verify sign-in, test and save Radiance's address, pick default models, toggle plugins and run a first image. Reopen it any time from Administration › Upkeep › Set Up Studio.
 - **Users & Groups:** manage accounts and define per-group access to models and features.
-- **Library & Files:** organise models, LoRAs, templates and prompting guides in collapsible type and family groups. With `studio-agent`, search and download models from Hugging Face and LoRAs from Hugging Face, Civitai, URLs or uploads; run **Fill Details** to inspect a LoRA and suggest its name, family, trigger words and tags; run daily Civitai update checks; merge duplicates; restore previous record versions; and manage model files and Radiance's fleet file directly.
+- **Library & Files:** organise models, LoRAs, templates and prompting guides in collapsible type and family groups. With `studio-agent`, search and download models from Hugging Face and LoRAs from Hugging Face, Civitai, URLs or uploads; run **Fill Details** to inspect a LoRA and suggest its name, family, trigger words and tags; run daily Civitai update checks; merge duplicates; restore previous record versions; and manage model files and Radiance's fleet file directly with header-aware GGUF and safetensors memory sizing.
 - **Models in Memory & GPU Use:** load, park, pin and unload Radiance models in Administration › Models, and set Studio's default **GPU Use** (`Automatic`, `Side by Side` or `Full Speed`) in Administration › Generation or Activity's menu.
-- **Connections, Workers, Usage & Performance:** verify upstream health and cloud credits in Connections; inspect active, queued and failed work across accounts in Workers; track Usage by model and origin; view local timings, Radiance fleet timings and optional **Bifrost** cloud gateway speeds and costs in Performance, with collapsible sections and tables throughout.
-- **Quality & Benchmarks:** vision-scored Dream quality insights in Quality, plus Smoke Test and MediaBench for image and video models, and BetterBench, microBenchmark and QualityBench for text models (where installed or running as sidecars).
-- **Upkeep:** schedule and toggle background captions, titles, embeddings, Dream reviews and proposals, trigger Catch Up on demand, archive unrated items, tidy orphaned metadata and restart Studio cleanly.
+- **Connections, Radiance, Workers, Usage & Performance:** verify upstream health and cloud credits in **Connections**; open **Radiance** for live fleet overview, per-card VRAM bars, `/history` sparkline gauges (busy, power, temperature, memory, fan and clock over 5 min, 15 min or 1 hr windows), loaded model telemetry and a **Dashboard** button to Radiance's built-in dashboard proxied through `/admin/radiance/` (also linked from **Connections**); inspect active, queued and failed work plus per-card VRAM bars in **Workers**; track **Usage** by model and origin; view local timings (including **First Answer** alongside **First Token** for reasoning models), Radiance fleet timings and optional **Bifrost** cloud gateway speeds and costs in **Performance**, with collapsible sections and tables throughout.
+- **Quality & Benchmarks:** vision-scored Dream quality insights in **Quality**, plus Smoke Test and MediaBench for image and video models, and BetterBench, microBenchmark and QualityBench for text models (where installed or running as sidecars). Open any benchmark result's **Details** modal to inspect its summary and raw payload or **Export JSON**.
+- **Upkeep:** schedule and toggle background captions, titles, embeddings, Dream reviews and proposals, trigger Catch Up on demand, archive unrated items, tidy orphaned metadata, download effective settings with **Export Settings** (without secrets), manage standalone binary **Updates** and restart Studio cleanly.
 
 ## How the Parts Work Together
 

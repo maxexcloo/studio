@@ -9,7 +9,7 @@ Studio is built for one person or a small group who trust their administrators, 
 **Who Studio Trusts**
 
 - **The host.** Whoever can read the data folder (`studio.sqlite` and the media beside it) or Studio's environment can read everything. The secrets Studio is given come only from environment variables (its default `STUDIO_*` variables or the ones named in `studio.yaml`); the keys it makes for itself (for Civitai API keys and push notifications) stay in the data folder, as do, encrypted, the keys and tokens people give it in the app.
-- **Administrators.** They change Studio's settings, manage every account and its gallery, and restart Studio. Other accounts see their own gallery and what their group allows.
+- **Administrators.** They change Studio's settings, manage every account and its gallery, open Radiance's built-in dashboard through `/admin/radiance/` (proxied with Studio's configured Radiance key), and restart or update Studio. Other accounts see their own gallery and what their group allows.
 - **Radiance and studio-agent.** Studio sends prompts and media to Radiance, and lets administrators manage model files through studio-agent, with the keys set for each. Run both where only Studio reaches them.
 - **The identity provider,** with single sign-on, for who a person is; `auth.admin-subject` or `auth.admin-group` name who becomes the first administrator.
 

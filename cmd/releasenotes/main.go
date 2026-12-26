@@ -321,9 +321,8 @@ func renderNotes(opts options, commits []commitEntry, sameCommit bool) string {
 	// Overview lead
 	switch {
 	case opts.initial || opts.prev == "":
-		platforms := describePlatforms(opts.assets)
-		if platforms != "" {
-			fmt.Fprintf(&b, "Initial packaged release of Studio, publishing container images alongside static binaries for %s.\n", platforms)
+		if summary := describeInitialBinaries(opts.assets); summary != "" {
+			fmt.Fprintf(&b, "Initial packaged release of Studio, publishing container images alongside %s.\n", summary)
 		} else {
 			b.WriteString("Initial packaged release of Studio.\n")
 		}
@@ -374,9 +373,9 @@ func renderNotes(opts options, commits []commitEntry, sameCommit bool) string {
 	}
 
 	// Binaries & Verification
-	if platforms := describePlatforms(opts.assets); platforms != "" {
+	if summary := describeAttachedBinaries(opts.assets); summary != "" {
 		b.WriteString("\n## Binaries & Verification\n\n")
-		fmt.Fprintf(&b, "Static binaries are attached for %s.\n", platforms)
+		fmt.Fprintf(&b, "%s\n", summary)
 		if slices.Contains(opts.assets, "SHA256SUMS") {
 			b.WriteString("\nVerify a downloaded binary against `SHA256SUMS`:\n\n```sh\nsha256sum --ignore-missing -c SHA256SUMS\n```\n")
 		}
@@ -619,25 +618,59 @@ func containsAny(s string, needles ...string) bool {
 	return false
 }
 
-func describePlatforms(assets []string) string {
+func describeInitialBinaries(assets []string) string {
+	studio := describePlatformsFor("studio", assets)
+	agent := describePlatformsFor("studio-agent", assets)
+	switch {
+	case studio != "" && agent != "" && studio == agent:
+		return fmt.Sprintf("static binaries for `studio` and `studio-agent` on %s", studio)
+	case studio != "" && agent != "":
+		return fmt.Sprintf("static binaries for `studio` (%s) and `studio-agent` (%s)", studio, agent)
+	case studio != "":
+		return fmt.Sprintf("static binaries for %s", studio)
+	case agent != "":
+		return fmt.Sprintf("static binaries for `studio-agent` on %s", agent)
+	default:
+		return ""
+	}
+}
+
+func describeAttachedBinaries(assets []string) string {
+	studio := describePlatformsFor("studio", assets)
+	agent := describePlatformsFor("studio-agent", assets)
+	switch {
+	case studio != "" && agent != "" && studio == agent:
+		return fmt.Sprintf("Static binaries for `studio` and `studio-agent` are attached for %s.", studio)
+	case studio != "" && agent != "":
+		return fmt.Sprintf("Static binaries are attached for `studio` (%s) and `studio-agent` (%s).", studio, agent)
+	case studio != "":
+		return fmt.Sprintf("Static binaries are attached for %s.", studio)
+	case agent != "":
+		return fmt.Sprintf("Static binaries for `studio-agent` are attached for %s.", agent)
+	default:
+		return ""
+	}
+}
+
+func describePlatformsFor(prefix string, assets []string) string {
 	has := make(map[string]bool, len(assets))
 	for _, a := range assets {
 		has[a] = true
 	}
 	var linuxArch, macArch, winArch []string
-	if has["studio-Linux-x86_64"] {
+	if has[prefix+"-Linux-x86_64"] {
 		linuxArch = append(linuxArch, "`x86_64`")
 	}
-	if has["studio-Linux-aarch64"] {
+	if has[prefix+"-Linux-aarch64"] {
 		linuxArch = append(linuxArch, "`arm64`")
 	}
-	if has["studio-Darwin-x86_64"] {
+	if has[prefix+"-Darwin-x86_64"] {
 		macArch = append(macArch, "`x86_64`")
 	}
-	if has["studio-Darwin-arm64"] {
+	if has[prefix+"-Darwin-arm64"] {
 		macArch = append(macArch, "`arm64`")
 	}
-	if has["studio-Windows-x86_64.exe"] {
+	if has[prefix+"-Windows-x86_64.exe"] {
 		winArch = append(winArch, "`x86_64`")
 	}
 	var parts []string

@@ -6,6 +6,8 @@ What Studio's messages mean, how to diagnose issues quickly, and how to fix comm
 
 - **Validate config without serving:** `studio --config studio.yaml --check` checks your YAML together with stored app settings and names the exact key if anything is invalid.
 - **Test upstream services:** **Administration › Connections** checks Radiance, `studio-agent` and every running plugin's service (cloud gateway, Redlib, Civitai) and prints the upstream error.
+- **Inspect Radiance telemetry:** **Administration › Radiance** shows live accelerator VRAM, power, temperature and `/history` trends plus loaded model states, and opens Radiance's built-in dashboard via `/admin/radiance/` using Studio's configured API key.
+- **Export effective settings:** **Administration › Upkeep › Export Settings** downloads your active non-default configuration as `studio.yaml` with no secret values.
 - **Re-run guided setup:** **Administration › Upkeep › Set Up Studio** reopens the setup wizard to test a new Radiance address, switch default models or toggle plugins.
 - **Share diagnostics in a bug report:** **Administration › About › Copy Diagnostics** copies your Studio version, browser, screen size, queue state, enabled plugins and Radiance version/fleet with no prompts, images or account names.
 
@@ -141,3 +143,9 @@ No upscaler model is installed or loaded in Radiance. Download one in **Administ
 ### A New Version of Studio Is Ready
 
 Click **Update** on the banner to load the new build. If an open tab stays on an older build, refresh the browser or use **Administration › About › Reload Studio**.
+
+### Standalone Binary Update Fails or Is Unavailable
+
+- **Running in a container:** self-updates are automatically disabled inside containers; pull the newer container image (`ghcr.io/maxexcloo/studio:latest` or `ghcr.io/maxexcloo/studio-agent:latest`) and restart instead.
+- **Directory not writable:** Studio replaces its binary atomically in the same folder, so the directory holding `studio` (or `studio-agent`) must be writable by the user running it.
+- **Development build:** `./studio update` and `./studio-agent update` refuse to overwrite a `dev` build unless you pass `--force`.

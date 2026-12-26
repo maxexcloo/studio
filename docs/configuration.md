@@ -15,6 +15,7 @@ Every scalar and list setting resolves in the same four-tier order (highest to l
 - **Secrets:** never written to YAML or SQLite. Each comes from [its secret environment variable](#environment-variables) (such as `STUDIO_CLOUD_API_KEY`), which its `-env` key (or `STUDIO_*_ENV`) can rename.
 - **Radiance config:** when `agent.radiance-config` (or `--radiance-config` on standalone `studio-agent`) is configured, **Administration › Models › More** also offers **Edit `radiance.yaml`…** (validated by Radiance before saving and reloading) and **Reload Radiance**.
 - **Validation:** run `studio --config studio.yaml --check` to validate environment variables, YAML and stored settings without starting the server. Errors name the exact key or environment variable to fix.
+- **Export:** **Administration › Upkeep › Export Settings** downloads your effective non-default settings as a clean `studio.yaml` file (referencing secrets by `-env` variable name only, never secret values).
 - **Plugins:** enabled or disabled via `plugins.<name>.enabled` (restarts to apply). **Chat**, **Compare**, **Dream**, **Push**, **Shares** and **Taste** are on by default; **Civitai**, **Cloud**, **MCP** and **Reddit** start off.
 - **Connection Health:** **Administration › Connections** tests Radiance, `studio-agent` and every enabled plugin's upstream service live and reports any error.
 
