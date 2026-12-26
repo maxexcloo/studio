@@ -149,7 +149,7 @@ func breaks(err error) bool {
 	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
 		status = upstream.Status
 	}
-	if errors.Is(err, context.Canceled) || Refusal(err) {
+	if errors.Is(err, context.Canceled) || Refusal(err) || hasErr[Permanent](err) {
 		return false
 	}
 	return status == 0 || status >= http.StatusInternalServerError

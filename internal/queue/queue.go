@@ -81,6 +81,7 @@ type Queue struct {
 	creating  sync.Mutex
 	releasing sync.Mutex
 	mu        sync.Mutex
+	draining  bool
 	active    map[int64]*run
 	// expansions are the waiting Radiance jobs' rewritten requests by job, and expandTail each
 	// group's latest, which its next job's waits for; q.mu guards both.
@@ -332,6 +333,7 @@ func (q *Queue) Requeue(ctx context.Context) error { return q.db.RequeueUnsent(c
 // Drain gives work without a remote ID time to finish before the host interrupts it.
 func (q *Queue) Drain(ctx context.Context) {
 	q.mu.Lock()
+	q.draining = true
 	active := make([]*run, 0, len(q.active))
 	for _, run := range q.active {
 		active = append(active, run)
@@ -385,6 +387,10 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		}
 	}
 	q.mu.Lock()
+	if q.draining {
+		q.mu.Unlock()
+		return nil
+	}
 	if _, paused := q.paused[job.Model]; paused && job.Status == "queued" && job.RadianceID == "" {
 		q.mu.Unlock()
 		q.showWait(job, PausedAfterFailures)
@@ -832,6 +838,12 @@ func (q *Queue) freeModel(active *run) {
 
 // releaseNext starts the waiting jobs whose model is now free, the account's own work first.
 func (q *Queue) releaseNext() {
+	q.mu.Lock()
+	draining := q.draining
+	q.mu.Unlock()
+	if draining {
+		return
+	}
 	if err := q.releaseJobs(q.ctx, 0, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
 		slog.Error("start the next waiting job", "error", err)
 	}

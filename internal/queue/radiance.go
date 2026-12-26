@@ -183,6 +183,8 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
+	n = max(1, n)
+	previews = max(0, previews)
 	limit := batchLimit(cards, model)
 	var saved int
 	reporter.Submitted()

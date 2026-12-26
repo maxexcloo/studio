@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -73,4 +74,44 @@ func TestModelPausesAfterRepeatedFailuresUntilResumed(t *testing.T) {
 		t.Fatal(err)
 	}
 	until("the job to run", func() bool { return provider.runs.Load() == 3 })
+}
+
+func TestPermanentFailuresDoNotPauseModel(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &failing{err: queue.Permanent{Err: errors.New("prompt refused")}}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	q.SetBreaker(queue.Breaker{After: 2, For: time.Hour})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range int32(3) {
+		if _, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(5 * time.Second); provider.runs.Load() < n+1; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("ran %d times, want %d", provider.runs.Load(), n+1)
+			}
+		}
+	}
+	if paused := q.Paused(); len(paused) != 0 {
+		t.Fatalf("permanent failures paused model: %+v", paused)
+	}
 }
