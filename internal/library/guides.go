@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -39,4 +40,23 @@ func GuideTexts(ctx context.Context, db *store.Store, a store.Account, kin []str
 		return nil, err
 	}
 	return []string{g.Instruction}, nil
+}
+
+// GuideText reads a single prompting guide by ID inside tx, skipping an uncensored guide the
+// account may not use. Returns "" without a guide.
+func GuideText(ctx context.Context, tx *sql.Tx, a store.Account, id string) (string, error) {
+	var raw string
+	var uncensored bool
+	err := tx.QueryRowContext(ctx, `SELECT data,uncensored FROM library_items WHERE owner_id=0 AND kind='guides' AND id=?`, id).Scan(&raw, &uncensored)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && uncensored && !a.Access.Features["uncensoredModels"] {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var g guide
+	if json.Unmarshal([]byte(raw), &g) != nil {
+		return "", nil
+	}
+	return strings.TrimSpace(g.Instruction), nil
 }

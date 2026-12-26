@@ -65,8 +65,13 @@ type LoRA struct {
 	StrengthRange []float64
 	// Description is the record's description, empty without a record.
 	Description string
-	names       []string
-	triggers    []string
+	// Guidance is the record's prompting guidance, empty without one.
+	Guidance string
+	// SliderPositive and SliderNegative are a slider LoRA's poles, empty for non-sliders.
+	SliderPositive string
+	SliderNegative string
+	names          []string
+	triggers       []string
 }
 
 // Triggers are the words that call up the LoRA: its record's and those Civitai lists.
@@ -115,6 +120,9 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			Strength     float64   `json:"strength"`
 			Range        []float64 `json:"strengthRange"`
 			Triggers     []string  `json:"triggers"`
+			Guidance     string    `json:"guidance"`
+			PromptGuide  string    `json:"promptGuide"`
+			Guide        string    `json:"guide"`
 			Slider       *struct {
 				Positive string `json:"positive"`
 				Negative string `json:"negative"`
@@ -129,7 +137,14 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
-		l := LoRA{Role: data.Role, Strength: data.Strength, Description: description, names: []string{id, name}, triggers: data.Triggers}
+		l := LoRA{
+			Role:        data.Role,
+			Strength:    data.Strength,
+			Description: description,
+			Guidance:    strings.TrimSpace(cmp.Or(data.Guidance, data.PromptGuide, data.Guide)),
+			names:       []string{id, name},
+			triggers:    data.Triggers,
+		}
 		if len(data.Range) == 2 && data.Range[0] <= data.Range[1] {
 			l.StrengthRange = data.Range
 		}
@@ -145,6 +160,8 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			l.OnOff = *data.CompareOnOff
 		}
 		if data.Slider != nil {
+			l.SliderPositive = strings.TrimSpace(data.Slider.Positive)
+			l.SliderNegative = strings.TrimSpace(data.Slider.Negative)
 			l.triggers = []string{data.Slider.Positive, data.Slider.Negative}
 		}
 		for _, v := range data.Civitai.Versions {

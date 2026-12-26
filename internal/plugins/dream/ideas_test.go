@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -303,21 +302,38 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 		t.Fatalf("longClips off should never draw a long clip: %v", off)
 	}
 	drawn := 0
+	longSeen := map[any]bool{}
 	for range 2000 {
 		params := map[string]any{}
 		longClip(params, card, "sometimes")
 		if params["seconds"] != nil {
-			if drawn++; params["seconds"] != "20" {
+			drawn++
+			longSeen[params["seconds"]] = true
+			if params["seconds"] != "15" && params["seconds"] != "20" {
 				t.Fatalf("a long clip should take a length its card makes: %v", params)
 			}
 			clipSettings(params, card, 8)
-			if params["seconds"] != "20" {
+			if params["seconds"] != "15" && params["seconds"] != "20" {
 				t.Fatalf("a clip drawn long should stay long: %v", params)
 			}
 		}
 	}
-	if drawn < 120 || drawn > 290 {
-		t.Fatalf("about a tenth of the clips should be long: %d of 2000", drawn)
+	if drawn < 300 || drawn > 520 || !longSeen["15"] || !longSeen["20"] {
+		t.Fatalf("about a fifth of the clips should be long across 15s and 20s: %d of 2000, seen %v", drawn, longSeen)
+	}
+	card.Length.MaxLongFrames = 1200
+	fullLongSeen := map[any]bool{}
+	for range 400 {
+		params := map[string]any{}
+		longClip(params, card, "often")
+		if params["seconds"] != nil {
+			fullLongSeen[params["seconds"]] = true
+		}
+	}
+	for _, want := range []string{"15", "20", "30", "45"} {
+		if !fullLongSeen[want] {
+			t.Fatalf("expected long clip length %s to be drawn when MaxLongFrames allows it: %v", want, fullLongSeen)
+		}
 	}
 	card.Length.MaxLongFrames = 0
 	params = map[string]any{"seconds": "20"}
@@ -386,12 +402,15 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 	}
 }
 
-// A clip takes the LoRAs its video model offers the way a new image does: the one Taste favours, at
-// its record's strength, and never an edit LoRA.
+// A clip offers its video model's compatible LoRAs to the motion writer instead of blindly bolting
+// them onto an existing image: the favoured LoRA is offered at its strength, and edit LoRAs never.
 func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
 			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
@@ -400,7 +419,7 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := library.LoRAs{"motion": {Strength: .6, StrengthRange: []float64{.4, .8}}, "widen": {Role: library.RoleEdit}}
-	var stacks []string
+	var offered [][]lora
 	for i := range 20 {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
@@ -410,23 +429,32 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 			c, err := b.animate()
 			var in inputs
 			_ = json.Unmarshal(c.Inputs, &in)
-			got, _ := json.Marshal(in.Params["loras"])
-			stacks = append(stacks, string(got))
+			if len(stackOf(in.Params["loras"])) != 0 {
+				t.Errorf("animate should offer LoRAs to the motion writer rather than force-attaching them: %v", in.Params["loras"])
+			}
+			offered = append(offered, c.clip.offered)
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !slices.Contains(stacks, `[{"name":"motion","weight":0.6}]`) || !slices.Contains(stacks, "null") || slices.ContainsFunc(stacks, func(s string) bool { return strings.Contains(s, "widen") }) {
-		t.Fatalf("clips should sometimes load the favoured LoRA at its strength and never the edit one: %v", stacks)
+	for _, stack := range offered {
+		if len(stack) != 1 || stack[0] != (lora{Name: "motion", Weight: .6}) {
+			t.Fatalf("clips should offer the favoured LoRA at its strength and never the edit one: %v", offered)
+		}
 	}
 }
 
-// A clip on a model whose LoRAs Dream hasn't had judged sometimes tries one its project allows.
-func TestClipsTryUnjudgedLoRAs(t *testing.T) {
+// A clip on a model whose LoRAs Dream hasn't had judged offers an unjudged LoRA to the motion
+// writer, and once every LoRA has been judged (with no comparison scores yet), keeps offering
+// judged non-poor LoRAs weighted by mix weight.
+func TestClipsTryUnjudgedAndJudgedVideoLoRAs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
 			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
@@ -434,29 +462,55 @@ func TestClipsTryUnjudgedLoRAs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tried := 0
-	for i := range 40 {
-		if err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-				cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
-				catalogue: map[string][]string{"clip": {"motion"}}}
-			// An image model's LoRA scoring best never stands in the way.
-			b.learnt.scores = map[string]float64{"lora:still_ink": 3}
-			c, err := b.animate()
-			var in inputs
-			_ = json.Unmarshal(c.Inputs, &in)
-			if stack := stackOf(in.Params["loras"]); len(stack) == 1 && stack[0] == (lora{"motion", 1}) && strings.Contains(c.Reason, "the Motion LoRA") {
-				tried++
-			} else if len(stack) > 0 {
-				t.Errorf("an odd stack: %v", stack)
-			}
+	// Untried LoRA is offered to the motion writer.
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
+			cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: seeded(),
+			catalogue: map[string][]string{"clip": {"motion"}}}
+		b.learnt.scores = map[string]float64{"lora:still_ink": 3}
+		c, err := b.animate()
+		if err != nil {
 			return err
-		}); err != nil {
-			t.Fatal(err)
 		}
+		if len(c.clip.offered) != 1 || c.clip.offered[0] != (lora{Name: "motion", Weight: 1}) {
+			t.Fatalf("expected unjudged LoRA to be offered to motion writer: %+v", c.clip.offered)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if tried < 10 || tried > 30 {
-		t.Fatalf("about half the clips should try the LoRA, not %d of 40", tried)
+	// Once all video LoRAs have been judged (untried exhausted) with no positive comparison score,
+	// judged non-poor video LoRAs keep being offered while poor/avoided ones are excluded.
+	m := mix{
+		judged: map[string]tally{
+			"lora:good": {liked: 8, total: 10},
+			"lora:poor": {liked: 2, total: 20},
+		},
+		lean: leaning{steering: taste.Steering{On: true,
+			Never: taste.Side{Refs: []taste.Ref{{Kind: "loras", ID: "avoided", Never: true}}}}},
+	}
+	if got := m.untried([]string{"good", "poor", "avoided"}, seeded()); got != "" {
+		t.Fatalf("expected untried to be exhausted, got %q", got)
+	}
+	params := map[string]any{}
+	prefer(params, "clip", []string{"good", "poor", "avoided"}, learnt{}, 0, m, seeded())
+	if got := names(stackOf(params["loras"])); !slices.Equal(got, []string{"good"}) {
+		t.Fatalf("prefer should fall back to mix-weighted judged LoRA when untried is exhausted, got %v", got)
+	}
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
+			cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: seeded(), mix: m,
+			catalogue: map[string][]string{"clip": {"good", "poor", "avoided"}}}
+		c, err := b.animate()
+		if err != nil {
+			return err
+		}
+		if got := names(c.clip.offered); !slices.Equal(got, []string{"good"}) {
+			t.Fatalf("animate should keep offering judged non-poor LoRAs and exclude poor/avoided ones: %v", got)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

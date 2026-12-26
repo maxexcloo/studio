@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -43,6 +44,7 @@ const (
 	projectIdeas   = 8
 	ideaCharacters = 320
 	likeCharacters = 600
+	loraCharacters = 1200
 	writerWait     = 2 * time.Minute
 	// similarPause is how long a Too Similar pass keeps its subject out of new ideas.
 	similarPause = 14 * 24 * time.Hour
@@ -84,11 +86,8 @@ type writing struct {
 	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	offered []lora
-	// withLoRAs is Taste leaning to results with LoRAs: an idea loads the first offered where the
-	// writer loads none.
-	withLoRAs bool
-	about     map[string]string
-	known     library.LoRAs
+	about   map[string]string
+	known   library.LoRAs
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
@@ -154,15 +153,9 @@ func (b builder) history(w *writing) error {
 		}
 		w.examples = prompts.Examples(b.rng, 2)
 	}
-	if len(w.offered) > 0 {
-		w.about = map[string]string{}
-		for _, l := range w.offered {
-			var name, description string
-			err := b.tx.QueryRowContext(b.ctx, `SELECT name,description FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?`, l.Name).Scan(&name, &description)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			w.about[l.Name] = strings.TrimSpace(strings.TrimSuffix(cmp.Or(name, l.Name)+": "+description, ": "))
+	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
+		if w.about, err = readLoRAAbout(b.ctx, b.tx, b.account, b.learnt.loras, ids); err != nil {
+			return err
 		}
 	}
 	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project')
@@ -278,6 +271,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	system = append(system, "Write for the "+w.kind+" model "+w.model+".")
 	if w.kind != "video" {
 		system = append(system, guide)
+	} else if guide != "" {
+		system = append(system, "Reference prompting guide for "+w.model+" (for subject, motion and visual strengths only — still write plain descriptive prose without section labels, shot markers or tags; Studio applies the model's format afterwards):\n"+guide+"\nWrite plain descriptive prose only.")
 	}
 	// What this idea alone is asked for follows what they are shown.
 	var idea []string
@@ -349,12 +344,25 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if len(w.offered) > 0 {
 		var lines []string
 		for _, l := range w.offered {
-			lines = append(lines, l.Name+" ("+w.about[l.Name]+")")
+			if info := w.about[l.Name]; info != "" {
+				lines = append(lines, l.Name+" ("+info+")")
+			} else {
+				lines = append(lines, l.Name)
+			}
 		}
-		add("LoRAs you may load up to two of, by ID, only where what each does clearly suits the idea you write; most ideas need none, two must do different jobs, and a LoRA for a subject the idea doesn't show must stay off:", lines, likeCharacters)
+		add("LoRAs you may load up to two of, by ID, only where what each does clearly suits the idea you write; most ideas need none, two must do different jobs, and a LoRA for a subject the idea doesn't show must stay off. When you load a LoRA, follow its prompting guide and integrate its concepts naturally rather than fighting it:", lines, loraCharacters)
 	}
 	if len(w.loras) > 0 {
 		user = append(user, "It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: "+strings.Join(w.loras, "; "))
+		var loaded []string
+		for _, id := range w.loras {
+			if info := w.about[id]; info != "" {
+				loaded = append(loaded, id+" ("+info+")")
+			}
+		}
+		if len(loaded) > 0 {
+			add("Loaded LoRA details and prompting guides — follow each LoRA's prompting guide and integrate its concepts naturally into the scene rather than fighting them:", loaded, loraCharacters)
+		}
 	}
 	l := w.look
 	if w.aim != "" {
@@ -493,11 +501,12 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		slog.Warn("Dream's idea writer could not read Radiance's models", "error", err)
 		return false
 	}
-	var guides []string
-	if w.kind != "video" {
-		if guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model)); err != nil {
-			slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
-		}
+	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
+	if err != nil {
+		slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
+	}
+	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
+		w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, ids, w.about)
 	}
 	messages := w.messages(prompts.Guide(w.model, guides))
 	retry := "Choose a different concept, changing subject or subject role, scene, action and composition; do not paraphrase the rejected idea."
@@ -565,9 +574,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 			stack = append(stack, w.offered[i])
 		}
 	}
-	if len(stack) == 0 && w.withLoRAs && len(w.offered) > 0 {
-		stack = w.offered[:1]
-	}
 	if len(stack) > 0 {
 		if in.Params == nil {
 			in.Params = map[string]any{}
@@ -589,21 +595,59 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 		opening = "You fix the prompt of an image the " + w.kind + " model " + w.model + " drew badly, so it draws it well this time. "
 		carried = "The model makes the image again from your prompt."
 	}
+	shape := `{"prompt": "<the prompt>"}`
+	if len(w.offered) > 0 {
+		shape = `{"prompt": "<the prompt>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
+	}
 	system := prompts.Lines(
 		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
+		prompts.AmericanEnglish, prompts.JSON(shape), guide,
 	)
-	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded))
-	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
+	var extra []string
+	if len(w.loras) > 0 {
+		var lines []string
+		for _, id := range w.loras {
+			if info := w.about[id]; info != "" {
+				lines = append(lines, "- "+id+" ("+info+")")
+			} else {
+				lines = append(lines, "- "+id)
+			}
+		}
+		extra = append(extra, "Loaded LoRAs — follow each LoRA's prompting guide and integrate its concepts naturally rather than fighting them:\n"+strings.Join(lines, "\n"))
+	}
+	if len(w.offered) > 0 {
+		var lines []string
+		for _, l := range w.offered {
+			if info := w.about[l.Name]; info != "" {
+				lines = append(lines, "- "+l.Name+" ("+info+")")
+			} else {
+				lines = append(lines, "- "+l.Name)
+			}
+		}
+		extra = append(extra, "Optional LoRAs you may load (none, one, or at most two, by ID) ONLY where what each does genuinely fits the changed image; most changes need none, two must do different jobs, and a LoRA that doesn't fit must stay off. When you load a LoRA, follow its prompting guide:\n"+strings.Join(lines, "\n"))
+	}
+	userParts := append([]string{"Change: " + radiance.Line(w.change, 2000), "Prompt: " + w.source, prompts.Never(w.excluded)}, extra...)
+	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompts.Lines(userParts...)}}
 }
 
 // writeChange replaces a change card's template with its source prompt as the writer changes it;
 // without a chat model, or with an unusable reply, the template stays.
 func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w writing) {
-	if prompt := s.changed(ctx, a, w); prompt != "" {
-		c.Prompt = prompt
+	prompt, stack := s.changedWithLoRAs(ctx, a, w)
+	if prompt == "" {
+		return
+	}
+	c.Prompt = prompt
+	if len(stack) > 0 {
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		if in.Params == nil {
+			in.Params = map[string]any{}
+		}
+		in.Params["loras"] = stack
+		*c = withInputs(*c, in)
 	}
 }
 
@@ -645,21 +689,34 @@ func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w w
 // changed is the source prompt with w's change applied as the writer writes it, or "" without a
 // chat model or a usable reply.
 func (s *service) changed(ctx context.Context, a store.Account, w writing) string {
+	prompt, _ := s.changedWithLoRAs(ctx, a, w)
+	return prompt
+}
+
+// changedWithLoRAs applies w's change and, when w.offered is non-empty, returns any non-conflicting
+// offered LoRAs the writer chose.
+func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		slog.Warn("Dream's writer could not read Radiance's models; the change keeps its template", "error", err)
-		return ""
+		return "", nil
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
-	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct{ Prompt string }) string {
+	if ids := loraIDs(w.offered, w.loras); len(ids) > 0 {
+		w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, ids, w.about)
+	}
+	written, err := write(ctx, s, a, models, w.changeMessages(prompts.Guide(w.model, guides)), func(written *struct {
+		Prompt string
+		LoRAs  []string
+	}) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -675,9 +732,16 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) strin
 		if !errors.Is(err, errNoWriter) {
 			slog.Warn("Dream's writer failed; the change keeps its template", "error", err)
 		}
-		return ""
+		return "", nil
 	}
-	return trimPrompt(written.Prompt)
+	var stack []lora
+	for _, name := range written.LoRAs {
+		i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(name) })
+		if i >= 0 && len(stack) < 2 && w.known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
+			stack = append(stack, w.offered[i])
+		}
+	}
+	return trimPrompt(written.Prompt), stack
 }
 
 // adaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
@@ -835,7 +899,11 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 		in.Model, in.Params = liked.model, carried(liked.params)
 	}
 	*c = withInputs(*c, in)
+	// Write take 2 on a copy of the inputs so rolling a long clip never leaks seconds onto take 1.
 	take := *c
+	takeIn := in
+	takeIn.Params = maps.Clone(in.Params)
+	take = withInputs(take, takeIn)
 	take.clip = clipWriting{excluded: never}
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
@@ -845,49 +913,94 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	_ = json.Unmarshal(take.Inputs, &written)
 	// Without a writer both takes keep the liked clip's prompt.
 	if written.Motion != nil {
-		written.Prompts = []string{c.Prompt, take.Prompt}
-		*c = withInputs(*c, written)
+		in.Motion = written.Motion
+		in.Prompts = []string{c.Prompt, take.Prompt}
+		if take2Sec, ok := written.Params["seconds"]; ok {
+			var take1Params map[string]any
+			if likedSec, ok := liked.params["seconds"]; ok {
+				if sec, ok := number(likedSec); ok && sec > 0 {
+					take1Params = map[string]any{"seconds": likedSec}
+				}
+			}
+			in.Sides = []side{{Params: take1Params}, {Params: map[string]any{"seconds": take2Sec}}}
+		}
+		*c = withInputs(*c, in)
 	}
 	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 }
 
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
 // on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
-// project's Animate theme; and what their taste never includes.
+// project's Animate theme; what their taste never includes; and any candidate LoRAs offered for the
+// motion writer to select only where they fit.
 type clipWriting struct {
 	opening, closing int64
 	theme            string
 	// modifier is an Animate modifier's instruction the clip tries, folded into its motion.
 	modifier string
 	excluded []string
+	offered  []lora
+	about    map[string]string
+	known    library.LoRAs
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
-// writes for its model, as Chat's Animate does. Without a chat model, or with an unusable reply,
-// the prompt stays, led by its opening picture where the model is H3.
-func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) {
+// writes for its model, as Chat's Animate does. It reports whether a new motion prompt was written;
+// on failure any long rolling-window seconds override is reset to single-window default, and an H3
+// clip opening on a picture falls back to motion.Unwritten.
+func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int, longClips string) bool {
 	w := c.clip
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if in.Params == nil {
 		in.Params = map[string]any{}
 	}
+	canWrite := s.Assistant != nil && s.Radiance != nil && in.Model != ""
 	// One of Dream's own clips is sometimes a long scene; a theme, a continuation or a closing
-	// picture decides its clip's length itself.
-	if w.theme == "" && w.closing == 0 && c.Source != "extend" {
+	// picture decides its clip's length itself. Never roll long without a writer to script its beats.
+	if canWrite && w.theme == "" && w.closing == 0 && c.Source != "extend" {
 		longClip(in.Params, cards[in.Model], longClips)
 	}
 	// The writer paces the clip to the length its jobs then keep.
 	clipSettings(in.Params, cards[in.Model], seconds)
 	c.Inputs, _ = json.Marshal(in)
-	if s.Assistant == nil || s.Radiance == nil || in.Model == "" {
-		return
+	if !canWrite {
+		return false
 	}
+	resetLong := func() {
+		if had, ok := number(in.Params["seconds"]); ok && had >= motion.LongSeconds {
+			delete(in.Params, "seconds")
+			clipSettings(in.Params, cards[in.Model], seconds)
+			c.Inputs, _ = json.Marshal(in)
+		}
+	}
+	sourcePrompt := c.Prompt
 	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Never: w.excluded}
 	if w.modifier != "" {
 		brief.Modifiers = []string{w.modifier}
 	}
 	brief.Seconds, _ = number(in.Params["seconds"])
+	loaded := names(stackOf(in.Params["loras"]))
+	allLoRAs := append(slices.Clone(loaded), names(w.offered)...)
+	var known library.LoRAs
+	var about map[string]string
+	if len(allLoRAs) > 0 {
+		known, about = s.hydrateLoRAAbout(ctx, a, w.known, allLoRAs, w.about)
+		for _, id := range loaded {
+			if info := about[id]; info != "" {
+				brief.LoRAs = append(brief.LoRAs, id+" ("+info+")")
+			} else {
+				brief.LoRAs = append(brief.LoRAs, id)
+			}
+		}
+		for _, l := range w.offered {
+			if info := about[l.Name]; info != "" {
+				brief.OfferedLoRAs = append(brief.OfferedLoRAs, l.Name+" ("+info+")")
+			} else {
+				brief.OfferedLoRAs = append(brief.OfferedLoRAs, l.Name)
+			}
+		}
+	}
 	// A new clip takes a plan that varies it from Dream's latest; a theme decides a project's clips,
 	// and a continuation follows its clip.
 	if w.theme == "" && c.Source != "extend" {
@@ -903,7 +1016,8 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read Radiance's models; the clip keeps its prompt", "error", err)
-		return
+		resetLong()
+		return false
 	}
 	for _, m := range models {
 		if m.ID == in.Model {
@@ -916,7 +1030,8 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	capabilities, err := library.Capabilities(ctx, s.Store, models)
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
-		return
+		resetLong()
+		return false
 	}
 	brief.Audio = capabilities[in.Model].Audio
 	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
@@ -929,7 +1044,8 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		item, err := s.Store.Media(ctx, a.ID, id)
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
-			return
+			resetLong()
+			return false
 		}
 		*frame = &item
 	}
@@ -955,6 +1071,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if problem := brief.Check(written); problem != "" {
 			return problem
 		}
+		if c.Source == "extend" && normalised(h3.Descriptive(written.Prompt)) == normalised(h3.Descriptive(sourcePrompt)) {
+			return "Your prompt repeats the previous clip's prompt; continue from where it ended with new action instead of replaying it."
+		}
 		if excluded(written.Prompt, w.excluded) {
 			return "Your prompt includes something their taste says never to include."
 		}
@@ -964,14 +1083,39 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if !errors.Is(err, errNoWriter) {
 			slog.Warn("Dream's motion writer failed; the clip keeps its prompt", "error", err)
 		}
-		return
+		resetLong()
+		return false
 	}
 	c.Prompt = trimPrompt(written.Prompt)
+	changed := false
 	if brief.Plan != nil {
-		_ = json.Unmarshal(c.Inputs, &in)
 		in.Motion = brief.Plan
+		changed = true
+	}
+	if len(w.offered) > 0 {
+		var stack []lora
+		for _, name := range written.LoRAs {
+			i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(name) })
+			if i >= 0 && len(stack) < 2 && known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
+				stack = append(stack, w.offered[i])
+			}
+		}
+		if len(stack) > 0 {
+			in.Params["loras"] = stack
+			changed = true
+			if c.Source == "animate" {
+				if len(stack) == 1 {
+					c.Reason = "Animating an image you liked with the " + known.Name(stack[0].Name) + " LoRA"
+				} else {
+					c.Reason = "Animating an image you liked with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
+				}
+			}
+		}
+	}
+	if changed {
 		c.Inputs, _ = json.Marshal(in)
 	}
+	return true
 }
 
 // recentClips are the plans of Dream's latest clips, newest first, and its latest clip prompts
@@ -1002,18 +1146,29 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 	return plans, prompts, err
 }
 
-// seeingReply has a model that reads images write the clip while looking at the image it opens on:
-// the cloud vision model, else a resident Radiance one; ok is false without either, or for a clip
-// that opens on another clip.
+// seeingReply has a model that reads images write the clip while looking at the picture it opens on:
+// an image's thumbnail, or a clip's last frame when continuing a clip; uses the cloud vision model,
+// else a resident Radiance one; ok is false without either.
 func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
 	ctx = radiance.WithJob(ctx, "dream")
 	ctx = writerSampling(ctx)
-	if brief.Opening == nil || brief.Opening.Kind != "image" || s.Media == nil {
+	if brief.Opening == nil || s.Media == nil {
 		return "", false, nil
 	}
-	image, err := s.Media.ThumbnailURL(*brief.Opening, 1<<20)
-	if err != nil {
-		slog.Warn("Dream's motion writer could not read the opening image; it writes from its caption", "media", brief.Opening.ID, "error", err)
+	var (
+		image string
+		err   error
+	)
+	switch brief.Opening.Kind {
+	case "image":
+		image, err = s.Media.ThumbnailURL(*brief.Opening, 1<<20)
+	case "video":
+		image, err = s.Media.LastFrameURL(ctx, *brief.Opening, 2<<20)
+	default:
+		return "", false, nil
+	}
+	if err != nil || image == "" {
+		slog.Warn("Dream's motion writer could not read the opening picture; it writes from its caption", "media", brief.Opening.ID, "error", err)
 		return "", false, nil
 	}
 	seenBrief := brief
@@ -1135,4 +1290,139 @@ func distinct(values, skip []string, limit int) []string {
 // normalised is text's letters and digits in lower case, its words one space apart.
 func normalised(text string) string {
 	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
+}
+
+// loraIDs combines offered and loaded LoRA IDs into one slice.
+func loraIDs(offered []lora, loaded []string) []string {
+	out := make([]string, 0, len(offered)+len(loaded))
+	for _, l := range offered {
+		out = append(out, l.Name)
+	}
+	return append(out, loaded...)
+}
+
+// loraSummary builds the concise LoRA brief passed to Dream writers: name, description, role,
+// slider poles or trigger words, and any prompting guidance from the LoRA record or guides table.
+func loraSummary(id string, known library.LoRAs, guide string) string {
+	l := known.Of(id)
+	name := known.Name(id)
+	head := strings.TrimSpace(name)
+	if desc := strings.TrimSpace(l.Description); desc != "" {
+		head = strings.TrimSpace(head + ": " + desc)
+	}
+	var parts []string
+	if head != "" {
+		parts = append(parts, head)
+	}
+	if l.Role != "" {
+		parts = append(parts, "role: "+string(l.Role))
+	}
+	if l.SliderPositive != "" || l.SliderNegative != "" {
+		var poles []string
+		if l.SliderPositive != "" {
+			poles = append(poles, `positive "`+l.SliderPositive+`"`)
+		}
+		if l.SliderNegative != "" {
+			poles = append(poles, `negative "`+l.SliderNegative+`"`)
+		}
+		parts = append(parts, "slider: "+strings.Join(poles, ", "))
+	} else {
+		var triggers []string
+		seen := map[string]bool{}
+		for _, t := range l.Triggers() {
+			t = strings.TrimSpace(t)
+			key := strings.ToLower(t)
+			if t != "" && !seen[key] {
+				seen[key] = true
+				triggers = append(triggers, t)
+			}
+		}
+		if len(triggers) > 0 {
+			parts = append(parts, "triggers: "+strings.Join(triggers, ", "))
+		}
+	}
+	var guidance []string
+	if g := strings.TrimSpace(l.Guidance); g != "" {
+		guidance = append(guidance, g)
+	}
+	if g := strings.TrimSpace(guide); g != "" && !slices.Contains(guidance, g) {
+		guidance = append(guidance, g)
+	}
+	if len(guidance) > 0 {
+		parts = append(parts, "prompting guide: "+strings.Join(guidance, " "))
+	}
+	return radiance.Line(strings.Join(parts, "; "), loraCharacters)
+}
+
+// readLoRAAbout reads full LoRA metadata and any matching kind='guides' record for each LoRA ID.
+func readLoRAAbout(ctx context.Context, tx *sql.Tx, a store.Account, known library.LoRAs, ids []string) (map[string]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if known == nil {
+		var err error
+		if known, err = library.ReadLoRAs(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	about := make(map[string]string, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, done := about[id]; done {
+			continue
+		}
+		guide, err := library.GuideText(ctx, tx, a, id)
+		if err != nil {
+			return nil, err
+		}
+		about[id] = loraSummary(id, known, guide)
+	}
+	return about, nil
+}
+
+// hydrateLoRAAbout fills any missing LoRA descriptions and prompting guides from the Store,
+// preserving entries already in existing and tolerating stores without Library tables.
+func (s *service) hydrateLoRAAbout(ctx context.Context, a store.Account, known library.LoRAs, ids []string, existing map[string]string) (library.LoRAs, map[string]string) {
+	about := maps.Clone(existing)
+	if about == nil {
+		about = map[string]string{}
+	}
+	var missing []string
+	for _, id := range ids {
+		if id != "" && about[id] == "" && !slices.Contains(missing, id) {
+			missing = append(missing, id)
+		}
+	}
+	if s.Store != nil && (len(missing) > 0 || known == nil) {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			var err error
+			if known == nil {
+				if known, err = library.ReadLoRAs(ctx, tx); err != nil {
+					return err
+				}
+			}
+			loaded, err := readLoRAAbout(ctx, tx, a, known, missing)
+			if err != nil {
+				return err
+			}
+			maps.Copy(about, loaded)
+			return nil
+		}); err != nil {
+			slog.Warn("Dream's writer could not read LoRA details from Library", "error", err)
+			for _, id := range missing {
+				if _, ok := known[id]; ok {
+					about[id] = loraSummary(id, known, "")
+				}
+			}
+		}
+	} else {
+		for _, id := range missing {
+			if _, ok := known[id]; ok {
+				about[id] = loraSummary(id, known, "")
+			}
+		}
+	}
+	return known, about
 }

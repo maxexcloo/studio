@@ -251,7 +251,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
-	prefer(params, "a", nil, learnt{scores: scores, distilled: map[string]bool{"a": true}}, 1, mix{})
+	prefer(params, "a", nil, learnt{scores: scores, distilled: map[string]bool{"a": true}}, 1, mix{}, seeded())
 	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
 		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
 	}
@@ -304,7 +304,7 @@ func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
 		t.Fatalf("ladders: %v %v", ladder(k, "grain"), ladder(k, "plain"))
 	}
 	params := map[string]any{}
-	prefer(params, "m", []string{"grain"}, learnt{scores: map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, loras: k}, 0, mix{})
+	prefer(params, "m", []string{"grain"}, learnt{scores: map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, loras: k}, 0, mix{}, seeded())
 	if got := stackOf(params["loras"]); len(got) != 1 || got[0].Weight != .8 {
 		t.Fatalf("a learnt strength past the range should be held to it: %v", got)
 	}
@@ -352,7 +352,7 @@ func TestLoRAsStartFromTheAccountsOwnUse(t *testing.T) {
 	}
 	params := map[string]any{}
 	k.scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
-	prefer(params, "a", []string{"grain"}, k, 0, mix{})
+	prefer(params, "a", []string{"grain"}, k, 0, mix{}, seeded())
 	if got := stackOf(params["loras"]); len(got) != 1 || got[0].Weight != 1.2 {
 		t.Fatalf("a strength comparisons favoured still comes first: %v", got)
 	}

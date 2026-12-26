@@ -804,9 +804,10 @@ const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
 // strength for loraShare of ideas, one making much of the latest images weighing less and one the
-// account loads on the model more, else one the person likes or stars at the strength Dream starts
-// it from (recorded), and the model's favoured guidance.
-func prefer(params map[string]any, model string, catalogue []string, k learnt, roll float64, m mix) {
+// account loads on the model more, else one the person likes or stars, else—once untried LoRAs are
+// exhausted—one drawn from the catalogue weighted by its mix weight, and the model's favoured
+// guidance.
+func prefer(params map[string]any, model string, catalogue []string, k learnt, roll float64, m mix, rng *rand.Rand) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
@@ -827,9 +828,16 @@ func prefer(params map[string]any, model string, catalogue []string, k learnt, r
 		return name, top
 	}
 	if _, set := params["loras"]; !set && roll < loraShare {
+		if rng == nil {
+			rng = rand.New(rand.NewPCG(1, 2))
+		}
+		paired := func(name string) float64 { return k.paired(name, model) }
 		name, _ := best("lora:")
 		if name == "" {
-			name = m.favourite(catalogue, func(name string) float64 { return k.paired(name, model) })
+			name = m.favourite(catalogue, paired)
+		}
+		if name == "" && m.untried(catalogue, rng) == "" {
+			name = m.drawLoRA(catalogue, paired, rng)
 		}
 		if name != "" {
 			l := k.recorded(name)

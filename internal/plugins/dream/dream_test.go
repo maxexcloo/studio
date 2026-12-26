@@ -96,10 +96,11 @@ func dreamModels(w http.ResponseWriter) {
 // dreamIdeas counts the ideas dreamWriter wrote.
 var dreamIdeas atomic.Int64
 
-// dreamWriter answers Dream's idea writer with a new idea each time, as it turns a repeat away,
-// and finds no other chat.
+// dreamWriter answers Dream's idea writer and continuation writer with a new prompt each time, as
+// they turn repeats away, and finds no other chat.
 func dreamWriter(w http.ResponseWriter, r *http.Request) {
-	if body, _ := io.ReadAll(r.Body); !strings.Contains(string(body), "You write one new ") {
+	body, _ := io.ReadAll(r.Body)
+	if !strings.Contains(string(body), "You write one new ") && !strings.Contains(string(body), "This continues an existing clip") {
 		http.NotFound(w, r)
 		return
 	}

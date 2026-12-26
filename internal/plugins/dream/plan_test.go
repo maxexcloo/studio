@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
@@ -24,6 +25,9 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 	t.Helper()
 	ctx := t.Context()
 	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	models := []string{"krea", "moss", "noct", "flux"}
 	catalogue := map[string][]string{"krea": {"ink", "film", "glow"}, "moss": {"film", "grain"}, "noct": {}, "flux": {"ink", "pastel"}}
 	// What the person judged so far: explore ideas keep a third as often as taste ideas.
