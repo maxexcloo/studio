@@ -55,6 +55,9 @@ test("A Civitai post of several imports as one run from Import All, which then s
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  // Opening an image from a multi-item post opens its post as a set with a thumbnail strip.
+  await expect(page.getByRole("button", { name: "Preview 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview 2", exact: true })).toBeVisible();
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
   await bar.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import All", exact: true }).click();
@@ -81,6 +84,9 @@ test("A Civitai image's Whole Post lists its post's images together, kept in the
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  // Opening an image from a multi-item post opens its post as a set with a thumbnail strip.
+  await expect(page.getByRole("button", { name: "Preview 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview 2", exact: true })).toBeVisible();
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Import", exact: true })).toBeVisible();
   await bar.getByRole("button", { name: "More", exact: true }).click();

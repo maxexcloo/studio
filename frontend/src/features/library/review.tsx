@@ -34,21 +34,27 @@ export const reviewedLine = (e: Pick<LibraryEntry, "reviewed">) =>
 export const reviewMatches = (e: LibraryEntry | undefined, value: string) =>
   !value || (value === "changed" ? changed(e) : value === "no" ? unreviewed(e) : !waiting(e));
 
-/** The Reviewed filter, for administrators, naming how many records wait. */
+/** The Reviewed filter, for administrators, showing only states present in the list. */
 export const reviewFacet = (
   records: (LibraryEntry | undefined)[],
   value: string,
   onChange: (value: string) => void,
-): FilterFacet => ({
-  title: "Reviewed",
-  value,
-  options: [
-    { value: "yes", label: "Reviewed" },
-    { value: "changed", label: `${records.filter(changed).length} Changed` },
-    { value: "no", label: `${records.filter(unreviewed).length} Not Reviewed` },
-  ],
-  onChange,
-});
+): FilterFacet | undefined => {
+  const reviewedCount = records.filter((e) => !waiting(e)).length;
+  const changedCount = records.filter(changed).length;
+  const unreviewedCount = records.filter(unreviewed).length;
+  const options = [
+    ...(reviewedCount > 0 || value === "yes" ? [{ value: "yes", label: "Reviewed" }] : []),
+    ...(changedCount > 0 || value === "changed"
+      ? [{ value: "changed", label: `${changedCount} Changed` }]
+      : []),
+    ...(unreviewedCount > 0 || value === "no"
+      ? [{ value: "no", label: `${unreviewedCount} Not Reviewed` }]
+      : []),
+  ];
+  if (options.length <= 1 && !value) return undefined;
+  return { title: "Reviewed", value, options, onChange };
+};
 
 /** Filters a list already showing as a chooser's Not Reviewed asks, each time its address changes. */
 export function useReviewedLink(asked: () => string | undefined, apply: (value: string) => void) {

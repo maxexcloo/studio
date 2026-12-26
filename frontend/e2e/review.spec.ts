@@ -114,7 +114,7 @@ test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ pag
       .getByRole("radiogroup", { name: group, exact: true })
       .getByRole("radio", { name, exact: true });
   await expect(reset).toBeDisabled();
-  await pickFilter(panel, "Rating", "Liked");
+  await pickFilter(panel, "Rating", "Any");
   await expect(reset).toBeEnabled();
   await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
   await reset.click();

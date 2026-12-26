@@ -54,7 +54,19 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 			items[i].Waiting = s.waiting[items[i].ID]
 		}
 		s.mu.Unlock()
-		plugin.JSON(w, 200, map[string]any{"items": items, "nextAfter": next})
+		resp := struct {
+			Items     []Conversation      `json:"items"`
+			NextAfter string              `json:"nextAfter"`
+			Facets    *ConversationFacets `json:"facets,omitempty"`
+		}{Items: items, NextAfter: next}
+		if after == "" {
+			f, err := s.conversationFacets(r.Context(), a.ID)
+			if !respond(w, err) {
+				return
+			}
+			resp.Facets = &f
+		}
+		plugin.JSON(w, 200, resp)
 		return
 	}
 	c := Conversation{ID: rand.Text(), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}

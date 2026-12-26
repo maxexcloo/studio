@@ -108,8 +108,17 @@ export default function Usage() {
       value: String(a.id),
       label: a.name,
     }));
+    const kinds = sortedBy(
+      [...new Set([...(usage.data ?? []).map((u) => u.kind), ...(kind() ? [kind()] : [])])].map(
+        (value) => ({
+          value,
+          label: KINDS[value] ?? value,
+        }),
+      ),
+      (o) => o.label,
+    );
     return [
-      ...(!deployment.data?.singleUser && accounts.length > 1
+      ...(!deployment.data?.singleUser && (accounts.length > 1 || owner())
         ? [
             {
               title: "Account",
@@ -119,19 +128,17 @@ export default function Usage() {
             },
           ]
         : []),
-      {
-        title: "Kind",
-        value: kind(),
-        // The kinds this period made, A–Z.
-        options: sortedBy(
-          [...new Set((usage.data ?? []).map((u) => u.kind))].map((value) => ({
-            value,
-            label: KINDS[value] ?? value,
-          })),
-          (o) => o.label,
-        ),
-        onChange: setKind,
-      },
+      ...(kinds.length > 1 || kind()
+        ? [
+            {
+              title: "Kind",
+              value: kind(),
+              // The kinds this period made, A–Z.
+              options: kinds,
+              onChange: setKind,
+            },
+          ]
+        : []),
     ];
   };
   const reset = () => {
@@ -155,7 +162,11 @@ export default function Usage() {
           </>
         }
         filters={
-          <FilterPopup active={facets().filter((f) => f.value).length} onReset={reset}>
+          <FilterPopup
+            active={facets().filter((f) => f.value).length}
+            disabled={!facets().length && !owner() && !kind()}
+            onReset={reset}
+          >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }

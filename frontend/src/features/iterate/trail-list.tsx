@@ -211,6 +211,30 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
         ? "Cloud"
         : (models.data?.find((m) => m.id === id)?.familyName ?? "Other"),
     }));
+  const showModels = () => modelChoices().length > 1 || !!shown.model;
+  const toggleFacets = () => [
+    ...((props.trails.some((t) => t.pinned) && props.trails.some((t) => !t.pinned)) || shown.pinned
+      ? [
+          {
+            title: "Pinned",
+            value: shown.pinned ? "yes" : "",
+            options: [{ value: "yes", label: "Pinned" }],
+            onChange: (v: string) => setShown({ pinned: !!v }),
+          },
+        ]
+      : []),
+    ...((props.trails.some((t) => t.videos) && props.trails.some((t) => !t.videos)) || shown.videos
+      ? [
+          {
+            title: "Videos",
+            value: shown.videos ? "yes" : "",
+            options: [{ value: "yes", label: "Has Videos" }],
+            onChange: (v: string) => setShown({ videos: !!v }),
+          },
+        ]
+      : []),
+  ];
+  const hasFilters = () => showModels() || toggleFacets().length > 0;
   const groups = createMemo(() => {
     const shown = matches().slice(0, limit());
     return [
@@ -243,30 +267,21 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
         />
       }
       filters={
-        <FilterPopup active={filters()} onReset={() => setShown(NO_FILTERS)}>
-          <Show when={modelChoices().length || shown.model}>
+        <FilterPopup
+          active={filters()}
+          disabled={!hasFilters() && !filters()}
+          onReset={() => setShown(NO_FILTERS)}
+        >
+          <Show when={showModels()}>
             <ModelChoices
               value={shown.model}
               models={modelChoices()}
               onChange={(model) => setShown({ model })}
             />
           </Show>
-          <FilterFacets
-            facets={[
-              {
-                title: "Pinned",
-                value: shown.pinned ? "yes" : "",
-                options: [{ value: "yes", label: "Pinned" }],
-                onChange: (v) => setShown({ pinned: !!v }),
-              },
-              {
-                title: "Videos",
-                value: shown.videos ? "yes" : "",
-                options: [{ value: "yes", label: "Has Videos" }],
-                onChange: (v) => setShown({ videos: !!v }),
-              },
-            ]}
-          />
+          <Show when={toggleFacets().length}>
+            <FilterFacets facets={toggleFacets()} />
+          </Show>
         </FilterPopup>
       }
       primary={<NewTrail />}

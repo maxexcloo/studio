@@ -28,6 +28,7 @@ test("Recreate's More Like This offers Count, the other models, Original Model a
       .last()
       .getByRole("menuitem", { name: /^Count/ }),
   ).toBeVisible();
+  await expect(item("Fixture Image")).toBeVisible();
   await expect(item("Fixture Inpaint")).toBeVisible();
   await expect(item("Choose…")).toBeVisible();
   // Its own model runs it as a plain More Like This did: four of them, on the model it has.

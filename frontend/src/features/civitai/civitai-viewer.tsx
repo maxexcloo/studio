@@ -17,22 +17,47 @@ import { mediaName } from "./civitai-tiles";
 
 export { shownUrl };
 
-/** Civitai's images and videos in the viewer, stepping through the listing as it loads. */
+/** Civitai's images and videos in the viewer, opening multi-item posts as a set with a strip. */
 export function CivitaiViewer(props: {
   items: CivitaiItem[];
   start: number;
+  /** True when the listing itself is already a single post's set. */
+  isPost?: boolean;
   mine: Mine;
   handoff: Handoff;
   onMore?: () => void;
-  /** Called with the place shown as the viewer steps to it. */
-  onShow?: (index: number) => void;
+  /** Called with the item shown as the viewer steps to it. */
+  onShow?: (item: CivitaiItem) => void;
   onModel: (id: number, version: number, name: string) => void;
   onClose: () => void;
 }) {
   const saved = useSaved();
-  const list = useGrowingList(() => props.items);
-  const items = createMemo((): ExternalItem[] =>
-    list().map((m) => ({
+  const listing = useGrowingList(() => props.items);
+  const opened = untrack(() => props.items[props.start]);
+  const [steppedAway, setSteppedAway] = createSignal(false);
+  const openedPost = useCivitaiPost(() => (!props.isPost ? opened?.postId : undefined));
+  // When the opened item belongs to a multi-item post and the user hasn't swiped to another listing item,
+  // present that post as a set with a thumbnail strip (like model previews and Reddit multi-item posts).
+  const postSet = createMemo(() => {
+    if (props.isPost || steppedAway() || !opened) return undefined;
+    const p = ready(openedPost);
+    return p && p.length > 1 && p.some((m) => m.id === opened.id) ? p : undefined;
+  });
+  const list = createMemo(() => postSet() ?? listing());
+  const inSet = () => !!props.isPost || !!postSet();
+  const initialStart = untrack(() => {
+    const set = postSet();
+    return set && opened
+      ? Math.max(
+          0,
+          set.findIndex((m) => m.id === opened.id),
+        )
+      : props.start;
+  });
+  const items = createMemo((): ExternalItem[] => {
+    const shown = list();
+    const asSet = inSet() && shown.length > 1;
+    return shown.map((m, i) => ({
       key: String(m.id),
       kind: m.kind === "video" ? "video" : "image",
       url: shownUrl(m, m.kind === "video"),
@@ -40,19 +65,24 @@ export function CivitaiViewer(props: {
       width: m.width,
       height: m.height,
       title: mediaName(m),
-      subtitle: [m.baseModel, m.createdAt && ago(Date.parse(m.createdAt))]
+      subtitle: [
+        m.baseModel,
+        m.createdAt && ago(Date.parse(m.createdAt)),
+        asSet && `${i + 1} of ${shown.length}`,
+      ]
         .filter(Boolean)
         .join(" · "),
-    })),
-  );
+    }));
+  });
   // The image shown gives Use Prompt what its file says where its post says nothing.
-  const [at, setAt] = createSignal(untrack(() => props.start));
-  const quiet = () => (list()[at()] && silent(list()[at()]!) ? list()[at()] : undefined);
+  const [at, setAt] = createSignal(initialStart);
+  const current = () => list()[at()];
+  const quiet = () => (current() && silent(current()!) ? current() : undefined);
   const file = useCivitaiMetadata(
     () => quiet()?.id ?? 0,
     () => !!quiet(),
   );
-  const post = useCivitaiPost(() => list()[at()]?.postId);
+  const post = useCivitaiPost(() => current()?.postId);
   const hides = useHides("civitai");
   const offer = (i: number) => {
     const item = list()[i]!;
@@ -61,18 +91,21 @@ export function CivitaiViewer(props: {
     return mediaOffer(
       read,
       { handoff: props.handoff, saved, hides, onLeave: props.onClose },
-      shown ? ready(post) : undefined,
+      inSet() ? list() : shown ? ready(post) : undefined,
     );
   };
   return (
     <ExternalViewer
       items={items()}
-      start={props.start}
+      start={initialStart}
+      strip={inSet()}
       onClose={props.onClose}
       onChange={(i) => {
+        const shown = list()[i];
         setAt(i);
-        props.onShow?.(i);
-        if (i > list().length - 4) props.onMore?.();
+        if (!inSet() && opened && shown && shown.id !== opened.id) setSteppedAway(true);
+        if (shown) props.onShow?.(shown);
+        if (!inSet() && i > list().length - 4) props.onMore?.();
       }}
       offer={offer}
       details={(i) =>

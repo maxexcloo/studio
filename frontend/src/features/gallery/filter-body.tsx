@@ -1,9 +1,9 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import type { StoreFacetValue } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
-import { ready } from "../../queries/client";
-import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Empty, LoadingState } from "../../ui/empty";
 import { FacetChoices, type FilterFacet, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
@@ -16,21 +16,21 @@ import { choices, choose, viewIsRating, type Choices, type Kind } from "./state"
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
 
+/** Keeps only options present in the list's facet counts, plus any currently selected value. */
+const present = (
+  all: { value: string; label: string }[],
+  found: StoreFacetValue[] | null | undefined,
+  active: string,
+) => {
+  const have = new Set((found ?? []).map((v) => v.value));
+  return all.filter((o) => have.has(o.value) || (active && o.value === active));
+};
+
 /** Every filter with its choices in view at once, applied as picked; nothing to open first. */
 export function FilterBody(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
-  const pages = usePageCounts(() => props.kind);
-  // Comparisons narrows only a gallery that holds both compared items and others, so never imported views or Comparisons.
-  const compared = () => {
-    const counts = ready(pages);
-    return (
-      !isImportedView(c().view) &&
-      c().view !== "comparisons" &&
-      (!!c().comparison || (!!counts && counts.compared > 0 && counts.compared < counts.all))
-    );
-  };
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.
   const [step, setStep] = createSignal(0, { ownedWrite: true });
@@ -42,66 +42,100 @@ export function FilterBody(props: { kind: Kind }) {
     };
     return () => cancelAnimationFrame(frame);
   });
-  const singles = (): FilterFacet[] => [
-    ...(hasPlugin(me, "compare") && compared()
-      ? [
-          {
-            title: "Comparisons",
-            value: c().comparison,
-            options: options(COMPARISONS),
-            onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),
-          },
-        ]
-      : []),
-    {
-      title: "Date",
-      scale: true,
-      value: c().date,
-      options: Object.entries(RANGES).map(([value, r]) => ({
+  const singles = (): FilterFacet[] => {
+    const data = facets.raw();
+    if (!data) return [];
+    const comparisonOptions =
+      hasPlugin(me, "compare") && !isImportedView(c().view) && c().view !== "comparisons"
+        ? present(options(COMPARISONS), data.comparisons, c().comparison)
+        : [];
+    const dateOptions = present(
+      Object.entries(RANGES).map(([value, r]) => ({
         value,
         label: r.label.replace("Past ", ""),
       })),
-      onChange: (v) => set({ date: v as Choices["date"] }),
-    },
-    ...(props.kind === "video"
-      ? [
-          {
-            title: "Length",
-            scale: true,
-            value: c().length === "any" ? "" : c().length,
-            options: Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label })),
-            onChange: (v: string) => set({ length: (v || "any") as Choices["length"] }),
-          },
-        ]
-      : []),
-    // Liked and Disliked are ratings already.
-    ...(viewIsRating(c())
-      ? []
-      : [
-          {
-            title: "Rating",
-            value: c().rating,
-            options: RATING_OPTIONS,
-            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
-          },
-        ]),
-    ...(props.kind !== "audio" && !isImportedView(c().view)
-      ? [
-          {
-            title: "Versions",
-            value: c().originals ? "originals" : "",
-            options: [{ value: "originals", label: "Originals Only" }],
-            onChange: (v: string) => set({ originals: !!v }),
-          },
-        ]
-      : []),
-    {
-      title: "Viewed",
-      value: c().viewed,
-      options: options(VIEWED),
-      onChange: (v) => set({ viewed: v as Choices["viewed"] }),
-    },
-  ];
+      data.dates,
+      c().date,
+    );
+    const lengthValue = c().length === "any" ? "" : c().length;
+    const lengthOptions =
+      props.kind === "video"
+        ? present(
+            Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label })),
+            data.lengths,
+            lengthValue,
+          )
+        : [];
+    const ratingOptions = !viewIsRating(c())
+      ? present(RATING_OPTIONS, data.ratings, c().rating)
+      : [];
+    const viewedOptions = present(options(VIEWED), data.viewed, c().viewed);
+    return [
+      ...(comparisonOptions.length > 1 || c().comparison
+        ? [
+            {
+              title: "Comparisons",
+              value: c().comparison,
+              options: comparisonOptions,
+              onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),
+            },
+          ]
+        : []),
+      ...(dateOptions.length
+        ? [
+            {
+              title: "Date",
+              scale: true,
+              value: c().date,
+              options: dateOptions,
+              onChange: (v: string) => set({ date: v as Choices["date"] }),
+            },
+          ]
+        : []),
+      ...(lengthOptions.length > 1 || lengthValue
+        ? [
+            {
+              title: "Length",
+              scale: true,
+              value: lengthValue,
+              options: lengthOptions,
+              onChange: (v: string) => set({ length: (v || "any") as Choices["length"] }),
+            },
+          ]
+        : []),
+      // Liked and Disliked are ratings already.
+      ...(ratingOptions.length > 1 || c().rating
+        ? [
+            {
+              title: "Rating",
+              value: c().rating,
+              options: ratingOptions,
+              onChange: (v: string) => set({ rating: v as Choices["rating"] }),
+            },
+          ]
+        : []),
+      ...(props.kind !== "audio" && !isImportedView(c().view) && (data.hasVersions || c().originals)
+        ? [
+            {
+              title: "Versions",
+              value: c().originals ? "originals" : "",
+              options: [{ value: "originals", label: "Originals Only" }],
+              onChange: (v: string) => set({ originals: !!v }),
+            },
+          ]
+        : []),
+      ...(viewedOptions.length > 1 || c().viewed
+        ? [
+            {
+              title: "Viewed",
+              value: c().viewed,
+              options: viewedOptions,
+              onChange: (v: string) => set({ viewed: v as Choices["viewed"] }),
+            },
+          ]
+        : []),
+    ];
+  };
   // Every filter A–Z by its title, those with counts among the rest.
   const all = () =>
     sortedBy(
@@ -116,23 +150,27 @@ export function FilterBody(props: { kind: Kind }) {
     );
   return (
     <Show when={step()}>
-      <For each={all()} keyed={(f) => f.title}>
-        {(f) => (
-          <Section title={f().title}>
-            <Show when={f().single}>{(single) => <FacetChoices {...single()} />}</Show>
-            <Show when={f().facet}>
-              {(facet) => (
-                <FacetValues
-                  kind={props.kind}
-                  facet={facet()}
-                  values={facets.values(facet())}
-                  more={facet() === "tag" && facets.moreTags()}
-                />
-              )}
-            </Show>
-          </Section>
-        )}
-      </For>
+      <Show when={!facets.pending()} fallback={<LoadingState label="Loading Filters" />}>
+        <Show when={all().length} fallback={<Empty compact>No Filters</Empty>}>
+          <For each={all()} keyed={(f) => f.title}>
+            {(f) => (
+              <Section title={f().title}>
+                <Show when={f().single}>{(single) => <FacetChoices {...single()} />}</Show>
+                <Show when={f().facet}>
+                  {(facet) => (
+                    <FacetValues
+                      kind={props.kind}
+                      facet={facet()}
+                      values={facets.values(facet())}
+                      more={facet() === "tag" && facets.moreTags()}
+                    />
+                  )}
+                </Show>
+              </Section>
+            )}
+          </For>
+        </Show>
+      </Show>
       <Guard compact what="the other filters">
         <facets.Failure />
       </Guard>

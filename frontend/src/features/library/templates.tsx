@@ -171,33 +171,49 @@ export function Templates() {
       },
     });
   };
-  const facets = (): FilterFacet[] => [
-    ...(anyUncensored()
-      ? [
-          {
-            title: "Content",
-            value: uncensored(),
-            options: [
-              { value: "no", label: "Censored" },
-              { value: "yes", label: "Uncensored" },
-            ],
-            onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
-          },
-        ]
-      : []),
-    ...(anyModifier()
-      ? [
-          {
-            title: "Modifier",
-            value: modifier(),
-            options: [{ value: "yes", label: "Modifiers" }],
-            onChange: (modifier: string) => setFilter((f) => ({ ...f, modifier })),
-          },
-        ]
-      : []),
-    ...(isAdmin(me) ? [reviewFacet(items.data ?? [], reviewed(), setReviewed)] : []),
-    { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-  ];
+  const facets = (): FilterFacet[] => {
+    const all = items.data ?? [];
+    const contentOptions = [
+      ...(all.some((e) => !e.uncensored) || uncensored() === "no"
+        ? [{ value: "no", label: "Censored" }]
+        : []),
+      ...(all.some((e) => e.uncensored) || uncensored() === "yes"
+        ? [{ value: "yes", label: "Uncensored" }]
+        : []),
+    ];
+    const hasMod = all.some((e) => dataOf(e).modifier);
+    const hasPlain = all.some((e) => !dataOf(e).modifier);
+    const rv = isAdmin(me) ? reviewFacet(all, reviewed(), setReviewed) : undefined;
+    const statusOptions = STATUSES.filter(
+      (s) => status() === s.value || all.some((e) => enabled(e) === (s.value === "enabled")),
+    );
+    return [
+      ...(contentOptions.length > 1 || uncensored()
+        ? [
+            {
+              title: "Content",
+              value: uncensored(),
+              options: contentOptions,
+              onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
+            },
+          ]
+        : []),
+      ...((hasMod && hasPlain) || modifier()
+        ? [
+            {
+              title: "Modifier",
+              value: modifier(),
+              options: [{ value: "yes", label: "Modifiers" }],
+              onChange: (modifier: string) => setFilter((f) => ({ ...f, modifier })),
+            },
+          ]
+        : []),
+      ...(rv ? [rv] : []),
+      ...(statusOptions.length > 1 || status()
+        ? [{ title: "Status", value: status(), options: statusOptions, onChange: setStatus }]
+        : []),
+    ];
+  };
   return (
     <>
       <Toolbar
@@ -255,6 +271,7 @@ export function Templates() {
         filters={
           <FilterPopup
             active={+!!status() + +!!modifier() + +!!uncensored() + +!!reviewed()}
+            disabled={!facets().length && !status() && !modifier() && !uncensored() && !reviewed()}
             onReset={() => {
               setStatus("");
               setReviewed("");

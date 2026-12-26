@@ -120,8 +120,8 @@ export function ExternalViewer(props: {
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
   const zoom = zoomShortcuts(() => pswp);
-  /** The first item's key, which tells a list that grew from another one. */
-  let shownKey: string | undefined;
+  /** The keys currently held by the open PhotoSwipe dataSource. */
+  let shownKeys: string[] = [];
   const item = () => props.items[index()];
   const offer = () => props.offer?.(index());
   const actions = () => props.actions?.(index()) ?? [];
@@ -133,7 +133,7 @@ export function ExternalViewer(props: {
     // One opened over another, as a reference's is, leaves that one showing.
     const beneath = viewing();
     setViewing(true);
-    shownKey = props.items[0]?.key;
+    shownKeys = props.items.map((m) => m.key);
     const viewer = new PhotoSwipe({
       ...viewerOptions(
         props.items.map(slide),
@@ -272,24 +272,38 @@ export function ExternalViewer(props: {
   });
 
   // Pages joining the list reach the open viewer's end; another list, such as a model's other
-  // version, takes its place from the first.
+  // version or a post's set, takes its place while keeping the shown item centred when present.
   createEffect(
     () => props.items,
     (items) => {
       const source = pswp?.options.dataSource as SlideData[] | undefined;
       if (!pswp || !source || !items.length) return;
-      if (items[0]!.key === shownKey) {
-        if (items.length <= source.length) return;
-        source.push(...items.slice(source.length).map(slide));
+      const samePrefix =
+        shownKeys.length > 0 &&
+        items.length >= shownKeys.length &&
+        shownKeys.every((k, i) => items[i]?.key === k);
+      if (samePrefix) {
+        if (items.length === shownKeys.length) return;
+        source.push(...items.slice(shownKeys.length).map(slide));
+        shownKeys = items.map((m) => m.key);
         pswp.refreshSlideContent(source.length - 1);
         // Its arrows go by the count they last heard of.
         return void pswp.dispatch("change");
       }
-      shownKey = items[0]!.key;
+      const currentKey = shownKeys[untrack(index)];
+      const keep = currentKey ? items.findIndex((m) => m.key === currentKey) : -1;
+      const target = keep >= 0 ? keep : 0;
+      shownKeys = items.map((m) => m.key);
       source.splice(0, source.length, ...items.map(slide));
       pswp.contentLoader.destroy();
-      pswp.goTo(0);
-      for (const i of [0, 1]) pswp.refreshSlideContent(i);
+      pswp.goTo(target);
+      setIndex(target);
+      for (const i of new Set([
+        Math.max(0, target - 1),
+        target,
+        Math.min(items.length - 1, target + 1),
+      ]))
+        pswp.refreshSlideContent(i);
     },
   );
   createEffect(video, (v) => {

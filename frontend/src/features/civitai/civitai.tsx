@@ -153,8 +153,8 @@ export default function Civitai() {
     start: number;
     more?: () => void;
   }>();
-  /** The place in the viewer it has stepped to. */
-  const [seen, setSeen] = createSignal<number>();
+  /** The item the viewer has stepped to. */
+  const [seen, setSeen] = createSignal<CivitaiItem>();
   const [selected, setSelected] = createSignal<Set<string>>();
   const [reviewing, setReviewing] = createSignal(false);
   const [reviewUndo, setReviewUndo] = createSignal<(() => void) | undefined>();
@@ -217,7 +217,7 @@ export default function Civitai() {
   createEffect(
     () => {
       const v = viewer();
-      return address({ model: model(), media: v?.items()[seen() ?? v.start] });
+      return address({ model: model(), media: seen() ?? v?.items()[v.start] });
     },
     (at) => void setPlace("civitai", at),
   );
@@ -575,6 +575,7 @@ export default function Civitai() {
           <CivitaiViewer
             items={v.items()}
             start={v.start}
+            isPost={!!view.post}
             mine={mine}
             handoff={handoff}
             onMore={v.more}

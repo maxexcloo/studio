@@ -413,7 +413,13 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             <Button
               variant="ghost"
               label="Use Prompt"
-              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
+              onClick={() =>
+                props.reddit.usePrompt(
+                  props.post.metadata!,
+                  media()[0]?.kind === "video" ? "video" : "image",
+                  { post: props.post, index: 0 },
+                )
+              }
             >
               <Icon of={WandSparkles} />
             </Button>

@@ -259,7 +259,11 @@ export function Files() {
         }
         select={<SelectButton selection={selection} disabled={!all().length} />}
         filters={
-          <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
+          <FilterPopup
+            active={active()}
+            disabled={!facets().length && !active()}
+            onReset={() => setFilters(NO_FILTERS)}
+          >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }

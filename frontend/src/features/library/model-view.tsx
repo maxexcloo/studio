@@ -52,20 +52,21 @@ export function ModelFilters(props: {
   onFilter: (facet: Facet, value: string | undefined) => void;
   options: Record<Facet, string[]>;
 }) {
+  const shown = () =>
+    FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
+      title: f,
+      value: props.filters[f] ?? "",
+      options: props.options[f].map((value) => ({ value, label: value })),
+      onChange: (v: string) => props.onFilter(f, v || undefined),
+    }));
   const active = () => FACETS.filter((f) => props.filters[f]).length;
   return (
     <FilterPopup
       active={active()}
+      disabled={!shown().length && !active()}
       onReset={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
     >
-      <FilterFacets
-        facets={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
-          title: f,
-          value: props.filters[f] ?? "",
-          options: props.options[f].map((value) => ({ value, label: value })),
-          onChange: (v) => props.onFilter(f, v || undefined),
-        }))}
-      />
+      <FilterFacets facets={shown()} />
     </FilterPopup>
   );
 }

@@ -58,9 +58,15 @@ export function Projects() {
   const open = () => Number(search.project) || undefined;
   const [q, setQ] = kept("projects:q", "");
   const [status, setStatus] = createSignal("");
-  const facets = () => [
-    { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-  ];
+  const facets = () => {
+    const opts = STATUSES.filter(
+      (s) =>
+        status() === s.value || projects.data.some((p) => p.enabled === (s.value === "enabled")),
+    );
+    return opts.length > 1 || status()
+      ? [{ title: "Status", value: status(), options: opts, onChange: setStatus }]
+      : [];
+  };
   // Created lists the newest first, as its menu offers that direction first.
   const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));
@@ -91,7 +97,11 @@ export function Projects() {
           />
         }
         filters={
-          <FilterPopup active={+!!status()} onReset={() => setStatus("")}>
+          <FilterPopup
+            active={+!!status()}
+            disabled={!facets().length && !status()}
+            onReset={() => setStatus("")}
+          >
             <FilterFacets facets={facets()} />
           </FilterPopup>
         }
