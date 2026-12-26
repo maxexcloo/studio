@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../api/client";
 import type { LibraryFleetChangeInput, LibraryFleetConfigChangeInput } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
-import { queryClient } from "./client";
+import { queryClient, ready } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";
 
@@ -12,7 +12,7 @@ export const useFleet = () => {
   const me = useMe();
   const deployment = useDeployment();
   const fleet = useQuery(() =>
-    gated(libraryQueries.fleet(), isAdmin(me) && !!deployment.data?.agent, null),
+    gated(libraryQueries.fleet(), isAdmin(me) && !!ready(deployment)?.agent, null),
   );
   return () => (fleet.isSuccess ? fleet.data : null);
 };
@@ -52,7 +52,7 @@ export const useFleetConfig = (open: () => boolean) => {
   const me = useMe();
   const deployment = useDeployment();
   return useQuery(() =>
-    gated(libraryQueries.fleetConfig(), open() && isAdmin(me) && !!deployment.data?.agent, null),
+    gated(libraryQueries.fleetConfig(), open() && isAdmin(me) && !!ready(deployment)?.agent, null),
   );
 };
 /** Validates, writes and reloads `radiance.yaml`; a refusal leaves it as it was. */

@@ -56,7 +56,7 @@ export const followTile = (id: number, scoped = false) => {
     revealElement(id, false);
   }, 300);
 };
-const [lit, setLit] = createSignal<ReadonlySet<number>>(new Set(), { ownedWrite: true });
+const [lit, setLit] = createSignal<ReadonlySet<number>>(new Set());
 let unlit: ReturnType<typeof setTimeout> | undefined;
 let litOnReveal: number | undefined;
 

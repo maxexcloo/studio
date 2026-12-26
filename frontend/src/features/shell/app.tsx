@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
 import { returnsWith } from "../../lib/back";
+import { attached } from "../../lib/ref";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
@@ -239,12 +240,12 @@ function Shell(props: { children: JSX.Element }) {
           <Show when={awayNotice()}>
             {(n) => (
               <NewPill
-                ref={(el) => {
+                ref={attached((el: HTMLElement) => {
                   floatingChrome.el = el;
-                  onCleanup(() => {
+                  return () => {
                     if (floatingChrome.el === el) floatingChrome.el = undefined;
-                  });
-                }}
+                  };
+                })}
                 label={n().message}
                 deck={onDeck()}
                 onClick={n().show}

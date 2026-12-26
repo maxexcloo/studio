@@ -44,7 +44,7 @@ export function Stage(props: {
   const ids = () => done().map((s) => s.media.id);
 
   let box!: HTMLDivElement, grid: HTMLDivElement | undefined;
-  const [size, setSize] = createSignal({ width: 0, height: 0 }, { ownedWrite: true });
+  const [size, setSize] = createSignal({ width: 0, height: 0 });
   onSettled(() => {
     const resize = new ResizeObserver(() =>
       setSize({ width: box.clientWidth, height: box.clientHeight }),
@@ -58,8 +58,9 @@ export function Stage(props: {
   const cells = createMemo(() =>
     fit(props.sides.length, size().width - PAD * 2, size().height - PAD * 2, aspect(), GAP, LABEL),
   );
-  onSettled(() =>
-    grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
+  onSettled(
+    () =>
+      void grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
   );
   return (
     <>

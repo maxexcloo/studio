@@ -11,8 +11,11 @@
 ## Solid 2 Quirks
 
 - Writes apply on flush: call `flush()` before reading immediately after a write.
-- Signals written from virtualiser or other foreign callbacks need `{ ownedWrite: true }`.
-- Kobalte's tab list swallows Escape.
+- `npm run dev` throws for what a production build lets through, so browse a changed screen there:
+  - Give a signal `{ ownedWrite: true }` only where it is written while a component, memo or effect's compute runs, or in `onCleanup`. Writes from events, observers, timers, refs, `onSettled` and an effect's callback don't need it.
+  - A ref can't call `onCleanup` or make signals or effects: use `ref={attached((el) => …)}` (`lib/ref.ts`), called as the component builds.
+  - An effect's callback returns its cleanup or nothing, so `void` a call that may return something else.
+  - A query's options never wait on another query: read that one through `ready()` or behind its `isSuccess`, and join two queries' data in a memo, not in `select`. A component that starts one from its props goes inside `<Show when={data}>`.
 - Solid Query's hooks hold updates to shared data until a fetch under way lands. Listings that page as they scroll read through `queries/observed.ts` instead.
 - An uncaught throw in a computation without an `Errored` boundary halts reactivity (`[REACTIVITY_HALTED]`).
 - Never destructure props; read through `props`.

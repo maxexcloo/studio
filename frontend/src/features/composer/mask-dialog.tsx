@@ -13,7 +13,7 @@ export default function MaskDialog(props: {
   onCancel: () => void;
   onUse: (mask: string) => void;
 }) {
-  const [editor, setEditor] = createSignal<MaskEditor>();
+  const [editor, setEditor] = createSignal<MaskEditor | undefined>(undefined, { ownedWrite: true });
   return (
     <Modal
       open={props.open}

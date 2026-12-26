@@ -245,7 +245,7 @@ export function Composer(props: {
     },
   );
   // A message past its one line takes the box's whole width, until the box is empty again.
-  const [long, setLong] = createSignal(false, { ownedWrite: true });
+  const [long, setLong] = createSignal(false);
   let minHeight = 0;
   createEffect(text, (t) => {
     if (!t) {
@@ -320,7 +320,7 @@ export function Composer(props: {
         </div>
       </Show>
       <div
-        ref={fluid}
+        ref={fluid()}
         data-popup-anchor
         class="relative border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30"
       >

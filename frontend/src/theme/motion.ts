@@ -1,4 +1,4 @@
-import { getOwner, onCleanup } from "solid-js";
+import { attached } from "../lib/ref";
 
 /** A no-bounce spring as a CSS `linear()` easing: it settles to within 0.1% by its end. */
 const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
@@ -180,53 +180,56 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     ).finished.then(done, done);
   });
   observer.observe(el);
-  if (getOwner()) onCleanup(() => observer.disconnect());
+  return () => observer.disconnect();
 }
 
 /**
- * Grows and shrinks a box with its content rather than jumping, as a ref: a composer, sheet or
+ * Grows and shrinks a box with its content rather than jumping, as `ref={fluid()}`: a composer, sheet or
  * card whose rows arrive, leave or wrap. Only its height animates, and never while the window
  * itself resizes, which the box follows at once. A part marked `data-rides`, such as the row at a
  * composer's foot, slides along from where it was rather than jumping or being cut off.
  */
-export const fluid = (el: HTMLElement) => resize(el, ["height"]);
+export const fluid = () => attached((el: HTMLElement) => resize(el, ["height"]));
 
 /** As `fluid`, for a box that sets its own width too, as a popup does. */
-export const fluidBox = (el: HTMLElement) => resize(el, ["height", "width"]);
+export const fluidBox = () => attached((el: HTMLElement) => resize(el, ["height", "width"]));
 
 /**
- * Eases a row's items to their new places as others arrive, leave or change length, as a ref: those
+ * Eases a row's items to their new places as others arrive, leave or change length, as `ref={glide()}`: those
  * that stay slide over, and new ones and those that change line fade in.
  */
-export const glide = (row: HTMLElement) => {
-  let places = new Map<HTMLElement, { x: number; y: number }>();
-  const read = () =>
-    new Map(
-      ([...row.children] as HTMLElement[])
-        .filter((el) => el.offsetParent)
-        .map((el) => [el, { x: el.offsetLeft - row.offsetLeft, y: el.offsetTop - row.offsetTop }]),
-    );
-  const mutate = new MutationObserver(() => {
-    if (reducedMotion.matches) return;
-    const before = places;
-    places = read();
-    // Showing for the first time, or arriving with what holds it, it comes in whole.
-    if (!before.size || !places.size || arriving(row)) return;
-    for (const [el, { x, y }] of places) {
-      const was = before.get(el);
-      if (was?.y !== y) fadeIn(el);
-      else if (was.x !== x) slideFrom(el, `translate(${was.x - x}px, 0px)`);
-    }
-  });
-  mutate.observe(row, { childList: true, subtree: true, characterData: true });
-  // The window's own changes are followed at once.
-  const resized = new ResizeObserver(() => {
-    if (!reducedMotion.matches) places = read();
-  });
-  resized.observe(row);
-  if (getOwner())
-    onCleanup(() => {
+export const glide = () =>
+  attached((row: HTMLElement) => {
+    let places = new Map<HTMLElement, { x: number; y: number }>();
+    const read = () =>
+      new Map(
+        ([...row.children] as HTMLElement[])
+          .filter((el) => el.offsetParent)
+          .map((el) => [
+            el,
+            { x: el.offsetLeft - row.offsetLeft, y: el.offsetTop - row.offsetTop },
+          ]),
+      );
+    const mutate = new MutationObserver(() => {
+      if (reducedMotion.matches) return;
+      const before = places;
+      places = read();
+      // Showing for the first time, or arriving with what holds it, it comes in whole.
+      if (!before.size || !places.size || arriving(row)) return;
+      for (const [el, { x, y }] of places) {
+        const was = before.get(el);
+        if (was?.y !== y) fadeIn(el);
+        else if (was.x !== x) slideFrom(el, `translate(${was.x - x}px, 0px)`);
+      }
+    });
+    mutate.observe(row, { childList: true, subtree: true, characterData: true });
+    // The window's own changes are followed at once.
+    const resized = new ResizeObserver(() => {
+      if (!reducedMotion.matches) places = read();
+    });
+    resized.observe(row);
+    return () => {
       mutate.disconnect();
       resized.disconnect();
-    });
-};
+    };
+  });

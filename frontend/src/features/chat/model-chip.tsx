@@ -70,7 +70,7 @@ export function ChatModelChip(props: {
   const models = useChatModels();
   const current = () => models.data?.find((m) => m.id === props.model);
   // Hold the Thinking footer steady while a pick closes the popup so it never resizes mid-exit.
-  const [frozen, setFrozen] = createSignal<boolean>();
+  const [frozen, setFrozen] = createSignal<boolean | undefined>(undefined, { ownedWrite: true });
   const reasoning = () => frozen() ?? !!current()?.reasoning;
   return (
     <PickerChip

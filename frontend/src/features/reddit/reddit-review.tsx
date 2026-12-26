@@ -23,7 +23,7 @@ export function RedditReview(props: {
   onZoom: (post: RedditPost) => void;
   onLeave: () => void;
 }) {
-  const [top, setTop] = createSignal<RedditPost>();
+  const [top, setTop] = createSignal<RedditPost | undefined>(undefined, { ownedWrite: true });
   const metadata = usePostMetadata({
     get post() {
       return top();

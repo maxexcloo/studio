@@ -41,7 +41,7 @@ export function createVirtualizer(
   scroller: () => HTMLElement | undefined,
   options: () => { sizes: number[]; scrollMargin: number },
 ) {
-  const [items, setItems] = createSignal<VirtualItem[]>([], { ownedWrite: true });
+  const [items, setItems] = createSignal<VirtualItem[]>([]);
   const sync = (v: Instance) => setItems(v.getVirtualItems());
   const v = new Virtualizer<HTMLElement, Element>({
     count: 0,

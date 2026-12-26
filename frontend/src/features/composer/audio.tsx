@@ -38,11 +38,12 @@ export function Instructions() {
 
 /** Voice: the library's voices and the model's own its card lists, and any name where it takes one. */
 export function VoiceChip() {
-  const { current } = useCurrent();
+  const { current, settled } = useCurrent();
   const caps = () => current()?.caps;
-  const library = useQuery(() => ({
-    ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
-  }));
+  const library = useQuery(() => {
+    const model = settled() ? current() : undefined;
+    return gated(queries.voices(model?.id ?? ""), !!model?.caps.voiceLibrary, { voices: [] });
+  });
   // A name typed that a voice also has stays in its field.
   const [typed, setTyped] = createSignal("");
   // A library voice shadows a built-in one of the same name, so each name shows once.

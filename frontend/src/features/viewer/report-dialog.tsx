@@ -49,8 +49,8 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     inspect = useInspect(),
     models = useMediaModels(),
     reads = useReadsImages();
-  const [chosen, setChosen] = createSignal<string[]>([], { ownedWrite: true });
-  const [other, setOther] = createSignal("", { ownedWrite: true });
+  const [chosen, setChosen] = createSignal<string[]>([]);
+  const [other, setOther] = createSignal("");
   // A like comes off the moment Report opens, and returns if nothing is reported.
   let liked = false;
   const close = () => {

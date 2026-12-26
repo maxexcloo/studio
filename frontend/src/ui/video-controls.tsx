@@ -28,11 +28,11 @@ export const skip = (v: HTMLVideoElement, by: number) => {
 
 /** A video or clip's playing state, time and length as it plays; it plays only while seen. */
 export function usePlayback(video: () => HTMLVideoElement | undefined) {
-  const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
-  const [time, setTime] = createSignal(0, { ownedWrite: true });
-  const [length, setLength] = createSignal(0, { ownedWrite: true });
+  const [playing, setPlaying] = createSignal(false);
+  const [time, setTime] = createSignal(0);
+  const [length, setLength] = createSignal(0);
   /** How far it has loaded past where it plays, in seconds. */
-  const [loaded, setLoaded] = createSignal(0, { ownedWrite: true });
+  const [loaded, setLoaded] = createSignal(0);
   createEffect(video, (v) => {
     if (!v) return;
     // `timeupdate` comes a few times a second, so while it plays the time is read each frame.
@@ -115,7 +115,7 @@ export function VideoControls(props: {
 }) {
   const { playing, time, length, loaded, toggle, seek } = usePlayback(() => props.video);
   // Follows the video's actual mute state so an autoplay muted fallback stays in sync with the icon.
-  const [muted, setMuted] = createSignal(false, { ownedWrite: true });
+  const [muted, setMuted] = createSignal(false);
   createEffect(
     () => props.video,
     (v) => {
@@ -209,7 +209,7 @@ export function VideoControls(props: {
     if (resume) play(props.video);
   };
   /** The side a double tap just skipped to, shown for a moment. */
-  const [skipped, setSkipped] = createSignal(0, { ownedWrite: true });
+  const [skipped, setSkipped] = createSignal(0);
   const isDouble = doubleTapper();
   let down = { x: 0, y: 0, at: 0 };
   let fade = 0;

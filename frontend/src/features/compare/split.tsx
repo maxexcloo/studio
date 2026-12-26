@@ -4,6 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { playWhileSeen, releaseVideo } from "../../lib/play";
+import { attached } from "../../lib/ref";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -46,14 +47,14 @@ export function Fitted(props: {
         }
       >
         <video
-          ref={(v) => {
+          ref={attached((v: HTMLVideoElement) => {
             load.video(v);
             const stop = playWhileSeen(v);
-            onCleanup(() => {
+            return () => {
               stop();
               releaseVideo(v);
-            });
-          }}
+            };
+          })}
           src={displayUrl(props.item)}
           poster={posterUrl(props.item)}
           muted={!props.sound}

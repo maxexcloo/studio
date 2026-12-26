@@ -182,5 +182,6 @@ export function useMediaModels() {
         cloud.isSuccess ? (cloud.data ?? []) : [],
         kind,
       ),
+    settled: () => local.isSuccess && cloud.isSuccess,
   };
 }

@@ -48,7 +48,7 @@ export function Thread(props: { id: string }) {
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled well up from the newest message, which then shows Newest. Within half a screen of the
   // end the pill would only cover the last of what is being read.
-  const [away, setAway] = createSignal(false, { ownedWrite: true });
+  const [away, setAway] = createSignal(false);
   let pane!: HTMLDivElement,
     header!: HTMLDivElement,
     box!: HTMLDivElement,

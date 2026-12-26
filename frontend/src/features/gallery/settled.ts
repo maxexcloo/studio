@@ -6,7 +6,7 @@ import { createEffect, createSignal, untrack } from "solid-js";
  * that read these copies instead are never pending.
  */
 export function createSettled<T>(read: () => T) {
-  const [value, setValue] = createSignal({ is: untrack(read) }, { ownedWrite: true });
+  const [value, setValue] = createSignal({ is: untrack(read) });
   createEffect(read, (is) => void setValue({ is }));
   return () => value().is;
 }

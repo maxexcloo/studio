@@ -234,7 +234,7 @@ function Expanded(props: PanelProps) {
       >
         <Show when={desktop()}>{output()}</Show>
         <div
-          ref={glide}
+          ref={glide()}
           role="group"
           aria-label="Generation Inputs"
           class={[

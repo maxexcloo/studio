@@ -44,7 +44,7 @@ export function useScan(on: {
   source: () => Pages;
 }) {
   const [since, setSince] = createSignal({ place: "", read: 0, found: 0 });
-  const [pacing, setPacing] = createSignal(false);
+  const [pacing, setPacing] = createSignal(false, { ownedWrite: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancelTimer = () => {
     clearTimeout(timer);

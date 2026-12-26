@@ -2,6 +2,7 @@ import { ImageOff } from "lucide";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import { playWhileSeen, releaseVideo } from "../lib/play";
+import { attached } from "../lib/ref";
 import { scrolling } from "../lib/scrolling";
 import { reducedMotion } from "../theme/motion";
 import { Icon } from "./icon";
@@ -77,9 +78,7 @@ export function Poster(props: {
 }
 
 /** The one tile a mouse rests on, so a second video never plays beside the first. */
-const [hovered, setHovered] = createSignal<object | undefined>(undefined, {
-  ownedWrite: true,
-});
+const [hovered, setHovered] = createSignal<object | undefined>(undefined, { ownedWrite: true });
 
 // A click on the tile itself opens it in the viewer, which plays its own copy over the tile: the
 // tile's stops, until the mouse comes to it again. Its buttons (Like, More) leave it playing.
@@ -132,13 +131,13 @@ export function HoverClip(props: { src: string; playing: boolean }) {
   return (
     <Show when={props.playing}>
       <video
-        ref={(v) => {
+        ref={attached((v: HTMLVideoElement) => {
           const stop = playWhileSeen(v);
-          onCleanup(() => {
+          return () => {
             stop();
             releaseVideo(v);
-          });
-        }}
+          };
+        })}
         src={props.src}
         autoplay
         muted

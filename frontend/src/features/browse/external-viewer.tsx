@@ -97,27 +97,17 @@ export function ExternalViewer(props: {
   layer?: string;
 }) {
   const layer = () => props.layer ?? "var(--z-index-overlay)";
-  const [index, setIndex] = createSignal(
-    untrack(() => props.start),
-    { ownedWrite: true },
-  );
+  const [index, setIndex] = createSignal(untrack(() => props.start));
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
-  const [started, setStarted] = createSignal(false, { ownedWrite: true });
+  const [started, setStarted] = createSignal(false);
   /** The shown slide's video, which the controls play. */
-  const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
+  const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined);
   const buffering = useVideoLoading(video);
   /** The shown picture's key while it still loads, or sharpens to its original once zoomed. */
-  const [sharpening, setSharpening] = createSignal<string | undefined>(undefined, {
-    ownedWrite: true,
-  });
+  const [sharpening, setSharpening] = createSignal<string | undefined>(undefined);
   /** Each loaded clip's own size, by its item's key. */
-  const [sizes, setSizes] = createSignal<Record<string, { width: number; height: number }>>(
-    {},
-    { ownedWrite: true },
-  );
+  const [sizes, setSizes] = createSignal<Record<string, { width: number; height: number }>>({});
   // Beside the media only with room for it, so portrait tablets keep the whole width for the media.
   const panel = () => !!props.details && roomy() && wide();
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));

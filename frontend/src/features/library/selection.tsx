@@ -9,8 +9,10 @@ import { SelectionBar, Tick } from "../../ui/selection-bar";
 
 /** A Library list's selection: what is ticked among the rows it still lists. */
 export function useSelection(ids: () => string[]) {
-  const [selecting, setSelecting] = createSignal(false);
-  const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set<string>());
+  const [selecting, setSelecting] = createSignal(false, { ownedWrite: true });
+  const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set<string>(), {
+    ownedWrite: true,
+  });
   const selected = createMemo(() => ids().filter((id) => picked().has(id)));
   const exit = () => {
     setSelecting(false);

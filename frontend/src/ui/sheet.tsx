@@ -66,11 +66,8 @@ function Drawer(props: SheetProps) {
     reopen: untrack(() => props.reopens) ? () => props.onOpenChange(true) : undefined,
   });
   const motion = createSheetMotion(dismiss);
-  const [present, setPresent] = createSignal(
-    untrack(() => props.open),
-    { ownedWrite: true },
-  );
-  const [exiting, setExiting] = createSignal(false, { ownedWrite: true });
+  const [present, setPresent] = createSignal(untrack(() => props.open));
+  const [exiting, setExiting] = createSignal(false);
   createEffect(
     () => props.open,
     (open) => {
@@ -137,7 +134,7 @@ function Panel(
       class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
-        ref={[props.motion.panel, fluid]}
+        ref={[props.motion.panel, fluid()]}
         {...backdropped}
         onInteractOutside={topOnly(() => frame)}
         // On phones the panel rather than its first field, so the keyboard stays closed.

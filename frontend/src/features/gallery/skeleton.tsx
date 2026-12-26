@@ -20,9 +20,7 @@ export function Skeleton(props: {
   lines?: ReadonlyMap<number, string>;
 }) {
   let el!: HTMLDivElement;
-  const [size, setSize] = createSignal<{ width: number; height: number } | undefined>(undefined, {
-    ownedWrite: true,
-  });
+  const [size, setSize] = createSignal<{ width: number; height: number } | undefined>(undefined);
   onSettled(() => {
     const resize = new ResizeObserver(() =>
       setSize({ width: el.clientWidth, height: innerHeight - el.getBoundingClientRect().top }),

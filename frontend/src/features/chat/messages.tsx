@@ -159,7 +159,7 @@ export function Messages(props: {
   // nears the top, keyed so mounted rows stay, with the view held in place. The window starts at a
   // message, so new ones join it without unmounting any; a message to show (the first unread)
   // mounts with all after it.
-  const [mounted, setMounted] = createSignal({ id: "", first: 0 }, { ownedWrite: true });
+  const [mounted, setMounted] = createSignal({ id: "", first: 0 });
   const start = createMemo(() => {
     const list = messages();
     const first = mounted().id === props.id ? mounted().first : list.at(-OPENING)?.id;
@@ -308,7 +308,7 @@ export function Messages(props: {
       </Show>
       <For each={shown()} keyed={(m) => m.id}>
         {(m) => {
-          const [drawn, setDrawn] = createSignal(false, { ownedWrite: true });
+          const [drawn, setDrawn] = createSignal(false);
           return (
             <>
               <Show when={m().id === contextStart()}>

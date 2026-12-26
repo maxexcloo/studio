@@ -17,7 +17,7 @@ export function TagList<T>(props: {
 }) {
   const [all, setAll] = createSignal(false);
   /** The height of the first two rows, while there are more. */
-  const [fold, setFold] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+  const [fold, setFold] = createSignal<number | undefined>(undefined);
   let list!: HTMLDivElement;
   const folded = () => !all() && fold() !== undefined;
   const measure = () => {

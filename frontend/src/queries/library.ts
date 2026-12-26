@@ -183,7 +183,7 @@ export const useFiles = () => {
   const me = useMe();
   const deployment = useDeployment();
   return useQuery(() =>
-    gated(libraryQueries.files(), isAdmin(me) && !!deployment.data?.agent, null),
+    gated(libraryQueries.files(), isAdmin(me) && !!ready(deployment)?.agent, null),
   );
 };
 /** Only the downloads in flight, which Activity shows, without the files listing's matching. Administrators with studio-agent only. */
@@ -191,7 +191,7 @@ export const useDownloads = () => {
   const me = useMe();
   const deployment = useDeployment();
   return useQuery(() =>
-    gated(libraryQueries.downloads(), isAdmin(me) && !!deployment.data?.agent, null),
+    gated(libraryQueries.downloads(), isAdmin(me) && !!ready(deployment)?.agent, null),
   );
 };
 /** What Models, the section Library opens on, reads first, fetched ahead of a first visit. */

@@ -27,7 +27,7 @@ export function DetailSection(props: {
   const folds = () => !!props.collapsible && !!props.title;
   return (
     <section
-      ref={fluid}
+      ref={fluid()}
       class={[
         "group/section",
         props.card ? "rounded-lg bg-(--card-surface) px-3.5 py-2.5" : "py-2",

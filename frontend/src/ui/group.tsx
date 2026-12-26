@@ -78,7 +78,7 @@ export function Group(props: {
   return (
     <Show when={props.title || !props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
       <section
-        ref={fluid}
+        ref={fluid()}
         class={["rounded-lg bg-(--card-surface) px-4", !folds() && "divide-y divide-separator"]}
       >
         <Show when={props.title}>

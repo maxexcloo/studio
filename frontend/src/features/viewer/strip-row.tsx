@@ -3,6 +3,7 @@ import { Play } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
 
 import { follow } from "../../lib/link";
+import { attached } from "../../lib/ref";
 import { reducedMotion } from "../../theme/motion";
 import { Icon } from "../../ui/icon";
 
@@ -52,12 +53,12 @@ export function StripRow(props: {
   );
   return (
     <div
-      ref={(d) => {
+      ref={attached((d: HTMLDivElement) => {
         el = d;
         const observer = new ResizeObserver(() => edges(d));
         observer.observe(d);
-        onCleanup(() => observer.disconnect());
-      }}
+        return () => observer.disconnect();
+      })}
       onScroll={() => {
         frame ||= requestAnimationFrame(() => {
           frame = 0;

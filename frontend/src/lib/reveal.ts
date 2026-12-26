@@ -5,7 +5,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
  * mounts in a task of its own without the view visibly changing.
  */
 export function useFirstFrame() {
-  const [on, setOn] = createSignal(false, { ownedWrite: true });
+  const [on, setOn] = createSignal(false);
   onSettled(() => {
     const frame = requestAnimationFrame(() => setOn(true));
     return () => cancelAnimationFrame(frame);
@@ -40,7 +40,7 @@ export function useRevealed<G, R>(all: () => G[], rowsOf: (g: G) => R[], step = 
     }
     return { at, total };
   });
-  const [count, setCount] = createSignal(step, { ownedWrite: true });
+  const [count, setCount] = createSignal(step);
   createEffect(
     () => count() < starts().total && count(),
     (shown) => {

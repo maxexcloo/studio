@@ -1,7 +1,8 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createSignal, merge, onCleanup, Show, untrack } from "solid-js";
+import { createSignal, merge, Show, untrack } from "solid-js";
 
+import { attached } from "../lib/ref";
 import { desktop } from "../lib/viewport";
 import { fluidBox } from "../theme/motion";
 import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
@@ -43,16 +44,17 @@ export function Popup(props: PopupProps) {
   useOverlay(() => open() && (desktop() || !!props.floating), close, { reopen });
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
   // The tallest a tall popover has been since it opened, as `--held`.
-  const hold = (el: HTMLElement) => {
-    let held = 0;
-    const observer = new ResizeObserver(() => {
-      if (!open()) return;
-      held = props.tall ? Math.max(held, el.offsetHeight) : 0;
-      el.style.setProperty("--held", `${held}px`);
+  const hold = () =>
+    attached((el: HTMLElement) => {
+      let held = 0;
+      const observer = new ResizeObserver(() => {
+        if (!open()) return;
+        held = props.tall ? Math.max(held, el.offsetHeight) : 0;
+        el.style.setProperty("--held", `${held}px`);
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
     });
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
-  };
   return (
     <Show
       when={desktop() || props.floating}
@@ -105,7 +107,7 @@ export function Popup(props: PopupProps) {
           >
             {/* This frame sizes and clips rather than the popover, which holds the popups opened from inside it. */}
             <div
-              ref={[hold, fluidBox]}
+              ref={[hold(), fluidBox()]}
               class={[
                 "flex flex-col overflow-clip rounded-[inherit]",
                 // Over the composer it is never wider than it.

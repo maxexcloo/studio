@@ -25,7 +25,7 @@ export function warmStart() {
 let warmed = false,
   waiting = false;
 /** Whether the idle warm-up has run, on a connection that can spare it, so pages may mount ahead. */
-export const [warm, setWarm] = createSignal(false, { ownedWrite: true });
+export const [warm, setWarm] = createSignal(false);
 /** The pages the page stack mounts ahead of their first visit, once the idle warm-up has run. */
 export const [ahead, setAhead] = createSignal<Page[]>([]);
 const AHEAD: Page[] = ["dream", "chat", "iterate"];

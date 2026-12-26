@@ -3,6 +3,7 @@ import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
 import { downloadsQuery } from "../../data/cache/library-keys";
+import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { gated } from "../../queries/gate";
 import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
@@ -35,7 +36,7 @@ function Glyph() {
     jobs = useQueueJobs(),
     services = useServices(),
     transfers = useQuery(() =>
-      gated(downloadsQuery(), isAdmin(me) && !!deployment.data?.agent, null),
+      gated(downloadsQuery(), isAdmin(me) && !!ready(deployment)?.agent, null),
     );
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
   const downloads = () => transfers.data?.downloads ?? [];
@@ -50,7 +51,7 @@ function Glyph() {
   // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
   const running = () => list().find((j) => j.status === "running");
   // Its live preview takes the icon's place, as the picture forms.
-  const previews = usePreviews(() => running()?.id ?? 0);
+  const previews = usePreviews(() => (jobs.isSuccess && running()?.id) || 0);
   const ring = () => {
     const job = running();
     if (job) return { value: Math.round(job.progress), label: "Generating" };

@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 
+import { attached } from "../../lib/ref";
 import { createVirtualizer } from "../../lib/virtual";
 import { scrollerOf } from "./frame";
 import { warmImages } from "./warm";
@@ -19,11 +20,9 @@ export type Placed = {
 export function createPlaced(): Placed & { ref: (el: HTMLElement) => void } {
   const [box, setBox] = createSignal<{ width: number; top: number }>(
     { width: 0, top: 0 },
-    { equals: (a, b) => a.width === b.width && a.top === b.top, ownedWrite: true },
+    { equals: (a, b) => a.width === b.width && a.top === b.top },
   );
-  const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
+  const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined);
   let root: HTMLElement | undefined;
   const measure = () => {
     // Hidden, it keeps the layout it had.
@@ -42,7 +41,7 @@ export function createPlaced(): Placed & { ref: (el: HTMLElement) => void } {
   };
   // Laid out as it mounts, so a listing come back to never shows a frame without its tiles.
   onSettled(measure);
-  const ref = (el: HTMLElement) => {
+  const ref = attached((el: HTMLElement) => {
     root = el;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
@@ -51,11 +50,11 @@ export function createPlaced(): Placed & { ref: (el: HTMLElement) => void } {
       const around = el.closest("[data-browse-scroller]");
       if (around) watch.observe(around);
     });
-    onCleanup(() => {
+    return () => {
       cancelAnimationFrame(raf);
       watch.disconnect();
-    });
-  };
+    };
+  });
   return { box, scroller, ref };
 }
 

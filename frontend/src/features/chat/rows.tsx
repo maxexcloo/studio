@@ -156,7 +156,7 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
   // Read ahead, so a menu opens with the chat's public link known.
   useChatLinks();
   // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
-  const [all, setAll] = createSignal(false, { ownedWrite: true });
+  const [all, setAll] = createSignal(false);
   onSettled(() => {
     let timer = 0;
     const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setAll(true))));

@@ -32,7 +32,7 @@ export const noop = () => {};
 
 /**
  * A fresh copy of a query's data. The store that holds a view's data in @tanstack/solid-query
- * 6.0.0-rc.6 skips any object it has held before, so a query going back to a cached key (a filter
+ * 6.0.0-rc.7 skips any object it has held before, so a query going back to a cached key (a filter
  * chosen then cleared, a list's earlier pages) kept showing the last key's data. Arrays and plain
  * objects are copied; records with an `id` are kept, as the store matches those by id, which keeps
  * the copy cheap on long lists.

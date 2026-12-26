@@ -29,7 +29,7 @@ export function More(props: {
   root?: () => Element | null;
 }) {
   // A signal, as a cached listing can have a next page before the end mounts.
-  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null);
   // Watching afresh after each page loads catches an end still in view.
   createEffect(
     () =>

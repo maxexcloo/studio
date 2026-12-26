@@ -33,7 +33,7 @@ export function FilterBody(props: { kind: Kind }) {
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.
-  const [step, setStep] = createSignal(0, { ownedWrite: true });
+  const [step, setStep] = createSignal(0);
   onSettled(() => {
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
     const next = () => {
