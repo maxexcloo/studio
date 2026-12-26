@@ -62,4 +62,15 @@ func TestSuggestFleetEntryUsesHeaderSizingAndCardTotalBytes(t *testing.T) {
 	if dense.Entry.TP != 2 || !strings.Contains(dense.Why[0], "takes 2 cards") {
 		t.Fatalf("dense suggestion: %+v", dense)
 	}
+	// A filename with spaces/parentheses is sanitised to a valid Radiance ID, and a model exceeding
+	// total fleet VRAM explains that it needs more cards than Radiance has.
+	oversized := suggestFleetEntry(
+		agent.File{Directory: "models", Name: "Qwen 3 (Q4_K_M).gguf", Path: "/models/Qwen 3 (Q4_K_M).gguf", Size: 80e9},
+		&agent.ModelSizing{Format: "gguf", Architecture: "qwen3", WeightBytes: 80e9, Layers: 40, ContextLength: 16384, KVBytesPerToken: 65536},
+		agent.Fleet{},
+		live,
+	)
+	if oversized.Entry.Name != "Qwen-3-Q4_K_M" || oversized.Entry.TP != 2 || !strings.Contains(oversized.Why[0], "more than the 2 cards Radiance has") {
+		t.Fatalf("oversized suggestion: %+v", oversized)
+	}
 }

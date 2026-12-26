@@ -83,9 +83,11 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 func referenced(f agent.Fleet) map[string]string {
 	files := map[string]string{}
 	for _, m := range f.Models {
-		files[filepath.Clean(m.Model)] = m.Name
+		if m.Model != "" {
+			files[filepath.Clean(m.Model)] = m.Name
+		}
 		for _, variant := range m.Variants {
-			if model, ok := variant["model"].(string); ok {
+			if model, ok := variant["model"].(string); ok && model != "" {
 				files[filepath.Clean(model)] = m.Name
 			}
 		}
