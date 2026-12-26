@@ -253,6 +253,7 @@ export function RunsUnderWay() {
           <Button
             size="sm"
             variant="secondary"
+            title="Stops the running benchmark."
             disabled={stop.isPending}
             onClick={() => stop.mutate()}
           >

@@ -129,7 +129,7 @@ export default function Mcp() {
       </Confirm>
       <Modal
         open={!!secret()}
-        onOpenChange={hide}
+        onOpenChange={(open) => !open && hide()}
         title={viewing()}
         size="md"
         footer={

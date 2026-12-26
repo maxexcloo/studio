@@ -328,7 +328,7 @@ export function Models() {
               ...(Object.keys(dupes.data ?? {}).length
                 ? [
                     {
-                      label: "Duplicates",
+                      label: "Duplicates…",
                       description: "Merges models that share a name.",
                       icon: <Icon of={Copy} />,
                       onSelect: () => setMerging(true),

@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import type { MediaModel } from "../../queries/models";
+import { useModelName, type MediaModel } from "../../queries/models";
 import { PickerChip } from "../../ui/picker-chip";
 import { Dot, ModelList } from "../composer/model-list";
 import { modelLabel } from "../composer/profile";
@@ -17,6 +17,7 @@ export function ModelSelect(props: {
   disabled?: boolean;
   onChange: (id: string | undefined) => void;
 }) {
+  const modelName = useModelName();
   const current = () => props.models.find((m) => m.id === props.value);
   return (
     <div data-slot="select" class="flex min-w-0">
@@ -31,7 +32,9 @@ export function ModelSelect(props: {
           <span class="flex min-w-0 items-center gap-1.5">
             <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
             <span class="truncate">
-              {current() ? modelLabel(current()!, props.models) : props.value || props.unset}
+              {current()
+                ? modelLabel(current()!, props.models)
+                : (props.value && modelName(props.value)) || props.unset}
             </span>
           </span>
         }

@@ -6,17 +6,22 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { api, StudioError } from "../../api/client";
 import type { SharesSharedChat, SharesSharedItem } from "../../api/types.gen";
+import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Markdown } from "../../ui/markdown";
 
 const token = location.pathname.split("/").at(-1)!;
 const [chat, setChat] = createSignal<SharesSharedChat>();
 const [failed, setFailed] = createSignal("");
-api
-  .request("GET /api/shares/{token}/chat", { params: { token } })
-  .then(setChat, (e: Error) =>
-    setFailed(e instanceof StudioError ? e.message : "Couldn't load the chat."),
-  );
+const load = () => {
+  setFailed("");
+  api
+    .request("GET /api/shares/{token}/chat", { params: { token } })
+    .then(setChat, (e: Error) =>
+      setFailed(e instanceof StudioError ? e.message : "Couldn't load the chat."),
+    );
+};
+load();
 
 const address = (part: "file" | "thumb", item: SharesSharedItem) =>
   api.url("GET /api/shares/{token}/{part}/{media}", {
@@ -69,7 +74,17 @@ function SharedChat() {
         when={chat()}
         fallback={
           <Show when={failed()} fallback={<LoadingState label="Loading Chat" />}>
-            {(message) => <Empty>{message()}</Empty>}
+            {(message) => (
+              <Empty
+                action={
+                  <Button variant="secondary" onClick={load}>
+                    Try Again
+                  </Button>
+                }
+              >
+                {message()}
+              </Empty>
+            )}
           </Show>
         }
       >
