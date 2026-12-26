@@ -508,6 +508,14 @@ export interface StudioRoutes {
     response: HttpapiPerformance;
     transport: "json";
   };
+  "GET /api/admin/radiance/history": {
+    params: Record<string, never>;
+    query: { "window"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: HttpapiRadianceHistory;
+    transport: "json";
+  };
   "GET /api/admin/settings": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3471,6 +3479,16 @@ export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
 
 export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
+
+export type HttpapiRadianceHistory = { "available": boolean; "columns": Record<string, Array<number | null> | null> | null; "error"?: string; "historyAvailable": boolean; "keepSeconds"?: number; "live"?: HttpapiRadianceHistoryFleet; "timestamps": Array<number> | null; };
+
+export type HttpapiRadianceHistoryCard = { "busy"?: number; "card": number; "fanPct"?: number; "freeBytes"?: number; "mclkMhz"?: number; "memBusy"?: number; "name"?: string; "powerW"?: number; "processBytes"?: number; "sclkMhz"?: number; "tempC"?: number; "tempMemC"?: number; "usedBytes"?: number; "vramBytes"?: number; };
+
+export type HttpapiRadianceHistoryFleet = { "cards": Array<HttpapiRadianceHistoryCard> | null; "host"?: HttpapiRadianceHistoryHost; "models": Array<HttpapiRadianceHistoryModel> | null; "uptimeSeconds"?: number; "version"?: string; };
+
+export type HttpapiRadianceHistoryHost = { "budgetBytes"?: number; "copiesBytes"?: number; "diskTier"?: string; "heldBytes"?: number; };
+
+export type HttpapiRadianceHistoryModel = { "cards"?: Array<number>; "error"?: string; "hostBytes"?: number; "id": string; "inFlight"?: number; "loadSeconds"?: number; "loads"?: number; "modelName": string; "parks"?: number; "pinned"?: boolean; "restores"?: number; "state": string; "vramBytes"?: number; "waiting"?: number; };
 
 export type HttpapiRadianceTestRequestInput = { "apiKeyEnv"?: string; "url": string; };
 

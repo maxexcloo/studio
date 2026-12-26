@@ -13,9 +13,24 @@ const request = (path: string, mode: RequestMode = "cors", method = "GET") => ({
 test("navigations use the shell, hashed assets the cache and everything else the network", () => {
   expect(strategy(request("/gallery/12", "navigate"), origin)).toBe("navigation");
   expect(strategy(request("/assets/index-0f3c4d2a.js"), origin)).toBe("asset");
-  for (const path of ["/api/events", "/api/media/1/file", "/share/abc", "/mcp", "/sw.js"]) {
+  for (const path of [
+    "/admin/radiance",
+    "/admin/radiance/",
+    "/admin/radiance/history",
+    "/api/events",
+    "/api/media/1/file",
+    "/share/abc",
+    "/mcp",
+    "/sw.js",
+  ]) {
     expect(
-      strategy(request(path, path === "/share/abc" ? "navigate" : "cors"), origin),
+      strategy(
+        request(
+          path,
+          path === "/share/abc" || path.startsWith("/admin/radiance") ? "navigate" : "cors",
+        ),
+        origin,
+      ),
     ).toBeUndefined();
   }
   expect(strategy(request("/assets/index.js", "cors", "POST"), origin)).toBeUndefined();
@@ -58,6 +73,7 @@ test("an update that lands on the bundle it left clears the worker once, never i
 test("notification routing picks only open Studio shell windows", () => {
   expect(isShellClient(`${origin}/images`, origin)).toBe(true);
   expect(isShellClient(`${origin}/chat/abc`, origin)).toBe(true);
+  expect(isShellClient(`${origin}/admin/radiance/`, origin)).toBe(false);
   expect(isShellClient(`${origin}/sign-in`, origin)).toBe(false);
   expect(isShellClient(`${origin}/share/tok`, origin)).toBe(false);
   expect(isShellClient(`${origin}/mcp/upload`, origin)).toBe(false);
