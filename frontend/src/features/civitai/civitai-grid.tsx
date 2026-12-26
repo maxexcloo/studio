@@ -98,6 +98,8 @@ export function Masonry<T extends { key: string }>(props: {
   );
   let root!: HTMLElement;
   const measure = () => {
+    // Hidden, it keeps the layout it had.
+    if (!root.clientWidth) return;
     const at = scrollerOf(root);
     if (!at) return;
     setScroller(at);
@@ -132,7 +134,7 @@ export function Masonry<T extends { key: string }>(props: {
     (el) => {
       if (!el) return;
       el.scrollTop = places.get(place) ?? left;
-      return onScrollFrame(el, (top) => places.set(place, top));
+      return onScrollFrame(el, (top) => void (root.clientWidth && places.set(place, top)));
     },
   );
   createEffect(

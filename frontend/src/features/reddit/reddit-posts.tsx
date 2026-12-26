@@ -77,7 +77,8 @@ export function Posts(props: {
   });
 
   const measureBox = () => {
-    if (!frame) return;
+    // Hidden, it keeps the layout it had.
+    if (!frame?.clientWidth) return;
     const at = scrollerOf(frame);
     if (!at) return;
     setScroller(at);
