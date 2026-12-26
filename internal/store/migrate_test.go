@@ -1,50 +1,149 @@
 package store
 
 import (
+	"database/sql"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
 
+// migrationSets are the plugins' migration directories by scope, as Studio's core parts and
+// plugins apply them.
+func migrationSets(t *testing.T) map[string]string {
+	t.Helper()
+	dirs, err := filepath.Glob("../plugins/*/migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := map[string]string{"library": "../library/migrations"}
+	for _, dir := range dirs {
+		sets[filepath.Base(filepath.Dir(dir))] = dir
+	}
+	return sets
+}
+
 func TestMigrationNamesIncrease(t *testing.T) {
 	t.Parallel()
-	core, err := fs.Glob(migrations, "migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := checkMigrationNames(core); err != nil {
-		t.Error(err)
-	}
-	plugins, err := fs.Glob(os.DirFS("../plugins"), "*/migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	library, err := fs.Glob(os.DirFS(".."), "library/migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := checkMigrationNames(library); err != nil {
-		t.Error(err)
-	}
-	sets := map[string][]string{}
-	for _, name := range plugins {
-		dir := path.Dir(name)
-		sets[dir] = append(sets[dir], name)
-	}
-	for dir, names := range sets {
-		if err := checkMigrationNames(names); err != nil {
+	for _, dir := range migrationSets(t) {
+		if _, err := Migrations(os.DirFS(dir)); err != nil {
 			t.Errorf("%s: %v", dir, err)
 		}
 	}
-	for _, bad := range [][]string{{"001_a.sql", "001_b.sql"}, {"0015_b.sql", "002_a.sql"}, {"next.sql"}} {
+	for _, bad := range [][]Migration{{{Name: "001_a.sql"}, {Name: "001_b.sql"}}, {{Name: "0015_b.sql"}, {Name: "002_a.sql"}}, {{Name: "next.sql"}}} {
 		if checkMigrationNames(bad) == nil {
 			t.Errorf("accepted %v", bad)
 		}
 	}
+}
+
+// A new database starts from each set's baseline and an older one replays the history the baseline
+// folds in, so both must end with the same schema, records and first rows.
+func TestBaselinesMatchTheirHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	const all = "999"
+	open := func(path string) *Store {
+		db, err := Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(db.Close)
+		// Items made before a plugin is turned on, which its first start reads.
+		if _, err := db.write.ExecContext(ctx, `INSERT INTO accounts(id,subject,name) VALUES (1,'local','Studio');
+			INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,deleted_at,verdict) VALUES
+				(1,1,'image','a.png',1,1,0,'image/png','a','m',0,NULL,'star'),(2,1,'image','b.png',1,1,0,'image/png','b','m',0,NULL,'neutral'),
+				(3,1,'image','c.png',1,1,0,'image/png','c','m',0,1,'neutral');
+			INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at) VALUES
+				(1,1,'image','m','{}','done',0,0),(2,1,'image','m','{}','done',4102444800000,0);
+			INSERT INTO model_capabilities(model,card) VALUES ('m','{}'),('unknown',NULL)`); err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	fresh, replayed := open(filepath.Join(t.TempDir(), "studio.sqlite")), open(databaseBefore(t, all))
+	compare := func(scope string) {
+		t.Helper()
+		got, want := contents(t, fresh), contents(t, replayed)
+		for name := range want {
+			if got[name] != want[name] {
+				t.Errorf("%s baseline: %s is\n%s\nwant\n%s", label(scope), name, got[name], want[name])
+			}
+			delete(got, name)
+		}
+		for name := range got {
+			t.Errorf("%s baseline: %s is not in its history", label(scope), name)
+		}
+	}
+	compare("")
+	sets := migrationSets(t)
+	for _, scope := range slices.Sorted(maps.Keys(sets)) {
+		if err := fresh.MigratePlugin(ctx, scope, os.DirFS(sets[scope])); err != nil {
+			t.Fatal(err)
+		}
+		pluginsBefore(t, replayed, scope, sets[scope], all)
+		compare(scope)
+		if scope == "library" {
+			// Library's old LoRA ratings, which Taste's first start takes over.
+			for _, db := range []*Store{fresh, replayed} {
+				if _, err := db.write.ExecContext(ctx, "INSERT INTO library_lora_ratings VALUES (1,'ink','star',0),(1,'neon','hide',0)"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
+// contents is a database's schema, without spacing or quoted names, and its tables' rows.
+func contents(t *testing.T, db *Store) map[string]string {
+	t.Helper()
+	query := func(query string) (out [][]string) {
+		rows, err := db.read.QueryContext(t.Context(), query)
+		if err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		defer rows.Close()
+		columns, _ := rows.Columns()
+		for rows.Next() {
+			values, into := make([]sql.NullString, len(columns)), make([]any, len(columns))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			if err := rows.Scan(into...); err != nil {
+				t.Fatal(err)
+			}
+			row := make([]string, len(columns))
+			for i, value := range values {
+				row[i] = value.String
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	found := map[string]string{}
+	spacing := strings.NewReplacer(" ", "", "\t", "", "\n", "", `"`, "")
+	// Indexes and triggers keep their order within a table, which the planner and SQLite read them in.
+	for _, row := range query("SELECT type,name,tbl_name,coalesce(sql,'') FROM sqlite_master ORDER BY rowid") {
+		kind, name, table, schema := row[0], row[1], row[2], row[3]
+		found[kind+" "+name] = spacing.Replace(schema)
+		if kind != "table" {
+			found[kind+" order of "+table] += name + " "
+		}
+		if kind == "table" && !strings.HasPrefix(name, "media_search") && name != "sqlite_stat1" && name != "sqlite_stat4" && name != "sqlite_sequence" {
+			columns := "*"
+			if name == "schema_migrations" {
+				columns = "scope,name"
+			}
+			found["rows of "+name] = fmt.Sprint(query("SELECT " + columns + " FROM " + name))
+		}
+	}
+	return found
 }
 
 func TestMigrationsApplyByName(t *testing.T) {

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -26,15 +25,8 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	before := fstest.MapFS{}
-	names, _ := fs.Glob(schema, "migrations/*.sql")
-	for _, name := range names {
-		if name < "migrations/007" {
-			body, _ := fs.ReadFile(schema, name)
-			before[filepath.Base(name)] = &fstest.MapFile{Data: body}
-		}
-	}
-	if err := db.MigratePlugin(ctx, "taste", before); err != nil {
+	sub, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, sub, "007")); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.Account(ctx, "person", "Person")
@@ -52,7 +44,6 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sub, _ := fs.Sub(schema, "migrations")
 	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
 		t.Fatal(err)
 	}
@@ -102,15 +93,8 @@ func migrated(t *testing.T, before, profile string) Preferences {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	earlier := fstest.MapFS{}
-	names, _ := fs.Glob(schema, "migrations/*.sql")
-	for _, name := range names {
-		if name < "migrations/"+before {
-			body, _ := fs.ReadFile(schema, name)
-			earlier[filepath.Base(name)] = &fstest.MapFile{Data: body}
-		}
-	}
-	if err := db.MigratePlugin(ctx, "taste", earlier); err != nil {
+	sub, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, sub, before)); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.Account(ctx, "person", "Person")
@@ -123,7 +107,6 @@ func migrated(t *testing.T, before, profile string) Preferences {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sub, _ := fs.Sub(schema, "migrations")
 	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
 		t.Fatal(err)
 	}

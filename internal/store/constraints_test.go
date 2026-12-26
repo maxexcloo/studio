@@ -1,33 +1,33 @@
 package store
 
 import (
+	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"testing"
 	"testing/fstest"
 )
 
-// pluginsBefore migrates a plugin's migration directory only up to the file whose name starts with
-// before, or all of it when before is empty.
-func pluginsBefore(t *testing.T, db *Store, plugin, dir, before string) {
+// migrationsBefore is a set's steps, history included, only up to the one whose name starts with
+// before, or all of them when before is empty.
+func migrationsBefore(t *testing.T, source fs.FS, before string) fstest.MapFS {
 	t.Helper()
-	files, err := os.ReadDir(dir)
+	steps, err := Migrations(source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	set := fstest.MapFS{}
-	for _, file := range files {
-		if before != "" && file.Name() >= before {
-			continue
+	for _, step := range steps {
+		if before == "" || step.Name < before {
+			set[step.Name] = &fstest.MapFile{Data: []byte(step.SQL)}
 		}
-		data, err := os.ReadFile(filepath.Join(dir, file.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		set[file.Name()] = &fstest.MapFile{Data: data}
 	}
-	if err := db.MigratePlugin(t.Context(), plugin, set); err != nil {
+	return set
+}
+
+func pluginsBefore(t *testing.T, db *Store, plugin, dir, before string) {
+	t.Helper()
+	if err := db.MigratePlugin(t.Context(), plugin, migrationsBefore(t, os.DirFS(dir), before)); err != nil {
 		t.Fatalf("%s: %v", plugin, err)
 	}
 }

@@ -1,12 +1,6 @@
 package store
 
-import (
-	"io/fs"
-	"os"
-	"path"
-	"testing"
-	"testing/fstest"
-)
+import "testing"
 
 func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 	t.Parallel()
@@ -16,17 +10,7 @@ func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	earlier := fstest.MapFS{}
-	files, _ := fs.Glob(os.DirFS("../plugins/compare/migrations"), "*.sql")
-	for _, name := range files {
-		if name < "010" {
-			data, _ := os.ReadFile("../plugins/compare/migrations/" + name)
-			earlier[name] = &fstest.MapFile{Data: data}
-		}
-	}
-	if err := db.MigratePlugin(ctx, "compare", earlier); err != nil {
-		t.Fatal(err)
-	}
+	pluginsBefore(t, db, "compare", "../plugins/compare/migrations", "010")
 	for _, statement := range []string{
 		"INSERT INTO comparisons(id,account_id,title,prompt,created_at) VALUES (1,1,'a','p',0)",
 		"INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at) VALUES (1,1,'image','m','{}','done',0,0)",
@@ -37,14 +21,7 @@ func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	all := fstest.MapFS{}
-	for _, name := range files {
-		data, _ := os.ReadFile("../plugins/compare/migrations/" + path.Base(name))
-		all[name] = &fstest.MapFile{Data: data}
-	}
-	if err := db.MigratePlugin(ctx, "compare", all); err != nil {
-		t.Fatal(err)
-	}
+	pluginsBefore(t, db, "compare", "../plugins/compare/migrations", "")
 	rows, err := db.read.QueryContext(ctx, "SELECT kind,provider,job_id FROM comparison_variants ORDER BY position")
 	if err != nil {
 		t.Fatal(err)

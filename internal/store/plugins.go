@@ -23,7 +23,7 @@ func (s *Store) MigratePlugins(ctx context.Context, sets []PluginMigrations) err
 	}
 	return s.migrating(ctx, func(tx *sql.Tx) error {
 		for _, set := range sets {
-			if err := applyMigrations(ctx, tx, set.Plugin, set.Source, "*.sql"); err != nil {
+			if err := applyMigrations(ctx, tx, set.Plugin, set.Source); err != nil {
 				return err
 			}
 		}

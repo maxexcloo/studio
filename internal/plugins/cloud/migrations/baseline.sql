@@ -1,0 +1,1 @@
+-- Cloud keeps no tables of its own.
