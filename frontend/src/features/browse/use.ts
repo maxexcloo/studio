@@ -30,7 +30,10 @@ export function useImported() {
   const openComposer = useOpenComposer();
   const ai = useRecreateWithAI();
   // Read ahead, so a press finds the answer loaded.
-  createEffect(ai.available, () => {});
+  createEffect(
+    () => [ai.available("image"), ai.available("video")],
+    () => {},
+  );
   const carry = (item: StoreMedia, use: Use) => {
     if (use === "animate") animate(item);
     else if (use === "edit") void editPicture(item).catch(referenceFailed);
@@ -42,7 +45,9 @@ export function useImported() {
     if (use === "import") return;
     if (use !== "recreate" || item.prompt.trim()) return carry(item, use);
     const instead = { label: "Reference", onClick: () => carry(item, "reference") };
-    if (item.kind === "image" && ai.available()) ai.run(item, false, instead);
+    if (item.kind === "video" && (ai.available("image") || ai.available("video")))
+      ai.run(item, false, instead, ai.available("image") ? "image" : "video");
+    else if (item.kind === "image" && ai.available("image")) ai.run(item, false, instead, "image");
     else toast("No prompt to recreate it from.", { action: instead });
   };
 }

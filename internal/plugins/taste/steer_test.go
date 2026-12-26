@@ -20,6 +20,8 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 		{"Misty Forest, dawn", "misty forest", true}, {"neon-lit street", "neon", true}, {"x", "", false},
 		// A mention that says to leave it out is no mention.
 		{"a coat with no buttons", "button", false}, {"without shiny buttons", "button", false}, {"a jacket free of denim", "denim", false},
+		{"a laundry-free room", "laundry", false}, {"denim-free wardrobe", "denim", false}, {"zero glasses in sight", "glasses", false},
+		{"free from buttons", "buttons", false}, {"neither denim nor jeans", "jeans", false},
 		{"never a laundromat", "laundromat", false}, {"not in denim", "denim", false}, {"no buttons, but denim everywhere", "denim", true},
 		{"no hats, buttons on the coat", "button", true}, {"no hats with buttons", "button", true}, {"no buttons; buttons later", "button", true}} {
 		if got := taste.Mentions(c.text, c.phrase); got != c.want {

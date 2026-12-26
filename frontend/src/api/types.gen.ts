@@ -3288,7 +3288,7 @@ export type ChatNextStep = { "brief"?: string; "label": string; "request": strin
 
 export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "retry"?: boolean; "steps"?: Array<ChatNextStep>; };
 
-export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
+export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; };
 
 export type ChatStats = { "durationMs": number; "firstAnswerMs"?: number; "firstTokenMs"?: number; "model": string; "outputTokens": number; "stopped"?: boolean; };
 

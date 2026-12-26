@@ -147,6 +147,57 @@ export function useRecreateMenu(ctx: {
               },
             ]),
           ];
+    const aiItems: MenuItem[] =
+      m.kind === "video"
+        ? [
+            ...(ai.available("image")
+              ? [
+                  {
+                    label: "Recreate Image First",
+                    description: "Makes an opening image first.",
+                    onSelect: () => ai.run(m, false, undefined, "image"),
+                  },
+                ]
+              : []),
+            ...(ai.available("video")
+              ? [
+                  {
+                    label: "Prompt & Start Frame",
+                    description: "Starts from its opening frame.",
+                    onSelect: () => ai.run(m, true, undefined, "video"),
+                  },
+                  {
+                    label: "Video Prompt Only",
+                    description: "Writes a video prompt alone.",
+                    onSelect: () => ai.run(m, false, undefined, "video"),
+                  },
+                ]
+              : []),
+          ]
+        : m.kind === "image" && ai.available("image")
+          ? [
+              {
+                label: "Prompt & Image",
+                description: "Describes and references it.",
+                onSelect: () => ai.run(m, true, undefined, "image"),
+              },
+              {
+                label: "Prompt Only",
+                description: "Writes a prompt from it alone.",
+                onSelect: () => ai.run(m, false, undefined, "image"),
+              },
+            ]
+          : [];
+    const aiRow: MenuItem[] =
+      !m.prompt.trim() && aiItems.length
+        ? [
+            {
+              label: "Recreate With AI",
+              icon: icon(WandSparkles),
+              items: aiItems,
+            },
+          ]
+        : [];
     const composer: MenuItem[] = [
       ...(hasPlugin(me, "compare") && m.kind === "image"
         ? [
@@ -168,26 +219,6 @@ export function useRecreateMenu(ctx: {
         disabled: m.kind === "audio" && !m.prompt,
         onSelect: () => ctx.recreateInComposer(m),
       },
-      ...(m.kind === "image" && !m.prompt.trim() && ai.available()
-        ? [
-            {
-              label: "Recreate With AI",
-              icon: icon(WandSparkles),
-              items: [
-                {
-                  label: "Prompt & Image",
-                  description: "Describes and references it.",
-                  onSelect: () => ai.run(m, true),
-                },
-                {
-                  label: "Prompt Only",
-                  description: "Writes a prompt from it alone.",
-                  onSelect: () => ai.run(m, false),
-                },
-              ],
-            },
-          ]
-        : []),
       ...(m.settings.loras?.length && me.data?.access.features?.loras !== false
         ? [
             {
@@ -201,7 +232,8 @@ export function useRecreateMenu(ctx: {
     // A clip is one a request, spoken or sung as written, so it has no count and no written change.
     if (m.kind === "audio") return [...group(runs), ...group(composer)];
     return [
-      ...settings,
+      ...aiRow,
+      ...(aiRow.length ? group(settings) : settings),
       ...(m.prompt ? ideaSections(groups, ideas, custom) : group([custom])),
       ...group(runs),
       ...group(composer),

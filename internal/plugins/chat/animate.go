@@ -270,6 +270,20 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 func (s *service) combineContext(ctx context.Context, account int64, item store.Media, explicit string) string {
 	explicit = strings.TrimSpace(explicit)
 	origin := s.itemOriginContext(ctx, account, item)
+	// When an image was generated as the recreated opening frame of a reference video, feed the
+	// cached video description so Animate recreates the original clip's motion, camera and pacing.
+	if item.Kind == "image" && item.ParentID != nil {
+		if parent, err := s.Store.Media(ctx, account, *item.ParentID); err == nil && parent.Kind == "video" {
+			if desc, _, err := s.recreation(ctx, parent.ID, ""); err == nil && strings.TrimSpace(desc) != "" {
+				cue := "Recreate the motion, camera movement, pacing and mood of this reference clip:\n" + strings.TrimSpace(desc)
+				if origin == "" {
+					origin = cue
+				} else {
+					origin = origin + "\n" + cue
+				}
+			}
+		}
+	}
 	switch {
 	case origin == "":
 		return explicit

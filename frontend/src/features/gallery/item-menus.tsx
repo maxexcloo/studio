@@ -13,6 +13,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
+import { setBrowsing } from "../browse/open";
 import {
   addItemReference,
   animate,
@@ -209,7 +210,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
-      iterate: options.trail ? undefined : (m) => navigate(newTrailPath(m.id)),
+      iterate: options.trail
+        ? undefined
+        : (m) => {
+            setBrowsing(undefined);
+            navigate(newTrailPath(m.id));
+          },
       // In the viewer a video gives the frame showing.
       referenceInComposer: (m) =>
         compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),
