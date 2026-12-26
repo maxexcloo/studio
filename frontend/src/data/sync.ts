@@ -2,6 +2,7 @@
 import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core";
 
 import { api, restarting, StudioError, studioFetch } from "../api/client.ts";
+import type { StudioEvent } from "../api/types.gen.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { applyLibraryEvent } from "./cache/library-events.ts";
@@ -48,29 +49,115 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
   });
 }
 
+/**
+ * Coalesces high-frequency streaming and step progress events once per animation frame while
+ * flushing buffered events synchronously ahead of any structural event so causal ordering holds.
+ */
+export function coalesceEvents(
+  deliver: (events: StudioEvent[]) => void,
+  schedule: (flush: () => void) => () => void = (flush) => {
+    if (typeof requestAnimationFrame === "function") {
+      const id = requestAnimationFrame(flush);
+      return () => cancelAnimationFrame(id);
+    }
+    let active = true;
+    queueMicrotask(() => active && flush());
+    return () => {
+      active = false;
+    };
+  },
+) {
+  let pending: StudioEvent[] = [];
+  let cancel: (() => void) | undefined;
+
+  const take = () => {
+    cancel?.();
+    cancel = undefined;
+    const batch = pending;
+    pending = [];
+    return batch;
+  };
+  const flush = () => {
+    const batch = take();
+    if (batch.length) deliver(batch);
+  };
+  const enqueue = () => {
+    cancel ??= schedule(flush);
+  };
+
+  return {
+    cancel() {
+      take();
+    },
+    push(event: StudioEvent) {
+      if (event.type === "chat.delta" || event.type === "chat.thinking") {
+        const existing = pending.find(
+          (each): each is typeof event =>
+            each.type === event.type &&
+            each.payload.conversationId === event.payload.conversationId &&
+            each.payload.turn === event.payload.turn,
+        );
+        if (existing) {
+          existing.payload = {
+            ...existing.payload,
+            text: existing.payload.text + event.payload.text,
+          };
+        } else {
+          pending.push({ ...event, payload: { ...event.payload } });
+        }
+        enqueue();
+        return;
+      }
+      if (event.type === "job.step") {
+        const at = pending.findIndex(
+          (each) => each.type === "job.step" && each.payload.id === event.payload.id,
+        );
+        if (at >= 0) pending[at] = event;
+        else pending.push(event);
+        enqueue();
+        return;
+      }
+      const earlier = take();
+      deliver(earlier.length ? [...earlier, event] : [event]);
+    },
+  };
+}
+
 export function startSync(client: QueryClient) {
   let registry = createRegistry([]);
   let reportAway = (_away: Away) => {};
-  const stream = openStream({
+  const dispatch = (event: StudioEvent) => {
+    gather(event);
+    for (const apply of [applyEvent, applyComposerEvent, applyLibraryEvent, registry.handle])
+      try {
+        apply(client, event);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+  };
+  const queue = coalesceEvents((events) =>
+    notifyManager.batch(() => {
+      for (const event of events) dispatch(event);
+    }),
+  );
+  const raw = openStream({
     fetch: studioFetch,
     lifecycle: pageLifecycle,
     // An event's cache updates reach subscribers together. A throwing handler is reported without
     // stopping the others or the stream.
-    receive: (event) =>
-      notifyManager.batch(() => {
-        gather(event);
-        for (const apply of [applyEvent, applyComposerEvent, applyLibraryEvent, registry.handle])
-          try {
-            apply(client, event);
-          } catch (error) {
-            queueMicrotask(() => {
-              throw error;
-            });
-          }
-      }),
+    receive: (event) => queue.push(event),
     session: "/api/me",
     url: "/api/events",
   });
+  const stream = {
+    ...raw,
+    close() {
+      queue.cancel();
+      raw.close();
+    },
+  };
   const gather = watchAway({
     lifecycle: pageLifecycle,
     recent: async (since) => {

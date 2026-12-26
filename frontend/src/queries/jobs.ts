@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { QueueRetryOutcome, StoreJob, StudioRequest } from "../api/types.gen";
 import { cancelMutation, keys, queries, submitMutation, type Preview } from "../data/core";
 import { queryClient, reportError, useRollback } from "./client";
+import { useObserved } from "./observed";
 
 /** The queue's jobs, or what select takes from them, so a reader of a few jobs settles only those. */
 export const useQueueJobs = <T = StoreJob[]>(
@@ -31,13 +32,17 @@ export const useQueueJobs = <T = StoreJob[]>(
   });
 export const useQueueState = () => useQuery(() => queries.queue());
 /** A running job's latest partial image of each output, by output index; job events fill them in. */
-export const usePreviews = (job: () => number) => {
-  const previews = useQuery(() => ({
-    queryKey: keys.previews(job()),
-    queryFn: (): Preview[] => [],
-    // A job without previews yet has none, rather than holding its row in loading.
-    initialData: [],
-  }));
+export const usePreviews = (job: () => number, enabled?: () => boolean) => {
+  const previews = useObserved(() => {
+    const on = enabled ? enabled() : true;
+    const id = job();
+    return {
+      queryKey: on && id ? keys.previews(id) : (["previews", "idle"] as const),
+      queryFn: (): Preview[] => [],
+      enabled: on && !!id,
+      initialData: [] as Preview[],
+    };
+  });
   return (): Record<number, string> =>
     Object.fromEntries((previews.data ?? []).map((p) => [p.index, p.url]));
 };

@@ -13,7 +13,7 @@ import type {
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { invalidate, type Pages, patch, queriesUnder, refreshSoon } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
-import { keys, type MediaFilter } from "./queries.ts";
+import { keys, type MediaFilter, type SetFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
 export function applyEvent(client: QueryClient, event: StudioEvent) {
@@ -77,8 +77,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "media.created":
       upsertMedia(client, event.payload);
-      if (!event.payload.hidden) refreshSummaries(client);
-      if (event.payload.setId) refreshSoon(client, keys.sets);
+      if (!event.payload.hidden) refreshSummaries(client, event.payload.kind);
+      if (event.payload.setId) refreshSetsFor(client, event.payload);
       break;
     case "media.marked": {
       // A viewed mark stays in the item's own record (see marksMutation); a list filtered on it
@@ -93,7 +93,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "media.updated": {
       const before = cachedMedia(client, event.payload.id);
       upsertMedia(client, event.payload);
-      if (summarised(before, event.payload)) refreshSummaries(client);
+      if (summarised(before, event.payload)) refreshSummaries(client, event.payload.kind);
       break;
     }
     case "media.verdict": {
@@ -107,8 +107,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const before = cachedMedia(client, event.payload.id);
       const setId = before?.setId;
       purgeMedia(client, event.payload.id);
-      if (!before?.hidden) refreshSummaries(client);
-      if (setId !== undefined) refreshSoon(client, keys.sets);
+      if (!before?.hidden) refreshSummaries(client, before?.kind);
+      if (setId !== undefined) refreshSetsFor(client, before);
       break;
     }
     case "media.embedded":
@@ -258,6 +258,26 @@ function summarised(before: StoreMedia | undefined, after: StoreMedia) {
   if (!before) return true;
   if (before.hidden && after.hidden) return false;
   return counted(before) !== counted(after);
+}
+
+/**
+ * Refreshes only the cached set queries that could include `item` (matching its kind, origin and
+ * originRef), so a Chat image never refetches Iterate's trails or another chat's sets.
+ */
+function refreshSetsFor(client: QueryClient, item?: StoreMedia) {
+  if (!item) return refreshSoon(client, keys.sets);
+  for (const query of queriesUnder(client, keys.sets)) {
+    const filter =
+      query.queryKey[1] === "all" ? (query.queryKey[2] as SetFilter | undefined) : undefined;
+    if (filter) {
+      if (filter.kind && item.kind && filter.kind !== item.kind) continue;
+      if (filter.origin && item.origin && filter.origin !== item.origin) continue;
+      if (filter["origin-ref"] && item.originRef !== filter["origin-ref"]) continue;
+      if (filter["origin-ref-prefix"] && !item.originRef?.startsWith(filter["origin-ref-prefix"]))
+        continue;
+    }
+    refreshSoon(client, query.queryKey, true);
+  }
 }
 
 /**

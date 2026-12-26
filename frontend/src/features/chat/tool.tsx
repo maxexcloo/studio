@@ -6,7 +6,7 @@ import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { useChatTools, useRunCall } from "../../queries/chat";
-import { useJobs } from "../../queries/job-batch";
+import { same, useJobs } from "../../queries/job-batch";
 import { useLoraStrength } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
 import { useModelName } from "../../queries/models";
@@ -198,20 +198,30 @@ export function Tools(props: {
 }) {
   const tools = useChatTools();
   const listed = (name: string) => (tools.isSuccess ? tools.data?.[name] : undefined);
-  const runs = createMemo(() => {
-    const runs: { calls: RadianceChatCall[]; folds: boolean; failed: boolean }[] = [];
-    for (const call of props.calls) {
-      const name = call.function.name;
-      const outcome = toolOutcome(props.result(call.id));
-      const folds = !listed(name)?.rerun && call.id !== props.lost && !outcome.jobs.length;
-      const last = runs.at(-1);
-      if (folds && last?.folds && last.calls[0]!.function.name === name) {
-        last.calls.push(call);
-        last.failed ||= !!outcome.error;
-      } else runs.push({ calls: [call], folds, failed: !!outcome.error });
-    }
-    return runs;
-  });
+  const runs = createMemo(
+    () => {
+      const runs: { calls: RadianceChatCall[]; folds: boolean; failed: boolean }[] = [];
+      for (const call of props.calls) {
+        const name = call.function.name;
+        const outcome = toolOutcome(props.result(call.id));
+        const folds = !listed(name)?.rerun && call.id !== props.lost && !outcome.jobs.length;
+        const last = runs.at(-1);
+        if (folds && last?.folds && last.calls[0]!.function.name === name) {
+          last.calls.push(call);
+          last.failed ||= !!outcome.error;
+        } else runs.push({ calls: [call], folds, failed: !!outcome.error });
+      }
+      return runs;
+    },
+    {
+      equals: (a, b) =>
+        a.length === b.length &&
+        a.every(
+          (r, i) =>
+            r.folds === b[i]!.folds && r.failed === b[i]!.failed && same(r.calls, b[i]!.calls),
+        ),
+    },
+  );
   const one = (call: () => RadianceChatCall) => (
     <Show
       when={
@@ -321,13 +331,19 @@ function Generation(props: {
   const failed = () =>
     !!props.outcome.error ||
     (!running() && known().length > 0 && known().every((j) => j.status === "failed"));
-  const made = () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : []));
+  const made = createMemo(
+    () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : [])),
+    { equals: (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id) },
+  );
   // The call's results by the subject (set) each joins, in the order they first come.
-  const groups = createMemo(() => {
-    const by = new Map<number, number[]>();
-    jobs.list().forEach((j, i) => by.set(j?.setId ?? 0, [...(by.get(j?.setId ?? 0) ?? []), i]));
-    return [...by.values()];
-  });
+  const groups = createMemo(
+    () => {
+      const by = new Map<number, number[]>();
+      jobs.list().forEach((j, i) => by.set(j?.setId ?? 0, [...(by.get(j?.setId ?? 0) ?? []), i]));
+      return [...by.values()];
+    },
+    { equals: (a, b) => a.length === b.length && a.every((g, i) => same(g, b[i]!)) },
+  );
   const name = useModelName();
   const label = () => {
     const [doing, done] = callVerbs(

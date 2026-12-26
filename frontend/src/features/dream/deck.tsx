@@ -241,7 +241,7 @@ export function Deck(props: {
       (was) => props.active && role() !== "leaving" && (moving() ? !!was : top()),
     );
     const loaded = createMemo<boolean>(
-      (was) => !!was || (!moving() && (top() || (role() === "next" && rested()))),
+      (was) => props.active && (!!was || (!moving() && (top() || (role() === "next" && rested())))),
     );
     return (
       <CardFace
@@ -352,6 +352,7 @@ export function Deck(props: {
           />
         </Show>
         <DeckBar
+          active={props.active}
           review={props.review}
           disabled={!card() || !!props.hold}
           mediaId={media()?.id}

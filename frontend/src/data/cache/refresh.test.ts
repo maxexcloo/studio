@@ -1,11 +1,17 @@
-import { InfiniteQueryObserver, QueryClient } from "@tanstack/query-core";
+import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import { StudioError } from "../../api/client.ts";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import { type Pages, queriesUnder, refreshSoon } from "./lists.ts";
+import {
+  type Pages,
+  queriesUnder,
+  refetchVisible,
+  refreshSoon,
+  setQueryVisibility,
+} from "./lists.ts";
 import { keys, type MediaFilter, queries } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
@@ -181,4 +187,52 @@ test("the models are read again for as long as Radiance isn't answering, another
   expect([424, 502, 503, 504].map((status) => retry(50, failed(status)))).not.toContain(false);
   expect([1, 2].map((failures) => retry(failures, failed(500)))).toEqual([true, false]);
   expect(retry(0, failed(403))).toBe(false);
+});
+
+test("media events scope summaries to their kind and sets to matching filters", () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const imageCounts = keys.pageCounts("image");
+  const videoCounts = keys.pageCounts("video");
+  const chatSets = queries.allSets({ origin: "chat", "origin-ref": "c1" }).queryKey;
+  const trailSets = queries.allSets({ "origin-ref-prefix": "trail:", kind: "image" }).queryKey;
+  for (const key of [imageCounts, videoCounts, chatSets, trailSets]) client.setQueryData(key, []);
+  applyEvent(client, {
+    payload: media(11, { kind: "image", origin: "chat", originRef: "c1", setId: 5 }),
+    type: "media.created",
+  });
+  vi.advanceTimersByTime(500).useRealTimers();
+  expect(client.getQueryState(imageCounts)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(videoCounts)?.isInvalidated).toBe(false);
+  expect(client.getQueryState(chatSets)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(trailSets)?.isInvalidated).toBe(false);
+});
+
+test("hidden-tab queries defer refetches until they become visible again", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  let visible = false;
+  setQueryVisibility((q) => (q.queryKey[0] === "gallery-counts" ? visible : true));
+  try {
+    const fetchCounts = vi.fn(async () => ({ all: 1 }));
+    const key = keys.pageCounts("image");
+    client.setQueryData(key, { all: 0 });
+    const unsubscribe = new QueryObserver(client, {
+      queryFn: fetchCounts,
+      queryKey: key,
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    refreshSoon(client, key);
+    vi.advanceTimersByTime(500);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(fetchCounts).not.toHaveBeenCalled();
+    visible = true;
+    refetchVisible(client);
+    await vi.runAllTimersAsync();
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  } finally {
+    setQueryVisibility(() => true);
+    vi.useRealTimers();
+  }
 });

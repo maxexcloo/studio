@@ -28,7 +28,7 @@ import { TilePlay, TileThumbs } from "../gallery/tile-actions";
 import { pagePlace } from "../shell/pages";
 import { opening, useExtendViewer, useOpenViewer, viewerPath } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
-import { Pending, pendingOf, Slot } from "./pending";
+import { Pending, pendingCount, Slot } from "./pending";
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
@@ -36,18 +36,44 @@ const CHUNK = 100;
 // place, so a thread mounting many cards at once never makes a long frame.
 const STEP = 4;
 
-async function fetchMediaBatch(ids: number[]) {
-  const found = new Set<number>();
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const part = ids.slice(i, i + CHUNK);
-    const page = await api.request("GET /api/media", {
-      query: { id: part.map(String), limit: String(CHUNK) },
+/** Coalesces concurrent media batch hydrations across cards mounting together into 100-ID requests. */
+type MediaBatch = { ids: Set<number>; waiters: (() => void)[]; failed: ((err: unknown) => void)[] };
+let pendingMedia: MediaBatch | undefined;
+
+function requestMedia(ids: number[]): Promise<void> {
+  if (!ids.length) return Promise.resolve();
+  if (!pendingMedia) {
+    const batch: MediaBatch = { ids: new Set(), waiters: [], failed: [] };
+    pendingMedia = batch;
+    queueMicrotask(() => {
+      pendingMedia = undefined;
+      const all = [...batch.ids];
+      void (async () => {
+        for (let i = 0; i < all.length; i += CHUNK) {
+          const part = all.slice(i, i + CHUNK);
+          const page = await api.request("GET /api/media", {
+            query: { id: part.map(String), limit: String(CHUNK) },
+          });
+          for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
+        }
+      })().then(
+        () => batch.waiters.forEach((resolve) => resolve()),
+        (err) => batch.failed.forEach((reject) => reject(err)),
+      );
     });
-    for (const item of page.items ?? []) {
-      queryClient.setQueryData(keys.item(item.id), item);
-      found.add(item.id);
-    }
   }
+  const batch = pendingMedia;
+  for (const id of ids) batch.ids.add(id);
+  return new Promise<void>((resolve, reject) => {
+    batch.waiters.push(resolve);
+    batch.failed.push(reject);
+  });
+}
+
+async function fetchMediaBatch(ids: number[]) {
+  await requestMedia(ids);
+  const found = new Set<number>();
+  for (const id of ids) if (cachedMedia(id)) found.add(id);
   return { attempted: new Set(ids), found };
 }
 
@@ -69,7 +95,9 @@ const openChat = shared(() => {
 
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
 function useBatchMedia(ids: () => number[]) {
-  const missing = createMemo(() => [...new Set(ids())].filter((id) => !cachedMedia(id)));
+  const missing = createMemo(() => [...new Set(ids())].filter((id) => !cachedMedia(id)), {
+    equals: same,
+  });
   const batch = useObserved(() => {
     const initial = missing();
     return {
@@ -123,33 +151,39 @@ export function Results(props: {
     () => (props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs.list()] : ownJobs.list()),
     { equals: same },
   );
-  const baseMadeIds = createMemo(() => {
-    const ids = new Set<number>(props.media.map((m) => m.id));
-    for (const j of baseJobs())
-      if (j?.status === "done") for (const r of j.results ?? []) ids.add(r.id);
-    return ids;
-  });
-  const extraIds = createMemo(() => {
-    const candidates = props.followUps?.() ?? [];
-    if (!candidates.length) return [];
-    const seenMedia = new Set(baseMadeIds());
-    const picked: number[] = [];
-    const pickedSet = new Set<number>();
-    let added = true;
-    // Transitive closure so follow-ups of follow-ups join the same card grid.
-    while (added) {
-      added = false;
-      for (const j of candidates) {
-        if (pickedSet.has(j.id) || !j.parentId || !seenMedia.has(j.parentId)) continue;
-        pickedSet.add(j.id);
-        picked.push(j.id);
-        added = true;
-        const full = cachedJob(queryClient, j.id) ?? j;
-        if (full.status === "done") for (const r of full.results ?? []) seenMedia.add(r.id);
+  const baseMadeIds = createMemo(
+    () => {
+      const ids = new Set<number>(props.media.map((m) => m.id));
+      for (const j of baseJobs())
+        if (j?.status === "done") for (const r of j.results ?? []) ids.add(r.id);
+      return ids;
+    },
+    { equals: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) },
+  );
+  const extraIds = createMemo(
+    () => {
+      const candidates = props.followUps?.() ?? [];
+      if (!candidates.length) return [];
+      const seenMedia = new Set(baseMadeIds());
+      const picked: number[] = [];
+      const pickedSet = new Set<number>();
+      let added = true;
+      // Transitive closure so follow-ups of follow-ups join the same card grid.
+      while (added) {
+        added = false;
+        for (const j of candidates) {
+          if (pickedSet.has(j.id) || !j.parentId || !seenMedia.has(j.parentId)) continue;
+          pickedSet.add(j.id);
+          picked.push(j.id);
+          added = true;
+          const full = cachedJob(queryClient, j.id) ?? j;
+          if (full.status === "done") for (const r of full.results ?? []) seenMedia.add(r.id);
+        }
       }
-    }
-    return picked;
-  });
+      return picked;
+    },
+    { equals: same },
+  );
   const followUpJobs = useJobs(extraIds);
   const jobs = createMemo(() => [...baseJobs(), ...followUpJobs.list()], { equals: same });
   const reading = () => (props.resolvedJobs ? !!props.reading?.() : ownJobs.loading());
@@ -316,9 +350,13 @@ export function Results(props: {
                   </Show>
                 }
               >
-                {(x) => (
-                  <For each={pendingOf(x())}>{(index) => <Pending job={x()} index={index} />}</For>
-                )}
+                {(x) => {
+                  const slots = createMemo(() => pendingCount(x()));
+                  const indices = createMemo(() => Array.from({ length: slots() }, (_, i) => i));
+                  return (
+                    <For each={indices()}>{(index) => <Pending job={x()} index={index} />}</For>
+                  );
+                }}
               </Show>
             )}
           </For>

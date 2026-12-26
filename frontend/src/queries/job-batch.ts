@@ -14,6 +14,44 @@ const settled = (job: StoreJob) => job.status === "done" || job.status === "canc
 // A job event reaches every reader; one whose own jobs didn't change stays as it was.
 export const same = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** Coalesces concurrent card fetches mounted in the same frame into 100-ID requests. */
+type JobBatch = { ids: Set<number>; waiters: (() => void)[]; failed: ((err: unknown) => void)[] };
+let pendingJobs: JobBatch | undefined;
+
+function requestJobs(ids: number[]): Promise<void> {
+  if (!ids.length) return Promise.resolve();
+  if (!pendingJobs) {
+    const batch: JobBatch = { ids: new Set(), waiters: [], failed: [] };
+    pendingJobs = batch;
+    queueMicrotask(() => {
+      pendingJobs = undefined;
+      const all = [...batch.ids];
+      void (async () => {
+        for (let i = 0; i < all.length; i += CHUNK) {
+          const part = all.slice(i, i + CHUNK);
+          const page = await api.request("GET /api/jobs", {
+            query: { id: part.map(String) },
+          });
+          for (const job of page.items ?? []) upsertJob(queryClient, job);
+          for (const [id, job] of newest(page.items ?? [])) {
+            const latest = cachedJob(queryClient, job.id) ?? job;
+            if (id !== latest.id) queryClient.setQueryData(keys.job(id), latest);
+          }
+        }
+      })().then(
+        () => batch.waiters.forEach((resolve) => resolve()),
+        (err) => batch.failed.forEach((reject) => reject(err)),
+      );
+    });
+  }
+  const batch = pendingJobs;
+  for (const id of ids) batch.ids.add(id);
+  return new Promise<void>((resolve, reject) => {
+    batch.waiters.push(resolve);
+    batch.failed.push(reject);
+  });
+}
+
 /** Each asked job as it stands now, by the ID asked for: its newest retry where it ran again. */
 async function fetchJobsBatch(ids: number[]) {
   const out: Record<number, StoreJob> = {};
@@ -24,15 +62,10 @@ async function fetchJobsBatch(ids: number[]) {
     if (known && settled(known) && !invalidated) out[id] = known;
     else missing.push(id);
   }
-  for (let i = 0; i < missing.length; i += CHUNK) {
-    const part = missing.slice(i, i + CHUNK);
-    const page = await api.request("GET /api/jobs", {
-      query: { id: part.map(String) },
-    });
-    for (const job of page.items ?? []) upsertJob(queryClient, job);
-    // An event heard while the read was under way is newer than what it answers.
-    for (const [id, job] of newest(page.items ?? []))
-      out[id] = cachedJob(queryClient, job.id) ?? job;
+  await requestJobs(missing);
+  for (const id of missing) {
+    const found = cachedJob(queryClient, id);
+    if (found) out[id] = found;
   }
   return out;
 }
@@ -45,7 +78,7 @@ const queued = shared(() => {
 
 /** Each asked job as it stands now: read in batches, then followed through the queue and the cache. */
 export function useJobs(ids: () => number[]) {
-  const unique = createMemo(() => [...new Set(ids())]);
+  const unique = createMemo(() => [...new Set(ids())], { equals: same });
   const batch = useObserved(() => {
     const initial = unique();
     return {
@@ -56,9 +89,15 @@ export function useJobs(ids: () => number[]) {
   });
   const resolved = createMemo(
     () => {
-      const live = queued()();
+      const list = ids();
+      if (!list.length) return [];
       const loaded = batch.isSuccess ? batch.data : undefined;
-      return ids().map((id) => {
+      // Historical cards whose jobs are all settled never subscribe to queueJobs ticks.
+      const allSettled =
+        loaded !== undefined && list.every((id) => loaded[id] && settled(loaded[id]!));
+      if (allSettled) return list.map((id) => cachedJob(queryClient, loaded[id]!.id) ?? loaded[id]);
+      const live = queued()();
+      return list.map((id) => {
         const known = [live.get(id), loaded?.[id]].filter((j) => !!j);
         const now = known.reduce<StoreJob | undefined>(
           (a, b) => (a && a.id > b.id ? a : b),

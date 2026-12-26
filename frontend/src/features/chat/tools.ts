@@ -18,21 +18,33 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isMedia = (value: unknown): value is StoreMedia =>
   isRecord(value) && typeof value.id === "number" && typeof value.kind === "string";
 
+const EMPTY_OUTCOME: ToolOutcome = { media: [], more: false, jobs: [] };
+// Bounded cache so Messages, Tools and Tool never JSON.parse the same tool payload repeatedly.
+const outcomeCache = new Map<string, ToolOutcome>();
+
 /**
  * Reads a tool message's JSON: Studio's tools return media as `{ media, file, thumbnail }` links
  * (search, result, queue), a search's `nextCursor` when more match, and queued work as `jobs`
  * (generate, edit, animate and the rest).
  */
 export function toolOutcome(content: string | undefined): ToolOutcome {
+  if (!content) return EMPTY_OUTCOME;
+  const cached = outcomeCache.get(content);
+  if (cached) return cached;
   const outcome: ToolOutcome = { media: [], more: false, jobs: [] };
   let value: unknown;
   try {
-    value = JSON.parse(content ?? "");
+    value = JSON.parse(content);
   } catch {
     return outcome;
   }
   outcome.person = isRecord(value) && typeof value.person === "string";
-  if (isRecord(value) && typeof value.error === "string") return { ...outcome, error: value.error };
+  if (isRecord(value) && typeof value.error === "string") {
+    const failed = { ...outcome, error: value.error };
+    if (outcomeCache.size >= 500) outcomeCache.clear();
+    outcomeCache.set(content, failed);
+    return failed;
+  }
   outcome.more = isRecord(value) && !!value.nextCursor;
   const seen = new Set<number>();
   const isJob = (job: unknown): job is { id: number } =>
@@ -54,6 +66,8 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
     Object.entries(node).forEach(([key, child]) => key !== "jobs" && visit(child));
   };
   visit(value);
+  if (outcomeCache.size >= 500) outcomeCache.clear();
+  outcomeCache.set(content, outcome);
   return outcome;
 }
 

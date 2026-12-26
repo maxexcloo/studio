@@ -12,17 +12,14 @@ import { ratio } from "../composer/profile";
 
 const height = () => (desktop() ? 160 : 120);
 
+/** How many result tiles a waiting or running run holds; one for a video or a run that ended. */
+export const pendingCount = (x: StoreJob) =>
+  x.kind === "video" || (x.status !== "queued" && x.status !== "running")
+    ? 1
+    : (x.requestSummary?.count ?? 1);
+
 /** A result still to come per image a waiting or running run makes; one for a video or a run that ended. */
-export const pendingOf = (x: StoreJob) =>
-  Array.from(
-    {
-      length:
-        x.kind === "video" || (x.status !== "queued" && x.status !== "running")
-          ? 1
-          : (x.requestSummary?.count ?? 1),
-    },
-    (_, i) => i,
-  );
+export const pendingOf = (x: StoreJob) => Array.from({ length: pendingCount(x) }, (_, i) => i);
 
 /** A tile's place in the grid: the row's height at the tile's own shape, or a square in the small grid. */
 export function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
@@ -59,7 +56,10 @@ const statusLabel = (job: StoreJob) => {
 
 /** One result still to come: its partial preview, status and progress; it opens Activity, which holds Stop and Retry. */
 export function Pending(props: { job: StoreJob; index: number }) {
-  const previews = usePreviews(() => props.job.id);
+  const previews = usePreviews(
+    () => props.job.id,
+    () => props.job.status === "running",
+  );
   const failed = () => props.job.status === "failed";
   const active = () => props.job.status !== "failed" && props.job.status !== "cancelled";
   const preview = () => (props.job.status === "running" ? previews()[props.index] : undefined);

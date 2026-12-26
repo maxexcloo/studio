@@ -201,10 +201,39 @@ function refetchBeside(client: QueryClient, query: Query) {
 /** Queries waiting to refetch, by client, each listed once. */
 const due = new WeakMap<QueryClient, Map<string, { exact?: boolean; queryKey: QueryKey }>>();
 
+/** Whether a query belongs to a visible view and should refetch immediately rather than wait until shown. */
+let queryVisible: (query: Query) => boolean = () => true;
+
+/** Registers how the shell tells whether a query's tab is currently visible. */
+export function setQueryVisibility(check: (query: Query) => boolean) {
+  queryVisible = check;
+}
+
+/** Refetches active queries that were marked stale while their tab was hidden and are now visible. */
+export function refetchVisible(client: QueryClient) {
+  const beside = besideOf(client);
+  for (const query of client.getQueryCache().getAll()) {
+    if (
+      !query.getObserversCount() ||
+      !query.state.isInvalidated ||
+      query.state.fetchStatus !== "idle" ||
+      beside.has(query.queryHash) ||
+      !queryVisible(query)
+    )
+      continue;
+    if (!refetchBeside(client, query))
+      void client.refetchQueries(
+        { exact: true, queryKey: query.queryKey },
+        { cancelRefetch: false },
+      );
+  }
+}
+
 /**
  * Refetches a query once per burst of changes, half a second after the burst's first. A query
  * mid-fetch finishes that fetch and then refetches, as cancelling it for each burst would starve a
- * list slower to answer than changes arrive.
+ * list slower to answer than changes arrive. Queries belonging to a hidden tab are marked stale
+ * without fetching until that tab becomes visible.
  */
 export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boolean) {
   let queued = due.get(client);
@@ -216,9 +245,18 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
       due.delete(client);
       const beside = besideOf(client);
       for (const filters of batch.values()) {
-        // Lists refetched beside their query take no refetch of their own.
+        // Lists refetched beside their query and hidden-tab queries take no eager refetch of their own.
         const quiet = new Set<Query>();
         for (const query of client.getQueryCache().findAll(filters)) {
+          if (!queryVisible(query)) {
+            quiet.add(query);
+            void client.invalidateQueries({
+              exact: true,
+              queryKey: query.queryKey,
+              refetchType: "none",
+            });
+            continue;
+          }
           const fetching =
             beside.get(query.queryHash) ??
             (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);

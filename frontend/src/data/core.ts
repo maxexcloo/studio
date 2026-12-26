@@ -21,6 +21,6 @@ export { settingsKeys, settingsQueries } from "./cache/settings.ts";
 export { modelState, named } from "./models.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export { loadRegistry } from "./plugins/registry.ts";
-export { underWay } from "./cache/lists.ts";
+export { refetchVisible, setQueryVisibility, underWay } from "./cache/lists.ts";
 export { createQueryClient, startSync } from "./sync.ts";
 export type { Away } from "./events/away.ts";

@@ -58,12 +58,14 @@ export function DeckBar(props: {
   report: () => void;
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
+  /** Whether the deck is currently visible; hidden decks do not speculatively prepare suggestions. */
+  active?: boolean;
   mediaId?: number;
   menus?: DeckMenus;
 }) {
   // The menus' suggestions are asked for once a result has shown for a moment.
   createEffect(
-    () => props.mediaId,
+    () => (props.active !== false ? props.mediaId : undefined),
     (id) => {
       if (id === undefined) return;
       const t = setTimeout(() => props.menus?.prepare(), PREPARE_AFTER);

@@ -12,11 +12,14 @@ import {
   type Component,
 } from "solid-js";
 
+import { refetchVisible, setQueryVisibility, type SetFilter } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
 import { touchOnly } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
+import { galleryPage, type Kind } from "../gallery/state";
 import { pageSwipe } from "./page-swipe";
 import { page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
@@ -43,11 +46,42 @@ function Warm() {
  * either side of the shown one, so a swipe finds them drawn) and stays, kept but not rendered while
  * hidden, so it returns where it was.
  */
+const DREAM_HIDDEN_KEYS = new Set(["cards", "projects", "state", "past", "like-rates"]);
+
 export function PageStack() {
   const pages = usePages();
   const location = useLocation();
   const navigate = useNavigate();
   const [visited, setVisited] = createSignal<Page[]>([]);
+  // Defer SSE-triggered refetches for hidden PageStack tabs until the user switches back to them.
+  setQueryVisibility((query) => {
+    const [head, second, third] = query.queryKey;
+    const shown = untrack(page);
+    if (head === "gallery-timeline" || head === "gallery-facets" || head === "gallery-counts") {
+      const kind =
+        typeof second === "string" ? second : (second as { kind?: string } | undefined)?.kind;
+      if (kind === "image" || kind === "video" || kind === "audio")
+        return shown === galleryPage(kind as Kind);
+    }
+    if (head === "plugin" && second === "dream" && DREAM_HIDDEN_KEYS.has(String(third))) {
+      const path = untrack(() => location.pathname);
+      return (
+        shown === "dream" ||
+        path.startsWith("/dream-settings") ||
+        path.startsWith("/settings/dream")
+      );
+    }
+    if (head === "sets" && second === "all" && third && typeof third === "object") {
+      const filter = third as SetFilter;
+      if (filter["origin-ref-prefix"] === "trail:") return shown === "iterate";
+      if (filter.origin === "chat") return shown === "chat";
+    }
+    return true;
+  });
+  createEffect(
+    () => [page(), location.pathname] as const,
+    () => refetchVisible(queryClient),
+  );
   // Settings and Administration cover the pages, so a link straight to one mounts no page beneath it.
   createEffect(
     () =>
