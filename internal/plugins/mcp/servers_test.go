@@ -59,6 +59,14 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if w := add(admin, "wrong"); w.Code != 502 {
 		t.Fatalf("a wrong token was saved: %d", w.Code)
 	}
+	body, _ := json.Marshal(map[string]string{"name": "---", "address": upstream.URL, "token": "secret-token"})
+	badNameReq := httptest.NewRequestWithContext(ctx, "POST", "/servers", strings.NewReader(string(body)))
+	badNameReq.Header.Set("Content-Type", "application/json")
+	badNameRec := httptest.NewRecorder()
+	s.saveServer(badNameRec, badNameReq, admin)
+	if badNameRec.Code != 400 {
+		t.Fatalf("a punctuation-only server name was accepted: %d", badNameRec.Code)
+	}
 	if w := add(store.Account{ID: admin.ID, Role: "user"}, "secret-token"); w.Code != 502 {
 		t.Fatalf("an ordinary account reached a private address: %d", w.Code)
 	}
