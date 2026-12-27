@@ -112,9 +112,9 @@ struct GalleryQuery: Hashable {
       comparisons: view == .comparisons ? "1" : nil, cursor: cursor, family: families,
       folded: view == .runs ? "1" : nil, from: from, imported: view == .imported ? "1" : nil, kind: kind.rawValue,
       limit: String(limit), lora: loras, model: models, origin: view.origin.map { [$0] } ?? origins,
-      originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
+      originRef: view.ref, originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
       review: view == .archived ? "archived" : nil,
-      seed: sort == .shuffle || sort == .best ? String(seed) : nil, similar: similar.map(String.init), size: sizes,
+      seed: sort == .shuffle || sort == .best ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
       sort: sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil,
       verdict: view.rating?.rawValue ?? rating?.rawValue, viewed: viewed.map { $0 ? "true" : "false" })
   }
@@ -138,6 +138,9 @@ enum GalleryScope: Hashable {
   case liked, disliked, dream, archived
   case imported, uploads, civitai, reddit
   case collection(id: String, name: String)
+  /// What one run made, or one chat, trail or page (`ref`) of a part of Studio (`origin`), under its own title.
+  case run(id: Int, name: String)
+  case source(origin: String, ref: String, name: String)
 
   static let grouped: [Self] = [.all, .chats, .comparisons, .runs]
   static let kept: [Self] = [.liked, .disliked, .dream, .archived]
@@ -157,7 +160,7 @@ enum GalleryScope: Hashable {
     case .uploads: "Uploads"
     case .civitai: "Civitai"
     case .reddit: "Reddit"
-    case .collection(_, let name): name
+    case .collection(_, let name), .run(_, let name), .source(_, _, let name): name
     }
   }
 
@@ -179,9 +182,13 @@ enum GalleryScope: Hashable {
   var origin: String? {
     switch self {
     case .dream, .civitai, .reddit: plugin
+    case .source(let origin, _, _): origin
     default: nil
     }
   }
+
+  var ref: String? { if case .source(_, let ref, _) = self { ref } else { nil } }
+  var run: Int? { if case .run(let id, _) = self { id } else { nil } }
 
   var rating: GalleryQuery.Rating? {
     switch self {
@@ -205,7 +212,7 @@ enum GalleryScope: Hashable {
     case .uploads: counts.uploads
     case .civitai: counts.civitai
     case .reddit: counts.reddit
-    case .collection: nil
+    case .collection, .run, .source: nil
     }
   }
 }

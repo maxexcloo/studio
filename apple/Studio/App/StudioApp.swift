@@ -4,6 +4,13 @@ import SwiftUI
 struct StudioApp: App {
   @State private var app = AppModel()
 
+  #if MEASURE
+    init() {
+      Meter.mark("app made")
+      Meter.watchFrames()
+    }
+  #endif
+
   var body: some Scene {
     WindowGroup {
       RootView()

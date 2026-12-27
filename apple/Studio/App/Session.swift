@@ -8,6 +8,8 @@ import SwiftUI
 final class Session {
   @ObservationIgnored let account: StudioAccount
   let router = Router()
+  /// The models, LoRAs, templates and choices that making something draws on.
+  @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false
@@ -41,10 +43,14 @@ final class Session {
 
   func offers(_ route: Route) -> Bool { route.plugin.map(has) ?? true }
 
-  func start() { refreshAccount() }
+  func start() {
+    refreshAccount()
+    catalogue.start()
+  }
 
   func stop() {
     refreshing?.cancel()
+    catalogue.stop()
     listeners = [:]
     UserDefaults.standard.removeObject(forKey: "me")
   }
@@ -101,6 +107,9 @@ final class Session {
     return id
   }
 
+  /// Tells every open screen of a change before Studio's own event brings it.
+  func tell(_ event: StudioEvent) { listeners.values.forEach { $0(event) } }
+
   func unlisten(_ id: UUID) { listeners[id] = nil }
 
   func receive(_ update: EventStream.Update) {
@@ -114,15 +123,13 @@ final class Session {
       case .accountChanged, .groupChanged, .groupDefault, .reset: refreshAccount()
       default: break
       }
-      listeners.values.forEach { $0(event) }
+      tell(event)
       let cache = account.cache
       Task { await cache.apply(event) }
     }
   }
 
   // MARK: Lists of items
-
-  var openLists: some Collection<MediaList> { lists.values }
 
   /// The list a query names, kept while it is among the last few used so going back finds it as it was.
   func list(_ query: GalleryQuery) -> MediaList {
