@@ -76,6 +76,13 @@ struct CharactersView: View {
           uses(chosen)
           Button("Edit", systemImage: "pencil") { edit(chosen) }
           Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+            .confirmationDialog(
+              "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
+            ) { character in
+              Button("Delete", role: .destructive) { delete(character) }
+            } message: { _ in
+              Text("Its pictures stay in your gallery.")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -102,13 +109,6 @@ struct CharactersView: View {
     .onChange(of: Arranging(characters: characters, search: search, sort: sort), initial: true) { arrange() }
     .refreshable { await load() }
     .onStudioEvent(receive)
-    .confirmationDialog(
-      "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
-    ) { character in
-      Button("Delete", role: .destructive) { delete(character) }
-    } message: { _ in
-      Text("Its pictures stay in your gallery.")
-    }
   }
 
   private var grid: some View {
