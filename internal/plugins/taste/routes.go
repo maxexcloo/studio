@@ -83,7 +83,7 @@ type promptIdea struct {
 	Prompt string `json:"prompt"`
 }
 
-var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; no two of the four share a setting, an action, a light or a framing. Catch each subject partway through doing something, with their eyes on it rather than on the camera unless their taste says otherwise, light each scene from one named source, and put one small thing in the frame that hints at what happened just before. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
+var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; vary the setting, subject or action, light and framing across the four ideas to fit each concept naturally. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
 	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 

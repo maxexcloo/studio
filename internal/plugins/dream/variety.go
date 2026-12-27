@@ -23,26 +23,30 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 	return out
 }
 
-// photoMedia are photographic and cinematic media used when an account's taste leans photographic.
-var photoMedia = []option[string]{
-	{"a photograph", 3},
-	{"a cinematic film still", 2},
-	{"a black-and-white photograph", 1},
-	{"a fine-art analog photograph with film grain", 1},
+// mediaOptions builds weighted media choices from the first n entries of prompts.Media.Values,
+// keeping photograph and cinematic film still weighted higher than secondary formats.
+func mediaOptions(n int) []option[string] {
+	n = min(n, len(prompts.Media.Values))
+	out := make([]option[string], n)
+	for i, v := range prompts.Media.Values[:n] {
+		share := 1.0
+		switch i {
+		case 0:
+			share = 3
+		case 1:
+			share = 2
+		}
+		out[i] = option[string]{v, share}
+	}
+	return out
 }
+
+// photoMedia are photographic and cinematic media used when an account's taste leans photographic.
+var photoMedia = mediaOptions(4)
 
 // baseMedia are realistic and classic artistic media for accounts without craft/illustration likes,
 // leaving out novelty craft formats (miniatures, pixel art, dioramas, collages, printmaking).
-var baseMedia = []option[string]{
-	{"a photograph", 3},
-	{"a cinematic film still", 2},
-	{"a black-and-white photograph", 1},
-	{"a fine-art analog photograph with film grain", 1},
-	{"an oil or acrylic painting", 1},
-	{"a watercolor or gouache illustration", 1},
-	{"a 3D render", 1},
-	{"an anime illustration", 1},
-}
+var baseMedia = mediaOptions(8)
 
 // lists are what a new image idea draws its look from, by the part they fill.
 var lists = map[string][]option[string]{
