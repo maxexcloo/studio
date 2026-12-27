@@ -99,7 +99,7 @@ private struct DeckTools: View {
       Button("Recreate", systemImage: "arrow.clockwise") { if let item { create(.recreate(item.id)) } }
       if let entry, let item, !original {
         SteerButton(card: entry.card, item: item, title: "Steer Toward This")
-        if item.kind == "image" { VariationsButton(card: entry.card, item: item) }
+        if item.kind == "image", entry.card.format == "single" { VariationsButton(card: entry.card, item: item) }
       }
       if let item, session.canUpscale(item) {
         ItemActionButton(action: .upscale, item: item)

@@ -76,7 +76,7 @@ struct CardDetails: View {
         Button("Why This Card?") { chat(item, "Why did Dream show me this card?") }
       }
     }
-    if item.kind == "image" { VariationsButton(card: card, item: item) }
+    if item.kind == "image", card.format == "single" { VariationsButton(card: card, item: item) }
     SteerButton(card: card, item: item, title: "Steer Dream Toward This")
   }
 

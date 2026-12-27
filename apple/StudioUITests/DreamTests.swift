@@ -149,11 +149,12 @@ final class DreamTests: XCTestCase {
     app.buttons["Undo"].firstMatch.tap()
     XCTAssert(shows(first))
 
-    // Newest first, an edit comes before a comparison.
+    // Newest first, an edit comes before a comparison, after the card Undo brought back.
     app.buttons["Sort"].firstMatch.tap()
     app.buttons["Newest First"].firstMatch.tap()
     pause(2)
     let current = app.buttons["Current"].firstMatch
+    if !current.exists { app.buttons["Accept"].firstMatch.tap() }
     XCTAssert(current.waitForExistence(timeout: 5))
     current.tap()
     XCTAssert(app.buttons["Original"].firstMatch.waitForExistence(timeout: 2))
@@ -325,9 +326,15 @@ final class DreamTests: XCTestCase {
     pause()
     XCTAssert(app.buttons["Images 1"].firstMatch.waitForExistence(timeout: 5))
     keep("filtered")
+    // A series has its variations already.
+    let variations = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Variations'")).firstMatch
+    XCTAssertFalse(variations.exists)
     app.buttons["Filters"].firstMatch.tap()
     pause()
-    app.buttons["Reset"].firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Format'")).firstMatch.tap()
+    pause()
+    app.buttons["Single"].firstMatch.tap()
+    pause()
     app.buttons["Done"].firstMatch.tap()
     pause()
 
@@ -337,7 +344,6 @@ final class DreamTests: XCTestCase {
     XCTAssert(was ? paused.waitForNonExistence(timeout: 5) : paused.waitForExistence(timeout: 5))
     try await ask(was ? "pause" : "resume")
 
-    let variations = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Variations'")).firstMatch
     if variations.frame.maxX > app.frame.maxX { slide(at: variations.frame.midY) }
     variations.tap()
     pause(2)
