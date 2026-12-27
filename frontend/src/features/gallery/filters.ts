@@ -20,7 +20,7 @@ import {
 } from "./state";
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
-  today: { label: "Today", days: 1 },
+  today: { label: "Past Day", days: 1 },
   week: { label: "Past Week", days: 7 },
   month: { label: "Past Month", days: 30 },
   year: { label: "Past Year", days: 365 },

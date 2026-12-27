@@ -66,6 +66,8 @@ type Message struct {
 	// Files are the PDFs and text files a user message attaches.
 	Files []File `json:"files,omitempty"`
 	Stats *Stats `json:"stats,omitempty"`
+	// TimeZone is the browser's a user message was sent from.
+	TimeZone string `json:"timeZone,omitempty"`
 	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
@@ -435,10 +437,11 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		rest.Content = ""
 		data, err := json.Marshal(struct {
 			radiance.ChatMessage
-			Images []int64 `json:"images,omitempty"`
-			Files  []File  `json:"files,omitempty"`
-			Stats  *Stats  `json:"stats,omitempty"`
-		}{rest, m.Images, m.Files, m.Stats})
+			Images   []int64 `json:"images,omitempty"`
+			Files    []File  `json:"files,omitempty"`
+			Stats    *Stats  `json:"stats,omitempty"`
+			TimeZone string  `json:"timeZone,omitempty"`
+		}{rest, m.Images, m.Files, m.Stats, m.TimeZone})
 		if err != nil {
 			return nil, err
 		}

@@ -29,11 +29,12 @@ import (
 
 type newMessage struct {
 	conversationPath
-	Content string  `json:"content"`
-	Images  []int64 `json:"images,omitempty"`
-	Files   []int64 `json:"files,omitempty"`
-	Model   string  `json:"model,omitempty"`
-	Steer   bool    `json:"steer,omitempty"`
+	Content  string  `json:"content"`
+	Images   []int64 `json:"images,omitempty"`
+	Files    []int64 `json:"files,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	Steer    bool    `json:"steer,omitempty"`
+	TimeZone string  `json:"timeZone,omitempty"`
 }
 
 // start answers a new message, on another model when the form names one, such as when the
@@ -44,6 +45,7 @@ func (s *service) start(ctx context.Context, a store.Account, in newMessage) (Co
 	if err != nil {
 		return Conversation{}, err
 	}
+	user.TimeZone = in.TimeZone
 	s.Queue.Attend()
 	// A sent message is no longer the conversation's unsent one.
 	sent := func(c Conversation) (Conversation, error) {
@@ -196,10 +198,11 @@ func (s *service) steered(ctx context.Context, account int64, c Conversation) ([
 
 type editedMessage struct {
 	messagePath
-	Content string  `json:"content"`
-	Images  []int64 `json:"images,omitempty"`
-	Files   []int64 `json:"files,omitempty"`
-	Model   string  `json:"model,omitempty"`
+	Content  string  `json:"content"`
+	Images   []int64 `json:"images,omitempty"`
+	Files    []int64 `json:"files,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	TimeZone string  `json:"timeZone,omitempty"`
 }
 
 // resend answers an edited user message as a new version beside it, which the thread then follows,
@@ -209,6 +212,7 @@ func (s *service) resend(ctx context.Context, a store.Account, in editedMessage)
 	if err != nil {
 		return Conversation{}, err
 	}
+	user.TimeZone = in.TimeZone
 	return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var role string
 		var before int64
@@ -736,6 +740,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
+	for _, m := range records {
+		ctx = plugin.WithZone(ctx, m.TimeZone)
+	}
 	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
 	if err != nil {
 		return nil, err
@@ -793,10 +800,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
 	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
-	live := subjects + work
+	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
+	live := today + subjects + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content, live = own+noTools+steering, ""
+		system.Content, live = own+noTools+steering, today
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {

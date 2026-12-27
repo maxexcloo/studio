@@ -156,8 +156,9 @@ func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (
 
 // proposalCounts answers the account's pending proposals and those Dream made today.
 func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, today int, err error) {
+	start, _ := localDay(time.Now())
 	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN status='pending' THEN 1 END),count(CASE WHEN created_at>=? AND key!='' THEN 1 END)
-		FROM dream_proposals WHERE account_id=?`, time.Now().UTC().Truncate(24*time.Hour).UnixMilli(), account).Scan(&pending, &today)
+		FROM dream_proposals WHERE account_id=?`, start.UnixMilli(), account).Scan(&pending, &today)
 	return pending, today, err
 }
 

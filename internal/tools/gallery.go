@@ -98,8 +98,8 @@ func (s services) searchSchema() json.RawMessage {
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
 "collection":{"type":"string","description":"Only one collection, by name."},
-"from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
-"until":{"type":"string","description":"Made before YYYY-MM-DD."},
+"from":{"type":"string","description":"Made on or after YYYY-MM-DD, a day in the person's time zone."},
+"until":{"type":"string","description":"Made on or before YYYY-MM-DD, that day included; the same day as from asks for that day alone."},
 "days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
 "min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
 "max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
@@ -213,7 +213,7 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(args, views, collections)
+	filter, err := s.filter(ctx, args, views, collections)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s services) addDescribed(ctx context.Context, a store.Account, filter stor
 }
 
 // filter is the gallery filter search's arguments name, on top of the saved view they name.
-func (s services) filter(args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
+func (s services) filter(ctx context.Context, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
 	filter := store.GalleryFilter{}
 	if args.View != "" {
 		found := false
@@ -407,16 +407,17 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	if args.MaxSeconds != nil {
 		filter.MaxDuration = args.MaxSeconds
 	}
-	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
+	// Until runs to the end of its day, the next one's start.
+	for i, value := range []string{args.From, args.Until} {
 		if value == "" {
 			continue
 		}
-		day, err := time.Parse(time.DateOnly, value)
+		day, err := time.ParseInLocation(time.DateOnly, value, s.Zone(ctx))
 		if err != nil {
 			return filter, invalid("give dates as YYYY-MM-DD")
 		}
-		ms := day.UnixMilli()
-		*target = &ms
+		ms := day.AddDate(0, 0, i).UnixMilli()
+		*[]**int64{&filter.From, &filter.Until}[i] = &ms
 	}
 	if !filter.Valid(s.enabled("compare")) {
 		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
@@ -851,7 +852,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(search, views, collections)
+	filter, err := s.filter(ctx, search, views, collections)
 	if err != nil {
 		return nil, err
 	}

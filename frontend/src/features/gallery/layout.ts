@@ -1,5 +1,4 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { dayLabel } from "../../lib/format";
 
 /** Day heading heights: [phone, desktop]. */
 export const HEADING = [28, 40] as const;
@@ -29,7 +28,15 @@ type Row = {
   top: number;
   height: number;
   tiles: Placed[];
-  headings: { top: number; height: number; label: string; left?: number; width?: number }[];
+  /** A heading's day by a time in it, or the `label` it lists under instead. */
+  headings: {
+    top: number;
+    height: number;
+    at: number;
+    label?: string;
+    left?: number;
+    width?: number;
+  }[];
 };
 
 const dayKey = (t: number) => {
@@ -215,7 +222,7 @@ export function layout(
         heads.push({
           top: shared.top,
           height: heading,
-          label: dayLabel(at),
+          at,
           left: shared.used * (lane + gap),
           width: (end - i) * (lane + gap) - gap,
         });
@@ -234,7 +241,7 @@ export function layout(
       shared = undefined;
       const height = cell.under ? label : heading;
       if (height) {
-        heads.push({ top: bottom, height, label: cell.under ?? dayLabel(at) });
+        heads.push({ top: bottom, height, at, label: cell.under });
         dayTops.push([key, bottom]);
       }
       lanes = Array(columns).fill(bottom + height);
