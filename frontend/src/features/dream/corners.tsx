@@ -1,11 +1,11 @@
-import { ChevronDown, Expand, Shrink } from "lucide";
+import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
-import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
+import { FullScreen } from "../../ui/deck-card";
+import { revealed } from "../../ui/deck-clip";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL } from "../../ui/video-controls";
-import { revealed } from "./clip";
 
 /** The media's bottom left corner, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>
@@ -90,23 +90,7 @@ export function Corners(props: {
           </button>
         )}
       </Show>
-      <button
-        type="button"
-        data-no-swipe
-        aria-label={props.alone ? "Leave Full Screen" : "Full Screen"}
-        title={withKeys(
-          props.alone ? "Leave Full Screen" : "Full Screen",
-          SHORTCUTS.Deck.alone.keys,
-        )}
-        onClick={() => props.toggleAlone()}
-        class={[
-          MEDIA_CONTROL,
-          "absolute top-3 right-3 z-(--layer-raised)",
-          revealed(props.controls),
-        ]}
-      >
-        <Icon of={props.alone ? Shrink : Expand} class="size-5" />
-      </button>
+      <FullScreen alone={props.alone} controls={props.controls} onToggle={props.toggleAlone} />
     </>
   );
 }
