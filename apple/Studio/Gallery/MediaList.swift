@@ -1,0 +1,188 @@
+import Foundation
+import Observation
+import StudioKit
+
+/// A list of items as it loads, page by page, and stays right as Studio's events arrive.
+@Observable
+final class MediaList {
+  enum State: Equatable {
+    case loading, ready
+    case failed(String)
+  }
+
+  struct Day: Identifiable {
+    let id: Date
+    var items: [StoreMedia]
+  }
+
+  let query: GalleryQuery
+  private(set) var items: [StoreMedia] = []
+  /// The items by the day they were made, where the list is in that order.
+  private(set) var days: [Day] = []
+  private(set) var state = State.loading
+
+  @ObservationIgnored private unowned let session: Session
+  @ObservationIgnored private var places: [Int: Int] = [:]
+  @ObservationIgnored private var cursor: String?
+  @ObservationIgnored private var more: Task<Void, Never>?
+  @ObservationIgnored private var listening: UUID?
+  @ObservationIgnored private var started = false
+
+  private static let page = 100
+
+  init(query: GalleryQuery, session: Session) {
+    self.query = query
+    self.session = session
+  }
+
+  func item(_ id: Int) -> StoreMedia? { places[id].map { items[$0] } }
+
+  func index(of id: Int) -> Int? { places[id] }
+
+  /// Loads the first page once; what the device last saw stands in until it arrives, or while offline.
+  func load() async {
+    guard !started else { return }
+    started = true
+    listening = session.listen { [weak self] in self?.receive($0) }
+    if query == GalleryQuery() {
+      let kept = await session.account.cache.items().filter { query.holds($0) == true }
+      if items.isEmpty, !kept.isEmpty { replace(kept.sorted { $0.createdAt > $1.createdAt }) }
+    }
+    await reload()
+  }
+
+  func reload() async {
+    more?.cancel()
+    more = nil
+    do {
+      let page = try await session.send(query.page(after: nil, limit: Self.page))
+      replace(page.items)
+      cursor = page.nextCursor
+      state = .ready
+      let cache = session.account.cache
+      Task { await cache.save(page.items) }
+    } catch is CancellationError {
+      // The screen went before the first page came, so its next showing asks again.
+      if items.isEmpty { started = false }
+    } catch {
+      state = items.isEmpty ? .failed(error.localizedDescription) : .ready
+    }
+  }
+
+  /// Loads the next page once the list shows an item near its end.
+  func reached(_ id: Int) {
+    guard more == nil, let cursor, let index = places[id], index > items.count - Self.page / 2 else { return }
+    more = Task {
+      defer { more = nil }
+      guard let page = try? await session.send(query.page(after: cursor, limit: Self.page)), !Task.isCancelled else { return }
+      self.cursor = page.nextCursor
+      append(page.items)
+    }
+  }
+
+  func close() {
+    more?.cancel()
+    if let listening { session.unlisten(listening) }
+  }
+
+  /// Shows a change before Studio confirms it, and returns the item as it was.
+  @discardableResult
+  func show(_ item: StoreMedia) -> StoreMedia? {
+    guard let place = places[item.id] else { return nil }
+    let old = items[place]
+    if old == item { return old }
+    items[place] = item
+    if query.byDay, let day = days.firstIndex(where: { $0.id == Self.day(of: item) }),
+      let at = days[day].items.firstIndex(where: { $0.id == item.id })
+    {
+      days[day].items[at] = item
+    }
+    return old
+  }
+
+  // MARK: Events
+
+  private func receive(_ event: StudioEvent) {
+    switch event {
+    case .mediaCreated(let item):
+      if query.holds(item) == true, query.sort == .newest, places[item.id] == nil {
+        replace([item] + items)
+      } else if let parent = item.parentId, places[parent] != nil, query.ids.isEmpty == false {
+        break
+      }
+    case .mediaUpdated(let item), .mediaMarked(let item), .mediaVerdict(let item):
+      // A disliked item stays until the list is next read, so nothing moves under the finger.
+      show(item)
+    case .mediaDeleted(let removed):
+      remove([removed.id])
+    case .galleryPurged(let removed):
+      remove(Set(removed.ids))
+    case .reset:
+      Task { await reload() }
+    default:
+      break
+    }
+  }
+
+  func remove(_ ids: Set<Int>) {
+    guard ids.contains(where: { places[$0] != nil }) else { return }
+    replace(items.filter { !ids.contains($0.id) })
+  }
+
+  // MARK: Order
+
+  private func replace(_ next: [StoreMedia]) {
+    items = []
+    days = []
+    places = [:]
+    append(next)
+  }
+
+  private func append(_ next: [StoreMedia]) {
+    let fresh = next.filter { places[$0.id] == nil }
+    guard !fresh.isEmpty else { return }
+    for item in fresh {
+      places[item.id] = places.count
+    }
+    items += fresh
+    guard query.byDay else { return }
+    var days = days
+    for item in fresh {
+      let day = Self.day(of: item)
+      if days.last?.id == day {
+        days[days.count - 1].items.append(item)
+      } else if let earlier = days.firstIndex(where: { $0.id == day }) {
+        days[earlier].items.append(item)
+      } else {
+        days.append(Day(id: day, items: [item]))
+      }
+    }
+    self.days = days
+  }
+
+  private static func day(of item: StoreMedia) -> Date { Calendar.current.startOfDay(for: item.made) }
+}
+
+extension StoreMedia: @retroactive Identifiable {
+  var made: Date { Date(timeIntervalSince1970: Double(createdAt) / 1000) }
+
+  var liked: Bool { verdict == GalleryQuery.Rating.star.rawValue }
+  var disliked: Bool { verdict == GalleryQuery.Rating.hide.rawValue }
+
+  /// What shows in its place, and its size: the upscale chosen for it, else the item itself.
+  var shown: (id: Int, width: Int, height: Int) {
+    if let upscaleId, let upscaleWidth, let upscaleHeight { (upscaleId, upscaleWidth, upscaleHeight) } else { (id, width, height) }
+  }
+
+  var ratio: Double { shown.height > 0 && shown.width > 0 ? Double(shown.width) / Double(shown.height) : 1 }
+
+  /// Its title, else a sound's first words, else its kind.
+  var label: String {
+    if !title.isEmpty { return title }
+    switch kind {
+    case "audio": return prompt.split(whereSeparator: { ",.\n".contains($0) }).first.map(String.init) ?? "Audio"
+    case "video": return "Video"
+    default: return "Image"
+    }
+  }
+}

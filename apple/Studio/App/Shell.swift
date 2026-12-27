@@ -1,0 +1,94 @@
+import StudioKit
+import SwiftUI
+
+/// The app signed in: its places, with Create always in reach.
+struct Shell: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  var body: some View {
+    @Bindable var router = router
+    TabView(selection: $router.place) {
+      ForEach(session.places) { place in
+        Tab(place.title, systemImage: place.symbol, value: place) {
+          PlaceView(place: place)
+        }
+      }
+    }
+    .tabViewStyle(.sidebarAdaptable)
+    .createAccessory()
+    .onStudioEvents(session.account.events) { session.receive($0) }
+    .sheet(item: $router.sheet) { sheet in
+      SheetView(sheet: sheet)
+        .environment(session)
+        .environment(router)
+    }
+    .alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
+      Button("OK") {}
+    } message: { problem in
+      Text(problem)
+    }
+  }
+}
+
+private struct PlaceView: View {
+  @Environment(Router.self) private var router
+  let place: Place
+  @Namespace private var space
+
+  var body: some View {
+    @Bindable var router = router
+    NavigationStack(path: $router.paths[place, default: []]) {
+      RouteView(route: place.root)
+        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+    }
+    .environment(\.zoomSpace, space)
+  }
+}
+
+/// Hands each route to the feature that shows it.
+struct RouteView: View {
+  let route: Route
+
+  var body: some View {
+    switch route {
+    case .gallery, .item: GalleryRoutes(route: route)
+    case .dream, .dreamProject, .taste: DreamRoutes(route: route)
+    case .chats, .chat: ChatRoutes(route: route)
+    case .browse, .civitai, .reddit: BrowseRoutes(route: route)
+    case .library, .libraryItem: LibraryRoutes(route: route)
+    case .iterate, .trail: IterateRoutes(route: route)
+    case .comparisons, .comparison: CompareRoutes(route: route)
+    case .storyboards, .storyboard: StoryboardRoutes(route: route)
+    case .characters: CharacterRoutes(route: route)
+    case .settings: SettingsRoutes(route: route)
+    case .web(let page): StudioWebView(page: page)
+    }
+  }
+}
+
+private struct SheetView: View {
+  let sheet: Sheet
+
+  var body: some View {
+    switch sheet {
+    case .composer(let start): ComposerView(start: start)
+    case .activity: ActivityView()
+    case .collections(let ids): CollectionPicker(ids: ids)
+    case .notes(let id): NotesEditor(id: id)
+    case .report(let id): ReportView(id: id)
+    }
+  }
+}
+
+extension View {
+  /// Create, above iPhone's tab bar and in the toolbar elsewhere.
+  fileprivate func createAccessory() -> some View {
+    #if os(iOS)
+      tabViewBottomAccessory { CreateBar() }
+        .tabBarMinimizeBehavior(.onScrollDown)
+    #else
+      self
+    #endif
+  }
+}

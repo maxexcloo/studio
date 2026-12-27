@@ -1,0 +1,85 @@
+import StudioKit
+import SwiftUI
+
+/// An item in a grid: its picture, with what it is marked over a corner.
+struct MediaTile: View, Equatable {
+  let item: StoreMedia
+  let size: CGSize
+  var selected: Bool?
+
+  nonisolated static func == (a: Self, b: Self) -> Bool {
+    a.size == b.size && a.selected == b.selected && a.item == b.item
+  }
+
+  var body: some View {
+    MediaImage(id: item.shown.id, hash: item.thumbhash, size: size)
+      .overlay(alignment: .bottomLeading) { mark }
+      .overlay(alignment: .bottomTrailing) { length }
+      .overlay(alignment: .topTrailing) { pile }
+      .overlay {
+        if let selected { SelectionMark(on: selected) }
+      }
+      .contentShape(.rect)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(item.label)
+      .accessibilityValue(value)
+      .accessibilityAddTraits(selected == true ? [.isImage, .isButton, .isSelected] : [.isImage, .isButton])
+  }
+
+  @ViewBuilder private var mark: some View {
+    if item.liked || item.disliked {
+      Image(systemName: item.liked ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+        .badge()
+    }
+  }
+
+  @ViewBuilder private var length: some View {
+    if item.kind != "image", item.duration > 0 {
+      Text(Duration.seconds(item.duration), format: .time(pattern: .minuteSecond))
+        .monospacedDigit()
+        .badge()
+    }
+  }
+
+  @ViewBuilder private var pile: some View {
+    if let stack = item.stack, stack > 1 {
+      Label("\(stack)", systemImage: "square.stack")
+        .labelStyle(.titleAndIcon)
+        .badge()
+    }
+  }
+
+  private var value: String {
+    var parts: [String] = []
+    if item.liked { parts.append("Liked") }
+    if item.disliked { parts.append("Disliked") }
+    if let stack = item.stack, stack > 1 { parts.append("\(stack) items") }
+    return parts.joined(separator: ", ")
+  }
+}
+
+private struct SelectionMark: View {
+  let on: Bool
+
+  var body: some View {
+    ZStack(alignment: .bottomTrailing) {
+      Rectangle().fill(.black.opacity(on ? 0.3 : 0))
+      Image(systemName: on ? "checkmark.circle.fill" : "circle")
+        .font(.title3)
+        .foregroundStyle(.white, on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear))
+        .shadow(radius: 2)
+        .padding(6)
+    }
+  }
+}
+
+extension View {
+  /// Small white text or a symbol over a picture's corner.
+  fileprivate func badge() -> some View {
+    font(.caption2.weight(.semibold))
+      .foregroundStyle(.white)
+      .shadow(color: .black.opacity(0.7), radius: 2, y: 0.5)
+      .padding(6)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+  }
+}

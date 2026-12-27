@@ -1,0 +1,211 @@
+import Foundation
+import StudioKit
+
+/// What a gallery shows: a kind of media, one of its views, and any search, sort and filters.
+struct GalleryQuery: Hashable {
+  enum Kind: String, CaseIterable, Identifiable {
+    case image, video, audio
+
+    var id: Self { self }
+
+    var title: String {
+      switch self {
+      case .image: "Images"
+      case .video: "Videos"
+      case .audio: "Audio"
+      }
+    }
+
+    var symbol: String {
+      switch self {
+      case .image: "photo"
+      case .video: "film"
+      case .audio: "waveform"
+      }
+    }
+  }
+
+  enum Sort: String, CaseIterable, Identifiable {
+    case newest, oldest, best, starred, shuffle
+
+    var id: Self { self }
+
+    var title: String {
+      switch self {
+      case .newest: "Newest First"
+      case .oldest: "Oldest First"
+      case .best: "Best First"
+      case .starred: "Liked First"
+      case .shuffle: "Shuffle"
+      }
+    }
+  }
+
+  enum Rating: String, CaseIterable, Identifiable {
+    case star, neutral, hide
+
+    var id: Self { self }
+
+    var title: String {
+      switch self {
+      case .star: "Liked"
+      case .neutral: "Unrated"
+      case .hide: "Disliked"
+      }
+    }
+  }
+
+  var kind = Kind.image
+  var view = GalleryScope.all
+  var search = ""
+  var sort = Sort.newest
+  /// What Shuffle and Best First keep their order by.
+  var seed = 0
+  var rating: Rating?
+  var viewed: Bool?
+  /// How many days back it goes.
+  var days: Int?
+  var originals = false
+  var models: [String] = []
+  var families: [String] = []
+  var loras: [String] = []
+  var aspects: [String] = []
+  var sizes: [String] = []
+  var origins: [String] = []
+  var tags: [String] = []
+  /// Only these items, in this order, whatever their kind.
+  var ids: [Int] = []
+  /// Items like these, closest first.
+  var similar: [Int] = []
+
+  /// How many filters narrow it, for the Filters button.
+  var filters: Int {
+    [models, families, loras, aspects, sizes, origins, tags].reduce(0) { $0 + $1.count }
+      + (rating == nil ? 0 : 1) + (viewed == nil ? 0 : 1) + (days == nil ? 0 : 1) + (originals ? 1 : 0)
+  }
+
+  var narrowed: Bool { filters > 0 || !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+  /// Sorted by date, the grid heads each day.
+  var byDay: Bool { (sort == .newest || sort == .oldest) && ids.isEmpty && similar.isEmpty }
+
+  func cleared() -> Self {
+    var query = GalleryQuery(kind: kind, view: view)
+    query.search = search
+    query.sort = sort
+    query.seed = seed
+    return query
+  }
+
+  func page(after cursor: String?, limit: Int) -> StudioRequest<HttpapiMediaPage> {
+    if !ids.isEmpty {
+      return API.getMedia(ids: ids.map(String.init).joined(separator: ","), limit: String(limit))
+    }
+    let search = search.trimmingCharacters(in: .whitespaces)
+    // To the hour, so asking for the next page names the same list.
+    let from = days.map { days in
+      let start = Date.now.timeIntervalSince1970 - Double(days) * 86_400
+      return String(Int(start / 3600) * 3_600_000)
+    }
+    return API.getMedia(
+      aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
+      comparisons: view == .comparisons ? "1" : nil, cursor: cursor, family: families,
+      folded: view == .runs ? "1" : nil, from: from, imported: view == .imported ? "1" : nil, kind: kind.rawValue,
+      limit: String(limit), lora: loras, model: models, origin: view.origin.map { [$0] } ?? origins,
+      originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
+      review: view == .archived ? "archived" : nil,
+      seed: sort == .shuffle || sort == .best ? String(seed) : nil, similar: similar.map(String.init), size: sizes,
+      sort: sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil,
+      verdict: view.rating?.rawValue ?? rating?.rawValue, viewed: viewed.map { $0 ? "true" : "false" })
+  }
+
+  /// Whether an item belongs in the list as far as the app can tell without asking Studio; nothing
+  /// where only Studio can say.
+  func holds(_ item: StoreMedia) -> Bool? {
+    guard ids.isEmpty, similar.isEmpty, search.isEmpty else { return nil }
+    guard item.kind == kind.rawValue, item.hidden != true else { return false }
+    let verdict = view.rating ?? rating
+    if let verdict, item.verdict != verdict.rawValue { return false }
+    if verdict == nil, item.verdict == Rating.hide.rawValue { return false }
+    if view == .all || view.rating != nil, filters == (rating == nil ? 0 : 1) { return true }
+    return nil
+  }
+}
+
+/// One of the gallery's views: how it groups its items, or which it keeps to.
+enum GalleryScope: Hashable {
+  case all, chats, comparisons, runs
+  case liked, disliked, dream, archived
+  case imported, uploads, civitai, reddit
+  case collection(id: String, name: String)
+
+  static let grouped: [Self] = [.all, .chats, .comparisons, .runs]
+  static let kept: [Self] = [.liked, .disliked, .dream, .archived]
+  static let brought: [Self] = [.imported, .uploads, .civitai, .reddit]
+
+  var title: String {
+    switch self {
+    case .all: "All"
+    case .chats: "Chats"
+    case .comparisons: "Comparisons"
+    case .runs: "Runs"
+    case .liked: "Liked"
+    case .disliked: "Disliked"
+    case .dream: "Dream"
+    case .archived: "Archived"
+    case .imported: "Imported"
+    case .uploads: "Uploads"
+    case .civitai: "Civitai"
+    case .reddit: "Reddit"
+    case .collection(_, let name): name
+    }
+  }
+
+  var plugin: String? {
+    switch self {
+    case .chats: "chat"
+    case .comparisons: "compare"
+    case .dream: "dream"
+    case .civitai: "civitai"
+    case .reddit: "reddit"
+    default: nil
+    }
+  }
+
+  var collection: String? {
+    if case .collection(let id, _) = self { id } else { nil }
+  }
+
+  var origin: String? {
+    switch self {
+    case .dream, .civitai, .reddit: plugin
+    default: nil
+    }
+  }
+
+  var rating: GalleryQuery.Rating? {
+    switch self {
+    case .liked: .star
+    case .disliked: .hide
+    default: nil
+    }
+  }
+
+  func count(in counts: StoreGalleryCounts) -> Int? {
+    switch self {
+    case .all: counts.all
+    case .chats: counts.chats
+    case .comparisons: counts.comparisons
+    case .runs: counts.runs
+    case .liked: counts.liked
+    case .disliked: counts.disliked
+    case .dream: counts.dream
+    case .archived: counts.archived
+    case .imported: counts.imported
+    case .uploads: counts.uploads
+    case .civitai: counts.civitai
+    case .reddit: counts.reddit
+    case .collection: nil
+    }
+  }
+}

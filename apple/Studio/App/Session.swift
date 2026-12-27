@@ -1,0 +1,159 @@
+import Foundation
+import Observation
+import StudioKit
+import SwiftUI
+
+/// A signed-in account on one Studio: what every screen reads from and acts through.
+@Observable
+final class Session {
+  @ObservationIgnored let account: StudioAccount
+  let router = Router()
+
+  private(set) var me: HttpapiMe?
+  private(set) var offline = false
+  /// What went wrong with something the person asked for, shown once.
+  var problem: String?
+
+  @ObservationIgnored var ended: () -> Void = {}
+  @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]
+  @ObservationIgnored private var lists: [GalleryQuery: MediaList] = [:]
+  @ObservationIgnored private var recent: [GalleryQuery] = []
+  @ObservationIgnored private var refreshing: Task<Void, Never>?
+
+  init(account: StudioAccount) {
+    self.account = account
+    // The account as last seen opens the app before Studio answers, and while it can't.
+    me = UserDefaults.standard.data(forKey: "me").flatMap { try? JSONDecoder().decode(HttpapiMe.self, from: $0) }
+  }
+
+  var problemShown: Binding<Bool> {
+    Binding { self.problem != nil } set: { if !$0 { self.problem = nil } }
+  }
+
+  /// The places this Studio has: one whose plugins are off never shows.
+  var places: [Place] {
+    Place.allCases.filter { $0.plugins.isEmpty || $0.plugins.contains(where: has) }
+  }
+
+  var administrator: Bool { me?.role == "administrator" }
+
+  func has(plugin: String) -> Bool { me?.enabledPlugins.contains(plugin) ?? false }
+
+  func offers(_ route: Route) -> Bool { route.plugin.map(has) ?? true }
+
+  func start() { refreshAccount() }
+
+  func stop() {
+    refreshing?.cancel()
+    listeners = [:]
+    UserDefaults.standard.removeObject(forKey: "me")
+  }
+
+  // MARK: Asking Studio
+
+  func send<R>(_ request: StudioRequest<R>) async throws -> R {
+    do {
+      let answer = try await account.client.send(request)
+      offline = false
+      return answer
+    } catch let error as StudioError {
+      note(error)
+      throw error
+    }
+  }
+
+  /// Runs something the person asked for, saying so if it fails.
+  @discardableResult
+  func perform(_ work: () async throws -> Void) async -> Bool {
+    do {
+      try await work()
+      return true
+    } catch is CancellationError {
+      return false
+    } catch {
+      problem = error.localizedDescription
+      return false
+    }
+  }
+
+  private func note(_ error: StudioError) {
+    switch error {
+    case .offline, .unreachable: offline = true
+    default: if error.isSignedOut { ended() }
+    }
+  }
+
+  private func refreshAccount() {
+    refreshing?.cancel()
+    refreshing = Task {
+      guard let me = try? await send(API.getMe()), !Task.isCancelled else { return }
+      self.me = me
+      UserDefaults.standard.set(try? JSONEncoder().encode(me), forKey: "me")
+      if !places.contains(router.place) { router.place = .gallery }
+    }
+  }
+
+  // MARK: Live updates
+
+  func listen(_ listener: @escaping (StudioEvent) -> Void) -> UUID {
+    let id = UUID()
+    listeners[id] = listener
+    return id
+  }
+
+  func unlisten(_ id: UUID) { listeners[id] = nil }
+
+  func receive(_ update: EventStream.Update) {
+    switch update {
+    case .opened:
+      offline = false
+    case .lost:
+      offline = true
+    case .event(let event):
+      switch event {
+      case .accountChanged, .groupChanged, .groupDefault, .reset: refreshAccount()
+      default: break
+      }
+      listeners.values.forEach { $0(event) }
+      let cache = account.cache
+      Task { await cache.apply(event) }
+    }
+  }
+
+  // MARK: Lists of items
+
+  var openLists: some Collection<MediaList> { lists.values }
+
+  /// The list a query names, kept while it is among the last few used so going back finds it as it was.
+  func list(_ query: GalleryQuery) -> MediaList {
+    recent.removeAll { $0 == query }
+    recent.append(query)
+    if let list = lists[query] { return list }
+    while recent.count > 8 {
+      if let old = lists.removeValue(forKey: recent.removeFirst()) { old.close() }
+    }
+    let list = MediaList(query: query, session: self)
+    lists[query] = list
+    return list
+  }
+}
+
+extension View {
+  /// Follows Studio's events while the view shows.
+  func onStudioEvent(_ perform: @escaping (StudioEvent) -> Void) -> some View {
+    modifier(Listening(perform: perform))
+  }
+}
+
+private struct Listening: ViewModifier {
+  @Environment(Session.self) private var session
+  let perform: (StudioEvent) -> Void
+
+  func body(content: Content) -> some View {
+    content.task {
+      let id = session.listen(perform)
+      defer { session.unlisten(id) }
+      try? await Task.sleep(for: .seconds(Int32.max))
+    }
+  }
+}

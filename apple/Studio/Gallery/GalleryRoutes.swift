@@ -1,0 +1,29 @@
+import SwiftUI
+
+struct GalleryRoutes: View {
+  let route: Route
+
+  var body: some View {
+    switch route {
+    case .gallery(let query): GalleryView(query: query)
+    case .item(let item): ViewerView(route: item)
+    default: EmptyView()
+    }
+  }
+}
+
+extension EnvironmentValues {
+  /// Where tiles and the viewer meet as one opens into the other.
+  @Entry var zoomSpace: Namespace.ID?
+}
+
+extension View {
+  /// Marks a tile the viewer opens out of, and closes back into.
+  @ViewBuilder func opensViewer(_ id: Int, in space: Namespace.ID?) -> some View {
+    #if os(iOS)
+      if let space { matchedTransitionSource(id: id, in: space) } else { self }
+    #else
+      self
+    #endif
+  }
+}
