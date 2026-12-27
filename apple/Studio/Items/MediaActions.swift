@@ -45,15 +45,37 @@ extension Session {
     await perform { try await bulk(rating.rawValue, ids) }
   }
 
+  /// Rates items together, with Undo giving each the rating it had.
+  func rate(together items: [StoreMedia], _ rating: GalleryQuery.Rating) async {
+    let before = Dictionary(grouping: items) { GalleryQuery.Rating(rawValue: $0.verdict) ?? .neutral }.mapValues { $0.map(\.id) }
+    guard await perform({ try await bulk(rating.rawValue, items.map(\.id)) }) else { return }
+    let done = switch rating {
+    case .star: "Liked"
+    case .hide: "Disliked"
+    case .neutral: "Unrated"
+    }
+    say(items.count == 1 ? "1 Item \(done)" : "\(items.count.formatted()) Items \(done)") { [self] in
+      Task { for (rating, ids) in before { await rate(ids, rating) } }
+    }
+  }
+
   func collect(_ ids: [Int], in collection: String) async {
     await perform {
-      _ = try await send(
-        API.postGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids)))
+      // Studio takes a hundred at a time.
+      for start in stride(from: 0, to: ids.count, by: 100) {
+        _ = try await send(
+          API.postGalleryCollectionsMedia(
+            collection: collection, body: HttpapiCollectionMediaFormInput(ids: Array(ids[start..<min(start + 100, ids.count)]))))
+      }
     }
   }
 
   private func bulk(_ action: String, _ ids: [Int]) async throws {
-    let results = try await send(API.postMediaBulk(body: HttpapiBulkFormInput(action: action, ids: ids)))
+    var results: [HttpapiBulkResult] = []
+    for start in stride(from: 0, to: ids.count, by: 100) {
+      results += try await send(
+        API.postMediaBulk(body: HttpapiBulkFormInput(action: action, ids: Array(ids[start..<min(start + 100, ids.count)]))))
+    }
     let failed = results.compactMap(\.error)
     if let first = failed.first {
       problem = failed.count == 1 ? first : "\(failed.count) items couldn't be changed. \(first)"

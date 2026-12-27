@@ -38,7 +38,14 @@ final class Session {
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
   /// What the person's last action began, shown for a moment over any screen.
-  var notice: String? { didSet { noticed += 1 } }
+  var notice: String? {
+    didSet {
+      noticed += 1
+      undo = nil
+    }
+  }
+  /// Takes back the last action, offered with its notice.
+  private(set) var undo: (() -> Void)?
   /// The item last brought in from outside Studio, which the gallery in front turns to.
   var brought: StoreMedia?
   /// The files being imported, and those that failed until they are cleared.
@@ -115,6 +122,12 @@ final class Session {
       problem = error.localizedDescription
       return false
     }
+  }
+
+  /// Says what was just done, with Undo beside it.
+  func say(_ notice: String, undo: @escaping () -> Void) {
+    self.notice = notice
+    self.undo = undo
   }
 
   /// Queues work, saying what began. Returns the job, or nothing if Studio refused it.
