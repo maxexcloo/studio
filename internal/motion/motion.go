@@ -170,7 +170,7 @@ func (b Brief) Instruction() string {
 		}
 		switch {
 		case b.Seeing:
-			add("The opening image is attached as the clip's first frame. Start directly from what you actually see in it—who or what is present, their pose, expression, clothing, props within reach, the setting, light, shot size, angle, and visual style—using the caption, tags, notes and source prompt below only as extra context.")
+			add("The opening image is attached as the clip's first frame. Start directly from what you actually see in it—who or what is present, their build, proportions and silhouette, pose, expression, clothing, props within reach, the setting, light, shot size, angle, and visual style—using the caption, tags, notes and source prompt below only as extra context.")
 		case strings.TrimSpace(item.Caption) != "":
 			add("You can't see the image, but its caption, tags and source prompt below say what it shows. First pick out who and what is in it, the setting, the props within reach, the light, the shot size and angle, and the style (photographic, 3D, anime, painting). Everything that happens grows out of those.")
 		case strings.TrimSpace(item.Prompt) != "":
@@ -179,9 +179,10 @@ func (b Brief) Instruction() string {
 			add("You can't see the image: use only what its title and notes below establish.")
 		}
 	}
-	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
+	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build, proportions, silhouette and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	if b.Opening != nil {
+		add("Preserve every distinctive physical trait, proportion, and silhouette established in the opening image—including stylized, exaggerated, or unusual builds—without normalizing or shrinking them toward an average figure as the subject moves. Mention any distinctive build or proportions explicitly in the opening anchor so the video model holds them steady through motion.")
 		add("Match the emotional register of the opening image. If the subject looks calm, serious, focused, reserved, tired, moody, or neutral, keep that register through the clip—do not turn an unsmiling person into a smiling, grinning, winking, or playfully laughing one unless the theme or request asks for it. Keep their gaze grounded in what they are doing rather than turning to smile or react to the camera.")
 	}
 	add("Build " + b.beats(seconds) + " grounded in " + opening + "—real movement through the space or purposeful contact with an object already in reach—rather than cramming a miniature skit into a few seconds or defaulting to idle breathing and blinking. Read " + opening + " AND any series, chat, project, or taste context below, and adapt naturally to that specific person, setting, props, and mood. Use only what is in view or plainly belongs in this location; never invent a new person unless the theme or request asks for one. Let the face respond only as much as the action honestly calls for; a steady, absorbed, or unguarded expression is often stronger than a grin or theatrical reaction. Never waste the clip on idle micro-motion (breathing, swaying, blinking), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
@@ -236,14 +237,14 @@ func (b Brief) Instruction() string {
 	} else {
 		add("Direct the camera cleanly from the opening framing with one purposeful behavior (tracking shot, lateral slide, pull back, locked-off static frame, tilt, pan, push in, arc, crane, handheld, or rack focus). " + b.cameraLead() + " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	}
-	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
+	add("Keep motion physics grounded and keep established anatomy, proportions, and scale consistent with " + opening + " throughout: no unprompted morphing, shrinking, transformations, objects appearing from nowhere, or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
 		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. %s Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—grounded and natural to the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence). Match any voice and accent naturally to the speaker and setting; name a specific accent only when the person or location clearly implies one, and otherwise describe voice timbre and delivery without forcing a region. Use at most two speakers and about %d spoken words in all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", b.speechRule(), Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
 	if h3 {
-		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style and who is there, e.g. \"[Shot 1] Live-action, medium shot of the woman in the red coat shown in <Picture 1>.\")—do not re-describe her outfit, hair, room, or lighting in detail—then immediately describe the motion"
+		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style, who is there, and any distinctive build or silhouette traits that must stay consistent, e.g. \"[Shot 1] Live-action, medium shot of the woman in the red coat shown in <Picture 1>.\")—do not re-describe routine outfit, hair, room, or lighting details—then immediately describe the motion"
 		if b.Opening == nil {
 			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] Live-action, cinematic, a medium shot of a woman in a red coat on a rainy platform ...\")"
 		}
@@ -273,7 +274,7 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 		}
 		add("Write one paragraph in the present tense, in time order, opening on " + opening + " as it is." + cuts + speech)
 		if b.Opening != nil && (strings.Contains(strings.ToLower(b.Family), "ltx") || strings.Contains(strings.ToLower(b.Model), "ltx")) {
-			add("For LTX with a first frame, do not re-describe the subject's outfit, face, lighting, or lens focal length—lead directly with the motion, camera behavior, and natural sound in one concise paragraph.")
+			add("For LTX with a first frame, do not re-describe routine outfit, face, lighting, or lens focal length details—keep only any distinctive build or silhouette traits needed to prevent drift, and lead directly with the motion, camera behavior, and natural sound in one concise paragraph.")
 		}
 	}
 	words := Words(seconds, h3)
