@@ -104,6 +104,36 @@ test("A character starts from an item's menu and keeps its place when closed @sh
   await expect(page.getByRole("button", { name: `Edit ${name}`, exact: true })).toBeVisible();
 });
 
+test("Build Character makes one of Taste's cast into a pictured character, who can join the cast", async ({
+  page,
+  request,
+}) => {
+  const profile = "/api/plugins/taste/profile";
+  const { preferences } = await (await request.get(profile)).json();
+  const sketch = "a retired sailor with a silver beard";
+  await request.patch(profile, { data: { cast: [sketch] } });
+  await open(page, "/dream-settings/taste");
+  await page.getByRole("button", { name: `More for ${sketch}`, exact: true }).click();
+  await pick(page, "Build Character");
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const pictures = wizard.getByRole("group", { name: "Pictures", exact: true });
+  await expect(pictures.locator("img")).toHaveCount(6, { timeout: 20_000 });
+  await wizard.getByText("Details", { exact: true }).click();
+  const name = unique("Sailor");
+  await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(wizard).toBeHidden();
+
+  await open(page, `/settings/characters?q=${encodeURIComponent(name)}`);
+  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  await pick(page, "Add to Taste Cast");
+  await expect
+    .poll(async () => (await (await request.get(profile)).json()).preferences.cast?.length)
+    .toBeGreaterThan(1);
+  await request.patch(profile, { data: { cast: preferences.cast ?? [] } });
+});
+
 test("A character made from References joins the draft @shared", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();

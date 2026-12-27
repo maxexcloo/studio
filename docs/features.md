@@ -36,6 +36,8 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
+**Build Character** on a person in **Dream › Taste**'s cast writes their name and appearance and makes every card in one go, ready to check and **Create**; **Add to Taste Cast** on a character goes the other way, so Dream draws people like them.
+
 **Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
 
 The **Character Wizard** guides you through creating or updating a character in three steps:
