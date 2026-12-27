@@ -453,7 +453,7 @@ private struct CivitaiFilters: View {
 
   private func several<Value: Hashable>(_ title: String, _ all: [Value], _ name: @escaping (Value) -> String, _ chosen: Binding<[Value]>) -> some View {
     Section(title) {
-      FlowLayout {
+      FlowLayout(spacing: 8) {
         ForEach(all, id: \.self) { value in
           Toggle(name(value), isOn: chosen.has(value)).toggleStyle(.button).buttonBorderShape(.capsule)
         }
@@ -508,35 +508,5 @@ extension View {
     #else
       autocorrectionDisabled()
     #endif
-  }
-}
-
-/// Things side by side, wrapping onto further rows.
-struct FlowLayout: Layout {
-  var spacing = 8.0
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    place(subviews, width: proposal.width ?? .infinity).size
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    for (view, spot) in zip(subviews, place(subviews, width: bounds.width).spots) {
-      view.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + spot.minY), proposal: ProposedViewSize(spot.size))
-    }
-  }
-
-  private func place(_ subviews: Subviews, width: Double) -> (spots: [CGRect], size: CGSize) {
-    var spots: [CGRect] = []
-    var (x, y, row, widest) = (0.0, 0.0, 0.0, 0.0)
-    for view in subviews {
-      var size = view.sizeThatFits(.unspecified)
-      if size.width > width { size = view.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-      if x > 0, x + size.width > width { (x, y, row) = (0, y + row + spacing, 0) }
-      spots.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
-      x += size.width + spacing
-      row = max(row, size.height)
-      widest = max(widest, x - spacing)
-    }
-    return (spots, CGSize(width: widest, height: y + row))
   }
 }

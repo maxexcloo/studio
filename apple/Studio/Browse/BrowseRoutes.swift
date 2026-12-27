@@ -152,7 +152,7 @@ private struct BrowseSheetView: View {
 
   var body: some View {
     switch sheet {
-    case .character(let find, let index): CharacterPicker(find: find, index: index)
+    case .character(let find, let index): FindCharacterPicker(find: find, index: index)
     case .clone(let item): CloneView(item: item)
     case .hidden(let site): HiddenView(site: site)
     case .feed(let start): FeedEditor(start: start)
@@ -206,7 +206,7 @@ struct HiddenView: View {
 }
 
 /// Puts a picture on a character: one of its pictures, or the face of a new one.
-struct CharacterPicker: View {
+struct FindCharacterPicker: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   let find: Find

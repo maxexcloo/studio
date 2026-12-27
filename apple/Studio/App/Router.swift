@@ -7,7 +7,9 @@ final class Router {
   var place = Place.gallery
   var paths: [Place: [Route]] = [:]
   var sheet: Sheet?
-  /// What the Mac's Create window works from, new each time something opens it.
+  /// Whether Create stands beside the screen, as it does on iPad.
+  var creating = false
+  /// What the Mac's Create window or iPad's panel works from, new each time something opens it.
   var composing = (id: UUID(), start: ComposerStart.blank)
 
   subscript(place: Place) -> [Route] {
@@ -21,8 +23,11 @@ final class Router {
   /// Whether something fills the screen, with its own actions where Create would be.
   var full: Bool {
     if immersed { return true }
-    if case .find(let find) = self[place].last { return find.full }
-    return if case .item = self[place].last { true } else { false }
+    return switch self[place].last {
+    case .item, .chat, .newChat: true
+    case .find(let find): find.full
+    default: false
+    }
   }
 
   /// Opens a route on top of where the person is, so going back returns there.

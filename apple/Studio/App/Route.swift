@@ -53,28 +53,35 @@ enum Route: Hashable {
   case gallery(GalleryQuery)
   case item(ItemRoute)
   case dream, dreamProject(Int), taste
+  case dreamDiscards, dreamProjects, dreamSuggestions(project: Int?), dreamSettings, promptRules
   case chats, chat(String), newChat(ChatStart)
   case browse, civitai, reddit(path: String), find(FindRoute)
-  case library, libraryItem(kind: String, id: String)
+  case library, libraryList(LibraryList), libraryItem(kind: String, id: String)
+  case shares, itemLinks(Int)
   case iterate, trail(String)
   case comparisons, comparison(Int)
   case storyboards, storyboard(Int)
   case characters
-  case settings
+  case settings, notifications, settingsPage(SettingsPage)
   case web(WebPage)
 
   /// The plugin the route needs, so nothing offers it while that plugin is off.
   var plugin: String? {
     switch self {
     case .dream, .dreamProject: "dream"
-    case .taste: "taste"
+    case .dreamDiscards, .dreamProjects, .dreamSettings: "dream"
+    case .taste, .promptRules: "taste"
     case .chats, .chat, .newChat: "chat"
     case .civitai: "civitai"
     case .reddit: "reddit"
     case .find(let find): find.site.rawValue
     case .comparisons, .comparison: "compare"
     case .storyboards, .storyboard: "storyboard"
-    case .gallery, .item, .browse, .library, .libraryItem, .iterate, .trail, .characters, .settings, .web: nil
+    case .shares, .itemLinks: "shares"
+    case .settingsPage(let page): page.plugin
+    case .gallery, .item, .browse, .library, .libraryList, .libraryItem, .iterate, .trail, .characters, .settings, .notifications, .web: nil
+    // Taste's tidy-ups show there too, with or without Dream.
+    case .dreamSuggestions: nil
     }
   }
 
@@ -82,9 +89,10 @@ enum Route: Hashable {
   var place: Place {
     switch self {
     case .dream, .dreamProject, .taste: .dream
+    case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: .dream
     case .chats, .chat, .newChat: .chat
     case .browse, .civitai, .reddit, .find: .browse
-    case .library, .libraryItem: .library
+    case .library, .libraryList, .libraryItem, .characters, .shares: .library
     default: .gallery
     }
   }
@@ -97,6 +105,9 @@ enum Sheet: Identifiable, Hashable {
   case collections([Int])
   case notes(Int)
   case report(Int)
+  case character(CharacterStart)
+  /// A LoRA's strengths, compared.
+  case strengths(String)
 
   var id: Self { self }
 
@@ -113,12 +124,14 @@ enum Sheet: Identifiable, Hashable {
 struct ChatStart: Hashable {
   var text = ""
   var pictures: [Int] = []
+  /// The saved characters it keeps in everything it makes.
+  var characters: [Int] = []
   /// A small text file, by its name.
   var file: (name: String, text: String)?
   /// Sends at once rather than waiting to be read.
   var sends = false
 
-  private var key: [String] { [text, file?.name ?? "", file?.text ?? "", sends ? "sends" : ""] + pictures.map(String.init) }
+  private var key: [String] { [text, file?.name ?? "", file?.text ?? "", sends ? "sends" : ""] + pictures.map(String.init) + characters.map { "character \($0)" } }
   static func == (a: Self, b: Self) -> Bool { a.key == b.key }
   func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
@@ -128,6 +141,7 @@ enum ComposerStart: Hashable {
   case blank
   case draft(GalleryQuery.Kind, Draft)
   case animate(Int), edit(Int), recreate(Int), reference(Int)
+  case character(StoreCharacter)
 }
 
 /// One of Studio's own web pages, shown inside the app.
@@ -136,5 +150,7 @@ enum WebPage: String, Hashable {
   case loras = "/administration/loras"
   case models = "/administration/models"
   case setup = "/setup"
+  case templates = "/administration/templates"
+  case files = "/administration/files"
   case workers = "/administration/workers"
 }

@@ -181,25 +181,45 @@ struct RecentPrompts: View {
 
   var body: some View {
     List {
-      ForEach(prompts ?? [], id: \.id) { record in
-        Button { use(record) } label: {
-          HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(record.prompt).lineLimit(4)
-              Text(about(record)).font(.footnote).foregroundStyle(.secondary)
+      if !earlier.isEmpty {
+        Section("Earlier Drafts") {
+          ForEach(earlier, id: \.self) { draft in
+            Button {
+              composer.swap(draft)
+              dismiss()
+            } label: {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(draft.prompt).lineLimit(3)
+                if let model = session.catalogue.model(draft.model) { Text(model.name).font(.footnote).foregroundStyle(.secondary) }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(.rect)
             }
-            Spacer(minLength: 12)
-            Button(record.pinned ? "Unpin" : "Pin", systemImage: record.pinned ? "pin.fill" : "pin") { pin(record) }
-              .labelStyle(.iconOnly)
-              .buttonStyle(.borderless)
+            .buttonStyle(.plain)
           }
-          .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .swipeActions { Button("Forget", systemImage: "trash", role: .destructive) { forget(record) } }
-        .contextMenu {
-          Button("Copy", systemImage: "doc.on.doc") { copy(record.prompt) }
-          Button("Forget", systemImage: "trash", role: .destructive) { forget(record) }
+      }
+      Section(earlier.isEmpty ? "" : "Recent Prompts") {
+        ForEach(prompts ?? [], id: \.id) { record in
+          Button { use(record) } label: {
+            HStack(alignment: .firstTextBaseline) {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(record.prompt).lineLimit(4)
+                Text(about(record)).font(.footnote).foregroundStyle(.secondary)
+              }
+              Spacer(minLength: 12)
+              Button(record.pinned ? "Unpin" : "Pin", systemImage: record.pinned ? "pin.fill" : "pin") { pin(record) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+            }
+            .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .swipeActions { Button("Forget", systemImage: "trash", role: .destructive) { forget(record) } }
+          .contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") { copy(record.prompt) }
+            Button("Forget", systemImage: "trash", role: .destructive) { forget(record) }
+          }
         }
       }
     }
@@ -208,7 +228,7 @@ struct RecentPrompts: View {
         LoadFailure(message: failure, retry: load)
       } else if prompts == nil {
         ProgressView()
-      } else if prompts?.isEmpty == true {
+      } else if prompts?.isEmpty == true, earlier.isEmpty {
         if search.isEmpty { ContentUnavailableView("No Recent Prompts", systemImage: "clock") } else { ContentUnavailableView.search(text: search) }
       }
     }
@@ -231,6 +251,10 @@ struct RecentPrompts: View {
       if !search.isEmpty { guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return } }
       await load()
     }
+  }
+
+  private var earlier: [Draft] {
+    negative ? [] : composer.earlier.filter { search.isEmpty || $0.prompt.localizedCaseInsensitiveContains(search) }
   }
 
   private func about(_ record: StorePromptRecord) -> String {

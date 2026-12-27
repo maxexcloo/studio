@@ -8,6 +8,10 @@ import StudioKit
 final class Composer {
   var kind: GalleryQuery.Kind { didSet { if kind != oldValue { changed() } } }
   private var drafts: [String: Draft]
+  /// The last few drafts others took the place of, newest first, to swap back from Recent.
+  private var shelf: [String: [Draft]]
+  /// Something has run since the app opened, so it can run again.
+  private(set) var ran = false
   /// The draft something replaced, for Undo.
   private(set) var replaced: (kind: GalleryQuery.Kind, draft: Draft, why: String)?
   /// What the assistant is doing.
@@ -27,11 +31,18 @@ final class Composer {
 
   private static let place = URL.applicationSupportDirectory.appending(path: "drafts.json")
   static let mostLoras = 8
+  private static let taken = "Draft replaced"
+
+  private nonisolated struct Kept: Codable {
+    var drafts: [String: Draft] = [:]
+    var shelf: [String: [Draft]] = [:]
+  }
 
   init(session: Session) {
     self.session = session
-    let kept = (try? Data(contentsOf: Self.place)).flatMap { try? JSONDecoder().decode([String: Draft].self, from: $0) }
-    drafts = kept ?? [:]
+    let kept = (try? Data(contentsOf: Self.place)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
+    drafts = kept.drafts
+    shelf = kept.shelf
     kind = .image
   }
 
@@ -49,11 +60,11 @@ final class Composer {
     saving?.cancel()
     saving = Task {
       guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
-      let drafts = drafts
+      let kept = Kept(drafts: drafts, shelf: shelf)
       let place = Self.place
       await Task.detached(priority: .utility) {
         try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(drafts).write(to: place, options: .atomic)
+        try? JSONEncoder().encode(kept).write(to: place, options: .atomic)
       }.value
     }
   }
@@ -62,6 +73,7 @@ final class Composer {
   func replace(with next: Draft, in kind: GalleryQuery.Kind? = nil, why: String) {
     if let kind { self.kind = kind }
     guard next != draft else { return }
+    if why == Self.taken, draft.prompt != next.prompt { shelve(draft) }
     replaced = draft.isEmpty ? nil : (self.kind, draft, why)
     draft = next
   }
@@ -75,6 +87,23 @@ final class Composer {
   }
 
   func settle() { replaced = nil }
+
+  /// Earlier drafts for this output.
+  var earlier: [Draft] { shelf[kind.rawValue] ?? [] }
+
+  /// Swaps the draft with one from the shelf, which takes its place there.
+  func swap(_ earlier: Draft) {
+    let now = draft
+    shelf[kind.rawValue]?.removeAll { $0.prompt == earlier.prompt }
+    shelve(now)
+    draft = earlier
+    replaced = nil
+  }
+
+  private func shelve(_ old: Draft) {
+    guard !old.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    shelf[kind.rawValue] = Array(([old] + earlier.filter { $0.prompt != old.prompt }).prefix(5))
+  }
 
   // MARK: The model and what it makes
 
@@ -149,11 +178,15 @@ final class Composer {
   func open(_ start: ComposerStart) async {
     switch start {
     case .blank: return
-    case .draft(let kind, let draft): replace(with: draft, in: kind, why: "Draft replaced")
+    case .draft(let kind, let draft): replace(with: draft, in: kind, why: Self.taken)
     case .animate(let id): await open(id) { try await self.animate($0) }
     case .edit(let id): await open(id) { try await self.edit($0) }
     case .recreate(let id): await open(id) { self.recreate($0) }
     case .reference(let id): await open(id) { self.refer(to: $0) }
+    case .character(let character):
+      await ready()
+      kind = .image
+      if !holds(character) { toggle(character) }
     }
   }
 
@@ -180,7 +213,7 @@ final class Composer {
         ?? Catalogue.first(list.filter { $0.caps.startFrame == true })?.id ?? ""
       next.fill(ReferenceSlot(role: .start, index: 0, title: ""), with: item.shown.id)
     }
-    replace(with: next, in: .video, why: "Draft replaced")
+    replace(with: next, in: .video, why: Self.taken)
   }
 
   private func edit(_ item: StoreMedia) async throws {
@@ -192,7 +225,7 @@ final class Composer {
       next.model = (list.first { $0.id == item.model } ?? Catalogue.first(list))?.id ?? ""
       next.media = true
       next.fill(ReferenceSlot(role: .video, index: 0, title: ""), with: item.id)
-      replace(with: next, in: .video, why: "Draft replaced")
+      replace(with: next, in: .video, why: Self.taken)
       return
     }
     let editors = catalogue.offered(.image).filter { $0.caps.edit == true }
@@ -206,7 +239,7 @@ final class Composer {
       next.loras = item.settings.loras.map { Draft.Lora(name: $0.name, strength: $0.strength, triggers: $0.triggers.isEmpty ? nil : $0.triggers) }
     }
     next.fill(ReferenceSlot(role: .reference, index: 0, title: ""), with: item.shown.id)
-    replace(with: next, in: .image, why: "Draft replaced")
+    replace(with: next, in: .image, why: Self.taken)
   }
 
   private func recreate(_ item: StoreMedia) {
@@ -215,7 +248,7 @@ final class Composer {
     next.parent = item.id
     // A new run, not the same picture again.
     next.seed = nil
-    replace(with: next, in: kind, why: "Draft replaced")
+    replace(with: next, in: kind, why: Self.taken)
   }
 
   /// Adds an item to the first place the draft's model has for it.
@@ -445,13 +478,13 @@ final class Composer {
   }
 
   /// Queues the draft. With Review Prompt First on, the enhanced prompt shows first and the next run sends it.
-  func generate() async -> Bool {
+  func generate(reviewing: Bool = true) async -> Bool {
     guard !sending, blocker == nil else { return false }
     sending = true
     failure = nil
     defer { sending = false }
     do {
-      if reviewsFirst, catalogue.writes, writes, reviewed != draft.prompt, kind != .audio {
+      if reviewing, reviewsFirst, catalogue.writes, writes, reviewed != draft.prompt, kind != .audio {
         busy = "Enhancing Prompt…"
         defer { busy = nil }
         try await enhance()
@@ -460,6 +493,7 @@ final class Composer {
       guard let job = try await job() else { return false }
       _ = try await session.send(API.postJobs(body: job))
       replaced = nil
+      ran = true
       session.notice = kind == .image ? (count > 1 ? "Making \(count) Images" : "Making an Image") : kind == .video ? "Making a Video" : "Making Audio"
       return true
     } catch is CancellationError {

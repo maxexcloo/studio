@@ -5,13 +5,18 @@ import SwiftUI
 struct Shell: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.scenePhase) private var phase
 
-  /// The Mac's Create and Activity have windows, so they never show as sheets.
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+  #endif
+
+  /// The Mac's Create and Activity have windows and iPad's Create a panel, so they never show as sheets.
   private var sheet: Binding<Sheet?> {
     #if os(macOS)
       Binding { router.sheet?.hasWindow == true ? nil : router.sheet } set: { router.sheet = $0 }
     #else
-      Binding { router.sheet } set: { router.sheet = $0 }
+      Binding { if sizeClass != .compact, case .composer = router.sheet { nil } else { router.sheet } } set: { router.sheet = $0 }
     #endif
   }
 
@@ -20,13 +25,15 @@ struct Shell: View {
     TabView(selection: $router.place) {
       ForEach(session.places) { place in
         Tab(place.title, systemImage: place.symbol, value: place) {
-          PlaceView(place: place)
+          if place == .chat { ChatPlace() } else { PlaceView(place: place) }
         }
       }
     }
     .tabViewStyle(.sidebarAdaptable)
     .createAccessory(shown: !router.full)
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
+    .onOpenURL { session.follow($0) }
+    .onChange(of: phase, initial: true) { if phase == .active { session.notifications.seen() } }
     .sheet(item: sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
@@ -35,6 +42,8 @@ struct Shell: View {
     }
     #if os(macOS)
       .modifier(OwnWindows())
+    #else
+      .modifier(CreatePanel())
     #endif
     .overlay(alignment: .top) { NoticeBanner() }
     .alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
@@ -42,6 +51,7 @@ struct Shell: View {
     } message: { problem in
       Text(problem)
     }
+    .studioAppearance()
   }
 }
 
@@ -63,6 +73,37 @@ struct Shell: View {
         }
         router.sheet = nil
       }
+    }
+  }
+#endif
+
+#if os(iOS)
+  /// Stands Create beside the gallery where there is room, so results arrive in view of it.
+  private struct CreatePanel: ViewModifier {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+      @Bindable var router = router
+      content
+        .inspector(isPresented: $router.creating) {
+          ComposerView(start: router.composing.start) { router.creating = false }
+            .id(router.composing.id)
+            .inspectorColumnWidth(min: 340, ideal: 390, max: 520)
+        }
+        .onChange(of: router.sheet) {
+          guard sizeClass != .compact, case .composer(let start) = router.sheet else { return }
+          if start != .blank { router.composing = (UUID(), start) }
+          router.sheet = nil
+          router.creating = true
+        }
+        .onChange(of: sizeClass) {
+          // A window made narrow has no room beside it, so Create carries on as a sheet.
+          guard sizeClass == .compact, router.creating else { return }
+          router.creating = false
+          router.sheet = .composer(.blank)
+        }
     }
   }
 #endif
@@ -119,14 +160,17 @@ struct RouteView: View {
     switch route {
     case .gallery, .item: GalleryRoutes(route: route)
     case .dream, .dreamProject, .taste: DreamRoutes(route: route)
+    case .dreamDiscards, .dreamProjects, .dreamSuggestions, .dreamSettings, .promptRules: DreamRoutes(route: route)
     case .chats, .chat, .newChat: ChatRoutes(route: route)
     case .browse, .civitai, .reddit, .find: BrowseRoutes(route: route)
-    case .library, .libraryItem: LibraryRoutes(route: route)
+    case .library, .libraryList, .libraryItem: LibraryRoutes(route: route)
+    case .shares, .itemLinks: SharesRoutes(route: route)
     case .iterate, .trail: IterateRoutes(route: route)
     case .comparisons, .comparison: CompareRoutes(route: route)
     case .storyboards, .storyboard: StoryboardRoutes(route: route)
     case .characters: CharacterRoutes(route: route)
-    case .settings: SettingsRoutes(route: route)
+    case .notifications: NotificationSettings()
+    case .settings, .settingsPage: SettingsRoutes(route: route)
     case .web(let page): StudioWebView(page: page)
     }
   }
@@ -142,6 +186,8 @@ private struct SheetView: View {
     case .collections(let ids): CollectionPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .character(let start): CharacterWizard(start: start)
+    case .strengths(let id): StrengthTest(id: id)
     }
   }
 }
