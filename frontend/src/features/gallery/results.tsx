@@ -20,14 +20,14 @@ import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { useObserved } from "../../queries/observed";
+import { useObserved, useObservedPages } from "../../queries/observed";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { page, TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
-import { filterOf, narrowed, pileFilter } from "./filters";
+import { filterOf, meaningFilter, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
@@ -125,6 +125,19 @@ export function Results(props: {
     () => setPile(props.kind),
   );
   const review = () => c().view === "review";
+  // What the search describes follows what its words find, once all of that has loaded, so it never
+  // holds that up.
+  const meaning = createMemo(
+    () =>
+      !ids().length && list.isSuccess && !list.isPlaceholderData && !list.hasNextPage
+        ? meaningFilter(props.kind)
+        : undefined,
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  const described = useObservedPages(() => ({
+    ...queries.media(meaning() ?? filterOf(props.kind, c(), transient(props.kind))),
+    enabled: !!meaning(),
+  }));
   createEffect(
     () => (review() ? [] : items()),
     (list) => warmPlaceholders([...list]),
@@ -133,11 +146,19 @@ export function Results(props: {
     if (review()) return [];
     const from = opened(),
       dealtIds = new Set(fanned().map((m) => m.id));
-    return items().map((item) => ({
-      type: "media" as const,
-      item,
-      ...(dealtIds.has(item.id) && { from }),
-    }));
+    const worded = items(),
+      listed = new Set(worded.map((m) => m.id));
+    const more = (meaning() && described.data?.pages.flatMap((p) => p.items ?? [])) || [];
+    return [
+      ...worded.map((item) => ({
+        type: "media" as const,
+        item,
+        ...(dealtIds.has(item.id) && { from }),
+      })),
+      ...more
+        .filter((m) => !listed.has(m.id))
+        .map((item) => ({ type: "media" as const, item, under: "Similar" })),
+    ];
   });
   // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
   // other pages' code and data are fetched, so they don't compete with the first screen.
@@ -236,6 +257,9 @@ export function Results(props: {
             {/* Similar's item has no vector yet; the list refreshes itself once it has. */}
             <Match when={list.data?.pages[0]?.pending}>
               <Empty>Not Ready Yet</Empty>
+            </Match>
+            <Match when={meaning() && described.isLoading}>
+              <LoadingState label="Searching" />
             </Match>
             <Match when={narrowed(props.kind)}>
               <Empty>No Matches</Empty>

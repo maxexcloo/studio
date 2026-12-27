@@ -175,6 +175,7 @@ export function Grid(props: GridProps) {
         line,
         square: even && !large,
         even: even && large,
+        label: scaled(HEADING[large ? 1 : 0]),
       }),
     );
     // A pile dealt out or folded moves the tiles on from where they were.

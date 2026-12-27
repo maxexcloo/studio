@@ -90,11 +90,11 @@
 #   civitai-token-env: STUDIO_AGENT_CIVITAI_TOKEN
 
 # # The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud
-# # plugin's, which sends thumbnails, prompts and captions off this server.
+# # plugin's, which sends thumbnails, prompts, captions and gallery searches off this server.
 # models:
 #   # Captions, describes imports and reviews Dream. (app)
 #   vision: vision-chat
-#   # Finds Similar items and teaches Taste. (app)
+#   # Finds Similar items, searches the gallery by meaning and teaches Taste. (app)
 #   embedding: embedding-model
 
 # # How Studio treats generations that fail.
@@ -136,7 +136,7 @@
 #   captions: true
 #   # Titles new results from prompts until captioned. (app)
 #   titles: true
-#   # Makes gallery media findable by Similar. (app)
+#   # Makes gallery media findable by Similar and by meaning. (app)
 #   embeddings: true
 #   # Reviews Dream results and checks its images. (app)
 #   dream-reviews: true

@@ -317,6 +317,10 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=loose", items[0]), "", nil, 200)); got.Pending || len(got.Items) != 2 {
 		t.Fatalf("a ranked item is pending: %+v", got)
 	}
+	// A search nothing resembles lists nothing by meaning, rather than everything.
+	if got := apitest.ReadJSON[waiting](t, apitest.Request(t, f, "GET", "/api/media?q=zebra&meaning=true", "", nil, 200)); got.Pending || len(got.Items) != 0 {
+		t.Fatalf("found by meaning: %+v", got)
+	}
 
 	// Administrators hear what the pass has left once it stops.
 	apitest.Until(t, events, func(ev apitest.Event) bool {
