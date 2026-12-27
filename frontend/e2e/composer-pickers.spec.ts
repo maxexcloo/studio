@@ -117,20 +117,25 @@ test("Stacks saves the LoRAs that are on, and puts a saved or often liked stack 
   await naming.getByRole("textbox", { name: "Name", exact: true }).fill("Grainy");
   await naming.getByRole("button", { name: "Save", exact: true }).click();
   await expect(naming).toBeHidden();
-  if (!(await picker.isVisible())) await chip(page, /^LoRAs/).click();
-  const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
-  if (await adding.isVisible()) await adding.click();
-  await stacks.click();
+  // On a phone a stack applied shows in place of the choices, which hold the menu.
+  const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
+  const openStacks = async () => {
+    if (!(await picker.isVisible())) await chip(page, "LoRAs").click();
+    await expect(picker).toBeVisible();
+    const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
+    if (await adding.isVisible()) await adding.click();
+    await stacks.click();
+  };
+  await openStacks();
   await page.getByRole("menuitem", { name: /^Ink Wash \+ Soft Light/ }).click();
-  await expect(chip(page, "LoRAs · 2")).toBeVisible();
-  if (!(await picker.isVisible())) await chip(page, "LoRAs · 2").click();
-  if (await adding.isVisible()) await adding.click();
-  await stacks.click();
+  await expect(stack.getByRole("listitem")).toHaveCount(2);
+  await openStacks();
   await page
     .getByRole("menuitem", { name: /^Grainy/ })
     .first()
     .click();
-  await expect(chip(page, "LoRAs · 1")).toBeVisible();
+  await expect(stack.getByRole("listitem")).toHaveCount(1);
+  await expect(stack).toContainText("Film Grain");
 });
 
 test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({

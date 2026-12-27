@@ -12,7 +12,7 @@ import (
 // at its newest like's strengths, and saved stacks outlast a reset.
 func TestLoRAStacksAreSavedAndSuggestedFromLikes(t *testing.T) {
 	t.Parallel()
-	f := apitest.Studio(t, t.TempDir(), "")
+	f := actionStudio(t)
 	made := 0
 	add := func(verdict string, strength float64, names ...string) {
 		made++
