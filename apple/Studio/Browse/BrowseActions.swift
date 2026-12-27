@@ -395,10 +395,11 @@ struct FindKeeping: View {
 struct ProjectMenu: View {
   @Environment(Session.self) private var session
   let finds: [Find]
+  var title = "Add to Project"
 
   var body: some View {
     let browse = session.browse
-    Menu("Add to Project", systemImage: "folder.badge.plus") {
+    Menu(title, systemImage: "folder.badge.plus") {
       ForEach(browse.projects, id: \.id) { project in
         Button(project.name) { Task { await browse.add(finds, to: project) } }
       }

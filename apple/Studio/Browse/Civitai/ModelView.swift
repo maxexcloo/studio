@@ -301,7 +301,7 @@ private struct SampleStrip: View {
   let version: CivitaiModelVersion
   let open: (CivitaiVersionImage) -> Void
 
-  private let height = 320.0
+  private let height = 260.0
 
   var body: some View {
     ScrollView(.horizontal) {

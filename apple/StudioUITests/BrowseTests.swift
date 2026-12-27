@@ -39,7 +39,7 @@ final class BrowseTests: XCTestCase {
     app.buttons["Details"].firstMatch.tap()
     pause(2)
     keep("civitai-details")
-    app.buttons["Details"].firstMatch.tap()
+    closeDetails()
     pause()
     back()
     pause()
@@ -74,6 +74,76 @@ final class BrowseTests: XCTestCase {
     keep("review-undone")
   }
 
+  func testCivitaiMore() {
+    open("Civitai")
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("https://civitai.com/models/101\n")
+    pause(3)
+    keep("model-lora")
+    app.swipeUp()
+    pause()
+    keep("model-lora-below")
+    back()
+    app.segmentedControls.buttons["Images"].tap()
+    XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
+    tiles.element(boundBy: 0).tap()
+    pause(2)
+    app.buttons["Like"].firstMatch.tap()
+    app.buttons["Details"].firstMatch.tap()
+    pause(2)
+    app.swipeUp()
+    pause()
+    keep("details-models")
+    let clone = app.buttons["Clone…"].firstMatch
+    for _ in 0..<4 where !(clone.exists && clone.isHittable) {
+      app.swipeUp()
+      pause()
+    }
+    keep("details-lower")
+    if clone.exists {
+      clone.tap()
+      pause(3)
+      keep("clone")
+      app.buttons["Cancel"].firstMatch.tap()
+      pause()
+    }
+    if app.buttons["Recreate"].firstMatch.isHittable {
+      app.buttons["Recreate"].firstMatch.tap()
+      pause(3)
+      keep("recreate")
+    }
+  }
+
+  func testLooks() {
+    open("Civitai")
+    app.segmentedControls.buttons["Videos"].tap()
+    XCTAssert(tiles.firstMatch.waitForExistence(timeout: 20))
+    tiles.firstMatch.tap()
+    pause(3)
+    keep("video-viewer")
+    back()
+    app.segmentedControls.buttons["Reddit"].tap()
+    app.segmentedControls.buttons["All"].tap()
+    pause(2)
+    app.buttons["View"].firstMatch.tap()
+    pause()
+    app.buttons["Feed"].firstMatch.tap()
+    pause(2)
+    keep("feed")
+    app.swipeUp()
+    pause(3)
+    keep("feed-scrolled")
+    app.buttons["View"].firstMatch.tap()
+    pause()
+    app.buttons["Default"].firstMatch.tap()
+    pause()
+    app.buttons["places"].firstMatch.tap()
+    pause()
+    app.buttons["Hidden"].firstMatch.tap()
+    pause()
+    keep("hidden")
+  }
+
   func testReddit() {
     open("Reddit")
     keep("reddit")
@@ -88,7 +158,7 @@ final class BrowseTests: XCTestCase {
     app.buttons["Details"].firstMatch.tap()
     pause(2)
     keep("reddit-details")
-    app.buttons["Details"].firstMatch.tap()
+    closeDetails()
     pause()
     back()
     app.segmentedControls.buttons["Posts"].tap()
@@ -105,6 +175,8 @@ final class BrowseTests: XCTestCase {
 
   func testRedditSelectAndFeed() {
     open("Reddit")
+    app.segmentedControls.buttons["Media"].tap()
+    pause(2)
     app.buttons["View"].firstMatch.tap()
     pause()
     keep("reddit-view-menu")
@@ -116,12 +188,14 @@ final class BrowseTests: XCTestCase {
     app.buttons["Import"].firstMatch.tap()
     pause(4)
     keep("reddit-imported")
+    if app.buttons["Done"].exists { app.buttons["Done"].firstMatch.tap() }
+    pause()
     app.buttons["places"].firstMatch.tap()
     pause()
     app.buttons["New Feed…"].firstMatch.tap()
     pause()
     app.textFields["Name"].tap()
-    app.typeText("Landscapes")
+    app.typeText("Landscapes \(Int(Date.now.timeIntervalSince1970))")
     app.textFields["Add Subreddits"].tap()
     app.typeText("earthporn+pics\n")
     pause()
@@ -151,6 +225,15 @@ final class BrowseTests: XCTestCase {
     browse.tap()
     XCTAssert(tiles.firstMatch.waitForExistence(timeout: 30))
     pause(2)
+  }
+
+  /// Beside the picture where there is room, else over its lower half.
+  private func closeDetails() {
+    let button = app.buttons["Details"].firstMatch
+    if button.exists, button.isHittable { return button.tap() }
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.49)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    pause()
   }
 
   private func back() { app.navigationBars.buttons.firstMatch.tap() }

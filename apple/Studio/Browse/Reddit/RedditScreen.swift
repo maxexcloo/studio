@@ -41,6 +41,7 @@ struct RedditScreen: View {
       FindFooter(list: list)
     }
     .overlay { placeholder(list) }
+    .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
     .toolbar { toolbar(list) }
@@ -178,6 +179,7 @@ struct RedditScreen: View {
 
   private func header(_ list: FindList) -> some View {
     VStack(alignment: .leading, spacing: 8) {
+      if root { SitePicker() }
       if case .post = query.source {} else {
         Picker("Kind", selection: Binding { query.kind } set: { kind in
           reddit.choices.kind = kind
@@ -343,7 +345,6 @@ struct RedditScreen: View {
   // MARK: Places
 
   @ViewBuilder private var places: some View {
-    if root { SitePicker() }
     Section { ForEach(["", "/r/popular", "/r/all"], id: \.self) { place($0) } }
     let feeds = reddit.places
     Section {

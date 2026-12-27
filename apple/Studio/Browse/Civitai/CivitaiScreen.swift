@@ -36,6 +36,7 @@ struct CivitaiScreen: View {
       FindFooter(list: list)
     }
     .overlay { placeholder(list) }
+    .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
     .toolbar { toolbar(list) }
@@ -98,6 +99,7 @@ struct CivitaiScreen: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if root { SitePicker() }
       if !isIDs {
         Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
           .pickerStyle(.segmented)
@@ -255,7 +257,6 @@ struct CivitaiScreen: View {
 
   /// Everywhere on Civitai to go.
   @ViewBuilder private var places: some View {
-    if root { SitePicker() }
     Section {
       place("All", CivitaiQuery.Source.all, query.source == .all && query.creator.isEmpty)
       place("Following", .following, query.source == .following)

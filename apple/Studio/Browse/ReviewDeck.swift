@@ -71,7 +71,8 @@ struct ReviewDeck: View {
                 .offset(front ? move : .zero)
                 .rotationEffect(front && !still ? .degrees(move.width / 30) : .zero)
                 .scaleEffect(front ? 1 : 0.96)
-                .opacity(front || find.id == cards.dropFirst().first?.id ? 1 : 0)
+                // The next shows as the top one leaves, so a tall one never frames a wide one.
+                .opacity(front ? 1 : find.id == cards.dropFirst().first?.id ? min(1, hypot(move.width, move.height) / 120) : 0)
                 .allowsHitTesting(front)
                 .accessibilityHidden(!front)
             }
@@ -201,24 +202,15 @@ struct ReviewDeck: View {
   }
 
   private func actions(_ find: Find) -> some View {
-    HStack(spacing: 14) {
-      button("Edit…", "paintbrush", .primary) { Task { await browse.edit(find) } }
-      button("Recreate…", "arrow.clockwise", .primary) { Task { await browse.recreate(find) } }
-      Divider().frame(height: 28)
-      button("Dislike", "hand.thumbsdown", .red) { judge(find, .dislike) }
-      button("Like", "hand.thumbsup", .green) { judge(find, .like) }
-      button("Skip", "arrow.right", .orange) { judge(find, .skip) }
+    FindBar {
+      Button("Dislike", systemImage: "hand.thumbsdown") { judge(find, .dislike) }.tint(.red)
+      Button("Like", systemImage: "hand.thumbsup") { judge(find, .like) }.tint(.green)
+      Button("Skip", systemImage: "arrow.right") { judge(find, .skip) }.tint(.orange)
+      if find.pictures.first?.video == false { Button("Animate", systemImage: "film") { Task { await browse.animate(find) } } }
+      Button("Edit", systemImage: "paintbrush") { Task { await browse.edit(find) } }
+      Button("Recreate", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
     }
-    .padding(.vertical, 12)
-  }
-
-  private func button(_ title: String, _ symbol: String, _ tint: Color, _ run: @escaping () -> Void) -> some View {
-    Button(action: run) {
-      Label(title, systemImage: symbol).labelStyle(.iconOnly).font(.title2).foregroundStyle(tint).frame(width: 44, height: 44)
-    }
-    .buttonStyle(.glass)
-    .buttonBorderShape(.circle)
-    .help(title)
+    .padding(12)
   }
 
   @ViewBuilder private func more(_ find: Find) -> some View {

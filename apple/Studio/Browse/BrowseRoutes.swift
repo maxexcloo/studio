@@ -45,8 +45,10 @@ struct SitePicker: View {
   var body: some View {
     if session.sites.count > 1 {
       Picker("Site", selection: $site) { ForEach(session.sites) { Text($0.title) } }
-        .pickerStyle(.inline)
+        .pickerStyle(.segmented)
         .labelsHidden()
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 12)
     }
   }
 }

@@ -151,7 +151,7 @@ struct FindTile: View, Equatable {
   }
 
   private func mark(_ on: Bool) -> some View {
-    ZStack(alignment: .bottomTrailing) {
+    ZStack(alignment: .topTrailing) {
       Rectangle().fill(.black.opacity(on ? 0.3 : 0))
       Image(systemName: on ? "checkmark.circle.fill" : "circle")
         .font(.title3)

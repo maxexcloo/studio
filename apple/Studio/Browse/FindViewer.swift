@@ -78,7 +78,7 @@ struct FindViewer: View {
       if chrome, !details {
         VStack(spacing: 10) {
           caption
-          if sizeClass == .compact, let leaf { bar(leaf) }
+          if sizeClass == .compact, let leaf { FindBar { actions(leaf) }.padding(.horizontal, 12) }
         }
         .padding(.bottom, 8)
         .transition(.opacity)
@@ -181,47 +181,30 @@ struct FindViewer: View {
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let leaf {
       if sizeClass != .compact { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
-      ToolbarItem(placement: .primaryAction) {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button("Details", systemImage: "info.circle") { details.toggle() }
         Menu("More", systemImage: "ellipsis") { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
       }
     }
-  }
-
-  /// Everything done often, all in reach of a thumb on iPhone.
-  @ViewBuilder private func bar(_ leaf: FindLeaf) -> some View {
-    HStack(spacing: 0) {
-      actions(leaf)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .contentShape(.rect)
-    }
-    .labelStyle(.iconOnly)
-    .buttonStyle(.plain)
-    .font(.title3)
-    .padding(.horizontal, 6)
-    .frame(maxWidth: 480)
-    .glassEffect(.regular.interactive(), in: .capsule)
-    .padding(.horizontal, 16)
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   @ViewBuilder private func actions(_ leaf: FindLeaf) -> some View {
     let find = leaf.find
     let liked = browse.liked(find)
     Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
-      .foregroundStyle(liked ? AnyShapeStyle(.green) : AnyShapeStyle(.primary))
+      .tint(liked ? .green : nil)
       .sensoryFeedback(.selection, trigger: liked)
     Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
     if let id = browse.imported(find, leaf.index) {
-      Button("Show in Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
+      Button("Gallery", systemImage: "photo.on.rectangle") { session.router.open(.item(ItemRoute(id: id))) }
     } else {
       AsyncButton { await browse.importOne(find, leaf.index) } label: { Label("Import", systemImage: "square.and.arrow.down") }
     }
     if !leaf.picture.video {
-      Button("Animate…", systemImage: "film") { Task { await browse.animate(find, leaf.index) } }
+      Button("Animate", systemImage: "film") { Task { await browse.animate(find, leaf.index) } }
     }
-    Button("Edit…", systemImage: "paintbrush") { Task { await browse.edit(find, leaf.index) } }
-    Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
-    Button("Details", systemImage: "info.circle") { details.toggle() }
+    Button("Edit", systemImage: "paintbrush") { Task { await browse.edit(find, leaf.index) } }
+    Button("Recreate", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
   }
 
   private func step(_ by: Int) -> KeyPress.Result {
