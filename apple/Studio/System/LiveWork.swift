@@ -1,5 +1,6 @@
 #if os(iOS)
   import ActivityKit
+  import OSLog
   import StudioKit
   import SwiftUI
 
@@ -58,7 +59,11 @@
       if let activity {
         await Self.update(activity, content)
       } else if ActivityAuthorizationInfo().areActivitiesEnabled, UIApplication.shared.applicationState == .active {
-        activity = try? Activity.request(attributes: WorkAttributes(), content: content).id
+        do {
+          activity = try Activity.request(attributes: WorkAttributes(), content: content).id
+        } catch {
+          Logger(subsystem: "com.excloo.studio", category: "live").error("Live Activity refused: \(error)")
+        }
       }
     }
 

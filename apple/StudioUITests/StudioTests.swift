@@ -401,7 +401,12 @@ final class StudioTests: XCTestCase {
     field.typeText(String(title.prefix(18)))
     pause(4)
     keep("spotlight-item", of: home)
-    search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'fixture reply'")).firstMatch.tap()
+    if let folder = ProcessInfo.processInfo.environment["SHOTS"] {
+      try? search.debugDescription.write(toFile: folder + "/spotlight.txt", atomically: true, encoding: .utf8)
+    }
+    // The web's suggestions repeat what was typed, so the item is the last to hold its name.
+    let found = search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", String(title.prefix(18))))
+    found.element(boundBy: found.count - 1).tap()
     pause(5)
     keep("spotlight-opened", of: XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 15))
