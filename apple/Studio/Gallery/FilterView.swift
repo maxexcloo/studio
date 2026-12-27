@@ -31,6 +31,19 @@ struct FilterView: View {
             Text("Any").tag(Int?.none)
             ForEach(Self.ranges, id: \.0) { Text($0.1).tag(Optional($0.0)) }
           }
+          if query.kind == .video {
+            Picker("Length", selection: $query.length) {
+              Text("Any").tag(GalleryQuery.Length?.none)
+              ForEach(GalleryQuery.Length.allCases) { Text($0.title).tag(Optional($0)) }
+            }
+          }
+          if facets?.comparisons.isEmpty == false || query.compared != nil {
+            Picker("Comparison", selection: $query.compared) {
+              Text("Any").tag(Bool?.none)
+              Text("Compared").tag(Optional(true))
+              Text("Standalone").tag(Optional(false))
+            }
+          }
           if facets?.hasVersions == true || query.originals {
             Toggle("Originals Only", isOn: $query.originals)
           }
@@ -126,11 +139,12 @@ extension GalleryQuery {
   var facets: StudioRequest<StoreGalleryFacets> {
     API.getGalleryFilters(
       aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
-      comparisons: view == .comparisons ? "1" : nil, family: families, folded: view == .runs ? "1" : nil,
-      imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras, model: models,
+      comparison: compared.map { $0 ? "compared" : "standalone" }, comparisons: view == .comparisons ? "1" : nil, family: families, folded: view == .runs ? "1" : nil,
+      imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras,
+      maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
       origin: view.origin.map { [$0] } ?? origins, originals: originals ? "1" : nil,
       q: search.isEmpty ? nil : search, review: view == .archived ? "archived" : nil, size: sizes, tag: tags,
-      uploads: view == .uploads ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
+      uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
       viewed: viewed.map { $0 ? "true" : "false" })
   }
 }

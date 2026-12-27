@@ -75,6 +75,8 @@ nonisolated extension StoreIDs {
 struct ItemMenuRows {
   let making, rating, organising, sharing, record, deleting: [MenuRow]
 
+  var groups: [MenuGroup] { [making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) } }
+
   init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
     let router = session.router
     func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
@@ -117,6 +119,7 @@ struct ItemMenuRows {
       MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
     ]
     if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
+    if item.kind == "video" { sharing.append(.button("Save as GIF", "photo.stack") { session.saveGif(of: item) }) }
     if session.offers(.itemLinks(item.id)) { sharing.append(.button("Share Links", "link") { router.open(.itemLinks(item.id)) }) }
     self.sharing = sharing
     record = [
@@ -149,7 +152,7 @@ struct ItemMenu<Opening: View, Making: View>: View {
       MenuRows(rows: rows.making)
       making
     }
-    MenuGroups(groups: [rows.rating, rows.organising, rows.sharing, rows.record, rows.deleting].map { MenuGroup(rows: $0) })
+    MenuGroups(groups: Array(rows.groups.dropFirst()))
   }
 }
 

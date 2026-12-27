@@ -107,6 +107,8 @@ enum Sheet: Identifiable, Hashable {
   case moodboard([Int])
   case notes(Int)
   case report(Int)
+  /// An item beside its upscales.
+  case upscales(Int)
   case comparison(CompareStart)
   case character(CharacterStart)
   /// A LoRA's strengths, compared.

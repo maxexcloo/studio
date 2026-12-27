@@ -15,7 +15,8 @@ struct Shell: View {
     TabView(selection: $router.place) {
       ForEach(session.places) { place in
         Tab(place.title, systemImage: place.symbol, value: place) {
-          if place == .chat { ChatPlace() } else { PlaceView(place: place) }
+          Group { if place == .chat { ChatPlace() } else { PlaceView(place: place) } }
+            .task { router.showed(place) }
         }
       }
     }
@@ -64,6 +65,27 @@ extension View {
   func opensSheets(from router: Router) -> some View { modifier(OpensSheets(router: router)) }
 }
 
+/// Says what went wrong in the window in front, over its sheet when one is open: said from beneath, it would close the sheet.
+private struct SaysProblems: ViewModifier {
+  @Environment(Session.self) private var session
+  let router: Router
+  let inSheet: Bool
+
+  private var shown: Binding<Bool> {
+    Binding {
+      session.problem != nil && session.router === router && (router.sheet != nil) == inSheet
+    } set: { if !$0 { session.problem = nil } }
+  }
+
+  func body(content: Content) -> some View {
+    content.alert("Something Went Wrong", isPresented: shown, presenting: session.problem) { _ in
+      Button("OK") {}
+    } message: { problem in
+      Text(problem)
+    }
+  }
+}
+
 private struct OpensSheets: ViewModifier {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var phase
@@ -71,17 +93,13 @@ private struct OpensSheets: ViewModifier {
   @Environment(\.supportsMultipleWindows) private var windows
   @Bindable var router: Router
 
-  /// Only the window in front says what went wrong.
-  private var problem: Binding<Bool> {
-    Binding { session.problem != nil && session.router === router } set: { if !$0 { session.problem = nil } }
-  }
-
   func body(content: Content) -> some View {
     content
     .onAppear { if windows { session.openWindow = { openWindow(id: "item", value: $0) } } }
     .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
+        .modifier(SaysProblems(router: router, inSheet: true))
         .environment(session)
         .environment(router)
     }
@@ -89,11 +107,7 @@ private struct OpensSheets: ViewModifier {
       .modifier(OwnWindows(router: router))
     #endif
     .overlay(alignment: .top) { NoticeBanner() }
-    .alert("Something Went Wrong", isPresented: problem, presenting: session.problem) { _ in
-      Button("OK") {}
-    } message: { problem in
-      Text(problem)
-    }
+    .modifier(SaysProblems(router: router, inSheet: false))
     .environment(router)
     // Menus and actions open things in the window in front.
     #if os(macOS)
@@ -272,6 +286,7 @@ private struct SheetView: View {
     case .moodboard(let ids): Moodboard(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .upscales(let id): UpscaleCompare(id: id)
     case .comparison(let start): CompareSetup(start: start)
     case .character(let start): CharacterWizard(start: start)
     case .strengths(let id): StrengthTest(id: id)

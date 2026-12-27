@@ -12,6 +12,11 @@ struct GalleryView: View {
   @State private var changes = 0
   @State private var counts: StoreGalleryCounts?
   @State private var collections: [StoreCollection] = []
+  @State private var saves: [SavedView] = []
+  @State private var saved: SavedView?
+  @State private var naming: Naming?
+  @State private var name = ""
+  @State private var discarding: Discarding?
   @State private var filtering = false
   @State private var selection: Set<Int>?
   @State private var deleting: [Int]?
@@ -29,7 +34,15 @@ struct GalleryView: View {
   var body: some View {
     let list = list
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
-      .safeAreaBar(edge: .top, spacing: 0) { if root, selection == nil { views } }
+      .safeAreaBar(edge: .top, spacing: 0) {
+        if root, selection == nil { views } else if !query.similar.isEmpty, selection == nil { closeness }
+      }
+      .dropDestination(for: Incoming.self) { incoming, _ in session.bring(incoming) }
+      .onChange(of: session.brought) {
+        guard root, router === session.router, let item = session.brought else { return }
+        query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? query.kind, view: .uploads)
+        search = ""
+      }
       .safeAreaBar(edge: .bottom) {
         if selection != nil {
           SelectionBar(list: list, selection: $selection) { deleting = $0 }
@@ -70,6 +83,15 @@ struct GalleryView: View {
         default: break
         }
       }
+      .alert(naming?.title ?? "", isPresented: $naming.presence(), presenting: naming) { what in
+        TextField("Name", text: $name)
+        Button("Cancel", role: .cancel) {}
+        Button(what.title == "Save View" ? "Save" : "Rename") { finish(what) }
+      }
+      .alert(discarding?.title ?? "", isPresented: $discarding.presence(), presenting: discarding) { what in
+        Button("Cancel", role: .cancel) {}
+        Button("Delete", role: .destructive) { discard(what) }
+      } message: { Text($0.says) }
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .confirmationDialog(
@@ -184,7 +206,7 @@ struct GalleryView: View {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
-            Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
+            Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope && openView == nil) { query.view = scope }
           }
           if !collections.isEmpty {
             Menu {
@@ -192,13 +214,19 @@ struct GalleryView: View {
                 ForEach(collections, id: \.id) { Text($0.name).tag(GalleryScope.collection(id: $0.id, name: $0.name)) }
               }
               .pickerStyle(.inline)
+              if let open = collections.first(where: { $0.id == query.view.collection }) {
+                Button("Rename “\(open.name)”…", systemImage: "pencil") { ask(.collection(open), suggesting: open.name) }
+                Button("Delete “\(open.name)”…", systemImage: "trash", role: .destructive) { discarding = .collection(open) }
+              }
             } label: {
               Label(query.view.collection == nil ? "Collections" : query.view.title, systemImage: "folder")
             }
             .buttonStyle(.bordered)
             .tint(query.view.collection == nil ? .secondary : .accentColor)
           }
+          savedViews
           Divider().frame(height: 20)
+          ImportMenu()
           Button("Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.iterate) }
           if session.offers(.comparisons) {
             Button("Compare", systemImage: "rectangle.split.2x1") { router.open(.comparisons) }
@@ -212,7 +240,7 @@ struct GalleryView: View {
       }
       .scrollIndicators(.hidden)
       // An action rather than a view, so it reads as text beside the filled views.
-      Button("Select") { selection = [] }
+      Button { selection = [] } label: { Text("Select").frame(minHeight: 44).contentShape(.rect) }
         .buttonStyle(.borderless)
         .tint(.accentColor)
         .fontWeight(.medium)
@@ -223,8 +251,146 @@ struct GalleryView: View {
     .buttonBorderShape(.capsule)
     .tint(.secondary)
     .font(.subheadline)
-    .padding(.vertical, 6)
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .accessibilityIdentifier("gallery-views")
+  }
+
+  // MARK: Saved views
+
+  /// The saved view showing as it was saved.
+  private var openView: SavedView? { saved.flatMap { $0.shows(query) ? $0 : nil } }
+
+  private var savable: Bool {
+    query.narrowed || query.sort != .newest || [.imported, .uploads, .liked, .disliked].contains(query.view)
+  }
+
+  @ViewBuilder private var savedViews: some View {
+    let mine = saves.filter { $0.query.kind == query.kind }
+    let open = openView
+    if savable || !mine.isEmpty {
+      Menu {
+        ForEach(mine) { view in
+          Toggle(isOn: Binding { open?.id == view.id } set: { _ in show(view) }) {
+            Text(view.name)
+            Text(view.count, format: .number)
+          }
+        }
+        Section {
+          if open == nil, savable {
+            Button("Save View…", systemImage: "bookmark") { ask(.newView, suggesting: suggestedName) }
+            if let saved { Button("Update “\(saved.name)”", systemImage: "square.and.arrow.down") { keep(saved, as: saved.name) } }
+          }
+          if let open {
+            Button("Rename “\(open.name)”…", systemImage: "pencil") { ask(.view(open), suggesting: open.name) }
+            Button("Delete “\(open.name)”…", systemImage: "trash", role: .destructive) { discarding = .view(open) }
+          }
+        }
+      } label: {
+        Label(open?.name ?? "Saved Views", systemImage: open == nil ? "bookmark" : "bookmark.fill")
+      }
+      .tint(open == nil ? .secondary : .accentColor)
+      .accessibilityIdentifier("saved-views")
+    }
+  }
+
+  private var suggestedName: String {
+    let parts = [query.view == .all ? "" : query.view.title, query.rating?.title ?? "", query.length?.title ?? "", query.search]
+    let name = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    return name.isEmpty ? query.kind.title : name
+  }
+
+  private func show(_ view: SavedView) {
+    var next = view.query
+    next.seed = Int.random(in: 1..<1_000_000)
+    query = next
+    search = next.search
+    saved = view
+  }
+
+  private func ask(_ what: Naming, suggesting: String) {
+    name = suggesting
+    naming = what
+  }
+
+  private func finish(_ what: Naming) {
+    let name = name.trimmingCharacters(in: .whitespaces)
+    guard !name.isEmpty else { return }
+    switch what {
+    case .newView: keep(nil, as: name)
+    case .view(let view):
+      change { _ = try await session.send(API.putGalleryViews(view: view.id, body: HttpapiViewFormInput(filters: view.query.stored, name: name))) }
+    case .collection(let one):
+      change {
+        _ = try await session.send(API.putGalleryCollections(collection: one.id, body: HttpapiCollectionFormInput(name: name)))
+        query.view = .collection(id: one.id, name: name)
+      }
+    }
+  }
+
+  private func keep(_ view: SavedView?, as name: String) {
+    let body = HttpapiViewFormInput(filters: query.stored, name: name)
+    change {
+      let made = try await session.send(view.map { API.putGalleryViews(view: $0.id, body: body) } ?? API.postGalleryViews(body: body))
+      if let kept = SavedView(made) { show(kept) }
+    }
+  }
+
+  private func discard(_ what: Discarding) {
+    change {
+      switch what {
+      case .view(let view):
+        _ = try await session.send(API.deleteGalleryViews(view: view.id))
+        saved = nil
+      case .collection(let one):
+        _ = try await session.send(API.deleteGalleryCollections(collection: one.id))
+        query.view = .all
+      }
+    }
+  }
+
+  private func change(_ work: @escaping () async throws -> Void) {
+    Task {
+      await session.perform(work)
+      await count()
+    }
+  }
+
+  private enum Naming {
+    case newView
+    case view(SavedView)
+    case collection(StoreCollection)
+
+    var title: String {
+      switch self {
+      case .newView: "Save View"
+      case .view: "Rename View"
+      case .collection: "Rename Collection"
+      }
+    }
+  }
+
+  private enum Discarding {
+    case view(SavedView)
+    case collection(StoreCollection)
+
+    var title: String { if case .view = self { "Delete View" } else { "Delete Collection" } }
+
+    var says: String {
+      switch self {
+      case .view(let view): "\(view.name) is deleted; the gallery keeps its current filters."
+      case .collection(let one): "\(one.name) is deleted; its items stay in the gallery."
+      }
+    }
+  }
+
+  private var closeness: some View {
+    Picker("How Alike", selection: $query.closeness) {
+      ForEach(GalleryQuery.Closeness.allCases) { Text($0.title) }
+    }
+    .pickerStyle(.segmented)
+    .frame(maxWidth: 360)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 6)
   }
 
   private func offers(_ scope: GalleryScope) -> Bool {
@@ -239,7 +405,7 @@ struct GalleryView: View {
       ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { Text($0.title) }
     }
     .pickerStyle(.inline)
-    GridOptions()
+    GridOptions(query: $query)
   }
 
   /// Shuffling again deals a new order.
@@ -258,8 +424,10 @@ struct GalleryView: View {
   private func count() async {
     async let counts = session.send(API.getGalleryCounts(kind: query.kind.rawValue))
     async let collections = session.send(API.getGalleryCollections())
+    async let saves = session.send(API.getGalleryViews())
     if let counts = try? await counts { self.counts = counts }
     if let collections = try? await collections { self.collections = collections }
+    if root, let saves = try? await saves { self.saves = saves.compactMap(SavedView.init) }
   }
 }
 

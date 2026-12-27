@@ -164,7 +164,7 @@ nonisolated struct Draft: Codable, Hashable {
           sides.w, sides.h, among: ModelProfile.aspects(video: video, listed: model.aspects))
       }
       request.quality = quality.flatMap { model.qualities.contains($0) ? $0 : nil }
-      request.resolution = resolution.flatMap { model.resolutions.contains($0) ? $0 : nil }
+      request.resolution = resolution.flatMap { resolutions(of: model).contains($0) ? $0 : nil }
       if video, caps.audio == true, !sound { request.sound = false }
       return request
     }
@@ -191,5 +191,11 @@ nonisolated struct Draft: Codable, Hashable {
       request.upscaleSize = upscaleSize
     }
     return request
+  }
+
+  /// A cloud model's resolutions for this draft: a video that ends on a picture makes at most 720p.
+  func resolutions(of model: MediaModel) -> [String] {
+    let ends = model.caps.kind == "video" && sent(to: model.caps).contains { $0.role == .end }
+    return ends ? model.resolutions.filter { $0 != "1080p" } : model.resolutions
   }
 }

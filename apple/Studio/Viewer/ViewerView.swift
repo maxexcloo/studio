@@ -18,6 +18,9 @@ struct ViewerView: View {
   @State private var chrome = true
   @State private var details = false
   @State private var deleting = false
+  #if os(macOS)
+    @State private var shown = Shown()
+  #endif
 
   init(route: ItemRoute) {
     self.route = route
@@ -54,6 +57,9 @@ struct ViewerView: View {
       .overlay { if list.items.isEmpty { placeholder(list) } }
       .navigationTitle(item?.label ?? "")
       .toolbar { toolbar }
+      #if os(macOS)
+        .onChange(of: item, initial: true) { shown.item = item }
+      #endif
       .inspector(isPresented: $details) {
         if let item {
           DetailsView(item: item)
@@ -76,7 +82,13 @@ struct ViewerView: View {
       #endif
       .task { await list.load() }
       .task(id: current) { await viewed() }
-      .onChange(of: current) { list.focus = current }
+      #if os(iOS)
+        .onChange(of: current) { list.focus = current }
+      #else
+        // The grid behind catches up once the pages stop turning, so it takes no time from them.
+        .task(id: current) { if (try? await Task.sleep(for: .milliseconds(500))) != nil { list.focus = current } }
+        .onDisappear { list.focus = current }
+      #endif
       .confirmationDialog("Delete Item", isPresented: $deleting, titleVisibility: .visible) {
         Button("Delete", role: .destructive) { remove() }
       } message: {
@@ -140,29 +152,29 @@ struct ViewerView: View {
     }
   #endif
 
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    if let item {
-      #if os(macOS)
+  #if os(macOS)
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+      ForEach([[ItemAction.like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
         ToolbarItemGroup(placement: .primaryAction) {
-          ForEach([ItemAction.like, .dislike]) { ItemActionButton(action: $0, item: item) }
+          ForEach(actions) { ShownAction(action: $0, shown: shown) }
         }
         ToolbarSpacer(.fixed)
-        ToolbarItemGroup(placement: .primaryAction) {
-          ForEach([ItemAction.edit, .animate, .recreate, .upscale].filter { $0.suits(item, in: session) }) {
-            ItemActionButton(action: $0, item: item)
-          }
-        }
-        ToolbarSpacer(.fixed)
-        ToolbarItemGroup(placement: .primaryAction) {
-          ForEach([ItemAction.collect, .share]) { ItemActionButton(action: $0, item: item) }
-        }
-      #endif
+      }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Details", systemImage: "info.circle") { details.toggle() }
-        Menu("More", systemImage: "ellipsis") { ItemMenu(item: item) { deleting = true } }
+        Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
+        ShownMenu(shown: shown, deleting: $deleting)
       }
     }
-  }
+  #else
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+      if let item {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button("Details", systemImage: "info.circle") { details.toggle() }
+          Menu("More", systemImage: "ellipsis") { ItemMenu(item: item) { deleting = true } }
+        }
+      }
+    }
+  #endif
 
   private func step(_ by: Int) -> KeyPress.Result {
     guard let current, let index = list.index(of: current), list.items.indices.contains(index + by) else { return .ignored }
@@ -218,3 +230,34 @@ private struct ViewerPage: View {
     }
   }
 }
+
+#if os(macOS)
+  /// The item in view, read by each toolbar button for itself so that turning pages leaves the toolbar alone.
+  @Observable
+  private final class Shown {
+    var item: StoreMedia?
+  }
+
+  private struct ShownAction: View {
+    @Environment(Session.self) private var session
+    let action: ItemAction
+    let shown: Shown
+
+    var body: some View {
+      if let item = shown.item { ItemActionButton(action: action, item: item).disabled(!action.suits(item, in: session)) }
+    }
+  }
+
+  private struct ShownMenu: View {
+    @Environment(Session.self) private var session
+    let shown: Shown
+    @Binding var deleting: Bool
+
+    var body: some View {
+      MenuButton(title: "More", symbol: "ellipsis") {
+        shown.item.map { ItemMenuRows(item: $0, session: session) { deleting = true }.groups } ?? []
+      }
+      .help("More")
+    }
+  }
+#endif

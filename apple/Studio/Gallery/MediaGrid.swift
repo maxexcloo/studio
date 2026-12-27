@@ -6,8 +6,9 @@ import SwiftUI
 struct MediaGrid: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @Environment(\.zoomSpace) private var space
+  @Environment(\.zoomSpace) private var zoom
   @AppStorage("grid.columns") private var chosen = 0
+  @AppStorage("grid.whole") private var whole = false
 
   let list: MediaList
   @Binding var selection: Set<Int>?
@@ -16,18 +17,22 @@ struct MediaGrid: View {
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
 
+  private var differences: Bool { session.catalogue.preferences?.tileDifferences == .always }
+  private var compact: Bool { session.catalogue.preferences?.compactDays == true }
+
   var body: some View {
-    GeometryReader { whole in
+    GeometryReader { space in
       ZStack(alignment: .topLeading) {
         CollectionGrid(
           sections: sections,
-          list: list, session: session, columns: GridOptions.columns(chosen, width: whole.size.width),
-          insets: whole.safeAreaInsets, selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
+          list: list, session: session, columns: GridOptions.columns(chosen, width: space.size.width),
+          insets: space.safeAreaInsets,
+          look: TileLook(notes: list.notes, badges: session.catalogue.preferences?.tileBadges != .never, whole: whole), selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
           open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
-            .opensViewer(place.id, in: space)
+            .opensViewer(place.id, in: zoom)
             .offset(x: place.frame.minX, y: place.frame.minY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -35,11 +40,20 @@ struct MediaGrid: View {
       }
       .ignoresSafeArea()
     }
+    .task(id: Noted(differences: differences, days: compact, items: list.items.count, first: list.items.first?.id)) {
+      await list.annotate(differences: differences, days: compact)
+    }
+  }
+
+  private struct Noted: Equatable {
+    let differences, days: Bool
+    let items: Int
+    let first: Int?
   }
 
   private var sections: [GridSection] {
     let listed =
-      list.query.byDay
+      list.query.byDay && !compact
       ? list.days.map { GridSection(heading: .day($0.id), items: $0.items) }
       : [GridSection(heading: nil, items: Array(list.items.dropLast(list.similar.count)))]
     return list.similar.isEmpty ? listed : listed + [GridSection(heading: .similar, items: list.similar)]
@@ -127,14 +141,28 @@ extension StoreMedia {
 /// How large the grid's tiles are, kept on this device.
 struct GridOptions: View {
   @AppStorage("grid.columns") private var chosen = 0
+  @AppStorage("grid.whole") private var whole = false
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(Session.self) private var session
+  @Binding var query: GalleryQuery
 
   var body: some View {
+    let preferences = session.catalogue.preferences
     ControlGroup {
       Button("Larger Tiles", systemImage: "plus.magnifyingglass") { step(-1) }
       Button("Smaller Tiles", systemImage: "minus.magnifyingglass") { step(1) }
     }
+    Section {
+      Toggle("Whole Pictures", isOn: $whole)
+      Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
+      Toggle("Badges", isOn: Binding { preferences?.tileBadges != .never } set: { save(StorePreferencesInput(tileBadges: $0 ? .always : .never)) })
+      Toggle(
+        "Differences", isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
+      if query.kind == .image { Toggle("Upscales as Items", isOn: $query.upscales) }
+    }
   }
+
+  private func save(_ change: StorePreferencesInput) { session.catalogue.save(change) }
 
   private func step(_ by: Int) {
     let now = chosen == 0 ? (sizeClass == .compact ? 3 : 6) : chosen

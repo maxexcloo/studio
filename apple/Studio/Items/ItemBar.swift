@@ -53,8 +53,12 @@ struct ItemActionButton: View {
           versions = (try? await session.send(API.getMediaUpscales(id: item.id))) ?? []
         }
     case .share:
-      ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label))
-        .help("Share")
+      #if os(macOS)
+        ShareButton(file: MediaFile(item: item, client: session.account.client)).help("Share")
+      #else
+        ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label))
+          .help("Share")
+      #endif
     case .collect:
       Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections([item.id]) }
         .help("Add to Collection")
@@ -130,6 +134,7 @@ private struct BarLabelStyle: LabelStyle {
       configuration.icon.font(.system(size: 19)).frame(height: 22)
       configuration.title.font(.caption2).lineLimit(1)
     }
+    .padding(.horizontal, 5)
     .frame(minWidth: 58, minHeight: 52)
     .contentShape(.rect)
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)

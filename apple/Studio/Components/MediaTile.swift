@@ -6,16 +6,23 @@ struct MediaTile: View, Equatable {
   let item: StoreMedia
   let size: CGSize
   var selected: Bool?
+  var note: TileNote?
+  var badges = true
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
-    a.size == b.size && a.selected == b.selected && a.item == b.item
+    a.size == b.size && a.selected == b.selected && a.note == b.note && a.badges == b.badges && a.item == b.item
   }
 
   var body: some View {
     picture
-      .overlay(alignment: .bottomLeading) { mark }
-      .overlay(alignment: .bottomTrailing) { length }
-      .overlay(alignment: .topTrailing) { pile }
+      .overlay(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: -6) {
+          if badges { mark }
+          if let differs = note?.differs { Text(differs).lineLimit(1).badge() }
+        }
+      }
+      .overlay(alignment: .bottomTrailing) { if badges { length } }
+      .overlay(alignment: .topTrailing) { if badges { pile } }
       .overlay {
         if let selected { SelectionMark(on: selected) }
       }

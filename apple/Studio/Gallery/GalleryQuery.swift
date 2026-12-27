@@ -55,6 +55,48 @@ struct GalleryQuery: Hashable {
     }
   }
 
+  /// How long a clip is, in seconds.
+  enum Length: String, CaseIterable, Identifiable {
+    case short, medium, long, extended
+
+    var id: Self { self }
+
+    var title: String {
+      switch self {
+      case .short: "Under 6 s"
+      case .medium: "6 to 11 s"
+      case .long: "11 to 19 s"
+      case .extended: "More Than 19 s"
+      }
+    }
+
+    var from: Double? {
+      switch self {
+      case .short: nil
+      case .medium: 6.5
+      case .long: 11
+      case .extended: 19
+      }
+    }
+
+    var to: Double? {
+      switch self {
+      case .short: 6.5
+      case .medium: 11
+      case .long: 19
+      case .extended: nil
+      }
+    }
+  }
+
+  /// How alike Similar's items are.
+  enum Closeness: String, CaseIterable, Identifiable {
+    case close, similar, loose
+
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+  }
+
   var kind = Kind.image
   var view = GalleryScope.all
   var search = ""
@@ -65,7 +107,12 @@ struct GalleryQuery: Hashable {
   var viewed: Bool?
   /// How many days back it goes.
   var days: Int?
+  var length: Length?
+  /// Whether it was a comparison's side.
+  var compared: Bool?
   var originals = false
+  /// Whether each upscale has a tile of its own.
+  var upscales = false
   var models: [String] = []
   var families: [String] = []
   var loras: [String] = []
@@ -77,11 +124,13 @@ struct GalleryQuery: Hashable {
   var ids: [Int] = []
   /// Items like these, closest first.
   var similar: [Int] = []
+  var closeness = Closeness.similar
 
   /// How many filters narrow it, for the Filters button.
   var filters: Int {
     [models, families, loras, aspects, sizes, origins, tags].reduce(0) { $0 + $1.count }
       + (rating == nil ? 0 : 1) + (viewed == nil ? 0 : 1) + (days == nil ? 0 : 1) + (originals ? 1 : 0)
+      + (length == nil ? 0 : 1) + (compared == nil ? 0 : 1)
   }
 
   var narrowed: Bool { filters > 0 || !search.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -94,6 +143,7 @@ struct GalleryQuery: Hashable {
     query.search = search
     query.sort = sort
     query.seed = seed
+    query.upscales = upscales
     return query
   }
 
@@ -116,14 +166,18 @@ struct GalleryQuery: Hashable {
     }
     return API.getMedia(
       aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
+      comparison: compared.map { $0 ? "compared" : "standalone" },
       comparisons: view == .comparisons ? "1" : nil, cursor: cursor, family: families,
       folded: view == .runs ? "1" : nil, from: from, ids: asking == .ids ? "true" : nil,
       imported: view == .imported ? "1" : nil, kind: kind.rawValue, limit: String(limit), lora: loras,
-      meaning: asking == .meaning ? "true" : nil, model: models, origin: view.origin.map { [$0] } ?? origins,
+      maxDuration: length?.to.map { String($0) },
+      meaning: asking == .meaning ? "true" : nil, minDuration: length?.from.map { String($0) }, model: models, origin: view.origin.map { [$0] } ?? origins,
       originRef: view.ref, originals: originals ? "1" : nil, q: search.isEmpty ? nil : search,
       review: view == .archived ? "archived" : nil,
       seed: asking != .meaning && (sort == .shuffle || sort == .best) ? String(seed) : nil, set: view.run.map(String.init), similar: similar.map(String.init), size: sizes,
-      sort: asking == .meaning ? nil : sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil,
+      sort: asking == .meaning ? nil : sort.rawValue,
+      strictness: similar.isEmpty || closeness == .similar ? nil : closeness.rawValue, tag: tags,
+      uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil,
       verdict: view.rating?.rawValue ?? rating?.rawValue, viewed: viewed.map { $0 ? "true" : "false" })
   }
 
