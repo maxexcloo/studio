@@ -219,6 +219,7 @@ test.describe("On iOS", () => {
       );
     // It opens at its newest message, then the status-bar tap scrolls the anchored pane to its top.
     await expect.poll(paneTop).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(paneTop).toBe(0);
   });
