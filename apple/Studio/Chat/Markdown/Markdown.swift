@@ -12,6 +12,8 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     var header: [AttributedString]
     var rows: [[AttributedString]]
     var trailing: Set<Int>
+    /// How wide each column is.
+    var widths: [Double] = []
   }
 
   case text(AttributedString)
@@ -57,7 +59,7 @@ nonisolated enum Markdown {
     text.split(separator: "\n").count { $0.drop { $0 == " " }.hasPrefix("```") } % 2 == 1
   }
 
-  /// Maths in a line shows as code. A `$` can't open on a space or close before a digit, so prices stay text.
+  /// Marks maths in a line as code, whose words Markdown leaves alone. A `$` can't open on a space or close before a digit, so prices stay text.
   private static func inlineMaths(_ text: String) -> String {
     guard text.contains("$") || text.contains("\\(") else { return text }
     var fence = false
@@ -65,12 +67,15 @@ nonisolated enum Markdown {
       if line.drop(while: { $0 == " " }).hasPrefix("```") { fence.toggle() }
       guard !fence, !line.contains("`") else { return String(line) }
       return String(line)
-        .replacing(/\\\((.+?)\\\)/) { "`\($0.output.1.trimmingCharacters(in: .whitespaces))`" }
+        .replacing(/\\\((.+?)\\\)/) { "`\(maths)\(Maths.plain(String($0.output.1)))`" }
         .replacing(/\$(?![\s$])((?:\\.|[^\\$])+?)\$(?!\d)/) { match in
-          match.output.1.last == " " ? String(match.output.0) : "`\(match.output.1)`"
+          match.output.1.last == " " ? String(match.output.0) : "`\(maths)\(Maths.plain(String(match.output.1)))`"
         }
     }.joined(separator: "\n")
   }
+
+  /// Comes first in code that is maths; it never shows.
+  private static let maths: Character = "\u{2061}"
 
   private static func parse(_ text: String) -> [MarkdownBlock] {
     guard text.contains(where: { !$0.isWhitespace }) else { return [] }
@@ -157,6 +162,12 @@ nonisolated enum Markdown {
       }
       if case .tableHeaderRow = kind?.kind { table.header = cells } else { table.rows.append(cells) }
     }
+    let font = PlatformFont.preferredFont(forTextStyle: .callout)
+    let bold = TextLook.with(font, bold: true)
+    table.widths = columns.indices.map { at in
+      let widest = table.rows.map { TextLook.width($0[at], font: font) }.max() ?? 0
+      return min(max(TextLook.width(table.header.indices.contains(at) ? table.header[at] : AttributedString(), font: bold), widest) + 1, 280)
+    }
     return .table(table)
   }
 
@@ -183,8 +194,10 @@ nonisolated enum Markdown {
     for run in leaves.flatMap({ leaf in leaf.text.runs.map { AttributedString(leaf.text[$0.range]) } }) {
       let kind = run.runs.first
       if kind?.imageURL.flatMap(studioItem) != nil { continue }
-      let intent = kind?.inlinePresentationIntent ?? []
-      var text = AttributedString(intent.contains(.softBreak) ? " " : intent.contains(.lineBreak) ? "\n" : String(run.characters))
+      var intent = kind?.inlinePresentationIntent ?? []
+      let formula = intent.contains(.code) && run.characters.first == maths
+      if formula { intent.remove(.code) }
+      var text = AttributedString(intent.contains(.softBreak) ? " " : intent.contains(.lineBreak) ? "\n" : String(formula ? run.characters.dropFirst() : run.characters[...]))
       let shown = intent.intersection([.code, .emphasized, .strikethrough, .stronglyEmphasized])
       if !shown.isEmpty { text.inlinePresentationIntent = shown }
       if intent.contains(.code) { text.backgroundColor = .secondary.opacity(0.15) }

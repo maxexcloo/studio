@@ -92,24 +92,7 @@ struct CivitaiScreen: View {
     }
     search = ""
     closeSearch()
-    switch link {
-    case .model(let id, let version): session.router.open(.find(.model(id, version: version)))
-    case .version(let id):
-      Task {
-        await session.perform {
-          guard let model = try await session.send(API.getCivitaiResources(version: [String(id)])).items.first else {
-            throw StudioError.refused(status: 404, message: "Couldn't open that model.")
-          }
-          session.router.open(.find(.model(model.modelId, version: id)))
-        }
-      }
-    case .media(let id):
-      var one = CivitaiQuery()
-      (one.tab, one.source) = (.images, .ids([id]))
-      session.router.open(.find(.viewer(.civitai(one), .media(id), index: 0)))
-    case .creator(let name): browse.open(.civitai(query.only(query.tab) { $0.creator = name }))
-    case .tag(let name): browse.open(.civitai(query.only(.models) { $0.tag = name }))
-    }
+    session.open(link, from: query)
   }
 
   /// Closes the field on iPhone and iPad, where it covers the listing's tools or takes the next tap; what it searched for shows above the tiles.
@@ -537,5 +520,29 @@ extension View {
     #else
       autocorrectionDisabled()
     #endif
+  }
+}
+
+extension Session {
+  /// Opens what a Civitai link names. A creator or a tag keeps the listing's own choices.
+  func open(_ link: CivitaiLink, from query: CivitaiQuery = CivitaiQuery()) {
+    switch link {
+    case .model(let id, let version): router.open(.find(.model(id, version: version)))
+    case .version(let id):
+      Task {
+        await perform {
+          guard let model = try await send(API.getCivitaiResources(version: [String(id)])).items.first else {
+            throw StudioError.refused(status: 404, message: "Couldn't open that model.")
+          }
+          router.open(.find(.model(model.modelId, version: id)))
+        }
+      }
+    case .media(let id):
+      var one = CivitaiQuery()
+      (one.tab, one.source) = (.images, .ids([id]))
+      router.open(.find(.viewer(.civitai(one), .media(id), index: 0)))
+    case .creator(let name): browse.open(.civitai(query.only(query.tab) { $0.creator = name }))
+    case .tag(let name): browse.open(.civitai(query.only(.models) { $0.tag = name }))
+    }
   }
 }

@@ -156,7 +156,9 @@ nonisolated struct BroughtFile: Transferable, Sendable {
     try data.write(to: url)
   }
 
-  init(from provider: NSItemProvider, as type: UTType) async throws {
+  init(from provider: NSItemProvider, as kind: UTType) async throws {
+    // The clipboard answers only for the exact types it holds, and UIKit's own image type isn't a file.
+    let type = provider.registeredContentTypes(conformingTo: kind).first { $0.preferredFilenameExtension != nil } ?? kind
     self = try await withCheckedThrowingContinuation { done in
       _ = provider.loadFileRepresentation(for: type) { file, _, error in
         done.resume(with: Result { if let file { try BroughtFile(copying: file) } else { throw error ?? CocoaError(.fileReadUnknown) } })
