@@ -325,7 +325,7 @@ export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; coun
       <Show when={spot().place !== SAVED && !spot().q && props.about?.description}>
         {(description) => (
           <Popup
-            title={props.about?.title || placeLabel(spot().place, props.reddit.places())}
+            title={placeLabel(spot().place, props.reddit.places())}
             placement="bottom-start"
             trigger={(p) => (
               <Button {...p} variant="ghost" size="sm" label="About" class="shrink-0">
@@ -334,7 +334,7 @@ export function Where(props: { reddit: Reddit; about?: RedditSubredditInfo; coun
             )}
           >
             {() => (
-              <p class="whitespace-pre-wrap text-sm leading-relaxed text-muted select-text">
+              <p class="break-words whitespace-pre-wrap text-sm leading-relaxed text-muted select-text">
                 {description()}
               </p>
             )}
