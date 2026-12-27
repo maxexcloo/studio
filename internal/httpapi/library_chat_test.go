@@ -190,7 +190,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				Size  string
 				Steps int `json:"num_inference_steps"`
 			}
-			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Size != "1024x1024" || body.Steps != 28 {
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Size != "2048x2048" || body.Steps != 28 {
 				http.Error(w, "missing Library defaults", 400)
 				return
 			}
