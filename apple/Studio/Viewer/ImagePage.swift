@@ -11,13 +11,18 @@ struct ImagePage: View {
   let zoom: () -> Void
 
   @State private var size = CGSize.zero
-  @State private var image: CGImage?
-  @State private var whole = false
-  @State private var failed = false
+  /// The picture read, and whose: the Mac shows one item after another in the same page.
+  @State private var read: (item: Int, image: CGImage)?
+  /// The item zoomed in on, and the one whose picture couldn't be read.
+  @State private var zoomed: Int?
+  @State private var failure: Int?
+
+  private var image: CGImage? { read?.item == item.id ? read?.image : nil }
+  private var whole: Bool { zoomed == item.id }
 
   var body: some View {
-    ZoomView(image: image, ratio: item.ratio, resets: !showing, tap: tap) {
-      whole = true
+    ZoomView(id: item.id, image: image, ratio: item.ratio, resets: !showing, tap: tap) {
+      zoomed = item.id
       zoom()
     }
       .background {
@@ -26,10 +31,10 @@ struct ImagePage: View {
         }
       }
       .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-      .task(id: Need(id: item.shown.id, size: size, whole: whole && showing)) { await load() }
-      .onChange(of: showing) { if !showing { whole = false } }
+      .task(id: Need(item: item.id, id: item.shown.id, size: size, whole: whole && showing)) { await load() }
+      .onChange(of: showing) { if !showing { zoomed = nil } }
       .overlay(alignment: .bottom) {
-        if failed {
+        if failure == item.id {
           Label("Can't load the full picture", systemImage: "wifi.exclamationmark")
             .font(.footnote)
             .padding(8)
@@ -44,7 +49,7 @@ struct ImagePage: View {
   }
 
   private struct Need: Equatable {
-    let id: Int
+    let item, id: Int
     let size: CGSize
     let whole: Bool
   }
@@ -63,15 +68,15 @@ struct ImagePage: View {
         media: item.shown.id, .file, pixels: CGSize(width: item.shown.width, height: item.shown.height), fill: false)
       : ImageRequest(media: item.shown.id, .display, pixels: screen, fill: false)
     if let ready = session.account.images.cached(request) {
-      image = ready
+      read = (item.id, ready)
       return
     }
     do {
-      image = try await session.account.images.image(request)
-      failed = false
+      read = (item.id, try await session.account.images.image(request))
+      failure = nil
     } catch is CancellationError {
     } catch {
-      failed = image == nil
+      if image == nil { failure = item.id }
     }
   }
 }

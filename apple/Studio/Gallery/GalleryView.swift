@@ -22,6 +22,7 @@ struct GalleryView: View {
   @State private var dating = false
   @State private var selection: Set<Int>?
   @State private var deleting: [Int]?
+  @State private var opened = OpenedGallery()
 
   /// When the app was left, and what finished before it returned, newest first.
   @State private var left: Date?
@@ -115,12 +116,15 @@ struct GalleryView: View {
         Button("Cancel", role: .cancel) {}
         Button("Delete", role: .destructive) { discard(what) }
       } message: { Text($0.says) }
-      .focusedSceneValue(
-        \.gallery,
-        OpenedGallery(
-          search: { searching = true }, filter: { filtering = true }, date: query.byDay ? { dating = true } : nil,
-          select: { selection = selection == nil ? [] : nil }, refresh: { Task { await list.reload() } })
-      )
+      .focusedSceneValue(\.gallery, opened)
+      .onChange(of: query, initial: true) { opened.dated = query.byDay }
+      .onAppear {
+        opened.search = { searching = true }
+        opened.filter = { filtering = true }
+        opened.date = { dating = true }
+        opened.select = { selection = selection == nil ? [] : nil }
+        opened.refresh = { Task { await self.list.reload() } }
+      }
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .sheet(isPresented: $dating) { DatePlaces(query: $query).readableSheet() }
