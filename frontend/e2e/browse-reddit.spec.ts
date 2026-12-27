@@ -266,14 +266,8 @@ test("One sort menu lists Reddit's usual sorts, then the rest A–Z, each ranked
   await expect(sortButton(page)).toHaveText("Hot");
   await sortButton(page).click();
   const times = ["Past Hour", "Today", "This Week", "This Month", "This Year", "All Time"];
-  await expect(page.getByRole("menuitemradio")).toHaveText([
-    "Hot",
-    "New",
-    "Controversial",
-    "Rising",
-    "Top",
-    ...times,
-  ]);
+  const want = ["Hot", "New", "Controversial", "Rising", "Top", ...times];
+  await expect(page.getByRole("menuitemradio")).toHaveText(want);
   await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
   await sortButton(page).click();
   await page.getByRole("menuitemradio", { name: "This Month", exact: true }).click();
