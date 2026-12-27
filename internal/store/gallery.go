@@ -643,13 +643,21 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 
 // A nil verdict undoes the latest change for this item.
 func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string) (Media, error) {
-	var item Media
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	item, _, err := s.Rate(ctx, account, id, verdict)
+	return item, err
+}
+
+// Rate is Verdict, also answering the verdict the item had, which a bulk Undo gives back.
+func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {
+			return err
+		}
 		var err error
 		item, err = SetVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
-	return item, err
+	return item, was, err
 }
 
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.

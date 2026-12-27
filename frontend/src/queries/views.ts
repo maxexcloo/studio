@@ -9,6 +9,7 @@ import type {
 // Saved views and collections: the gallery's named ways of narrowing the list.
 import { keys, queries } from "../data/core";
 import { optimistic, queryClient } from "./client";
+import { requestsOf } from "./media";
 
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
@@ -47,15 +48,16 @@ export const useAddToCollection = () =>
       collection?: string;
       name?: string;
       media: HttpapiCollectionMediaFormInput;
-    }) =>
-      api.request("POST /api/gallery/collections/{collection}/media", {
-        params: {
-          collection:
-            collection ??
-            (await api.request("POST /api/gallery/collections", { body: { name: name! } })).id,
-        },
-        body: media,
-      }),
+    }) => {
+      const into =
+        collection ??
+        (await api.request("POST /api/gallery/collections", { body: { name: name! } })).id;
+      for (const body of requestsOf(media))
+        await api.request("POST /api/gallery/collections/{collection}/media", {
+          params: { collection: into },
+          body,
+        });
+    },
   }));
 
 /** Changes the cached collection list at once; the undo restores it. */
@@ -96,15 +98,17 @@ export const useDeleteCollection = () => {
 };
 export const useRemoveFromCollection = () =>
   useMutation(() => ({
-    mutationFn: ({
+    mutationFn: async ({
       collection,
       media,
     }: {
       collection: string;
       media: HttpapiCollectionMediaFormInput;
-    }) =>
-      api.request("DELETE /api/gallery/collections/{collection}/media", {
-        params: { collection },
-        body: media,
-      }),
+    }) => {
+      for (const body of requestsOf(media))
+        await api.request("DELETE /api/gallery/collections/{collection}/media", {
+          params: { collection },
+          body,
+        });
+    },
   }));

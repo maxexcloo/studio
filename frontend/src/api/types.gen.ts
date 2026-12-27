@@ -3841,7 +3841,7 @@ export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runn
 
 export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
-export type HttpapiBulkResult = { "error"?: string; "id": number; };
+export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
 
 export type HttpapiCard = { "card": number; "freeBytes": number; "totalBytes"?: number; "waiting"?: number; };
 
