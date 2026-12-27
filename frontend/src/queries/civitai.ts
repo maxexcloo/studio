@@ -1,7 +1,7 @@
 import { type InfiniteData, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { CivitaiMediaPage, StudioResponse } from "../api/types.gen";
+import type { CivitaiMediaPage, StudioRequest, StudioResponse } from "../api/types.gen";
 import { type LibraryFileListing, libraryKeys, withDownload } from "../data/cache/library";
 import {
   civitaiKeys,
@@ -225,6 +225,26 @@ export const importCivitaiMedia = async (id: number) => {
   return saved;
 };
 /** Installs a LoRA version; `replaces` names the Library record it updates, which moves to it. */
+/** The runs waiting for the LoRAs they need to install. */
+export const useCivitaiRuns = (enabled: () => boolean) =>
+  useQuery(() => ({
+    ...civitaiQueries.runs(),
+    enabled: enabled(),
+    select: (r) => r.items ?? [],
+  }));
+/** Installs the LoRAs a run lacks and queues it once they land. */
+export const useCivitaiRunWhenReady = () =>
+  useMutation(() => ({
+    mutationFn: (body: StudioRequest<"POST /api/plugins/civitai/runs">) =>
+      api.request("POST /api/plugins/civitai/runs", { body }),
+    onSuccess: (list) => queryClient.setQueryData(civitaiKeys.runs, list),
+  }));
+export const useCancelCivitaiRun = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/plugins/civitai/runs/{id}", { params: { id: String(id) } }),
+    onSuccess: (list) => queryClient.setQueryData(civitaiKeys.runs, list),
+  }));
 export const useCivitaiInstall = () =>
   useMutation(() => ({
     mutationFn: (version: number | { id: number; replaces: string }) =>

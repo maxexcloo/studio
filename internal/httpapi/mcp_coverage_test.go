@@ -161,6 +161,8 @@ var reach = map[string]string{
 	"PUT /api/plugins/civitai/sync":                         "no: connecting a Civitai account takes its API key",
 	"DELETE /api/plugins/civitai/sync":                      "no: disconnecting a Civitai account forgets its API key",
 	"POST /api/plugins/civitai/model-versions/{id}/install": "civitai_install",
+	"POST /api/plugins/civitai/runs":                        "civitai_install",
+	"DELETE /api/plugins/civitai/runs/{id}":                 "civitai_install",
 	"POST /api/plugins/civitai/updates/check":               "civitai_install",
 
 	"POST /api/plugins/compare/comparisons":                                "variants",
