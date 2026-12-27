@@ -83,3 +83,24 @@ test("An audio clip's Recreate runs it again and opens it in the composer over t
   const composer = page.getByRole("dialog", { name: "Composer", exact: true });
   await expect(composer.getByRole("textbox").first()).toHaveValue(lyrics);
 });
+
+test("A song opens the video composer as its soundtrack, on a model that takes one @shared", async ({
+  page,
+  request,
+}) => {
+  const [song] = (
+    await generate(request, { prompt: unique("Slipway song"), instructions: "Folk" }, "done", {
+      kind: "audio",
+      model: "fixture-music",
+    })
+  ).results;
+  await open(page, `/audio/${song}`);
+  await viewerReady(page);
+  await action(page, "More").click();
+  await pick(page, "Reference in Composer");
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(
+    composer.getByRole("button", { name: "Preview Song", exact: true }).first(),
+  ).toBeVisible();
+  await expect(composer.getByRole("button", { name: /Fixture Video Frames/ })).toBeVisible();
+});
