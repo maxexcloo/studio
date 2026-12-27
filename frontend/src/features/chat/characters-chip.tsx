@@ -31,6 +31,7 @@ export function CharactersChip(props: {
     <PickerChip
       label="Characters"
       size="md"
+      tall
       panel
       shrink
       active={!!kept().length}

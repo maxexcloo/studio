@@ -132,6 +132,7 @@ export function FilterPopup(props: {
   return (
     <Popup
       title="Filters"
+      tall
       class={props.class ?? "w-96"}
       placement="bottom-end"
       actions={<UseDefault disabled={!(props.changed ?? props.active)} onClick={props.onReset} />}

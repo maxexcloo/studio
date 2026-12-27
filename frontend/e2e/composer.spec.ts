@@ -354,6 +354,13 @@ test("A small phone shows Generate without scrolling, but not while typing", asy
       ),
     )
     .toBe("367px");
+  // The prompt has all the room above the keyboard.
+  await expect
+    .poll(async () => {
+      const { y, height } = (await sheet.boundingBox())!;
+      return [Math.round(y), Math.round(height)];
+    })
+    .toEqual([40, 327]);
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(generate).toBeInViewport({ ratio: 1 });
 });

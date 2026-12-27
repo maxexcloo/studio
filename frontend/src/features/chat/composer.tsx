@@ -29,7 +29,7 @@ import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { CharactersChip } from "./characters-chip";
-import { askEdit, chatPrefs, draftPicked, saveChatPrefs, saveDraft } from "./current";
+import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs, saveDraft } from "./current";
 import { messagesOf } from "./keys";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
@@ -269,6 +269,8 @@ export function Composer(props: {
   // Tapping an assistant choice pill fills the input box without submitting so the message can be edited.
   createEffect(draftPicked, (picked) => {
     if (!picked || picked.chat !== props.id) return;
+    // Taken once, or it would come back after it was sent as the chat is opened again.
+    pickDraft(undefined);
     const current = text();
     const next =
       !current.trim() || current === lastPicked

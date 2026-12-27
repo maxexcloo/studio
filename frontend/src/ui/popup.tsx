@@ -2,7 +2,7 @@ import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show, untrack } from "solid-js";
 
-import { attached } from "../lib/ref";
+import { holdHeight } from "../lib/held";
 import { desktop } from "../lib/viewport";
 import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
@@ -19,7 +19,7 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
-  /** As a phone's sheet, full height from the start; as a popover as tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
+  /** As tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
   tall?: boolean;
   /**
    * As a popover, a fixed height for content that fills it and scrolls in parts of its own. Too wide
@@ -42,18 +42,6 @@ export function Popup(props: PopupProps) {
   const reopen = untrack(() => props.reopens) ? () => setOpen(true) : undefined;
   useOverlay(() => open() && (desktop() || !!props.floating), close, { reopen });
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
-  // The tallest a tall popover has been since it opened, as `--held`.
-  const hold = () =>
-    attached((el: HTMLElement) => {
-      let held = 0;
-      const observer = new ResizeObserver(() => {
-        if (!open()) return;
-        held = props.tall ? Math.max(held, el.offsetHeight) : 0;
-        el.style.setProperty("--held", `${held}px`);
-      });
-      observer.observe(el);
-      return () => observer.disconnect();
-    });
   return (
     <Show
       when={desktop() || props.floating}
@@ -106,7 +94,10 @@ export function Popup(props: PopupProps) {
           >
             {/* This frame sizes and clips rather than the popover, which holds the popups opened from inside it. */}
             <div
-              ref={hold()}
+              ref={holdHeight(
+                () => !!props.tall,
+                () => !open(),
+              )}
               class={[
                 "flex flex-col overflow-clip rounded-[inherit]",
                 // Over the composer it is never wider than it.
