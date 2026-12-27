@@ -24,6 +24,10 @@ export function shared<T>(read: () => T): () => T {
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
+/** Whether any of `queries` has yet to answer or fail once, so a page that shows them all together waits. */
+export const awaiting = (...queries: { isPending: boolean; failureCount: number }[]) =>
+  queries.some((q) => q.isPending && !q.failureCount);
+
 /** The one failure notice, for changes sent outside a mutation too. */
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));

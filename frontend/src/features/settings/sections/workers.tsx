@@ -1,4 +1,3 @@
-import { RefreshCw } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
@@ -14,12 +13,13 @@ import {
   useResumeModel,
   useServiceAction,
 } from "../../../queries/admin";
+import { awaiting } from "../../../queries/client";
 import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
+import { LoadingState } from "../../../ui/empty";
 import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Stats } from "../../../ui/stat-table";
@@ -67,228 +67,224 @@ export default function Workers() {
           // The page's title leads the row on a wide screen; a phone's header names it.
           <h2 class="hidden text-lg font-medium md:block">Workers</h2>
         }
-        tools={
-          <Button
-            variant="ghost"
-            label="Refresh"
-            onClick={() => {
-              void jobs.refetch();
-              void services.refetch();
-              void cards.refetch();
-            }}
-          >
-            <Icon of={RefreshCw} />
-          </Button>
-        }
       />
-      <Unfinished status="running" />
-      <Unfinished status="waiting" />
-      <Unfinished status="failed" />
-      <Group title="Generations">
-        <SwitchRow
-          label="Pause Generations"
-          hint="Running work finishes; nothing new starts."
-          checked={!!queue.data?.held}
-          onChange={(on) => hold.mutate(on)}
-        />
-        <For each={paused.data} keyed={(m) => m.model}>
-          {(m) => (
-            <Row
-              label={modelName(m().model)}
-              hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
-            >
-              <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
-                Resume
-              </Button>
-            </Row>
-          )}
-        </For>
-      </Group>
-      <Group title="Services">
-        <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
-          {(s) => (
-            <>
+      <Show
+        when={!awaiting(jobs, queue, paused, services, cards, models)}
+        fallback={<LoadingState label="Loading Workers" />}
+      >
+        <Unfinished status="running" />
+        <Unfinished status="waiting" />
+        <Unfinished status="failed" />
+        <Group title="Generations">
+          <SwitchRow
+            label="Pause Generations"
+            hint="Running work finishes; nothing new starts."
+            checked={!!queue.data?.held}
+            onChange={(on) => hold.mutate(on)}
+          />
+          <For each={paused.data} keyed={(m) => m.model}>
+            {(m) => (
               <Row
-                label={KINDS[s().id] ?? s().id}
-                hint={
-                  <Stats
-                    layout="inline"
-                    stats={[
-                      ["Running", s().running ? String(s().running) : undefined],
-                      ["Waiting", s().queued ? String(s().queued) : undefined],
-                      ["Failed", s().failed ? String(s().failed) : undefined],
-                      [
-                        "Models Loaded",
-                        s().models ? `${s().resident} of ${s().models}` : undefined,
-                      ],
-                    ]}
-                  />
-                }
+                label={modelName(m().model)}
+                hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
               >
-                <span class="text-sm text-muted">
-                  <ServiceState service={s()} />
-                </span>
-                <Show when={JOB_KINDS[s().id]}>
-                  {(kind) => (
-                    <>
-                      <Show when={runningOn(kind()) && s().resident > 0}>
+                <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
+                  Resume
+                </Button>
+              </Row>
+            )}
+          </For>
+        </Group>
+        <Group title="Services">
+          <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
+            {(s) => (
+              <>
+                <Row
+                  label={KINDS[s().id] ?? s().id}
+                  hint={
+                    <Stats
+                      layout="inline"
+                      stats={[
+                        ["Running", s().running ? String(s().running) : undefined],
+                        ["Waiting", s().queued ? String(s().queued) : undefined],
+                        ["Failed", s().failed ? String(s().failed) : undefined],
+                        [
+                          "Models Loaded",
+                          s().models ? `${s().resident} of ${s().models}` : undefined,
+                        ],
+                      ]}
+                    />
+                  }
+                >
+                  <span class="text-sm text-muted">
+                    <ServiceState service={s()} />
+                  </span>
+                  <Show when={JOB_KINDS[s().id]}>
+                    {(kind) => (
+                      <>
+                        <Show when={runningOn(kind()) && s().resident > 0}>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            aria-label={`Stop ${KINDS[s().id]}`}
+                            title="Stops every job running on this service."
+                            onClick={() =>
+                              act.mutate({
+                                service: s().id,
+                                action: "stop",
+                              })
+                            }
+                          >
+                            Stop
+                          </Button>
+                        </Show>
                         <Button
                           size="sm"
                           variant="secondary"
-                          aria-label={`Stop ${KINDS[s().id]}`}
-                          title="Stops every job running on this service."
+                          aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
+                          title={
+                            s().paused
+                              ? "Starts the waiting jobs again, in order."
+                              : "Pauses new jobs while running ones finish."
+                          }
                           onClick={() =>
                             act.mutate({
                               service: s().id,
-                              action: "stop",
+                              action: s().paused ? "resume" : "pause",
                             })
                           }
                         >
-                          Stop
+                          {s().paused ? "Resume" : "Pause"}
                         </Button>
-                      </Show>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
-                        title={
-                          s().paused
-                            ? "Starts the waiting jobs again, in order."
-                            : "Pauses new jobs while running ones finish."
-                        }
-                        onClick={() =>
-                          act.mutate({
-                            service: s().id,
-                            action: s().paused ? "resume" : "pause",
-                          })
+                      </>
+                    )}
+                  </Show>
+                </Row>
+                <For each={inUse(s().id)} keyed={(m) => m.id}>
+                  {(m) => (
+                    <Row
+                      class="pl-4"
+                      label={modelName(m().id)}
+                      hint={m().state === "loading" ? "Loading" : "Loaded"}
+                    >
+                      <Show
+                        when={m().state === "resident"}
+                        fallback={
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            title="Stops loading this model."
+                            onClick={() => unload(m().id, "unload")}
+                          >
+                            Stop Loading
+                          </Button>
                         }
                       >
-                        {s().paused ? "Resume" : "Pause"}
-                      </Button>
-                    </>
-                  )}
-                </Show>
-              </Row>
-              <For each={inUse(s().id)} keyed={(m) => m.id}>
-                {(m) => (
-                  <Row
-                    class="pl-4"
-                    label={modelName(m().id)}
-                    hint={m().state === "loading" ? "Loading" : "Loaded"}
-                  >
-                    <Show
-                      when={m().state === "resident"}
-                      fallback={
                         <Button
                           size="sm"
                           variant="secondary"
-                          title="Stops loading this model."
+                          title="Frees its GPU memory but keeps it ready to return quickly."
+                          onClick={() => unload(m().id, "park")}
+                        >
+                          Park
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          title="Frees all its memory; its next run loads it again."
                           onClick={() => unload(m().id, "unload")}
                         >
-                          Stop Loading
+                          Unload
                         </Button>
-                      }
-                    >
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Frees its GPU memory but keeps it ready to return quickly."
-                        onClick={() => unload(m().id, "park")}
+                      </Show>
+                    </Row>
+                  )}
+                </For>
+              </>
+            )}
+          </For>
+          <Show when={cards.data?.length}>
+            <Row
+              label="GPU Memory"
+              hint={
+                (cards.data?.[0]?.waiting ?? 0) > 0
+                  ? `${count(cards.data![0]!.waiting!, "request")} waiting for memory.`
+                  : undefined
+              }
+            >
+              <div class="flex flex-col items-end gap-2 text-sm text-muted tabular-nums">
+                <For each={cards.data!} keyed={(c) => c.card}>
+                  {(c) => {
+                    const total = () => c().totalBytes ?? 0;
+                    const used = () => Math.max(0, total() - c().freeBytes);
+                    const pct = () => (total() > 0 ? Math.round((used() / total()) * 100) : 0);
+                    const waiting = () => c().waiting ?? 0;
+                    const tone = () => {
+                      if (total() > 0 && pct() >= 95) return "danger" as const;
+                      if (c().freeBytes <= 0 && waiting() > 0) return "danger" as const;
+                      if ((total() > 0 && pct() >= 85) || waiting() > 0) return "warning" as const;
+                      return "default" as const;
+                    };
+                    const cue = () => {
+                      if (c().freeBytes <= 0 && waiting() > 0) return "Stalled";
+                      if (total() > 0 && pct() >= 95) return "Full";
+                      if (total() > 0 && pct() >= 85) return "Tight";
+                      return "";
+                    };
+                    const cardName = () =>
+                      cards.data!.length > 1 ? `Card ${c().card}` : "GPU Memory";
+                    return (
+                      <Show
+                        when={total() > 0}
+                        fallback={
+                          <span>
+                            {cards.data!.length > 1 && `Card ${c().card} · `}
+                            {gib(c().freeBytes / 2 ** 30)} Free
+                            <Show when={cue()}>
+                              {(label) => (
+                                <span
+                                  class={tone() === "danger" ? " text-danger" : " text-warning"}
+                                >
+                                  {" "}
+                                  · {label()}
+                                </span>
+                              )}
+                            </Show>
+                          </span>
+                        }
                       >
-                        Park
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Frees all its memory; its next run loads it again."
-                        onClick={() => unload(m().id, "unload")}
-                      >
-                        Unload
-                      </Button>
-                    </Show>
-                  </Row>
-                )}
-              </For>
-            </>
-          )}
-        </For>
-        <Show when={cards.data?.length}>
-          <Row
-            label="GPU Memory"
-            hint={
-              (cards.data?.[0]?.waiting ?? 0) > 0
-                ? `${count(cards.data![0]!.waiting!, "request")} waiting for memory.`
-                : undefined
-            }
-          >
-            <div class="flex flex-col items-end gap-2 text-sm text-muted tabular-nums">
-              <For each={cards.data!} keyed={(c) => c.card}>
-                {(c) => {
-                  const total = () => c().totalBytes ?? 0;
-                  const used = () => Math.max(0, total() - c().freeBytes);
-                  const pct = () => (total() > 0 ? Math.round((used() / total()) * 100) : 0);
-                  const waiting = () => c().waiting ?? 0;
-                  const tone = () => {
-                    if (total() > 0 && pct() >= 95) return "danger" as const;
-                    if (c().freeBytes <= 0 && waiting() > 0) return "danger" as const;
-                    if ((total() > 0 && pct() >= 85) || waiting() > 0) return "warning" as const;
-                    return "default" as const;
-                  };
-                  const cue = () => {
-                    if (c().freeBytes <= 0 && waiting() > 0) return "Stalled";
-                    if (total() > 0 && pct() >= 95) return "Full";
-                    if (total() > 0 && pct() >= 85) return "Tight";
-                    return "";
-                  };
-                  const cardName = () =>
-                    cards.data!.length > 1 ? `Card ${c().card}` : "GPU Memory";
-                  return (
-                    <Show
-                      when={total() > 0}
-                      fallback={
-                        <span>
-                          {cards.data!.length > 1 && `Card ${c().card} · `}
-                          {gib(c().freeBytes / 2 ** 30)} Free
-                          <Show when={cue()}>
-                            {(label) => (
-                              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
-                                {" "}
-                                · {label()}
-                              </span>
-                            )}
-                          </Show>
-                        </span>
-                      }
-                    >
-                      <div class="flex flex-col items-end gap-1">
-                        <span>
-                          {cards.data!.length > 1 && `Card ${c().card} · `}
-                          {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
-                          <Show when={cue()}>
-                            {(label) => (
-                              <span class={tone() === "danger" ? " text-danger" : " text-warning"}>
-                                {" "}
-                                · {label()}
-                              </span>
-                            )}
-                          </Show>
-                        </span>
-                        <Meter
-                          label={`${cardName()} Used`}
-                          value={used()}
-                          max={total()}
-                          tone={tone()}
-                          class="w-40 max-w-full"
-                        />
-                      </div>
-                    </Show>
-                  );
-                }}
-              </For>
-            </div>
-          </Row>
-        </Show>
-      </Group>
+                        <div class="flex flex-col items-end gap-1">
+                          <span>
+                            {cards.data!.length > 1 && `Card ${c().card} · `}
+                            {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
+                            <Show when={cue()}>
+                              {(label) => (
+                                <span
+                                  class={tone() === "danger" ? " text-danger" : " text-warning"}
+                                >
+                                  {" "}
+                                  · {label()}
+                                </span>
+                              )}
+                            </Show>
+                          </span>
+                          <Meter
+                            label={`${cardName()} Used`}
+                            value={used()}
+                            max={total()}
+                            tone={tone()}
+                            class="w-40 max-w-full"
+                          />
+                        </div>
+                      </Show>
+                    );
+                  }}
+                </For>
+              </div>
+            </Row>
+          </Show>
+        </Group>
+      </Show>
     </>
   );
 }

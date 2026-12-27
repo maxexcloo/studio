@@ -447,7 +447,6 @@ test("Workers shows its services, Pause Generations, unfinished work and a way t
   await expect(
     page.getByRole("switch", { name: "Pause Generations", exact: true }),
   ).not.toBeChecked();
-  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();

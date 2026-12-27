@@ -11,12 +11,14 @@ const MAX_PULL = 96;
 
 /**
  * Touch pull-to-refresh bound to a scrollable pane or the document scroller. Only fires when every
- * scroller under the finger is at its top (`scrollTop === 0`).
+ * scroller under the finger is at its top (`scrollTop === 0`), and only from inside `within` where
+ * it is given, so a sheet open over a page that scrolls with the window doesn't pull the page.
  */
 export function usePullToRefresh(
   scroller: () => HTMLElement | undefined,
   onRefresh: () => unknown | Promise<unknown>,
   disabled: () => boolean = () => false,
+  within?: () => HTMLElement | undefined,
 ) {
   const [distance, setDistance] = createSignal(0);
   const [refreshing, setRefreshing] = createSignal(false);
@@ -31,6 +33,7 @@ export function usePullToRefresh(
       pullDown(
         target,
         {
+          from: (on) => !within || !!within()?.contains(on),
           start: () => {
             if (disabled() || refreshing()) return;
             setDistance(0);
@@ -71,7 +74,7 @@ export function PullIndicator(props: { distance: number; ready: boolean; refresh
       <div
         role="status"
         aria-live="polite"
-        class="pointer-events-none flex items-center justify-center overflow-hidden transition-[height] duration-150 ease-out"
+        class="pointer-events-none flex shrink-0 items-center justify-center overflow-hidden transition-[height] duration-150 ease-out"
         style={{ height: `${Math.round(props.refreshing ? 44 : props.distance)}px` }}
       >
         <div class="flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1 text-xs text-muted shadow-raised">

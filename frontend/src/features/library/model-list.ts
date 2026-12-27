@@ -3,6 +3,7 @@ import { createMemo, type Accessor } from "solid-js";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
+import { awaiting } from "../../queries/client";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
@@ -130,6 +131,7 @@ export function useModelList(
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return {
+    pending: () => awaiting(models, names, records, guides, usage),
     cards,
     types,
     options,

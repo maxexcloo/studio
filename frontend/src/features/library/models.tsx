@@ -23,6 +23,7 @@ import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
+import { awaiting } from "../../queries/client";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useDuplicates, useRadianceAction } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
@@ -30,7 +31,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
@@ -94,6 +95,7 @@ export function Models() {
   );
   const browse = useBrowseItems();
   const {
+    pending,
     cards,
     types,
     options,
@@ -128,8 +130,9 @@ export function Models() {
   const [merging, setMerging] = createSignal(false);
   const importRecord = useImportRecord("models");
   const selection = useSelection(() => cards().map((m) => m.id));
-  // The toolbar mounts with the page, and the lists in tasks of their own.
+  // The toolbar mounts with the page, and the lists after it, together once all they show is in.
   const framed = useFirstFrame();
+  const ready = () => framed() && !pending() && !awaiting(cloud);
   // The model's own items, A–Z, and its Radiance group's.
   const extras = (m: Card): MenuItem[] => [
     ...(output(m)
@@ -342,26 +345,22 @@ export function Models() {
         select={<SelectButton selection={selection} disabled={!cards().length} />}
       />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
-      <Show
-        when={cards().length}
-        fallback={
-          <Show
-            when={
-              FACETS.some((f) => filters()[f]) || !cloudModelRows(cloud.data, q(), type()).length
-            }
-          >
-            <Empty>
-              {q().trim() || type() || FACETS.some((f) => filters()[f])
-                ? "No Matches"
-                : "No Models"}
-            </Empty>
-          </Show>
-        }
-      >
+      <Show when={ready()} fallback={<LoadingState label="Loading Models" />}>
+        <Show
+          when={
+            !cards().length &&
+            (FACETS.some((f) => filters()[f]) || !cloudModelRows(cloud.data, q(), type()).length)
+          }
+        >
+          <Empty>
+            {q().trim() || type() || FACETS.some((f) => filters()[f]) ? "No Matches" : "No Models"}
+          </Empty>
+        </Show>
         <TypeGroups
-          rows={framed() ? cards() : []}
+          rows={cards()}
           typeOf={typeOf}
           familyOf={(m) => named(m.id)?.familyName}
+          after={<CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />}
         >
           {(m) => (
             <RecordRow
@@ -391,9 +390,6 @@ export function Models() {
             />
           )}
         </TypeGroups>
-      </Show>
-      <Show when={framed()}>
-        <CloudModels q={q()} type={type()} filtered={FACETS.some((f) => filters()[f])} />
       </Show>
       <Duplicates open={merging()} onClose={() => setMerging(false)} />
       <Selected selection={selection} total={cards().length}>
