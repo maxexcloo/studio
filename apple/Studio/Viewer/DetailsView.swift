@@ -33,7 +33,7 @@ struct DetailsView<Leading: View>: View {
       if !item.model.isEmpty {
         Section("Generation") {
           LabeledContent("Model") {
-            if let name = item.plainModel { Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery") } else { missing(item.model, "Removed Model") }
+            if let name = item.plainModel { Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery") } else { stored(item.model) }
           }
           if session.administrator {
             if let served = item.settings.served, !served.isEmpty, served != item.model {
@@ -53,7 +53,7 @@ struct DetailsView<Leading: View>: View {
               if let name = item.loraNames[lora.name] {
                 Button(name) { gallery { $0.loras = [lora.name] } }.help("Show in Gallery")
               } else {
-                missing(lora.name, "Removed LoRA")
+                stored(lora.name)
               }
             }
           }
@@ -73,10 +73,8 @@ struct DetailsView<Leading: View>: View {
     }
   }
 
-  /// What an item used that nothing names any more: its ID is for administrators alone.
-  private func missing(_ id: String, _ words: String) -> some View {
-    Text(session.administrator ? id : words).foregroundStyle(.secondary)
-  }
+  /// The ID of what nothing names any more, set so that it never reads as a name.
+  private func stored(_ id: String) -> some View { Text(id).monospaced().foregroundStyle(.secondary) }
 
   // MARK: Words
 

@@ -56,8 +56,8 @@ struct ItemFacts {
     let words = known([
       ("Title", item.title), ("Prompt", item.prompt), ("Negative", s.negative), ("Caption", item.caption),
       ("Tags", item.tags.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.joined(separator: ", ")), ("Notes", item.notes),
-      ("Model", administrator ? item.modelName : item.plainModel ?? (item.model.isEmpty ? "" : "Removed Model")),
-      ("LoRAs", s.loras.map { "\(item.loraNames[$0.name] ?? (administrator ? $0.name : "Removed LoRA")) \($0.strength.formatted())" }.joined(separator: ", ")),
+      ("Model", administrator ? item.modelName : item.plainModel ?? item.model),
+      ("LoRAs", s.loras.map { "\(item.loraNames[$0.name] ?? $0.name) \($0.strength.formatted())" }.joined(separator: ", ")),
     ])
     return (words + settings + file + (administrator ? timing : [])).map { "\($0.name): \($0.value)" }.joined(separator: "\n")
   }
