@@ -51,8 +51,9 @@ export function Side(props: {
   return (
     <section aria-label={props.side.label} class="flex min-w-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-start gap-1">
+        {/* Its facts follow its name where the line has room, else take their own. */}
+        <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <div class="flex min-w-0 items-start gap-1">
             <span class="line-clamp-2 min-w-0 break-words">{props.side.label}</span>
             <Show when={props.winner}>
               <Icon of={Trophy} class="mt-0.5 shrink-0 text-star" />
