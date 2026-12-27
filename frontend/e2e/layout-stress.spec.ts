@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, open, test } from "./fixtures";
+import { expect, isPhone, open, test } from "./fixtures";
 
 test.use({ serviceWorkers: "block" });
 
@@ -102,10 +102,9 @@ test("Viewer header, bars and Details hold unbroken titles, URLs, filenames and 
 
   const detailsBtn = header.getByRole("button", { name: "Details", exact: true });
   await detailsBtn.click();
-  const detailsRegion = page
-    .getByText(UNBROKEN_TITLE)
-    .first()
-    .locator("xpath=ancestor::div[contains(@class,'overflow-y-auto')][1]");
+  const detailsRegion = isPhone(page)
+    ? page.getByRole("dialog", { name: "Details", exact: true })
+    : page.getByRole("complementary", { name: "Details", exact: true });
   await expect(detailsRegion).toBeVisible();
   await expect(detailsRegion.getByText(UNBROKEN_FILE)).toBeVisible();
   await expectContained(page, detailsRegion);
@@ -169,7 +168,7 @@ test("Activity drawer holds unbroken prompts, long LoRAs and many references wit
   const queue = page.getByRole("dialog", { name: /^Activity/ });
   await expect(queue).toBeVisible();
   await queue.getByRole("button", { name: /^Image 1/ }).click();
-  await expect(queue.getByRole("img", { name: "Reference 8", exact: true })).toBeVisible();
+  await expect(queue.getByRole("img", { name: `Reference ${id}`, exact: true })).toHaveCount(8);
   await expectContained(page, queue);
   await expectButtonsInside(queue, queue);
 });
@@ -269,7 +268,7 @@ test("Dream video comparison side-picker stays clear of video controls and Dream
     expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(controlsBox.x + 1);
   }
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).first().click();
   const sheet = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText(aiNote)).toBeVisible();

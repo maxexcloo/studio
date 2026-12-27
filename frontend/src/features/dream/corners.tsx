@@ -62,7 +62,7 @@ export function Corners(props: {
                   corner(props.alone),
                   revealed(props.controls),
                   // Clips reserve room for video controls at the bottom right; images use the card's width.
-                  props.video ? "max-w-[calc(100%-13rem)]" : "max-w-[calc(100%-1.5rem)]",
+                  props.video ? "max-w-[calc(100%-14.5rem)]" : "max-w-[calc(100%-1.5rem)]",
                   "gap-1.5 px-4 text-sm",
                 ]}
               >
