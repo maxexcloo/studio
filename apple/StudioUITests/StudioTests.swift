@@ -298,6 +298,40 @@ final class StudioTests: XCTestCase {
     keep("running-result")
   }
 
+  /// Runs where the server holds a key for Apple's notifications, given as `SERVER`.
+  func testNotifications() throws {
+    try XCTSkipIf(Self.server.hasSuffix(":8799"), "The fixture has no Apple key")
+    app.launchArguments += ["-connect", Self.server]
+    app.launch()
+    XCTAssert(app.buttons["Activity"].firstMatch.waitForExistence(timeout: 20))
+    app.buttons["Activity"].firstMatch.tap()
+    XCTAssert(app.switches["Notify This Device"].firstMatch.waitForExistence(timeout: 10))
+    app.open(URL(string: "studio://settings/notifications")!)
+    let device = app.switches["This Device"].firstMatch
+    XCTAssert(device.waitForExistence(timeout: 5))
+    device.switches.firstMatch.tap()
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    pause(4)
+    keep("notifications")
+    XCTAssertEqual(device.value as? String, "1")
+  }
+
+  /// Opens the item a notification names. `Scripts/notify.sh` sends one while this waits.
+  func testNotificationTap() throws {
+    try XCTSkipIf(ProcessInfo.processInfo.environment["NOTIFIED"] == nil, "Needs a notification sent")
+    open()
+    XCUIDevice.shared.press(.home)
+    let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+      .descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Generation Finished'")).firstMatch
+    XCTAssert(banner.waitForExistence(timeout: 60))
+    keep("notification")
+    banner.tap()
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 10))
+    pause()
+    keep("notification-opened")
+  }
+
   private func make(_ prompt: String, run: String = UUID().uuidString) async throws {
     var request = URLRequest(url: URL(string: Self.server + "/api/jobs")!)
     request.httpMethod = "POST"

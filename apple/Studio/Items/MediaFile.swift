@@ -107,6 +107,11 @@ nonisolated extension MediaFile {
   var provider: NSItemProvider {
     let provider = NSItemProvider()
     provider.suggestedName = name
+    // Studio's own screens take the item itself rather than a copy of its file.
+    provider.registerDataRepresentation(for: .studioItem, visibility: .ownProcess) { [id] done in
+      done(Data(String(id).utf8), nil)
+      return nil
+    }
     provider.registerFileRepresentation(for: type, visibility: .all) { @Sendable done in
       nonisolated(unsafe) let done = done
       let work = Task {
