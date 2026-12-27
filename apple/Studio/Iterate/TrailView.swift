@@ -70,7 +70,8 @@ struct TrailView: View {
       }
     }
     .animation(.snappy, value: away)
-    .safeAreaBar(edge: .bottom) {
+    // Not a safeAreaBar: the Mac counts one twice when scrolled to the end.
+    .safeAreaInset(edge: .bottom, spacing: 0) {
       PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true) { with, count in
         let after = model?.latest ?? ""
         sent += 1

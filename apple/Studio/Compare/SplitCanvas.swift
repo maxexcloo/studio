@@ -199,7 +199,6 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
       Meter.watch("Split zoom")
-      zoomed()
       // A second finger makes it a pinch, so what the first did to the divider is undone.
       if drag.state == .began || drag.state == .changed {
         drag.isEnabled = false
@@ -207,6 +206,11 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
         divider = before
         place()
       }
+    }
+
+    /// The whole files take the pictures' place once the zoom rests, as swapping them costs frames.
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+      if scale > 1.001 { zoomed() }
     }
 
     func zoom(by factor: Double) {
@@ -218,7 +222,6 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
 
     private func zoom(to scale: Double, at point: CGPoint) {
       let scale = min(SplitControl.most, max(1, scale))
-      if scale > 1 { zoomed() }
       let size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
       animate { [self] in
         if scale == 1 {
@@ -229,6 +232,8 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
             animated: false)
         }
         place()
+      } then: { [self] in
+        if scale > 1 { zoomed() }
       }
     }
 
@@ -237,9 +242,12 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       if scroll.zoomScale > 1.001 { fit() } else { zoom(to: 2.5, at: gesture.location(in: frameView)) }
     }
 
-    private func animate(_ change: @escaping () -> Void) {
-      if UIAccessibility.isReduceMotionEnabled { return change() }
-      UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: change)
+    private func animate(_ change: @escaping () -> Void, then done: @escaping () -> Void = {}) {
+      if UIAccessibility.isReduceMotionEnabled {
+        change()
+        return done()
+      }
+      UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: change) { _ in done() }
     }
 
     private final class Half: UIImageView {
@@ -297,6 +305,7 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
     private var offset = CGPoint.zero
     private var dividing = false
     private var last = CGPoint.zero
+    private var resting: Task<Void, Never>?
 
     init(control: SplitControl) {
       self.control = control
@@ -336,12 +345,15 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, UserDefaults.standard.bool(forKey: "meter-split") else { return }
-        Task {
-          try? await Task.sleep(for: .seconds(6))
+        Task { [self] in
+          try? await Task.sleep(for: .seconds(5))
+          if let window, let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) {
+            window.setFrameOrigin(CGPoint(x: screen.visibleFrame.minX, y: screen.visibleFrame.maxY - window.frame.height))
+          }
+          try? await Task.sleep(for: .seconds(1))
           for name in ["Divider", "Split zoom", "Divider", "Split zoom"] {
             var time = 0.0
-            Meter.watch(name, for: 2.5) { [weak self] elapsed in
-              guard let self else { return }
+            Meter.watch(name, for: 2.5) { [self] elapsed in
               time += elapsed
               if name == "Divider" {
                 divider = 0.5 + 0.45 * sin(time * 4)
@@ -401,7 +413,11 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
     /// Zooms about a point, which stays under the pointer.
     private func zoom(by factor: Double, at point: CGPoint, animated: Bool = false) {
       let next = min(SplitControl.most, max(1, zoom * factor))
-      if next > 1 { zoomed() }
+      resting?.cancel()
+      if next > 1 {
+        // The whole files take the pictures' place once the zoom rests, as swapping them costs frames.
+        resting = Task { if (try? await Task.sleep(for: .milliseconds(200))) != nil { zoomed() } }
+      }
       let from = CGPoint(x: point.x - bounds.midX - offset.x, y: point.y - bounds.midY - offset.y)
       offset.x -= from.x * (next / zoom - 1)
       offset.y -= from.y * (next / zoom - 1)
