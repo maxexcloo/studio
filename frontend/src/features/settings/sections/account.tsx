@@ -122,18 +122,25 @@ export default function Account() {
               : undefined
           }
         />
-        <SwitchRow
-          label="Uncensored"
-          hint={`Offers uncensored models${[
-            hasPlugin(me, "taste") && "prompt ideas",
-            hasPlugin(me, "dream") && "Dream themes",
-          ]
-            .filter(Boolean)
-            .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
-            .join("")}.`}
-          checked={!!me.data?.access.features?.uncensoredModels}
-          onChange={(on) => uncensored.mutate(on)}
-        />
+        <Show
+          when={
+            me.data?.access.features?.uncensoredModels ||
+            me.data?.access.off?.includes("uncensoredModels")
+          }
+        >
+          <SwitchRow
+            label="Uncensored"
+            hint={`Offers uncensored models${[
+              hasPlugin(me, "taste") && "prompt ideas",
+              hasPlugin(me, "dream") && "Dream themes",
+            ]
+              .filter(Boolean)
+              .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
+              .join("")}.`}
+            checked={!!me.data?.access.features?.uncensoredModels}
+            onChange={(on) => uncensored.mutate(on)}
+          />
+        </Show>
         <Show when={me.data?.access.features?.uncensoredModels}>
           <SwitchRow
             label="Uncensored Writing"

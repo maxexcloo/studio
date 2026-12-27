@@ -4273,7 +4273,7 @@ export type SharesSharedMessage = { "media": Array<SharesSharedItem> | null; "ro
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
-export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
+export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; "off"?: Array<string>; };
 
 export type StoreAccessChange = { "accountId": number; "groupId": string; };
 

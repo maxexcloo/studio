@@ -26,11 +26,11 @@ func TestUncensoredPresetsHideWithoutAccess(t *testing.T) {
 		}
 	}
 	want("PATCH", `{"chatPresets":[{"name":"Helper","model":"m"},{"name":"Open Helper","model":"m","uncensored":true}]}`, "Helper", "Open Helper")
-	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
 	want("GET", "", "Helper")
 	want("PATCH", `{"chatPresets":[{"name":"Brief Helper","model":"m"}]}`, "Brief Helper")
 	apitest.Request(t, f, "PATCH", path, `{"chatPresets":[{"name":"Other","model":"m","uncensored":true}]}`, nil, 403).Body.Close()
 	apitest.Request(t, f, "PATCH", path, `{"chatPresets":[{"name":"open helper","model":"m"}]}`, nil, 400).Body.Close()
-	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	want("GET", "", "Brief Helper", "Open Helper")
 }
