@@ -18,7 +18,7 @@ import { NEGATIVE, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
-/** The AI tools: Review Prompt and Enhance's level and add-ons, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
+/** The AI tools: Check Prompt First and Enhance's level and add-ons, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -73,7 +73,7 @@ function Tools() {
       close,
       (out) => {
         applyPatch(out.patch ?? {}, { review: review.first() || gen.reasons().length > 0 });
-        // With Review Prompt off the change runs at once.
+        // With Check Prompt First off the change runs at once.
         if (!review.first()) {
           setBusy("");
           flush();
@@ -118,7 +118,7 @@ function Tools() {
         {(close) => (
           <div class={CHOICES}>
             <Choice toggle on={review.first()} onClick={review.toggle}>
-              Review Prompt First
+              Check Prompt First
             </Choice>
             <hr class="my-1 border-separator" />
             <PickerHeading>Enhance Prompts</PickerHeading>

@@ -29,7 +29,7 @@ test("A chat opens the project it is attached to, whose results open in the gall
   await request.put(`/api/plugins/dream/chats/${chat.id}`, { data: { projectId: id } });
   await openChat(page, chat);
   await page.getByRole("button", { name: "More", exact: true }).first().click();
-  await pick(page, "Open Project");
+  await pick(page, "Open Dream Project");
   const sheet = page.getByRole("dialog", { name, exact: true });
   await expect(sheet).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`project=${id}$`));

@@ -404,7 +404,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 			j.Status == "failed" && !j.Retryable
 	})
 	if len(jobs) == 0 {
-		return nil, fmt.Errorf("%w: nothing in this run is held", ErrJobState)
+		return nil, fmt.Errorf("%w: nothing in this run is paused", ErrJobState)
 	}
 	if !switches {
 		if err := q.db.ReleaseGroupModels(ctx, a.ID, group, ""); err != nil {

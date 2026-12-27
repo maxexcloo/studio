@@ -149,7 +149,6 @@ export function CivitaiViewer(props: {
           <Recipe
             item={list()[i]!}
             mine={props.mine}
-            handoff={props.handoff}
             onModel={props.onModel}
             onLeave={props.onClose}
           />

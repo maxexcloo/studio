@@ -68,8 +68,8 @@ function useAnimateSettings() {
 }
 
 /**
- * How the assistant animates an item: at once, or, with Review Prompt on, from the motion prompt it
- * writes in the Review Prompt dialog. Without the assistant a motion runs as written.
+ * How the assistant animates an item: at once, or, with Check Prompt on, from the motion prompt it
+ * writes in the Check Prompt dialog. Without the assistant a motion runs as written.
  */
 export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
   const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;

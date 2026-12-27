@@ -1251,7 +1251,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -1339,7 +1339,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; "status"?: string; };
+    query: { "aspect"?: string; "cursor"?: string; "family"?: string; "format"?: string; "kind"?: string; "length"?: string; "lora"?: string; "model"?: string; "project"?: string; "seed"?: string; "sort"?: string; "source"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -3765,7 +3765,7 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "sources": Array<string> | null; };
 
 export type DreamDeleted = { "deleted": number; };
 

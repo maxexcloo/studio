@@ -1,4 +1,4 @@
-// Review Prompt: the assistant writes an item's prompt (a motion to animate, a change to recreate)
+// Check Prompt: the assistant writes an item's prompt (a motion to animate, a change to recreate)
 // in the open dialog, which also holds the menu's settings, and Run queues exactly the prompt shown.
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
@@ -18,7 +18,7 @@ const ReviewDialog = lazy(() => import("./review-dialog"));
 // Kept mounted with the last review, so the sheet plays its exit.
 const [review, setReview] = createSignal<Review>();
 const [open, setOpen] = createSignal(false);
-/** Opens Review Prompt, which writes the prompt at once and queues it on Run. */
+/** Opens Check Prompt, which writes the prompt at once and queues it on Run. */
 export const reviewPrompt = (r: Review) => {
   setReview(() => r);
   setOpen(true);

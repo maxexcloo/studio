@@ -232,18 +232,6 @@ export function DeckFilters() {
           .sort((a, b) => a.label.localeCompare(b.label)),
         onChange: (project) => savePrefs({ project }),
       });
-    if ((f?.setAside ?? 0) > 0 || prefs.status)
-      list.push({
-        title: "Status",
-        value: prefs.status,
-        required: true,
-        scale: true,
-        options: [
-          { value: "", label: "Ready" },
-          { value: "discarded", label: "Set Aside" },
-        ],
-        onChange: (status) => savePrefs({ status: status as DeckView["status"] }),
-      });
     return list;
   };
   const active = () => activeFilters(prefs);

@@ -292,7 +292,6 @@ export function CivitaiModel(props: Props) {
                   <Recipe
                     item={sample()}
                     mine={props.mine}
-                    handoff={props.handoff}
                     onModel={(id, version, name) => {
                       if (id !== props.open.id) return props.onModel(id, version, name);
                       page.setVersion(version);

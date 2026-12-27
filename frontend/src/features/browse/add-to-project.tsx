@@ -1,4 +1,4 @@
-// Add to Project: a Civitai, Reddit or gallery item, or a LoRA or model, as a source of a Dream project.
+// Add to Dream Project: a Civitai, Reddit or gallery item, or a LoRA or model, as a source of a Dream project.
 import { useNavigate } from "@solidjs/router";
 import { FolderKanban, Plus } from "lucide";
 
@@ -60,7 +60,7 @@ export function useAddSources() {
   };
 }
 
-/** Add to Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
+/** Add to Dream Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
 export function useAddToProject() {
   const me = useMe();
   const projects = useProjects(() => hasPlugin(me, "dream"));
@@ -90,7 +90,7 @@ export function useAddToProject() {
     hasPlugin(me, "dream")
       ? [
           {
-            label: "Add to Project",
+            label: "Add to Dream Project",
             icon: <Icon of={FolderKanban} />,
             items: [
               ...(projects.data ?? []).toSorted(byName).map((p) => ({

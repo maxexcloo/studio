@@ -29,7 +29,7 @@ import {
 } from "./state";
 
 const threadName = (t: { origin: string[]; ref: string }) =>
-  t.ref.startsWith("trail:") ? "Iterate" : t.origin.includes("dream") ? "Project" : "Chat";
+  t.ref.startsWith("trail:") ? "Session" : t.origin.includes("dream") ? "Project" : "Chat";
 
 /**
  * The thread the list is narrowed to. A chat's chip opens its runs, to narrow to one turn's

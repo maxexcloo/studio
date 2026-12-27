@@ -440,12 +440,12 @@ test("Users creates a user and deletes it @shared", async ({ page }) => {
   await expect(more).toHaveCount(0);
 });
 
-test("Workers shows its services, queue hold, unfinished work and a way to Radiance's models @shared", async ({
+test("Workers shows its services, Pause Generations, unfinished work and a way to Radiance's models @shared", async ({
   page,
 }) => {
   await open(page, "/administration/workers");
   await expect(
-    page.getByRole("switch", { name: "Hold Generations", exact: true }),
+    page.getByRole("switch", { name: "Pause Generations", exact: true }),
   ).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();

@@ -101,7 +101,6 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["status","cards","morning_picks","inbox","discards","estimate"],"description":"Read Dream's state, the deck's cards, Morning Picks (the best new cards since the last ones, what Dream learnt and models that earned no likes), the Inbox or the discarded results (with the reason where Dream set one aside itself), or, for administrators, about how many items fit in Dream's daily hours."},
 "window":{"type":"string","description":"estimate: hours to try, such as 22:00-06:00; Dream's own when left out."},
 "kind":{"enum":["image","video"],"description":"cards or discards: only this kind; cards defaults to both, discards to image."},
-"status":{"enum":["discarded"],"description":"cards: results Dream set aside itself, still discarded until you judge them."},
 "source":{"enum":`+string(sourcesEnum)+`,"description":"`+sourceDesc+`"},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
@@ -110,7 +109,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings", "suggest", "allocation", "reset_limit", "withdraw_failed", "keep_discard"),
 			InputSchema: plugin.Schema(judge, `"action"`), AdminSchema: plugin.Schema(judge+`,
-"account":{"type":"integer","description":"pause and resume: an administrator's hold on another account's Dream, by its ID from accounts."}`, `"action"`),
+"account":{"type":"integer","description":"pause and resume: an administrator's pause of another account's Dream, by its ID from accounts."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss, clear or ask for Inbox suggestions, change the user's Dream settings and allocation, and recover failed or discarded results."},
 		"delete_discards": {Title: "Delete Dream Discards", Mutates: true, Destructive: true, MCPOnly: true, Call: s.dreamTool("delete_discards"),
 			InputSchema: plugin.Schema(`"includeUnreviewed":{"type":"boolean","description":"Also delete results Dream set aside that have not been reviewed yet."}`, ""),
@@ -154,7 +153,6 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	var args struct {
 		Action            string                     `json:"action"`
 		Kind              string                     `json:"kind"`
-		Status            string                     `json:"status"`
 		Source            string                     `json:"source"`
 		Model             string                     `json:"model"`
 		Project           int64                      `json:"project"`
@@ -191,7 +189,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "estimate":
 		return s.estimate(ctx, a, estimateQuery{args.Window})
 	case "cards":
-		query := cardQuery{Kind: args.Kind, Status: args.Status, Source: args.Source, Model: args.Model, Sort: args.Sort}
+		query := cardQuery{Kind: args.Kind, Source: args.Source, Model: args.Model, Sort: args.Sort}
 		if args.Project != 0 {
 			query.Project = strconv.FormatInt(args.Project, 10)
 		}

@@ -86,7 +86,7 @@ export default function Workers() {
       <Unfinished status="failed" />
       <Group title="Generations">
         <SwitchRow
-          label="Hold Generations"
+          label="Pause Generations"
           hint="Running work finishes; nothing new starts."
           checked={!!queue.data?.held}
           onChange={(on) => hold.mutate(on)}
@@ -154,7 +154,7 @@ export default function Workers() {
                         title={
                           s().paused
                             ? "Starts the waiting jobs again, in order."
-                            : "Holds new jobs back while running ones finish."
+                            : "Pauses new jobs while running ones finish."
                         }
                         onClick={() =>
                           act.mutate({

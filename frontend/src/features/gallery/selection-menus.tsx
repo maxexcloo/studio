@@ -99,7 +99,7 @@ export const animateItems = (sel: Applied): MenuItem[] =>
   agreed(
     sel.actions.menus.animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep }),
     others(sel).map((m) => sel.actions.menus.animate(m, false)),
-  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
+  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Check Prompt)/.test(i.label));
 
 /** Edit's choices, each run on every selected image or clip; for images, Reference in Composer takes them all at once. */
 export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] => {
@@ -115,7 +115,7 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
       (i) =>
         (i.label === REFERENCE && sel.picked[0]?.kind === "image") ||
         (i.label !== REFERENCE &&
-          !i.label.startsWith("Review Prompt") &&
+          !i.label.startsWith("Check Prompt") &&
           !i.label.includes("Composer") &&
           i.label !== "Custom…" &&
           i.label !== "Paint Mask…"),

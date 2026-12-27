@@ -292,10 +292,10 @@ export function useHandoff(mine: Mine) {
         setBusy(false);
       }
     },
-    /** Add to Project for images and videos, each imported as it is added. */
+    /** Add to Dream Project for images and videos, each imported as it is added. */
     mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
     /**
-     * Add to Project for a model's version: the LoRA installed here, else installed first where the
+     * Add to Dream Project for a model's version: the LoRA installed here, else installed first where the
      * account may, else added as one the project goes without.
      */
     modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>

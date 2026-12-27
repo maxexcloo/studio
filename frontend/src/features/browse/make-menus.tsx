@@ -41,7 +41,7 @@ const asMedia = (b: Browsed): StoreMedia => ({
 });
 
 /**
- * Rows that import only once one is chosen: a setting (Length, Count, Review Prompt First…) changes
+ * Rows that import only once one is chosen: a setting (Length, Count, Check Prompt First…) changes
  * at once, and any other row imports the item, then runs the same row of the imported item's menu.
  * `ran` follows a row that keeps the item's own recipe, so not one the assistant writes.
  */

@@ -23,7 +23,7 @@ The composer sits under the gallery pages — and can also open over the viewer 
 - **References:** attach gallery items or uploaded files as pictures to edit from, a video's start and end frames, source video clips, sounds or a song.
 - **LoRAs:** stack LoRAs with individual strengths, automatic trigger words, and **Suggest LoRAs** to pick ones that fit your prompt. **Stacks** beside it saves the ones that are on, with their strengths, under a name to use again, and offers the combinations you like most often. **Test…** in Library makes one image at each of a LoRA's strengths and, once you pick a winner, an administrator can **Save Default Strength** from it.
 - **Audio:** generate speech using a model's built-in voices, library voices or a custom voice name with spoken delivery instructions, or generate music from lyrics and a style description.
-- **AI Tools:** **Enhance** rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. **Review Prompt First** lets you check or edit the rewritten prompt before generation starts, and a non-blocking review strip beneath an assistant rewrite suggests compatible LoRAs and concrete prompt changes without interrupting typing or Generate.
+- **AI Tools:** **Enhance** rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. **Check Prompt First** lets you check or edit the rewritten prompt before generation starts, and a non-blocking strip beneath an assistant rewrite suggests compatible LoRAs and concrete prompt changes without interrupting typing or Generate.
 - **Upscale:** in the composer's settings, automatically upscale each finished image.
 - **Speed & GPU Sharing:** on multi-GPU Radiance fleets where a model runs on either one card or across cards, choose **Speed** (`Automatic`, `Full Speed` or `Side by Side`) per run in the composer or for queued runs in Activity. `Full Speed` gives the run all cards alone; `Side by Side` keeps it on one card so local text stays responsive.
 - **Wildcards:** write `{red|blue|green}` in a prompt and each item takes one option, every option used before any repeats. A set seed repeats the same choices, a comparison's sides share theirs, and `\{` and `\}` keep braces as written.
@@ -70,7 +70,7 @@ Every item exposes the same action menus wherever it appears: gallery, viewer, C
 - **Upscale:** pick an upscaler model and factor, then inspect before and after under a split divider.
 - **Report:** flag faults such as hands or text so Studio can rerun with a targeted fix, or use **Inspect Image** to have a vision model check what went wrong.
 
-**Iterate** is built for multi-step refinement of a single picture. Describe each change and Studio rewrites the prompt and renders the next step. **Vary** tries several takes on a change at once, and **Continue From Here** branches from any earlier step without disturbing the original trail. Each trail has its own URL and can be searched, renamed and pinned.
+**Iterate** is built for multi-step refinement of a single picture. Describe each change and Studio rewrites the prompt and renders the next step. **Vary** tries several takes on a change at once, and **Continue From Here** branches from any earlier step without disturbing the original session. Each session has its own URL and can be searched, renamed and pinned.
 
 The viewer's **Details** panel shows an item's full version family from original through every derived step, along with what changed at each stage.
 
@@ -98,7 +98,7 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 ## Let Studio Work While You're Away
 
-**Dream** generates images and videos while Radiance is idle and deals them as a deck of cards (filterable by kind, source, model **Family** and project). **Accept** keeps a card neutrally, **Like** keeps it and teaches Taste, and **Dislike** moves it to **Discards** (with an optional reason). **Steer Dream Toward This** nudges upcoming ideas toward a card, and every card explains why Dream made it.
+**Dream** generates images and videos while Radiance is idle and deals them as a deck of cards (filterable by kind, source, model **Family** and project). **Accept** keeps a card neutrally, **Like** keeps it and teaches Taste, and **Dislike** moves it to **Discards** (with an optional reason), which also lists what Dream set aside itself and why, each still there to accept. **Steer Dream Toward This** nudges upcoming ideas toward a card, and every card explains why Dream made it.
 
 - **What It Makes:** fresh ideas, comparisons, short character series, new takes on items you liked (edited, animated, extended or remade on a better model) and **Long Videos** (`Off`, `Sometimes` or `Often` in Settings › Dream when a video model supports long clips). **Draft Videos First** animates pictures on a quick model and remakes the clips you like on a fuller one.
 - **Morning Picks:** the first time you open Studio after Upkeep's and Dream's hours, a line at the top of Dream opens up to ten of its best new results, without near-duplicates, with what it learnt from your verdicts and which models used time without earning a like. **More of This** keeps a pick and steers Dream toward it, **Less of This** discards it and steers away for two weeks, and pressing a pick deals it in the deck. Opening it rates nothing, and nothing shows when Dream made nothing new.
@@ -153,17 +153,17 @@ Studio refuses a job only when its words hold both a plainly sexual term and som
 
 ## How the Parts Work Together
 
-| From                       | You Can Go To                                                                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------------- |
-| Any gallery picture        | The composer, Iterate, Chat (Chat About This), a comparison, a collection, a Dream project      |
-| An Iterate step            | A new branch, a video, and everything any picture offers                                        |
-| A comparison               | The composer to change its setup, Iterate from any side, or the same comparison again           |
-| A chat                     | Its results in the gallery, the Dream project it follows, a tool call opened in the composer    |
-| A character                | The composer, or a new chat that keeps them                                                     |
-| A Dream card               | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction              |
-| A Dream project            | Its chats, its results in the gallery and its cards in Dream                                    |
-| A Civitai or Reddit find   | The gallery, the composer, Library (LoRAs) or a Dream project                                   |
-| A LoRA or model in Library | The composer, a comparison of the LoRA's strengths, what it made in the gallery                 |
-| An item's Details          | The chat, comparison, trail, project, post or page it came from, and every version made from it |
+| From                       | You Can Go To                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| Any gallery picture        | The composer, Iterate, Chat (Chat About This), a comparison, a collection, a Dream project        |
+| An Iterate step            | A new branch, a video, and everything any picture offers                                          |
+| A comparison               | The composer to change its setup, Iterate from any side, or the same comparison again             |
+| A chat                     | Its results in the gallery, the Dream project it follows, a tool call opened in the composer      |
+| A character                | The composer, or a new chat that keeps them                                                       |
+| A Dream card               | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction                |
+| A Dream project            | Its chats, its results in the gallery and its cards in Dream                                      |
+| A Civitai or Reddit find   | The gallery, the composer, Library (LoRAs) or a Dream project                                     |
+| A LoRA or model in Library | The composer, a comparison of the LoRA's strengths, what it made in the gallery                   |
+| An item's Details          | The chat, comparison, session, project, post or page it came from, and every version made from it |
 
 Ratings stay in sync across every screen. A like in Chat, a comparison winner and a card kept in Dream all appear in the gallery and guide what Taste, Dream and suggestions offer next.

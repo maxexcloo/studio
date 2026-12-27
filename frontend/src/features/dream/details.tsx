@@ -18,7 +18,6 @@ import { Details as ItemDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
-import { REASONS, type Reason } from "./verdict";
 
 /** A result's details, as the viewer gives them; a link in them leaves the sheet for its page. */
 const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (
@@ -171,12 +170,6 @@ export function Details(props: {
                 ["Failed", props.card.error && "Couldn't make every result."],
                 // A result names its model under Generation below.
                 ["Model", !props.media && modelOf(props.card, modelName)],
-                [
-                  "Set Aside",
-                  props.card.status === "decided" && props.card.passReason
-                    ? REASONS[props.card.passReason as Reason]
-                    : undefined,
-                ],
                 [
                   "Project",
                   props.project &&

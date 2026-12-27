@@ -30,7 +30,7 @@ test("Civitai images added to a project import and show in its Sources, and Remo
     .getByRole("toolbar", { name: "Selection", exact: true })
     .getByRole("button", { name: "More", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "Add to Project", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Dream Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
   await expect(page.getByText("Adding…", { exact: true })).toBeVisible();
   arrive();
@@ -61,7 +61,7 @@ test("Selected Reddit posts join a project together", async ({ page, request }) 
     .getByRole("toolbar", { name: "Selection", exact: true })
     .getByRole("button", { name: "More", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "Add to Project", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Dream Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
   const added = page.getByText(`Added to ${name}`);
   await expect(added).toBeVisible();
