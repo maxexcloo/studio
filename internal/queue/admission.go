@@ -192,7 +192,7 @@ func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) 
 
 // Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
-	prepared, err := q.checked(ctx, a, job, false)
+	prepared, err := q.checked(ctx, a, job, 0)
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if q.providers[job.Route()] == nil {
 		return job, ErrUnknownKind
 	}
-	return q.prepare(ctx, a, job, false)
+	return q.prepare(ctx, a, job, 0)
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
