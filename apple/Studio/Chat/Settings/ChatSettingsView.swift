@@ -72,7 +72,10 @@ private struct ChatSettingsForm: View {
   private func words(_ title: String, _ text: String?, edit: @escaping () -> Void) -> some View {
     Button(action: edit) {
       LabeledContent(title) {
-        Text(text?.split(separator: "\n").first.map(String.init) ?? "None").lineLimit(1)
+        HStack {
+          Text(text?.split(separator: "\n").first.map(String.init) ?? "None").lineLimit(1)
+          Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+        }
       }
       .contentShape(.rect)
     }
@@ -86,23 +89,28 @@ private struct ChatSettingsForm: View {
     if preset.everyone {
       label
     } else {
-      Button { sheet = .preset(preset.saved) } label: { label }.buttonStyle(.plain)
-        .contextMenu {
-          Button("Edit", systemImage: "pencil") { sheet = .preset(preset.saved) }
-          Button("Delete", systemImage: "trash", role: .destructive) { store.deletePreset(preset.name) }
-        }
+      VStack(alignment: .leading, spacing: 8) {
+        label
+        RowActions { changes(preset) }
+      }
+        .contextMenu { changes(preset) }
         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.deletePreset(preset.name) } }
     }
   }
 
+  @ViewBuilder private func changes(_ preset: ChatPreset) -> some View {
+    Button("Edit", systemImage: "pencil") { sheet = .preset(preset.saved) }
+    Button("Delete", systemImage: "trash", role: .destructive) { store.deletePreset(preset.name) }
+  }
+
   private func server(_ server: McpOutsideServer) -> some View {
-    HStack {
+    VStack(alignment: .leading, spacing: 8) {
       record(
         server.name, about: URL(string: server.address)?.host() ?? server.address,
-        flags: [server.default ? "New Chats" : "", server.shared ? "Everyone" : ""])
+        flags: server.mine ? [] : [server.default ? "New Chats" : "", server.shared ? "Everyone" : ""])
       // Another account's shared server is theirs to change.
       if server.mine {
-        Menu("More", systemImage: "ellipsis") {
+        RowActions {
           if session.administrator, !store.singleUser {
             Toggle("Offer to Everyone", systemImage: "person.2", isOn: Binding { server.shared } set: { on in
               Task { await store.change(API.putMcpServersShared(id: server.id, body: McpServerSharingInput(shared: on))) }
@@ -111,13 +119,11 @@ private struct ChatSettingsForm: View {
           Toggle("Tick for New Chats", systemImage: "checkmark.square", isOn: Binding { server.default } set: { on in
             Task { await store.change(API.putMcpServersDefault(id: server.id, body: McpServerDefaultInput(default: on))) }
           })
-          Section {
-            Button("Edit", systemImage: "pencil") { sheet = .server(server) }
-            Button("Tools…", systemImage: "wrench") { sheet = .tools(server) }
-          }
-          Section { Button("Remove", systemImage: "trash", role: .destructive) { removing = server } }
+          Button("Edit", systemImage: "pencil") { sheet = .server(server) }
+          Button("Tools…", systemImage: "wrench") { sheet = .tools(server) }
+          Button("Remove…", systemImage: "trash", role: .destructive) { removing = server }
         }
-        .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
+        .toggleStyle(.button)
       }
     }
   }

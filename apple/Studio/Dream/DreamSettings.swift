@@ -288,7 +288,7 @@ private struct SliderRow: View {
 
 extension View {
   /// Offers a changed setting's default beneath it, and by swipe or menu.
-  fileprivate func usesDefault(changed: Bool, _ reset: @escaping () -> Void) -> some View {
+  func usesDefault(changed: Bool, _ reset: @escaping () -> Void) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       self
       if changed { Button("Use Default", action: reset).buttonStyle(.borderless).font(.subheadline) }

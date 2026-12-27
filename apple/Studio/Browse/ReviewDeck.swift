@@ -74,7 +74,7 @@ struct ReviewDeck: View {
       FindKeys(
         covered: details,
         keys: [
-          .rightArrow: { key(.skip) }, .leftArrow: { key(.dislike) }, .downArrow: { key(.like) }, "f": { key(.like) }, "x": { key(.dislike) },
+          .rightArrow: { key(.skip) }, .leftArrow: { key(.dislike) }, .downArrow: { key(.like) }, "f": { key(.like) }, "d": { key(.dislike) },
           "z": undo, "i": { details.toggle() }, .escape: { if bare { bare = false } else { dismiss() } },
         ]))
   }

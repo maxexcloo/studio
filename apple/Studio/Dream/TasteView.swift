@@ -81,7 +81,7 @@ struct TasteView: View {
     .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
     .sheet(isPresented: $building.presence()) {
       CharacterWizard(start: CharacterStart(build: building)) { [dream, router] made in
-        dream.notice = Dream.Notice(text: "Created \(made.name)", action: "Open") { router.open(.characters) }
+        dream.notice = Dream.Notice(text: "Created \(made.name)", action: "Open") { router.open(.character(made.id)) }
       }
       .readableSheet().environment(session).environment(router)
     }

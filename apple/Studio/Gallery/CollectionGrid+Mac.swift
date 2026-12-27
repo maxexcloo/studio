@@ -233,7 +233,7 @@
         case (.carriageReturn, _), (.enter, _), (_, " "): grid.open(item)
         case (.delete, _), (.backspace, _), (.deleteForward, _): grid.delete(id)
         case (_, "f"): grid.session.rate(item, .star)
-        case (_, "x"): grid.session.rate(item, .hide)
+        case (_, "d"): grid.session.rate(item, .hide)
         default: return false
         }
         return true

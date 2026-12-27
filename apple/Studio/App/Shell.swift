@@ -333,7 +333,7 @@ struct RouteView: View {
     case .iterate, .trail: IterateRoutes(route: route)
     case .comparisons, .comparison: CompareRoutes(route: route)
     case .storyboards, .storyboard: StoryboardRoutes(route: route)
-    case .characters: CharacterRoutes(route: route)
+    case .characters, .character: CharacterRoutes(route: route)
     case .notifications: NotificationSettings()
     case .settings, .settingsPage: SettingsRoutes(route: route)
     case .web(let page): StudioWebView(page: page)
