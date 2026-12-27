@@ -68,17 +68,17 @@ export function Stage(props: {
     () =>
       void grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
   );
-  const side = (s: () => SideOf) => (
+  const Cell = (p: { side: SideOf }) => (
     <Side
-      side={s()}
-      item={s().media}
+      side={p.side}
+      item={p.side.media}
       ids={ids()}
-      selected={props.sides.length > 1 && selected()?.key === s().key}
-      winner={!!s().media && s().media!.id === props.winnerId}
+      selected={props.sides.length > 1 && selected()?.key === p.side.key}
+      winner={!!p.side.media && p.side.media!.id === props.winnerId}
       aspect={aspect()}
-      heard={!sound.muted && selected()?.key === s().key}
-      onSelect={() => setTapped(s().key)}
-      onRetry={props.onRetry && (() => props.onRetry!(s()))}
+      heard={!sound.muted && selected()?.key === p.side.key}
+      onSelect={() => setTapped(p.side.key)}
+      onRetry={props.onRetry && (() => props.onRetry!(p.side))}
     />
   );
   return (
@@ -105,15 +105,13 @@ export function Stage(props: {
                     }}
                   >
                     <For each={props.sides} keyed={(s) => s.key}>
-                      {(s) => side(s)}
+                      {(s) => <Cell side={s()} />}
                     </For>
                   </div>
                 }
               >
                 {(matrix) => (
-                  <MatrixGrid matrix={matrix()} onContinue={props.onContinue}>
-                    {(s) => side(s)}
-                  </MatrixGrid>
+                  <MatrixGrid matrix={matrix()} onContinue={props.onContinue} cell={Cell} />
                 )}
               </Show>
             }

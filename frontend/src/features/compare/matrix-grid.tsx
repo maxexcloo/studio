@@ -1,5 +1,4 @@
-import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { type Component, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { useModelName } from "../../queries/models";
@@ -16,14 +15,17 @@ export function MatrixGrid(props: {
   matrix: Matrix;
   /** Makes the rest of the models kept, or with none drops all that waits; absent where it can't. */
   onContinue?: (models: string[]) => Promise<unknown>;
-  children: (side: () => Side) => JSX.Element;
+  cell: Component<{ side: Side }>;
 }) {
   const modelName = useModelName();
   const [dropped, setDropped] = createSignal<ReadonlySet<string>>(new Set());
   const [sending, setSending] = createSignal(false);
   const waiting = () => props.matrix.models.filter((m) => props.matrix.held[m]);
   const kept = () => waiting().filter((m) => !dropped().has(m));
-  const left = () => kept().reduce((n, m) => n + props.matrix.held[m]!, 0);
+  const left = () =>
+    kept()
+      .map((m) => props.matrix.held[m]!)
+      .reduce((n, held) => n + held, 0);
   /** Held images of a model being dropped. */
   const gone = (cell: Side[]) =>
     cell.some((s) => s.variant.status === "held" && dropped().has(s.variant.model));
@@ -95,7 +97,7 @@ export function MatrixGrid(props: {
                 {(cell) => (
                   <div class={["min-w-0 space-y-2", { "opacity-50": gone(cell()) }]}>
                     <For each={cell()} keyed={(s) => s.key}>
-                      {(s) => props.children(s)}
+                      {(s) => <props.cell side={s()} />}
                     </For>
                   </div>
                 )}
