@@ -55,3 +55,14 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 		t.Fatalf("files listed %s", w.Body)
 	}
 }
+
+// Chat holds every install until the administrator allows it, whatever its link.
+func TestInstallAsksInChat(t *testing.T) {
+	t.Parallel()
+	tool := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")}}.tools()["install"]
+	for _, args := range []string{`{"link":"https://civitai.com/models/1"}`, `{"link":"https://huggingface.co/a/b.safetensors","kind":"model"}`, `{}`} {
+		if tool.Asks == nil || !tool.Asks(json.RawMessage(args)) {
+			t.Errorf("install runs without asking for %s", args)
+		}
+	}
+}

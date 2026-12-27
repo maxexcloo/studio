@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"net/http"
 	"reflect"
 
@@ -45,3 +46,16 @@ type EventStream struct{}
 
 // TypeScript is the browser's type for it.
 func (EventStream) TypeScript() string { return "StudioEvent" }
+
+type sessionKey struct{}
+
+// WithSession notes the session a request came with, by its token's hash.
+func WithSession(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, sessionKey{}, key)
+}
+
+// Session is the token hash of the session a request came with, or empty without one.
+func Session(ctx context.Context) string {
+	key, _ := ctx.Value(sessionKey{}).(string)
+	return key
+}
