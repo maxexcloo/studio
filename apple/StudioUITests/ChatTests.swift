@@ -3,7 +3,7 @@ import XCTest
 /// Uses Chat against a Studio on `SERVER` with the fake Radiance.
 @MainActor
 final class ChatTests: XCTestCase {
-  let app = XCUIApplication()
+  private let app = XCUIApplication()
 
   override func setUp() async throws { continueAfterFailure = false }
 
@@ -42,7 +42,7 @@ final class ChatTests: XCTestCase {
 
   // MARK: Steps
 
-  func openChats() {
+  private func openChats() {
     app.launch()
     let server = app.textFields["server"]
     let chat = app.buttons["Chat"].firstMatch
@@ -58,7 +58,7 @@ final class ChatTests: XCTestCase {
     pause()
   }
 
-  func openChat(_ title: String) {
+  private func openChat(_ title: String) {
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     for _ in 0..<5 where !row.isHittable { app.descendants(matching: .any)["chats"].firstMatch.swipeUp(velocity: 500) }
     row.tap()
@@ -66,17 +66,17 @@ final class ChatTests: XCTestCase {
     pause(2)
   }
 
-  func send(_ text: String) {
+  private func send(_ text: String) {
     let box = app.descendants(matching: .any)["message"].firstMatch
     box.tap()
     box.typeText(text)
     app.buttons["send"].tap()
   }
 
-  func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
+  private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   /// Keeps a screenshot in the results, and in the folder `SHOTS` names.
-  func keep(_ name: String) {
+  private func keep(_ name: String) {
     let shot = app.screenshot()
     let attachment = XCTAttachment(screenshot: shot)
     attachment.name = name
