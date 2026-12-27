@@ -81,12 +81,26 @@ private struct SheetView: View {
   }
 }
 
+#if os(iOS)
+  private struct CreateAccessory: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+      content
+        .tabViewBottomAccessory(isEnabled: shown && sizeClass == .compact) { CreateBar() }
+        .overlay(alignment: .bottomTrailing) {
+          if shown, sizeClass != .compact { CreateButton().padding(24) }
+        }
+    }
+  }
+#endif
+
 extension View {
-  /// Create, above iPhone's tab bar and in the toolbar elsewhere.
+  /// Create, above iPhone's tab bar, over the corner on iPad and in the toolbar on the Mac.
   fileprivate func createAccessory(shown: Bool) -> some View {
     #if os(iOS)
-      tabViewBottomAccessory(isEnabled: shown) { CreateBar() }
-        .tabBarMinimizeBehavior(.onScrollDown)
+      modifier(CreateAccessory(shown: shown))
     #else
       self
     #endif

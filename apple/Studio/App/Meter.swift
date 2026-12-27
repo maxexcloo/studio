@@ -1,14 +1,19 @@
-// Built only with -D MEASURE: prints how long launch took and how many frames came late while scrolling.
+// Built only with -D MEASURE: logs how long launch took and how many frames came late while scrolling.
 #if MEASURE
+  import OSLog
   import QuartzCore
   import SwiftUI
 
   enum Meter {
+    private static let log = Logger(subsystem: "com.excloo.studio.meter", category: "meter")
+
+    private static func say(_ text: String) { log.notice("METER \(text, privacy: .public)") }
+
     private static var link: CADisplayLink?
     private static let target = Target()
     private static var marked: Set<String> = []
 
-    /// Prints the time since the process began, once for each name.
+    /// Logs the time since the process began, once for each name.
     static func mark(_ name: String) {
       guard marked.insert(name).inserted else { return }
       var info = kinfo_proc()
@@ -17,7 +22,7 @@
       sysctl(&mib, 4, &info, &size, nil, 0)
       let began = info.kp_proc.p_starttime
       let start = Double(began.tv_sec) + Double(began.tv_usec) / 1e6
-      print("METER \(name) \(Int((Date.now.timeIntervalSince1970 - start) * 1000)) ms")
+      say("\(name) \(Int((Date.now.timeIntervalSince1970 - start) * 1000)) ms")
     }
 
     #if os(iOS)
@@ -27,7 +32,7 @@
         link?.add(to: .main, forMode: .common)
       }
 
-      private final class Target: NSObject {
+      fileprivate final class Target: NSObject {
         private var last = 0.0
         private var frames = 0
         private var late = 0
@@ -39,8 +44,8 @@
           // The run loop tracks while a finger drags and while the scroll runs on after it.
           guard RunLoop.main.currentMode == .tracking else {
             if frames > 30 {
-              print(
-                "METER scrolled \(frames) frames, \(late) late, worst \(Int(worst * 1000)) ms, \(String(format: "%.1f", lost * 1000 / (Double(frames) * link.duration))) ms/s hitch")
+              say(
+                "scrolled \(frames) frames, \(late) late, worst \(Int(worst * 1000)) ms, \(String(format: "%.1f", lost * 1000 / (Double(frames) * link.duration))) ms/s hitch")
             }
             (frames, late, lost, worst) = (0, 0, 0, 0)
             return

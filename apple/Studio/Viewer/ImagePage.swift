@@ -8,6 +8,7 @@ struct ImagePage: View {
   let item: StoreMedia
   let showing: Bool
   let tap: () -> Void
+  let zoom: () -> Void
 
   @State private var size = CGSize.zero
   @State private var image: CGImage?
@@ -15,7 +16,10 @@ struct ImagePage: View {
   @State private var failed = false
 
   var body: some View {
-    ZoomView(image: image, ratio: item.ratio, resets: !showing, tap: tap) { whole = true }
+    ZoomView(image: image, ratio: item.ratio, resets: !showing, tap: tap) {
+      whole = true
+      zoom()
+    }
       .background {
         if image == nil, size != .zero {
           MediaImage(id: item.shown.id, hash: item.thumbhash, size: fitted)

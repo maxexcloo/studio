@@ -12,7 +12,7 @@ struct MediaTile: View, Equatable {
   }
 
   var body: some View {
-    MediaImage(id: item.shown.id, hash: item.thumbhash, size: size)
+    picture
       .overlay(alignment: .bottomLeading) { mark }
       .overlay(alignment: .bottomTrailing) { length }
       .overlay(alignment: .topTrailing) { pile }
@@ -24,6 +24,20 @@ struct MediaTile: View, Equatable {
       .accessibilityLabel(item.label)
       .accessibilityValue(value)
       .accessibilityAddTraits(selected == true ? [.isImage, .isButton, .isSelected] : [.isImage, .isButton])
+  }
+
+  @ViewBuilder private var picture: some View {
+    if item.kind == "audio" {
+      Waveform(item: item, size: CGSize(width: size.width - 16, height: size.height / 3))
+        .foregroundStyle(.secondary)
+        .frame(width: size.width, height: size.height)
+        .background(.quaternary)
+        .overlay(alignment: .topLeading) {
+          Text(item.label).font(.caption).lineLimit(2).padding(8)
+        }
+    } else {
+      MediaImage(id: item.shown.id, hash: item.thumbhash, size: size)
+    }
   }
 
   @ViewBuilder private var mark: some View {
