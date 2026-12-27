@@ -28,7 +28,10 @@ struct StudioApp: App {
     #endif
     .commands { StudioCommands(app: app) }
     #if os(macOS)
-      .commands { DreamCommands(app: app) }
+      .commands {
+        ActionCommands()
+        DreamCommands(app: app)
+      }
     #endif
 
     // One item in a window of its own.

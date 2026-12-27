@@ -3,14 +3,17 @@ import SwiftUI
 
 /// What can be done to an item from a bar, in the order every screen shows it.
 enum ItemAction: String, CaseIterable, Identifiable {
-  case accept, like, dislike, edit, animate, recreate, upscale, share, collect
+  case accept, like, dislike, edit, animate, recreate, iterate, upscale, share, collect, chat, save
 
   var id: Self { self }
 
   func suits(_ item: StoreMedia, in session: Session) -> Bool {
     switch self {
     case .edit, .animate: item.kind != "audio"
+    case .iterate: item.kind == "image" && !item.prompt.isEmpty
     case .upscale: session.canUpscale(item)
+    case .chat: item.kind != "audio" && session.offers(.chats)
+    case .save: session.canSave(item)
     // One of Dream's discards.
     case .accept: session.has(plugin: "dream") && session.dream.discarded.contains(item.id)
     default: true
@@ -47,6 +50,13 @@ struct ItemActionButton: View {
         .help(item.kind == "video" ? "Extend" : "Animate")
     case .recreate:
       Button("Recreate", systemImage: "arrow.clockwise") { change(.recreate) }.help("Recreate")
+    case .iterate:
+      Button("Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) }
+        .help("Continue in Iterate")
+    case .chat:
+      Button("Chat", systemImage: "bubble.left") { router.open(.newChat(ChatStart(pictures: [item.id]))) }.help("Chat About This")
+    case .save:
+      Button("Save", systemImage: "square.and.arrow.down") { session.save([item]) }.help(Session.saveTitle)
     case .upscale:
       UpscaleMenu(item: item, versions: versions)
         .help("Upscale")
