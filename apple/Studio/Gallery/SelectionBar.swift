@@ -31,9 +31,9 @@ struct SelectionBar: View {
       let engines = items.first.map(session.upscalers) ?? []
       if list.query.kind != .audio, !engines.isEmpty {
         Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
-          ForEach(engines, id: \.id) { engine in Button(engine.name) { upscale(items, with: engine) } }
+          ForEach(engines, id: \.id) { engine in Button(engine.name) { upscale(ids, with: engine) } }
         }
-        .disabled(!loaded)
+        .disabled(ids.isEmpty)
       }
       if list.query.kind == .image, session.offers(.comparisons) {
         Button("Compare", systemImage: "rectangle.split.2x1") { compare(ids) }.disabled(!loaded || ids.count < 2)
@@ -62,7 +62,7 @@ struct SelectionBar: View {
       ShareLink(items: items.map { MediaFile(item: $0, client: session.account.client) }) { SharePreview($0.name) }
         .disabled(!loaded)
       if items.isEmpty || items.contains(where: session.canSave) {
-        Button("Save", systemImage: "square.and.arrow.down") { session.save(items) }.disabled(!loaded)
+        Button("Save", systemImage: "square.and.arrow.down") { save(ids) }.disabled(ids.isEmpty)
       }
       Button("Delete", systemImage: "trash", role: .destructive) { delete(ids) }.disabled(ids.isEmpty)
     }
@@ -73,10 +73,29 @@ struct SelectionBar: View {
     Task { await session.rate(ids, rating) }
   }
 
-  private func upscale(_ items: [StoreMedia], with engine: QueueUpscaleEngine) {
+  /// The items chosen, asking Studio for those the list hasn't loaded.
+  private func read(_ ids: [Int]) async throws -> [StoreMedia] {
+    var found = Dictionary(uniqueKeysWithValues: ids.compactMap(list.item).map { ($0.id, $0) })
+    let missing = ids.filter { found[$0] == nil }
+    for start in stride(from: 0, to: missing.count, by: 100) {
+      let some = missing[start..<min(start + 100, missing.count)].map(String.init)
+      for item in try await session.send(API.getMedia(id: some, limit: "100")).items { found[item.id] = item }
+    }
+    return ids.compactMap { found[$0] }
+  }
+
+  private func save(_ ids: [Int]) {
+    Task { await session.perform { session.save(try await read(ids)) } }
+  }
+
+  private func upscale(_ ids: [Int], with engine: QueueUpscaleEngine) {
     let size = UpscaleSize(session.catalogue.preferences?.upscaleSize)
     selection = nil
-    Task { for item in items { await session.upscale(item, with: engine, to: size) } }
+    Task {
+      await session.perform {
+        for item in try await read(ids) { await session.upscale(item, with: engine, to: size) }
+      }
+    }
   }
 
   private func compare(_ ids: [Int]) {

@@ -19,6 +19,9 @@ import (
 // ideas counts the ideas the fake wrote for Dream.
 var ideas atomic.Int64
 
+// straight undoes the quotes a phone's keyboard curls, so a test there can send JSON.
+var straight = strings.NewReplacer("“", `"`, "”", `"`)
+
 // writerKey finds the key a writer asks its text or prompt under.
 var writerKey = regexp.MustCompile(`Reply with JSON only: \{"(text|prompt|title)"`)
 
@@ -195,9 +198,16 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		reply, _ := json.Marshal(map[string][]string{"variations": {base + " in red", base + " in blue", base + " in green", base + " in gold"}})
 		parts = []string{string(reply)}
 	}
+	// Create's suggestions for a written prompt.
+	if strings.HasPrefix(system, "Suggest four concrete changes") {
+		parts = []string{`{"steps":[{"label":"Add Snowfall","brief":"Cover it in snow","request":"Cover the ground in fresh snow with flakes falling through the scene"},{"label":"Dusk Light","brief":"Move it to dusk","request":"Move the scene to dusk with warm light low on the horizon"}]}`}
+	}
+	if strings.HasPrefix(content, "Cover the ground in fresh snow") {
+		parts = []string{`{"prompt":"A small synthetic landscape under fresh snow, flakes falling"}`}
+	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
-		parts = []string{reply}
+		parts = []string{straight.Replace(reply)}
 	}
 	// "fixture:history" replies with the user messages sent, joined by "|", so a test can read the context.
 	if content == "fixture:history" {
@@ -261,7 +271,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		}
 		textPart, _, _ = strings.Cut(textPart, added)
 		if reply, ok := strings.CutPrefix(textPart, "fixture:reply "); ok {
-			parts = []string{reply}
+			parts = []string{straight.Replace(reply)}
 		} else {
 			seen := "I see " + strconv.Itoa(count) + " images. "
 			if count == 1 {

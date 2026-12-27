@@ -28,6 +28,8 @@ struct CreateBar: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(.tint)
+    // The bar keeps its height, so its words stop where they still fit.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 

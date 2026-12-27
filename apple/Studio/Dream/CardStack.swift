@@ -27,7 +27,7 @@ final class CardPlace {
 @Observable
 final class StackMotion {
   /// Cards on their way out, under their verdicts.
-  private(set) var leaving: [DeckEntry] = []
+  private(set) var leaving: [(id: Int, entry: Any)] = []
   /// How far the top card is pulled toward each verdict, which its stamps and buttons show.
   private(set) var pull: (verdict: Verdict, share: Double)?
   /// How far the card beneath has risen.
@@ -86,7 +86,9 @@ final class StackMotion {
   }
 
   /// Sends the top card off as `change` deals the next.
-  func fling(_ entry: DeckEntry, _ verdict: Verdict, in box: CGSize, velocity: Double = 0, calm: Bool, change: () -> Void) {
+  func fling<Entry: Identifiable<Int>>(
+    _ entry: Entry, _ verdict: Verdict, in box: CGSize, velocity: Double = 0, calm: Bool, change: () -> Void
+  ) {
     let place = place(entry.id)
     var target = Fling.target(verdict, in: box)
     // It keeps the line it was thrown along.
@@ -94,7 +96,7 @@ final class StackMotion {
     let left = max(1, hypot(target.width - place.offset.width, target.height - place.offset.height))
     thrown.insert(entry.id)
     leaving.removeAll { $0.id == entry.id }
-    leaving.append(entry)
+    leaving.append((entry.id, entry))
     moving = true
     full = false
     ripe = false
@@ -128,22 +130,24 @@ final class StackMotion {
   }
 }
 
-/// Dream's cards, the top one following the finger to its verdict.
-struct CardStack<Face: View>: View {
+/// Dream's or Review's cards, the top one following the finger to its verdict.
+struct CardStack<Entry: Identifiable<Int>, Face: View>: View {
   @Environment(\.accessibilityReduceMotion) private var calm
 
-  let entries: [DeckEntry]
+  let entries: [Entry]
   let motion: StackMotion
   /// Verdicts wait, or the card shows its original.
   let locked: Bool
-  let judge: (DeckEntry, Verdict, Double) -> Void
+  /// What a pull to the right says.
+  var keeps = "Kept."
+  let judge: (Entry, Verdict, Double) -> Void
   let details: () -> Void
-  @ViewBuilder let face: (DeckEntry, Bool) -> Face
+  @ViewBuilder let face: (Entry, Bool) -> Face
 
   @GestureState private var held = false
 
   private struct Dealt: Identifiable {
-    let entry: DeckEntry
+    let entry: Entry
     /// 0 on top; less than that on its way out.
     let depth: Int
     var id: Int { entry.id }
@@ -152,7 +156,7 @@ struct CardStack<Face: View>: View {
   private var cards: [Dealt] {
     let showing = entries.prefix(motion.full ? Deck.depth : Deck.depth - 1).enumerated().map { Dealt(entry: $1, depth: $0) }
     let ids = Set(showing.map(\.id))
-    let leaving = motion.leaving.filter { !ids.contains($0.id) }
+    let leaving = motion.leaving.filter { !ids.contains($0.id) }.compactMap { $0.entry as? Entry }
     return showing + leaving.enumerated().map { Dealt(entry: $1, depth: $0 - leaving.count) }
   }
 
@@ -160,7 +164,7 @@ struct CardStack<Face: View>: View {
     ZStack {
       ForEach(cards) { card in
         face(card.entry, card.depth == 0)
-          .modifier(Placed(place: motion.place(card.id), motion: motion, depth: card.depth, calm: calm))
+          .modifier(Placed(place: motion.place(card.id), motion: motion, depth: card.depth, calm: calm, keeps: keeps))
           .zIndex(Double(-card.depth))
           .allowsHitTesting(card.depth == 0)
           .accessibilityHidden(card.depth != 0)
@@ -210,11 +214,12 @@ private struct Placed: ViewModifier {
   let motion: StackMotion
   let depth: Int
   let calm: Bool
+  let keeps: String
 
   func body(content: Content) -> some View {
     let offset = place.offset
     content
-      .overlay { if depth <= 0 { Stamp(offset: offset) } }
+      .overlay { if depth <= 0 { Stamp(offset: offset, keeps: keeps) } }
       .scaleEffect(calm || depth <= 0 ? 1 : depth == 1 ? 0.95 + 0.05 * motion.rise : 0.95)
       .rotationEffect(calm ? .zero : .degrees(offset.width / 24), anchor: .bottom)
       .offset(offset)
@@ -225,12 +230,13 @@ private struct Placed: ViewModifier {
 /// The verdict a card is being pulled toward.
 private struct Stamp: View {
   let offset: CGSize
+  let keeps: String
 
   var body: some View {
     let (x, y) = (offset.width, offset.height)
     let across = abs(x) >= abs(y)
     ZStack {
-      word("Kept.", .orange, across ? x : 0)
+      word(keeps, .orange, across ? x : 0)
       word("Not This.", .red, across ? -x : 0)
       word("Liked.", .green, across ? 0 : y)
     }

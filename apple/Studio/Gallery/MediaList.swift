@@ -22,6 +22,8 @@ final class MediaList {
   /// What a search describes, after what its words find.
   private(set) var similar: [StoreMedia] = []
   private(set) var state = State.loading
+  /// What the grid writes over its tiles.
+  private(set) var notes: [Int: TileNote] = [:]
   /// The item last shown full screen, which the list keeps in view to return to.
   var focus: Int?
 
@@ -118,6 +120,17 @@ final class MediaList {
     guard query.ids.isEmpty, query.similar.isEmpty, let page = try? await session.send(query.page(after: nil, limit: Self.page, .ids))
     else { return Set(items.map(\.id)) }
     return Set(page.ids)
+  }
+
+  /// Works out what each tile says besides its picture, away from the main thread.
+  func annotate(differences: Bool, days: Bool) async {
+    let days = days && query.byDay
+    guard differences || days else {
+      if !notes.isEmpty { notes = [:] }
+      return
+    }
+    let found = await TileNote.all(query.byDay ? self.days.map(\.items) : [items], differences: differences, days: days)
+    if !Task.isCancelled, found != notes { notes = found }
   }
 
   func close() {
