@@ -4,17 +4,20 @@ import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Spinner } from "./empty";
 
+/** A listing read page by page. */
+export type Pages = {
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  fetchNextPage: () => unknown;
+};
+
 /**
  * The end of a listing: the next page loads as it nears the view, with a spinner in reserved space
  * while it does, Search More once automatic empty-page fetches pause, or Try Again once it failed.
  */
 export function More(props: {
-  query: {
-    hasNextPage: boolean;
-    isFetchingNextPage: boolean;
-    isFetchNextPageError: boolean;
-    fetchNextPage: () => unknown;
-  };
+  query: Pages;
   /** Stops automatic fetches after repeated empty pages so the user chooses whether to keep scanning. */
   paused?: boolean;
   /** Names the wait, where the pages read are searched for the few that match. */
