@@ -1,7 +1,14 @@
 import SwiftUI
 
 struct CompareRoutes: View {
+  @Environment(Session.self) private var session
   let route: Route
 
-  var body: some View { Unbuilt(title: "Comparisons", symbol: "rectangle.split.2x1") }
+  var body: some View {
+    switch route {
+    case .comparisons: ComparisonsView()
+    case .comparison(let id): CompareView(id: id, session: session)
+    default: EmptyView()
+    }
+  }
 }

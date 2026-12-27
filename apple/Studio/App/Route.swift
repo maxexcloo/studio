@@ -96,6 +96,7 @@ enum Sheet: Identifiable, Hashable {
   case collections([Int])
   case notes(Int)
   case report(Int)
+  case comparison(CompareStart)
 
   var id: Self { self }
 }

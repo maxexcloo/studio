@@ -16,7 +16,13 @@ final class Router {
   var immersed = false
 
   /// Whether something fills the screen, with its own actions where Create would be.
-  var full: Bool { if immersed { true } else if case .item = self[place].last { true } else { false } }
+  var full: Bool {
+    if immersed { return true }
+    return switch self[place].last {
+    case .item, .comparison, .trail: true
+    default: false
+    }
+  }
 
   /// Opens a route on top of where the person is, so going back returns there.
   func open(_ route: Route) {

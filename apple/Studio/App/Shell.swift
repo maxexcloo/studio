@@ -77,6 +77,7 @@ private struct SheetView: View {
     case .collections(let ids): CollectionPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .comparison(let start): CompareSetup(start: start)
     }
   }
 }
