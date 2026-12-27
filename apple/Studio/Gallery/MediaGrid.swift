@@ -27,7 +27,7 @@ struct MediaGrid: View {
     GeometryReader { space in
       ZStack(alignment: .topLeading) {
         CollectionGrid(
-          sections: sections,
+          sections: sections, shape: GridShape(list: ObjectIdentifier(list), order: list.order, compact: compact),
           list: list, session: session, columns: feed ? 1 : GridOptions.columns(chosen, width: space.size.width),
           insets: space.safeAreaInsets,
           look: look, feed: feed ? Feed(row: rows) : nil,
@@ -46,14 +46,15 @@ struct MediaGrid: View {
       }
       .ignoresSafeArea()
     }
-    .task(id: Noted(captions: captions, differences: differences, days: compact, revision: list.revision)) {
+    .task(id: Noted(list: ObjectIdentifier(list), order: list.order, titled: list.titled, captions: captions, differences: differences, days: compact)) {
       await list.annotate(captions: captions, differences: differences, days: compact)
     }
   }
 
   private struct Noted: Equatable {
+    let list: ObjectIdentifier
+    let order, titled: Int
     let captions, differences, days: Bool
-    let revision: Int
   }
 
   private var look: TileLook {
@@ -76,7 +77,7 @@ struct MediaGrid: View {
     let listed =
       list.query.byDay && !compact
       ? list.days.map { GridSection(heading: .day($0.id), items: $0.items) }
-      : [GridSection(heading: nil, items: Array(list.items.dropLast(list.similar.count)))]
+      : [GridSection(heading: nil, items: list.similar.isEmpty ? list.items : list.items.dropLast(list.similar.count))]
     return list.similar.isEmpty ? listed : listed + [GridSection(heading: .similar, items: list.similar)]
   }
 
@@ -106,6 +107,13 @@ struct Feed {
     let picture = item.kind == "audio" ? 120 : min(width / item.ratio, max(320, room - foot))
     return picture.rounded() + foot
   }
+}
+
+/// What the grid's sections were made of: the same shape holds the same items in the same places.
+struct GridShape: Equatable {
+  let list: ObjectIdentifier
+  let order: Int
+  let compact: Bool
 }
 
 nonisolated struct GridSection {

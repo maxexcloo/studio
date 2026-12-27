@@ -150,6 +150,24 @@ final class StudioTests: XCTestCase {
     keep("create-sent")
   }
 
+  /// Shows the strip under an item, picks another from it and hides it again.
+  func testThumbnails() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
+    let toggle = app.buttons["Thumbnails"].firstMatch
+    XCTAssert(toggle.waitForExistence(timeout: 10))
+    toggle.tap()
+    let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Thumbnails' AND elementType != %d", XCUIElement.ElementType.button.rawValue)).firstMatch
+    XCTAssert(shown.waitForExistence(timeout: 5))
+    pause(2)
+    keep("viewer-thumbnails")
+    shown.buttons.element(boundBy: 1).tap()
+    pause(2)
+    keep("viewer-thumbnails-picked")
+    toggle.tap()
+    XCTAssert(shown.waitForNonExistence(timeout: 5))
+  }
+
   /// Edits, animates and recreates an item from the viewer's bar.
   func testMakingFromAnItem() {
     open()

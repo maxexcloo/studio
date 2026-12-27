@@ -5,6 +5,7 @@
 
   struct CollectionGrid: NSViewRepresentable {
     let sections: [GridSection]
+    let shape: GridShape
     let list: MediaList
     let session: Session
     let columns: Int
@@ -36,6 +37,7 @@
       private let layout = NSCollectionViewFlowLayout()
       private var source: NSCollectionViewDiffableDataSource<GridSection.Heading?, Int>!
       private var ids: [[Int]] = []
+      private var shape: GridShape?
       private var headings: [GridSection.Heading?] = []
       private var focus: Int?
       private var ahead: [Int: Task<Void, Never>] = [:]
@@ -121,7 +123,7 @@
         }
       }
 
-      private var shape: Feed.Shape?
+      private var rowShape: Feed.Shape?
 
       /// The height a feed's picture has to fit in.
       private var room: Double { scroll.bounds.height - scroll.contentInsets.top - scroll.contentInsets.bottom }
@@ -141,9 +143,9 @@
           }
           return
         }
-        let shape = grid.feed.map { Feed.Shape(room: room, foot: $0.foot) }
-        guard width != self.width || grid.columns != columns || shape != self.shape else { return }
-        self.shape = shape
+        let rowShape = grid.feed.map { Feed.Shape(room: room, foot: $0.foot) }
+        guard width != self.width || grid.columns != columns || rowShape != self.rowShape else { return }
+        self.rowShape = rowShape
         (self.width, columns) = (width, grid.columns)
         let scale = view.window?.backingScaleFactor ?? 2
         var side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
@@ -166,6 +168,8 @@
       }
 
       private func show() {
+        guard grid.shape != shape else { return refill() }
+        shape = grid.shape
         let next = grid.sections.map { $0.items.map(\.id) }
         let nextHeadings = grid.sections.map(\.heading)
         guard next != ids || nextHeadings != headings else { return refill() }
