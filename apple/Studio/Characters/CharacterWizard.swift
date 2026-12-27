@@ -1,0 +1,204 @@
+import StudioKit
+import SwiftUI
+
+/// New Character and Edit Character: a picture or a few words to start from, the name and appearance
+/// the text model writes from them, then the reference pictures. Every step can be filled in by hand,
+/// and nothing is kept until Create or Save.
+struct CharacterWizard: View {
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  let start: CharacterStart
+
+  /// The place a picture is being chosen for, by any way.
+  @State private var preview: Int?
+
+  private var maker: CharacterMaker { session.maker }
+
+  var body: some View {
+    NavigationStack {
+      Group {
+        if maker.making != nil { form } else { Color.clear }
+      }
+      .navigationTitle(start.character == nil ? "New Character" : "Edit Character")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel", role: .cancel) {
+            maker.end()
+            dismiss()
+          }
+        }
+        ToolbarItem(placement: .confirmationAction) { confirm }
+      }
+    }
+    .onAppear { maker.begin(start) }
+    .showsProblems()
+    #if os(macOS)
+      .frame(width: 560, height: 640)
+    #endif
+  }
+
+  @ViewBuilder private var confirm: some View {
+    if start.character != nil || maker.step == .pictures {
+      Button(start.character == nil ? "Create" : "Save") {
+        Task { if await maker.save() { dismiss() } }
+      }
+      .disabled(maker.making?.complete != true || maker.saving || maker.busy)
+    } else {
+      Button("Next") { withAnimation { maker.go(to: maker.step == .start ? .details : .pictures) } }
+    }
+  }
+
+  private var form: some View {
+    Form {
+      Section {
+        Picker("Step", selection: Binding { maker.step } set: { step in withAnimation { maker.go(to: step) } }) {
+          ForEach(maker.steps) { Text($0.title) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+      }
+      switch maker.step {
+      case .start: StartStep(preview: $preview)
+      case .details: DetailsStep()
+      case .pictures: PicturesStep(preview: $preview)
+      }
+    }
+    .formStyle(.grouped)
+    .safeAreaBar(edge: .bottom) { makeAll }
+    .sheet(isPresented: $preview.presence()) {
+      if let preview { PicturePreview(id: preview) }
+    }
+  }
+
+  @ViewBuilder private var makeAll: some View {
+    if maker.step == .start, maker.making?.given == true, maker.writes {
+      makeButton("Make All") { withAnimation { maker.makeEverything() } }
+        .accessibilityHint("Writes the prompt and makes every picture.")
+    } else if maker.step == .pictures, !maker.missing.isEmpty {
+      makeButton(maker.missing.count == 1 ? "Make \(maker.missing[0].title)" : "Make All") { maker.makeAll() }
+    }
+  }
+
+  private func makeButton(_ title: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(title, systemImage: "sparkles")
+        .frame(maxWidth: 320)
+    }
+    .buttonStyle(.glassProminent)
+    .controlSize(.large)
+    .disabled(maker.writing)
+    .padding(.horizontal)
+    .padding(.bottom, 8)
+  }
+}
+
+private struct StartStep: View {
+  @Environment(Session.self) private var session
+  @Binding var preview: Int?
+
+  private var maker: CharacterMaker { session.maker }
+
+  var body: some View {
+    Section {
+      HStack(alignment: .top, spacing: 16) {
+        PictureTile(role: nil, preview: $preview)
+          .frame(width: 112)
+        TextField(
+          "Description", text: maker.binding(\.words), prompt: Text("a retired sailor with a silver beard"), axis: .vertical
+        )
+        .labelsHidden()
+        .lineLimit(6...10)
+      }
+      .padding(.vertical, 4)
+      // A picture already says who they are.
+      if maker.making?.source == nil {
+        Button("Randomise", systemImage: "dice") {
+          maker.making?.words = RandomPerson.describe(replacing: maker.making?.words ?? "")
+        }
+        .accessibilityHint("Replaces the description with a new person.")
+      }
+    } header: {
+      Text("Picture or Description")
+    }
+    Section { ModelChoice() }
+  }
+}
+
+private struct DetailsStep: View {
+  @Environment(Session.self) private var session
+
+  private var maker: CharacterMaker { session.maker }
+
+  var body: some View {
+    Section {
+      TextField("Name", text: maker.binding(\.name), prompt: Text(maker.writing ? "Writing…" : "Mara"))
+        .onChange(of: maker.making?.name) { maker.nameChanged() }
+    } header: {
+      Text("Name")
+    } footer: {
+      if maker.nameTaken { Text("Another character has this name.").foregroundStyle(.red) }
+    }
+    Section("Appearance") {
+      TextField(
+        "Appearance", text: maker.binding(\.appearance),
+        prompt: Text(maker.writing ? "Writing…" : "a tall woman in her thirties with short silver hair and green eyes"),
+        axis: .vertical
+      )
+      .labelsHidden()
+      .lineLimit(5...14)
+      if maker.writes {
+        AsyncButton {
+          await maker.improve()
+        } label: {
+          HStack {
+            Label(maker.making?.appearance.trimmed.isEmpty == false ? "Improve" : "Write", systemImage: "wand.and.stars")
+            if maker.writing { ProgressView().controlSize(.small) }
+          }
+        }
+        .disabled(maker.writing || !known)
+      }
+    }
+  }
+
+  private var known: Bool {
+    guard let making = maker.making else { return false }
+    return making.given || !making.name.trimmed.isEmpty || !making.appearance.trimmed.isEmpty || !making.pictures.isEmpty
+  }
+}
+
+private struct PicturesStep: View {
+  @Environment(Session.self) private var session
+  @Binding var preview: Int?
+
+  var body: some View {
+    Section {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 220), spacing: 12)], spacing: 16) {
+        ForEach(CharacterRole.allCases) { PictureTile(role: $0, preview: $preview) }
+      }
+      .padding(.vertical, 8)
+    }
+    Section { ModelChoice() }
+  }
+}
+
+private struct ModelChoice: View {
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    Picker("Model", selection: session.maker.binding(\.model)) {
+      Text("Automatic").tag("")
+      ForEach(session.maker.usable) { Text($0.name).tag($0.id) }
+    }
+  }
+}
+
+extension CharacterMaker {
+  fileprivate func binding(_ path: WritableKeyPath<Making, String>) -> Binding<String> {
+    Binding { self.making?[keyPath: path] ?? "" } set: { self.making?[keyPath: path] = $0 }
+  }
+}

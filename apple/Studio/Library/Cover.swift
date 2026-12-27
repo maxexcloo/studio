@@ -1,0 +1,91 @@
+import StudioKit
+import SwiftUI
+
+/// A picture filling a shape the layout gives it, or a symbol where there is none.
+struct Cover: View {
+  let id: Int?
+  var hash: String?
+  var ratio = 1.0
+  /// Shows a wide sheet whole rather than filling the shape.
+  var whole = false
+  var symbol = "photo"
+
+  var body: some View {
+    Color.clear
+      .aspectRatio(ratio, contentMode: .fit)
+      .overlay {
+        if let id {
+          GeometryReader { space in
+            MediaImage(id: id, hash: hash, size: space.size, fill: !whole)
+          }
+        } else {
+          ZStack {
+            Rectangle().fill(.quaternary.opacity(0.6))
+            Image(systemName: symbol)
+              .font(.title2)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+      .clipped()
+      .accessibilityHidden(true)
+  }
+}
+
+/// A line that says something was taken away, with its Undo.
+struct UndoNotice: Equatable {
+  let id = UUID()
+  let text: String
+  let undo: () -> Void
+
+  static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
+extension View {
+  func undoNotice(_ notice: Binding<UndoNotice?>) -> some View { modifier(UndoShowing(notice: notice)) }
+
+  /// Says what went wrong over a sheet, where the screen under it can't.
+  func showsProblems() -> some View { modifier(ProblemShowing()) }
+}
+
+private struct UndoShowing: ViewModifier {
+  @Binding var notice: UndoNotice?
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .bottom) {
+        if let shown = notice {
+          HStack(spacing: 16) {
+            Text(shown.text).lineLimit(2)
+            Button("Undo") {
+              shown.undo()
+              notice = nil
+            }
+            .fontWeight(.semibold)
+          }
+          .padding(.horizontal, 20)
+          .padding(.vertical, 12)
+          .glassEffect()
+          .padding()
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+          .task(id: shown.id) {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { notice = nil }
+          }
+        }
+      }
+      .animation(.snappy, value: notice)
+  }
+}
+
+private struct ProblemShowing: ViewModifier {
+  @Environment(Session.self) private var session
+
+  func body(content: Content) -> some View {
+    content.alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
+      Button("OK") {}
+    } message: { problem in
+      Text(problem)
+    }
+  }
+}

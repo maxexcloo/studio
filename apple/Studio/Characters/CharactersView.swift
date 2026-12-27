@@ -1,0 +1,200 @@
+import StudioKit
+import SwiftUI
+
+/// The account's saved characters: people kept the same across runs.
+struct CharactersView: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  @AppStorage("characters.sort") private var sort = Sort.name
+
+  enum Sort: String, CaseIterable, Identifiable {
+    case name, nameDown, newest, oldest
+
+    var id: Self { self }
+
+    var title: String {
+      switch self {
+      case .name: "Name A–Z"
+      case .nameDown: "Name Z–A"
+      case .newest: "Newest First"
+      case .oldest: "Oldest First"
+      }
+    }
+  }
+
+  @State private var characters: [StoreCharacter]?
+  @State private var failure: String?
+  @State private var search = ""
+  @State private var deleting: StoreCharacter?
+  @State private var cast: [String]?
+
+  private var shown: [StoreCharacter] {
+    let words = search.split(separator: " ")
+    let found = (characters ?? []).filter { character in
+      words.allSatisfy { "\(character.name) \(character.appearance)".localizedStandardContains($0) }
+    }
+    switch sort {
+    case .name: return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    case .nameDown: return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+    case .newest: return found.sorted { $0.id > $1.id }
+    case .oldest: return found.sorted { $0.id < $1.id }
+    }
+  }
+
+  var body: some View {
+    let shown = shown
+    ScrollView {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
+        ForEach(shown) { character in
+          Button { router.sheet = .character(CharacterStart(character: character)) } label: {
+            CharacterCard(character: character)
+          }
+          .buttonStyle(.plain)
+          .contextMenu { menu(character) }
+          .accessibilityHint("Edits the character.")
+        }
+      }
+      .padding()
+      .animation(.snappy, value: shown)
+    }
+    .overlay { standIn(shown.isEmpty) }
+    .searchable(text: $search, prompt: "Search Characters")
+    .navigationTitle("Characters")
+    .toolbar {
+      ToolbarItem {
+        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+          Picker("Sort", selection: $sort) { ForEach(Sort.allCases) { Text($0.title) } }
+            .pickerStyle(.inline)
+        }
+      }
+      ToolbarItem(placement: .primaryAction) {
+        Button("New Character", systemImage: "plus") { router.sheet = .character(CharacterStart()) }
+      }
+    }
+    .task { await load() }
+    .refreshable { await load() }
+    .onStudioEvent(receive)
+    .confirmationDialog(
+      "Delete \(deleting?.name ?? "")", isPresented: $deleting.presence(), titleVisibility: .visible, presenting: deleting
+    ) { character in
+      Button("Delete", role: .destructive) { delete(character) }
+    } message: { _ in
+      Text("Its pictures stay in your gallery.")
+    }
+  }
+
+  @ViewBuilder private func standIn(_ empty: Bool) -> some View {
+    if let failure, characters == nil {
+      LoadFailure(message: failure, retry: load)
+    } else if characters == nil {
+      ProgressView()
+    } else if empty, !search.isEmpty {
+      ContentUnavailableView.search(text: search)
+    } else if empty {
+      ContentUnavailableView {
+        Label("No Characters", systemImage: "person.crop.rectangle.stack")
+      } description: {
+        Text("A character keeps one person the same across everything you make.")
+      } actions: {
+        Button("New Character") { router.sheet = .character(CharacterStart()) }
+          .buttonStyle(.borderedProminent)
+      }
+    }
+  }
+
+  @ViewBuilder private func menu(_ character: StoreCharacter) -> some View {
+    Section {
+      Button("Edit", systemImage: "pencil") { router.sheet = .character(CharacterStart(character: character)) }
+      Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
+      if session.has(plugin: "storyboard") {
+        AsyncButton { await storyboard(character) } label: { Label("New Storyboard", systemImage: "rectangle.split.3x1") }
+      }
+      if session.has(plugin: "dream"), let cast {
+        let kept = cast.contains { $0.localizedCaseInsensitiveCompare(character.sketch) == .orderedSame }
+        Button(kept ? "In the Taste Cast" : "Add to Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
+          .disabled(kept)
+      }
+    }
+    if session.has(plugin: "chat") {
+      Section {
+        Button("Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
+      }
+    }
+    Section {
+      Button("Delete", systemImage: "trash", role: .destructive) { deleting = character }
+    }
+  }
+
+  private func load() async {
+    do {
+      async let taste = session.has(plugin: "taste") ? (try? await session.send(API.getTasteProfile()))?.preferences.cast : nil
+      let list = try await session.send(API.getCharacters())
+      (characters, failure) = (list, nil)
+      cast = await taste
+    } catch is CancellationError {
+    } catch {
+      failure = error.localizedDescription
+    }
+  }
+
+  private func receive(_ event: StudioEvent) {
+    switch event {
+    case .characterSaved(let saved):
+      if let at = characters?.firstIndex(where: { $0.id == saved.id }) { characters?[at] = saved } else { characters?.append(saved) }
+    case .characterDeleted(let gone): characters?.removeAll { $0.id == gone.id }
+    case .tasteChanged, .reset: Task { await load() }
+    default: break
+    }
+  }
+
+  private func delete(_ character: StoreCharacter) {
+    let before = characters
+    characters?.removeAll { $0.id == character.id }
+    Task {
+      if await !session.perform({ _ = try await session.send(API.deleteCharacters(id: character.id)) }) { characters = before }
+    }
+  }
+
+  private func add(_ character: StoreCharacter, to before: [String]) {
+    cast = before + [character.sketch]
+    Task {
+      let saved = await session.perform {
+        cast = try await session.send(API.patchTasteProfile(body: TastePreferenceEditInput(cast: before + [character.sketch])))
+          .preferences.cast
+      }
+      if !saved { cast = before }
+    }
+  }
+
+  private func storyboard(_ character: StoreCharacter) async {
+    await session.perform {
+      let made = try await session.send(
+        API.postStoryboardStoryboards(body: StoryboardCreateFormInput(characters: [character.id])))
+      router.open(.storyboard(made.id))
+    }
+  }
+
+  private func chat(_ character: StoreCharacter) {
+    router.open(.newChat(ChatStart(characters: [character.id])))
+  }
+}
+
+private struct CharacterCard: View {
+  let character: StoreCharacter
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill")
+        .clipShape(.rect(cornerRadius: 16))
+      Text(character.name)
+        .font(.headline)
+        .lineLimit(1)
+      Text(character.appearance)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(2)
+    }
+    .contentShape(.rect)
+    .accessibilityElement(children: .combine)
+  }
+}
