@@ -19,6 +19,7 @@ struct TrailView: View {
   /// Whether it keeps to the newest step, until the reader scrolls up from it.
   @State private var following = true
   @State private var away = false
+  @State private var nearStart = false
   @State private var deletingStep: Step?
   @State private var deletingItem: StoreMedia?
   @State private var deleting = false
@@ -34,12 +35,13 @@ struct TrailView: View {
     let steps = model?.steps ?? []
     ScrollView {
       LazyVStack(spacing: 20) {
-        Color.clear.frame(height: 1).onScrollVisibilityChange { if $0 { model?.reachedStart() } }
         ForEach(steps) { step in
           StepView(
             step: step, width: width, open: { open($0) },
             edit: { store.edit($0); typing = true }, vary: { store.vary($0); typing = true }, branch: branch,
-            from: { go($0) }, delete: { deletingStep = step }, deleteItem: { deletingItem = $0 })
+            from: { go($0) }, delete: { deletingStep = step }, deleteItem: { deletingItem = $0 }
+          )
+          .equatable()
         }
       }
       .padding(.bottom, 16)
@@ -51,6 +53,12 @@ struct TrailView: View {
     .defaultScrollAnchor(following || model?.grewAbove == true ? .bottom : .top, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY > 80 + $0.contentInsets.bottom } action: { away = $1 }
+    // Older steps load a screen before they are needed, and go on until they fill a tall window.
+    .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY < $0.containerSize.height } action: { _, near in
+      nearStart = near
+      if near { model?.reachedStart() }
+    }
+    .onChange(of: steps.first?.id) { if nearStart { model?.reachedStart() } }
     // The keyboard and a growing field take room from the steps, not only new ones.
     .onScrollGeometryChange(for: Double.self) { $0.contentSize.height - $0.containerSize.height + $0.contentInsets.bottom } action: { _, _ in
       if following { position.scrollTo(edge: .bottom) }
@@ -70,8 +78,7 @@ struct TrailView: View {
       }
     }
     .animation(.snappy, value: away)
-    // Not a safeAreaBar: the Mac counts one twice when scrolled to the end.
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+    .safeAreaBar(edge: .bottom) {
       PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true) { with, count in
         let after = model?.latest ?? ""
         sent += 1

@@ -112,24 +112,43 @@ struct SplitView: View {
   }
 }
 
-/// Zoom Out, the zoom and Zoom In, which alone follow the percentage as it changes.
+/// Zoom Out, the zoom and Zoom In. The percentage changes on every frame of a zoom, so it is drawn over
+/// room of its own: one that took part in layout would measure the whole window each time.
 private struct ZoomControls: View {
   let control: SplitControl
 
   var body: some View {
     HStack(spacing: 4) {
-      Button("Zoom Out", systemImage: "minus.magnifyingglass") { control.zoom(by: 1 / 1.5) }
-        .disabled(control.percent <= 100)
+      ZoomStep(title: "Zoom Out", symbol: "minus.magnifyingglass", off: { control.percent <= 100 }) { control.zoom(by: 1 / 1.5) }
         .help("Zoom Out (−)")
-      Button { control.fit() } label: { Text("\(control.percent)%").monospacedDigit().frame(width: 56) }
-        .accessibilityLabel("Fit")
-        .accessibilityValue("\(control.percent)%")
-        .help("Fit (0)")
-      Button("Zoom In", systemImage: "plus.magnifyingglass") { control.zoom(by: 1.5) }
-        .disabled(control.percent >= Int(SplitControl.most * 100))
-        .help("Zoom In (+)")
+      Button { control.fit() } label: {
+        Color.clear.frame(width: 56, height: 28).overlay { Percent(control: control) }.contentShape(.rect)
+      }
+      .accessibilityLabel("Fit")
+      .help("Fit (0)")
+      ZoomStep(title: "Zoom In", symbol: "plus.magnifyingglass", off: { control.percent >= Int(SplitControl.most * 100) }) {
+        control.zoom(by: 1.5)
+      }
+      .help("Zoom In (+)")
     }
-    .labelStyle(.iconOnly)
-    .buttonStyle(.borderless)
+    .buttonStyle(.plain)
+  }
+}
+
+private struct Percent: View {
+  let control: SplitControl
+
+  var body: some View { Text("\(control.percent)%").monospacedDigit().fixedSize() }
+}
+
+private struct ZoomStep: View {
+  let title: String
+  let symbol: String
+  let off: () -> Bool
+  let press: () -> Void
+
+  var body: some View {
+    Button(action: press) { Label(title, systemImage: symbol).labelStyle(.iconOnly).frame(width: 28, height: 28).contentShape(.rect) }
+      .disabled(off())
   }
 }

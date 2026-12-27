@@ -3,10 +3,11 @@ import SwiftUI
 
 /// One step: the change that wrote it, the prompt it ran with its progress, then its results and a
 /// tile for each still to come.
-struct StepView: View {
+struct StepView: View, Equatable {
   @Environment(Session.self) private var session
   @Environment(\.zoomSpace) private var space
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.dynamicTypeSize) private var type
 
   let step: Step
   let width: Double
@@ -19,6 +20,9 @@ struct StepView: View {
   let deleteItem: (StoreMedia) -> Void
 
   @State private var whole = false
+
+  // What it calls stays the same for as long as its session is open.
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.step == b.step && a.width == b.width }
 
   private let gap = 2.0
   private var compact: Bool { sizeClass == .compact }
@@ -34,7 +38,7 @@ struct StepView: View {
     VStack(alignment: .leading, spacing: 8) {
       heading.padding(.horizontal, 16)
       if width > 0 {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile.width), spacing: gap), count: columns), alignment: .leading, spacing: gap) {
+        Tiles(columns: columns, tile: tile, gap: gap) {
           ForEach(step.items, content: made)
           ForEach(step.waiting) { slot in WaitingTile(slot: slot, job: slot.job.flatMap { step.job($0) }, size: tile) }
         }
@@ -83,30 +87,32 @@ struct StepView: View {
   /// What the step can have done next, in view under its results.
   private var actions: some View {
     HStack(spacing: 8) {
-      ScrollView(.horizontal) {
-        HStack(spacing: 8) {
-          if !step.prompt.isEmpty, !step.varied {
-            if !session.iterate.writer.isEmpty {
-              Button("Vary", systemImage: "shuffle") { vary(step.prompt) }.help("Several takes on one change.")
-            }
-            Button("Edit Prompt", systemImage: "pencil") { edit(step.prompt) }.help("Runs your rewritten prompt.")
-          }
-          if let picture = step.picture {
-            Button("Continue From Here", systemImage: "arrow.triangle.branch") { branch(picture) }.help("Starts a new iterate from it.")
-          }
-        }
+      // A scroll view in every step costs frames, so only where the buttons may not fit.
+      if compact || type > .xLarge {
+        ScrollView(.horizontal) { nexts }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      } else {
+        nexts
+        Spacer(minLength: 0)
       }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       if !step.isSeed {
         Button("Delete Step", systemImage: "trash", action: delete).labelStyle(.iconOnly).help("Delete Step")
       }
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .controlSize(.small)
-    .tint(.secondary)
-    .foregroundStyle(.primary)
+    .buttonStyle(StepButtonStyle())
+  }
+
+  private var nexts: some View {
+    HStack(spacing: 8) {
+      if !step.prompt.isEmpty, !step.varied {
+        if !session.iterate.writer.isEmpty {
+          Button("Vary", systemImage: "shuffle") { vary(step.prompt) }
+        }
+        Button("Edit Prompt", systemImage: "pencil") { edit(step.prompt) }
+      }
+      if let picture = step.picture {
+        Button("Continue From Here", systemImage: "arrow.triangle.branch") { branch(picture) }
+      }
+    }
   }
 
   @ViewBuilder private func prompts(_ prompt: String) -> some View {
@@ -135,6 +141,42 @@ struct StepView: View {
       }
     }
     .draggable(MediaFile(item: item, client: session.account.client))
+  }
+}
+
+/// Tiles of one size in rows. Their size is known, so nothing is measured as steps scroll in.
+private struct Tiles: Layout {
+  let columns: Int
+  let tile: CGSize
+  let gap: Double
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let rows = Double((subviews.count + columns - 1) / columns)
+    return CGSize(
+      width: tile.width * Double(columns) + gap * Double(columns - 1), height: max(0, tile.height * rows + gap * (rows - 1)))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (at, view) in subviews.enumerated() {
+      view.place(
+        at: CGPoint(
+          x: bounds.minX + Double(at % columns) * (tile.width + gap), y: bounds.minY + Double(at / columns) * (tile.height + gap)),
+        proposal: ProposedViewSize(tile))
+    }
+  }
+}
+
+/// A quiet capsule, drawn without a system control for each of a long session's steps.
+private struct StepButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.subheadline)
+      .lineLimit(1)
+      .padding(.horizontal, 12)
+      .frame(minHeight: 32)
+      .background(.quaternary, in: .capsule)
+      .contentShape(.rect)
+      .opacity(configuration.isPressed ? 0.5 : 1)
   }
 }
 

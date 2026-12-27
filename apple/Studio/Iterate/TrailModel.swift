@@ -74,7 +74,7 @@ final class TrailModel {
   }
 
   private func page(after cursor: String?) async throws -> HttpapiMediaPage {
-    try await session.send(API.getMedia(cursor: cursor, limit: "12", originRef: Trail.prefix + id, review: "any", verdict: "any"))
+    try await session.send(API.getMedia(cursor: cursor, limit: "36", originRef: Trail.prefix + id, review: "any", verdict: "any"))
   }
 
   func receive(_ event: StudioEvent) {
