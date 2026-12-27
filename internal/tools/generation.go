@@ -1451,7 +1451,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 		// Then studio.yaml's assistant.model while the cloud answers it, else as the assistant picks
 		// a local model (radiance.Assistant.Local), else any other.
 		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
-		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut() && a.Access.Features["cloudModels"] &&
+		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {

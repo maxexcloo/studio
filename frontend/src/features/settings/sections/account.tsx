@@ -133,6 +133,19 @@ export default function Account() {
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
+        <Show when={me.data?.access.features?.uncensoredModels}>
+          <SwitchRow
+            label="Uncensored Writing"
+            hint="Writes prompts, titles and ideas with an uncensored text model first."
+            checked={preferences.data?.uncensoredWriting ?? false}
+            onChange={(uncensoredWriting) => save.mutate({ uncensoredWriting })}
+            onDefault={
+              preferences.data?.uncensoredWriting
+                ? () => save.mutate({ uncensoredWriting: false })
+                : undefined
+            }
+          />
+        </Show>
       </Group>
       <Show when={deployment.isSuccess && !deployment.data.singleUser}>
         <Sessions />

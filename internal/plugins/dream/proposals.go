@@ -760,7 +760,7 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 		instruction = never + "\n" + instruction
 	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err

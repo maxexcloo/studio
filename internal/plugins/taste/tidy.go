@@ -470,21 +470,27 @@ func askWriter[T any](ctx context.Context, s *service, a store.Account, instruct
 		if err != nil {
 			return *new(T), err
 		}
+		ctx = s.PreferUncensored(ctx, a)
 		ask = func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-			if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) {
-				if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
-					return reply, err
-				}
-			}
-			model, ok := s.Assistant.Local(ctx, models, "", false)
-			if !ok {
-				return "", radiance.ErrUnusable
-			}
-			reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
-			return radiance.WithoutThinking(reply.Content), err
+			return s.assistantReply(ctx, models, messages)
 		}
 	}
 	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, ask, check)
+}
+
+// assistantReply answers with the cloud assistant model, else a chat model open on Radiance.
+func (s *service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) {
+		if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
+			return reply, err
+		}
+	}
+	model, ok := s.Assistant.Local(ctx, models, "", false)
+	if !ok {
+		return "", radiance.ErrUnusable
+	}
+	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+	return radiance.WithoutThinking(reply.Content), err
 }
 
 // preview counts the results a change would have changed: those lacking a word it makes always,
