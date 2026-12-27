@@ -5,10 +5,10 @@ struct GalleryRoutes: View {
 
   var body: some View {
     switch route {
-    case .gallery(let query): GalleryView(query: query).id(query)
-    case .review(let query): ReviewView(query: query).id(query)
+    case .gallery(let query): GalleryView(query: query)
+    case .review(let query): ReviewView(query: query)
     // A link followed while an item is open takes its place in the stack, which would keep the old one's page.
-    case .item(let item): ViewerView(route: item).id(item)
+    case .item(let item): ViewerView(route: item)
     default: EmptyView()
     }
   }

@@ -59,7 +59,7 @@ nonisolated struct CallOutcome: Equatable, Sendable {
 nonisolated struct CallLink: Equatable, Sendable, Identifiable {
   enum Place: Hashable, Sendable {
     case comparison(Int), storyboard(Int), project(Int), characters, collection(id: String, name: String)
-    case civitai(Int), reddit(path: String), chatSettings, taste, dream
+    case civitai(Int), reddit(path: String), chatSettings, taste, dream, suggestions
   }
 
   let label: String
@@ -105,7 +105,7 @@ nonisolated struct CallLink: Equatable, Sendable, Identifiable {
     case "chat_presets": return [CallLink(label: "Chat Settings", place: .chatSettings)]
     case "taste", "edit_taste", "tidy_taste": return [CallLink(label: "Taste", place: .taste)]
     case "dream":
-      if value["proposals"].isList { return [CallLink(label: "Suggestions", place: .dream)] }
+      if value["proposals"].isList { return [CallLink(label: "Suggestions", place: .suggestions)] }
       return value["cards"].isList || value["image"].isRecord || value["video"].isRecord ? [CallLink(label: "Open Dream", place: .dream)] : []
     default: return []
     }

@@ -6,7 +6,6 @@ import WebKit
 struct StudioWebView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
   let page: WebPage
   var query: [URLQueryItem] = []
@@ -63,26 +62,14 @@ struct StudioWebView: View {
 
   /// A link in the page to a part of Studio the app has opens there.
   private func leave() {
-    guard let path = web?.page.url?.path(), let route = Self.route(path) else { return }
-    dismiss()
-    if session.offers(route) { router.follow(route) }
-  }
-
-  private static func route(_ path: String) -> Route? {
-    let parts = path.split(separator: "/").map(String.init)
-    switch parts.first {
-    case nil, "images": return .gallery(GalleryQuery())
-    case "videos": return .gallery(GalleryQuery(kind: .video))
-    case "audio": return .gallery(GalleryQuery(kind: .audio))
-    case "settings" where parts.count > 1 && parts[1] == "notifications": return .notifications
-    case "settings": return parts.count > 1 ? SettingsPage(rawValue: parts[1]).map(Route.settingsPage) ?? .settings : .settings
-    case "chat": return .chats
-    case "dream": return .dream
-    case "compare": return .comparisons
-    case "storyboard": return .storyboards
-    case "browse": return .browse
-    default: return nil
+    guard let url = web?.page.url, let route = Route(link: url) else { return }
+    switch route {
+    // Administration's own pages, some at older addresses, stay here.
+    case .web, .library, .libraryList: return
+    default: break
     }
+    router[router.place].removeAll { $0 == .web(page) }
+    if session.offers(route) { router.follow(route) }
   }
 }
 

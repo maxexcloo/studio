@@ -20,6 +20,11 @@ struct ActivityButton: View {
               .offset(x: 6, y: -6)
           }
         }
+        .overlay(alignment: .bottomTrailing) {
+          if session.offline {
+            Image(systemName: "icloud.slash.fill").font(.system(size: 11)).foregroundStyle(.orange).offset(x: 6, y: 5)
+          }
+        }
         .contentShape(.rect)
     }
     .accessibilityLabel("Activity")
@@ -30,7 +35,7 @@ struct ActivityButton: View {
   private var value: String {
     let queue = session.queue
     let parts = [
-      queue.paused ? "Paused" : nil, queue.running == nil ? nil : "Generating", queue.waiting > 0 ? "\(queue.waiting) Waiting" : nil,
+      session.offline ? "Offline" : nil, queue.paused ? "Paused" : nil, queue.running == nil ? nil : "Generating", queue.waiting > 0 ? "\(queue.waiting) Waiting" : nil,
       queue.failures > 0 ? "\(queue.failures) Failed" : nil,
     ]
     return parts.compactMap { $0 }.joined(separator: ", ")

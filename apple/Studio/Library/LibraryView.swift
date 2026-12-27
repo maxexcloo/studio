@@ -30,6 +30,7 @@ struct LibraryView: View {
       .padding()
     }
     .navigationTitle("Library")
+    .toolbar { ToolbarItem(placement: .navigation) { AccountMenu() } }
     .task { await library.start() }
     .refreshable { await library.load() }
     .alert("New Collection", isPresented: $naming) {

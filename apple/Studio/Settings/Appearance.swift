@@ -81,11 +81,7 @@ struct AppearanceSettings: View {
         Text("Colours Create, progress and what is on or chosen.")
       }
       Section {
-        Picker("Colour Scheme", selection: Binding { shown } set: { save(scheme: $0) }) {
-          Text("System").tag(StoreColourScheme.auto)
-          Text("Light").tag(StoreColourScheme.light)
-          Text("Dark").tag(StoreColourScheme.dark)
-        }
+        ColourSchemePicker()
         // Its menu keeps the accent it was made in.
         .id(appearance?.accent)
       } footer: {
@@ -97,15 +93,9 @@ struct AppearanceSettings: View {
     .navigationTitle("Appearance")
   }
 
-  /// Black is the web app's dark on a black page, which dark already is here.
-  private var shown: StoreColourScheme {
-    let scheme = appearance?.colourScheme ?? .auto
-    return scheme.rawValue == "black" ? .dark : scheme
-  }
-
   private func swatch(_ accent: StoreAccent, _ title: String) -> some View {
     let on = (appearance?.accent ?? .studio) == accent
-    return Button { save(accent: accent) } label: {
+    return Button { session.catalogue.save(accent: accent) } label: {
       VStack(spacing: 6) {
         Circle()
           .fill(accent.color)
@@ -121,12 +111,33 @@ struct AppearanceSettings: View {
     .accessibilityLabel(title)
     .accessibilityAddTraits(on ? .isSelected : [])
   }
+}
 
-  private func save(accent: StoreAccent? = nil, scheme: StoreColourScheme? = nil) {
-    session.catalogue.save(
+extension Catalogue {
+  /// The colour scheme shown. Black is the web app's dark on a black page, which dark already is here.
+  var colourScheme: StoreColourScheme {
+    let scheme = preferences?.appearance?.colourScheme ?? .auto
+    return scheme.rawValue == "black" ? .dark : scheme
+  }
+
+  func save(accent: StoreAccent? = nil, scheme: StoreColourScheme? = nil) {
+    let appearance = preferences?.appearance
+    save(
       StorePreferencesInput(
         appearance: StoreAppearanceInput(
           accent: accent ?? appearance?.accent, colourScheme: scheme ?? appearance?.colourScheme, density: appearance?.density,
           motion: appearance?.motion, preset: appearance?.preset, size: appearance?.size, width: appearance?.width)))
+  }
+}
+
+struct ColourSchemePicker: View {
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    Picker("Colour Scheme", selection: Binding { session.catalogue.colourScheme } set: { session.catalogue.save(scheme: $0) }) {
+      Text("System").tag(StoreColourScheme.auto)
+      Text("Light").tag(StoreColourScheme.light)
+      Text("Dark").tag(StoreColourScheme.dark)
+    }
   }
 }
