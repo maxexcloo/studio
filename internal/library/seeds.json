@@ -7,7 +7,7 @@
     "data": {
       "kind": "image",
       "defaults": {
-        "size": "1024x1024",
+        "size": "2048x2048",
         "num_inference_steps": 28
       }
     }
