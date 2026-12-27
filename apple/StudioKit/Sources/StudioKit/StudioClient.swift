@@ -170,7 +170,7 @@ public final class StudioClient: Sendable {
 
   /// A failure's own words, when Studio gave them.
   static func error(status: Int, data: Data) -> StudioError {
-    struct Problem: Decodable { let error: String, field: String? }
+    struct Problem: Decodable { let error, field: String? }
     let problem = try? JSONDecoder().decode(Problem.self, from: data)
     let fallback =
       [502, 503, 504].contains(status) ? "Studio is restarting. Try again in a moment." : "Request failed (\(status))."
