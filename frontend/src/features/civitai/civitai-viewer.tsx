@@ -1,5 +1,5 @@
 import { MessageSquare, ThumbsUp } from "lucide";
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, compact } from "../../lib/format";
@@ -115,7 +115,10 @@ export function CivitaiViewer(props: {
   const post = useCivitaiPost(() => current()?.postId);
   const read = (i: number) =>
     i === at() && quiet() ? withFile(list()[i]!, ready(file)?.metadata) : list()[i];
-  props.handoff.watch(() => read(at()));
+  createEffect(
+    () => read(at()),
+    (item) => props.handoff.readAhead(item),
+  );
   const hides = useHides("civitai");
   const offer = (i: number) => {
     const item = read(i);

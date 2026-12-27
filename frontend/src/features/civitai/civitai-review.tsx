@@ -1,4 +1,4 @@
-import { createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, duration } from "../../lib/format";
@@ -42,7 +42,10 @@ export function CivitaiReview(props: {
   const post = useCivitaiPost(() => top()?.postId);
   const enrich = (item: CivitaiItem) =>
     item.id === top()?.id && quiet() ? withFile(item, ready(file)?.metadata) : item;
-  props.handoff.watch(() => top() && enrich(top()!));
+  createEffect(
+    () => top() && enrich(top()!),
+    (item) => props.handoff.readAhead(item),
+  );
 
   const cards = createMemo((): CivitaiCard[] =>
     props.items.map((item) => ({
