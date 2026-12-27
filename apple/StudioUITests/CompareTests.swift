@@ -561,7 +561,7 @@ final class CompareTests: XCTestCase {
     XCTAssert(app.buttons["Files"].waitForExistence(timeout: 10))
     pause(); pause()
     keep("reference-picker")
-    app.scrollViews.buttons.allElementsBoundByIndex.last { $0.isHittable }?.tap()
+    app.scrollViews.buttons.allElementsBoundByIndex.filter(\.isHittable)[6].tap()
     XCTAssert(app.buttons["Change Image to Edit"].waitForExistence(timeout: 5))
     app.buttons["Done"].firstMatch.tap()
     pause()
