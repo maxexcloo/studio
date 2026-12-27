@@ -12,6 +12,8 @@ struct SideCell: View {
   let width: Double
   /// The height of its name and facts, the same for every side so their pictures line up.
   let label: Double
+  /// Whether it names itself, rather than its row and column naming it.
+  var named = true
   let selected: Bool
   let winner: Bool
   let muted: Bool
@@ -33,10 +35,10 @@ struct SideCell: View {
     HStack(alignment: .firstTextBaseline, spacing: 4) {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-          Text(side.label).fontWeight(selected ? .semibold : .medium).lineLimit(side.facts == nil ? 2 : 1)
+          if named { Text(side.label).fontWeight(selected ? .semibold : .medium).lineLimit(side.facts == nil ? 2 : 1) }
           if winner { Image(systemName: "trophy.fill").foregroundStyle(.yellow).accessibilityLabel("Winner") }
         }
-        if let facts = side.facts { Text(facts).foregroundStyle(.secondary).lineLimit(1) }
+        if named, let facts = side.facts { Text(facts).foregroundStyle(.secondary).lineLimit(1) }
       }
       Spacer(minLength: 0)
       if let time = side.media?.runTime, time > 0 {

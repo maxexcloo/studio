@@ -53,6 +53,46 @@ final class CompareTests: XCTestCase {
     app.buttons["Grid"].firstMatch.tap()
   }
 
+  func testMatrixAndVideo() throws {
+    open("Comparisons")
+    app.buttons["New Comparison…"].firstMatch.tap()
+    XCTAssert(app.buttons["vary"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["vary"].firstMatch.tap()
+    app.buttons["LoRA"].firstMatch.tap()
+    pause()
+    keep("setup-lora")
+    app.buttons["vary"].firstMatch.tap()
+    app.buttons["Prompt & Model"].firstMatch.tap()
+    let prompts = app.descendants(matching: .any)["prompts"].firstMatch
+    prompts.tap()
+    prompts.typeText("a red gum blossom\na snowfield range")
+    keep("setup-matrix")
+    app.buttons["Cancel"].firstMatch.tap()
+    pause()
+    let boathouse = app.scrollViews["comparisons"].buttons.matching(NSPredicate(format: "label CONTAINS 'Blue Boathouse'")).firstMatch
+    XCTAssert(boathouse.waitForExistence(timeout: 5))
+    boathouse.tap()
+    XCTAssert(app.scrollViews["matrix"].waitForExistence(timeout: 10))
+    pause()
+    keep("matrix")
+    app.scrollViews["matrix"].swipeLeft()
+    app.scrollViews["matrix"].swipeUp()
+    pause()
+    keep("matrix-scrolled")
+    app.navigationBars.buttons.firstMatch.tap()
+    app.buttons["Videos"].firstMatch.tap()
+    let clip = app.scrollViews["comparisons"].buttons.firstMatch
+    XCTAssert(clip.waitForExistence(timeout: 5))
+    pause()
+    clip.tap()
+    pause(); pause()
+    keep("video-grid")
+    app.buttons["Split"].firstMatch.tap()
+    pause(); pause()
+    keep("video-split")
+    app.buttons["Grid"].firstMatch.tap()
+  }
+
   func testIterate() throws {
     open("Iterate")
     let list = app.descendants(matching: .any)["sessions"].firstMatch
@@ -86,7 +126,7 @@ final class CompareTests: XCTestCase {
     keep("session-varying")
     pause(); pause(); pause(); pause(); pause(); pause()
     keep("session-varied")
-    app.buttons["Iterate Actions"].firstMatch.tap()
+    if app.buttons["Iterate Actions"].exists { app.buttons["Iterate Actions"].firstMatch.tap() }
     app.buttons["Rename…"].firstMatch.tap()
     app.textFields["Title"].firstMatch.typeText(" Renamed")
     app.buttons["Rename"].firstMatch.tap()

@@ -312,8 +312,8 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       grip.bounds.size = CGSize(width: 10, height: 36)
       grip.cornerRadius = 5
       line.addSublayer(grip)
-      pane.addSublayer(left)
-      for part in [right, pane, line] { layer?.addSublayer(part) }
+      pane.addSublayer(left.layer)
+      for part in [right.layer, pane, line] { layer?.addSublayer(part) }
     }
 
     required init?(coder: NSCoder) { fatalError("made in code") }
@@ -334,16 +334,15 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       CATransaction.begin()
       CATransaction.setDisableActions(!animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
       let sizes = [left, right].map { half in
-        half.bounds.size = contain(half.half?.ratio ?? 1, in: bounds.size)
-        return half.bounds.size
+        half.resize(in: bounds.size)
       }
       let spare = CGSize(
         width: max(0, (sizes.map(\.width).max()! * zoom - bounds.width) / 2),
         height: max(0, (sizes.map(\.height).max()! * zoom - bounds.height) / 2))
       offset = CGPoint(x: min(spare.width, max(-spare.width, offset.x)), y: min(spare.height, max(-spare.height, offset.y)))
       for half in [left, right] {
-        half.position = CGPoint(x: bounds.midX + offset.x, y: bounds.midY + offset.y)
-        half.transform = CATransform3DMakeScale(zoom, zoom, 1)
+        half.layer.position = CGPoint(x: bounds.midX + offset.x, y: bounds.midY + offset.y)
+        half.layer.transform = CATransform3DMakeScale(zoom, zoom, 1)
       }
       let edge = divider * bounds.width
       pane.position = .zero
@@ -426,32 +425,31 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
 
-    private final class Half: CALayer {
+    /// A picture, with its clip playing over it.
+    private final class Half {
+      let layer = CALayer()
       private let clip = AVPlayerLayer()
       var half: SplitHalf? {
         didSet {
           guard half != oldValue else { return }
-          contents = half?.image
+          layer.contents = half?.image
           clip.player = half?.player
           clip.isHidden = half?.player == nil
         }
       }
 
-      override init() {
-        super.init()
-        contentsGravity = .resizeAspect
-        addSublayer(clip)
+      init() {
+        layer.contentsGravity = .resizeAspect
+        layer.addSublayer(clip)
       }
 
-      override init(layer: Any) { super.init(layer: layer) }
-      required init?(coder: NSCoder) { fatalError("made in code") }
-
-      override func layoutSublayers() {
-        super.layoutSublayers()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clip.frame = bounds
-        CATransaction.commit()
+      func resize(in box: CGSize) -> CGSize {
+        let size = contain(half?.ratio ?? 1, in: box)
+        if layer.bounds.size != size {
+          layer.bounds.size = size
+          clip.frame = layer.bounds
+        }
+        return size
       }
     }
   }

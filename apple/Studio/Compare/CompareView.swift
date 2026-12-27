@@ -111,7 +111,7 @@ struct CompareView: View {
             MatrixGrid(
               matrix: matrix, size: space.size, resume: model.archived ? nil : { await model.resume($0) },
               name: { session.catalogue.model($0)?.name ?? "Model" }
-            ) { side, width in cell(side, width: width) }
+            ) { side, width in cell(side, width: width, named: false) }
           } else {
             grid(space.size)
           }
@@ -134,10 +134,10 @@ struct CompareView: View {
     .accessibilityIdentifier("comparison")
   }
 
-  private func cell(_ side: Side, width: Double) -> some View {
+  private func cell(_ side: Side, width: Double, named: Bool = true) -> some View {
     let selected = model.sides.count > 1 && selected?.id == side.id
     return SideCell(
-      side: side, model: model, width: width, label: label, selected: selected,
+      side: side, model: model, width: width, label: named ? label : label / 2, named: named, selected: selected,
       winner: side.media != nil && side.media?.id == model.comparison?.winnerId, muted: muted || !selected
     ) {
       if selected, let media = side.media { open(media) } else { tapped = side.id }
@@ -153,7 +153,7 @@ struct CompareView: View {
         let other = layout == .grid ? Layout.split : .grid
         Button(other.title, systemImage: other.symbol) { layout = other }
       } else {
-        Picker("Layout", selection: $layout) { ForEach(Layout.allCases) { Label($0.title, systemImage: $0.symbol) } }
+        Picker("Layout", selection: $layout) { ForEach(Layout.allCases) { Text($0.title) } }
           .pickerStyle(.segmented)
       }
     }
@@ -183,8 +183,9 @@ struct CompareView: View {
         if model.canPick {
           let winner = item.id == model.comparison?.winnerId
           Button { pick(item) } label: {
-            Label(winner ? "Clear Winner" : "Pick Winner", systemImage: winner ? "trophy.fill" : "trophy").labelStyle(.titleAndIcon)
+            Label(winner ? "Clear Winner" : "Pick Winner", systemImage: winner ? "trophy.fill" : "trophy")
           }
+          .labelStyle(.titleAndIcon)
           .tint(winner ? .yellow : nil)
           spacer
         }
@@ -193,8 +194,11 @@ struct CompareView: View {
           spacer
         }
         Button("Details", systemImage: "info.circle") { details.toggle() }
-        spacer
-        Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
+        // A phone has room for five, and a tap on the selected side opens it too.
+        if item.kind != "video" || sizeClass != .compact {
+          spacer
+          Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
+        }
       }
     }
   }

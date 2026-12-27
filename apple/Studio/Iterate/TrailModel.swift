@@ -13,6 +13,8 @@ final class TrailModel {
   /// The prompt a change rewrites: the newest step's, or that of the one before steps that were
   /// varied, so varying again starts from the same prompt rather than from one of its variations.
   private(set) var latest = ""
+  /// Whether the last change came in above, so the reader's place is measured from the end.
+  private(set) var grewAbove = false
   @ObservationIgnored private var items: [StoreMedia] = [] { didSet { arrange() } }
   @ObservationIgnored private var seed: StoreMedia? { didSet { arrange() } }
   private(set) var loaded = false
@@ -32,6 +34,8 @@ final class TrailModel {
     let store = session.iterate
     let next = Step.all(listed: items, pending: store.pending, jobs: store.jobs, trail: id, seed: cursor == nil ? seed : nil)
     guard next != steps else { return }
+    let above = next.last == steps.last && next.count > steps.count
+    if above != grewAbove { grewAbove = above }
     steps = next
     ids = next.flatMap { $0.items.map(\.id) }
     let written = next.filter { !$0.writing }

@@ -120,7 +120,6 @@ struct TrailList: View {
         .contextMenu {
           if selection == nil {
             Button("Select", systemImage: "checkmark.circle") { selection = [trail.id] }
-            Section { pin(trail).disabled(trail.first == nil) }
             Section { TrailActions(trail: trail, rename: { rename(trail) }, delete: { deleting = [trail.id] }) }
           }
         }
@@ -291,6 +290,7 @@ struct TrailActions: View {
 
   var body: some View {
     Group {
+      Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await session.iterate.pin(trail) } }
       Button("Rename…", systemImage: "pencil", action: rename)
       Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
         router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))

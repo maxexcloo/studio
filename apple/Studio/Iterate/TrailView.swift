@@ -16,7 +16,8 @@ struct TrailView: View {
   @State private var model: TrailModel?
   @State private var width = 0.0
   @State private var position = ScrollPosition(edge: .bottom)
-  /// Whether the reader has scrolled up from the newest step.
+  /// Whether it keeps to the newest step, until the reader scrolls up from it.
+  @State private var following = true
   @State private var away = false
   @State private var deletingStep: Step?
   @State private var deletingItem: StoreMedia?
@@ -47,14 +48,21 @@ struct TrailView: View {
     .defaultScrollAnchor(.bottom, for: .initialOffset)
     .defaultScrollAnchor(.top, for: .alignment)
     // Following the newest step, or as older ones load above, the end holds still; else the start does.
-    .defaultScrollAnchor(.bottom, for: .sizeChanges)
+    .defaultScrollAnchor(following || model?.grewAbove == true ? .bottom : .top, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY > 80 + $0.contentInsets.bottom } action: { away = $1 }
+    // The keyboard and a growing field take room from the steps, not only new ones.
+    .onScrollGeometryChange(for: Double.self) { $0.contentSize.height - $0.containerSize.height + $0.contentInsets.bottom } action: { _, _ in
+      if following { position.scrollTo(edge: .bottom) }
+    }
+    .onScrollPhaseChange { old, new in
+      if new == .interacting { following = false } else if new == .idle, old != .animating { following = !away }
+    }
     .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     .accessibilityIdentifier("steps")
     .overlay { placeholder(steps) }
     .overlay(alignment: .bottom) {
-      if away {
+      if away, !following {
         Button { newest() } label: { Label("Newest", systemImage: "arrow.down") }
           .buttonStyle(.glass)
           .padding(.bottom, 8)
@@ -78,8 +86,6 @@ struct TrailView: View {
     .toolbar {
       if let trail {
         ToolbarItemGroup(placement: .primaryAction) {
-          Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await store.pin(trail) } }
-            .disabled(trail.first == nil)
           TrailMenu(trail: trail, rename: { name = trail.name; renaming = true }, delete: { deleting = true }, spread: sizeClass != .compact)
         }
       }
@@ -133,6 +139,7 @@ struct TrailView: View {
   }
 
   private func newest() {
+    following = true
     if still { position.scrollTo(edge: .bottom) } else { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
   }
 
