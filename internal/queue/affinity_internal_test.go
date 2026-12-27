@@ -106,7 +106,7 @@ func newLoadingFixture(t *testing.T, l *loads) affinityFixture {
 		t.Fatal(err)
 	}
 	provider := residentHeld{started: make(chan store.Job, 8), finish: make(chan struct{}), loads: l}
-	q := New(ctx, db, files, hub, map[string]Provider{"image": provider})
+	q := New(ctx, db, files, hub, map[string]Provider{"image": provider, "video": provider})
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
@@ -121,7 +121,11 @@ func newLoadingFixture(t *testing.T, l *loads) affinityFixture {
 }
 
 func (f affinityFixture) admit(model, origin string) store.Job {
-	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: "image", Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+	return f.admitKind("image", model, origin)
+}
+
+func (f affinityFixture) admitKind(kind, model, origin string) store.Job {
+	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -310,6 +314,52 @@ func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
 	}
 	if !slices.Equal(got, []int64{cold.ID, chill.ID, cool.ID}) {
 		t.Fatalf("loads ran in the order %v, want the other account's %d between this one's %d and %d", got, chill.ID, cold.ID, cool.ID)
+	}
+}
+
+// A video whose load is overdue goes ahead of a waiting image, as the image waits for that load,
+// and so do its model's other videos while the model holds its turn.
+func TestOverdueVideoGoesAheadOfWaitingImages(t *testing.T) {
+	f := newAffinityFixture(t)
+	warm := f.admitKind("video", "warm", "")
+	f.next()
+	cold := f.admitKind("video", "cold", "")
+	f.q.mu.Lock()
+	d, ok := f.q.deferred[cold.ID]
+	d.since = time.Now().Add(-affinityLimit)
+	f.q.deferred[cold.ID] = d
+	f.q.mu.Unlock()
+	if !ok {
+		t.Fatal("the cold video's load was not deferred")
+	}
+	image := f.admit("cool", "")
+	f.idle()
+	yields := func(r *run) bool {
+		yielded, err := (&Reporter{queue: f.q, run: r}).Yield(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return yielded
+	}
+	if !yields(&run{model: warm.Model, job: warm}) {
+		t.Error("a video Radiance hasn't taken should give way to a waiting image")
+	}
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != cold.ID {
+		t.Fatalf("job %d started, want the overdue video %d", got, cold.ID)
+	}
+	if yields(f.q.activeRun(cold.ID)) {
+		t.Error("an overdue video gave way to an image that waits for its load")
+	}
+	second := f.admitKind("video", "cold", "")
+	f.idle()
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != second.ID {
+		t.Fatalf("job %d started, want the video %d whose model holds its turn", got, second.ID)
+	}
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != image.ID {
+		t.Fatalf("job %d started, want the image %d once the turn's videos ran", got, image.ID)
 	}
 }
 
