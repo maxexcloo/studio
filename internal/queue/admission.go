@@ -85,7 +85,11 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchImages := batchImageCount(jobs)
+	batch := jobs
+	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
+		batch = whole
+	}
+	batchImages := batchImageCount(batch)
 	for i, job := range jobs {
 		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
@@ -345,6 +349,14 @@ type FieldError struct {
 
 func (e FieldError) Error() string { return e.Err.Error() }
 func (e FieldError) Unwrap() error { return e.Err }
+
+type batchKey struct{}
+
+// WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
+// holds for later, so that they draft alike.
+func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
+	return context.WithValue(ctx, batchKey{}, jobs)
+}
 
 type originKey struct{}
 

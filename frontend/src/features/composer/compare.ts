@@ -24,9 +24,12 @@ export function loraVariants(c: Compare): Mix[] {
   return c.without ? [...runs, []] : runs;
 }
 
+/** The furthest from 0 Studio applies a LoRA, though a slider's suggested range may pass it. */
+const MOST = 16;
+
 /** Strengths to compare a LoRA at: five across its suggested range in tenths, else 0.4 to 1. */
 export function strengthSweep(range?: number[]) {
-  const [low, high] = range ?? [];
+  const [low, high] = (range ?? []).map((n) => Math.min(Math.max(n, -MOST), MOST));
   if (low === undefined || high === undefined || high <= low) return ["0.4", "0.6", "0.8", "1"];
   const steps = [0, 1, 2, 3, 4].map((n) =>
     String(Math.round((low + ((high - low) * n) / 4) * 10) / 10),
