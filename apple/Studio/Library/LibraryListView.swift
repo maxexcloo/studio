@@ -5,6 +5,9 @@ import SwiftUI
 struct LibraryListView: View {
   @Environment(Session.self) private var session
   let group: LibraryRow.Group
+  #if os(macOS)
+    @AppStorage("appearance.accent") private var accent = "studio"
+  #endif
 
   @State private var filter = LibraryFilter()
   @State private var list = LibraryArranged()
@@ -26,33 +29,21 @@ struct LibraryListView: View {
       LibraryFilterView(filter: $filter, choices: list.choices)
     }
     .task { await library.start() }
-    .task(id: Arranging(filter: filter, rows: rows, ratings: library.ratings)) {
-      let next = await LibraryGroup.arrange(rows, by: filter, ratings: library.ratings)
+    .task(id: Arranging(filter: filter, revision: library.revision)) {
+      var next = await LibraryGroup.arrange(rows, by: filter, ratings: library.ratings)
       guard !Task.isCancelled else { return }
+      next.revision = list.revision + 1
       if arranged { withAnimation(.snappy) { list = next } } else { list = next }
       arranged = library.loaded
     }
     .refreshable { await library.load() }
   }
 
-  /// A Mac's own list builds a row slower than a frame, so there the rows are in a stack.
   private var rowsInGroups: some View {
     #if os(macOS)
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          showing.padding(.horizontal, -16)
-          ForEach(list.groups) { group in
-            Section {
-              ForEach(group.rows) { row in
-                LibraryRowView(row: row)
-              }
-            } header: {
-              heading(group).font(.headline).foregroundStyle(.secondary).padding(.top, 20).padding(.bottom, 6)
-            }
-          }
-        }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 20)
+      VStack(spacing: 0) {
+        showing
+        LibraryTable(list: list, ratings: library.ratings, tint: StoreAccent(rawValue: accent).color)
       }
     #else
       List {
@@ -78,8 +69,7 @@ struct LibraryListView: View {
 
   private struct Arranging: Equatable {
     let filter: LibraryFilter
-    let rows: [LibraryRow]
-    let ratings: [String: Bool]
+    let revision: Int
   }
 
   @ViewBuilder private var standIn: some View {
@@ -197,73 +187,63 @@ private struct LibraryFilterView: View {
   }
 }
 
-/// A model or LoRA in a list. Swiping has what is done with it most; a wide window shows it as buttons.
-struct LibraryRowView: View {
-  @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
-  @Environment(\.horizontalSizeClass) private var width
-  let row: LibraryRow
+#if os(iOS)
+  /// A model or LoRA in a list. Swiping has what is done with it most; a wide window shows it as buttons.
+  struct LibraryRowView: View {
+    @AppStorage("appearance.accent") private var accent = "studio"
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var width
+    let row: LibraryRow
 
-  var body: some View {
-    #if os(macOS)
+    var body: some View {
+        NavigationLink(value: Route.libraryItem(kind: row.group.rawValue, id: row.id)) {
+          HStack(spacing: 14) {
+            words
+            if width != .compact {
+              Spacer(minLength: 0)
+              uses.buttonStyle(.light)
+            }
+          }
+          .padding(.vertical, 2)
+        }
+        .swipeActions(edge: .leading) { LibraryRating(row: row).tint(tint) }
+        .swipeActions { LibraryUses(row: row).tint(tint) }
+        .contextMenu { LibraryItemMenu(row: row) }
+    }
+
+    private var tint: Color { StoreAccent(rawValue: accent).color }
+
+    private var uses: some View {
       HStack(spacing: 14) {
-        Button { router.open(.libraryItem(kind: row.group.rawValue, id: row.id)) } label: {
-          words.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
-        }
-        uses
+        LibraryRating(row: row, dislikes: false).labelStyle(.iconOnly)
+        LibraryUses(row: row).labelStyle(.titleAndIcon).font(.subheadline)
       }
-      // One control's worth of work each, and one height, so a fast scroll keeps up with the display.
-      .buttonStyle(.light)
-      .frame(height: 76)
-      .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
-      .contextMenu { LibraryItemMenu(row: row) }
-    #else
-      NavigationLink(value: Route.libraryItem(kind: row.group.rawValue, id: row.id)) {
-        HStack(spacing: 14) {
-          words
-          if width != .compact {
-            Spacer(minLength: 0)
-            uses.buttonStyle(.light)
-          }
-        }
-        .padding(.vertical, 2)
-      }
-      .swipeActions(edge: .leading) { LibraryRating(row: row).tint(.accentColor) }
-      .swipeActions { LibraryUses(row: row).tint(.accentColor) }
-      .contextMenu { LibraryItemMenu(row: row) }
-    #endif
-  }
-
-  private var uses: some View {
-    HStack(spacing: 14) {
-      LibraryRating(row: row, dislikes: false)
-      LibraryUses(row: row)
+      .foregroundStyle(.tint)
     }
-    .labelStyle(.iconOnly)
-    .foregroundStyle(.tint)
-  }
 
-  private var words: some View {
-    HStack(spacing: 12) {
-      if row.group == .loras {
-        Cover(id: row.cover, symbol: "wand.and.sparkles", width: 56)
-          .clipShape(.rect(cornerRadius: 10))
-      }
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
-          Text(row.name).font(.body.weight(.medium)).lineLimit(2)
-          if width == .compact, row.group == .loras, session.library.ratings[row.id] == true {
-            Image(systemName: "hand.thumbsup.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Liked")
-          }
+    private var words: some View {
+      HStack(spacing: 12) {
+        if row.group == .loras {
+          Cover(id: row.cover, symbol: "wand.and.sparkles", width: 56)
+            .clipShape(.rect(cornerRadius: 10))
         }
-        if !row.line.isEmpty { Text(row.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-        if !row.marks.isEmpty {
-          Text(row.marks).font(.caption).foregroundStyle(row.alert == nil ? .secondary : Color.orange)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            Text(row.name).font(.body.weight(.medium)).lineLimit(2)
+            if width == .compact, row.group == .loras, session.library.ratings[row.id] == true {
+              Image(systemName: "hand.thumbsup.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Liked")
+            }
+          }
+          if !row.line.isEmpty { Text(row.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+          if !row.marks.isEmpty {
+            Text(row.marks).font(.caption).foregroundStyle(row.alert == nil ? .secondary : Color.orange)
+          }
         }
       }
     }
   }
-}
+#endif
 
 /// Using a model or LoRA, and testing one that has strengths to compare.
 struct LibraryUses: View {
@@ -272,12 +252,12 @@ struct LibraryUses: View {
   let row: LibraryRow
 
   var body: some View {
-    if row.installed, row.kind != nil {
+    if row.makes {
       Button("Use in Composer", systemImage: "sparkles") {
         if let start = session.library.draft(row) { router.sheet = .composer(start) }
       }
     }
-    if row.tests, row.installed, session.has(plugin: "compare") {
+    if row.tests(in: session) {
       Button("Test…", systemImage: "flask") { router.sheet = .strengths(row.id) }
     }
   }
@@ -291,7 +271,7 @@ struct LibraryRating: View {
   var dislikes = true
 
   var body: some View {
-    if row.group == .loras, row.installed, session.has(plugin: "taste") {
+    if row.rates(in: session) {
       let liked = session.library.ratings[row.id]
       Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
         session.library.rate(row.id, true)
@@ -332,8 +312,14 @@ struct LibraryItemMenu: View {
 }
 
 extension LibraryRow {
+  /// Whether something can be made with it.
+  var makes: Bool { installed && kind != nil }
+
   /// Whether its strengths can be compared, which only a picture shows at a glance.
-  var tests: Bool { group == .loras && kind == "image" }
+  func tests(in session: Session) -> Bool { group == .loras && kind == "image" && installed && session.has(plugin: "compare") }
+
+  /// Whether it can be liked in Taste.
+  func rates(in session: Session) -> Bool { group == .loras && installed && session.has(plugin: "taste") }
 
   /// What it has made.
   var gallery: GalleryQuery? {

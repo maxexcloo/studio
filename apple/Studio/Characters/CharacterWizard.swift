@@ -11,6 +11,9 @@ struct CharacterWizard: View {
 
   /// The place a picture is being chosen for, by any way.
   @State private var preview: Int?
+  @State private var ask: PictureAsk?
+  /// The reference picture the bar's actions are for.
+  @State private var chosen = CharacterRole.face
   @State private var deleting = false
 
   private var maker: CharacterMaker { session.maker }
@@ -64,9 +67,9 @@ struct CharacterWizard: View {
         .listRowInsets(EdgeInsets())
       }
       switch maker.step {
-      case .start: StartStep(preview: $preview)
+      case .start: StartStep(preview: $preview, ask: $ask)
       case .details: DetailsStep()
-      case .pictures: PicturesStep(preview: $preview)
+      case .pictures: PicturesStep(preview: $preview, ask: $ask, chosen: $chosen)
       }
       if let character = start.character {
         Section {
@@ -80,7 +83,19 @@ struct CharacterWizard: View {
       }
     }
     .formStyle(.grouped)
-    .safeAreaBar(edge: .bottom) { makeAll }
+    .givesPictures($ask)
+    .safeAreaBar(edge: .bottom) {
+      VStack(spacing: 8) {
+        if maker.step == .pictures {
+          ActionBar { PictureActions(role: chosen, preview: $preview, ask: $ask) }
+            .padding(.horizontal, 12)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(chosen.title)
+        }
+        makeAll
+      }
+      .padding(.bottom, 8)
+    }
     .sheet(isPresented: $preview.presence()) {
       if let preview { PicturePreview(id: preview) }
     }
@@ -113,21 +128,23 @@ struct CharacterWizard: View {
     .controlSize(.large)
     .disabled(maker.writing)
     .padding(.horizontal)
-    .padding(.bottom, 8)
   }
 }
 
 private struct StartStep: View {
   @Environment(Session.self) private var session
   @Binding var preview: Int?
+  @Binding var ask: PictureAsk?
 
   private var maker: CharacterMaker { session.maker }
 
   var body: some View {
     Section {
       HStack(alignment: .top, spacing: 16) {
-        PictureTile(role: nil, preview: $preview)
-          .frame(width: 112)
+        PictureTile(role: nil, preview: $preview, ask: $ask) {
+          if let source = maker.making?.source { preview = source } else { ask = PictureAsk(role: nil, way: .choose) }
+        }
+        .frame(width: 112)
         TextField(
           "Description", text: maker.binding(\.words), prompt: Text("a retired sailor with a silver beard"), axis: .vertical
         )
@@ -136,6 +153,13 @@ private struct StartStep: View {
         .accessibilityLabel("Description")
       }
       .padding(.vertical, 4)
+      ViewThatFits(in: .horizontal) {
+        HStack { PictureActions(role: nil, preview: $preview, ask: $ask).fixedSize() }
+        VStack(alignment: .leading) { PictureActions(role: nil, preview: $preview, ask: $ask) }
+      }
+      .labelStyle(.titleAndIcon)
+      .buttonStyle(.bordered)
+      .menuStyle(.button)
       // A picture already says who they are.
       if maker.making?.source == nil {
         Button("Randomise", systemImage: "dice") {
@@ -197,13 +221,16 @@ private struct DetailsStep: View {
 }
 
 private struct PicturesStep: View {
-  @Environment(Session.self) private var session
   @Binding var preview: Int?
+  @Binding var ask: PictureAsk?
+  @Binding var chosen: CharacterRole
 
   var body: some View {
     Section {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 220), spacing: 12)], spacing: 16) {
-        ForEach(CharacterRole.allCases) { PictureTile(role: $0, preview: $preview) }
+        ForEach(CharacterRole.allCases) { role in
+          PictureTile(role: role, chosen: role == chosen, preview: $preview, ask: $ask) { chosen = role }
+        }
       }
       .padding(.vertical, 8)
     }

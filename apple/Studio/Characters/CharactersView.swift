@@ -27,6 +27,8 @@ struct CharactersView: View {
   @State private var search = ""
   @State private var deleting: StoreCharacter?
   @State private var cast: [String]?
+  /// The character the bar's actions are for: the one last tapped, else the first.
+  @State private var picked: Int?
 
   /// The characters as searched and sorted, worked out as either changes rather than while drawing.
   @State private var shown: [StoreCharacter] = []
@@ -57,22 +59,23 @@ struct CharactersView: View {
       }
   }
 
+  private var chosen: StoreCharacter? { shown.first { $0.id == picked } ?? shown.first }
+
+  private func edit(_ character: StoreCharacter) { router.sheet = .character(CharacterStart(character: character)) }
+
   var body: some View {
+    let chosen = chosen
     ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap, alignment: .top), count: columns), alignment: .leading, spacing: 20) {
         ForEach(shown) { character in
-          VStack(spacing: 6) {
-            Button { router.sheet = .character(CharacterStart(character: character)) } label: {
-              CharacterCard(character: character, width: side)
-            }
-            .buttonStyle(.light)
-            .contextMenu { menu(character) }
-            .accessibilityHint("Edits the character.")
-            HStack(spacing: 0) { uses(character).frame(maxWidth: .infinity, minHeight: 36) }
-              .labelStyle(.iconOnly)
-              .buttonStyle(.light)
-              .foregroundStyle(.tint)
+          let on = character.id == chosen?.id
+          Button { if on { edit(character) } else { picked = character.id } } label: {
+            CharacterCard(character: character, width: side, chosen: on)
           }
+          .buttonStyle(.light)
+          .contextMenu { menu(character) }
+          .accessibilityAddTraits(on ? .isSelected : [])
+          .accessibilityHint(on ? "Edits the character." : "Chooses the character.")
         }
       }
       .padding()
@@ -80,6 +83,19 @@ struct CharactersView: View {
       .animation(.snappy, value: shown)
     }
     .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    .safeAreaBar(edge: .bottom) {
+      if let chosen {
+        ActionBar {
+          uses(chosen)
+          Button("Edit", systemImage: "pencil") { edit(chosen) }
+          Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(chosen.name)
+      }
+    }
     .overlay { standIn(shown.isEmpty) }
     .searchable(text: $search, placement: .alwaysShown, prompt: "Search Characters")
     .navigationTitle("Characters")
@@ -129,7 +145,7 @@ struct CharactersView: View {
 
   @ViewBuilder private func menu(_ character: StoreCharacter) -> some View {
     Section {
-      Button("Edit", systemImage: "pencil") { router.sheet = .character(CharacterStart(character: character)) }
+      Button("Edit", systemImage: "pencil") { edit(character) }
       uses(character)
     }
     Section {
@@ -137,20 +153,21 @@ struct CharactersView: View {
     }
   }
 
-  /// What a character is used for, as buttons under its card and in its menu.
+  /// What a character is used for, in the bar and in its menu.
   @ViewBuilder private func uses(_ character: StoreCharacter) -> some View {
     Group {
-      Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
+      Button("Create", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
+        .accessibilityLabel("Use in Composer")
       if session.has(plugin: "storyboard") {
-        AsyncButton { await storyboard(character) } label: { Label("New Storyboard", systemImage: "rectangle.split.3x1") }
+        AsyncButton { await storyboard(character) } label: { Label("Storyboard", systemImage: "rectangle.split.3x1") }
       }
       if session.has(plugin: "dream"), let cast {
         let kept = cast.contains { $0.localizedCaseInsensitiveCompare(character.sketch) == .orderedSame }
-        Button(kept ? "In the Taste Cast" : "Add to Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
+        Button(kept ? "In Taste Cast" : "Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
           .disabled(kept)
       }
       if session.has(plugin: "chat") {
-        Button("Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
+        Button("Chat", systemImage: "bubble.left.and.bubble.right") { chat(character) }
       }
     }
   }
@@ -212,11 +229,13 @@ struct CharactersView: View {
 private struct CharacterCard: View {
   let character: StoreCharacter
   let width: Double
+  let chosen: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Cover(id: character.portrait, ratio: 3 / 4, symbol: "person.fill", width: width)
         .clipShape(.rect(cornerRadius: 16))
+        .overlay { if chosen { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 3) } }
       Text(character.name)
         .font(.headline)
         .lineLimit(1)
