@@ -30,6 +30,9 @@ struct ModelPicker: View {
     .buttonStyle(.plain)
     .overlay { if families.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
     .searchable(text: $search, prompt: "Search Models")
+    .safeAreaInset(edge: .bottom) {
+      NotReviewed(count: (session.catalogue.models[composer.kind] ?? []).count - composer.models.count, page: .models)
+    }
     .navigationTitle("Model")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
@@ -159,6 +162,22 @@ struct ModelPicker: View {
         _ = try await session.send(API.deleteLibraryRecipes(name: name))
         await read()
       }
+    }
+  }
+}
+
+/// For administrators, how many a chooser leaves out until they are reviewed, opening Studio's list of them.
+struct NotReviewed: View {
+  @Environment(Session.self) private var session
+  let count: Int
+  let page: WebPage
+
+  var body: some View {
+    if session.administrator, count > 0 {
+      NavigationLink("\(count) Not Reviewed") { StudioWebView(page: page, query: [URLQueryItem(name: "reviewed", value: "no")]) }
+        .buttonStyle(.glass)
+        .font(.subheadline)
+        .padding(.bottom, 8)
     }
   }
 }
@@ -425,6 +444,9 @@ struct LoraPicker: View {
       }
     }
     .searchable(text: $search, prompt: "Search LoRAs")
+    .safeAreaInset(edge: .bottom) {
+      NotReviewed(count: session.catalogue.unreviewed(among: ids, keeping: Set(composer.draft.loras.map(\.name))), page: .loras)
+    }
     .navigationTitle("LoRAs")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
@@ -517,11 +539,17 @@ struct CharacterChooser: View {
 
   @State private var characters: [StoreCharacter]?
   @State private var failure: String?
+  @State private var search = ""
+  @State private var making = false
+
+  private var shown: [StoreCharacter] {
+    (characters ?? []).filter { search.isEmpty || $0.name.localizedStandardContains(search) }
+  }
 
   var body: some View {
     ScrollView {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
-        ForEach(characters ?? [], id: \.id) { character in
+        ForEach(shown, id: \.id) { character in
           let on = composer.holds(character)
           Button { composer.toggle(character) } label: {
             VStack(spacing: 6) {
@@ -552,10 +580,26 @@ struct CharacterChooser: View {
       } else if characters == nil {
         ProgressView()
       } else if characters?.isEmpty == true {
-        ContentUnavailableView("No Characters", systemImage: "person.crop.rectangle.stack", description: Text("Characters you make in the Gallery show here."))
+        ContentUnavailableView {
+          Label("No Characters", systemImage: "person.crop.rectangle.stack")
+        } actions: {
+          Button("New Character") { making = true }.buttonStyle(.bordered)
+        }
+      } else if shown.isEmpty {
+        ContentUnavailableView.search(text: search)
       }
     }
+    .searchable(text: $search, prompt: "Search Characters")
     .navigationTitle("Characters")
+    .toolbar { ToolbarItem(placement: .primaryAction) { Button("New Character", systemImage: "plus") { making = true } } }
+    // One made here joins the draft.
+    .sheet(isPresented: $making) {
+      CharacterWizard(start: CharacterStart()) { made in
+        if !composer.holds(made) { composer.toggle(made) }
+        Task { await load() }
+      }
+      .readableSheet().environment(session).environment(session.router)
+    }
     .task { await load() }
   }
 

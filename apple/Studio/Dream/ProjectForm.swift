@@ -135,7 +135,15 @@ struct ProjectForm: View {
     Section("Cast") {
       if all.isEmpty {
         Button("New Character…") { building = true }
-          .sheet(isPresented: $building) { CharacterWizard(start: CharacterStart()).readableSheet().environment(session).environment(router) }
+          .sheet(isPresented: $building) {
+            CharacterWizard(start: CharacterStart()) { made in
+              var cast = form.cast ?? DreamCastInput()
+              cast.characters = [made.id]
+              form.cast = cast
+              dream.characters.changed()
+            }
+            .readableSheet().environment(session).environment(router)
+          }
       } else {
         ChoicesRow(
           title: "Characters", choices: all.map { ChoiceList.Choice(id: String($0.id), name: $0.name) },

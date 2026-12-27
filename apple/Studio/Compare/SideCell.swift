@@ -71,6 +71,11 @@ struct SideCell: View {
         .background(.quaternary)
         .contentShape(.rect)
         .onTapGesture(perform: press)
+        // Its row and column name it to the eye alone, and a tap is no button.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(side.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: "Select \(side.label)", press)
     }
   }
 
