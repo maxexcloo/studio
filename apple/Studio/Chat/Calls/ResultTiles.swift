@@ -19,6 +19,7 @@ struct ResultTile: View {
   /// The one its card's actions are for, among several.
   var chosen = false
   var choose: () -> Void = {}
+  @FocusState private var focused: Bool
 
   var body: some View {
     if let media = item.media {
@@ -34,6 +35,11 @@ struct ResultTile: View {
           ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) {} making: { NewCharacterButton(item: media) }
         }
         .focusable()
+        .focused($focused)
+        .onChange(of: focused) { if focused { choose() } }
+        .onChange(of: sheets.focusing) {
+          if sheets.focusing == media.id { focused = true }
+        }
         .onKeyPress(keys: [.return, .space]) { _ in
           open()
           return .handled

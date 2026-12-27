@@ -7,6 +7,8 @@ import SwiftUI
 final class ThreadSheets {
   var deleting: ChatMessage?
   var deletingItem: Int?
+  /// The result to take the keyboard from the message box.
+  var focusing: Int?
   /// The picture a character is being made from, then the character, which can stay in the chat.
   var castingFrom: Int?
   var cast: StoreCharacter?

@@ -97,7 +97,7 @@ private struct ThreadView: View {
   private var messages: some View {
     GeometryReader { space in
       let width = min(space.size.width - 32, 736)
-      if width > 0 { ThreadList(thread: thread, scroll: scroll, width: width, insets: space.safeAreaInsets).ignoresSafeArea() }
+      if width > 0 { ThreadList(thread: thread, scroll: scroll, width: width, insets: space.safeAreaInsets).ignoresSafeArea(edges: .vertical) }
     }
   }
 

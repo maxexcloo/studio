@@ -6,6 +6,7 @@ import SwiftUI
 struct MessageBox: View {
   @Environment(ChatStore.self) private var store
   @Environment(Session.self) private var session
+  @Environment(ThreadSheets.self) private var sheets
   @Environment(\.horizontalSizeClass) private var sizeClass
   let thread: ChatThread
   @Bindable var box: ChatBox
@@ -178,11 +179,20 @@ struct MessageBox: View {
   }
 
   /// Return sends from a keyboard, Shift starts a line and Option steers; from an empty box Escape
-  /// stops the reply and ↑ edits the last message.
+  /// stops the reply and ↑ edits the last message. Tab moves to the newest result, which F and D rate.
   private func press(_ key: KeyPress) -> KeyPress.Result {
     switch key.key {
     case .return where !key.modifiers.contains(.shift):
       send(steering: key.modifiers.contains(.option) && thread.running)
+      return .handled
+    case .tab where key.modifiers.isEmpty:
+      guard let newest = thread.results.last else { return .ignored }
+      focused = false
+      Task {
+        sheets.focusing = newest
+        try? await Task.sleep(for: .milliseconds(200))
+        sheets.focusing = nil
+      }
       return .handled
     case .escape where box.text.isEmpty && thread.running:
       thread.stop()

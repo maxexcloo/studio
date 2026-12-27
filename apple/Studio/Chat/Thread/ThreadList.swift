@@ -208,8 +208,8 @@ final class ThreadColumn: NSObject {
       controller.sizingOptions = []
     #else
       controller.view.backgroundColor = nil
-      controller.safeAreaRegions = []
     #endif
+    controller.safeAreaRegions = []
     let host = Host(controller, row.row)
     hosts[row.place] = host
     return host
@@ -356,6 +356,8 @@ extension RandomAccessCollection {
     private let page = Page()
     private var last = 0.0
     private var gliding = false
+    /// A person is scrolling, rather than the view settling its own size and insets.
+    private var live = false
 
     private final class Page: NSView {
       override var isFlipped: Bool { true }
@@ -370,6 +372,7 @@ extension RandomAccessCollection {
       contentView.postsBoundsChangedNotifications = true
       setAccessibilityIdentifier("messages")
       NotificationCenter.default.addObserver(self, selector: #selector(slid), name: NSView.boundsDidChangeNotification, object: contentView)
+      NotificationCenter.default.addObserver(self, selector: #selector(began), name: NSScrollView.willStartLiveScrollNotification, object: self)
       NotificationCenter.default.addObserver(self, selector: #selector(stopped), name: NSScrollView.didEndLiveScrollNotification, object: self)
     }
 
@@ -383,10 +386,19 @@ extension RandomAccessCollection {
     @objc private func slid() {
       let change = offset - last
       last = offset
-      if gliding { column?.tile() } else if change != 0 { column?.moved(by: change) }
+      if live || NSApp.currentEvent?.type == .scrollWheel {
+        if change != 0 { column?.moved(by: change) }
+      } else {
+        column?.tile()
+      }
     }
 
-    @objc private func stopped() { column?.released() }
+    @objc private func began() { live = true }
+
+    @objc private func stopped() {
+      live = false
+      column?.released()
+    }
 
     fileprivate var room: Double { contentView.bounds.height }
     fileprivate var wide: Double { contentView.bounds.width }

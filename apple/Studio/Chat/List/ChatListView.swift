@@ -6,6 +6,7 @@ struct ChatListView: View {
   @Environment(Session.self) private var session
   @Environment(ChatStore.self) private var store
   @Environment(Router.self) private var router
+  @Environment(\.chatsBeside) private var beside
   @Environment(\.chatOpener) private var open
 
   @State private var search = ""
@@ -33,7 +34,9 @@ struct ChatListView: View {
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
     .navigationTitle("Chat")
-    .searchable(text: $search, prompt: "Search Chats")
+    // Beside a chat its buttons leave no room for a title.
+    .toolbar(removing: beside ? .title : nil)
+    .searchable(text: $search, placement: placement, prompt: "Search Chats")
     .searchFocused($searching)
     .refreshable { await list.reload() }
     .toolbar { toolbar(list) }
@@ -117,6 +120,15 @@ struct ChatListView: View {
           .keyboardShortcut("o", modifiers: [.command, .shift])
       }
     }
+  }
+
+  /// Over the chats rather than the open one.
+  private var placement: SearchFieldPlacement {
+    #if os(iOS)
+      .automatic
+    #else
+      .sidebar
+    #endif
   }
 
   /// Across from New Chat, clear of the last chats.
