@@ -63,9 +63,9 @@ final class Session {
   }
 
   /// The places this Studio has: one whose plugins are off never shows.
-  var places: [Place] {
-    Place.allCases.filter { $0.plugins.isEmpty || $0.plugins.contains(where: has) }
-  }
+  var places: [Place] { Place.tabs.filter(has) }
+
+  func has(_ place: Place) -> Bool { place.plugins.isEmpty || place.plugins.contains(where: has(plugin:)) }
 
   var administrator: Bool { me?.role == "administrator" }
 

@@ -73,21 +73,17 @@ final class Composer {
 
   /// Counts prompts put in place other than by typing, which the field then shows.
   private(set) var rewrites = 0
-  /// The prompt as typed. The draft holds it at once, but what is drawn from the draft waits for a pause,
-  /// as redrawing all of Create takes longer than a frame.
+  /// The prompt as typed. The draft holds it at once, but nothing drawn from the draft hears of it until
+  /// something else changes, as redrawing all of Create takes longer than a frame.
   @ObservationIgnored private var typed: String?
-  @ObservationIgnored private var typing: Task<Void, Never>?
 
   func type(_ prompt: String) {
     guard prompt != draft.prompt else { return }
     // Whether there are words at all decides what can be done, so that shows at once.
     if prompt.isEmpty != draft.prompt.isEmpty { return draft.prompt = prompt }
     typed = prompt
-    typing?.cancel()
-    typing = Task {
-      guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
-      settleTyping()
-    }
+    if review != nil { endReview() }
+    changed()
   }
 
   private func settleTyping() {
@@ -99,12 +95,12 @@ final class Composer {
   }
 
   private func changed() {
-    failure = nil
+    if failure != nil { failure = nil }
     guard keeps else { return }
     saving?.cancel()
     saving = Task {
       guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
-      let kept = Kept(drafts: drafts, shelf: shelf)
+      let kept = Kept(drafts: drafts.merging([kind.rawValue: draft]) { $1 }, shelf: shelf)
       let place = Self.place
       await Task.detached(priority: .utility) {
         try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -323,6 +319,14 @@ final class Composer {
   /// Waits a moment for the models, which an app just opened may still be reading.
   private func ready() async {
     for _ in 0..<50 where !catalogue.loaded { try? await Task.sleep(for: .milliseconds(100)) }
+  }
+
+  /// Where in its song a video begins, in whole seconds, while it has one.
+  var songStart: (now: Int, last: Int, fps: Int)? {
+    guard let fps = caps?.length?.fps, fps > 0, draft.reference(ReferenceSlot(role: .song, index: 0, title: "")) != nil else { return nil }
+    let frames = Int(fps.rounded())
+    let last = max(0, seconds - 1)
+    return (min((draft.guideFrame ?? 0) / frames, last), last, frames)
   }
 
   /// The model a mask is painted for: the draft's where it paints, else the first ready that does.

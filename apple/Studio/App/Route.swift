@@ -1,8 +1,13 @@
 import StudioKit
 
-/// One of the app's main places: a tab on iPhone, a sidebar row on iPad and Mac.
+/// One of the app's main places: a tab on iPhone, a sidebar row on iPad and Mac. The last three have a row
+/// only in the sidebar, as Gallery's menu opens them where there is just a tab bar.
 enum Place: String, CaseIterable, Codable, Identifiable {
   case gallery, dream, chat, browse, library
+  case iterate, compare, storyboards
+
+  static let tabs: [Self] = [.gallery, .dream, .chat, .browse, .library]
+  static let making: [Self] = [.iterate, .compare, .storyboards]
 
   var id: Self { self }
 
@@ -13,6 +18,9 @@ enum Place: String, CaseIterable, Codable, Identifiable {
     case .chat: "Chat"
     case .browse: "Browse"
     case .library: "Library"
+    case .iterate: "Iterate"
+    case .compare: "Compare"
+    case .storyboards: "Storyboards"
     }
   }
 
@@ -23,16 +31,21 @@ enum Place: String, CaseIterable, Codable, Identifiable {
     case .chat: "bubble.left.and.bubble.right"
     case .browse: "safari"
     case .library: "books.vertical"
+    case .iterate: "arrow.trianglehead.2.clockwise"
+    case .compare: "rectangle.split.2x1"
+    case .storyboards: "rectangle.3.group"
     }
   }
 
   /// The plugins the place needs one of; none where it is part of every Studio.
   var plugins: [String] {
     switch self {
-    case .gallery, .library: []
+    case .gallery, .library, .iterate: []
     case .dream: ["dream"]
     case .chat: ["chat"]
     case .browse: ["civitai", "reddit"]
+    case .compare: ["compare"]
+    case .storyboards: ["storyboard"]
     }
   }
 
@@ -43,6 +56,9 @@ enum Place: String, CaseIterable, Codable, Identifiable {
     case .chat: .chats
     case .browse: .browse
     case .library: .library
+    case .iterate: .iterate
+    case .compare: .comparisons
+    case .storyboards: .storyboards
     }
   }
 }
@@ -109,6 +125,8 @@ enum Sheet: Identifiable, Hashable {
   case join([Int])
   case moodboard([Int])
   case notes(Int)
+  /// The title and notes of the run an item is from.
+  case runNotes(Int)
   case projects([Int])
   case report(Int)
   /// An item beside its upscales.

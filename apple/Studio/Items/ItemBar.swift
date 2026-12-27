@@ -31,12 +31,12 @@ struct ItemActionButton: View {
     case .accept:
       Button("Accept", systemImage: "checkmark") { session.dream.accept([item.id]) }.help("Accept")
     case .like:
-      Button { session.rate(item, .star) } label: { mark("Like", "hand.thumbsup", on: item.liked, .green) }
+      Button { session.rate(item, .star) } label: { RatingLabel(title: "Like", symbol: "hand.thumbsup", on: item.liked, colour: .green) }
         .accessibilityAddTraits(item.liked ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: item.liked)
         .help(item.liked ? "Undo Like" : "Like")
     case .dislike:
-      Button { session.rate(item, .hide) } label: { mark("Dislike", "hand.thumbsdown", on: item.disliked, .red) }
+      Button { session.rate(item, .hide) } label: { RatingLabel(title: "Dislike", symbol: "hand.thumbsdown", on: item.disliked, colour: .red) }
         .accessibilityAddTraits(item.disliked ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: item.disliked)
         .help(item.disliked ? "Undo Dislike" : "Dislike")
@@ -58,7 +58,7 @@ struct ItemActionButton: View {
         }
     case .share:
       #if os(macOS)
-        ShareButton(file: MediaFile(item: item, client: session.account.client)).help("Share")
+        ShareButton { MediaFile(item: item, client: session.account.client) }.help("Share")
       #else
         ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label))
           .help("Share")
@@ -69,20 +69,27 @@ struct ItemActionButton: View {
     }
   }
 
-  private func mark(_ title: String, _ symbol: String, on: Bool, _ colour: Color) -> some View {
-    Label {
-      Text(title)
-    } icon: {
-      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(on ? AnyShapeStyle(colour) : AnyShapeStyle(.primary))
-    }
-  }
-
   private struct Shown: Equatable {
     let id: Int
     let upscale: Int?
   }
 
   private func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
+}
+
+/// Like or Dislike, filled and coloured once given.
+struct RatingLabel: View {
+  let title, symbol: String
+  let on: Bool
+  let colour: Color
+
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(on ? AnyShapeStyle(colour) : AnyShapeStyle(.primary))
+    }
+  }
 }
 
 /// An item's main actions in view, for the foot of a picture or a card. It scrolls sideways where they don't fit.
@@ -132,7 +139,7 @@ struct ActionBar<Buttons: View>: View {
 }
 
 /// A symbol over its name, as a bar with room for a thumb shows each action.
-private struct BarLabelStyle: LabelStyle {
+struct BarLabelStyle: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(spacing: 3) {
       configuration.icon.font(.system(size: 19)).frame(height: 22)
@@ -145,7 +152,7 @@ private struct BarLabelStyle: LabelStyle {
   }
 }
 
-private struct BarButtonStyle: ButtonStyle {
+struct BarButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
 
   func makeBody(configuration: Configuration) -> some View {

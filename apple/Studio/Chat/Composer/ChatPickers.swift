@@ -168,9 +168,11 @@ struct GalleryAttachments: View {
 /// The characters a chat keeps in everything it makes, up to four.
 struct CharacterPicker: View {
   @Environment(ChatStore.self) private var store
+  @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @Binding var kept: [Int]
   @State private var search = ""
+  @State private var making = false
 
   static let most = 4
 
@@ -195,12 +197,28 @@ struct CharacterPicker: View {
         .disabled(!picked && on.count >= Self.most)
         .accessibilityAddTraits(picked ? .isSelected : [])
       }
+      .overlay {
+        if store.characters.isEmpty {
+          ContentUnavailableView {
+            Label("No Characters", systemImage: "person.crop.circle")
+          } actions: {
+            Button("New Character") { making = true }
+          }
+        }
+      }
       .searchable(text: $search, prompt: "Search Characters")
       .navigationTitle("Characters")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) { Button("New Character", systemImage: "plus") { making = true } }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+    }
+    // One made here joins the chat, while there is room.
+    .sheet(isPresented: $making) {
+      CharacterWizard(start: CharacterStart()) { made in if on.count < Self.most { kept = on + [made.id] } }.environment(session)
     }
     .presentationDetents([.medium, .large])
     #if os(macOS)

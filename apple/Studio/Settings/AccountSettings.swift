@@ -72,6 +72,11 @@ struct AccountSettings: View {
         "Recent Prompts", "Keeps your prompts for the composer's Recent, where Clear All forgets them.",
         isOn: preferences?.promptHistory ?? false
       ) { session.catalogue.save(StorePreferencesInput(promptHistory: $0)) }
+      #if os(macOS)
+        SettingToggle(
+          "Return to Generate", "Return generates, and Shift-Return starts a new line.", isOn: preferences?.enterToGenerate ?? true
+        ) { session.catalogue.save(StorePreferencesInput(enterToGenerate: $0)) }
+      #endif
       SettingToggle("Uncensored", uncensoredHint, isOn: allowed) { allow($0) }
       if allowed {
         SettingToggle(

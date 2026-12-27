@@ -7,6 +7,11 @@ import SwiftUI
 final class ThreadSheets {
   var deleting: ChatMessage?
   var deletingItem: Int?
+  /// The result to take the keyboard from the message box.
+  var focusing: Int?
+  /// The picture a character is being made from, then the character, which can stay in the chat.
+  var castingFrom: Int?
+  var cast: StoreCharacter?
   var regenerating: ChatMessage?
   var selecting: SelectedText?
 
@@ -55,7 +60,7 @@ private struct SaidView: View {
           if let versions = message.versions { VersionSteps(versions: versions) }
           if message.content?.isEmpty == false { CopyButton { message.content ?? "" } }
           Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
-            .labelStyle(.iconOnly).buttonStyle(MessageButton()).disabled(thread?.running == true || thread?.kept == true)
+            .labelStyle(.iconOnly).buttonStyle(MessageButton()).modifier(Locks())
           Menu("Message Menu", systemImage: "ellipsis") { SaidMenu(message: message) }
             .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
         }
@@ -95,7 +100,6 @@ private struct SaidMenu: View {
   let message: ChatMessage
 
   var body: some View {
-    let busy = thread?.running == true || thread?.kept == true
     if let text = message.content, !text.isEmpty {
       Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(text) }
       #if os(iOS)
@@ -106,10 +110,18 @@ private struct SaidMenu: View {
       Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
       Button("Retry", systemImage: "arrow.clockwise") { Task { await thread?.regenerate(message: message.id) } }
     }
-    .disabled(busy)
+    .modifier(Locks())
     ForkButton(message: message.id)
-    Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = message }.disabled(busy) }
+    Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = message }.modifier(Locks()) }
   }
+}
+
+/// Holds what changes a chat still while a reply is written or Studio is away. It alone watches for that, so a
+/// reply's start and end draw none of the messages again.
+struct Locks: ViewModifier {
+  @Environment(\.chatThread) private var thread
+
+  func body(content: Content) -> some View { content.disabled(thread?.locked == true) }
 }
 
 private struct ForkButton: View {
@@ -199,7 +211,7 @@ private struct VersionSteps: View {
         Text("\(versions.index) of \(versions.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
         step("Next Version", "chevron.right", 1)
       }
-      .disabled(turning || thread?.running == true || thread?.kept == true)
+      .disabled(turning).modifier(Locks())
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Versions")
     }
@@ -226,10 +238,12 @@ private struct ReplyView: View {
   var body: some View {
     let writing = reply == nil ? thread?.reply : nil
     let thinking = reply?.thought?.text ?? writing?.thinking ?? ""
-    let blocks = reply?.blocks ?? writing?.blocks ?? []
+    let live = reply?.live ?? writing?.blocks ?? []
     VStack(alignment: .leading, spacing: 10) {
       if !thinking.isEmpty { ThoughtView(text: thinking, seconds: reply?.thought?.seconds ?? writing?.seconds) }
-      if !blocks.isEmpty {
+      if !live.isEmpty {
+        GrowingMarkdownView(blocks: live)
+      } else if let blocks = reply?.blocks, !blocks.isEmpty {
         MarkdownView(blocks: blocks)
           #if os(macOS)
             .textSelection(.enabled)
@@ -250,10 +264,11 @@ struct ThoughtView: View {
   let text: String
   let seconds: Int?
   @State private var open = false
+  @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(spacing: 5) {
           Text(seconds.map { "Thought for \($0) s" } ?? "Thinking…")
           Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
@@ -280,7 +295,6 @@ private struct ReplyFooter: View {
   let reply: ChatReply
 
   var body: some View {
-    let busy = thread?.running == true || thread?.kept == true
     FlowLayout(spacing: 0) {
       if let name = reply.message.stats.flatMap({ store.model($0.model)?.name }) {
         Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
@@ -289,15 +303,16 @@ private struct ReplyFooter: View {
       if let versions = reply.versions { VersionSteps(versions: versions) }
       if reply.last {
         Button("Regenerate", systemImage: "arrow.clockwise") { Task { await thread?.regenerate() } }
-          .labelStyle(.iconOnly).buttonStyle(MessageButton()).disabled(busy)
+          .labelStyle(.iconOnly).buttonStyle(MessageButton()).modifier(Locks())
       }
       Group {
         ForkButton(message: reply.message.id)
-        Button("Make Images", systemImage: "photo.badge.plus") { makeImages() }.disabled(busy)
+        Button("Make Images", systemImage: "photo.badge.plus") { makeImages() }.modifier(Locks())
         if let made = reply.made {
-          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-            router.open(.gallery(GalleryQuery(kind: made.hasVideo ? .video : .image, view: .run(id: made.id, name: thread?.title ?? "Chat"))))
-          }
+          let kind = made.hasVideo ? .video : made.cover.flatMap { store.work.item($0).media }.flatMap { GalleryQuery.Kind(rawValue: $0.kind) } ?? .image
+          let query = GalleryQuery(kind: kind, view: .run(id: made.id, name: thread?.title ?? "Chat"))
+          if kind != .audio { Button("Review Run", systemImage: "rectangle.stack") { router.open(.review(query)) } }
+          Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") { router.open(.gallery(query)) }
         }
       }
       .labelStyle(.iconOnly).buttonStyle(MessageButton())
@@ -305,8 +320,8 @@ private struct ReplyFooter: View {
         #if os(iOS)
           Button("Select Text…", systemImage: "text.cursor") { sheets.selecting = .init(text: thread?.words(ofTurn: reply.message.turn) ?? "") }
         #endif
-        Button("Regenerate With…", systemImage: "arrow.clockwise") { sheets.regenerating = reply.message }.disabled(busy)
-        Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = reply.message }.disabled(busy) }
+        Button("Regenerate With…", systemImage: "arrow.clockwise") { sheets.regenerating = reply.message }.modifier(Locks())
+        Section { Button("Delete", systemImage: "trash", role: .destructive) { sheets.deleting = reply.message }.modifier(Locks()) }
         // How fast the model wrote is fleet detail, for administrators only.
         if session.administrator, let stats = reply.message.stats { Section(stats.words) {} }
       }

@@ -31,23 +31,43 @@ struct ChatMenu: View {
       Button("Rename…", systemImage: "pencil") { store.asking = .rename(chat) }.disabled(running)
     }
     if shares { Section { ChatSharing(chat: chat) } }
-    Section { ChatGalleryButton(chat: chat) }
+    Section {
+      ChatGalleryButton(chat: chat, reviews: true)
+      ChatGalleryButton(chat: chat)
+    }
     Section { Button("Delete", systemImage: "trash", role: .destructive) { store.asking = .delete(chat) }.disabled(running) }
   }
 
 }
 
-/// Shows what a chat made.
+/// Shows what a chat made, or with `reviews` goes through what isn't rated yet.
 struct ChatGalleryButton: View {
+  @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let chat: ChatConversation
   var results = 0
+  var reviews = false
 
   var body: some View {
-    Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-      router.open(.gallery(GalleryQuery(view: .source(origin: "chat", ref: chat.id, name: chat.title))))
+    Button(reviews ? "Review Chat" : "Show in Gallery", systemImage: reviews ? "rectangle.stack" : "photo.on.rectangle.angled") {
+      Task { await show() }
     }
     .accessibilityValue(results > 0 ? CallWords.count(results, "Result") : "")
+  }
+
+  /// Opens at the first kind the chat made, images before the others. Audio has no Review.
+  private func show() async {
+    var query = GalleryQuery(view: .source(origin: "chat", ref: chat.id, name: chat.title))
+    for kind in reviews ? [.image, .video] : GalleryQuery.Kind.allCases {
+      var asked = query
+      asked.kind = kind
+      if reviews { asked = asked.toReview() }
+      guard let page = try? await session.send(asked.page(after: nil, limit: 1)) else { break }
+      guard !page.items.isEmpty else { continue }
+      query.kind = kind
+      break
+    }
+    router.open(reviews ? .review(query) : .gallery(query))
   }
 }
 
