@@ -451,11 +451,11 @@ final class BrowseTests: XCTestCase {
     pause(2)
     app.buttons["Details"].firstMatch.tap()
     let note = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Note'")).firstMatch
-    for _ in 0..<6 where !(note.exists && note.isHittable) { app.swipeUp() }
+    for _ in 0..<6 where !(note.exists && note.isHittable) { scrollDetails() }
     note.tap()
     note.typeText("For \(name)")
     keep("collection-note")
-    for _ in 0..<4 { app.swipeUp() }
+    for _ in 0..<4 { scrollDetails() }
     XCTAssert(app.staticTexts["Comments"].waitForExistence(timeout: 5), "No comments")
     keep("civitai-comments")
     closeDetails()
@@ -519,7 +519,7 @@ final class BrowseTests: XCTestCase {
     pause(2)
     keep("feed-edited")
     XCTAssert(app.buttons["Edit Feed…"].exists, "It left the feed")
-    for _ in 0..<4 where !app.buttons["Delete Feed"].firstMatch.isHittable { app.buttons["Edit Feed…"].firstMatch.swipeLeft() }
+    for _ in 0..<4 where app.buttons["Delete Feed"].firstMatch.frame.maxX > app.frame.maxX { app.buttons["Edit Feed…"].firstMatch.swipeLeft() }
     app.buttons["Delete Feed"].firstMatch.tap()
     pause()
     keep("feed-deleted")
@@ -617,7 +617,6 @@ final class BrowseTests: XCTestCase {
     pause(3)
   }
 
-
   /// Chooses something in the menu of places.
   private func place(_ names: String...) {
     for name in ["places"] + names {
@@ -625,7 +624,6 @@ final class BrowseTests: XCTestCase {
       pause()
     }
   }
-
 
   private func open(_ site: String) {
     app.launchArguments = ["-browse.site", site.lowercased()]
@@ -653,6 +651,12 @@ final class BrowseTests: XCTestCase {
   }
 
   /// Beside the picture where there is room, else over its lower half.
+  /// Details sit beside the picture on iPad and over it on iPhone.
+  private func scrollDetails() {
+    let window = app.windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.4)))
+  }
+
   private func closeDetails() {
     let button = app.buttons["Details"].firstMatch
     if button.exists, button.isHittable { return button.tap() }

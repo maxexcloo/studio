@@ -53,7 +53,7 @@ function civitai(path, q, res, input) {
     if (path.endsWith("getAllUser")) return reply([...lists.values()].map((l) => ({ id: l.id, name: l.name, read: "Private", write: "Private", type: "Image", isOwner: true })));
     return reply([]);
   }
-  if (path === "/v1/creators") return json(res, { items: creators.filter((c) => c.includes((q.get("query")??"").toLowerCase())).map((username, i) => ({ username, modelCount: 4+i*7, image: `${S}/key/${i}-1024x1024/original=true/${i}.jpeg` })) });
+  if (path === "/v1/creators") return json(res, { items: creators.filter((c) => c.includes((q.get("query")??"").toLowerCase())).map((username, i) => ({ username, modelCount: 4+i*7, image: `${S}/key/${names[i]}-1024x1024/original=true/${i}.jpeg` })) });
   let m;
   if ((m = /^\/v1\/models\/(\d+)$/.exec(path))) return json(res, model(+m[1]));
   if ((m = /^\/v1\/model-versions\/(\d+)$/.exec(path))) { const id = Math.floor(m[1]/10), all = model(id); return json(res, { ...all.modelVersions.find((v) => v.id == m[1]), modelId: id, model: { name: all.name, type: all.type } }); }

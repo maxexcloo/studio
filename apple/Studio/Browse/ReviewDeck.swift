@@ -5,7 +5,6 @@ import SwiftUI
 struct ReviewDeck: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
-  @FocusState private var keyed: Bool
   @Environment(\.accessibilityReduceMotion) private var still
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
@@ -71,36 +70,21 @@ struct ReviewDeck: View {
     .onAppear { deck.fill(from: list, browse) }
     .onChange(of: list.items.count) { deck.fill(from: list, browse) }
     .background { DeckAhead(deck: deck) }
-    .focusable()
-    .focused($keyed)
-    .focusEffectDisabled()
-    .onAppear { keyed = true }
-    .onChange(of: details) { if !details { keyed = true } }
-    .onKeyPress(.rightArrow) { key(.skip) }
-    .onKeyPress(.leftArrow) { key(.dislike) }
-    .onKeyPress(.downArrow) { key(.like) }
-    .onKeyPress("f") { key(.like) }
-    .onKeyPress("x") { key(.dislike) }
-    .onKeyPress("z") {
-      undo()
-      return .handled
-    }
-    .onKeyPress("i") {
-      details.toggle()
-      return .handled
-    }
-    .onKeyPress(.escape) {
-      if bare { bare = false } else { dismiss() }
-      return .handled
-    }
+    .modifier(
+      FindKeys(
+        covered: details,
+        keys: [
+          .rightArrow: { key(.skip) }, .leftArrow: { key(.dislike) }, .downArrow: { key(.like) }, "f": { key(.like) }, "x": { key(.dislike) },
+          "z": undo, "i": { details.toggle() }, .escape: { if bare { bare = false } else { dismiss() } },
+        ]))
   }
 
   /// Acts on whichever card is on top as it is pressed, so a deal leaves the bar alone.
   private var actions: some View {
     ActionBar {
-      Button("Dislike", systemImage: "hand.thumbsdown") { _ = key(.dislike) }.tint(.red)
-      Button("Like", systemImage: "hand.thumbsup") { _ = key(.like) }.tint(.green)
-      Button("Skip", systemImage: "arrow.right") { _ = key(.skip) }.tint(.orange)
+      Button("Dislike", systemImage: "hand.thumbsdown") { key(.dislike) }.tint(.red)
+      Button("Like", systemImage: "hand.thumbsup") { key(.like) }.tint(.green)
+      Button("Skip", systemImage: "arrow.right") { key(.skip) }.tint(.orange)
       if deck.still { Button("Animate", systemImage: "film") { top { await browse.animate($0) } } }
       Button("Edit", systemImage: "paintbrush") { top { await browse.edit($0) } }
       Button("Recreate", systemImage: "arrow.clockwise") { top { await browse.recreate($0) } }
@@ -135,10 +119,8 @@ struct ReviewDeck: View {
       }
   }
 
-  private func key(_ verdict: DeckMotion.Verdict) -> KeyPress.Result {
-    guard let top = deck.top else { return .ignored }
-    judge(top, verdict)
-    return .handled
+  private func key(_ verdict: DeckMotion.Verdict) {
+    if let top = deck.top { judge(top, verdict) }
   }
 
   /// Sends the card off, then deals the next.

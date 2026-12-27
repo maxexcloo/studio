@@ -20,7 +20,6 @@ struct FindViewer: View {
   @Environment(Session.self) private var session
   @Environment(\.zoomSpace) private var space
   @Environment(\.dismiss) private var dismiss
-  @FocusState private var keyed: Bool
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
   private let start: Find.ID
@@ -122,23 +121,13 @@ struct FindViewer: View {
       if let current, let at = list.index(of: current.find) { (list.focus, place) = (current.find, at) }
     }
     .onChange(of: list.items.count) { moveOn(list) }
-    .focusable()
-    .focused($keyed)
-    .focusEffectDisabled()
-    .onAppear { keyed = true }
-    .onChange(of: details) { if !details { keyed = true } }
-    .onKeyPress(.leftArrow) { step(-1) }
-    .onKeyPress(.rightArrow) { step(1) }
-    .onKeyPress("f") { act { browse.toggleLike([$0]) } }
-    .onKeyPress("x") { act { browse.toggleHidden([$0]) } }
-    .onKeyPress("i") {
-      details.toggle()
-      return .handled
-    }
-    .onKeyPress(.escape) {
-      dismiss()
-      return .handled
-    }
+    .modifier(
+      FindKeys(
+        covered: details,
+        keys: [
+          .leftArrow: { step(-1) }, .rightArrow: { step(1) }, .escape: { dismiss() }, "i": { details.toggle() },
+          "f": { if let leaf { browse.toggleLike([leaf.find]) } }, "x": { if let leaf { browse.toggleHidden([leaf.find]) } },
+        ]))
     // Details would cover what a menu opens over the viewer.
     .onChange(of: browse.sheet?.id) { if browse.sheet != nil, sizeClass == .compact { details = false } }
     .onChange(of: session.router.sheet) { if session.router.sheet != nil, sizeClass == .compact { details = false } }
@@ -219,16 +208,8 @@ struct FindViewer: View {
     Button("Recreate", systemImage: "arrow.clockwise") { Task { await browse.recreate(find, leaf.index) } }
   }
 
-  private func step(_ by: Int) -> KeyPress.Result {
-    guard let current, let next = beside(current, by) else { return .ignored }
-    self.current = next.id
-    return .handled
-  }
-
-  private func act(_ run: (Find) -> Void) -> KeyPress.Result {
-    guard let leaf else { return .ignored }
-    run(leaf.find)
-    return .handled
+  private func step(_ by: Int) {
+    if let current, let next = beside(current, by) { self.current = next.id }
   }
 
   /// Shows what took a find's place once it is hidden or unliked, or closes with the last.
