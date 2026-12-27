@@ -684,6 +684,7 @@ struct FindCollection {
         guard let self, shape.arrangement != .feed else { return }
         grid.resize(FindArrangementMenu.clamp(shape.columns - by))
       }
+      scroll.contentView = UprightClip()
       scroll.documentView = view
       scroll.hasVerticalScroller = true
       scroll.drawsBackground = false
