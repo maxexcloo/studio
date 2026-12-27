@@ -46,6 +46,7 @@ public final class ImagePipeline: Sendable {
   private let memory: MemoryCache
   private let downloads = InFlight<String, Data>()
   private let images = InFlight<ImageRequest, CGImage>()
+  private let decoding = Gate(max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
 
   init(client: StudioClient, directory: URL, memoryLimit: Int = 192 << 20, diskLimit: Int = 512 << 20) {
     self.client = client
@@ -59,7 +60,7 @@ public final class ImagePipeline: Sendable {
   /// A picture, asked for once however many wait for it. It stops loading when every one of them is cancelled.
   public func image(_ request: ImageRequest) async throws -> CGImage {
     if let image = memory[request] { return image }
-    return try await images.value(for: request) { [client, files, memory, downloads] in
+    return try await images.value(for: request) { [client, files, memory, downloads, decoding] in
       let name = fileName(request.address)
       let data: Data
       if let kept = files.read(name) {
@@ -71,8 +72,8 @@ public final class ImagePipeline: Sendable {
           return data
         }
       }
-      try Task.checkCancellation()
-      guard let image = downsample(data, to: request.pixels, fill: request.fill) else {
+      let image = try await decoding.run { downsample(data, to: request.pixels, fill: request.fill) }
+      guard let image else {
         await files.remove(name)
         throw StudioError.unreadable("\(request.address) isn't a picture")
       }
@@ -136,6 +137,29 @@ private final class MemoryCache: @unchecked Sendable {
   }
 
   func removeAll() { cache.removeAllObjects() }
+}
+
+/// Lets a few decodes run at once, leaving threads for everything else and room in memory for large originals.
+private actor Gate {
+  private var free: Int
+  private var waiting: [CheckedContinuation<Void, Never>] = []
+
+  init(_ count: Int) { free = count }
+
+  nonisolated func run<Value: Sendable>(_ work: @Sendable () -> Value) async throws -> Value {
+    await enter()
+    defer { Task { await leave() } }
+    try Task.checkCancellation()
+    return work()
+  }
+
+  private func enter() async {
+    if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
+  }
+
+  private func leave() {
+    if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
+  }
 }
 
 /// Work shared by everyone waiting for the same thing, cancelled once none of them are.
