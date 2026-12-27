@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { createClient, retryWindow, StudioError } from "./client.ts";
+import { createClient, ProxySignedOut, retryWindow, StudioError } from "./client.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -145,4 +145,24 @@ test("offline, a read fails at once without trying", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+/** What `redirect: "manual"` gives for any redirect, which a test can't construct. */
+const redirected = () =>
+  Object.defineProperties(new Response(), {
+    ok: { value: false },
+    status: { value: 0 },
+    type: { value: "opaqueredirect" },
+  });
+
+test("a proxy's sign-in ends a request at once, as signed out rather than out of reach", async () => {
+  const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(redirected()));
+  const { request } = createClient(fetcher);
+  for (const call of [request("GET /api/me"), request("DELETE /api/sessions")]) {
+    const error = await call.catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ProxySignedOut);
+    expect((error as StudioError).status).toBe(401);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[0]![1]).toMatchObject({ redirect: "manual" });
 });
