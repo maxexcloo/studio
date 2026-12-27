@@ -148,12 +148,19 @@ type staged struct {
 	file, thumb string
 }
 
-func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (staged, error) {
-	item := staged{record: in.Record, file: filepath.Join(dir, fmt.Sprint(index)), thumb: filepath.Join(dir, fmt.Sprint(index)+".webp")}
+// stage keeps an arriving file as the batch's item at index, leaving nothing behind when it fails, so the
+// same item can be tried again.
+func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (item staged, err error) {
+	item = staged{record: in.Record, file: filepath.Join(dir, fmt.Sprint(index)), thumb: filepath.Join(dir, fmt.Sprint(index)+".webp")}
 	file, err := os.OpenFile(item.file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return item, err
 	}
+	defer func() {
+		if err != nil {
+			os.Remove(item.file)
+		}
+	}()
 	hash := sha256.New()
 	size, err := io.Copy(io.MultiWriter(file, hash), in.Body)
 	if closeErr := file.Close(); err == nil {

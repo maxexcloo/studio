@@ -132,30 +132,49 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		return errors.New("Cloud provider returned an unexpected image count")
 	}
 	result := response.Data[0]
-	var content io.ReadCloser
-	if result.Base64 != "" {
-		content = io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(result.Base64)))
-	} else {
-		dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
-		defer dlCancel()
-		content, err = retryTransient(dlCtx, func() (io.ReadCloser, error) {
-			return p.downloadClient().Download(dlCtx, result.URL, p.mediaHosts(args.Model))
-		})
-		if err != nil {
-			return userError(err)
+	save := func(ctx context.Context, content io.ReadCloser) error {
+		reader := bufio.NewReader(content)
+		head, err := reader.Peek(512)
+		m.MIME = http.DetectContentType(head)
+		if !strings.HasPrefix(m.MIME, "image/") {
+			content.Close()
+			// A drop this early is the download's, to fetch again.
+			if err != nil && err != io.EOF {
+				return err
+			}
+			return errors.New("Cloud provider did not return an image")
 		}
+		return r.Save(ctx, media.Input{Record: m, Body: struct {
+			io.Reader
+			io.Closer
+		}{reader, content}})
 	}
-	reader := bufio.NewReader(content)
-	head, _ := reader.Peek(512)
-	m.MIME = http.DetectContentType(head)
-	if !strings.HasPrefix(m.MIME, "image/") {
-		content.Close()
-		return errors.New("Cloud provider did not return an image")
+	if result.Base64 != "" {
+		return save(ctx, io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(result.Base64))))
 	}
-	return r.Save(ctx, media.Input{Record: m, Body: struct {
-		io.Reader
-		io.Closer
-	}{reader, content}})
+	return p.fetch(ctx, result.URL, args.Model, save)
+}
+
+// fetch downloads a finished result and saves it, again from the start when the connection drops.
+// The result is paid for, so a failure is permanent: the queue's own retry would buy another.
+func (p provider) fetch(ctx context.Context, asset, model string, save func(context.Context, io.ReadCloser) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	_, err := retryTransient(ctx, func() (struct{}, error) {
+		content, err := p.downloadClient().Download(ctx, asset, p.mediaHosts(model))
+		if err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, save(ctx, content)
+	})
+	if err == nil {
+		return nil
+	}
+	if radiance.Lost(err) || errors.Is(err, context.DeadlineExceeded) {
+		slog.Warn("Cloud result download failed", "model", model, "error", err)
+		err = errors.New("The finished result could not be downloaded from the cloud provider")
+	}
+	return queue.Permanent{Err: userError(err)}
 }
 
 func (p provider) video(ctx context.Context, j store.Job, args request, m store.Media, r *queue.Reporter) error {
@@ -211,16 +230,10 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				if asset == "" {
 					asset = response.OutputURL
 				}
-				dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
-				defer dlCancel()
-				content, err := retryTransient(dlCtx, func() (io.ReadCloser, error) {
-					return p.downloadClient().Download(dlCtx, asset, p.mediaHosts(args.Model))
-				})
-				if err != nil {
-					return userError(err)
-				}
 				m.MIME = "video/mp4"
-				return r.Save(dlCtx, media.Input{Record: m, Body: content})
+				return p.fetch(ctx, asset, args.Model, func(ctx context.Context, body io.ReadCloser) error {
+					return r.Save(ctx, media.Input{Record: m, Body: body})
+				})
 			case "failed", "error", "expired", "cancelled", "canceled":
 				detail := strings.ToLower(string(response.Error))
 				failure := pollError(response.Status, response.Error)

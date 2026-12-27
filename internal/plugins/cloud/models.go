@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -73,13 +72,7 @@ func transientDelay(err error, fallback time.Duration) (time.Duration, bool) {
 		}
 		return 0, false
 	}
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return fallback, true
-	}
-	if ne, ok := errors.AsType[net.Error](err); ok && ne != nil {
-		return fallback, true
-	}
-	return 0, false
+	return fallback, errors.Is(err, io.EOF) || radiance.Lost(err)
 }
 
 // gatewayModels keeps a gateway's models with the context length and modalities it lists.

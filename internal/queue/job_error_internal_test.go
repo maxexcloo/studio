@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"net/url"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,6 +43,7 @@ func TestAFailedRunIsActionable(t *testing.T) {
 		{&radiance.HTTPError{Status: 500, Message: strings.Repeat("trace ", 40)}, unexplained},
 		{&radiance.HTTPError{Status: 500}, unexplained},
 		{post(syscall.ECONNREFUSED), "Studio could not reach the generator — try again in a moment"},
+		{&os.PathError{Op: "write", Path: "/srv/media/0", Err: syscall.ENOSPC}, "Studio could not access the media file"},
 		{post(context.DeadlineExceeded), "The run timed out"},
 		{post(context.Canceled), "The run was stopped"},
 	} {
