@@ -154,12 +154,7 @@ extension Session {
     draft.count = 1
     draft.enhance = Composer.off
     if kind != .audio {
-      // A video's sound is described last, so the fix goes before it.
-      if let sound = draft.prompt.range(of: "\noverall_soundscape:") {
-        draft.prompt = "\(draft.prompt[..<sound.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)) \(fix)\(draft.prompt[sound.lowerBound...])"
-      } else {
-        draft.prompt += ", \(fix)"
-      }
+      draft.prompt = draft.prompt.adding(fix)
     } else if model.caps.instructions == true {
       draft.instructions = [draft.instructions, fix].filter { !$0.isEmpty }.joined(separator: ", ")
     } else {

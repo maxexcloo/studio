@@ -82,6 +82,7 @@ struct ViewerView: View {
       } message: {
         Text("This can't be undone.")
       }
+      .focusedSceneValue(\.item, item.map { OpenedItem(item: $0) { deleting = true } })
       .focusable()
       .focusEffectDisabled()
       .onKeyPress(.leftArrow) { step(-1) }
@@ -186,7 +187,9 @@ struct ViewerView: View {
 
   /// Marks an item viewed once it has stayed in view.
   private func viewed() async {
-    guard let item, item.viewedAt == nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+    guard let item, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+    await Spotlight.saw(item, label: item.label, account: session.account)
+    guard item.viewedAt == nil else { return }
     _ = try? await session.send(API.patchMediaMarks(id: item.id, body: HttpapiMarksFormInput(viewed: true)))
   }
 }

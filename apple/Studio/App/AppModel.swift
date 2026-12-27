@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import StudioKit
+import WidgetKit
 
 /// Which Studio the app is connected to, and as whom.
 @Observable
@@ -63,7 +64,11 @@ final class AppModel {
     guard let session else { return }
     session.stop()
     phase = .signedOut(notice: nil)
-    Task { try? await session.account.signOut(from: SessionStore()) }
+    Task {
+      await Spotlight.forgetAll()
+      try? await session.account.signOut(from: SessionStore())
+      WidgetCenter.shared.reloadAllTimelines()
+    }
   }
 
   private func open(_ account: StudioAccount) {
@@ -76,5 +81,6 @@ final class AppModel {
     }
     phase = .signedIn(session)
     session.start()
+    WidgetCenter.shared.reloadAllTimelines()
   }
 }
