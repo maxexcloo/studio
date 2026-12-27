@@ -5,7 +5,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
-import { useChat, useChatModels, useChatResults } from "../../queries/chat";
+import { useChat, useChatModels, useChatResults, useShowVersion } from "../../queries/chat";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -119,9 +119,26 @@ export function Thread(props: { id: string }) {
   );
   // A search result opens at the message it matched, which flashes once in view.
   const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
+  const shows = (id: number) =>
+    chat.isSuccess && !!chat.data.messages?.some((m) => m.id === id && !m.queue);
+  // One in a version the thread isn't showing has the thread switch to it first.
+  const showVersion = useShowVersion();
+  createEffect(
+    () => {
+      const id = conversation()?.id === props.id ? found() : undefined;
+      return id && !shows(id) ? id : undefined;
+    },
+    (messageId) => {
+      if (messageId)
+        void showVersion.mutate({ id: props.id, messageId }).catch(() => setJump(undefined));
+    },
+  );
   createEffect(
     // On a phone the window scrolls the thread only once it shows it.
-    () => (chat.isSuccess && live() ? found() : undefined),
+    () => {
+      const id = live() ? found() : undefined;
+      return id && shows(id) ? id : undefined;
+    },
     (id) => {
       if (!id) return;
       atEnd = false;
