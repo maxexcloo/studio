@@ -6,6 +6,15 @@ struct Shell: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 
+  /// The Mac's Create and Activity have windows, so they never show as sheets.
+  private var sheet: Binding<Sheet?> {
+    #if os(macOS)
+      Binding { router.sheet?.hasWindow == true ? nil : router.sheet } set: { router.sheet = $0 }
+    #else
+      Binding { router.sheet } set: { router.sheet = $0 }
+    #endif
+  }
+
   var body: some View {
     @Bindable var router = router
     TabView(selection: $router.place) {
@@ -18,12 +27,15 @@ struct Shell: View {
     .tabViewStyle(.sidebarAdaptable)
     .createAccessory(shown: !router.full)
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
-    .sheet(item: $router.sheet) { sheet in
+    .sheet(item: sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
         .environment(session)
         .environment(router)
     }
+    #if os(macOS)
+      .modifier(OwnWindows())
+    #endif
     .overlay(alignment: .top) { NoticeBanner() }
     .alert("Something Went Wrong", isPresented: session.problemShown, presenting: session.problem) { _ in
       Button("OK") {}
@@ -33,8 +45,30 @@ struct Shell: View {
   }
 }
 
+#if os(macOS)
+  /// Opens Create and Activity in their windows wherever iPhone and iPad would show a sheet.
+  private struct OwnWindows: ViewModifier {
+    @Environment(Router.self) private var router
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+      content.onChange(of: router.sheet, initial: true) {
+        switch router.sheet {
+        case .activity: openWindow(id: "activity")
+        case .composer(let start):
+          // Create alone brings back the draft as it was left.
+          if start != .blank { router.composing = (UUID(), start) }
+          openWindow(id: "create")
+        default: return
+        }
+        router.sheet = nil
+      }
+    }
+  }
+#endif
+
 /// What just began, for a moment, opening Activity.
-private struct NoticeBanner: View {
+struct NoticeBanner: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 

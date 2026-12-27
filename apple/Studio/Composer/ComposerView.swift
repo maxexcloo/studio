@@ -35,9 +35,11 @@ struct ComposerView: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close", systemImage: "xmark", role: .close) { dismiss() }
-        }
+        #if os(iOS)
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+          }
+        #endif
         ToolbarItem(placement: .principal) {
           Picker("Output", selection: $composer.kind) {
             Text("Image").tag(GalleryQuery.Kind.image)
@@ -81,7 +83,9 @@ struct ComposerView: View {
     .onChange(of: sheet) { if sheet != nil { writing = false } }
     .onDisappear { composer.settle() }
     #if os(macOS)
-      .frame(width: 620, height: 720)
+      .frame(minWidth: 420, minHeight: 480)
+      .toolbar(removing: .title)
+      .overlay(alignment: .top) { NoticeBanner() }
     #else
       .presentationSizing(.page)
     #endif
@@ -96,7 +100,11 @@ struct ComposerView: View {
 
   private func generate() async {
     writing = false
-    if await composer.generate() { dismiss() }
+    let sent = await composer.generate()
+    // The Mac's window stays for the next one.
+    #if os(iOS)
+      if sent { dismiss() }
+    #endif
   }
 
   @ViewBuilder private func destination(_ sheet: ComposerSheet) -> some View {
