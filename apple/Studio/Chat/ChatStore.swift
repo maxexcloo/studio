@@ -361,7 +361,7 @@ final class Pace {
     going = true
     Task {
       while !waiting.isEmpty {
-  // Many at once would leave the last one long behind.
+        // Many at once would leave the last one long behind.
         if waiting.count > 8 {
           let all = waiting
           waiting = []
