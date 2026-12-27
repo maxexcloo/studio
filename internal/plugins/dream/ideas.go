@@ -162,7 +162,7 @@ func turn(n int, share float64) bool {
 // a minority are new concepts. Familiar and exploratory levels meet the balanced share halfway
 // from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
-	const start, low, high = .2, .1, .4
+	const start, low, high = .35, .2, .55
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') THEN 1 END),count(*)
@@ -627,7 +627,8 @@ func (b builder) idea() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		if made = slices.Contains(b.models, source.model); made {
+		if slices.Contains(b.models, source.model) && b.rng.IntN(2) == 0 {
+			made = true
 			in.Model, params, onCloud = source.model, carried(source.params), false
 		}
 	} else {

@@ -164,7 +164,7 @@ func Examples(rng *rand.Rand, n int) string {
 
 // Plan asks a writer to pick distinct concepts before writing their prompts.
 func Plan(n int) string {
-	return fmt.Sprintf(`First plan: in "plan", name %d concepts in a few words each, every one a different subject, setting and action from the others and from any recent prompts given. Then write a prompt for each concept, in order.`, n)
+	return fmt.Sprintf(`First plan: in "plan", name %d concepts in a few words each, every one a clearly different subject or role, setting, action, camera distance, lighting and opening structure from the others and from any recent prompts given—never repeat one template or pose formula. Then write a prompt for each concept, in order.`, n)
 }
 
 // Overlap is how alike two prompts are, as the Jaccard similarity of their content words other
