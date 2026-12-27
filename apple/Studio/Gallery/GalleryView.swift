@@ -10,7 +10,8 @@ struct GalleryView: View {
   @State private var query: GalleryQuery
   @State private var search = ""
   @State private var searching = false
-  @State private var changes = 0
+  /// Counts again soon. Nothing drawn reads it, so an item coming draws none of the screen again for it.
+  @State private var counting: Task<Void, Never>?
   @State private var counts: StoreGalleryCounts?
   @State private var collections: [StoreCollection] = []
   @State private var saves: [SavedView] = []
@@ -94,11 +95,7 @@ struct GalleryView: View {
         query.search = search
       }
       .task(id: query) { await list.load() }
-      .task(id: Counted(kind: query.kind, changes: changes)) {
-        // A run's items land together, so they are counted once they have.
-        if changes > 0, (try? await Task.sleep(for: .seconds(1))) == nil { return }
-        await count()
-      }
+      .task(id: query.kind) { await count() }
       .onChange(of: phase) {
         if phase == .background { left = .now } else if phase == .active, let since = left {
           left = nil
@@ -108,7 +105,7 @@ struct GalleryView: View {
       .onChange(of: query) { arrived = [] }
       .onStudioEvent { event in
         switch event {
-        case .mediaCreated, .mediaDeleted, .mediaMarked, .reset: changes += 1
+        case .mediaCreated, .mediaDeleted, .mediaMarked, .reset: countSoon()
         default: break
         }
       }
@@ -546,9 +543,13 @@ struct GalleryView: View {
     }
   }
 
-  private struct Counted: Equatable {
-    let kind: GalleryQuery.Kind
-    let changes: Int
+  /// A run's items land together, so they are counted once they have.
+  private func countSoon() {
+    counting?.cancel()
+    counting = Task {
+      guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+      await count()
+    }
   }
 
   private func count() async {
