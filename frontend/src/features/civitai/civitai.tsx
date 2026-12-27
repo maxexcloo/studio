@@ -466,12 +466,13 @@ export default function Civitai() {
         />
       }
       noun={TABS.find((t) => t.value === view.tab)!.label}
+      q={view.q}
       field={(phone, done) => (
         <SearchField autofocus={phone} onDone={done} onLink={(link) => void openLink(link)} />
       )}
       onClear={() => setView({ q: "" })}
       filters={<Show when={!view.saved}>{<Filters mine={mine} />}</Show>}
-      chips={<Show when={!view.saved}>{<ActiveChips inline />}</Show>}
+      chips={<ActiveChips inline />}
       sort={
         <Show
           when={view.saved}
@@ -508,10 +509,10 @@ export default function Civitai() {
         />
       }
     >
+      <Show when={!desktop() && !reviewing()}>
+        <ActiveChips />
+      </Show>
       <Show when={!view.saved} fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}>
-        <Show when={!desktop() && !reviewing()}>
-          <ActiveChips />
-        </Show>
         <Show when={!reviewing() && isMedia() && view.q && entries().length}>
           <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">
             {found(shownMedia().length, read().length)}

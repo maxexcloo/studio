@@ -1,3 +1,4 @@
+import { Repeat2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { CivitaiItem, MediaAIMetadata } from "../../api/types.gen";
@@ -5,15 +6,17 @@ import { dateTime, duration } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
 import { ready } from "../../queries/client";
+import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
+import { Icon } from "../../ui/icon";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
 import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
-import { InstallMissing } from "./civitai-install";
+import { InlineInstall, InstallMissing } from "./civitai-install";
 import { civitaiPage } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
@@ -192,6 +195,18 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       const type = m?.type ?? r.type;
       const have = m && (props.mine.lora(m.libraryId)?.installed || props.mine.served(m.modelId));
       const library = have ? loraFacts(m.libraryId ?? "") : {};
+      const canInstall = !!(installs() && m && !have && installable(m.type));
+      const fallbackModel =
+        !have && isModel(type)
+          ? props.mine.takers(m?.baseModel || props.item.baseModel || "")[0]?.name
+          : undefined;
+      const status = have
+        ? "Installed"
+        : fallbackModel
+          ? `Runs on ${fallbackModel}`
+          : !canInstall && m
+            ? "Not Served Here"
+            : "";
       return {
         // Civitai's API leaves out the models only its own generator runs.
         name:
@@ -201,7 +216,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
               ? "Loading…"
               : (isModel(type) && props.item.baseModel) || "Not Listed by Civitai")),
         strength: r.weight || undefined,
-        about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, have ? "Installed" : ""],
+        about: [type ? typeName(type) : "Model", m?.version, m?.baseModel, status],
         // As the Library describes one it has, else as its page does.
         description: library.description || m?.description,
         record: library.record,
@@ -210,6 +225,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
           href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,
           open: () => props.onModel(m.modelId, m.versionId, m.name),
         },
+        action: canInstall ? <InlineInstall version={m.versionId} /> : undefined,
       };
     });
   const rows = (): Fact[] => [
@@ -241,7 +257,20 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       </Show>
       <FactSection title="Generation" rows={rows()} />
       <LoraSection title="Models & LoRAs" items={items()} />
-      <InstallMissing versions={[...new Set(missing())]} />
+      <div class="space-y-2 pb-3">
+        <InstallMissing versions={[...new Set(missing())]} />
+        <Show when={made()?.prompt}>
+          <Button
+            variant="accent"
+            class="w-full"
+            disabled={props.handoff.busy()}
+            onClick={() => void props.handoff.usePrompt(props.item)}
+          >
+            <Icon of={Repeat2} />
+            Recreate in Composer
+          </Button>
+        </Show>
+      </div>
     </>
   );
 }

@@ -229,7 +229,7 @@ function Shell(props: { children: JSX.Element }) {
     <>
       <div
         data-shell
-        class="fixed inset-x-(--content-inset) top-0 flex h-(--visual-viewport-height) translate-y-(--vvtop) flex-col pt-[env(safe-area-inset-top)]"
+        class="fixed inset-x-(--content-inset) -top-px flex h-[calc(var(--visual-viewport-height)+1px)] translate-y-(--vvtop) flex-col bg-background pt-[calc(env(safe-area-inset-top)+1px)]"
       >
         <TopBar />
         <Show when={!desktop()}>

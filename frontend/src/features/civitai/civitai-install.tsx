@@ -55,6 +55,26 @@ export function useInstall(version: () => number | undefined, replaces?: () => s
   };
 }
 
+/** Inline Install button for one LoRA version inside a resource list, with live progress. */
+export function InlineInstall(props: { version: number }) {
+  const install = useInstall(() => props.version);
+  return (
+    <Show
+      when={!install.running()}
+      fallback={
+        <span class="text-xs text-muted tabular-nums">
+          {install.percent() ? `Installing ${install.percent()}%` : "Installing…"}
+        </span>
+      }
+    >
+      <Button size="sm" variant="secondary" class="h-6 px-2 text-xs" onClick={install.start}>
+        <Icon of={Download} class="size-3.5" />
+        Install
+      </Button>
+    </Show>
+  );
+}
+
 /** Installs every LoRA version given at one press, showing progress while any are under way. */
 export function InstallMissing(props: { versions: number[] }) {
   const install = useCivitaiInstall();
@@ -84,7 +104,7 @@ export function InstallMissing(props: { versions: number[] }) {
           }}
         >
           <Icon of={Download} />
-          Install Missing
+          {idle().length === 1 ? "Install Missing LoRA" : `Install ${idle().length} Missing LoRAs`}
         </Button>
       </Show>
       <Show when={!idle().length && active().length}>

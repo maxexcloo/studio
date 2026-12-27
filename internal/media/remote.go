@@ -1,9 +1,12 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -35,8 +38,10 @@ type remoteThumbs struct {
 	made   int
 	// warming holds a place for each thumbnail made ahead of its request, four at a time.
 	warming chan struct{}
-	// limit bounds concurrent remote fetches and ffmpeg/encoder runs across direct and warm requests.
-	limit   chan struct{}
+	// limit bounds concurrent remote fetches across direct and warm requests.
+	limit chan struct{}
+	// encode bounds ffmpeg/libwebp transcodes when a remote picture isn't already a static WebP.
+	encode  chan struct{}
 	pruning atomic.Bool
 }
 
@@ -188,12 +193,69 @@ func (f *Files) makeRemoteThumb(ctx context.Context, dir, name string, fetch fun
 	if err != nil {
 		return err
 	}
+	dest := filepath.Join(dir, name+".webp")
+	// Skip ffmpeg when upstream already served a static WebP within RemoteEdge (as Civitai's CDN does).
+	if isStaticWebPWithin(source.Name(), RemoteEdge) {
+		_ = os.Chmod(source.Name(), 0o600)
+		return os.Rename(source.Name(), dest)
+	}
+	if f.remote.encode != nil {
+		select {
+		case f.remote.encode <- struct{}{}:
+			defer func() { <-f.remote.encode }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	made := filepath.Join(dir, ".made-"+name+".webp")
 	defer os.Remove(made)
 	if err := f.remoteThumbnail(ctx, source.Name(), made); err != nil {
 		return err
 	}
-	return os.Rename(made, filepath.Join(dir, name+".webp"))
+	return os.Rename(made, dest)
+}
+
+// isStaticWebPWithin reports whether path starts with a static (non-animated) WebP header whose
+// canvas dimensions fit inside maxEdge × maxEdge.
+func isStaticWebPWithin(path string, maxEdge int) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	var hdr [30]byte
+	n, err := io.ReadFull(file, hdr[:])
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return false
+	}
+	if n < 25 || !bytes.Equal(hdr[0:4], []byte("RIFF")) || !bytes.Equal(hdr[8:12], []byte("WEBP")) {
+		return false
+	}
+	var w, h int
+	switch string(hdr[12:16]) {
+	case "VP8 ":
+		if n < 30 || hdr[23] != 0x9d || hdr[24] != 0x01 || hdr[25] != 0x2a {
+			return false
+		}
+		w = int(binary.LittleEndian.Uint16(hdr[26:28]) & 0x3fff)
+		h = int(binary.LittleEndian.Uint16(hdr[28:30]) & 0x3fff)
+	case "VP8L":
+		if hdr[20] != 0x2f {
+			return false
+		}
+		bits := binary.LittleEndian.Uint32(hdr[21:25])
+		w = int(bits&0x3fff) + 1
+		h = int((bits>>14)&0x3fff) + 1
+	case "VP8X":
+		if n < 30 || hdr[20]&0x02 != 0 {
+			return false
+		}
+		w = (int(hdr[24]) | int(hdr[25])<<8 | int(hdr[26])<<16) + 1
+		h = (int(hdr[27]) | int(hdr[28])<<8 | int(hdr[29])<<16) + 1
+	default:
+		return false
+	}
+	return w > 0 && h > 0 && w <= maxEdge && h <= maxEdge
 }
 
 // pruneRemote removes the oldest thumbnails beyond remoteKeep.

@@ -111,11 +111,11 @@ html[data-scroll="layer"] {
    scale the window scrolls by thirds of a pixel, and a bar stuck at 0 shows a sliver of the page above itself. */
 html[data-scroll="layer"] .layer-header {
   position: sticky;
-  top: -1px;
+  top: -2px;
   z-index: var(--layer-raised);
-  height: calc(var(--layer-header) + 1px);
-  margin-bottom: -1px;
-  padding-top: calc(env(safe-area-inset-top) + 1px);
+  height: calc(var(--layer-header) + 2px);
+  margin-bottom: -2px;
+  padding-top: calc(env(safe-area-inset-top) + 2px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }
@@ -145,11 +145,11 @@ html[data-scroll="page"] {
 }
 html[data-scroll="page"] .shell-top {
   position: sticky;
-  top: -1px;
+  top: -2px;
   z-index: var(--layer-raised);
-  height: calc(var(--shell-top) + 1px);
-  margin-bottom: -1px;
-  padding-top: calc(env(safe-area-inset-top) + 1px);
+  height: calc(var(--shell-top) + 2px);
+  margin-bottom: -2px;
+  padding-top: calc(env(safe-area-inset-top) + 2px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }

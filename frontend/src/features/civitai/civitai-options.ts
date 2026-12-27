@@ -83,15 +83,14 @@ export const reactions = (stats?: CivitaiMediaStats) =>
 /** Studio installs LoRAs from Civitai; Radiance serves its own converted checkpoints. */
 export const installable = (type: string) => type === "LORA" || type === "LoCon" || type === "DoRA";
 /**
- * The copy the viewer and feed show. Originals run to many megabytes: a picture caps at 1600 px
- * and a video plays transcoded to the screen's size. Import keeps the original.
+ * The copy the viewer and feed show. Originals run to many megabytes: a picture requests Civitai's
+ * optimised rendition up to 1600 px and a video plays transcoded to the screen's size. Import keeps
+ * the original.
  */
 export const shownUrl = (m: { url: string; width: number }, video: boolean) =>
   video
     ? m.url.replace("/original=true/", `/transcode=true,width=${desktop() ? 1080 : 720}/`)
-    : m.width > 1600
-      ? m.url.replace("/original=true/", "/width=1600/")
-      : m.url;
+    : m.url.replace("/original=true/", `/width=${Math.min(m.width || 1600, 1600)},optimized=true/`);
 
 export type Tab = Kind;
 export const TABS = [

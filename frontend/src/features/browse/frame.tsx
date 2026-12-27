@@ -51,6 +51,8 @@ export function Frame(props: {
   start?: JSX.Element;
   /** The search field, wide or opened over a phone's row; `onClear` empties it as Cancel leaves. */
   field?: (phone: boolean, done: () => void) => JSX.Element;
+  /** The active search query, so phones highlight Search while a query is applied. */
+  q?: string;
   onClear?: () => void;
   noun?: string;
   filters?: JSX.Element;
@@ -140,7 +142,7 @@ export function Frame(props: {
       <header
         ref={tapToTop(scroller)}
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
-        class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
+        class="sticky -top-0.5 z-(--layer-dock) -mb-0.5 shrink-0 overflow-x-clip pt-0.5 before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:frosted max-md:pt-[calc(env(safe-area-inset-top)+2px)]"
       >
         <Bar>
           <Show when={props.pages}>
@@ -152,6 +154,7 @@ export function Frame(props: {
             <Toolbar
               placed
               noun={props.noun ?? ""}
+              q={props.q}
               field={props.field}
               onQ={props.field && (() => props.onClear?.())}
               start={
