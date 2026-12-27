@@ -43,26 +43,26 @@ func (s services) adminTools() map[string]plugin.Tool {
 	hasBenchmarks := s.admin().Benchmarks != nil
 	hasUpdater := s.admin().CheckUpdate != nil
 	actionsJSON, _ := json.Marshal(s.maintenanceActions())
-	connectionsDesc := "connections checks Radiance and the other connections"
+	connectionsDesc := "connections checks Radiance and connections"
 	if s.enabled("cloud") {
-		connectionsDesc = "connections checks Radiance, cloud and the other connections"
+		connectionsDesc = "connections checks Radiance, cloud and connections"
 	}
-	actionDesc := "status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; " + connectionsDesc + "; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart"
-	modelDesc := "resume_model: the paused model"
+	actionDesc := "status (default): service health, fleet state, unfinished/failed/paused work; usage/performance: per-model stats; " + connectionsDesc + "; pause_service/resume_service/stop_service: control a Radiance service; resume_model: unpause a model; describe_gallery: start captioning/indexing; restart: restart Studio"
+	modelDesc := "resume_model: paused model"
 	benchProps := ""
 	readParts := []string{"health", "usage", "performance", "connections", "unfinished work"}
 	actParts := []string{"pause, resume or stop a Radiance service", "resume a paused model", "start describing the gallery", "restart Studio"}
 	if hasBenchmarks {
-		actionDesc += "; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs"
-		modelDesc += "; run_benchmark: the model, a text model for betterbench, microbenchmark or qualitybench, an image or video model for media or mediabench; benchmarks: only this model's results"
+		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
+		modelDesc += "; run_benchmark/benchmarks: target model"
 		benchProps = `
-"suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
-"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},`
+"suite":{"enum":["betterbench","media","mediabench","microbenchmark","qualitybench"],"description":"run_benchmark/benchmarks: benchmark suite."},
+"quick":{"type":"boolean","description":"run_benchmark: run short form."},`
 		readParts = append(readParts, "benchmarks")
 		actParts = append(actParts, "run or stop a benchmark")
 	}
 	if hasUpdater {
-		actionDesc += "; check_update checks GitHub Releases for a newer standalone binary; update downloads, verifies and installs it and restarts Studio"
+		actionDesc += "; check_update/update: check or install a standalone release update"
 		actParts = append(actParts, "check for or install a standalone update")
 	}
 	joinDesc := func(items []string, conj string) string {
