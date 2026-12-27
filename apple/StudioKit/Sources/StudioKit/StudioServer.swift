@@ -22,6 +22,11 @@ public struct StudioServer: Codable, Hashable, Sendable {
     self.url = url
   }
 
+  /// Whether an address is this Studio's: its scheme, host and port, as another port is another service.
+  public func owns(_ url: URL) -> Bool {
+    ["http", "https"].contains(url.scheme?.lowercased()) && StudioServer(url.absoluteString) == self
+  }
+
   /// The address to show: the host, with any port.
   public var name: String {
     let host = url.host() ?? url.absoluteString

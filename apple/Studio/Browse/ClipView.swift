@@ -89,7 +89,7 @@ extension Session {
   func clip(_ address: String) -> AVURLAsset? {
     let client = account.client
     guard let url = URL(string: address, relativeTo: client.server.url)?.absoluteURL else { return nil }
-    let cookies = client.holds(url) ? client.cookie.map { [AVURLAssetHTTPCookiesKey: [$0]] } : nil
+    let cookies = client.server.owns(url) ? client.cookie.map { [AVURLAssetHTTPCookiesKey: [$0]] } : nil
     return AVURLAsset(url: url, options: cookies)
   }
 }
