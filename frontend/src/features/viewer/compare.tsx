@@ -81,9 +81,9 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                 onDblClick={showResults}
                 class="group flex h-full w-full shrink-0 snap-center flex-col gap-1 rounded-lg p-1 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media md:w-auto md:min-w-0 md:flex-1 md:shrink"
               >
-                <span class="self-center truncate rounded-full px-2.5 py-0.5 text-sm font-medium group-aria-[current=true]:bg-on-media/20">
-                  {s.label}
-                  <span class="font-normal text-on-media/60 md:hidden">
+                <span class="flex max-w-full items-center self-center rounded-full px-2.5 py-0.5 text-sm font-medium group-aria-[current=true]:bg-on-media/20">
+                  <span class="min-w-0 truncate">{s.label}</span>
+                  <span class="shrink-0 font-normal whitespace-nowrap text-on-media/60 md:hidden">
                     {" "}
                     · {i() + 1} / {sides().length}
                   </span>

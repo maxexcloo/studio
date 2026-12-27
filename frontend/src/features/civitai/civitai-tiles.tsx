@@ -400,7 +400,13 @@ export function FeedCard(
           class="shrink-0 overflow-hidden px-4 pt-2 text-sm text-muted"
           style={{ height: `${scaled(promptHeight(prompt()))}px` }}
         >
-          <span class={promptLines(prompt()!) > 1 ? "line-clamp-2" : "line-clamp-1"}>
+          <span
+            class={
+              promptLines(prompt()!) > 1
+                ? "line-clamp-2 wrap-break-word"
+                : "line-clamp-1 wrap-break-word"
+            }
+          >
             {prompt()}
           </span>
         </p>

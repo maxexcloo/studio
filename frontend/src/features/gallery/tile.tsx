@@ -330,7 +330,7 @@ export function Tile(props: {
           detail={props.detail}
           lead={
             badge() && (
-              <span class={[PILL, "self-start", props.reason ? "w-max" : "max-w-full"]}>
+              <span class={[PILL, "max-w-full self-start"]}>
                 <span class="truncate">{badge()}</span>
               </span>
             )

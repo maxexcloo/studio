@@ -31,15 +31,17 @@ export function Sent(props: { job: StoreJob }) {
   };
   return (
     <div class="mt-2 animate-rise space-y-1.5 rounded-md bg-default/60 p-3 text-xs">
-      <p class="text-sm text-foreground select-text">{props.job.prompt || "No prompt"}</p>
+      <p class="text-sm wrap-break-word text-foreground select-text">
+        {props.job.prompt || "No prompt"}
+      </p>
       <Show when={props.job.requestSummary?.negativePrompt}>
-        {(n) => <p class="text-muted select-text">Negative: {n()}</p>}
+        {(n) => <p class="wrap-break-word text-muted select-text">Negative: {n()}</p>}
       </Show>
       <Show when={settings()}>
-        <p class="text-muted">{settings()}</p>
+        <p class="wrap-break-word text-muted">{settings()}</p>
       </Show>
       <Show when={props.job.requestSummary?.references?.length}>
-        <div class="flex gap-1.5 pt-1">
+        <div class="flex flex-wrap gap-1.5 pt-1">
           <For each={props.job.requestSummary?.references}>
             {(id) => (
               <img

@@ -11,7 +11,7 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { DetailLink, Facts } from "../../ui/row";
+import { DetailLink, Facts, Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { Details as ItemDetails } from "../viewer/details";
@@ -161,13 +161,12 @@ export function Details(props: {
       }
     >
       <Section title="Why Dream Made This">
-        <p class="mb-1 text-sm">{props.card.reason}</p>
+        <p class="mb-1 text-sm wrap-break-word">{props.card.reason}</p>
         <div>
           <Facts
             rows={[
               // A card made from one item links to it below instead.
               ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
-              ["Dream's Review", review()],
               ["Failed", props.card.error && "Couldn't make every result."],
               // A result names its model under Generation below.
               ["Model", !props.media && modelOf(props.card, modelName)],
@@ -192,6 +191,13 @@ export function Details(props: {
               ["Styles", inputs()?.styles],
             ]}
           />
+          <Show when={review()}>
+            {(note) => (
+              <Row dense wrap label="Dream's Review">
+                {note()}
+              </Row>
+            )}
+          </Show>
         </div>
         <Show when={props.card.sourceId}>
           {(id) => (

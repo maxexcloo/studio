@@ -356,7 +356,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           // Beside a desktop's search, which gives way first, the name shows whole.
           class={SHOW_TRIGGER}
         >
-          <span class="truncate">{label()}</span>
+          <span class="truncate md:max-w-64">{label()}</span>
           {/* A phone has no room for the count beside a long view's name, but for what a search found or Review has left. */}
           <Show
             when={

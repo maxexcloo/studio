@@ -45,7 +45,7 @@ export function Fold(props: {
             class={["size-4 shrink-0", props.state === "failed" ? "text-danger" : "text-muted"]}
           />
         </Show>
-        <span class={props.quiet ? "min-w-0 truncate" : "shrink-0"}>{props.title}</span>
+        <span class="min-w-0 truncate">{props.title}</span>
         {props.extra}
         <span class={props.quiet ? "" : "flex-1"} />
         <Icon

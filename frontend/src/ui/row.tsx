@@ -30,6 +30,8 @@ export const Row = (props: {
   stack?: boolean;
   /** A detail's size, as in the viewer and Dream: a muted label and its value on one small line. */
   dense?: boolean;
+  /** Lets a dense value wrap instead of truncating, for filenames and multi-word notes. */
+  wrap?: boolean;
   /** Given while the setting differs from its default, `Use Default` beside its control puts it back. */
   onDefault?: () => void;
 }) => (
@@ -47,17 +49,21 @@ export const Row = (props: {
       ]}
     >
       <div class={props.dense ? "shrink-0 text-muted" : "min-w-0"}>
-        <div class={props.dense ? undefined : "text-base md:text-sm"}>{props.label}</div>
+        <div class={props.dense ? undefined : "text-base wrap-break-word md:text-sm"}>
+          {props.label}
+        </div>
         <Show when={props.hint}>
-          <div class="text-xs text-muted">{props.hint}</div>
+          <div class="text-xs wrap-break-word text-muted">{props.hint}</div>
         </Show>
       </div>
       {/* Controls carry their own labels for screen readers; the row's label is the visible one. */}
       <div
         class={[
           props.dense
-            ? "min-w-0 truncate"
-            : "flex shrink-0 items-center gap-2 [&_[data-slot=stepper]>.label]:sr-only [&>[data-slot=select]]:w-72",
+            ? props.wrap
+              ? "min-w-0 text-right wrap-anywhere"
+              : "min-w-0 truncate"
+            : "flex min-w-0 max-w-full shrink-0 items-center gap-2 [&_[data-slot=stepper]>.label]:sr-only [&>[data-slot=select]]:w-72",
           props.stack && (props.hint ? STACK_HINTED : STACK).control,
         ]}
       >

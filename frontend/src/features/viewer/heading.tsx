@@ -60,7 +60,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
       <span class="block truncate font-medium">
         {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
-      <span class="line-clamp-2 text-xs leading-tight opacity-60 tabular-nums">
+      <span class="line-clamp-2 text-xs leading-tight wrap-break-word opacity-60 tabular-nums">
         <Show when={model().id} fallback={rest()}>
           <NameOrId name={model().name} id={model().id} />
           {rest() ? ` · ${rest()}` : ""}

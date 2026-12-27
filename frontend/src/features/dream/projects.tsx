@@ -235,7 +235,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           ]}
         />
       </div>
-      <p class="line-clamp-2 text-sm text-muted">{p().brief.description}</p>
+      <p class="line-clamp-2 text-sm wrap-break-word text-muted">{p().brief.description}</p>
       <Show when={p().coverIds?.length}>
         <Thumbs ids={p().coverIds!} />
       </Show>
