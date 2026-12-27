@@ -9,6 +9,8 @@ struct TasteView: View {
 
   @State private var ask: TextAsk?
   @State private var adding: TasteList?
+  /// The person of the cast being built as a character.
+  @State private var building: String?
   @State private var clearing = false
   @State private var resetting = false
 
@@ -77,7 +79,14 @@ struct TasteView: View {
     .task { if dreams { await dream.rates.follow() } }
     .follows(dream.familyNames)
     .sheet(item: $adding) { TasteReferencePicker(list: $0, dream: dream).environment(session) }
+    .sheet(isPresented: $building.presence()) {
+      CharacterWizard(start: CharacterStart(build: building)) { [dream, router] made in
+        dream.notice = Dream.Notice(text: "Created \(made.name)", action: "Open") { router.open(.characters) }
+      }
+      .readableSheet().environment(session).environment(router)
+    }
     .asks($ask)
+    .notices(dream)
   }
 
   private func areas(_ preferences: TastePreferences) -> some View {
@@ -104,7 +113,7 @@ struct TasteView: View {
         VStack(alignment: .leading) {
           Text(person)
             .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
-          Button("Build Character", systemImage: "person.badge.plus") { router.sheet = .character(CharacterStart(build: person)) }
+          Button("Build Character", systemImage: "person.badge.plus") { building = person }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .accessibilityHint("Writes and pictures them")
@@ -148,6 +157,8 @@ struct TasteView: View {
           Group {
             Button("Add \(name) to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
             Button("Add \(name) to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
+            if words { Button("Add \(name) to Always", systemImage: "checkmark") { dream.add(ref, to: .always) } }
+            Button("Add \(name) to Never", systemImage: "nosign") { dream.add(ref, to: .never) }
           }
           .labelStyle(.iconOnly)
           .buttonStyle(.borderless)

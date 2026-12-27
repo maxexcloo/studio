@@ -51,6 +51,8 @@ final class ChatBox {
   var servers: [String]?
   var instructions: String?
   var characters: [Int] = []
+  /// What a new chat asks while nothing is typed.
+  private(set) var hint = ""
 
   /// Counts the times something asked for the keyboard.
   private(set) var focusAsked = 0
@@ -70,6 +72,7 @@ final class ChatBox {
 
   func begin(_ start: ChatStart) {
     characters = start.characters
+    hint = start.hint
     attachments = start.pictures.prefix(4).map { ChatAttachment(name: "Image", content: .picture($0)) }
     if let file = start.file { attachments.append(ChatAttachment(name: file.name, content: .text(file.text))) }
     if start.text.isEmpty {

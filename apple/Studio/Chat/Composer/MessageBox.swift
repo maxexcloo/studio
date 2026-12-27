@@ -34,7 +34,7 @@ struct MessageBox: View {
           }
           .scrollIndicators(.hidden)
         }
-        TextField(thread.kept ? "Offline" : "Message Studio", text: $box.text, axis: .vertical)
+        TextField(thread.kept ? "Offline" : thread.isNew && !box.hint.isEmpty ? box.hint : "Message Studio", text: $box.text, axis: .vertical)
           .textFieldStyle(.plain).lineLimit(1...8).focused($focused)
           .padding(.horizontal, 6).padding(.top, 4)
           .accessibilityLabel("Message").accessibilityIdentifier("message")

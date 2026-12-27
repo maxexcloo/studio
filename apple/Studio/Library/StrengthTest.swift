@@ -35,11 +35,13 @@ struct StrengthTest: View {
         Section("Prompt") {
           TextField("Prompt", text: $prompt, axis: .vertical)
             .labelsHidden()
+            .accessibilityLabel("Prompt")
             .lineLimit(3...8)
         }
         if let row {
           Section("Strengths") {
             Text(row.sweep.map { $0.formatted() }.joined(separator: ", ")).monospacedDigit()
+            Button("Set Up Comparison…", systemImage: "slider.horizontal.3", action: setUp).disabled(model.isEmpty)
           }
         }
       }
@@ -90,6 +92,14 @@ struct StrengthTest: View {
       _ = try await session.send(load ? API.postLibraryLorasActivation(body: body) : API.deleteLibraryLorasActivation(body: body))
       await readInfo()
     }
+  }
+
+  /// Opens the comparison's own setup, to change its strengths, shape or LoRAs first.
+  private func setUp() {
+    var draft = Draft()
+    (draft.model, draft.prompt) = (model, prompt)
+    draft.loras = [Draft.Lora(name: id, strength: 1)]
+    router.sheet = .comparison(.loras(draft))
   }
 
   private func compare() async {
