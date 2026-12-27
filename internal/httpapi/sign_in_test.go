@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -193,5 +194,27 @@ func TestStudioStartsWhileSingleSignOnIsDownAndSignsInOnceItAnswers(t *testing.T
 	up.Store(true)
 	if got := login(); !strings.HasPrefix(got, identity.URL+"/auth?") {
 		t.Errorf("once up, sign-in goes to %q", got)
+	}
+}
+
+// A browser back from a proxy's own login goes to the page it left, and never to another site.
+func TestReturnGoesOnlyToThisStudio(t *testing.T) {
+	f := signInStudio(t, openStore(t), config.Auth{Mode: "local"})()
+	f.Client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for to, want := range map[string]string{
+		"/chat/abc?sort=new":    "/chat/abc?sort=new",
+		"":                      "/",
+		"images":                "/",
+		"https://other.example": "/",
+		"//other.example/a":     "/",
+		`/\\other.example`:      "/",
+		"/\t/other.example":     "/",
+		"javascript:alert(1)":   "/",
+	} {
+		res := apitest.Request(t, f, "GET", "/api/auth/return?to="+url.QueryEscape(to), "", nil, http.StatusSeeOther)
+		res.Body.Close()
+		if got := res.Header.Get("Location"); got != want {
+			t.Errorf("%q goes to %q, want %q", to, got, want)
+		}
 	}
 }

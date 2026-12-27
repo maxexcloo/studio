@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import { api, StudioError } from "../api/client";
+import { api, ProxySignedOut, StudioError } from "../api/client";
 import type {
   PluginAppSetting,
   StorePreferences,
@@ -34,9 +34,20 @@ const returnToDestination = () => {
   if (to) location.replace(to);
 };
 export const isSignedOut = (e: unknown) => e instanceof StudioError && e.status === 401;
-/** An account without a session goes to sign-in, which brings it back to the page it left. */
-export const toSignIn = () => {
+const PROXY_SIGN_IN = "studio-proxy-sign-in";
+/**
+ * An account without a session goes to sign-in, which brings it back to the page it left. A proxy's
+ * own sign-in shows on any page Studio's service worker leaves to the network, at most once in 10 s so
+ * a proxy that keeps asking never loops.
+ */
+export const toSignIn = (proxy = false) => {
   const here = location.pathname + location.search;
+  if (proxy) {
+    if (Date.now() - Number(sessionStorage.getItem(PROXY_SIGN_IN)) < 10_000) return;
+    sessionStorage.setItem(PROXY_SIGN_IN, String(Date.now()));
+    location.replace(api.url("GET /api/auth/return", { query: { to: here } }));
+    return;
+  }
   if (here.startsWith(`/${SIGN_IN}`)) return;
   // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
   const outcome = new URLSearchParams(location.search).get(SIGN_IN);
@@ -55,7 +66,7 @@ export const meQuery = queryOptions({
         return me;
       },
       (e: unknown) => {
-        if (isSignedOut(e)) toSignIn();
+        if (isSignedOut(e)) toSignIn(e instanceof ProxySignedOut);
         throw e;
       },
     ),

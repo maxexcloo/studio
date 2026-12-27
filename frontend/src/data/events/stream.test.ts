@@ -173,3 +173,28 @@ test("reconnects when heartbeats stop", async () => {
   expect(opened()).toHaveLength(2);
   stream.close();
 });
+
+test("a proxy's sign-in stops the stream, and an outage doesn't", async () => {
+  const redirected = Object.defineProperty(new Response(), "type", { value: "opaqueredirect" });
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(redirected);
+  const stream = openStream({
+    fetch,
+    lifecycle: lifecycle().value,
+    receive: () => {},
+    session: "/api/me",
+    url: "/api/events",
+  });
+  opened()[0]!.error(true);
+  await flush();
+  expect(stream.state().status).toBe("waiting");
+  await vi.advanceTimersByTimeAsync(retryDelay(0, 1));
+  opened()[1]!.error(true);
+  await flush();
+  expect(stream.state()).toEqual({ proxy: true, status: "signed-out" });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(opened()).toHaveLength(2);
+  stream.close();
+});

@@ -49,3 +49,29 @@ test("Offline, Studio says so at once rather than loading @shared", async ({ pag
   await open(page, "/images");
   await expect(page.getByText("You're offline.")).toBeVisible({ timeout: 5_000 });
 });
+
+test("A sign-in proxy whose session ended gets its login, then the page left @shared", async ({
+  page,
+}) => {
+  // The proxy sends every request to a login on another origin until someone signs in there.
+  let signedIn = false;
+  await page.route("**/api/**", (route) => {
+    const to = new URL(route.request().url());
+    return signedIn || to.pathname === "/api/auth/return"
+      ? route.fallback()
+      : route.fulfill({ status: 302, headers: { location: "https://login.example/" } });
+  });
+  await page.route("**/api/auth/return?*", (route) => {
+    if (signedIn) return route.fallback();
+    signedIn = true;
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<a href="${route.request().url()}">Log In</a>`,
+    });
+  });
+  // The page leaves for the login before it has loaded.
+  await page.goto("/videos", { waitUntil: "commit" });
+  await page.getByRole("link", { name: "Log In", exact: true }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(page.getByRole("navigation", { name: "Pages", exact: true })).toBeVisible();
+});

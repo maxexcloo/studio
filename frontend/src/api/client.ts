@@ -53,6 +53,19 @@ export class StudioError extends Error {
   }
 }
 
+/** A request a sign-in proxy in front of Studio answered with its login page, as its session has ended. */
+export class ProxySignedOut extends StudioError {
+  constructor(route: StudioRoute) {
+    super(route, 401, "Your sign-in has ended. Reload Studio to sign in again.");
+  }
+}
+
+/**
+ * Whether a proxy answered instead of Studio, which redirects no request the app makes. Followed, its
+ * redirect leads to another origin and fails as a lost connection does, so requests don't follow any.
+ */
+export const fromProxy = (response: Response) => response.type === "opaqueredirect";
+
 type Query = Record<string, string | string[] | undefined>;
 
 function path(template: string, params: Record<string, string> = {}) {
@@ -135,7 +148,12 @@ export function createClient(fetcher: typeof fetch) {
   ): Promise<Spec<R>["response"]> {
     const { body, headers, params, query, signal } = (options ?? {}) as RequestOptions<R>;
     const { method } = split(route);
-    const init: RequestInit = { headers: { ...headers }, method, ...(signal ? { signal } : {}) };
+    const init: RequestInit = {
+      headers: { ...headers },
+      method,
+      redirect: "manual",
+      ...(signal ? { signal } : {}),
+    };
     // Uploads send their form or file as is, so fetch sets the multipart boundary or the file's type.
     if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body !== undefined) {
@@ -164,6 +182,7 @@ export function createClient(fetcher: typeof fetch) {
         }
         throw new StudioError(route, 0, unreachable);
       }
+      if (fromProxy(response)) throw new ProxySignedOut(route);
       if (retry ? fromGateway(response) : waiting && unhandled(response)) {
         void response.body?.cancel();
         await pause(wait, signal);
