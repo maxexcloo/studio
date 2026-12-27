@@ -142,7 +142,7 @@ export function Frame(props: {
       <header
         ref={tapToTop(scroller)}
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
-        class="sticky -top-0.5 z-(--layer-dock) -mb-0.5 shrink-0 overflow-x-clip pt-0.5 before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:frosted max-md:pt-[calc(env(safe-area-inset-top)+2px)]"
+        class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
         <Bar>
           <Show when={props.pages}>
