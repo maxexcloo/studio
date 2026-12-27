@@ -37,6 +37,8 @@ struct ChatPlace: View {
   @Environment(Router.self) private var router
   #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+  #else
+    @State private var sidebar = 0.0
   #endif
 
   private var wide: Bool {
@@ -57,8 +59,15 @@ struct ChatPlace: View {
           NavigationStack(path: $router[.chat].dropping(root)) {
             RouteView(route: root).navigationDestination(for: Route.self) { RouteView(route: $0) }
           }
+          #if os(macOS)
+            // macOS keeps this clear of the app's own sidebar a second time.
+            .padding(.leading, -sidebar)
+          #endif
         }
         .navigationSplitViewStyle(.balanced)
+        #if os(macOS)
+          .onGeometryChange(for: Double.self) { $0.frame(in: .global).minX } action: { sidebar = $0 }
+        #endif
         .environment(\.chatsBeside, true)
       } else {
         NavigationStack(path: $router[.chat]) {

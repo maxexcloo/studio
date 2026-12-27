@@ -20,7 +20,7 @@ struct ChatListView: View {
     List {
       ForEach(list.groups) { group in
         Section {
-          ForEach(group.chats, id: \.id) { row($0) }
+          ForEach(group.chats) { row($0) }
         } header: {
           if !group.id.isEmpty { Text(group.id) }
         }
@@ -34,10 +34,13 @@ struct ChatListView: View {
     .accessibilityIdentifier("chats")
     .overlay { placeholder(list) }
     .navigationTitle("Chat")
-    .searchable(text: $search, prompt: "Search Chats")
+    // Beside a chat its buttons leave no room for a title.
+    .toolbar(removing: beside ? .title : nil)
+    .searchable(text: $search, placement: placement, prompt: "Search Chats")
     .searchFocused($searching)
     .refreshable { await list.reload() }
     .toolbar { toolbar(list) }
+    .background { ReadMarks(list: list) }
     .background {
       Button("Search Chats") { searching = true }.keyboardShortcut("k").hidden()
     }
@@ -58,29 +61,12 @@ struct ChatListView: View {
     }
   }
 
-  private func row(_ chat: ChatConversation) -> some View {
-    let running = chat.status == "running"
-    return Button { press(chat) } label: {
-      ChatListRow(chat: chat, unread: store.list.unread(chat), selected: selection.map { $0.contains(chat.id) }).equatable()
-    }
-    .buttonStyle(.plain)
-    .listRowBackground(beside && selection == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(0.15)) : nil)
-    .onAppear { store.list.reached(chat.id) }
-    .contextMenu {
-      if selection == nil {
-        Button("Select", systemImage: "checkmark.circle") { selection = [chat.id] }
-        ChatMenu(chat: chat)
-      }
-    }
-    .swipeActions(edge: .leading) {
-      PinButton(chat: chat).tint(.orange)
-    }
-    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-      if !running {
-        Button("Delete", systemImage: "trash", role: .destructive) { deleting = [chat] }
-        Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.tint(.indigo)
-      }
-    }
+  private func row(_ entry: ChatList.Entry) -> some View {
+    ChatListItem(
+      entry: entry, selected: selection.map { $0.contains(entry.id) },
+      press: { press(entry.chat) }, select: { selection = [entry.id] }, delete: { deleting = [entry.chat] }
+    )
+    .equatable()
   }
 
   private func press(_ chat: ChatConversation) {
@@ -93,7 +79,7 @@ struct ChatListView: View {
   }
 
   @ViewBuilder private func placeholder(_ list: ChatList) -> some View {
-    if list.chats.isEmpty {
+    if list.groups.isEmpty {
       switch list.state {
       case .loading: ProgressView()
       case .failed(let message): LoadFailure(message: message) { await list.reload() }
@@ -126,7 +112,7 @@ struct ChatListView: View {
     } else {
       ToolbarItemGroup(placement: extras) {
         Button("Settings", systemImage: "gear") { settings = true }
-        Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.chats.isEmpty)
+        Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.groups.isEmpty)
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Menu("View", systemImage: "line.3.horizontal.decrease") { options(list) }.badge(list.query.filters)
@@ -136,10 +122,19 @@ struct ChatListView: View {
     }
   }
 
-  /// Under the chats where there is no tab bar, else across from New Chat.
+  /// Over the chats rather than the open one.
+  private var placement: SearchFieldPlacement {
+    #if os(iOS)
+      .automatic
+    #else
+      .sidebar
+    #endif
+  }
+
+  /// Across from New Chat, clear of the last chats.
   private var extras: ToolbarItemPlacement {
     #if os(iOS)
-      beside ? .bottomBar : .topBarLeading
+      .topBarLeading
     #else
       .secondaryAction
     #endif
@@ -166,13 +161,58 @@ struct ChatListView: View {
   }
 }
 
+/// Keeps the unread dots to the account's read marks, apart from the rows as every preference that changes
+/// would draw them again.
+private struct ReadMarks: View {
+  @Environment(Session.self) private var session
+  let list: ChatList
+
+  var body: some View {
+    Color.clear.onChange(of: session.catalogue.preferences?.chatRead, initial: true) { list.remark() }
+  }
+}
+
+/// A chat to press, with its menu and swipes. One chat changing draws none of the others again.
+private struct ChatListItem: View, Equatable {
+  @Environment(ChatStore.self) private var store
+  @Environment(\.chatsBeside) private var beside
+  let entry: ChatList.Entry
+  let selected: Bool?
+  let press: () -> Void
+  let select: () -> Void
+  let delete: () -> Void
+
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.selected == b.selected }
+
+  var body: some View {
+    let chat = entry.chat
+    Button(action: press) { ChatListRow(chat: chat, unread: entry.unread, selected: selected) }
+      .buttonStyle(.plain)
+      .listRowBackground(beside && selected == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(0.15)) : nil)
+      .onAppear { store.list.reached(chat.id) }
+      .contextMenu {
+        if selected == nil {
+          Button("Select", systemImage: "checkmark.circle", action: select)
+          ChatMenu(chat: chat)
+        }
+      }
+      .swipeActions(edge: .leading) {
+        PinButton(chat: chat).tint(.orange)
+      }
+      .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        if chat.status != "running" {
+          Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+          Button("Rename", systemImage: "pencil") { store.asking = .rename(chat) }.tint(.indigo)
+        }
+      }
+  }
+}
+
 /// A chat's newest picture, title, last line or the line a search matched, and when it changed.
-private struct ChatListRow: View, Equatable {
+private struct ChatListRow: View {
   let chat: ChatConversation
   let unread: Bool
   let selected: Bool?
-
-  nonisolated static func == (a: Self, b: Self) -> Bool { a.chat == b.chat && a.unread == b.unread && a.selected == b.selected }
 
   var body: some View {
     HStack(spacing: 12) {
