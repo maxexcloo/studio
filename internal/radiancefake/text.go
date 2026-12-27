@@ -205,6 +205,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		for _, m := range input.Messages {
 			var text string
 			if m.Role == "user" && json.Unmarshal(m.Content, &text) == nil {
+				text, _, _ = strings.Cut(text, added)
 				said = append(said, text)
 			}
 		}
