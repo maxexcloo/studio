@@ -439,7 +439,7 @@ struct LoraPicker: View {
   }
 
   private var shown: [LoraInfo] {
-    (ids ?? []).compactMap { session.catalogue.loras[$0] }
+    (ids ?? []).map { session.catalogue.loras[$0] ?? LoraInfo(unrecorded: $0) }
       .filter { lora in
         (!lora.hidden && !lora.unreviewed || composer.draft.loras.contains { $0.name == lora.id })
           && (search.isEmpty || lora.name.localizedCaseInsensitiveContains(search) || lora.summary.localizedCaseInsensitiveContains(search))

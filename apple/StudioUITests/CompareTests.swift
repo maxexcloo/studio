@@ -208,10 +208,10 @@ final class CompareTests: XCTestCase {
         if !compare.isEnabled {
           app.swipeDown()
           app.buttons["Choose LoRAs"].firstMatch.tap()
-          pause()
-          keep("axis-LoRA-choosing")
-          app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch.tap()
-          app.navigationBars.buttons.firstMatch.tap()
+          let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch
+          XCTAssert(lora.waitForExistence(timeout: 10))
+          lora.tap()
+          app.navigationBars["LoRAs"].buttons.firstMatch.tap()
         }
       default: break
       }
@@ -352,8 +352,8 @@ final class CompareTests: XCTestCase {
   }
 
   func testStrengthStopAndVideo() throws {
-    // Kept from an earlier run, it is already there.
-    _ = try? send("PUT", "library/items/loras/fixture-adapter", #"{"name":"Fixture Adapter","data":{"strength":0.6}}"#)
+    // Kept from an earlier run, it is already there. Choosers leave out one nobody has reviewed.
+    _ = try? send("PUT", "library/items/loras/fixture-adapter", #"{"name":"Fixture Adapter","data":{"strength":0.6},"review":true}"#)
     let lora = try send("POST", "plugins/compare/comparisons", """
       {"prompt":"A pier in fog","variants":[
        {"kind":"image","model":"fixture-image","label":"fixture-adapter 0.4","settings":{"count":1,"seed":5,"loras":[{"name":"fixture-adapter","strength":0.4}]}},
@@ -392,6 +392,7 @@ final class CompareTests: XCTestCase {
     pause()
     let record = try send("GET", "library/items/loras/fixture-adapter")
     XCTAssertEqual((record["data"] as? [String: Any])?["strength"] as? Double, 0.8, "Save Default Strength")
+    XCTAssertNotNil(record["reviewed"], "Still offered")
     back()
 
     app.buttons["Videos"].firstMatch.tap()
