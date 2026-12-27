@@ -1,13 +1,5 @@
 import SwiftUI
 
-#if os(macOS)
-  typealias PlatformColor = NSColor
-  typealias PlatformFont = NSFont
-#else
-  typealias PlatformColor = UIColor
-  typealias PlatformFont = UIFont
-#endif
-
 /// A paragraph, heading, list item or line of code of a reply that grows, for `GrowingText` to draw.
 nonisolated struct TextLine: Equatable, Sendable {
   enum Look: Sendable { case body, heading, title, code }
