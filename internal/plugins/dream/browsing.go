@@ -61,12 +61,8 @@ func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, take
 		}
 	}
 	slices.Sort(sites)
-	var unlike string
-	if len(taken) > 0 {
-		unlike = " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
-	}
 	instruction := prompts.Lines("These describe pictures a person saved while browsing other sites, newest first. Only if a clear idea recurs across at least four of them that is distinct from existing projects ("+
-		strings.Join(names, ", ")+")"+unlike+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
+		strings.Join(names, ", ")+")"+unlikeClause(taken)+", write one Dream project for new images of it; otherwise reply {\"skip\":true}. "+broadly,
 		prompts.JSON(`{`+newProject+`}`), whySpelling, prompts.Data("the descriptions")) + "\n" + list.String()
 	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
 		Skip                                  bool

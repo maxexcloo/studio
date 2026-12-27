@@ -631,7 +631,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
 	if len(chat.ids) >= chatLeast {
-		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. "+broadly+" If the prompts share no clear theme, or the theme is that of an existing project ("+strings.Join(names, ", ")+"), reply {\"skip\":true}.",
+		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. "+broadly+" If the prompts share no clear theme, or the theme matches an existing project ("+strings.Join(names, ", ")+")"+unlikeClause(taken)+", reply {\"skip\":true}.",
 			prompts.JSON(`{`+newProject+`}`),
 			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
 			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
@@ -668,12 +668,8 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	for i, item := range liked {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.ReplaceAll(trimPrompt(item.prompt), "\n", " "))
 	}
-	var unlike string
-	if len(taken) > 0 {
-		unlike = " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
-	}
 	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + ")" + unlike + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
+		strings.Join(names, ", ") + ")" + unlikeClause(taken) + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
 		prompts.JSON(`{"projects": [{`+newProject+`, "results": [<numbers>]}]}`) +
 		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
 	reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
@@ -732,6 +728,14 @@ func truncateWhy(text, fallback string) string {
 		return fallback
 	}
 	return radiance.Truncate(text, 160)
+}
+
+// unlikeClause names declined or pending project suggestions to stay distinct from.
+func unlikeClause(taken []string) string {
+	if len(taken) == 0 {
+		return ""
+	}
+	return " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
 }
 
 // whySpelling keeps a proposal's brief in the spelling of generation prompts and its reason in the
