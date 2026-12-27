@@ -356,7 +356,8 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (
 
 // watchHold holds a request for what reason says every HoldPoll while Radiance hasn't started it,
 // stopping the request with HeldError past HoldLimit or once its model's load keeps failing; the
-// returned func ends the watch. A streamed run's watch (queued) ends once its job starts.
+// returned func ends the watch. The watch of a run with previews (queued) ends once its job starts.
+// One without starts as Radiance accepts it, which is before its model loads, so its watch goes on.
 func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
 	watchCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
