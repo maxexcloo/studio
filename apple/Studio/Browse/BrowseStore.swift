@@ -107,6 +107,17 @@ final class BrowseStore {
     if !Task.isCancelled { shapes[picture.thumbnail] = ratio ?? 0.8 }
   }
 
+  /// A find with the prompt and settings its picture's own file or its post's page shares.
+  func filled(_ find: Find, _ index: Int) async -> Find {
+    switch find {
+    case .model: return find
+    case .media(let item): return .media(await civitai.filled(item))
+    case .post(var post):
+      post.metadata = await reddit.metadata(post, index) ?? post.metadata
+      return .post(post)
+    }
+  }
+
   // MARK: Importing
 
   func imported(_ find: Find, _ index: Int = 0) -> Int? {

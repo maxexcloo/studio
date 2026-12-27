@@ -2,7 +2,7 @@ import StudioKit
 import SwiftUI
 
 /// What a tile says of a find beside its picture.
-struct FindMarks: Equatable {
+nonisolated struct FindMarks: Equatable {
   var liked = false
   var imported = false
   var busy = false

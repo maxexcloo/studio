@@ -2,7 +2,7 @@ import Foundation
 import StudioKit
 
 /// A site Browse lists.
-enum Site: String, CaseIterable, Identifiable, Hashable {
+nonisolated enum Site: String, CaseIterable, Identifiable, Hashable {
   case civitai, reddit
 
   var id: Self { self }
@@ -10,7 +10,7 @@ enum Site: String, CaseIterable, Identifiable, Hashable {
 }
 
 /// Something found on a site: a model, an image or video, or a post.
-enum Find: Identifiable, Equatable {
+nonisolated enum Find: Identifiable, Equatable {
   case model(CivitaiModel)
   case media(CivitaiItem)
   case post(RedditPost)
@@ -105,7 +105,7 @@ enum Find: Identifiable, Equatable {
 }
 
 /// A picture or clip as a site serves it, by addresses on Studio or elsewhere.
-struct FindPicture: Equatable, Hashable {
+nonisolated struct FindPicture: Equatable, Hashable {
   let thumbnail: String
   /// The copy sized for a screen.
   let full: String
@@ -159,7 +159,7 @@ struct FindPicture: Equatable, Hashable {
   }
 }
 
-extension CivitaiItem {
+nonisolated extension CivitaiItem {
   var title: String { username.isEmpty ? (kind == "video" ? "Video" : "Image") : "\(kind == "video" ? "Video" : "Image") by \(username)" }
   var video: Bool { kind == "video" }
 }

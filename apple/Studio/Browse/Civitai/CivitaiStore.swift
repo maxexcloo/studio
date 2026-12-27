@@ -34,6 +34,7 @@ final class CivitaiStore {
   @ObservationIgnored private var samples: [Int: [CivitaiItem]] = [:]
   @ObservationIgnored private var posts: [Int: [CivitaiItem]] = [:]
   @ObservationIgnored private var details: [Int: CivitaiModel] = [:]
+  @ObservationIgnored private var files: [Int: CivitaiGeneration?] = [:]
 
   init(browse: BrowseStore) {
     self.browse = browse
@@ -505,6 +506,17 @@ final class CivitaiStore {
   func waited(_ list: CivitaiRunList) { runs = list.items }
 
   // MARK: What made an item
+
+  /// An image with what its own file says of how it was made, where its post says nothing.
+  func filled(_ item: CivitaiItem) async -> CivitaiItem {
+    guard !item.video, item.generation?.prompt?.isEmpty != false else { return item }
+    if files[item.id] == nil, let answer = try? await session.send(API.getCivitaiMediaMetadata(id: item.id)) {
+      files[item.id] = .some(answer.metadata.flatMap { CivitaiGeneration(item.generation, file: $0) })
+    }
+    var item = item
+    if let made = files[item.id] ?? nil { item.generation = made }
+    return item
+  }
 
   /// The models an item used, by Civitai's version or a file's hash.
   func resources(of item: CivitaiItem) async throws -> [CivitaiUsedResource] {

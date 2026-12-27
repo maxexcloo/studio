@@ -33,6 +33,9 @@ final class RedditStore {
     }
   }
 
+  @ObservationIgnored private var posts: [String: RedditPostPage] = [:]
+  @ObservationIgnored private var files: [String: MediaAIMetadata?] = [:]
+
   init(browse: BrowseStore) {
     self.browse = browse
     hides = HideStore(browse: browse, site: .reddit)
@@ -321,6 +324,29 @@ final class RedditStore {
   }
 
   // MARK: One post
+
+  /// A post with its comments; read once unless another order is asked for.
+  func page(_ id: String, in subreddit: String?, sort: String? = nil) async throws -> RedditPostPage {
+    if sort == nil, let known = posts[id] { return known }
+    let page = try await session.send(API.getRedditPosts(id: id, sort: sort, subreddit: subreddit))
+    if sort == nil {
+      if posts.count > 60 { posts = [:] }
+      posts[id] = page
+    }
+    return page
+  }
+
+  /// The settings a post shares: the shown picture's own file's, else what the post, its page or its author's comment says.
+  func metadata(_ post: RedditPost, _ index: Int) async -> MediaAIMetadata? {
+    if post.media.indices.contains(index), post.media[index].kind == "image" {
+      let path = post.media[index].path
+      if files[path] == nil, let answer = try? await session.send(API.getRedditMetadata(path: path)) { files[path] = .some(answer.metadata) }
+      if let own = files[path] ?? nil { return own }
+    }
+    if let own = post.metadata { return own }
+    guard let page = try? await page(post.id, in: post.subreddit) else { return nil }
+    return page.post?.metadata ?? page.comments.first { $0.op == true && $0.metadata?.prompt?.isEmpty == false }?.metadata
+  }
 
   /// A post's metadata as a draft, on the LoRAs installed here and a model that takes them.
   func draft(_ made: MediaAIMetadata?, fallback: String = "") -> Draft {

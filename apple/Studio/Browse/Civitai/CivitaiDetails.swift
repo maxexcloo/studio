@@ -59,11 +59,7 @@ struct CivitaiDetails: View {
   private var tab: CivitaiQuery.Tab { item.video ? .videos : .images }
 
   private func read() async {
-    if item.generation?.prompt?.isEmpty != false, !item.video,
-      let file = try? await session.send(API.getCivitaiMediaMetadata(id: item.id)).metadata
-    {
-      made = CivitaiGeneration(item.generation, file: file)
-    }
+    made = await civitai.filled(item).generation
     reading = false
     used = (try? await civitai.resources(of: shown)) ?? []
   }
