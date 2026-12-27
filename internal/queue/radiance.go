@@ -199,7 +199,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
 	}
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), true)()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), previews > 0)()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
