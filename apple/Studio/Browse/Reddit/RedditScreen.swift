@@ -125,9 +125,11 @@ struct RedditScreen: View {
     switch RedditLink(words, redlib: reddit.redlib) {
     case .post(let id, let subreddit):
       search = ""
+      closeSearch()
       session.router.open(.find(.post(id: id, subreddit: subreddit)))
     case .share(let subreddit, let code):
       search = ""
+      closeSearch()
       Task {
         await session.perform {
           let post = try await session.send(API.getRedditShare(code: code, subreddit: subreddit))

@@ -91,6 +91,7 @@ struct CivitaiScreen: View {
       return closeSearch()
     }
     search = ""
+    closeSearch()
     switch link {
     case .model(let id, let version): session.router.open(.find(.model(id, version: version)))
     case .version(let id):

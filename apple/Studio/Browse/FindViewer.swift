@@ -20,6 +20,7 @@ struct FindViewer: View {
   @Environment(Session.self) private var session
   @Environment(\.zoomSpace) private var space
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var keyed: Bool
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
   private let start: Find.ID
@@ -122,7 +123,10 @@ struct FindViewer: View {
     }
     .onChange(of: list.items.count) { moveOn(list) }
     .focusable()
+    .focused($keyed)
     .focusEffectDisabled()
+    .onAppear { keyed = true }
+    .onChange(of: details) { if !details { keyed = true } }
     .onKeyPress(.leftArrow) { step(-1) }
     .onKeyPress(.rightArrow) { step(1) }
     .onKeyPress("f") { act { browse.toggleLike([$0]) } }

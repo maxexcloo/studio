@@ -435,7 +435,7 @@ final class BrowseTests: XCTestCase {
   func testCollection() {
     open("Civitai")
     app.segmentedControls.buttons["Images"].tap()
-    pause(2)
+    XCTAssert(tiles.element(boundBy: 2).waitForExistence(timeout: 20))
     let name = "Kept \(Int(Date.now.timeIntervalSince1970) % 100_000)"
     menu(2, "Like", "New Collection…")
     answer(name, "Create")
@@ -518,6 +518,7 @@ final class BrowseTests: XCTestCase {
     pause(2)
     keep("feed-edited")
     XCTAssert(app.buttons["Edit Feed…"].exists, "It left the feed")
+    for _ in 0..<4 where !app.buttons["Delete Feed"].firstMatch.isHittable { app.buttons["Edit Feed…"].firstMatch.swipeLeft() }
     app.buttons["Delete Feed"].firstMatch.tap()
     pause()
     keep("feed-deleted")
@@ -545,7 +546,7 @@ final class BrowseTests: XCTestCase {
     pause(2)
     tiles.firstMatch.tap()
     pause(3)
-    for (key, name) in [(XCUIKeyboardKey.rightArrow.rawValue, "keys-next"), ("i", "keys-details"), ("i", "keys-details-closed"), (XCUIKeyboardKey.escape.rawValue, "keys-left")] {
+    for (key, name) in [(XCUIKeyboardKey.rightArrow, "keys-next"), (.init(rawValue: "i"), "keys-details"), (.init(rawValue: "i"), "keys-details-closed"), (.escape, "keys-left")] {
       app.typeKey(key, modifierFlags: [])
       pause(2)
       keep(name)
@@ -554,7 +555,7 @@ final class BrowseTests: XCTestCase {
     app.buttons["Review"].firstMatch.tap()
     pause(3)
     keep("keys-deck")
-    for (key, name) in [(XCUIKeyboardKey.rightArrow.rawValue, "keys-skipped"), ("f", "keys-liked"), ("z", "keys-undone")] {
+    for (key, name) in [(XCUIKeyboardKey.rightArrow, "keys-skipped"), (.init(rawValue: "f"), "keys-liked"), (.init(rawValue: "z"), "keys-undone")] {
       app.typeKey(key, modifierFlags: [])
       pause(1.5)
       keep(name)

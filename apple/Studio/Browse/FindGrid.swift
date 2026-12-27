@@ -748,20 +748,39 @@ struct FindCollection {
         grid.selection = nil
         return true
       }
-      guard let marked = view.selectionIndexPaths.first else {
-        let arrows: [NSEvent.SpecialKey] = [.upArrow, .downArrow, .leftArrow, .rightArrow]
-        guard let key = event.specialKey, arrows.contains(key), let first = layout.indices(in: seen).first else { return false }
-        view.selectionIndexPaths = [IndexPath(item: first, section: 0)]
+      guard grid.selection == nil else { return false }
+      let marked = view.selectionIndexPaths.first.map(\.item).flatMap { items.indices.contains($0) ? $0 : nil }
+      if let key = event.specialKey, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(key) {
+        guard let next = marked.map({ beside($0, key) }) ?? layout.indices(in: seen).first else { return true }
+        view.selectionIndexPaths = [IndexPath(item: next, section: 0)]
+        let frame = layout.frame(next)
+        if frame.minY < seen.minY { go(to: frame.minY) } else if frame.maxY > seen.maxY { go(to: min(frame.minY, frame.maxY - seen.height)) }
         return true
       }
-      guard grid.selection == nil, items.indices.contains(marked.item) else { return false }
+      guard let marked else { return false }
       switch (event.specialKey, event.charactersIgnoringModifiers) {
-      case (.carriageReturn, _), (.enter, _), (_, " "): tap(marked.item)
-      case (_, "f"): act(.like, on: items[marked.item])
-      case (_, "x"): act(.dislike, on: items[marked.item])
+      case (.carriageReturn, _), (.enter, _), (_, " "): tap(marked)
+      case (_, "f"): act(.like, on: items[marked])
+      case (_, "x"): act(.dislike, on: items[marked])
       default: return false
       }
       return true
+    }
+
+    /// The nearest find an arrow points at. The system's own arrows change column among tiles of mixed heights.
+    private func beside(_ index: Int, _ key: NSEvent.SpecialKey) -> Int {
+      let frame = layout.frame(index)
+      let near = items.indices.filter { other in
+        let next = layout.frame(other)
+        return switch key {
+        case .upArrow: next.maxY <= frame.minY && next.minX < frame.maxX && next.maxX > frame.minX
+        case .downArrow: next.minY >= frame.maxY && next.minX < frame.maxX && next.maxX > frame.minX
+        case .leftArrow: next.maxX <= frame.minX && next.minY < frame.maxY && next.maxY > frame.minY
+        default: next.minX >= frame.maxX && next.minY < frame.maxY && next.maxY > frame.minY
+        }
+      }
+      func far(_ other: Int) -> Double { hypot(layout.frame(other).midX - frame.midX, layout.frame(other).midY - frame.midY) }
+      return near.min { far($0) < far($1) } ?? index
     }
 
     private func choose() {

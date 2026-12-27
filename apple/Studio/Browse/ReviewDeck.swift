@@ -5,6 +5,7 @@ import SwiftUI
 struct ReviewDeck: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var keyed: Bool
   @Environment(\.accessibilityReduceMotion) private var still
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
@@ -71,7 +72,10 @@ struct ReviewDeck: View {
     .onChange(of: list.items.count) { deck.fill(from: list, browse) }
     .background { DeckAhead(deck: deck) }
     .focusable()
+    .focused($keyed)
     .focusEffectDisabled()
+    .onAppear { keyed = true }
+    .onChange(of: details) { if !details { keyed = true } }
     .onKeyPress(.rightArrow) { key(.skip) }
     .onKeyPress(.leftArrow) { key(.dislike) }
     .onKeyPress(.downArrow) { key(.like) }
