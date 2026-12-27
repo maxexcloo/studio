@@ -1646,7 +1646,11 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	} else {
 		result[where] = gallery
 	}
-	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
+	if queue.From(ctx).Kind == "chat" {
+		result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made. Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
+	} else {
+		result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
+	}
 	// The assistant hears when cloud work already went to a local model.
 	if slices.ContainsFunc(jobs, queue.HitCloudLimit) {
 		result["cloud"] = "Jobs with a fallback switched to a local model for the reason it gives. Tell the user this in plain words, without model IDs."

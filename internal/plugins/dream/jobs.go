@@ -244,13 +244,9 @@ func carries(request json.RawMessage, named []string) bool {
 	return !slices.ContainsFunc(named, func(name string) bool { return !slices.Contains(kept, name) })
 }
 
-// defaultNegative protects guided image models (such as MOSS-Image Base/SFT) against blur and
-// artefacts when their model record omits a default negative prompt; faceNegative keeps expressions
-// natural.
-const (
-	defaultNegative = "worst quality, blurry, bad anatomy, jpeg artifact"
-	faceNegative    = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
-)
+// defaultNegative protects guided image models against blur and artifacts when their model
+// record omits a default negative prompt.
+const defaultNegative = "blurry, low quality, artifacts"
 
 // fitModelParams keeps carried image parameters safe for the target model: drops guidance outside
 // the model's recommended range (so CFG-3 and CFG-1 models never bleed into one another) and scales
@@ -279,8 +275,8 @@ func fitModelParams(params map[string]any, card queue.Capabilities, crossModel b
 	}
 }
 
-// steerNegative adds faceNegative and what the account's Taste never includes to an image job's
-// negative prompt, after the model's own default (or defaultNegative when none is configured).
+// steerNegative adds what the account's Taste never includes to an image job's negative prompt,
+// after the model's own default (or defaultNegative when none is configured).
 func (s *service) steerNegative(ctx context.Context, a store.Account, job *store.Job, never []string) {
 	var params map[string]any
 	if json.Unmarshal(job.Request, &params) != nil {
@@ -300,7 +296,7 @@ func (s *service) steerNegative(ctx context.Context, a store.Account, job *store
 	if base == "" {
 		base = defaultNegative
 	}
-	params["negative_prompt"] = strings.TrimPrefix(strings.Join(append([]string{base, faceNegative}, never...), ", "), ", ")
+	params["negative_prompt"] = strings.TrimPrefix(strings.Join(append([]string{base}, never...), ", "), ", ")
 	job.Request, _ = json.Marshal(params)
 }
 

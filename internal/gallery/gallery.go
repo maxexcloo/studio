@@ -62,11 +62,14 @@ type Service struct {
 	unreported bool
 }
 
-const instruction = `Describe this image for a searchable media library. Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
-title: a plain title of at most six words.
-caption: one or two plain sentences on what the image shows: subject, setting, composition, lighting and style.
-tags: up to 15 short lowercase tags of one or two words each, for what is visible.
-Describe only what the image shows.`
+// DescriptionFields are the shared JSON field rules for vision-based gallery descriptions,
+// reused by Dream's combined quality/caption pass so both stay aligned with Service.Version.
+const DescriptionFields = `- title: a plain title of at most six words.
+- caption: one or two plain sentences on what the image shows: subject, setting, composition, lighting and style.
+- tags: up to 15 short lowercase tags of one or two words each, for what is visible.`
+
+const instruction = "Describe this image for a searchable media library. Reply with JSON only, in this shape: {\"title\": \"...\", \"caption\": \"...\", \"tags\": [\"...\"]}.\n" +
+	DescriptionFields + "\nDescribe only what the image shows."
 
 const outlineInstruction = `You title and describe a finished picture or video for a searchable media library from the prompt it was made from (the user message). Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
 title: a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without generation settings or batch labels.
