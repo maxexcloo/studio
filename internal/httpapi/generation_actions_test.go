@@ -258,12 +258,12 @@ func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {
 	}
 
 	run := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
-		`{"prompt":"a gum tree","vary":{"axis":"strength","lora":%q,"values":[0.5,1],
+		`{"prompt":"a gum tree","vary":{"axis":"strength","lora":%q,"values":[-0.5,1],
 		"base":{"kind":"image","model":%q,"settings":{"loras":[{"name":%q,"strength":0.8},{"name":"other","strength":0.3}]}}}}`,
 		radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
 	first, second := apitest.RequestOf(t, f, run.JobIDs[0]), apitest.RequestOf(t, f, run.JobIDs[1])
 	if len(run.JobIDs) != 2 || string(first["seed"]) == "" || string(first["seed"]) != string(second["seed"]) ||
-		string(first["loras"]) != fmt.Sprintf(`["%s:0.5","other:0.3"]`, radiancefake.Adapter) {
+		string(first["loras"]) != fmt.Sprintf(`["%s:-0.5","other:0.3"]`, radiancefake.Adapter) {
 		t.Fatalf("strength comparison did not share a seed or set the strength: %s %s", first, second)
 	}
 	prompts := apitest.ReadJSON[struct{ JobIDs []int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(

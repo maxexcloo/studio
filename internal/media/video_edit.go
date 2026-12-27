@@ -130,7 +130,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-		"-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,r_frame_rate:format=duration,format_name", "-of", "json", path)
+		"-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,r_frame_rate,duration:format=duration,format_name", "-of", "json", path)
 	result, err := cmd.Output()
 	if err != nil {
 		return videoInfo{}, err
@@ -148,6 +148,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 			Width     int
 			Height    int
 			FrameRate string `json:"r_frame_rate"`
+			Duration  string `json:"duration"`
 		}
 	}
 	if err := json.Unmarshal(result, &info); err != nil {
@@ -162,6 +163,9 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 		if stream.Kind == "video" {
 			out.width, out.height = stream.Width, stream.Height
 			out.codec, out.tag, out.pixels = stream.Codec, stream.Tag, stream.Pixels
+			if vdur, err := strconv.ParseFloat(stream.Duration, 64); err == nil && vdur > 0 {
+				out.duration = vdur
+			}
 			a, b, _ := strings.Cut(stream.FrameRate, "/")
 			n, _ := strconv.ParseFloat(a, 64)
 			d, _ := strconv.ParseFloat(b, 64)
@@ -280,10 +284,10 @@ func joinExtension(ctx context.Context, dir, source string, extension io.Reader)
 		const sound, silence = "aformat=sample_rates=48000:channel_layouts=stereo", "anullsrc=r=48000:cl=stereo,atrim=duration=%f"
 		tracks := []string{fmt.Sprintf(silence, firstDuration), fmt.Sprintf(silence, secondDuration)}
 		if first.sound {
-			tracks[0] = "[0:a:0]asetpts=PTS-STARTPTS," + sound
+			tracks[0] = fmt.Sprintf("[0:a:0]asetpts=PTS-STARTPTS,%s,apad,atrim=0:%f,asetpts=PTS-STARTPTS", sound, firstDuration)
 		}
 		if second.sound {
-			tracks[1] = fmt.Sprintf("[1:a:0]atrim=start=%f,asetpts=PTS-STARTPTS,%s", 1/second.fps, sound)
+			tracks[1] = fmt.Sprintf("[1:a:0]atrim=start=%f,asetpts=PTS-STARTPTS,%s,apad,atrim=0:%f,asetpts=PTS-STARTPTS", 1/second.fps, sound, secondDuration)
 		}
 		filter += tracks[0] + "[a0];" + tracks[1] + "[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[joined][a];[joined]" + even
 		args = append(args, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-c:a", "aac")

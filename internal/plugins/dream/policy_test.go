@@ -38,7 +38,7 @@ func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelledAndFailed(t *testin
 	s := &service{Store: db, Taste: tasted(db, nil), ImageLimit: 5}
 	var q quota
 	err = db.Read(ctx, func(tx *sql.Tx) error {
-		q, err = s.allowance(ctx, tx, a.ID, "image", now)
+		q, err = s.allowance(ctx, tx, a.ID, personal{}, "image", now)
 		return err
 	})
 	if err != nil {

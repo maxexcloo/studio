@@ -161,8 +161,8 @@ export type Transient = {
   thread?: { origin: string[]; ref: string; title?: string; from?: string };
   /** A run, within `thread` when it is one of a chat's; `from` is the view it was opened from, which Back returns to. */
   set?: { id: number; title: string; from?: string };
-  /** The items that look most like this one, closest first. */
-  similar?: { id: number; title: string };
+  /** The items that look most like these taken together, closest first. */
+  similar?: { ids: number[]; title: string };
   /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
   jump?: { day: string; from: number; until: number };
   /** Review deals only this run or thread; what leaving it puts back. */
@@ -275,10 +275,9 @@ export function openReview(navigate: (to: string) => void, kind: Kind, t: Transi
   narrowReview(kind, t, location.pathname === GALLERIES[kind] ? undefined : 1);
   navigate(GALLERIES[kind]);
 }
-/** Shows the items that look most like `m`, closest first, until the chip is removed. */
-export function showSimilar(m: StoreMedia) {
-  const kind = m.kind as Kind;
-  setTransient(kind, { similar: { id: m.id, title: m.title || "This Item" } });
+/** Shows the items that look most like `ids`, closest first, until the chip is removed. */
+export function showSimilar(kind: Kind, ids: number[], title: string) {
+  setTransient(kind, { similar: { ids, title } });
   choose(kind, { view: "all" });
   clearFilters(kind);
 }

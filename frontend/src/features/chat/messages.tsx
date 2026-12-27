@@ -11,7 +11,6 @@ import {
 } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
 import {
   thoughts,
   thoughtSecs,
@@ -192,8 +191,8 @@ export function Messages(props: {
   );
   const shown = createMemo(() => messages().slice(start()));
   const hasMore = createMemo(() => start() > 0);
-  const watchRoot = createMemo<HTMLElement | null | false>(() =>
-    hasMore() && props.scroller() ? (desktop() ? props.scroller()! : null) : false,
+  const watchRoot = createMemo<HTMLElement | false>(() =>
+    hasMore() && props.scroller() ? props.scroller()! : false,
   );
   let top: HTMLDivElement | undefined;
   // Keep one IntersectionObserver while earlier messages remain, instead of recreating it on every batch.
@@ -220,7 +219,7 @@ export function Messages(props: {
             stopWaiting();
             reveal(el);
           };
-          waitingOn = desktop() ? el : window;
+          waitingOn = el;
           waitingOn.addEventListener("scroll", waiting, { passive: true });
         }
         return;
@@ -239,7 +238,7 @@ export function Messages(props: {
             watch.unobserve(top);
             watch.observe(top);
           };
-          waitingOn = desktop() ? el : window;
+          waitingOn = el;
           waitingOn.addEventListener("scroll", waiting, { passive: true });
         }
         return;

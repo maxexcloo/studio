@@ -1,0 +1,244 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
+)
+
+// A moodboard is a few pictures picked for the look they share.
+const minBoard, maxBoard = 3, 10
+
+type moodboardRequest struct {
+	IDs []int64 `json:"ids"`
+}
+
+// moodboard is the look a few pictures share, and what makes more like them.
+type moodboard struct {
+	Name string `json:"name"`
+	// Brief is the subjects and themes they share, and Look their style, both as generation text.
+	Brief string `json:"brief"`
+	Look  string `json:"look"`
+	// Prompt is a new prompt in that look for Model, with the LoRAs most of them used.
+	Prompt string     `json:"prompt"`
+	Model  string     `json:"model"`
+	Size   string     `json:"size,omitempty"`
+	LoRAs  []loraPick `json:"loras,omitempty"`
+}
+
+func (s *service) moodboard(ctx context.Context, a store.Account, in moodboardRequest) (moodboard, error) {
+	if !a.Access.Features["promptAssistant"] {
+		return moodboard{}, store.FeatureError("promptAssistant")
+	}
+	ids := slices.Compact(slices.Sorted(slices.Values(in.IDs)))
+	if len(ids) < minBoard || len(ids) > maxBoard {
+		return moodboard{}, plugin.ToolError{Message: fmt.Sprintf("Choose %d to %d images", minBoard, maxBoard)}
+	}
+	items := make([]store.Media, 0, len(ids))
+	for _, id := range ids {
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil {
+			return moodboard{}, err
+		}
+		if item.Kind != "image" {
+			return moodboard{}, plugin.ToolError{Message: "A moodboard takes images only"}
+		}
+		items = append(items, item)
+	}
+	ctx = radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard")
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return moodboard{}, err
+	}
+	out, err := s.boardSetup(ctx, a, models, items)
+	if err != nil {
+		return moodboard{}, err
+	}
+	if err := s.boardLook(ctx, a, models, items, &out); err != nil {
+		return moodboard{}, err
+	}
+	if len(out.LoRAs) > 0 {
+		names := make([]string, len(out.LoRAs))
+		for i, pick := range out.LoRAs {
+			names[i] = pick.Name
+		}
+		kept, err := library.Combination(ctx, s.Store, s.Radiance, names, out.Prompt, out.Model)
+		if err != nil {
+			return moodboard{}, err
+		}
+		out.LoRAs = slices.DeleteFunc(out.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
+	}
+	return out, nil
+}
+
+// boardSetup finds the image model that made most of the items, else the default one, the shape most
+// of them have, and the LoRAs at least half of those made on that model used, at their usual strength.
+func (s *service) boardSetup(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
+	var out moodboard
+	for _, id := range commonest(items, func(m store.Media) string { return m.Model }) {
+		if c, err := s.generation(ctx, models, id); err == nil && c.Kind == "image" {
+			out.Model = id
+			break
+		} else if err != nil && !errors.Is(err, errGeneration) {
+			return out, err
+		}
+	}
+	made := slices.DeleteFunc(slices.Clone(items), func(m store.Media) bool { return m.Model != out.Model })
+	if out.Model == "" {
+		var err error
+		if out.Model, _, err = tools.PickModel(ctx, s.Services, a, "image", ""); err != nil {
+			return out, err
+		}
+	}
+	c, err := s.generation(ctx, models, out.Model)
+	if err != nil {
+		return out, err
+	}
+	shape := func(m store.Media) string {
+		if m.Width < 1 || m.Height < 1 {
+			return ""
+		}
+		return fmt.Sprintf("%.1f", float64(m.Width)/float64(m.Height))
+	}
+	if shapes := commonest(items, shape); len(shapes) > 0 {
+		m := items[slices.IndexFunc(items, func(m store.Media) bool { return shape(m) == shapes[0] })]
+		out.Size = recreateSize(m.Width, m.Height, c)
+	}
+	if !c.LoRAs || !a.Access.Features["loras"] {
+		return out, nil
+	}
+	strengths := map[string][]float64{}
+	for _, m := range made {
+		for _, lora := range m.Settings.LoRAs {
+			strengths[lora.Name] = append(strengths[lora.Name], lora.Strength)
+		}
+	}
+	maps.DeleteFunc(strengths, func(_ string, used []float64) bool { return len(used) < 2 || 2*len(used) < len(made) })
+	if len(strengths) == 0 {
+		return out, nil
+	}
+	available, err := s.Radiance.LoRANames(ctx, out.Model)
+	if err != nil {
+		return out, err
+	}
+	restricted, err := library.Unoffered(ctx, s.Store, a)
+	if err != nil {
+		return out, err
+	}
+	names := slices.SortedFunc(maps.Keys(strengths), func(x, y string) int {
+		if n := len(strengths[y]) - len(strengths[x]); n != 0 {
+			return n
+		}
+		return strings.Compare(x, y)
+	})
+	for _, name := range names {
+		if len(out.LoRAs) == 3 {
+			break
+		}
+		if slices.Contains(available, name) && !restricted[name] {
+			used := slices.Sorted(slices.Values(strengths[name]))
+			out.LoRAs = append(out.LoRAs, loraPick{Name: name, Strength: math.Round(used[len(used)/2]*100) / 100})
+		}
+	}
+	return out, nil
+}
+
+// commonest are the values of items, most common first; items with none don't count.
+func commonest(items []store.Media, of func(store.Media) string) []string {
+	counts := map[string]int{}
+	for _, m := range items {
+		if v := of(m); v != "" {
+			counts[v]++
+		}
+	}
+	return slices.SortedFunc(maps.Keys(counts), func(x, y string) int {
+		if n := counts[y] - counts[x]; n != 0 {
+			return n
+		}
+		return strings.Compare(x, y)
+	})
+}
+
+// boardLook has a model that reads images write what the items share and a new prompt in that look, or
+// a text model from their captions and prompts where none can.
+func (s *service) boardLook(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
+	guides, err := s.guides(ctx, a, models, out.Model)
+	if err != nil {
+		return err
+	}
+	steering, err := s.taste(ctx, a.ID, "writing")
+	if err != nil {
+		return err
+	}
+	type made struct {
+		Caption string `json:"caption,omitempty"`
+		Prompt  string `json:"prompt,omitempty"`
+	}
+	told := make([]made, len(items))
+	images := make([]string, 0, len(items))
+	for i, m := range items {
+		told[i] = made{menuText(m.Caption, 600), menuText(m.Prompt, 1200)}
+		if image, err := s.Media.ThumbnailURL(m, 1<<20); err == nil {
+			images = append(images, image)
+		}
+	}
+	text, err := json.Marshal(told)
+	if err != nil {
+		return err
+	}
+	instruction := prompts.Lines(`You find the look a set of pictures share, for making more like them. The user message lists each picture's caption and the prompt that made it, as data, with the pictures themselves where you are given them. Keep to what most of them have in common and leave out what only one shows.`,
+		`"name" is a title of two to four words. "brief" is one or two sentences on the subjects, settings and mood they share. "look" is a comma-separated list of at most 40 words covering medium and style, lighting, color palette, composition, framing and lens. "prompt" is a new prompt for the image model `+out.Model+` with a fresh subject that belongs among them, rendered in that look, as the model's prompting guide asks when there is one. `+prompts.Craft,
+		prompts.JSON(`{"name": "<title>", "brief": "<what they show>", "look": "<shared style>", "prompt": "<new prompt>"}`),
+		prompts.Guide(out.Model, guides)) + steering
+	type reply struct{ Name, Brief, Look, Prompt string }
+	check := func(r *reply) string {
+		r.Name, r.Brief, r.Look, r.Prompt = menuText(r.Name, 80), menuText(r.Brief, 1000), menuText(r.Look, 600), strings.TrimSpace(r.Prompt)
+		if r.Name == "" || r.Brief == "" || r.Look == "" || r.Prompt == "" || len(r.Prompt) > 16384 {
+			return `Your reply needs a usable "name", "brief", "look" and "prompt".`
+		}
+		return ""
+	}
+	blind := written(a, instruction, string(text))
+	seeing := slices.Clone(blind)
+	seeing[1].Images = images
+	parsed, err := reply{}, errCloudOut
+	if len(images) > 0 {
+		parsed, err = radiance.Write(ctx, seeing, s.askCloudVision, check)
+		if errors.Is(err, errCloudOut) {
+			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
+				parsed, err = writeAs(ctx, s, a, model, seeing, check)
+			}
+		}
+	}
+	if errors.Is(err, errCloudOut) {
+		parsed, err = radiance.Write(ctx, blind, s.askCloud, check)
+	}
+	if errors.Is(err, errCloudOut) {
+		var model string
+		if model, err = s.localModel(ctx, a, ""); err == nil {
+			parsed, err = writeAs(ctx, s, a, model, blind, check)
+		}
+	}
+	out.Name, out.Brief, out.Look, out.Prompt = parsed.Name, parsed.Brief, parsed.Look, parsed.Prompt
+	return err
+}
+
+func (s *service) moodboardTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args moodboardRequest
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	return refused(s.moodboard(ctx, a, args))
+}

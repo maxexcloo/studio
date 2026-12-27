@@ -223,7 +223,7 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
   });
   const recreateWithAI = async () => {
     await pick(page, "Recreate");
-    await pick(page, "Recreate With AI");
+    await pick(page, "Recreate Image With AI");
     expect(imports).toBe(0);
     await pick(page, "Prompt Only");
   };
@@ -385,8 +385,8 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   ).map((name) => name.trim());
   expect(shown).toEqual([
     ...(shown.includes("Import")
-      ? ["Animate", "Edit", "Import", "Recreate"]
-      : ["Animate", "Edit", "Recreate", "Show in Gallery"]),
+      ? ["Animate", "Import", "Open on Reddit", "Recreate"]
+      : ["Animate", "Open on Reddit", "Recreate", "Show in Gallery"]),
     "Like",
     "Dislike",
     "More",

@@ -226,6 +226,11 @@ func (b *Background) NextOpen() time.Time {
 	return b.window.next(b.now())
 }
 
+// InWindow reports whether a window is set and open.
+func (b *Background) InWindow() bool {
+	return b.window.Location != nil && b.window.From != b.window.To && b.window.open(b.now())
+}
+
 // SetIdle sets how long Studio must be unused before vision work runs outside the window.
 func (b *Background) SetIdle(idle time.Duration) { b.idle.Store(int64(idle)) }
 
@@ -345,7 +350,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 // parks reports whether work may load m though Radiance parks idle models for it: vision work inside
 // a set window, once check finds nothing running or waited for. Studio being idle isn't enough.
 func (b *Background) parks(m FleetModel, work Work) bool {
-	return work == Vision && b.window.Location != nil && b.window.From != b.window.To && b.window.open(b.now()) && (m.State == "cold" || m.State == "parked")
+	return work == Vision && b.InWindow() && (m.State == "cold" || m.State == "parked")
 }
 
 // embeddingRoom is the free memory a card needs before background work loads an embedding model

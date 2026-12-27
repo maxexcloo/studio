@@ -85,7 +85,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     set: t.set ? String(t.set.id) : undefined,
-    similar: t.similar ? String(t.similar.id) : undefined,
+    similar: t.similar?.ids.map(String),
     strictness: t.similar && c.similar !== "similar" ? c.similar : undefined,
     until: t.jump && c.sort === "newest" ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,

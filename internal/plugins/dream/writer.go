@@ -1074,9 +1074,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			}
 		}
 	}
-	// A new clip takes a plan that varies it from Dream's latest; a theme decides a project's clips,
-	// and a continuation follows its clip.
-	if w.theme == "" && c.Source != "extend" {
+	// A new clip or continuation takes a plan that varies it from Dream's latest; a project's theme
+	// decides its own clips.
+	if w.theme == "" {
 		plans, prompts, err := s.recentClips(ctx, a.ID)
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
@@ -1122,9 +1122,13 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 		*frame = &item
 	}
-	if brief.Opening != nil && brief.Context == "" {
-		if lines := s.origin(ctx, a.ID, *brief.Opening, *brief.Opening); len(lines) > 0 {
-			brief.Context = strings.Join(lines, "\n")
+	if brief.Opening != nil {
+		if ctxText := s.itemContext(ctx, a.ID, *brief.Opening); ctxText != "" {
+			if brief.Context == "" {
+				brief.Context = ctxText
+			} else if !strings.Contains(brief.Context, ctxText) {
+				brief.Context = ctxText + "\n" + brief.Context
+			}
 		}
 	}
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
@@ -1150,8 +1154,11 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if problem := brief.Check(written); problem != "" {
 			return problem
 		}
-		if c.Source == "extend" && normalised(h3.Descriptive(written.Prompt)) == normalised(h3.Descriptive(sourcePrompt)) {
-			return "Your prompt repeats the previous clip's prompt; continue from where it ended with new action instead of replaying it."
+		if c.Source == "extend" {
+			got, prev := h3.Descriptive(written.Prompt), h3.Descriptive(sourcePrompt)
+			if normalised(got) == normalised(prev) || prompts.Overlap(got, prev, "") >= 0.45 {
+				return "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
+			}
 		}
 		given := sourcePrompt + " " + w.context
 		if brief.Opening != nil {
@@ -1202,6 +1209,54 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		c.Inputs, _ = json.Marshal(in)
 	}
 	return true
+}
+
+// itemContext pulls origin context for an item (set title/notes, item notes, Dream card/project
+// context, and Chat conversation or Iterate trail context via plugin.Chats), walking up derived
+// parents up to 3 hops so animations and extensions follow what the user asked for.
+func (s *service) itemContext(ctx context.Context, account int64, item store.Media) string {
+	var parts []string
+	add := func(line string) {
+		if line = strings.TrimSpace(line); line != "" && !slices.Contains(parts, line) {
+			parts = append(parts, line)
+		}
+	}
+	hasSetTitle := strings.TrimSpace(item.SetTitle) != ""
+	if hasSetTitle {
+		add("Series / set: " + radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
+	}
+	hasSetNotes := strings.TrimSpace(item.SetNotes) != ""
+	if hasSetNotes {
+		add("Set notes: " + radiance.Line(item.SetNotes, 240))
+	}
+	if note := radiance.Line(item.Notes, 240); note != "" {
+		add("Item notes: " + note)
+	}
+	origin := item
+	for hops := 0; origin.OriginRef == "" && origin.ParentID != nil && *origin.ParentID > 0 && hops < 3; hops++ {
+		parent, err := s.Store.Media(ctx, account, *origin.ParentID)
+		if err != nil {
+			break
+		}
+		if !hasSetTitle && strings.TrimSpace(parent.SetTitle) != "" {
+			hasSetTitle = true
+			add("Series / set: " + radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
+		}
+		if !hasSetNotes && strings.TrimSpace(parent.SetNotes) != "" {
+			hasSetNotes = true
+			add("Set notes: " + radiance.Line(parent.SetNotes, 240))
+		}
+		origin = parent
+	}
+	for _, line := range s.origin(ctx, account, item, origin) {
+		add(line)
+	}
+	if (s.Enabled == nil || s.Enabled("chat")) && s.Chats != nil && s.Chats.Origin != nil {
+		for _, line := range s.Chats.Origin(ctx, account, item, origin) {
+			add(line)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 // writeRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for

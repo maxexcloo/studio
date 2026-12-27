@@ -37,8 +37,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "query":{"type":"string","description":"list: words from titles and prompts."},
 "cursor":{"type":"string","description":"list: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again", "add", "retry", "rename", "winner", "archive", "restore"), InputSchema: plugin.Schema(`
-"action":{"enum":["run","again","add","retry","rename","winner","archive","restore"],"description":"run a new comparison; or, on one: run it again, add variants, retry a failed variant, rename it, pick its winner, archive or restore it."},
+		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again", "add", "continue", "retry", "rename", "winner", "archive", "restore"), InputSchema: plugin.Schema(`
+"action":{"enum":["run","again","add","continue","retry","rename","winner","archive","restore"],"description":"run a new comparison; or, on one: run it again, add variants, continue a scouted matrix with the models the user chose, retry a failed variant, rename it, pick its winner, archive or restore it."},
 "title":{"type":"string","description":"run and rename: the title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from, whose prompt, kind, model and settings fill in what the variants leave out."},
@@ -48,11 +48,18 @@ func (s *service) tools() map[string]plugin.Tool {
 "values":{"type":"array","minItems":2,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
 "variants":{"type":"array","minItems":1,"items":`+variant+`,"description":"run: two or more variants spelt out, instead of vary; add: the variants to add."},
+"matrix":{"type":"object","additionalProperties":false,"description":"run: every prompt on every model.","properties":{
+"base":`+variant+`,
+"prompts":{"type":"array","items":{"type":"string"},"minItems":1,"description":"The prompts, a row each."},
+"models":{"type":"array","items":{"type":"string"},"minItems":1,"description":"The model IDs, a column each."},
+"count":{"type":"integer","minimum":1,"description":"Images of each prompt on each model."},
+"scout":{"type":"boolean","description":"Make two images on each model, then hold the rest until the user chooses which models continue. Use it for large runs."}},"required":["prompts","models"]},
+"models":{"type":"array","items":{"type":"string"},"description":"continue: the models that make the rest; what waits for the others is dropped, and with none all of it is. Never choose for the user."},
 "media":{"type":"array","items":{"type":"integer"},"minItems":2,"description":"run: compare these gallery images as they are, instead of making new ones."},
 "choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
 "winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
-			Description: "Run or manage side-by-side comparisons (lettered A, B, C) varying one axis, explicit variants, or existing gallery images." + returnsLink},
+			Description: "Run or manage side-by-side comparisons (lettered A, B, C) varying one axis, prompts against models, explicit variants, or existing gallery images." + returnsLink},
 	}
 }
 
@@ -76,6 +83,8 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Media    []int64        `json:"media"`
 		Choices  []string       `json:"choices"`
 		Winner   *int64         `json:"winner"`
+		Matrix   *matrix        `json:"matrix"`
+		Models   []string       `json:"models"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -86,7 +95,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	comparison := named{args.ID}
 	switch args.Action {
 	case "run":
-		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, MediaIDs: args.Media}
+		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, Matrix: args.Matrix, MediaIDs: args.Media}
 		if len(args.Media) > 0 {
 			out, err := s.fromMedia(ctx, a, input)
 			if errors.Is(err, errInput) {
@@ -103,6 +112,12 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			if args.Vary != nil {
 				inherit(&args.Vary.Base, item, s.providerFor)
 			}
+			if args.Matrix != nil {
+				inherit(&args.Matrix.Base, item, s.providerFor)
+				if len(args.Matrix.Prompts) == 0 && args.Prompt != "" {
+					args.Matrix.Prompts = []string{args.Prompt}
+				}
+			}
 			for i := range args.Variants {
 				inherit(&args.Variants[i], item, s.providerFor)
 			}
@@ -110,9 +125,15 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if err := s.namedModels(ctx, a, args.Variants, args.Vary); err != nil {
 			return nil, err
 		}
-		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
+		if args.Matrix != nil {
+			var err error
+			if args.Matrix.Models, err = s.matrixModels(ctx, a, cmp.Or(args.Matrix.Base.Kind, "image"), args.Matrix.Models); err != nil {
+				return nil, err
+			}
+		}
+		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, Matrix: args.Matrix}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
-			return nil, plugin.ToolError{Message: "Give a prompt and 2 or more variants of image or video models, or one axis to vary"}
+			return nil, plugin.ToolError{Message: "Give a prompt and 2 or more variants of image or video models, one axis to vary, or a matrix of prompts and models"}
 		}
 		if err != nil {
 			return nil, err
@@ -158,6 +179,17 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			return nil, err
 		}
 		return s.variants(ctx, a, variantsForm{comparison, args.Variants})
+	case "continue":
+		read, err := s.one(ctx, a.ID, args.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(args.Models) > 0 && len(read.Variants) > 0 {
+			if args.Models, err = s.matrixModels(ctx, a, read.Variants[0].Kind, args.Models); err != nil {
+				return nil, err
+			}
+		}
+		return s.resume(ctx, a, resumeForm{comparison, args.Models})
 	case "retry":
 		if len(args.Choices) != 1 {
 			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
@@ -227,6 +259,21 @@ func (s *service) namedModels(ctx context.Context, a store.Account, variants []v
 		}
 	}
 	return nil
+}
+
+// matrixModels are the models the assistant named, by ID, each once.
+func (s *service) matrixModels(ctx context.Context, a store.Account, kind string, models []string) ([]string, error) {
+	var out []string
+	for _, name := range models {
+		id, err := tools.Model(ctx, s.Services, a, kind, name)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // inherit fills in what a variant leaves out from the item its comparison starts from: the item's

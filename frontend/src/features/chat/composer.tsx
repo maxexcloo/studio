@@ -1,15 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
-import {
-  createEffect,
-  createSignal,
-  flush,
-  For,
-  Loading,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
@@ -31,7 +22,6 @@ import {
 import { ready } from "../../queries/client";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
-import { fluid } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
@@ -292,23 +282,6 @@ export function Composer(props: {
       box.setSelectionRange(next.length, next.length);
     });
   });
-  // A message past its one line takes the box's whole width, until the box is empty again.
-  const [long, setLong] = createSignal(false);
-  let minHeight = 0;
-  createEffect(text, (t) => {
-    if (!t) {
-      minHeight = 0;
-      setLong(false);
-      return;
-    }
-    if (untrack(long)) return;
-    const f = requestAnimationFrame(() => {
-      if (!box || untrack(long)) return;
-      minHeight ||= parseFloat(getComputedStyle(box).minHeight) || 0;
-      if (box.offsetHeight > minHeight + 4) setLong(true);
-    });
-    return () => cancelAnimationFrame(f);
-  });
   const keyDown = (e: KeyboardEvent) => {
     // From an empty box, Escape stops the reply and ↑ edits the last message sent.
     if (!text() && !e.isComposing && props.conversation) {
@@ -346,7 +319,7 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
-      {/* Short next messages under the newest reply, while the box is empty; a tap sends one. */}
+      {/* Short next messages under the newest reply, while the box is empty; a tap fills the box. */}
       <Show when={!replying() && !text() && props.conversation?.next?.length}>
         <div class="flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none]">
           <For each={props.conversation?.next ?? []} keyed={false}>
@@ -356,9 +329,13 @@ export function Composer(props: {
                 variant="secondary"
                 class="shrink-0"
                 onClick={() => {
-                  setText(line());
-                  flush();
-                  void send();
+                  const next = line();
+                  type(next);
+                  requestAnimationFrame(() => {
+                    if (!box) return;
+                    focus(box);
+                    box.setSelectionRange(next.length, next.length);
+                  });
                 }}
               >
                 {line()}
@@ -368,7 +345,6 @@ export function Composer(props: {
         </div>
       </Show>
       <div
-        ref={fluid()}
         data-popup-anchor
         class="relative border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30"
       >
@@ -376,105 +352,96 @@ export function Composer(props: {
           items={readable()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
         />
-        {/* One row while the message fits beside its controls, two once it doesn't or on a phone. */}
-        <div class="@container">
-          <div class="flex flex-wrap items-end gap-1">
-            <div class={["min-w-0 basis-full", !long() && "@xl:flex-1 @xl:basis-0"]}>
-              <TextArea
-                hideLabel
-                label="Message"
-                value={text()}
-                onChange={type}
-                onKeyDown={keyDown}
-                ref={(el) => (box = el)}
-                rows={1}
-                placeholder={(fresh() && handover()?.placeholder) || "Message Studio"}
-                enterkeyhint={desktop() ? "send" : "enter"}
-                bare
-                class="max-h-48 min-h-9 px-2.5 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base"
-              />
-            </div>
-            <div
-              data-rides
-              class={[
-                "flex min-w-0 grow items-center gap-1",
-                !long() && "@xl:max-w-1/2 @xl:grow-0",
-              ]}
-            >
-              <Loading fallback={<span class="grow" />}>
-                <ChatModelChip
-                  model={model()}
-                  disabled={replying()}
-                  onPick={pickModel}
-                  thinking={setup.thinking}
-                  onThinking={(thinking) =>
-                    props.conversation ? change({ thinking }) : setFreshThinking(thinking)
-                  }
-                  presets={{
-                    presets: presets(),
-                    preset: preset(),
-                    onPreset: applyPreset,
-                  }}
-                />
-              </Loading>
-              <span class="grow" />
-              <AttachChip
-                items={readable()}
-                onAdd={add}
-                onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
-                onFiles={attach}
-                images={readsImages()}
-                documents={readsDocuments()}
-              />
-              <CharactersChip
-                characters={
-                  props.conversation ? (props.conversation.characters ?? []) : freshCharacters()
+        <div class="flex flex-col gap-1">
+          <div class="min-w-0">
+            <TextArea
+              hideLabel
+              label="Message"
+              value={text()}
+              onChange={type}
+              onKeyDown={keyDown}
+              ref={(el) => (box = el)}
+              rows={1}
+              placeholder={(fresh() && handover()?.placeholder) || "Message Studio"}
+              enterkeyhint={desktop() ? "send" : "enter"}
+              bare
+              class="max-h-48 min-h-9 px-2.5 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base"
+            />
+          </div>
+          <div class="flex min-w-0 items-center gap-1">
+            <Loading fallback={<span class="grow" />}>
+              <ChatModelChip
+                model={model()}
+                disabled={replying()}
+                onPick={pickModel}
+                thinking={setup.thinking}
+                onThinking={(thinking) =>
+                  props.conversation ? change({ thinking }) : setFreshThinking(thinking)
                 }
-                onCharacters={(characters) =>
-                  props.conversation ? change({ characters }) : setFreshCharacters(characters)
-                }
+                presets={{
+                  presets: presets(),
+                  preset: preset(),
+                  onPreset: applyPreset,
+                }}
               />
-              <ToolsChip
-                servers={setup.servers}
-                onServers={(servers) =>
-                  props.conversation ? change({ servers }) : setFreshServers(servers)
-                }
-              />
-              <ChatSettingsChip
-                instructions={setup.instructions}
-                onInstructions={(instructions) =>
-                  props.conversation ? change({ instructions }) : setFreshInstructions(instructions)
-                }
-                variety={setup.variety}
-                onVariety={(variety) =>
-                  props.conversation ? change({ variety }) : setFreshVariety(variety)
-                }
-                presets={offeredPresets(presets(), offered(models.data ?? [], model())).map(
-                  (p) => p.preset,
-                )}
-                preset={preset()}
-                onPreset={applyPreset}
-                setup={setup}
-                onSavePreset={savePreset}
-              />
-              <Show when={replying()}>
-                <Button
-                  variant="secondary"
-                  label="Stop"
-                  onClick={() => props.conversation && stop.mutate(props.conversation.id)}
-                >
-                  <Icon of={Square} class="fill-current" />
-                </Button>
-              </Show>
+            </Loading>
+            <span class="grow" />
+            <AttachChip
+              items={readable()}
+              onAdd={add}
+              onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
+              onFiles={attach}
+              images={readsImages()}
+              documents={readsDocuments()}
+            />
+            <CharactersChip
+              characters={
+                props.conversation ? (props.conversation.characters ?? []) : freshCharacters()
+              }
+              onCharacters={(characters) =>
+                props.conversation ? change({ characters }) : setFreshCharacters(characters)
+              }
+            />
+            <ToolsChip
+              servers={setup.servers}
+              onServers={(servers) =>
+                props.conversation ? change({ servers }) : setFreshServers(servers)
+              }
+            />
+            <ChatSettingsChip
+              instructions={setup.instructions}
+              onInstructions={(instructions) =>
+                props.conversation ? change({ instructions }) : setFreshInstructions(instructions)
+              }
+              variety={setup.variety}
+              onVariety={(variety) =>
+                props.conversation ? change({ variety }) : setFreshVariety(variety)
+              }
+              presets={offeredPresets(presets(), offered(models.data ?? [], model())).map(
+                (p) => p.preset,
+              )}
+              preset={preset()}
+              onPreset={applyPreset}
+              setup={setup}
+              onSavePreset={savePreset}
+            />
+            <Show when={replying()}>
               <Button
-                type="submit"
-                label="Send"
-                disabled={(!text().trim() && !readable().length) || !model() || uploading()}
-                onPointerDown={(e: PointerEvent) => e.preventDefault()}
+                variant="secondary"
+                label="Stop"
+                onClick={() => props.conversation && stop.mutate(props.conversation.id)}
               >
-                <Icon of={ArrowUp} />
+                <Icon of={Square} class="fill-current" />
               </Button>
-            </div>
+            </Show>
+            <Button
+              type="submit"
+              label="Send"
+              disabled={(!text().trim() && !readable().length) || !model() || uploading()}
+              onPointerDown={(e: PointerEvent) => e.preventDefault()}
+            >
+              <Icon of={ArrowUp} />
+            </Button>
           </div>
         </div>
       </div>

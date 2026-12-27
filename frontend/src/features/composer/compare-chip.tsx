@@ -9,6 +9,7 @@ import { Icon } from "../../ui/icon";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
+import { SwitchRow } from "../../ui/switch";
 import { TextArea } from "../../ui/text-field";
 import { strengthSweep, variantCount } from "./compare";
 import { LoraAxis } from "./compare-lora";
@@ -24,6 +25,7 @@ const AXES: Record<string, Compare["axis"] | ""> = {
   LoRA: "lora",
   Model: "model",
   Prompt: "prompt",
+  "Prompt & Model": "matrix",
   Resolution: "size",
   Seed: "seed",
 };
@@ -55,7 +57,7 @@ export function CompareChip() {
       active={!!c()}
       text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
       wide={c()?.axis === "lora"}
-      tall={c()?.axis === "model"}
+      tall={c()?.axis === "model" || c()?.axis === "matrix"}
       actions={
         <Show when={c()?.axis === "lora"}>
           <PickerSwitch
@@ -95,6 +97,7 @@ function CompareBody(props: { adding: boolean }) {
     updateDraft({ compare: next });
     const remember: Partial<Record<Compare["axis"], () => void>> = {
       model: () => saveLast({ models: next.values }),
+      matrix: () => saveLast({ models: next.models ?? [] }),
       seed: () => saveLast({ seeds: next.values.length }),
       lora: () => saveLast({ loras: next.loras ?? [], without: !!next.without, mix: !!next.mix }),
       size: () =>
@@ -106,10 +109,9 @@ function CompareBody(props: { adding: boolean }) {
     };
     remember[next.axis]?.();
   };
-  const toggle = (v: string) =>
-    set({
-      values: c()!.values.includes(v) ? c()!.values.filter((x) => x !== v) : [...c()!.values, v],
-    });
+  const flip = (all: string[], v: string) =>
+    all.includes(v) ? all.filter((x) => x !== v) : [...all, v];
+  const toggle = (v: string) => set({ values: flip(c()!.values, v) });
   const start = (name: string) => {
     const axis = AXES[name];
     if (!axis) return updateDraft({ compare: null });
@@ -120,6 +122,13 @@ function CompareBody(props: { adding: boolean }) {
       .map((l) => ({ name: l.name, values: [...l.values] }));
     const first: Record<Compare["axis"], () => Compare> = {
       model: () => ({ axis, values: models.length ? models : current() ? [current()!.id] : [] }),
+      matrix: () => ({
+        axis,
+        values: draft().prompt ? [draft().prompt] : [],
+        models: models.length ? models : current() ? [current()!.id] : [],
+        count: 4,
+        scout: true,
+      }),
       seed: () => ({ axis, values: seeds(last.seeds) }),
       // The LoRAs last compared, else the enabled stack.
       lora: () => ({
@@ -198,6 +207,29 @@ function CompareBody(props: { adding: boolean }) {
           </Show>
           <Show when={c()?.axis === "prompt"}>
             <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
+          </Show>
+          <Show when={c()?.axis === "matrix"}>
+            <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
+            <div class="shrink-0">
+              <Stepper
+                label="Images Each"
+                value={c()!.count ?? 1}
+                onChange={(count) => set({ count })}
+                min={1}
+                max={100}
+              />
+              <SwitchRow
+                label="Scout First"
+                hint="Makes two images on each model, then waits for you to choose which continue."
+                checked={!!c()!.scout}
+                onChange={(scout) => set({ scout })}
+              />
+            </div>
+            <ModelList
+              list={list()}
+              chosen={c()!.models}
+              onPick={(p) => set({ models: flip(c()!.models ?? [], p.id) })}
+            />
           </Show>
           <Show when={c()?.axis === "size"}>
             <div class="-mx-3">

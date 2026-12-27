@@ -1,4 +1,4 @@
-import { Blend, Hash, Layers, PenLine, Repeat2, Shuffle, WandSparkles } from "lucide";
+import { Blend, Film, Hash, Image, Layers, PenLine, Repeat2, Shuffle } from "lucide";
 import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
@@ -7,7 +7,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { choice, group } from "../../ui/menu-items";
+import { byLabel, choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
@@ -147,57 +147,56 @@ export function useRecreateMenu(ctx: {
               },
             ]),
           ];
-    const aiItems: MenuItem[] =
-      m.kind === "video"
-        ? [
-            ...(ai.available("image")
-              ? [
-                  {
-                    label: "Recreate Image First",
-                    description: "Makes an opening image first.",
-                    onSelect: () => ai.run(m, false, undefined, "image"),
-                  },
-                ]
-              : []),
-            ...(ai.available("video")
-              ? [
-                  {
-                    label: "Prompt & Start Frame",
-                    description: "Starts from its opening frame.",
-                    onSelect: () => ai.run(m, true, undefined, "video"),
-                  },
-                  {
-                    label: "Video Prompt Only",
-                    description: "Writes a video prompt alone.",
-                    onSelect: () => ai.run(m, false, undefined, "video"),
-                  },
-                ]
-              : []),
-          ]
-        : m.kind === "image" && ai.available("image")
-          ? [
-              {
-                label: "Prompt & Image",
-                description: "Describes and references it.",
-                onSelect: () => ai.run(m, true, undefined, "image"),
-              },
-              {
-                label: "Prompt Only",
-                description: "Writes a prompt from it alone.",
-                onSelect: () => ai.run(m, false, undefined, "image"),
-              },
-            ]
-          : [];
-    const aiRow: MenuItem[] =
-      !m.prompt.trim() && aiItems.length
-        ? [
-            {
-              label: "Recreate With AI",
-              icon: icon(WandSparkles),
-              items: aiItems,
-            },
-          ]
-        : [];
+    const aiRows: MenuItem[] = !m.prompt.trim()
+      ? byLabel([
+          ...(ai.available("image")
+            ? [
+                {
+                  label: "Recreate Image With AI",
+                  icon: icon(Image),
+                  items: byLabel([
+                    {
+                      label: m.kind === "video" ? "Prompt & Opening Frame" : "Prompt & Image",
+                      description:
+                        m.kind === "video"
+                          ? "Uses its opening frame."
+                          : "Describes and references it.",
+                      onSelect: () => ai.run(m, true, undefined, "image"),
+                    },
+                    {
+                      label: "Prompt Only",
+                      description: "Writes a prompt from it alone.",
+                      onSelect: () => ai.run(m, false, undefined, "image"),
+                    },
+                  ]),
+                },
+              ]
+            : []),
+          ...(ai.available("video")
+            ? [
+                {
+                  label: "Recreate Video With AI",
+                  icon: icon(Film),
+                  items: byLabel([
+                    {
+                      label: m.kind === "video" ? "Prompt & Start Frame" : "Prompt & Image",
+                      description:
+                        m.kind === "video"
+                          ? "Starts from its opening frame."
+                          : "Starts from this image.",
+                      onSelect: () => ai.run(m, true, undefined, "video"),
+                    },
+                    {
+                      label: "Prompt Only",
+                      description: "Writes a video prompt alone.",
+                      onSelect: () => ai.run(m, false, undefined, "video"),
+                    },
+                  ]),
+                },
+              ]
+            : []),
+        ])
+      : [];
     const composer: MenuItem[] = [
       ...(hasPlugin(me, "compare") && m.kind === "image"
         ? [
@@ -232,8 +231,8 @@ export function useRecreateMenu(ctx: {
     // A clip is one a request, spoken or sung as written, so it has no count and no written change.
     if (m.kind === "audio") return [...group(runs), ...group(composer)];
     return [
-      ...aiRow,
-      ...(aiRow.length ? group(settings) : settings),
+      ...aiRows,
+      ...(aiRows.length ? group(settings) : settings),
       ...(m.prompt ? ideaSections(groups, ideas, custom) : group([custom])),
       ...group(runs),
       ...group(composer),

@@ -128,26 +128,29 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
     );
   };
-  // The create menus, a hairline, then the rest.
+  // The create menus (4), Like & Dislike (2), then More (⋯).
   return (
     <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5">
       <Show when={creates().length}>
         <div class="flex flex-wrap items-center justify-center gap-0.5">{creating()}</div>
         <BarDivider />
       </Show>
-      <div class="flex flex-wrap items-center justify-center gap-0.5">
-        <For each={main()}>{(id) => action(id)}</For>
-        <Menu
-          label="More"
-          placement="top-end"
-          items={more()}
-          trigger={(p) => (
-            <ActionButton {...p} label="More">
-              <Icon of={Ellipsis} />
-            </ActionButton>
-          )}
-        />
-      </div>
+      <Show when={main().length}>
+        <div class="flex flex-wrap items-center justify-center gap-0.5">
+          <For each={main()}>{(id) => action(id)}</For>
+        </div>
+        <BarDivider />
+      </Show>
+      <Menu
+        label="More"
+        placement="top-end"
+        items={more()}
+        trigger={(p) => (
+          <ActionButton {...p} label="More">
+            <Icon of={Ellipsis} />
+          </ActionButton>
+        )}
+      />
     </div>
   );
 }

@@ -2,7 +2,12 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
 import { api } from "../api/client";
-import type { AgentMoveInput, LibraryDownloadFormInput, LibraryEntry } from "../api/types.gen";
+import type {
+  AgentMoveInput,
+  JSONValue,
+  LibraryDownloadFormInput,
+  LibraryEntry,
+} from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
@@ -217,6 +222,19 @@ export const useSaveItem = (inline = false) =>
         params: { kind: item.kind, id: item.id },
         body: item,
       }),
+    onSuccess: refresh,
+  }));
+/** Saves a LoRA's default strength on its record as it stands now, leaving the rest of it. */
+export const useSaveStrength = () =>
+  useMutation(() => ({
+    mutationFn: async ({ name, strength }: { name: string; strength: number }) => {
+      const params = { kind: "loras", id: name };
+      const item = await api.request("GET /api/library/items/{kind}/{id...}", { params });
+      return api.request("PUT /api/library/items/{kind}/{id...}", {
+        params,
+        body: { ...item, data: { ...(item.data as object), strength } as JSONValue },
+      });
+    },
     onSuccess: refresh,
   }));
 /** Puts a built-in template's wording back on its record, keeping whether it is enabled. */

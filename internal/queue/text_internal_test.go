@@ -115,6 +115,44 @@ func TestBackgroundTextGoesBetweenDreamsRuns(t *testing.T) {
 	}
 }
 
+// Short background work goes between Dream's runs only on a loaded model, and gives up its hold
+// when someone's own work arrives.
+func TestBetweenDreamHoldsItsNextRun(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.admit("warm", "dream")
+	f.next()
+	next := f.admit("warm", "dream")
+	if _, ok := f.q.BetweenDream(t.Context(), "cold"); ok {
+		t.Fatal("held Dream for a model that isn't loaded")
+	}
+	went := make(chan func(), 1)
+	between := func() {
+		done, _ := f.q.BetweenDream(t.Context(), "warm")
+		went <- done
+	}
+	go between()
+	select {
+	case <-went:
+		t.Fatal("went during Dream's run")
+	case <-time.After(100 * time.Millisecond):
+	}
+	f.provider.finish <- struct{}{}
+	done := <-went
+	if done == nil {
+		t.Fatal("did not go once Dream's run ended")
+	}
+	f.idle()
+	done()
+	if got := f.next(); got != next.ID {
+		t.Fatalf("job %d started, want Dream's next %d", got, next.ID)
+	}
+	f.admit("warm", "")
+	between()
+	if done := <-went; done != nil {
+		t.Fatal("held Dream while someone's own work waits")
+	}
+}
+
 // A job waiting for another model's run says about how long that run has left, from its pace.
 func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
 	q := &Queue{active: map[int64]*run{}}

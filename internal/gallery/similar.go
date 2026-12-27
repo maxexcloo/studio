@@ -21,6 +21,9 @@ var ErrOff = errors.New("Gallery model is not configured")
 // models, where a likeness threshold would not.
 var Strictness = map[string]int{"close": 12, "similar": 48, "loose": 240}
 
+// MaxSimilar is how many items Similar may be asked about together, as a moodboard's are.
+const MaxSimilar = 10
+
 // vectorCache keeps the vectors of the most recently searched accounts in memory.
 type vectorCache struct {
 	mu       sync.Mutex
@@ -154,9 +157,9 @@ func (h *closest) Pop() any {
 // FindsSimilar reports whether the gallery has an embedding model to find similar items with.
 func (s *Service) FindsSimilar() bool { return s != nil && s.embedding != "" }
 
-// Similar ranks an account's visible items by how alike they look to one of them, closest first.
-// Pending means the item has no vector yet.
-func (s *Service) Similar(ctx context.Context, account, id int64, strictness string) ([]int64, bool, error) {
+// Similar ranks an account's visible items by how alike they look to those given taken together,
+// closest first. Pending means none of those has a vector yet.
+func (s *Service) Similar(ctx context.Context, account int64, to []int64, strictness string) ([]int64, bool, error) {
 	if !s.FindsSimilar() {
 		return nil, false, ErrOff
 	}
@@ -164,8 +167,19 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 	if err != nil {
 		return nil, false, err
 	}
-	source := slices.Index(ids, id)
-	if source < 0 {
+	var base []float32
+	for i, id := range ids {
+		if !slices.Contains(to, id) || base != nil && len(vectors[i]) != len(base) {
+			continue
+		}
+		if base == nil {
+			base = make([]float32, len(vectors[i]))
+		}
+		for j, v := range vectors[i] {
+			base[j] += v
+		}
+	}
+	if base == nil {
 		return nil, true, nil
 	}
 	visible, err := s.db.VisibleIDs(ctx, account)
@@ -174,9 +188,8 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 	}
 	keep := Strictness[strictness]
 	best := make(closest, 0, keep+1)
-	base := vectors[source]
 	for i, vector := range vectors {
-		if i == source || len(vector) != len(base) || !visible[ids[i]] {
+		if slices.Contains(to, ids[i]) || len(vector) != len(base) || !visible[ids[i]] {
 			continue
 		}
 		var score float32
@@ -200,7 +213,7 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 
 // Status is what the background description has left.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.db.DescriptionStatus(ctx, s.embedding, s.Version)
+	counts, err := s.db.DescriptionStatus(ctx, s.Version)
 	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", Refusal: s.background.CloudRefusal(), DescriptionStatus: counts}
 	if next := s.background.NextOpen(); !next.IsZero() {
 		status.NextRun = next.Format(time.RFC3339)

@@ -21,8 +21,10 @@ type allocation struct {
 }
 
 type quota struct {
-	Limit    int `json:"limit"`
-	Ceiling  int `json:"ceiling"`
+	Limit   int `json:"limit"`
+	Ceiling int `json:"ceiling"`
+	// Lent is how much of today's video limit images have while many videos wait unseen.
+	Lent     int `json:"lent"`
 	Used     int `json:"used"`
 	Admitted int `json:"admitted"`
 }
@@ -56,7 +58,54 @@ const (
 	sinceReset = `j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=j.kind AND day=?2),0)`
 )
 
-func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind string, now time.Time) (quota, error) {
+// Videos start lending their limit once lendAfter wait unseen, up to lendMost of it lendOver later.
+const (
+	lendAfter = 40
+	lendOver  = 60
+	lendMost  = .75
+)
+
+// allowance is what an account may make of a kind today. Videos slow as those waiting unseen pile up,
+// lending what is left of their limit to images, unless p never pauses or makes only one kind.
+func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, p personal, kind string, now time.Time) (quota, error) {
+	q, err := s.ownAllowance(ctx, tx, account, kind, now)
+	if err != nil || p.NeverPause || !p.Images || !p.Videos {
+		return q, err
+	}
+	other := "video"
+	if kind == "video" {
+		other = "image"
+	}
+	image, err := s.ownAllowance(ctx, tx, account, other, now)
+	if err != nil {
+		return q, err
+	}
+	video := q
+	if kind == "image" {
+		image, video = q, image
+	}
+	var waiting int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards c WHERE c.account_id=? AND c.kind='video' AND c.status='ready' AND NOT `+apart, account).
+		Scan(&waiting); err != nil || image.Limit == 0 {
+		return q, err
+	}
+	q.Lent = lent(image, video, waiting)
+	if kind == "video" {
+		q.Limit -= q.Lent
+	} else {
+		q.Limit, q.Ceiling = q.Limit+q.Lent, q.Ceiling+q.Lent
+	}
+	return q, nil
+}
+
+// lent is how much of today's video limit images have with waiting videos unseen: only what videos
+// haven't used, and never less than images already took.
+func lent(image, video quota, waiting int) int {
+	share := min(1, max(0, float64(waiting-lendAfter)/lendOver)) * lendMost
+	return min(max(int(share*float64(video.Limit)), image.Used-image.Limit, 0), max(0, video.Limit-video.Used))
+}
+
+func (s *service) ownAllowance(ctx context.Context, tx *sql.Tx, account int64, kind string, now time.Time) (quota, error) {
 	start, end := localDay(now)
 	rules := s.settings
 	byAccount, err := readAllocation(ctx, tx, account)
@@ -106,8 +155,11 @@ func (s *service) resetLimit(ctx context.Context, a store.Account, in kindForm) 
 	start, end := localDay(now)
 	var q quota
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		q, err = s.allowance(ctx, tx, a.ID, in.Kind, now)
+		state, err := s.readState(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		q, err = s.allowance(ctx, tx, a.ID, state.Effective, in.Kind, now)
 		if err != nil {
 			return err
 		}

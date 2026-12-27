@@ -56,7 +56,7 @@ func TestTodayCountsTheJobsTheLimitCounts(t *testing.T) {
 		if got, err = madeToday(ctx, tx, a.ID, now); err != nil {
 			return err
 		}
-		if used, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
+		if used, err = s.allowance(ctx, tx, a.ID, personal{}, "image", now); err != nil {
 			return err
 		}
 		if counts, err = s.deck(ctx, tx, a.ID); err != nil {
