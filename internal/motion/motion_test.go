@@ -12,11 +12,12 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[6], Lens: Lenses[6], Tone: Tones[2], Speech: Speeches[3]}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "Match the emotional register of the opening image", "at most 2 shots",
+	for _, want := range []string{"caption, tags and source prompt", "Preserve every distinctive physical trait, proportion, and silhouette", "Match the emotional register of the opening image", "at most 2 shots",
 		"where the opening image supports it", "atmospheric: expressive moment", "carry the motion cleanly",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
+		"distinctive build or silhouette traits that must stay consistent", "no unprompted morphing, shrinking",
 		"Shape this clip as a reveal:", "Play it as tense:", "lead camera move is a crane up",
 		"This clip may include speech only if two or more people", "NEVER make a lone person talk", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "Match any voice and accent naturally"} {
 		if !strings.Contains(h3, want) {
