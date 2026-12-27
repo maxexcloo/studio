@@ -19,9 +19,11 @@ final class IterateStore {
 
   private(set) var trails: [TrailSummary] = []
   private(set) var state = State.loading
-  private(set) var pending: [PendingStep] = [] { didSet { list() } }
+  /// Counts the changes to what is sent and being made, for open sessions to arrange themselves by.
+  private(set) var changes = 0
+  @ObservationIgnored private(set) var pending: [PendingStep] = [] { didSet { list() } }
   /// The sessions' jobs, by ID. Progress is `live`'s, so it never redraws a session.
-  private(set) var jobs: [Int: StoreJob] = [:] { didSet { list() } }
+  @ObservationIgnored private(set) var jobs: [Int: StoreJob] = [:] { didSet { list() } }
   /// The settings of the next step.
   var draft = Draft()
   var mode = Mode.change
@@ -113,6 +115,7 @@ final class IterateStore {
   }
 
   private func list() {
+    changes += 1
     let next = TrailSummary.all(sets: sets, pending: pending, jobs: jobs)
     if next != trails { trails = next }
   }

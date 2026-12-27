@@ -5,14 +5,12 @@ import SwiftUI
 /// tile for each still to come.
 struct StepView: View {
   @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
   @Environment(\.zoomSpace) private var space
   @Environment(\.horizontalSizeClass) private var sizeClass
 
   let step: Step
   let width: Double
-  /// Every result in the session, which the viewer pages through.
-  let ids: [Int]
+  let open: (StoreMedia) -> Void
   let edit: (String) -> Void
   let vary: (String) -> Void
   let branch: (StoreMedia) -> Void
@@ -42,6 +40,8 @@ struct StepView: View {
         }
         .padding(.horizontal, margin)
       }
+      // A step still being written has only the change typed, not yet a prompt or a job to stop.
+      if !step.items.isEmpty || !step.jobs.isEmpty, !step.isSeed || !step.prompt.isEmpty { actions.padding(.horizontal, 16) }
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(step.heading)
@@ -77,30 +77,36 @@ struct StepView: View {
           Text(error).font(.footnote).foregroundStyle(.red)
         }
       }
-      // A step still being written has only the change typed, not yet a prompt or a job to stop.
-      if !step.items.isEmpty || !step.jobs.isEmpty, !step.isSeed || !step.prompt.isEmpty { menu }
     }
   }
 
-  private var menu: some View {
-    Menu("Step Actions", systemImage: "ellipsis") {
-      if let picture = step.picture {
-        Button { branch(picture) } label: {
-          Label("Continue From Here", systemImage: "arrow.triangle.branch")
-          Text("Starts a new iterate from it.")
+  /// What the step can have done next, in view under its results.
+  private var actions: some View {
+    HStack(spacing: 8) {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          if !step.prompt.isEmpty, !step.varied {
+            if !session.iterate.writer.isEmpty {
+              Button("Vary", systemImage: "shuffle") { vary(step.prompt) }.help("Several takes on one change.")
+            }
+            Button("Edit Prompt", systemImage: "pencil") { edit(step.prompt) }.help("Runs your rewritten prompt.")
+          }
+          if let picture = step.picture {
+            Button("Continue From Here", systemImage: "arrow.triangle.branch") { branch(picture) }.help("Starts a new iterate from it.")
+          }
         }
       }
-      if !step.prompt.isEmpty, !step.varied { prompts(step.prompt) }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       if !step.isSeed {
-        Section { Button("Delete Step", systemImage: "trash", role: .destructive, action: delete) }
+        Button("Delete Step", systemImage: "trash", action: delete).labelStyle(.iconOnly).help("Delete Step")
       }
     }
-    .labelStyle(.iconOnly)
-    .menuStyle(.button)
-    .menuIndicator(.hidden)
-    .buttonStyle(.borderless)
-    .frame(width: 44, height: 32, alignment: .trailing)
-    .contentShape(.rect)
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .controlSize(.small)
+    .tint(.secondary)
+    .foregroundStyle(.primary)
   }
 
   @ViewBuilder private func prompts(_ prompt: String) -> some View {
@@ -117,7 +123,7 @@ struct StepView: View {
   }
 
   private func made(_ item: StoreMedia) -> some View {
-    Button { router.open(.item(ItemRoute(id: item.id, ids: ids))) } label: {
+    Button { open(item) } label: {
       MediaTile(item: item, size: tile).equatable().opacity(item.disliked ? 0.4 : 1)
     }
     .buttonStyle(.plain)

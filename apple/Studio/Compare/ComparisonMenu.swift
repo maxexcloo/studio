@@ -13,35 +13,12 @@ struct ComparisonMenu: View {
   let rename: () -> Void
   let close: () -> Void
 
-  private var video: Bool { model.kind == .video }
-
-  /// The models that can run and aren't here yet, by family.
-  private var families: [(name: String, models: [MediaModel])] {
-    let shown = Set(model.comparison?.variants.map(\.model) ?? [])
-    let offered = session.catalogue.offered(model.kind).filter { $0.runs && !shown.contains($0.id) }
-    return Dictionary(grouping: offered, by: \.family).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
-      .map { ($0.key, $0.value) }
-  }
-
   var body: some View {
     if model.archived {
       Button("Restore", systemImage: "arrow.uturn.backward") { Task { await model.archive(false) } }
     } else {
       Section {
         if let save { Button("Save Default Strength…", systemImage: "square.and.arrow.down", action: save) }
-        Menu("Add Variant", systemImage: "plus") {
-          ForEach(families, id: \.name) { family in
-            Section(family.name) { ForEach(family.models) { other in Button(other.name) { Task { await model.add(other) } } } }
-          }
-          Section {
-            Button { Task { await model.add() } } label: {
-              Text("New Seed")
-              Text("Adds the first on a new seed.")
-            }
-          }
-        }
-        Button("Compare Again", systemImage: "arrow.clockwise") { Task { await again() } }
-        Button("Compare with Changes…", systemImage: "slider.horizontal.3") { Task { await change() } }
         if let parent = model.comparison?.parentId {
           Button("Open Earlier Comparison", systemImage: "arrow.up.right") { router.open(.comparison(parent)) }
         }
@@ -62,6 +39,50 @@ struct ComparisonMenu: View {
       Section {
         Button("Archive", systemImage: "archivebox") { Task { if await model.archive(true) { close() } } }
       }
+    }
+  }
+}
+
+/// The ways a comparison makes more: another variant, the same again, or again with changes.
+struct RunAgain: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  let model: ComparisonModel
+  /// Each in view where there is room, else under one button.
+  let spread: Bool
+
+  private var video: Bool { model.kind == .video }
+
+  /// The models that can run and aren't here yet, by family.
+  private var families: [(name: String, models: [MediaModel])] {
+    let shown = Set(model.comparison?.variants.map(\.model) ?? [])
+    let offered = session.catalogue.offered(model.kind).filter { $0.runs && !shown.contains($0.id) }
+    return Dictionary(grouping: offered, by: \.family).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+      .map { ($0.key, $0.value) }
+  }
+
+  var body: some View {
+    if spread {
+      Menu("Add Variant", systemImage: "plus") { variants }.help("Add Variant")
+      runs
+    } else {
+      Menu("Run Again", systemImage: "plus") {
+        Section { runs }
+        Section("Add Variant") { variants }
+      }
+    }
+  }
+
+  @ViewBuilder private var runs: some View {
+    Button("Compare Again", systemImage: "arrow.clockwise") { Task { await again() } }.help("Runs it again as a new one.")
+    Button("Compare with Changes…", systemImage: "slider.horizontal.3") { Task { await change() } }.help("Sets it up again to change.")
+  }
+
+  @ViewBuilder private var variants: some View {
+    Button("New Seed", systemImage: "dice") { Task { await model.add() } }
+    ForEach(families, id: \.name) { family in
+      Section(family.name) { ForEach(family.models) { other in Button(other.name) { Task { await model.add(other) } } } }
     }
   }
 

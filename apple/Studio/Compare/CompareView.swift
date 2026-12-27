@@ -80,6 +80,7 @@ struct CompareView: View {
         Button("Cancel", role: .cancel) {}
         Button("Rename") { Task { await model.rename(to: name) } }
       }
+      .sensoryFeedback(.success, trigger: model.comparison?.winnerId) { $1 != nil }
       .task { await model.load() }
       .onStudioEvent { model.receive($0) }
       .onChange(of: session.catalogue.loaded) { model.rename() }
@@ -156,6 +157,9 @@ struct CompareView: View {
           .pickerStyle(.segmented)
       }
     }
+    if model.comparison != nil, !model.archived {
+      ToolbarItemGroup(placement: .primaryAction) { RunAgain(model: model, spread: sizeClass != .compact) }
+    }
     ToolbarItem(placement: .primaryAction) {
       if model.comparison != nil {
         Menu("Comparison", systemImage: "ellipsis") {
@@ -178,15 +182,19 @@ struct CompareView: View {
         spacer
         if model.canPick {
           let winner = item.id == model.comparison?.winnerId
-          Button(winner ? "Clear Winner" : "Pick Winner", systemImage: winner ? "trophy.fill" : "trophy") { pick(item) }
-            .tint(winner ? .yellow : nil)
+          Button { pick(item) } label: {
+            Label(winner ? "Clear Winner" : "Pick Winner", systemImage: winner ? "trophy.fill" : "trophy").labelStyle(.titleAndIcon)
+          }
+          .tint(winner ? .yellow : nil)
           spacer
         }
         if item.kind == "video" {
           Button(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash" : "speaker.wave.2") { muted.toggle() }
           spacer
         }
-        Menu("More", systemImage: "ellipsis.circle") { itemMenu(item) }
+        Button("Details", systemImage: "info.circle") { details.toggle() }
+        spacer
+        Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
       }
     }
   }

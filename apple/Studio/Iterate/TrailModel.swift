@@ -6,8 +6,15 @@ import StudioKit
 @Observable
 final class TrailModel {
   let id: String
-  private(set) var items: [StoreMedia] = []
-  private(set) var seed: StoreMedia?
+  /// Its steps, newest last, arranged as they change rather than as they are drawn.
+  private(set) var steps: [Step] = []
+  /// Every result, in the steps' order, for the viewer to page through.
+  @ObservationIgnored private(set) var ids: [Int] = []
+  /// The prompt a change rewrites: the newest step's, or that of the one before steps that were
+  /// varied, so varying again starts from the same prompt rather than from one of its variations.
+  private(set) var latest = ""
+  @ObservationIgnored private var items: [StoreMedia] = [] { didSet { arrange() } }
+  @ObservationIgnored private var seed: StoreMedia? { didSet { arrange() } }
   private(set) var loaded = false
   private(set) var failure: String?
 
@@ -20,8 +27,16 @@ final class TrailModel {
     self.session = session
   }
 
-  var steps: [Step] {
-    Step.all(listed: items, pending: session.iterate.pending, jobs: session.iterate.jobs, trail: id, seed: cursor == nil ? seed : nil)
+  /// Joins what Studio lists with what is sent and being made.
+  func arrange() {
+    let store = session.iterate
+    let next = Step.all(listed: items, pending: store.pending, jobs: store.jobs, trail: id, seed: cursor == nil ? seed : nil)
+    guard next != steps else { return }
+    steps = next
+    ids = next.flatMap { $0.items.map(\.id) }
+    let written = next.filter { !$0.writing }
+    let prompt = (written.last { !$0.varied } ?? written.last)?.prompt ?? ""
+    if prompt != latest { latest = prompt }
   }
 
   func load() async {
@@ -32,8 +47,8 @@ final class TrailModel {
       // Older results already read stay, below the newest page read again.
       let oldest = page.items.last?.id ?? 0
       let older = page.nextCursor?.isEmpty == false ? items.filter { $0.id < oldest && !known.contains($0.id) } : []
-      items = page.items + older
       if older.isEmpty { cursor = page.nextCursor.flatMap { $0.isEmpty ? nil : $0 } }
+      items = page.items + older
       failure = nil
       loaded = true
     } catch is CancellationError {
@@ -49,8 +64,8 @@ final class TrailModel {
       defer { more = nil }
       guard let page = try? await page(after: cursor), !Task.isCancelled else { return }
       let known = Set(items.map(\.id))
-      items += page.items.filter { !known.contains($0.id) }
       self.cursor = page.nextCursor.flatMap { $0.isEmpty ? nil : $0 }
+      items += page.items.filter { !known.contains($0.id) }
     }
   }
 

@@ -34,15 +34,19 @@ struct ComparisonsView: View {
         }
       }
     }
+    .safeAreaBar(edge: .top) {
+      Picker("Kind", selection: $kind) {
+        Text("Images").tag(GalleryQuery.Kind.image)
+        Text("Videos").tag(GalleryQuery.Kind.video)
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .frame(maxWidth: 320)
+      .padding(.horizontal)
+      .padding(.vertical, 6)
+    }
     .navigationTitle("Comparisons")
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Picker("Kind", selection: $kind) {
-          Label("Images", systemImage: "photo").tag(GalleryQuery.Kind.image)
-          Label("Videos", systemImage: "film").tag(GalleryQuery.Kind.video)
-        }
-        .pickerStyle(.menu)
-      }
       ToolbarItem(placement: .primaryAction) { Button("New Comparison…", systemImage: "plus", action: create) }
     }
     .task(id: kind) {

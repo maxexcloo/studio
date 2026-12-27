@@ -167,6 +167,8 @@ nonisolated struct TrailSummary: Identifiable, Equatable {
   var steps = 0
   /// When its newest result or step arrived, in milliseconds.
   var latest: Int
+  /// How long ago that was, in words.
+  var ago: String { Self.ago(latest) }
   /// Its newest steps' pictures, newest first.
   var covers: [Int] = []
   /// Its first step's set, whose title names it; none until that step has a result.
@@ -177,6 +179,10 @@ nonisolated struct TrailSummary: Identifiable, Equatable {
   var pinned = false
   var videos = false
   var models: [String] = []
+
+  static func ago(_ milliseconds: Int) -> String {
+    Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(.relative(presentation: .named))
+  }
 
   /// Every session from its steps' sets, newest first, with the steps under way.
   static func all(sets: [StoreGallerySet], pending: [PendingStep], jobs: [Int: StoreJob]) -> [TrailSummary] {

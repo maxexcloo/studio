@@ -104,6 +104,7 @@ struct TrailList: View {
     ForEach(trails) { trail in
       Button { press(trail) } label: { TrailRow(trail: trail, selected: selection.map { $0.contains(trail.id) }) }
         .buttonStyle(.plain)
+        .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: beside ? 12 : 16, bottom: 6, trailing: 12))
         .listRowBackground(beside && selection == nil && trail.id == open ? AnyView(Rectangle().fill(.tint.opacity(0.14))) : nil)
         .accessibilityAddTraits(beside && trail.id == open ? .isSelected : [])
@@ -113,13 +114,14 @@ struct TrailList: View {
         .swipeActions(edge: .trailing) {
           if selection == nil, !store.writing(trail.id) {
             Button("Delete", systemImage: "trash") { deleting = [trail.id] }.tint(.red)
+            if trail.first != nil { Button("Rename…", systemImage: "pencil") { rename(trail) }.tint(.blue) }
           }
         }
         .contextMenu {
           if selection == nil {
             Button("Select", systemImage: "checkmark.circle") { selection = [trail.id] }
             Section { pin(trail).disabled(trail.first == nil) }
-            TrailMenu(trail: trail, rename: { rename(trail) }, delete: { deleting = [trail.id] })
+            Section { TrailActions(trail: trail, rename: { rename(trail) }, delete: { deleting = [trail.id] }) }
           }
         }
     }
@@ -184,7 +186,12 @@ struct TrailList: View {
       .padding(.horizontal, 10)
       .frame(minHeight: 36)
       .background(.quaternary, in: .capsule)
-      options.menuStyle(.button).frame(width: 40, height: 44)
+      Group {
+        select
+        sort
+        filter
+      }
+      .menuStyle(.button).frame(width: 32, height: 44)
       Button("New Session", systemImage: "plus") { go(Trail.fresh()) }.frame(width: 36, height: 44)
     }
     .labelStyle(.iconOnly)
@@ -200,7 +207,11 @@ struct TrailList: View {
       ToolbarItem(placement: .principal) { Text(chosen).font(.headline) }
       ToolbarItem(placement: .primaryAction) { deleteChosen }
     } else {
-      ToolbarItem(placement: .primaryAction) { options }
+      ToolbarItemGroup(placement: .primaryAction) {
+        select
+        sort
+        filter
+      }
       ToolbarItem(placement: .primaryAction) { Button("New Session", systemImage: "plus") { go(Trail.fresh()) } }
     }
   }
@@ -222,24 +233,36 @@ struct TrailList: View {
       .disabled(selection?.isEmpty ?? true || selection?.contains(where: store.writing) ?? false)
   }
 
-  private var options: some View {
-    Menu("View", systemImage: filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "ellipsis") {
-      Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(store.trails.isEmpty)
-      Picker("Sort", systemImage: "arrow.up.arrow.down", selection: $order) { ForEach(Order.allCases) { Text($0.title) } }
-        .pickerStyle(.menu)
-      Section("Filters") {
-        let models = Set(store.trails.flatMap(\.models))
+  private var select: some View {
+    Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(store.trails.isEmpty).help("Select")
+  }
+
+  private var sort: some View {
+    Menu("Sort", systemImage: "arrow.up.arrow.down") {
+      Picker("Sort", selection: $order) { ForEach(Order.allCases) { Text($0.title) } }.pickerStyle(.inline).labelsHidden()
+    }
+    .help("Sort")
+  }
+
+  /// The filters there is anything to tell apart by.
+  @ViewBuilder private var filter: some View {
+    let models = Set(store.trails.flatMap(\.models))
+    let pins = pinned || store.trails.contains(where: \.pinned)
+    let clips = videos || store.trails.contains(where: \.videos)
+    if models.count > 1 || !model.isEmpty || pins || clips {
+      Menu("Filters", systemImage: filters > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
         if models.count > 1 || !model.isEmpty {
-          Picker("Model", systemImage: "cube", selection: $model) {
+          Picker("Model", selection: $model) {
             Text("Any Model").tag("")
             ForEach(models.map { ($0, session.catalogue.model($0)?.name ?? $0) }.sorted { $0.1 < $1.1 }, id: \.0) { Text($0.1).tag($0.0) }
           }
-          .pickerStyle(.menu)
+          .pickerStyle(.inline)
         }
-        if pinned || store.trails.contains(where: \.pinned) { Toggle("Pinned", systemImage: "pin", isOn: $pinned) }
-        if videos || store.trails.contains(where: \.videos) { Toggle("Has Videos", systemImage: "film", isOn: $videos) }
+        if pins { Toggle("Pinned", systemImage: "pin", isOn: $pinned) }
+        if clips { Toggle("Has Videos", systemImage: "film", isOn: $videos) }
         if filters > 0 { Button("Clear Filters", systemImage: "xmark", action: clear) }
       }
+      .help("Filters")
     }
   }
 
@@ -257,7 +280,7 @@ private struct Standing: ViewModifier {
 }
 
 /// A session's own actions, the same from its row and its header. All but Delete wait for its first result.
-struct TrailMenu: View {
+struct TrailActions: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let trail: TrailSummary
@@ -267,8 +290,11 @@ struct TrailMenu: View {
   private var link: URL { session.account.session.server.url.appending(path: "iterate/\(trail.id)") }
 
   var body: some View {
-    Section {
+    Group {
       Button("Rename…", systemImage: "pencil", action: rename)
+      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
+        router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
+      }
       Button("Copy Session Link", systemImage: "link") {
         #if os(iOS)
           UIPasteboard.general.url = link
@@ -277,14 +303,22 @@ struct TrailMenu: View {
           NSPasteboard.general.setString(link.absoluteString, forType: .string)
         #endif
       }
-      Button("Show in Gallery", systemImage: "photo.on.rectangle.angled") {
-        router.open(.gallery(GalleryQuery(view: .source(origin: "composer", ref: Trail.prefix + trail.id, name: trail.name))))
-      }
     }
     .disabled(trail.first == nil)
-    Section {
-      Button("Delete", systemImage: "trash", role: .destructive, action: delete).disabled(session.iterate.writing(trail.id))
-    }
+    Button("Delete", systemImage: "trash", role: .destructive, action: delete).disabled(session.iterate.writing(trail.id))
+  }
+}
+
+/// A session's actions in its toolbar: each in view where there is room, else its rarer ones under one button.
+struct TrailMenu: View {
+  let trail: TrailSummary
+  let rename: () -> Void
+  let delete: () -> Void
+  let spread: Bool
+
+  var body: some View {
+    let actions = TrailActions(trail: trail, rename: rename, delete: delete)
+    if spread { actions } else { Menu("Iterate Actions", systemImage: "ellipsis") { actions } }
   }
 }
 
@@ -302,7 +336,7 @@ private struct TrailRow: View {
       cover.frame(width: 84, height: 56).clipShape(.rect(cornerRadius: 8))
       VStack(alignment: .leading, spacing: 2) {
         Text(trail.name).lineLimit(1)
-        Text("\(trail.making ? "Generating…" : count(trail.steps, "Step")) · \(ago)")
+        Text("\(trail.making ? "Generating…" : count(trail.steps, "Step")) · \(trail.ago)")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -312,10 +346,6 @@ private struct TrailRow: View {
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(selected == true ? .isSelected : [])
-  }
-
-  private var ago: String {
-    Date(timeIntervalSince1970: Double(trail.latest) / 1000).formatted(.relative(presentation: .named))
   }
 
   /// Its newest steps in one frame, the latest largest.

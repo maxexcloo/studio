@@ -22,6 +22,7 @@ struct TrailView: View {
   @State private var deletingItem: StoreMedia?
   @State private var deleting = false
   @State private var renaming = false
+  @State private var sent = 0
   @State private var name = ""
   @FocusState private var typing: Bool
 
@@ -35,7 +36,7 @@ struct TrailView: View {
         Color.clear.frame(height: 1).onScrollVisibilityChange { if $0 { model?.reachedStart() } }
         ForEach(steps) { step in
           StepView(
-            step: step, width: width, ids: steps.flatMap { $0.items.map(\.id) },
+            step: step, width: width, open: { open($0) },
             edit: { store.edit($0); typing = true }, vary: { store.vary($0); typing = true }, branch: branch,
             from: { go($0) }, delete: { deletingStep = step }, deleteItem: { deletingItem = $0 })
         }
@@ -62,10 +63,11 @@ struct TrailView: View {
     }
     .animation(.snappy, value: away)
     .safeAreaBar(edge: .bottom) {
-      PromptBar(typing: $typing, first: latest(steps).isEmpty) { model, count in
-        let after = latest(steps)
+      PromptBar(typing: $typing, first: model?.latest.isEmpty ?? true) { with, count in
+        let after = model?.latest ?? ""
+        sent += 1
         newest()
-        Task { await store.send(to: id, after: after, on: model, count: count) }
+        Task { await store.send(to: id, after: after, on: with, count: count) }
       }
     }
     .navigationTitle(trail?.name ?? "New Session")
@@ -74,11 +76,11 @@ struct TrailView: View {
       .toolbarVisibility(.hidden, for: .tabBar)
     #endif
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        if let trail {
-          Menu("Iterate Actions", systemImage: "ellipsis") {
-            TrailMenu(trail: trail, rename: { name = trail.name; renaming = true }, delete: { deleting = true })
-          }
+      if let trail {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button(trail.pinned ? "Unpin" : "Pin", systemImage: trail.pinned ? "pin.slash" : "pin") { Task { await store.pin(trail) } }
+            .disabled(trail.first == nil)
+          TrailMenu(trail: trail, rename: { name = trail.name; renaming = true }, delete: { deleting = true }, spread: sizeClass != .compact)
         }
       }
       if sizeClass == .compact, !steps.isEmpty {
@@ -90,8 +92,9 @@ struct TrailView: View {
       await model?.load()
     }
     .onStudioEvent { model?.receive($0) }
+    .onChange(of: store.changes) { model?.arrange() }
+    .sensoryFeedback(.impact(weight: .light), trigger: sent)
     .onDisappear { store.settle() }
-    .onChange(of: store.pending.first?.key) { newest() }
     .alert("Rename Session", isPresented: $renaming) {
       TextField("Title", text: $name)
       Button("Cancel", role: .cancel) {}
@@ -129,16 +132,11 @@ struct TrailView: View {
     }
   }
 
-  /// The prompt a change rewrites: the newest step's, or that of the one before steps that were
-  /// varied, so varying again starts from the same prompt rather than from one of its variations.
-  private func latest(_ steps: [Step]) -> String {
-    let written = steps.filter { !$0.writing }
-    return (written.last { !$0.varied } ?? written.last)?.prompt ?? ""
-  }
-
   private func newest() {
     if still { position.scrollTo(edge: .bottom) } else { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
   }
+
+  private func open(_ item: StoreMedia) { router.open(.item(ItemRoute(id: item.id, ids: model?.ids ?? []))) }
 
   private func branch(_ item: StoreMedia) { go(Trail.fresh(from: item.id)) }
 

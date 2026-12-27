@@ -64,21 +64,20 @@ final class CompareTests: XCTestCase {
     XCTAssert(field.waitForExistence(timeout: 5))
     keep("session-new")
     field.tap()
-    field.typeText("a blue boathouse on a jetty\n")
+    field.typeText("a blue boathouse on a jetty")
+    app.buttons["Generate"].firstMatch.tap()
     pause()
     keep("session-running")
     let steps = app.scrollViews["steps"]
     XCTAssert(steps.buttons.element(boundBy: 1).waitForExistence(timeout: 20))
     pause(); pause(); pause(); pause()
     field.tap()
-    field.typeText("at sunset\n")
+    field.typeText("fixture:reply {\"prompt\":\"A blue boathouse at sunset\"}")
+    app.buttons["Generate"].firstMatch.tap()
     pause()
     keep("session-changing")
     pause(); pause(); pause(); pause(); pause(); pause()
     keep("session-changed")
-    app.buttons["Step Actions"].firstMatch.tap()
-    pause()
-    keep("session-menu")
     app.buttons["Vary"].firstMatch.tap()
     pause()
     keep("session-vary")
@@ -93,6 +92,47 @@ final class CompareTests: XCTestCase {
     app.buttons["Rename"].firstMatch.tap()
     pause()
     keep("session-renamed")
+  }
+
+  func testStoryboards() throws {
+    open("Storyboards")
+    XCTAssert(app.buttons["New Storyboard"].firstMatch.waitForExistence(timeout: 10))
+    pause()
+    app.buttons["New Storyboard"].firstMatch.tap()
+    let title = app.textFields["Title"].firstMatch
+    XCTAssert(title.waitForExistence(timeout: 5))
+    title.tap()
+    title.typeText("Harbour Morning")
+    let brief = app.descendants(matching: .any)["brief"].firstMatch
+    brief.tap()
+    brief.typeText("A container port wakes up as the first ship comes in.")
+    keep("storyboard-new")
+    app.buttons["Create"].firstMatch.tap()
+    let add = app.buttons["New Shot"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 10))
+    for prompt in ["Cranes against a pink sky", "A tug crosses the harbour", "Containers swing ashore"] {
+      add.tap()
+      let field = app.descendants(matching: .any)["shot-prompt"].firstMatch
+      XCTAssert(field.waitForExistence(timeout: 5))
+      field.tap()
+      field.typeText(prompt)
+      if prompt.hasPrefix("Cranes") { keep("shot-new") }
+      app.buttons["Add"].firstMatch.tap()
+      XCTAssert(app.staticTexts[prompt].waitForExistence(timeout: 5))
+      pause()
+    }
+    keep("storyboard")
+    app.staticTexts["Containers swing ashore"].press(forDuration: 1, thenDragTo: app.staticTexts["Cranes against a pink sky"])
+    pause()
+    keep("storyboard-moved")
+    app.buttons["Write…"].firstMatch.tap()
+    pause()
+    keep("storyboard-write")
+    app.buttons["Cancel"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    keep("storyboards")
   }
 
   // MARK: Helpers

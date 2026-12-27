@@ -8,6 +8,8 @@ struct ViewerView: View {
   @Environment(\.zoomSpace) private var space
   @Environment(\.dismiss) private var dismiss
 
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
   let route: ItemRoute
 
   @State private var current: Int?
@@ -20,19 +22,41 @@ struct ViewerView: View {
     _current = State(initialValue: route.id)
   }
 
+  /// Whether Details covers the lower half, so the item moves into the upper.
+  private var raised: Bool { details && sizeClass == .compact }
+
   private var list: MediaList { session.list(route.among) }
   private var item: StoreMedia? { current.flatMap(list.item) }
 
   var body: some View {
     let list = list
-    pager(list)
+    // The whole display, whatever the bars do, so hiding them never moves or unzooms the picture.
+    GeometryReader { space in
+      let top = raised ? space.safeAreaInsets.top : 0
+      let whole = space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom
+      pager(list)
+        .frame(height: raised ? whole / 2 - top : whole)
+        .padding(.top, top)
+        // Beside Details, a picture keeps to the room left.
+        .ignoresSafeArea(edges: details ? .vertical : .all)
+        .animation(.snappy, value: raised)
+    }
       .background(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black))
       .ignoresSafeArea()
       .overlay { if list.items.isEmpty { placeholder(list) } }
       .navigationTitle(item?.label ?? "")
       .toolbar { toolbar }
       .inspector(isPresented: $details) {
-        if let item { DetailsView(item: item).presentationDetents([.medium, .large]) }
+        if let item {
+          DetailsView(item: item)
+            .contentMargins(.top, 20, for: .scrollContent)
+            .presentationDetents([.medium, .large])
+            // The picture stays bright and turns behind it.
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            #if os(iOS)
+              .presentationBackground(Color(.systemGroupedBackground))
+            #endif
+        }
       }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -67,8 +91,11 @@ struct ViewerView: View {
 
   private func pager(_ list: MediaList) -> some View {
     Pager(list: list, current: $current) { item, showing in
-      ViewerPage(item: item, showing: showing) { withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() } }
-        .ignoresSafeArea()
+      ViewerPage(item: item, showing: showing) {
+        withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+      } zoom: {
+        if !details { withAnimation(.easeInOut(duration: 0.2)) { chrome = false } }
+      }
         .environment(session)
     }
     .accessibilityIdentifier("viewer")
@@ -159,10 +186,12 @@ private struct ViewerPage: View {
   let item: StoreMedia
   let showing: Bool
   let tap: () -> Void
+  let zoom: () -> Void
 
   var body: some View {
     switch item.kind {
-    case "image": ImagePage(item: item, showing: showing, tap: tap)
+    case "image": ImagePage(item: item, showing: showing, tap: tap, zoom: zoom)
+    case "audio": AudioPage(item: item, showing: showing, tap: tap)
     default: PlayerPage(item: item, showing: showing, tap: tap)
     }
   }

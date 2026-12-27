@@ -21,7 +21,7 @@ struct IterateView: View {
     Group {
       if wide {
         HStack(spacing: 0) {
-          TrailList(open: $trail, beside: true).frame(width: 300)
+          TrailList(open: $trail, beside: true).frame(width: 340)
           Divider().ignoresSafeArea()
           if let trail { TrailView(id: trail, open: $trail).id(trail) } else { Color.clear }
         }
