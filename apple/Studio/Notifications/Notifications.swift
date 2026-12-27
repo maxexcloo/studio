@@ -107,24 +107,40 @@ final class Notifications {
     #endif
   }
 
+  /// Stops this device hearing of an account signed out of, even where Studio couldn't be told.
+  static func forget() {
+    #if os(iOS)
+      UIApplication.shared.unregisterForRemoteNotifications()
+    #else
+      NSApplication.shared.unregisterForRemoteNotifications()
+    #endif
+    UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    UNUserNotificationCenter.current().setBadgeCount(0)
+  }
+
   /// Gives Studio the token Apple gave this device.
   func registered(_ token: Data) {
     Task {
       let body = AppPushInput(
         deviceId: Self.device, environment: Self.environment, label: Self.name, token: token.map { String(format: "%02x", $0) }.joined())
-      if await session.perform({ _ = try await session.send(API.postPushApp(body: body)) }) {
+      let turned = turning
+      turning = false
+      // Only the person turning it on hears of a failure; the app registering again tries at its next launch.
+      let send = { _ = try await self.session.send(API.postPushApp(body: body)) }
+      guard turned else { return _ = try? await send() }
+      if await session.perform(send) {
         status = .on
         // An account starts hearing of nothing, which would leave a device turned on silent.
-        if turning, let events, ![events.chatReply, events.dreamPaused, events.dreamQuota, events.jobDone, events.jobFailed].contains(true) {
+        if let events, ![events.chatReply, events.dreamPaused, events.dreamQuota, events.jobDone, events.jobFailed].contains(true) {
           await choose { ($0.jobDone, $0.jobFailed) = (true, true) }
         }
-        turning = false
       }
     }
   }
 
   func refused(_ error: Error) {
-    status = .off
+    guard turning else { return }
+    (turning, status) = (false, .off)
     session.problem = "Apple didn't register this device for notifications. \(error.localizedDescription)"
   }
 

@@ -35,7 +35,8 @@ final class AppModel {
         return
       }
     #endif
-    if let saved = try? await SessionStore().all().first {
+    let kept = (try? await SessionStore().all()) ?? []
+    if let saved = kept.first(where: { $0.server.url.absoluteString == address }) ?? kept.first {
       open(StudioAccount(saved))
     } else {
       phase = .signedOut(notice: nil)
@@ -57,16 +58,25 @@ final class AppModel {
     address = server.url.absoluteString
     UserDefaults.standard.set(address, forKey: "server")
     open(StudioAccount(saved))
+    // One left by an earlier install would otherwise be what the widget, shortcuts and Share use.
+    for other in (try? await SessionStore().all()) ?? [] where other.description != saved.description {
+      Task { try? await StudioAccount(other).signOut(from: SessionStore(), device: Notifications.device) }
+    }
   }
 
   /// Signs out here at once; Studio ends the session when it can be reached.
   func signOut() {
-    guard let session else { return }
+    if let session { leave(session, notice: nil) }
+  }
+
+  /// Leaves nothing of the account on this device.
+  private func leave(_ session: Session, notice: String?) {
     session.stop()
-    phase = .signedOut(notice: nil)
+    phase = .signedOut(notice: notice)
+    Notifications.forget()
     Task {
       await Spotlight.forgetAll()
-      try? await session.account.signOut(from: SessionStore())
+      try? await session.account.signOut(from: SessionStore(), device: Notifications.device)
       WidgetCenter.shared.reloadAllTimelines()
     }
   }
@@ -75,9 +85,7 @@ final class AppModel {
     let session = Session(account: account)
     session.ended = { [weak self, weak session] in
       guard let self, let session, self.session === session else { return }
-      session.stop()
-      phase = .signedOut(notice: "You were signed out. Sign in again to continue.")
-      Task { try? await account.signOut(from: SessionStore()) }
+      leave(session, notice: "You were signed out. Sign in again to continue.")
     }
     phase = .signedIn(session)
     session.start()
