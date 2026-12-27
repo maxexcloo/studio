@@ -182,7 +182,7 @@ final class DreamTests: XCTestCase {
     XCTAssertEqual(title, one)
     named("Dislike").tap()
     pause()
-    XCTAssertFalse(sides.label.contains("Guidance") && title == one)
+    XCTAssertNotEqual(title, one)
     app.buttons["Undo"].firstMatch.tap()
     pause()
     XCTAssertEqual(title, one)
