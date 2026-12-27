@@ -66,7 +66,7 @@ struct CompareSetup: View {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
-      .navigationTitle("New Comparison")
+      .navigationTitle("Comparison")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

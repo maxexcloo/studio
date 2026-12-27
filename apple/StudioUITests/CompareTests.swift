@@ -7,6 +7,8 @@ final class CompareTests: XCTestCase {
 
   override func setUp() async throws { continueAfterFailure = false }
 
+  override func tearDown() async throws { keep("last") }
+
   func testCompare() throws {
     open("Comparisons")
     let first = app.scrollViews["comparisons"].buttons.firstMatch
@@ -49,6 +51,48 @@ final class CompareTests: XCTestCase {
     pause()
     keep("compare-split-zoomed")
     app.buttons["Grid"].firstMatch.tap()
+  }
+
+  func testIterate() throws {
+    open("Iterate")
+    let list = app.descendants(matching: .any)["sessions"].firstMatch
+    XCTAssert(list.waitForExistence(timeout: 10))
+    pause()
+    keep("sessions")
+    app.buttons["New Session"].firstMatch.tap()
+    let field = app.descendants(matching: .any)["change"].firstMatch
+    XCTAssert(field.waitForExistence(timeout: 5))
+    keep("session-new")
+    field.tap()
+    field.typeText("a blue boathouse on a jetty\n")
+    pause()
+    keep("session-running")
+    let steps = app.scrollViews["steps"]
+    XCTAssert(steps.buttons.element(boundBy: 1).waitForExistence(timeout: 20))
+    pause(); pause(); pause(); pause()
+    field.tap()
+    field.typeText("at sunset\n")
+    pause()
+    keep("session-changing")
+    pause(); pause(); pause(); pause(); pause(); pause()
+    keep("session-changed")
+    app.buttons["Step Actions"].firstMatch.tap()
+    pause()
+    keep("session-menu")
+    app.buttons["Vary"].firstMatch.tap()
+    pause()
+    keep("session-vary")
+    app.buttons["Generate"].firstMatch.tap()
+    pause()
+    keep("session-varying")
+    pause(); pause(); pause(); pause(); pause(); pause()
+    keep("session-varied")
+    app.buttons["Iterate Actions"].firstMatch.tap()
+    app.buttons["Rename…"].firstMatch.tap()
+    app.textFields["Title"].firstMatch.typeText(" Renamed")
+    app.buttons["Rename"].firstMatch.tap()
+    pause()
+    keep("session-renamed")
   }
 
   // MARK: Helpers

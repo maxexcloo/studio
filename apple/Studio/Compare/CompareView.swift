@@ -60,7 +60,7 @@ struct CompareView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
       #endif
       .toolbar { toolbar }
-      .safeAreaInset(edge: .bottom) { offer }
+      .overlay(alignment: .bottom) { offer }
       .animation(.snappy, value: next)
       .inspector(isPresented: $details) {
         if let item = selected?.media { DetailsView(item: item).presentationDetents([.medium, .large]) }

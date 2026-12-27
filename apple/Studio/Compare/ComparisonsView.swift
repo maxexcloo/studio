@@ -16,20 +16,10 @@ struct ComparisonsView: View {
 
   var body: some View {
     let list = list
-    ScrollView {
-      if width > 0 {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns), spacing: 20) {
-          ForEach(list.items) { item in
-            Button { item.comparisonId.map { router.open(.comparison($0)) } } label: { cell(item) }
-              .buttonStyle(.plain)
-              .onAppear { list.reached(item.id) }
-          }
-        }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-      }
+    // Measured around the scroll view, which is only as wide as what it holds.
+    GeometryReader { space in
+      grid(list).onChange(of: space.size.width, initial: true) { width = space.size.width }
     }
-    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     .overlay {
       if list.items.isEmpty {
         switch list.state {
@@ -60,6 +50,22 @@ struct ComparisonsView: View {
       if list.state == .ready { await list.reload() } else { await list.load() }
     }
     .refreshable { await list.reload() }
+  }
+
+  private func grid(_ list: MediaList) -> some View {
+    ScrollView {
+      if width > 0 {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns), spacing: 20) {
+          ForEach(list.items) { item in
+            Button { item.comparisonId.map { router.open(.comparison($0)) } } label: { cell(item) }
+              .buttonStyle(.plain)
+              .onAppear { list.reached(item.id) }
+          }
+        }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+      }
+    }
     .accessibilityIdentifier("comparisons")
   }
 

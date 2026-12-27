@@ -11,6 +11,9 @@ final class Session {
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 
+  /// Iterate's sessions, and the steps being made in them.
+  @ObservationIgnored private(set) lazy var iterate = IterateStore(session: self)
+
   private(set) var me: HttpapiMe?
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.

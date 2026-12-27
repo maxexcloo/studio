@@ -131,8 +131,6 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       }
       frameView.frame = CGRect(x: 0, y: 0, width: sizes.map(\.width).max()!, height: sizes.map(\.height).max()!)
       scroll.contentSize = frameView.frame.size
-      line.bounds = CGRect(x: 0, y: 0, width: 2, height: bounds.height)
-      line.subviews.first?.center = CGPoint(x: 1, y: bounds.height / 2)
       place()
     }
 
@@ -146,7 +144,11 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       for half in [left, right] { (half.center, half.transform) = (centre, scale) }
       let edge = divider * bounds.width
       pane.frame = CGRect(x: 0, y: 0, width: edge, height: bounds.height)
-      line.center = CGPoint(x: edge, y: bounds.midY)
+      // The line covers the pictures, not the space around them.
+      let covered = CGRect(x: 0, y: centre.y - scroll.contentSize.height / 2, width: 2, height: scroll.contentSize.height)
+        .intersection(CGRect(x: 0, y: 0, width: 2, height: bounds.height))
+      line.bounds.size = CGSize(width: 2, height: covered.height)
+      line.center = CGPoint(x: edge, y: covered.midY)
       let percent = Int((scroll.zoomScale * 100).rounded())
       if control.percent != percent { control.percent = percent }
     }
@@ -286,6 +288,7 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
     private let right = Half()
     private let pane = CALayer()
     private let line = CALayer()
+    private let grip = CALayer()
     private var divider = 0.5
     private var zoom = 1.0
     /// How far the pictures' centre is from the view's.
@@ -305,6 +308,10 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       line.shadowOpacity = 0.5
       line.shadowRadius = 4
       line.shadowOffset = .zero
+      grip.backgroundColor = .white
+      grip.bounds.size = CGSize(width: 10, height: 36)
+      grip.cornerRadius = 5
+      line.addSublayer(grip)
       pane.addSublayer(left)
       for part in [right, pane, line] { layer?.addSublayer(part) }
     }
@@ -341,7 +348,12 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       let edge = divider * bounds.width
       pane.position = .zero
       pane.bounds = CGRect(x: 0, y: 0, width: edge, height: bounds.height)
-      line.frame = CGRect(x: edge - 1, y: 0, width: 2, height: bounds.height)
+      // The line covers the pictures, not the space around them.
+      let covered = CGRect(
+        x: edge - 1, y: bounds.midY + offset.y - sizes.map(\.height).max()! * zoom / 2, width: 2, height: sizes.map(\.height).max()! * zoom
+      ).intersection(CGRect(x: edge - 1, y: 0, width: 2, height: bounds.height))
+      line.frame = covered
+      grip.position = CGPoint(x: 1, y: covered.height / 2)
       CATransaction.commit()
       let percent = Int((zoom * 100).rounded())
       if control.percent != percent { control.percent = percent }

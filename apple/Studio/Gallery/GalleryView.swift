@@ -96,7 +96,7 @@ struct GalleryView: View {
   @ToolbarContentBuilder private func toolbar(_ list: MediaList) -> some ToolbarContent {
     if let selection {
       ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItemGroup(placement: .primaryAction) { SelectionActions(ids: selection.sorted(by: >), deleting: $deleting) }
+      ToolbarItemGroup(placement: .primaryAction) { SelectionActions(ids: selection.sorted(by: >), compares: query.kind == .image, deleting: $deleting) }
       ToolbarItem(placement: .principal) {
         Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline)
       }
@@ -204,6 +204,7 @@ private struct SelectionActions: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let ids: [Int]
+  let compares: Bool
   @Binding var deleting: [Int]?
 
   var body: some View {
@@ -212,6 +213,9 @@ private struct SelectionActions: View {
     Button("Dislike", systemImage: "hand.thumbsdown") { Task { await session.rate(ids, .hide) } }
       .disabled(ids.isEmpty)
     Menu("More", systemImage: "ellipsis") {
+      if compares, session.has(plugin: "compare"), ids.count > 1 {
+        Button("Compare", systemImage: "rectangle.split.2x1") { Task { await session.compare(ids) } }
+      }
       Button("Add to Collection…", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }
       Button("Delete", systemImage: "trash", role: .destructive) { deleting = ids }
     }

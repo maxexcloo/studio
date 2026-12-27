@@ -88,6 +88,9 @@ struct ItemMenu<Opening: View, Making: View>: View {
         Button(item.kind == "video" ? "Extend…" : "Animate…", systemImage: "film") { create(.animate(item.id)) }
         Button("Edit…", systemImage: "paintbrush") { create(.edit(item.id)) }
       }
+      if item.kind == "image", !item.prompt.isEmpty {
+        Button("Continue in Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) }
+      }
       Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
       making
     }
