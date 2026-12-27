@@ -25,7 +25,10 @@ export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (view: () => DeckView) =>
   useQuery(() => ({
     ...dreamQueries.cards(view()),
-    select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
+    select: (r) =>
+      view().status === "discarded"
+        ? (r.cards ?? [])
+        : (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
 /** What the deck's ready cards differ by, for its Filters. */
 export const useDeckFacets = (view: () => DeckView) =>
@@ -104,15 +107,25 @@ function inLane(key: string, request: () => Promise<unknown>) {
   return sent;
 }
 function send(card: DreamCard, by: number, request: () => Promise<unknown>) {
-  const change: Change = { id: card.id, kind: card.kind as DreamKind, by, made: performance.now() };
-  setChanges((all) => [...all, change]);
+  const delta = card.status === "ready" ? by : 0;
+  const change: Change = {
+    id: card.id,
+    kind: card.kind as DreamKind,
+    by: delta,
+    made: performance.now(),
+  };
+  if (delta !== 0) setChanges((all) => [...all, change]);
   return inLane(`card:${card.id}`, request).then(
     () => {
       change.settled = performance.now();
       void queryClient.invalidateQueries({ queryKey: dreamKeys.count });
+      if (card.status !== "ready") {
+        void queryClient.invalidateQueries({ queryKey: dreamKeys.cards });
+        void queryClient.invalidateQueries({ queryKey: dreamKeys.past });
+      }
     },
     (error: unknown) => {
-      setChanges((all) => all.filter((c) => c !== change));
+      if (delta !== 0) setChanges((all) => all.filter((c) => c !== change));
       throw error;
     },
   );

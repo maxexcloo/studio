@@ -26,9 +26,10 @@ type Kind = (typeof KINDS)[number];
 /** Names models and LoRAs by their records, as limits show them. */
 export function useLimitNames(): LimitNames {
   const model = useModelNameOrId(),
+    models = useLibraryItems(() => "models"),
     loras = useLibraryItems(() => "loras");
   return {
-    model,
+    model: (id) => models.data?.find((m) => m.id === id)?.name || model(id),
     lora: (id) => loras.data?.find((l) => l.id === id)?.name ?? id,
   };
 }

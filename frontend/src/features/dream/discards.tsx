@@ -18,6 +18,7 @@ import { More } from "../../ui/load-more";
 import { Menu, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { ShowMenu } from "../../ui/show-menu";
+import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { Grid } from "../gallery/grid";
 import type { Cell } from "../gallery/layout";
@@ -54,6 +55,7 @@ export function Discards() {
   const prefs = usePreferences(),
     models = useModels();
   const [confirming, setConfirming] = createSignal(false);
+  const [includeUnreviewed, setIncludeUnreviewed] = createSignal(false);
   const ids = createMemo(() =>
     past.data.pages.flatMap((p) => p.results ?? []).map((r) => r.mediaId),
   );
@@ -73,6 +75,11 @@ export function Discards() {
           .flatMap((r) => (r.reason ? [[r.mediaId, REASONS[r.reason as Reason]] as const] : [])),
       ),
   );
+  const unreviewedCount = createMemo(() => {
+    const setAside = reasons();
+    return cells().filter((c) => c.type === "media" && setAside.has(c.item.id) && !c.item.viewedAt)
+      .length;
+  });
   // The layer's section scrolls on desktop and the window on a phone.
   let root!: HTMLDivElement;
   const [pane, setPane] = createSignal<HTMLElement>();
@@ -111,7 +118,10 @@ export function Discards() {
                 icon: <Icon of={Trash2} />,
                 danger: true,
                 disabled: !ids().length,
-                onSelect: () => setConfirming(true),
+                onSelect: () => {
+                  setIncludeUnreviewed(false);
+                  setConfirming(true);
+                },
               },
             ]}
           />
@@ -158,9 +168,25 @@ export function Discards() {
         title="Delete All Discards"
         action="Delete"
         danger
-        onConfirm={() => purge.mutate()}
+        onConfirm={() => purge.mutate(includeUnreviewed())}
       >
-        Discarded results are permanently deleted. Kept ones stay.
+        <Show
+          when={unreviewedCount() > 0}
+          fallback={<p>Discarded results are permanently deleted. Kept ones stay.</p>}
+        >
+          <div class="space-y-3">
+            <p>
+              Reviewed discards are permanently deleted. Kept results and unreviewed results set
+              aside by Dream stay.
+            </p>
+            <SwitchRow
+              label="Also Delete Unreviewed"
+              hint={`${unreviewedCount()} set aside by Dream have not been reviewed yet.`}
+              checked={includeUnreviewed()}
+              onChange={setIncludeUnreviewed}
+            />
+          </div>
+        </Show>
       </Confirm>
     </div>
   );

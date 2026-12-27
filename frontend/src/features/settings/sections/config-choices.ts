@@ -7,6 +7,7 @@ import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { byName } from "../../../lib/sort";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
+import { useLibraryItems } from "../../../queries/library";
 import {
   answered,
   localModel,
@@ -96,6 +97,7 @@ const zones = () =>
 export function useSettingChoices(list: () => PluginAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
+  const libraryModels = useLibraryItems(() => "models");
   const embedders = useCloud(cloudQueries.embedders, { data: null });
   const chat = useChatModelLists();
   // One map for every row, rebuilt only when a setting or a model list changes.
@@ -151,9 +153,10 @@ export function useSettingChoices(list: () => PluginAppSetting[]) {
         for (const v of current)
           if (!offered.some((m) => m.id === v)) {
             const known = answered(models).find((m) => m.id === v);
+            const libName = libraryModels.data?.find((m) => m.id === v)?.name;
             offered.push({
               id: v,
-              name: known?.name ?? chat.name(v) ?? v,
+              name: known?.name ?? libName ?? chat.name(v) ?? v,
               state: known?.state ?? "",
               cloud: !known,
               family: known ? (known.familyName ?? "Other") : "Cloud",
