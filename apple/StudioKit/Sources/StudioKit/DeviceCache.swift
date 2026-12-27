@@ -5,6 +5,8 @@ public actor DeviceCache {
   private let itemFiles: FileStore
   private let chatFiles: FileStore
   private let jobFiles: FileStore
+  /// The last event taken, which the next waits for: two changing one chat at once would lose the first's change.
+  private var last: Task<Void, Never>?
 
   init(directory: URL) {
     itemFiles = FileStore(directory: directory.appending(path: "items", directoryHint: .isDirectory), limit: 8 << 20)
@@ -55,6 +57,16 @@ public actor DeviceCache {
 
   /// Drops what an event deleted and updates what it changed, if it is kept.
   public func apply(_ event: StudioEvent) async {
+    let before = last
+    let taking = Task {
+      await before?.value
+      await take(event)
+    }
+    last = taking
+    await taking.value
+  }
+
+  private func take(_ event: StudioEvent) async {
     switch event {
     case .mediaDeleted(let removed): await itemFiles.remove(String(removed.id))
     case .galleryPurged(let removed): for id in removed.ids { await itemFiles.remove(String(id)) }
@@ -62,6 +74,11 @@ public actor DeviceCache {
       if itemFiles.read(String(item.id)) != nil { await save([item]) }
     case .chatConversationDeleted(let removed): await chatFiles.remove(fileName(removed.id))
     case .chatConversationChanged(let conversation): await change(conversation.id) { $0.conversation = conversation }
+    case .chatTurn(let turn):
+      await change(turn.conversationId) { chat in
+        guard chat.conversation.turn == turn.turn else { return }
+        (chat.conversation.status, chat.conversation.error) = (turn.status, turn.error)
+      }
     case .chatMessage(let new):
       await change(new.conversationId) { chat in
         if let place = chat.messages.firstIndex(where: { $0.id == new.message.id }) {
