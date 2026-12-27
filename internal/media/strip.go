@@ -1,9 +1,12 @@
 package media
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
+	"image/jpeg"
 	"io"
+	"os"
 )
 
 // StripMetadata gives a PNG, JPEG, WebP or GIF without the metadata tools and cameras write into it
@@ -126,8 +129,20 @@ func (k *keptRanges) jpeg(size int64) {
 // orientationSegment is a JPEG EXIF segment holding only the orientation tiff has, when that
 // turns the picture.
 func orientationSegment(tiff []byte) []byte {
-	if len(tiff) < 8 {
+	turn := orientation(tiff)
+	if turn == 0 {
 		return nil
+	}
+	// One directory with one entry: orientation, a short, counted once.
+	return []byte{0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8,
+		0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0}
+}
+
+// orientation is how EXIF says a picture turns to stand upright, from 2 to 8; 0 leaves it as it is.
+// From 5 on, its width and height change places.
+func orientation(tiff []byte) byte {
+	if len(tiff) < 8 {
+		return 0
 	}
 	var order binary.ByteOrder = binary.BigEndian
 	if string(tiff[:2]) == "II" {
@@ -135,20 +150,47 @@ func orientationSegment(tiff []byte) []byte {
 	}
 	directory := int64(order.Uint32(tiff[4:]))
 	if directory+2 > int64(len(tiff)) {
-		return nil
+		return 0
 	}
 	for entry, n := directory+2, int(order.Uint16(tiff[directory:])); n > 0 && entry+12 <= int64(len(tiff)); entry, n = entry+12, n-1 {
 		if order.Uint16(tiff[entry:]) != 0x0112 {
 			continue
 		}
 		if turn := order.Uint16(tiff[entry+8:]); turn >= 2 && turn <= 8 {
-			// One directory with one entry: orientation, a short, counted once.
-			return []byte{0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8,
-				0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, byte(turn), 0, 0, 0, 0, 0, 0}
+			return byte(turn)
 		}
-		return nil
+		return 0
 	}
-	return nil
+	return 0
+}
+
+// jpegSize is a JPEG's size as it is seen, upright.
+func jpegSize(path string) (width, height int, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer file.Close()
+	size, err := jpeg.DecodeConfig(bufio.NewReader(file))
+	if err != nil {
+		return 0, 0, err
+	}
+	var header [10]byte
+	for offset := int64(2); ; {
+		if n, _ := file.ReadAt(header[:], offset); n < len(header) || header[0] != 0xff || header[1] == 0xda || header[1] == 0xd9 {
+			return size.Width, size.Height, nil
+		}
+		length := int64(binary.BigEndian.Uint16(header[2:]))
+		if header[1] == 0xe1 && string(header[4:]) == "Exif\x00\x00" {
+			tiff := make([]byte, max(0, length-8))
+			_, _ = file.ReadAt(tiff, offset+10)
+			if orientation(tiff) >= 5 {
+				return size.Height, size.Width, nil
+			}
+			return size.Width, size.Height, nil
+		}
+		offset += 2 + length
+	}
 }
 
 // webp drops a WebP's EXIF and XMP chunks, and says so in its header and its size.
