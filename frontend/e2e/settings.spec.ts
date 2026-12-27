@@ -457,7 +457,7 @@ test("Models holds the default models, picked as the composer picks one @shared"
   await open(page, "/settings/models");
   // The picker sits in the row its label names.
   await page
-    .getByText("Model: Images", { exact: true })
+    .getByText("Image Model", { exact: true })
     .first()
     .locator("xpath=../..")
     .getByRole("button")

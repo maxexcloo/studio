@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
@@ -26,6 +27,8 @@ type ModelProps = {
   account?: boolean;
   /** Leaves out the counts and lengths. */
   modelsOnly?: boolean;
+  /** Extra image rows placed right after Image Model so image settings stay grouped A–Z. */
+  afterImages?: JSX.Element;
 };
 
 /**
@@ -69,22 +72,15 @@ export function DefaultRows(props: ModelProps) {
       <ModelRow
         {...props}
         name="imageModel"
-        label="Model: Images"
+        label="Image Model"
         hint="New images start on this model."
         models={media.known("image")}
         automatic={firstReady(media.known("image"))?.id}
       />
+      {props.afterImages}
       <Show when={hasPlugin(me, "chat")}>
         <TextModelRow {...props} />
       </Show>
-      <ModelRow
-        {...props}
-        name="videoModel"
-        label="Model: Videos"
-        hint="New videos and Animate start on this model."
-        models={media.known("video")}
-        automatic={firstReady(media.known("video"))?.id}
-      />
       <Show when={!props.modelsOnly}>
         <Row
           label="Video Length"
@@ -108,6 +104,14 @@ export function DefaultRows(props: ModelProps) {
           />
         </Row>
       </Show>
+      <ModelRow
+        {...props}
+        name="videoModel"
+        label="Video Model"
+        hint="New videos and Animate start on this model."
+        models={media.known("video")}
+        automatic={firstReady(media.known("video"))?.id}
+      />
     </>
   );
 }
@@ -158,7 +162,7 @@ function TextModelRow(props: ModelProps) {
     <ModelRow
       {...props}
       name="textModel"
-      label="Model: Text"
+      label="Text Model"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
       automatic={ready(props.account ? text : automatic)}

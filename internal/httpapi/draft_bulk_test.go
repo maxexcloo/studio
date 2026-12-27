@@ -21,12 +21,12 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
 
-	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
 
-	// A bulk image run (count > 1) drafts down to ~1K.
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","count":2,"size":"1536x1536"}}`, nil, 202).Body.Close()
+	// A bulk image run meeting the threshold (count >= 10) drafts down to ~1K.
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","count":10,"size":"1536x1536"}}`, nil, 202).Body.Close()
 	var bulk store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 2 {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
 	draft, err := f.DB.Media(t.Context(), 1, bulk.Results[0].ID)
@@ -34,12 +34,15 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 		t.Fatalf("bulk draft should scale to 1K: %+v %v", draft.Settings.Size, err)
 	}
 
-	// A single-image run keeps its requested resolution.
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a lone gum tree","count":1,"size":"1536x1536"}}`, nil, 202).Body.Close()
-	singleID := doneResult(t, events)
-	single, err := f.DB.Media(t.Context(), 1, singleID)
+	// A run below the threshold keeps its requested resolution.
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a pair of gum trees","count":2,"size":"1536x1536"}}`, nil, 202).Body.Close()
+	var small store.Job
+	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &small); err != nil || len(small.Results) != 2 {
+		t.Fatalf("small run job: %+v %v", small, err)
+	}
+	single, err := f.DB.Media(t.Context(), 1, small.Results[0].ID)
 	if err != nil || single.Settings.Size != "1536x1536" {
-		t.Fatalf("single image should keep full size: %+v %v", single.Settings.Size, err)
+		t.Fatalf("run below threshold should keep full size: %+v %v", single.Settings.Size, err)
 	}
 
 	// Liking a bulk draft queues one upscale attached to the item.
@@ -92,10 +95,10 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 
-	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkImages":"remake"}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"red cliffs","count":2,"seed":42}}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"remake"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"red cliffs","count":10,"seed":42}}`, nil, 202).Body.Close()
 	var bulk store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 2 {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
 	draft, err := f.DB.Media(t.Context(), 1, bulk.Results[0].ID)
@@ -125,10 +128,10 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	events2 := apitest.Stream(t, f2, "")
 	apitest.Request(t, f2, "GET", "/api/models", "", nil, 200).Body.Close()
 
-	apitest.Request(t, f2, "PATCH", "/api/preferences", `{"draftBulkImages":"remake"}`, nil, 200).Body.Close()
-	apitest.Request(t, f2, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"sand dunes","count":2}}`, nil, 202).Body.Close()
+	apitest.Request(t, f2, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"remake"}`, nil, 200).Body.Close()
+	apitest.Request(t, f2, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"sand dunes","count":10}}`, nil, 202).Body.Close()
 	var bulk2 store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &bulk2); err != nil || len(bulk2.Results) != 2 {
+	if err := json.Unmarshal(apitest.EventOf(t, events2, "job.done").Data, &bulk2); err != nil || len(bulk2.Results) != 10 {
 		t.Fatalf("1K bulk draft job: %+v %v", bulk2, err)
 	}
 	apitest.Request(t, f2, "PUT", fmt.Sprintf("/api/media/%d/verdict", bulk2.Results[0].ID), `{"verdict":"star"}`, nil, 200).Body.Close()

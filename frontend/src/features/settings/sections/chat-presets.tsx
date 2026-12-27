@@ -32,24 +32,31 @@ const THINKING = [{ value: "", label: "Default" }, { value: "off", label: "Off" 
 /** Medium is a chat's Variety until it is changed, which is saved as none. */
 const VARIETY = LEVELS.map((l) => (l.value === "medium" ? { ...l, value: "" } : l));
 
-/** Settings › Chat's presets: the account's own to change, and everyone's, which it only uses. */
+/** Settings › Chat's presets: the account's own to create and change, and everyone's, which it only uses. */
 export function OwnPresets() {
   const preferences = usePreferences();
   const save = useSavePreferences();
   const everyones = useSharedPresets();
+  const saveShared = useSaveSharedPreset();
   const own = () => preferences.data?.chatPresets ?? [];
-  const all = () => mergePresets(own(), ready(everyones));
+  const shared = () => ready(everyones) ?? [];
+  const all = () => mergePresets(own(), shared());
   return (
-    <Show when={all().length}>
-      <Presets
-        presets={all()}
-        names={own()}
-        onSave={(preset, saved) => save.mutate({ chatPresets: withPreset(own(), preset, saved) })}
-        onDelete={(name) =>
-          void save.mutate({ chatPresets: own().filter((p) => p.name !== name) }).catch(() => {})
-        }
-      />
-    </Show>
+    <Presets
+      creates
+      offers
+      presets={all()}
+      names={own()}
+      sharedNames={shared()}
+      onSave={(preset, saved, everyone) =>
+        everyone
+          ? saveShared.mutate({ preset })
+          : save.mutate({ chatPresets: withPreset(own(), preset, saved) })
+      }
+      onDelete={(name) =>
+        void save.mutate({ chatPresets: own().filter((p) => p.name !== name) }).catch(() => {})
+      }
+    />
   );
 }
 
@@ -82,8 +89,11 @@ function Presets(props: {
   presets: Preset[];
   /** Those a preset saved here shares its names with. */
   names: StoreChatPreset[];
+  /** Server-wide presets to check for name clashes when offering a new preset to everyone. */
+  sharedNames?: StoreChatPreset[];
   creates?: boolean;
-  onSave: (preset: StoreChatPreset, saved?: string) => Promise<unknown>;
+  offers?: boolean;
+  onSave: (preset: StoreChatPreset, saved?: string, everyone?: boolean) => Promise<unknown>;
   onDelete: (name: string) => void;
 }) {
   const models = useChatModels();
@@ -142,10 +152,16 @@ function Presets(props: {
           <PresetForm
             title={editing() ? "Edit Preset" : "New Preset"}
             preset={editing() ?? { name: "", model: "" }}
-            refuse={(name) => taken(props.names, editing()?.name)(name)}
+            offers={props.offers && !editing()}
+            refuse={(name, everyone) =>
+              taken(
+                everyone ? (props.sharedNames ?? props.names) : props.names,
+                editing()?.name,
+              )(name)
+            }
             open={open()}
             onDone={() => setOpen(false)}
-            onSave={(preset) => props.onSave(preset, editing()?.name)}
+            onSave={(preset, everyone) => props.onSave(preset, editing()?.name, everyone)}
           >
             {(preset, set) => <SetupFields preset={preset} onChange={set} />}
           </PresetForm>

@@ -35,9 +35,10 @@ type Preferences struct {
 	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
 	// unset means off.
 	CompactDays *bool `json:"compactDays,omitempty" tool:"Let short gallery days share a row."`
-	// DraftBulkImages creates bulk image runs (more than one image) at ~1K and queues a higher-res
-	// version when a result is liked: off, upscale or remake; unset means off.
-	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"Create bulk image runs at ~1K and upgrade liked results: off, upscale or remake."`
+	// DraftBulkImages chooses how liked bulk draft images upgrade: upscale (default when DraftBulkMin > 0) or remake.
+	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"How liked bulk draft images upgrade: upscale or remake."`
+	// DraftBulkMin is the minimum number of images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80.
+	DraftBulkMin *int `json:"draftBulkMin,omitempty" tool:"Minimum images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80."`
 	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
 	// means on.
 	EnterToGenerate *bool `json:"enterToGenerate,omitempty" tool:"Enter sends the composer's prompt."`
@@ -252,10 +253,26 @@ func (Motion) Choices() []Motion {
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
+// DraftThreshold returns the minimum image count to draft at ~1K (0 when off) and the upgrade mode.
+func (p Preferences) DraftThreshold() (int, DraftMode) {
+	if p.DraftBulkMin == nil || *p.DraftBulkMin <= 0 {
+		return 0, DraftModeOff
+	}
+	mode := DraftModeUpscale
+	if p.DraftBulkImages != nil && *p.DraftBulkImages == DraftModeRemake {
+		mode = DraftModeRemake
+	}
+	return *p.DraftBulkMin, mode
+}
+
+func draftMinValid(v *int) bool {
+	return v == nil || *v == 0 || *v == 10 || *v == 20 || *v == 40 || *v == 80
+}
+
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
-		choice(p.DraftBulkImages) && choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
+		choice(p.DraftBulkImages) && draftMinValid(p.DraftBulkMin) && choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
 		choice(p.TileDifferences) && (p.TileDifferences == nil || *p.TileDifferences != TileShowHover)
 }
 

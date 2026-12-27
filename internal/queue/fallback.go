@@ -93,7 +93,7 @@ const unenhanced = "off"
 // defaults apply, and reports whether the model can take it.
 func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
 	job.Enhance = cmp.Or(job.Enhance, unenhanced)
-	moved, err := q.prepare(ctx, a, job, false)
+	moved, err := q.prepare(ctx, a, job, 0)
 	if err != nil {
 		return job, false
 	}
