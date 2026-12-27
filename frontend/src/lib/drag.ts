@@ -302,7 +302,14 @@ const PULL_IGNORE = "input, textarea, select, [contenteditable], [data-no-pull]"
  */
 export function pullDown(
   el: HTMLElement,
-  h: { start: () => void; move: (d: Drag) => void; end: (d: Drag) => void; cancel: () => void },
+  h: {
+    /** Whether a finger down on `target` may pull; any may without it. */
+    from?: (target: Element) => boolean;
+    start: () => void;
+    move: (d: Drag) => void;
+    end: (d: Drag) => void;
+    cancel: () => void;
+  },
   signal?: AbortSignal,
 ) {
   let press: AbortController | undefined,
@@ -369,7 +376,8 @@ export function pullDown(
     "touchstart",
     (e) => {
       if (e.touches.length !== 1) return cancel();
-      if ((e.target as Element | null)?.closest(PULL_IGNORE) || !atTop(e.target)) return;
+      const on = e.target as Element | null;
+      if (on?.closest(PULL_IGNORE) || (on && h.from?.(on) === false) || !atTop(on)) return;
       const t = e.touches[0]!;
       x0 = t.clientX;
       y0 = t.clientY;

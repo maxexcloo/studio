@@ -33,6 +33,8 @@ import {
 } from "lucide";
 import { type Component, lazy } from "solid-js";
 
+import { keys, settingsKeys } from "../../data/core";
+
 export type Section = {
   id: string;
   title: string;
@@ -55,6 +57,8 @@ export type Section = {
   plugins?: string[];
   /** Hidden on touch screens, which have no keyboard to use it with. */
   keyboard?: boolean;
+  /** What it shows that events don't keep current: read again each time it shows and the window comes back. */
+  reads?: readonly (readonly string[])[];
   view: Component;
 };
 
@@ -306,6 +310,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: ChartColumn,
     toolbar: true,
+    reads: [settingsKeys.usage],
     view: lazy(() => import("./sections/usage")),
   },
   {
@@ -314,6 +319,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: Server,
     toolbar: true,
+    reads: [settingsKeys.jobs, settingsKeys.cards, keys.services],
     view: lazy(() => import("./sections/workers")),
   },
   {
