@@ -262,11 +262,16 @@ func (r *Reporter) SaveFrom(ctx context.Context, record store.Media, open func()
 	})
 }
 
-// Kept has drop delete the generator's copy of the result once Studio has kept its own.
+// Kept has drop delete the generator's copy of the result once Studio has kept its own, which for a
+// long clip's part it has already.
 func (r *Reporter) Kept(drop func(context.Context) error) {
 	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	if r.parts > 0 {
+		r.queue.dropRemote(r.run.job.ID, drop)
+		return
+	}
 	r.run.kept = drop
-	r.run.mu.Unlock()
 }
 
 // stage adds a result to the run's batch, a PNG with its prompt and settings written into it as

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -91,7 +92,15 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		if kept, _ := os.ReadDir(filepath.Dir(q.files.PartsDir(job.ID))); len(kept) != 0 {
 			t.Errorf("%d jobs kept their parts", len(kept))
 		}
-		fleet.sent = nil
+		for deadline := time.Now().Add(5 * time.Second); fleet.deletes < len(sent) && time.Now().Before(deadline); {
+			fleet.mu.Unlock()
+			time.Sleep(5 * time.Millisecond)
+			fleet.mu.Lock()
+		}
+		if fleet.deletes != len(sent) {
+			t.Errorf("%d of %d kept parts were deleted from Radiance", fleet.deletes, len(sent))
+		}
+		fleet.sent, fleet.deletes = nil, 0
 	}
 	admitted, err := q.Admit(t.Context(), a, job)
 	if err != nil {
@@ -131,8 +140,18 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	}
 	refused, _ := last(t, q, a, admitted)
 	fleet.mu.Lock()
-	defer fleet.mu.Unlock()
-	if refused.Status != "failed" || refused.Error != safety.ErrRefused.Error() || len(fleet.sent) != 0 {
-		t.Errorf("a refused part: %s (%q) with %d requests sent", refused.Status, refused.Error, len(fleet.sent))
+	sent := len(fleet.sent)
+	fleet.mu.Unlock()
+	if refused.Status != "failed" || refused.Error != safety.ErrRefused.Error() || sent != 0 {
+		t.Errorf("a refused part: %s (%q) with %d requests sent", refused.Status, refused.Error, sent)
+	}
+
+	// Parts nobody could write fail the job, in Studio's own words.
+	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	if admitted, err = q.Admit(t.Context(), a, job); err != nil {
+		t.Fatal(err)
+	}
+	if unwritten, _ := last(t, q, a, admitted); unwritten.Status != "failed" || unwritten.Error != errUnwrittenParts.Text {
+		t.Errorf("unwritten parts: %s (%q)", unwritten.Status, unwritten.Error)
 	}
 }

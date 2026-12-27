@@ -38,7 +38,7 @@ func SetClipParts(params map[string]json.RawMessage, parts []ClipPart) {
 	params[partsField], _ = json.Marshal(parts)
 }
 
-var errUnwrittenParts = errors.New("Studio couldn't write what happens in each part of this clip. Try again, or choose a shorter length.")
+var errUnwrittenParts = Reason{Text: "Studio couldn't write what happens in each part of this clip — try again, or choose a shorter length"}
 
 // hasSong reports a job set to a song, which Radiance plays through a long clip itself.
 func hasSong(job store.Job) bool {
@@ -108,7 +108,8 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	if err != nil {
 		return err
 	}
-	if err := files.SavePartsPlan(job.ID, plan); err != nil {
+	keep := func(save func() error) error { return reporter.queue.keep(ctx, reporter.run, save) }
+	if err := keep(func() error { return files.SavePartsPlan(job.ID, plan) }); err != nil {
 		return err
 	}
 	made, err := files.Parts(job.ID)
@@ -120,8 +121,12 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 		id = ""
 	}
 	for i := len(made); i < len(parts); i++ {
-		part, sent, err := p.part(ctx, reporter.queue, job, request, parts, made)
-		if err != nil {
+		var part store.Job
+		var sent map[string]json.RawMessage
+		if err := keep(func() (err error) {
+			part, sent, err = p.part(ctx, reporter.queue, job, request, parts, made)
+			return err
+		}); err != nil {
 			return err
 		}
 		reporter.part, reporter.parts = i, len(parts)
@@ -148,13 +153,16 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	if err != nil {
 		return err
 	}
-	input, err := files.JoinParts(ctx, made, media.Input{Record: record})
-	if errors.Is(err, media.ErrParts) {
-		return Permanent{err}
-	} else if err != nil {
-		return err
-	}
-	return reporter.Save(ctx, input)
+	// The parts stay on disk, so a join that Studio's storage fails is made again from them.
+	return keep(func() error {
+		input, err := files.JoinParts(ctx, made, media.Input{Record: record})
+		if errors.Is(err, media.ErrParts) {
+			return Permanent{err}
+		} else if err != nil {
+			return err
+		}
+		return reporter.stage(ctx, input)
+	})
 }
 
 // part is the job and request of the part after those made: the first starts as the clip does, and

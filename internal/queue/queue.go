@@ -1042,13 +1042,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.mu.Unlock()
 		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
 		if kept != nil {
-			q.wg.Go(func() {
-				ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
-				defer cancel()
-				if err := kept(ctx); err != nil {
-					slog.Warn("delete a saved result from the generator", "job", job.ID, "error", err)
-				}
-			})
+			q.dropRemote(job.ID, kept)
 		}
 		q.succeeded(job.Model)
 		q.settled(job)
@@ -1234,6 +1228,17 @@ func responseReason(response *radiance.HTTPError) string {
 func hasErr[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
 	return ok
+}
+
+// dropRemote has drop delete the generator's copy of what Studio has kept of a job.
+func (q *Queue) dropRemote(job int64, drop func(context.Context) error) {
+	q.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+		defer cancel()
+		if err := drop(ctx); err != nil {
+			slog.Warn("delete a saved result from the generator", "job", job, "error", err)
+		}
+	})
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
