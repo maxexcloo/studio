@@ -9,7 +9,7 @@ import (
 
 // Today's mix counts the jobs the daily limit counts, by their card's group, so it adds up to
 // Status's number: a comparison's every side, no failed job, no card without a job and none of
-// yesterday's. Only a card whose job has started is on the way, and only a card that failed over a
+// yesterday's. An animation is a new video idea, as pacing counts it. Only a card whose job has started is on the way, and only a card that failed over a
 // day ago lapses: the last card's job failed today.
 func TestTodayCountsTheJobsTheLimitCounts(t *testing.T) {
 	t.Parallel()
@@ -68,7 +68,7 @@ func TestTodayCountsTheJobsTheLimitCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["image"] != (split{New: 2, Comparison: 2}) || got["video"] != (split{Existing: 1}) || used.Used != 4 {
+	if got["image"] != (split{New: 2, Comparison: 2}) || got["video"] != (split{New: 1}) || used.Used != 4 {
 		t.Errorf("today's mix %+v beside %d used", got, used.Used)
 	}
 	if counts.Image.Pending != 1 {
