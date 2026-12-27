@@ -718,6 +718,9 @@ public enum API {
   public static func postAuthLogout() -> StudioRequest<Nothing> {
     StudioRequest("POST", "/api/auth/logout")
   }
+  public static func postAuthToken(body: AuthTokenRequestInput) -> StudioRequest<HttpapiAppToken> {
+    StudioRequest("POST", "/api/auth/token", body: .json(body))
+  }
   public static func postCharacters(body: HttpapiCharacterFieldsInput) -> StudioRequest<StoreCharacter> {
     StudioRequest("POST", "/api/characters", body: .json(body))
   }
@@ -1453,6 +1456,20 @@ public struct AgentMoveInput: Codable, Equatable, Sendable {
     self.from = from
     self.name = name
     self.to = to
+  }
+}
+
+public struct AuthTokenRequestInput: Codable, Equatable, Sendable {
+  public var code: String?
+  public var codeVerifier: String?
+  public var password: String?
+  public var username: String?
+
+  public init(code: String? = nil, codeVerifier: String? = nil, password: String? = nil, username: String? = nil) {
+    self.code = code
+    self.codeVerifier = codeVerifier
+    self.password = password
+    self.username = username
   }
 }
 
@@ -3325,6 +3342,10 @@ public struct HttpapiAccountWorkFormInput: Codable, Equatable, Sendable {
     self.videoModel = videoModel
     self.videoSeconds = videoSeconds
   }
+}
+
+public struct HttpapiAppToken: Codable, Equatable, Sendable {
+  public var token: String
 }
 
 public struct HttpapiBenchmarkFileInput: Codable, Equatable, Sendable {
