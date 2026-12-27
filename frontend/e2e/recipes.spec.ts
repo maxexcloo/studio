@@ -3,10 +3,12 @@ import type { Page } from "@playwright/test";
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { searchFor, tile } from "./helpers";
 
-const chip = (page: Page, name: string) =>
+/** The Model chip, which reads as its model. */
+const chip = (page: Page) =>
   page
     .getByRole("group", { name: "Generation Inputs", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", { name: /Fixture/ })
+    .first();
 
 const item = (page: Page, name: RegExp) => page.getByRole("menuitem", { name }).first();
 
@@ -25,13 +27,13 @@ test("The model picker saves the draft as a recipe and applies one around its pr
   // A dialog or a row picked closes the picker, which can still be sliding away.
   const openRecipes = () =>
     expect(async () => {
-      if (!(await picker.isVisible())) await chip(page, "Model").click({ timeout: 1000 });
+      if (!(await picker.isVisible())) await chip(page).click({ timeout: 1000 });
       await picker.getByRole("button", { name: "Recipes", exact: true }).click({ timeout: 1000 });
       await expect(item(page, /^Save as Recipe…/)).toBeVisible({ timeout: 1000 });
     }).toPass();
   const choose = async (name: string) => {
     await expect(picker).toBeHidden();
-    await chip(page, "Model").click();
+    await chip(page).click();
     await picker.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     await expect(picker).toBeHidden();
   };
@@ -47,7 +49,7 @@ test("The model picker saves the draft as a recipe and applies one around its pr
   await choose("Fixture Inpaint");
   await openRecipes();
   await item(page, new RegExp(`^${kept}`)).click();
-  await expect(chip(page, "Model")).toContainText("Fixture Image");
+  await expect(chip(page)).toContainText("Fixture Image");
   await expect(prompt).toHaveValue("a lighthouse at dusk");
 
   await choose("Fixture Inpaint");
@@ -55,12 +57,12 @@ test("The model picker saves the draft as a recipe and applies one around its pr
   const gone = item(page, new RegExp(`^${lost}`));
   await expect(gone).toHaveAccessibleDescription(/^No longer available/);
   await gone.click();
-  const replace = page.getByRole("alertdialog");
+  const replace = page.getByRole("dialog", { name: "Use the Closest Replacement?" });
   await expect(replace).toContainText(
     "Retired Image is no longer available. The closest replacement uses",
   );
   await replace.getByRole("button", { name: "Use Closest", exact: true }).click();
-  await expect(chip(page, "Model")).not.toContainText("Fixture Inpaint");
+  await expect(chip(page)).not.toContainText("Fixture Inpaint");
   await expect(prompt).toHaveValue("a lighthouse at dusk");
 });
 
