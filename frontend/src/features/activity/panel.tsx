@@ -32,6 +32,7 @@ import { Notices } from "./health";
 import {
   entries,
   groupSections,
+  isHeld,
   linePositions,
   movable,
   movableIds,
@@ -75,13 +76,16 @@ export default function QueuePanel(props: { close: () => void }) {
   const now = useNow(() => ready() && hasWaiting() && !paused());
   const wait = createMemo(() =>
     ready() && hasWaiting() && !paused()
-      ? waitSeconds(jobs.data ?? [], times.data ?? undefined, now(), state.data?.heldGroups ?? [])
+      ? waitSeconds(jobs.data ?? [], times.data ?? undefined, now(), (j) => isHeld(j, state.data))
       : new Map<number, number>(),
   );
   const [opened, setOpened] = createSignal(new Set<number>());
   const ctx: RowContext = {
     get held() {
       return state.data?.heldGroups ?? [];
+    },
+    get heldModels() {
+      return state.data?.heldModels ?? [];
     },
     get line() {
       return line();

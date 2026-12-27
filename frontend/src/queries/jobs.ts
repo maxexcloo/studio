@@ -155,4 +155,13 @@ export const useGroupRetryFailed = write((id: number) =>
     .request("POST /api/queue/groups/{group}/retry-failed", { params: { group: String(id) } })
     .then(refusals),
 );
+/** Runs a run's held models again, on the closest working model when `other` is set. */
+export const useGroupRetryHeld = write(({ group, other }: { group: number; other: boolean }) =>
+  api
+    .request("POST /api/queue/groups/{group}/retry-held", {
+      params: { group: String(group) },
+      body: { switch: other },
+    })
+    .then(refusals),
+);
 export const useGroupClearFailed = group("DELETE /api/queue/groups/{group}/failed");

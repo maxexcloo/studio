@@ -72,6 +72,17 @@ func (a API) retryFailedGroup(ctx context.Context, account store.Account, in gro
 	return outcomes, itemError(err)
 }
 
+type heldForm struct {
+	groupID
+	Switch bool `json:"switch"`
+}
+
+// retryHeld runs a run's held models again, on the closest working model when asked to switch.
+func (a API) retryHeld(ctx context.Context, account store.Account, in heldForm) ([]queue.RetryOutcome, error) {
+	outcomes, err := a.Queue.RetryHeld(ctx, account, in.Group, in.Switch)
+	return outcomes, itemError(err)
+}
+
 func (a API) stopAll(ctx context.Context, account store.Account, _ plugin.None) ([]store.Job, error) {
 	jobs, err := a.Queue.StopAll(ctx, account)
 	return jobs, itemError(err)

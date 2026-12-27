@@ -14,11 +14,13 @@ import {
   useGroupCancelWaiting,
   useGroupClearFailed,
   useGroupRetryFailed,
+  useGroupRetryHeld,
   useGroupStop,
   useMove,
   usePauseGroup,
 } from "../../queries/jobs";
 import { useModelName, useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
@@ -27,7 +29,7 @@ import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
 import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "./drag";
-import { placedBlock, runTitle, type Entry } from "./model";
+import { failure, placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -45,10 +47,13 @@ export function RunGroup(props: {
     stop = useGroupStop(),
     cancelWaiting = useGroupCancelWaiting(),
     retry = useGroupRetryFailed(),
+    retryHeld = useGroupRetryHeld(),
     clear = useGroupClearFailed(),
     move = useMove();
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
+  const heldModels = () =>
+    props.entry.section === "Waiting" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
   // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
   const originThread = useOriginThread();
   const thread = () => {
@@ -265,6 +270,31 @@ export function RunGroup(props: {
           </Show>
         </div>
       </div>
+      <Show when={heldModels().length}>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-9">
+          <For each={heldModels()} keyed={(h) => h.model}>
+            {(h) => (
+              <p class="w-full text-xs text-danger">
+                {`${named(h().model)} failed twice, so the rest wait. ${failure({ kind: props.entry.jobs[0].kind, error: h().error })}`}
+              </p>
+            )}
+          </For>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => retryHeld.mutate({ group: id(), other: false })}
+          >
+            Try Again
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => retryHeld.mutate({ group: id(), other: true })}
+          >
+            Switch Model
+          </Button>
+        </div>
+      </Show>
       <Reveal when={open()}>
         <div
           data-reorder={canReorderChildren() ? "" : undefined}

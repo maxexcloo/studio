@@ -2665,6 +2665,14 @@ export interface StudioRoutes {
     response: Array<QueueRetryOutcome> | null;
     transport: "json";
   };
+  "POST /api/queue/groups/{group}/retry-held": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiHeldFormInput;
+    response: Array<QueueRetryOutcome> | null;
+    transport: "json";
+  };
   "POST /api/queue/retry-failed": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3751,6 +3759,8 @@ export type HttpapiGroupEditInput = { "allModels": boolean; "features": Record<s
 
 export type HttpapiHealth = { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; "radiance": HttpapiRadianceDiagnostic; };
 
+export type HttpapiHeldFormInput = { "switch": boolean; };
+
 export type HttpapiImportFormInput = { "url": string; };
 
 export type HttpapiJobCheck = { "problems": Array<HttpapiSubmitProblem> | null; };
@@ -4169,6 +4179,8 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
+export type StoreHeldModel = { "error": string; "group": number; "model": string; };
+
 export type StoreIDs = { "ids": Array<number> | null; };
 
 export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
@@ -4207,7 +4219,7 @@ export type StorePromptRemoved = { "id"?: string; };
 
 export type StoreProvider = "cloud" | "radiance";
 
-export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
+export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "heldModels": Array<StoreHeldModel> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 

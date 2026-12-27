@@ -119,6 +119,7 @@ test.describe(() => {
           failed: 0,
           held: false,
           heldGroups: [],
+          heldModels: [],
           paused: false,
           queued: 2,
           running: 0,
@@ -317,6 +318,63 @@ test.describe(() => {
     await expect.poll(() => stopped).toBe(true);
   });
 
+  test("A run whose model refused its first jobs offers another model @shared", async ({
+    page,
+  }) => {
+    const job = (id: number, status: string) => ({
+      action: "",
+      createdAt: id,
+      error: status === "failed" ? "num_inference_steps: must be 8 or less" : "",
+      groupId: 70,
+      id,
+      kind: "image",
+      model: "fixture-image",
+      origin: "composer",
+      progress: 0,
+      title: "Harbour at dusk",
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status,
+      updatedAt: id,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({
+        json: { items: [job(71, "failed"), job(72, "failed"), job(73, "queued")] },
+      }),
+    );
+    await page.route("**/api/queue", (route) =>
+      route.fulfill({
+        json: {
+          done: {},
+          failed: 2,
+          held: false,
+          heldGroups: [],
+          heldModels: [
+            { error: "num_inference_steps: must be 8 or less", group: 70, model: "fixture-image" },
+          ],
+          paused: false,
+          queued: 1,
+          running: 0,
+        },
+      }),
+    );
+    let asked: unknown;
+    await page.route("**/api/queue/groups/70/retry-held", (route) => {
+      asked = route.request().postDataJSON();
+      return route.fulfill({ status: 202, json: [] });
+    });
+    const queue = await openActivity(page);
+    await expect(
+      queue.getByText(
+        "Fixture Image failed twice, so the rest wait. This model doesn't take that step count.",
+      ),
+    ).toBeVisible();
+    await queue.getByRole("button", { name: "Switch Model" }).click();
+    await expect.poll(() => asked).toEqual({ switch: true });
+  });
+
   test("An administrator's hold explains itself @shared", async ({ page }) => {
     await page.route("**/api/queue", (route) =>
       route.request().method() === "GET"
@@ -326,6 +384,7 @@ test.describe(() => {
               failed: 0,
               held: true,
               heldGroups: [],
+              heldModels: [],
               paused: false,
               queued: 0,
               running: 0,
