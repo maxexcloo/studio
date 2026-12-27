@@ -44,7 +44,6 @@ func TestMigrationsLeaveACopyFromBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
 	var name string
 	if err := db.QueryRowContext(ctx, "SELECT name FROM accounts").Scan(&name); err != nil || name != "Before" {
 		t.Fatalf("the copy holds %q: %v", name, err)
@@ -52,6 +51,8 @@ func TestMigrationsLeaveACopyFromBefore(t *testing.T) {
 	if applied, err := appliedMigrations(ctx, db, ""); err != nil || applied["137_prompt_history_default_off.sql"] {
 		t.Fatalf("the copy is from after the migration: %v", err)
 	}
+	// Windows can't delete the copy while it is open.
+	db.Close()
 	if err := start(set); err != nil {
 		t.Fatal(err)
 	}
