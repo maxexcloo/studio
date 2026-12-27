@@ -188,6 +188,7 @@ test("Dream video comparison side-picker stays clear of video controls and Dream
   const longReason = `Comparison generated for ${UNBROKEN_URL} testing narrow screen wrapping.`;
   const sideA = {
     ...base,
+    id: seeded.media[0]!,
     kind: "video",
     duration: 5,
     title: UNBROKEN_TITLE,
