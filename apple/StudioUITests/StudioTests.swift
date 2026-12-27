@@ -794,6 +794,8 @@ final class StudioTests: XCTestCase {
     create("A tram crossing a bridge")
     app.descendants(matching: .any)["model"].firstMatch.tap()
     app.buttons["Save as Recipe"].firstMatch.tap()
+    // A name kept from an earlier run is refused.
+    app.alerts.textFields.firstMatch.typeText(" \(Int.random(in: 1000...9999))")
     app.alerts.buttons["Save"].firstMatch.tap()
     let recipe = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fixture' AND NOT label CONTAINS 'Ready'")).firstMatch
     XCTAssert(app.staticTexts["Recipes"].waitForExistence(timeout: 5))
@@ -804,10 +806,11 @@ final class StudioTests: XCTestCase {
     reach("Add LoRA…").tap()
     pause(2)
     keep("loras")
-    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'"))
+    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter' AND NOT label BEGINSWITH 'Like' AND NOT label BEGINSWITH 'Dislike'"))
     if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
     XCTAssert(app.buttons["Suggest LoRAs"].firstMatch.exists)
     app.buttons["Save Stack"].firstMatch.tap()
+    app.alerts.textFields.firstMatch.typeText(" \(Int.random(in: 1000...9999))")
     app.alerts.buttons["Save"].firstMatch.tap()
     XCTAssert(app.staticTexts["Stacks"].waitForExistence(timeout: 5))
     keep("stack")
@@ -857,6 +860,9 @@ final class StudioTests: XCTestCase {
     pause(4)
     keep("reference-photos")
     app.images.matching(NSPredicate(format: "identifier CONTAINS 'PXG'")).firstMatch.tap()
+    pause()
+    // A model that takes several lets several be ticked.
+    app.buttons.matching(identifier: "Add").allElementsBoundByIndex.last { $0.isHittable && $0.isEnabled }?.tap()
     XCTAssert(app.buttons["Change Image to Edit"].firstMatch.waitForExistence(timeout: 15))
     pause(2)
     keep("reference-brought")
