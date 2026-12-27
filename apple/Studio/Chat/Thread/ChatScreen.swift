@@ -50,18 +50,13 @@ private struct ThreadView: View {
 
   @State private var sheets = ThreadSheets()
   @State private var scroll = ThreadScroll()
-  @State private var flash: Int?
 
   var body: some View {
-    ScrollViewReader { proxy in screen(proxy) }
-  }
-
-  private func screen(_ proxy: ScrollViewProxy) -> some View {
     messages
       .overlay { placeholder }
-      .overlay(alignment: .bottom) { NewestPill(thread: thread, scroll: scroll, proxy: proxy).padding(.bottom, 10) }
+      .overlay(alignment: .bottom) { NewestPill(thread: thread, scroll: scroll).padding(.bottom, 10) }
       .safeAreaBar(edge: .bottom, spacing: 0) {
-        MessageBox(thread: thread, box: thread.box, sent: { scroll.follow(proxy) })
+        MessageBox(thread: thread, box: thread.box, sent: { scroll.follow() })
           .frame(maxWidth: 760)
           .padding(.horizontal, 12)
           .padding(.bottom, 8)
@@ -84,153 +79,44 @@ private struct ThreadView: View {
         store.current = thread
       }
       .onDisappear { thread.close() }
-      .onChange(of: thread.isEmpty, initial: true) { jump(proxy) }
+      .onChange(of: thread.rows.isEmpty, initial: true) { jump() }
   }
 
   private var messages: some View {
     GeometryReader { space in
       let width = min(space.size.width - 32, 736)
-      if width > 0 { list(width: width, room: space.size.width).environment(\.messageWidth, width) }
+      if width > 0 { ThreadList(thread: thread, scroll: scroll, width: width, insets: space.safeAreaInsets).ignoresSafeArea() }
     }
-  }
-
-  private func list(width: Double, room: Double) -> some View {
-    ScrollView {
-      VStack(spacing: 0) {
-        EarlierRows(thread: thread, flash: flash)
-        LatestRows(thread: thread, flash: flash)
-        Color.clear.frame(height: 12).id(ThreadScroll.end)
-      }
-      .frame(width: width)
-      .padding(.top, 12)
-      // As wide as the screen from the start, so opening at the end doesn't move it sideways.
-      .frame(width: room)
-    }
-    .accessibilityIdentifier("messages")
-    .modifier(FollowsEnd(scroll: scroll))
-    .scrollDismissesKeyboard(.interactively)
   }
 
   /// Opens at the message a search matched, which shows itself for a moment.
-  private func jump(_ proxy: ScrollViewProxy) {
-    guard !thread.isEmpty, let jump = store.jump, jump.chat == thread.id else { return }
+  private func jump() {
+    guard !thread.rows.isEmpty, let jump = store.jump, jump.chat == thread.id else { return }
     store.jump = nil
-    let row = thread.place(of: jump.message) ?? jump.message
-    scroll.following = false
+    let place = thread.place(of: jump.message) ?? jump.message
     Task {
       try? await Task.sleep(for: .milliseconds(50))
-      proxy.scrollTo(row, anchor: .center)
-      flash = row
+      scroll.show(place, centred: true)
+      scroll.flash = place
       try? await Task.sleep(for: .seconds(1))
-      withAnimation(.easeOut(duration: 1)) { flash = nil }
+      withAnimation(.easeOut(duration: 1)) { scroll.flash = nil }
     }
   }
 
   @ViewBuilder private var placeholder: some View {
     switch thread.state {
-    case .loading where thread.isEmpty: ProgressView("Loading Chat")
+    case .loading where thread.rows.isEmpty: ProgressView("Loading Chat")
     case .failed(let message): LoadFailure(message: message) { await thread.load() }
     case .missing: ContentUnavailableView("Chat Not Found", systemImage: "bubble.left.and.exclamationmark.bubble.right")
     default:
-      if let problem = store.modelProblem, thread.isEmpty {
+      if let problem = store.modelProblem, thread.rows.isEmpty {
         LoadFailure(message: problem) { await store.readModels() }
       } else if store.modelsRead, store.models.isEmpty {
         ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
-      } else if thread.isEmpty, !thread.running {
+      } else if thread.rows.isEmpty, !thread.running {
         ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
       }
     }
-  }
-}
-
-/// The messages before the newest reply, built as they are scrolled to.
-private struct EarlierRows: View {
-  let thread: ChatThread
-  let flash: Int?
-
-  var body: some View {
-    LazyVStack(spacing: 20) { ThreadRows(rows: thread.earlier, flash: flash) }
-  }
-}
-
-/// The newest reply and what follows it, outside the lazy stack so that growing lays out nothing else.
-private struct LatestRows: View {
-  let thread: ChatThread
-  let flash: Int?
-
-  var body: some View {
-    VStack(spacing: 20) {
-      ThreadRows(rows: thread.latest, flash: flash)
-      ThreadTail(thread: thread)
-    }
-    .padding(.top, 20)
-  }
-}
-
-private struct ThreadRows: View {
-  let rows: [ChatRow]
-  let flash: Int?
-
-  var body: some View {
-    ForEach(rows, id: \.place) { row in
-      ChatRowView(row: row).equatable().background(.tint.opacity(flash == row.place ? 0.15 : 0), in: .rect(cornerRadius: 12))
-    }
-  }
-}
-
-/// Where the thread is scrolled to, as little as its parts need: a scroll sets these only as they change,
-/// and only what reads one draws again.
-@Observable
-private final class ThreadScroll {
-  /// The foot of the thread.
-  static let end = "end"
-  /// At the end, so new words push the rest up.
-  var following = true
-  /// Far enough from the end to offer a way back.
-  var away = false
-
-  func follow(_ proxy: ScrollViewProxy) {
-    following = true
-    withAnimation(.snappy) { proxy.scrollTo(Self.end, anchor: .bottom) }
-  }
-}
-
-/// Opens at the end and stays there as it grows; anywhere else, what is being read stays put.
-private struct FollowsEnd: ViewModifier {
-  let scroll: ThreadScroll
-
-  func body(content: Content) -> some View {
-    ScrollViewReader { proxy in
-      content
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.top, for: .alignment)
-        .defaultScrollAnchor(scroll.following ? .bottom : .top, for: .sizeChanges)
-        .onScrollGeometryChange(for: Distance.self) { geometry in
-          let left = Self.left(geometry)
-          return Distance(end: left < 60, far: left > geometry.containerSize.height / 2)
-        } action: { _, now in
-          if now.end {
-            if !scroll.following { scroll.following = true }
-          } else if scroll.following {
-            // A chat that only now outgrows the screen has no end to have held on to.
-            proxy.scrollTo(ThreadScroll.end, anchor: .bottom)
-          }
-          if scroll.away != now.far { scroll.away = now.far }
-        }
-        .onScrollPhaseChange { _, phase, context in
-          // Only a person's scroll leaves the end, as a reply growing beneath it also moves it.
-          if phase == .interacting { scroll.following = false } else if phase == .idle { scroll.following = Self.left(context.geometry) < 60 }
-        }
-    }
-  }
-
-  private static func left(_ geometry: ScrollGeometry) -> Double {
-    geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY
-  }
-
-  private struct Distance: Equatable {
-    let end: Bool
-    let far: Bool
   }
 }
 
@@ -238,19 +124,17 @@ private struct FollowsEnd: ViewModifier {
 private struct NewestPill: View {
   let thread: ChatThread
   let scroll: ThreadScroll
-  let proxy: ScrollViewProxy
 
   var body: some View {
     if scroll.away {
       if let unread = thread.unread {
         Button("\(unread.count) New", systemImage: "arrow.down") {
-          scroll.following = false
-          withAnimation(.snappy) { proxy.scrollTo(thread.place(of: unread.first), anchor: .top) }
+          if let place = thread.place(of: unread.first) { scroll.show(place) }
           thread.dismissUnread()
         }
         .buttonStyle(.glass)
       } else {
-        Button("Newest", systemImage: "arrow.down") { scroll.follow(proxy) }.buttonStyle(.glass)
+        Button("Newest", systemImage: "arrow.down") { scroll.follow() }.buttonStyle(.glass)
       }
     }
   }
@@ -268,7 +152,7 @@ private struct NameReader: View {
 }
 
 /// What follows the messages: a sign that a reply is coming, messages queued behind it, and a failure.
-private struct ThreadTail: View {
+struct ThreadTail: View {
   let thread: ChatThread
 
   var body: some View {

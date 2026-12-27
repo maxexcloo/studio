@@ -25,10 +25,7 @@ final class ChatThread {
   private(set) var id: String
   private(set) var conversation: ChatConversation?
   private(set) var state: State
-  /// The messages up to the newest one sent, which a reply growing beneath them never touches.
-  private(set) var earlier: [ChatRow] = []
-  /// The newest reply, written and finished in the same place until the next message is sent.
-  private(set) var latest: [ChatRow] = []
+  private(set) var rows: [ChatRow] = []
   private(set) var queued: [ChatMessage] = []
   /// Shown from this device while Studio can't be reached, to read and not to change.
   private(set) var kept = false
@@ -86,9 +83,8 @@ final class ChatThread {
   }
 
   var isNew: Bool { id == "new" }
-  var isEmpty: Bool { earlier.isEmpty && latest.isEmpty }
   /// Where a message, or the first shown after it, is drawn.
-  func place(of message: Int) -> Int? { (earlier.first { $0.id >= message } ?? latest.first { $0.id >= message })?.place }
+  func place(of message: Int) -> Int? { rows.first { $0.id >= message }?.place }
   var running: Bool { conversation?.status == "running" }
   var title: String { conversation?.title ?? (isNew ? "New Chat" : "") }
   var model: ChatModel? { store.model(for: conversation) }
@@ -206,9 +202,7 @@ final class ChatThread {
         var next = reading.rows
         for at in next.indices { if let place = places[next[at].id] { next[at].place = place } }
         if let writing { next.append(.writing(writing)) }
-        let split = (next.lastIndex { if case .said = $0.body { true } else { false } } ?? -1) + 1
-        if earlier != Array(next[..<split]) { earlier = Array(next[..<split]) }
-        if latest != Array(next[split...]) { latest = Array(next[split...]) }
+        if rows != next { rows = next }
         if settles { clearReply() }
         if state != .ready { state = .ready }
         markRead()
@@ -241,7 +235,7 @@ final class ChatThread {
         if writing == nil, !reply.isEmpty {
           let place = min(places.values.min() ?? 0, 0) - 1
           writing = place
-          latest.append(.writing(place))
+          rows.append(.writing(place))
         }
         // As often as words are read smoothly; each pass lays the end of the chat out again.
         try? await Task.sleep(for: .milliseconds(50))
