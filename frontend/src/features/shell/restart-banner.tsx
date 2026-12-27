@@ -47,7 +47,7 @@ export default function RestartBanner() {
     <>
       <Show when={staleFleet()}>
         <div role="status" class={bannerClass()}>
-          <span class="flex-1">Radiance needs a reload for your changes.</span>
+          <span class="flex-1">Radiance needs a reload.</span>
           <Button size="sm" variant="tertiary" onClick={() => setDismissedFleet(staleFleet())}>
             Later
           </Button>
@@ -62,7 +62,7 @@ export default function RestartBanner() {
       </Show>
       <Show when={showRestart()}>
         <div role="status" class={bannerClass()}>
-          <span class="flex-1">Restart Studio to apply your changed settings.</span>
+          <span class="flex-1">Studio needs a restart.</span>
           <Button size="sm" variant="tertiary" onClick={() => setDismissedRestart(pendingKey())}>
             Later
           </Button>
