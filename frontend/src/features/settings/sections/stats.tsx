@@ -21,14 +21,11 @@ export default function Stats() {
             <Facts
               rows={[
                 ["Active Days", number(s().activeDays)],
-                [
-                  "Busiest Day",
-                  s().busiestDay &&
-                    `${day(s().busiestDay)} · ${count(s().busiestOutputs, "result")}`,
-                ],
+                ["Busiest Day", day(s().busiestDay)],
                 ["Current Streak", count(s().streak, "day")],
                 ["First Result", day(s().firstDay)],
                 ["Longest Streak", count(s().longestStreak, "day")],
+                ["Most in a Day", s().busiestDay && count(s().busiestOutputs, "result")],
                 ["Most-Used Model", s().modelName],
               ]}
             />

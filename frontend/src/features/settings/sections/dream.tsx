@@ -130,6 +130,7 @@ export default function Dream() {
   const Range = (p: {
     name: Numeric;
     label: string;
+    hint: string;
     min: number;
     max: number;
     step?: number;
@@ -142,6 +143,7 @@ export default function Dream() {
       <Slider
         class="py-2.5"
         label={p.label}
+        hint={p.hint}
         value={Math.min(p.max, Math.max(p.min, value(p.name)))}
         min={p.min}
         max={p.max}
@@ -201,12 +203,14 @@ export default function Dream() {
         </Show>
         <SwitchRow
           label="Make: Images"
+          hint="Puts pictures on your cards."
           checked={value("images")}
           onChange={(images) => save.mutate({ images })}
           onDefault={reset("images")}
         />
         <SwitchRow
           label="Make: Videos"
+          hint="Puts videos on your cards."
           checked={value("videos")}
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
@@ -233,6 +237,7 @@ export default function Dream() {
           <Range
             name="pauseAfterUnseenImages"
             label="Pause After Unseen: Images"
+            hint="Stops making images once this many wait for you."
             min={unseenStep(50)}
             max={state.data.limits.unseenLimit}
             step={unseenStep(50)}
@@ -240,6 +245,7 @@ export default function Dream() {
           <Range
             name="pauseAfterUnseenVideos"
             label="Pause After Unseen: Videos"
+            hint="Stops making videos once this many wait for you."
             min={unseenStep(25)}
             max={state.data.limits.unseenLimit}
             step={unseenStep(25)}
@@ -296,10 +302,34 @@ export default function Dream() {
       </Group>
       <Group title="Mix">
         <Show when={hasPlugin(me, "compare")}>
-          <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+          <Range
+            name="mixComparisons"
+            label="Comparisons"
+            hint="Shows results side by side to choose between."
+            min={0}
+            max={100}
+            step={5}
+            unit="%"
+          />
         </Show>
-        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
-        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
+        <Range
+          name="mixExisting"
+          label="From Your Gallery"
+          hint="Revisits what you like."
+          min={0}
+          max={100}
+          step={5}
+          unit="%"
+        />
+        <Range
+          name="mixNew"
+          label="New Ideas"
+          hint="Writes something you haven't seen yet."
+          min={0}
+          max={100}
+          step={5}
+          unit="%"
+        />
         <Choice
           name="exploration"
           label="Exploration"

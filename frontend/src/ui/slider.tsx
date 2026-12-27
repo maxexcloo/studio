@@ -10,6 +10,8 @@ export function Slider(props: {
   min: number;
   max: number;
   step?: number;
+  /** One line under the label on what it does, as a setting's row carries. */
+  hint?: string;
   /** Keeps the label for assistive tech only, for a compact control. */
   hideLabel?: boolean;
   class?: string;
@@ -21,6 +23,11 @@ export function Slider(props: {
   /** Given while the value differs from its setting's default, `Use Default` beside it puts it back. */
   onDefault?: () => void;
 }) {
+  const label = () => (
+    <KSlider.Label data-slot="label" class={props.hideLabel ? "sr-only" : "slider__label"}>
+      {props.label}
+    </KSlider.Label>
+  );
   return (
     <KSlider
       value={[props.value]}
@@ -31,9 +38,12 @@ export function Slider(props: {
       getValueLabel={(v) => (props.format ?? String)(v.values[0])}
       class={["slider", props.class]}
     >
-      <KSlider.Label data-slot="label" class={props.hideLabel ? "sr-only" : "slider__label"}>
-        {props.label}
-      </KSlider.Label>
+      <Show when={props.hint} fallback={label()}>
+        <div class="min-w-0 [grid-area:label]">
+          {label()}
+          <KSlider.Description class="text-xs text-muted">{props.hint}</KSlider.Description>
+        </div>
+      </Show>
       <Show
         when={props.typed}
         fallback={
