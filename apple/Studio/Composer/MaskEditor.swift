@@ -26,7 +26,11 @@ struct MaskEditor: View {
     case whole(CGImage)
     /// What was painted left alone, and the rest painted.
     case inverted
+    /// Everything painted so far taken away.
+    case cleared
   }
+
+  private enum Tool { case paint, erase, move }
 
   @State private var item: StoreMedia?
   @State private var picture: CGImage?
@@ -34,8 +38,15 @@ struct MaskEditor: View {
   @State private var undone: [Mark] = []
   @State private var painting: Stroke?
   @State private var brush = 0.08
-  @State private var erases = false
+  @State private var tool = Tool.paint
   @State private var finding = false
+  /// How far the picture is enlarged, and how far its middle has moved.
+  @State private var zoom = 1.0
+  @State private var shift = CGSize.zero
+  /// Where the pinch or drag under way began.
+  @State private var before: (zoom: Double, shift: CGSize)?
+  @State private var pinching = false
+  @FocusState private var keyed: Bool
 
   var body: some View {
     VStack(spacing: 0) {
@@ -49,17 +60,44 @@ struct MaskEditor: View {
               context.opacity = 0.55
               context.drawLayer { layer in paint(&layer, size, with: .color(.accentColor)) }
             }
-            .gesture(brushing(size))
+            .gesture(brushing(size), isEnabled: tool != .move)
             .accessibilityLabel("Mask")
           }
           .frame(width: size.width, height: size.height)
+          .scaleEffect(zoom)
+          .offset(shift)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(.rect)
+          .clipped()
+          .gesture(moving(size), isEnabled: tool == .move)
+          .simultaneousGesture(pinch(size, in: space.size))
         } else {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
       .padding(12)
+      .overlay(alignment: .topTrailing) {
+        if zoom > 1 { Button("Reset View", action: reset).buttonStyle(.glass).padding(20) }
+      }
       controls
+    }
+    .focusable()
+    .focusEffectDisabled()
+    .focused($keyed)
+    .onKeyPress(characters: CharacterSet(charactersIn: "bem[]0")) { key in
+      switch key.characters {
+      case "b": tool = .paint
+      case "e": tool = .erase
+      case "m": tool = .move
+      case "[": brush = max(0.02, brush - 0.02)
+      case "]": brush = min(0.25, brush + 0.02)
+      default: reset()
+      }
+      return .handled
+    }
+    .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+      clear()
+      return .handled
     }
     .navigationTitle("Paint Mask")
     .toolbar {
@@ -75,10 +113,55 @@ struct MaskEditor: View {
     }
     #if os(iOS)
       // Pencil's own shortcuts change tool, unless they are turned off in Settings.
-      .onPencilDoubleTap { _ in if doubleTap != .ignore { erases.toggle() } }
-      .onPencilSqueeze { if case .ended = $0, squeeze != .ignore { erases.toggle() } }
+      .onPencilDoubleTap { _ in if doubleTap != .ignore { tool = tool == .erase ? .paint : .erase } }
+      .onPencilSqueeze { if case .ended = $0, squeeze != .ignore { tool = tool == .erase ? .paint : .erase } }
     #endif
-    .task { await load() }
+    .task {
+      keyed = true
+      await load()
+    }
+  }
+
+  private var painted: Bool { if case .cleared? = marks.last { false } else { !marks.isEmpty } }
+
+  private func clear() {
+    guard painted else { return }
+    marks.append(.cleared)
+    undone = []
+  }
+
+  private func reset() { withAnimation(.snappy) { (zoom, shift) = (1, .zero) } }
+
+  private func place(_ zoom: Double, _ shift: CGSize, _ size: CGSize) {
+    self.zoom = min(max(zoom, 1), 8)
+    // The picture's edge never comes past where it stands unenlarged.
+    let (x, y) = (size.width * (self.zoom - 1) / 2, size.height * (self.zoom - 1) / 2)
+    self.shift = CGSize(width: min(max(shift.width, -x), x), height: min(max(shift.height, -y), y))
+  }
+
+  private func moving(_ size: CGSize) -> some Gesture {
+    DragGesture()
+      .onChanged { value in
+        if before == nil { before = (zoom, shift) }
+        guard let before else { return }
+        place(before.zoom, CGSize(width: before.shift.width + value.translation.width, height: before.shift.height + value.translation.height), size)
+      }
+      .onEnded { _ in before = nil }
+  }
+
+  /// Enlarges about where the fingers are.
+  private func pinch(_ size: CGSize, in space: CGSize) -> some Gesture {
+    MagnifyGesture()
+      .onChanged { value in
+        if !pinching {
+          (pinching, painting, before) = (true, nil, (zoom, shift))
+        }
+        guard let before else { return }
+        let by = min(max(before.zoom * value.magnification, 1), 8) / before.zoom
+        let at = CGPoint(x: value.startLocation.x - space.width / 2, y: value.startLocation.y - space.height / 2)
+        place(before.zoom * by, CGSize(width: at.x - (at.x - before.shift.width) * by, height: at.y - (at.y - before.shift.height) * by), size)
+      }
+      .onEnded { _ in (pinching, before) = (false, nil) }
   }
 
   private var controls: some View {
@@ -90,9 +173,10 @@ struct MaskEditor: View {
       }
       .foregroundStyle(.secondary)
       HStack {
-        Picker("Tool", selection: $erases) {
-          Label("Paint", systemImage: "paintbrush.pointed").tag(false)
-          Label("Erase", systemImage: "eraser").tag(true)
+        Picker("Tool", selection: $tool) {
+          Label("Paint", systemImage: "paintbrush.pointed").tag(Tool.paint)
+          Label("Erase", systemImage: "eraser").tag(Tool.erase)
+          Label("Move", systemImage: "hand.draw").tag(Tool.move)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -106,7 +190,12 @@ struct MaskEditor: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.bordered)
         .help("Paint What Isn't Painted")
-        .disabled(marks.isEmpty)
+        .disabled(!painted)
+        Button("Clear", systemImage: "trash", action: clear)
+          .labelStyle(.iconOnly)
+          .buttonStyle(.bordered)
+          .help("Clear the Mask")
+          .disabled(!painted)
       }
     }
     .padding(.horizontal, 20)
@@ -116,12 +205,14 @@ struct MaskEditor: View {
   private func brushing(_ size: CGSize) -> some Gesture {
     DragGesture(minimumDistance: 0)
       .onChanged { value in
+        guard !pinching else { return }
         let point = CGPoint(x: value.location.x / size.width, y: value.location.y / size.height)
-        if painting == nil { painting = Stroke(points: [point], width: brush, erases: erases) } else { painting!.points.append(point) }
+        if painting == nil { painting = Stroke(points: [point], width: brush / zoom, erases: tool == .erase) } else { painting!.points.append(point) }
       }
       .onEnded { _ in
-        if let painting { marks.append(.stroke(painting)) }
-        painting = nil
+        guard let painting else { return }
+        marks.append(.stroke(painting))
+        self.painting = nil
         undone = []
       }
   }
@@ -139,6 +230,9 @@ struct MaskEditor: View {
           layer.blendMode = .sourceIn
           layer.fill(Path(CGRect(origin: .zero, size: size)), with: colour)
         }
+      case .cleared:
+        context.blendMode = .copy
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.clear))
       case .inverted:
         context.blendMode = .xor
         context.fill(Path(CGRect(origin: .zero, size: size)), with: colour)
@@ -177,6 +271,10 @@ struct MaskEditor: View {
   /// White where the picture may change, at its own size.
   private func finish() {
     guard let item else { return }
+    guard painted else {
+      composer.draft.mask = nil
+      return dismiss()
+    }
     let size = CGSize(width: item.shown.width, height: item.shown.height)
     let drawn = ImageRenderer(
       content: Canvas { context, size in paint(&context, size, with: .color(.white)) }.frame(width: size.width, height: size.height))
