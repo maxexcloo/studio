@@ -129,11 +129,29 @@ final class LibraryTests: XCTestCase {
     keep("composer-character")
   }
 
+  /// A character's new chat keeps it, and a shared chat opens from its link.
+  func testChats() {
+    open("Library")
+    tap("Characters")
+    XCTAssert(app.staticTexts["Mara"].firstMatch.waitForExistence(timeout: 10))
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chat' AND NOT identifier CONTAINS 'tab'")).allElementsBoundByIndex.last?.tap()
+    pause()
+    keep("character-chat")
+    app.launch()
+    app.buttons["Library"].firstMatch.tap()
+    tap("Share Links")
+    XCTAssert(app.buttons["Revoke…"].firstMatch.waitForExistence(timeout: 10))
+    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Shared '")).firstMatch.tap()
+    pause()
+    keep("shared-chat")
+  }
+
   func testSettings() {
     open("Settings")
     keep("settings")
-    for page in ["Appearance", "Models", "Stats"] {
-      tap(page)
+    for page in ["Appearance", "Chat", "Models", "Stats"] {
+      // Chat is a tab too, so the row is found in the list.
+      app.collectionViews.buttons[page].firstMatch.tap()
       pause()
       keep("settings-\(page.lowercased())")
       back()

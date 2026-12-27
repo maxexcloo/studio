@@ -8,7 +8,7 @@ struct SettingsRoutes: View {
       switch page {
       case .account: AccountSettings()
       case .appearance: AppearanceSettings()
-      case .chat: Unbuilt(title: "Chat", symbol: page.symbol)
+      case .chat: ChatSettingsView()
       case .connections: ConnectionSettings()
       case .mcp: McpSettings()
       case .models: ModelSettings()

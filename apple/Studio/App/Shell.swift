@@ -25,7 +25,7 @@ struct Shell: View {
     TabView(selection: $router.place) {
       ForEach(session.places) { place in
         Tab(place.title, systemImage: place.symbol, value: place) {
-          PlaceView(place: place)
+          if place == .chat { ChatPlace() } else { PlaceView(place: place) }
         }
       }
     }
