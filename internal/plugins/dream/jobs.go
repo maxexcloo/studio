@@ -333,15 +333,15 @@ func longShareFor(frequency string) float64 {
 	}
 }
 
-// longClip makes a clip long according to frequency (off, sometimes, often), where the model's card
-// makes one.
+// longClip makes a clip long according to frequency (off, sometimes, often), only where the model's
+// card generates that length in a single window (MaxFrames) rather than rolling-window repetition.
 func longClip(params map[string]any, card queue.Capabilities, frequency string) {
 	l := card.Length
 	share := longShareFor(frequency)
 	if l == nil || l.FPS <= 0 || share <= 0 || rand.Float64() >= share {
 		return
 	}
-	lengths := slices.DeleteFunc(slices.Clone(longLengths), func(s float64) bool { return s*l.FPS > float64(l.MaxLongFrames) })
+	lengths := slices.DeleteFunc(slices.Clone(longLengths), func(s float64) bool { return s*l.FPS > float64(l.MaxFrames) })
 	if len(lengths) > 0 {
 		params["seconds"] = strconv.Itoa(int(lengths[rand.IntN(len(lengths))]))
 	}

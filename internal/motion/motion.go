@@ -110,7 +110,7 @@ var (
 	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
-	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
+	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gently|gradually|linger(?:s|ing)?|creeping|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:remains?|holds?|stays?) still)\b`)
 	h3SaysTag    = regexp.MustCompile(`(?i)\bsays:\s*<d>`)
 	h3ValidTag   = regexp.MustCompile(`(?i)\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
 	h3DoubleSays = regexp.MustCompile(`(?i)\bsays\b[^.<\n]{1,60}\(S\d+(?:,S\d+)*\)\s*says:\s*<d>`)
@@ -166,7 +166,7 @@ func (b Brief) Instruction() string {
 	if b.Opening != nil {
 		item := *b.Opening
 		if item.Kind == "video" {
-			add("This continues an existing clip: its last frame is the opening image, and the clip so far was made from the source prompt below. Don't replay it. Carry on the same action or its plain consequence, and pick up the camera where it ended.")
+			add("This continues an existing clip from its final frame (the opening image). The clip so far was made from the source prompt below—do not replay, repeat, or echo its action, pose, or framing. Advance directly from that last frame into the next new beat or plain consequence with a fresh camera behavior.")
 		}
 		switch {
 		case b.Seeing:
@@ -186,7 +186,8 @@ func (b Brief) Instruction() string {
 		add("Match the emotional register of the opening image unless the theme or request changes it, keeping the subject's gaze grounded in what they are doing rather than playing to the camera.")
 	}
 	add("Build " + b.beats(seconds) + " grounded in " + opening + "—real movement or purposeful interaction with objects in reach, adapted to the person, setting and any context below—rather than idle breathing/blinking, posing for the lens, or crammed skits. Use only what is in view or belongs in this location, and never invent a new person unless asked.")
-	add("Flow immediately out of the opening frame with crisp real-time pacing—no frozen start—and carry the motion cleanly to the end.")
+	add("Flow immediately out of the opening frame with crisp real-time pacing—no frozen start and no trailing dead air—and carry the motion cleanly to the end.")
+	add("Keep the entire frame alive, never a frozen backdrop behind one moving person: include natural environmental and background motion suited to the setting (wind in hair, clothing or foliage, shifting water, drifting clouds, passing light, dust, steam, distant people or traffic, or camera parallax) and never write that the background remains still.")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape; it decides how the clip develops, never who or what is in it.")
 	}
@@ -202,15 +203,15 @@ func (b Brief) Instruction() string {
 	}
 	switch {
 	case shots == 1:
-		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, its action finished by about %.1f seconds.", length, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, its action carrying continuously through the full %s seconds.", length, length))
 	case seconds >= LongSeconds:
-		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development, and the final beat finishes by about %.1f seconds.", length, max(2, shots-2), shots, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development, and the motion carries cleanly to the end of the %s seconds.", length, max(2, shots-2), shots, shots, opening, length))
 	case b.Plan != nil:
-		add(fmt.Sprintf("The clip lasts %s seconds: at most %d shots. Cut only where a new angle or shot size shows the same action more clearly, never to a new event; one continuous take is fine. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds, and the action is finished by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: at most %d shots. Cut only where a new angle or shot size shows the same action more clearly, never to a new event; one continuous take is fine. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds, and the motion carries cleanly through the full %s seconds.", length, shots, opening, length))
 	case b.Opening != nil:
-		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, unless the theme or request explicitly asks for a cut or several shots. Only then use up to %d shots: the first opens on %s exactly as it is, every shot lasts at least 2 seconds, and each cut shows the same people, place and action from a new angle or shot size, never a new scene. Finish the action by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, unless the theme or request explicitly asks for a cut or several shots. Only then use up to %d shots: the first opens on %s exactly as it is, every shot lasts at least 2 seconds, and each cut shows the same people, place and action from a new angle or shot size, never a new scene. Carry the motion cleanly through the full %s seconds.", length, shots, opening, length))
 	default:
-		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line. Finish the action by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line. Carry the motion cleanly through the full %s seconds.", length, shots, opening, length))
 	}
 	if p := b.Plan; p != nil {
 		add("Aim for this energy where " + opening + " supports it, and otherwise for what suits the scene: " + p.Energy + ".")
@@ -367,25 +368,27 @@ func (b Brief) speechRule() string {
 // its length without cramming too many beats into a few seconds.
 func (b Brief) budget(seconds float64) string {
 	actions := actionsIn(seconds)
-	moves := max(1, int(seconds/5))
-	text := fmt.Sprintf("Make it a self-contained moment that fits the %s seconds cleanly: it opens on something already under way and develops without rushing. Budget it to about %d distinct %s and at most %d camera %s",
+	moves := max(1, int(math.Ceil(seconds/4)))
+	text := fmt.Sprintf("Make it a self-contained moment that fits the %s seconds cleanly: it opens on something already under way and moves with clear, continuous real-time energy. Budget it to about %d connected %s and at most %d camera %s",
 		strconv.FormatFloat(seconds, 'f', -1, 64), actions, plural(actions, "action", "actions"), moves, plural(moves, "move", "moves"))
 	if b.Audio {
 		lines := max(1, int(seconds/5))
 		text += fmt.Sprintf(", with at most %d spoken %s", lines, plural(lines, "line", "lines"))
 	}
-	return text + "; never a static pose and never a crammed plot."
+	return text + "; never a static pose, never slow motion, and never a crammed plot."
 }
 
 // actionsIn is about how many actions a short clip of seconds holds.
 func actionsIn(seconds float64) int {
 	switch {
-	case seconds <= 6:
+	case seconds <= 5:
 		return 1
-	case seconds <= 10:
+	case seconds <= 8:
 		return 2
+	case seconds <= 10:
+		return 3
 	default:
-		return max(2, int(math.Round(seconds/5)))
+		return max(3, int(math.Round(seconds/3.5)))
 	}
 }
 
@@ -393,11 +396,11 @@ func actionsIn(seconds float64) int {
 func (b Brief) beats(seconds float64) string {
 	switch {
 	case seconds <= 6:
-		return "one clear physical beat that develops cleanly"
-	case seconds <= 10:
 		return "1 to 2 connected physical beats that develop cleanly"
+	case seconds <= 10:
+		return "2 to 3 connected physical beats that keep moving cleanly"
 	default:
-		return "2 to 3 connected physical beats that develop cleanly"
+		return "3 to 4 connected physical beats that keep moving cleanly"
 	}
 }
 
@@ -424,6 +427,9 @@ func (b Brief) Source() string {
 		out := map[string]any{"caption": item.Caption, "sourcePrompt": item.Prompt, "tags": item.Tags, "title": item.Title, "notes": item.Notes}
 		if item.SetTitle != "" {
 			out["setTitle"] = item.SetTitle
+		}
+		if item.SetNotes != "" {
+			out["setNotes"] = item.SetNotes
 		}
 		if item.OriginDetail != "" {
 			out["originDetail"] = item.OriginDetail
@@ -528,7 +534,7 @@ func (b Brief) Check(w *Written) string {
 		return "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue."
 	}
 	if !b.wantsSlow() && slowCue.MatchString(text) {
-		return "Your prompt uses slow-motion or lagging phrasing when normal real-time speed is wanted; rewrite the motion at crisp, natural 1x speed without slow-motion or lag cues."
+		return "Your prompt uses slow-motion, lagging, or frozen-stillness phrasing when normal real-time speed and live motion are wanted; rewrite the motion at crisp, natural 1x speed with active movement throughout the frame."
 	}
 	if len(b.Never) > 0 {
 		descriptive := h3.Descriptive(text)

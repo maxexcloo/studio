@@ -325,7 +325,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					rows.Close()
 					return err
 				}
-				counts[category(source)]++
+				group := category(source)
+				// New video turns animate liked images first; count them as "new" for mix pacing so
+				// "existing" (extend and bridge) still gets its turns.
+				if kind == "video" && source == "animate" {
+					group = "new"
+				}
+				counts[group]++
 			}
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
@@ -1083,11 +1089,11 @@ func (b builder) series() (card, error) {
 }
 
 // existing revisits a liked image on its model with its LoRAs and size, changes one for
-// changeShare of image turns, or animates one; continueShare of clips extends a liked clip
+// changeShare of image turns, or animates one; continueShareFor of clips extends a liked clip
 // instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
-		if turn(b.kindCount, continueShare) {
+		if turn(b.kindCount, continueShareFor(b.settings.LongClips)) {
 			if c, err := b.extend(0); err != nil || c.Prompt != "" {
 				return c, err
 			}
@@ -1122,8 +1128,19 @@ func (b builder) existing() (card, error) {
 // changeShare is the share of Existing Work image turns that change a liked image.
 const changeShare = 1. / 3
 
-// continueShare is the share of Existing Work clips that extend a liked clip.
-const continueShare = .2
+// continueShareFor is the share of Existing Work clips that extend a liked clip, scaling with the
+// account's Long Clips preference so longer videos are built through fresh continuations rather
+// than looping rolling windows.
+func continueShareFor(longClips string) float64 {
+	switch longClips {
+	case "off":
+		return .1
+	case "often":
+		return .4
+	default:
+		return .25
+	}
+}
 
 // change applies a Library change template to a liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
@@ -1410,7 +1427,8 @@ func (b builder) extend(target int) (card, error) {
 // modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
 const modifierShare = .25
 
-// modifiers are the instructions of the Animate modifiers the account ticked.
+// modifiers are the instructions of the Animate modifiers the account ticked, skipping slow-motion
+// so Dream clips keep natural real-time pacing unless slow motion is explicitly asked for.
 func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, error) {
 	p, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
@@ -1419,7 +1437,7 @@ func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, err
 	styles, err := library.Templates(ctx, s.Store, a, "animate")
 	var out []string
 	for _, t := range styles {
-		if t.Modifier && slices.Contains(*p.Modifiers, t.ID) {
+		if t.Modifier && t.ID != "animate:slow-motion" && slices.Contains(*p.Modifiers, t.ID) {
 			out = append(out, t.Instruction)
 		}
 	}
