@@ -139,11 +139,19 @@ struct DreamSettings: View {
       if state.locked.contains(key) {
         locked(title, options.first { $0.0 == now }?.1 ?? "")
       } else {
-        Picker(selection: Binding { now } set: { next in save([key: value(next)]) { $0[keyPath: path] = next } }) {
-          ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
-        } label: {
-          Text(title)
-          Text(hint)
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(hint).font(.subheadline).foregroundStyle(.secondary)
+          }
+          .accessibilityHidden(true)
+          Spacer(minLength: 8)
+          Picker(title, selection: Binding { now } set: { next in save([key: value(next)]) { $0[keyPath: path] = next } }) {
+            ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
+          }
+          .labelsHidden()
+          .fixedSize()
+          .accessibilityHint(hint)
         }
         .usesDefault(changed: now != state.defaults[keyPath: path]) {
           let next = state.defaults[keyPath: path]

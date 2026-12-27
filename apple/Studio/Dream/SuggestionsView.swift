@@ -25,7 +25,13 @@ struct SuggestionsView: View {
     let tidying = only == nil && search.isEmpty && dream.tastes ? dream.taste.value?.suggestions ?? [] : []
     List {
       if !proposals.isEmpty || !tidying.isEmpty {
-        Text("Nothing changes until you accept it.").font(.subheadline).foregroundStyle(.secondary).listRowBackground(Color.clear)
+        HStack {
+          Text("Nothing changes until you accept it.").foregroundStyle(.secondary)
+          Spacer()
+          if dreams, only == nil, dream.suggestions > 0 { Button("Clear All") { clear() }.buttonStyle(.borderless).accessibilityLabel("Clear Suggestions") }
+        }
+        .font(.subheadline)
+        .listRowBackground(Color.clear)
       }
       ForEach(proposals, id: \.id) { proposal in
         Section {
@@ -99,9 +105,6 @@ struct SuggestionsView: View {
         }
         .badge(only == nil ? 0 : 1)
         Button("Suggest Now", systemImage: "sparkles") { suggest() }.disabled(suggesting)
-        Menu("More", systemImage: "ellipsis") {
-          Button("Clear Suggestions", systemImage: "xmark") { clear() }.disabled(dream.suggestions == 0 || only != nil)
-        }
       }
     }
   }

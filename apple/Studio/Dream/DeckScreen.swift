@@ -207,6 +207,15 @@ struct DeckScreen: View {
     if !onOriginal { judge(.accept) }
   }
 
+  /// Upscales at the model and size last chosen.
+  private func upscale() {
+    let preferences = session.catalogue.preferences
+    guard let shown else { return }
+    let engines = session.upscalers(for: shown)
+    guard let engine = engines.first(where: { $0.id == preferences?.upscaleEngine }) ?? engines.first else { return }
+    Task { await session.upscale(shown, with: engine, to: UpscaleSize(preferences?.upscaleSize)) }
+  }
+
   private func side(_ by: Int) -> Bool {
     guard let top, top.card.axis != nil else { return false }
     let sides = dream.sides(of: top.card)
@@ -228,6 +237,7 @@ struct DeckScreen: View {
     case .like: onOriginal ? rate(.star) : judge(.like)
     case .dislike: onOriginal ? rate(.hide) : judge(.dislike)
     case .undo: undo()
+    case .upscale: upscale()
     case .full: if top != nil { fill(!full) }
     case .leave:
       guard full else { return false }
@@ -470,13 +480,13 @@ private struct LikeBurst: View {
 
 /// The deck's keys, heard while nothing else is being typed in.
 struct DeckKeys: ViewModifier {
-  enum Key { case accept, like, dislike, undo, full, leave, details, zoom, before, after }
+  enum Key { case accept, like, dislike, undo, upscale, full, leave, details, zoom, before, after }
 
   let focused: FocusState<Bool>.Binding
   let act: (Key) -> Bool
 
   private static let keys: [KeyEquivalent: Key] = [
-    "a": .accept, "f": .like, "d": .dislike, "z": .undo, "c": .full, .escape: .leave, .upArrow: .details, "+": .zoom,
+    "a": .accept, "f": .like, "d": .dislike, "z": .undo, "u": .upscale, "c": .full, .escape: .leave, .upArrow: .details, "+": .zoom,
     "=": .zoom, .leftArrow: .before, .rightArrow: .after,
   ]
 

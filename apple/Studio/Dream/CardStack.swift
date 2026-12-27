@@ -47,7 +47,10 @@ final class StackMotion {
   }
 
   func drag(_ id: Int, to offset: CGSize) {
-    if !moving { moving = true }
+    if !moving {
+      moving = true
+      Meter.watch("Deck drag")
+    }
     place(id).offset = offset
     let (x, y) = (offset.width, offset.height)
     let verdict: Verdict? = abs(x) >= abs(y) ? (x > 0 ? .accept : x < 0 ? .dislike : nil) : (y > 0 ? .like : nil)
@@ -82,6 +85,7 @@ final class StackMotion {
     leaving.append(entry)
     moving = true
     ripe = false
+    Meter.watch("Deck throw")
     flights += 1
     let throwing = Animation.interpolatingSpring(duration: 0.42, bounce: 0, initialVelocity: min(12, max(0, velocity) / left))
     withAnimation(calm ? .easeOut(duration: 0.2) : throwing, completionCriteria: .logicallyComplete) {

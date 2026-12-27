@@ -102,6 +102,10 @@ private struct DeckTools: View {
         SteerButton(card: entry.card, item: item, title: "Steer Toward This").id(item.id)
         if item.kind == "image" { VariationsButton(card: entry.card, item: item).id(-item.id) }
       }
+      if let item, session.canUpscale(item) {
+        ItemActionButton(action: .upscale, item: item)
+          .menuStyle(.button)
+      }
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)

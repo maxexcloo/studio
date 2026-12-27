@@ -101,12 +101,7 @@ struct TasteView: View {
       if people.isEmpty { Text("No People").foregroundStyle(.secondary) }
       ForEach(people, id: \.self) { person in
         Text(person)
-          .rowMenu(person) {
-            Button("Edit", systemImage: "pencil") { write(person, in: people) }
-            Section {
-              Button("Remove", systemImage: "trash", role: .destructive) { dream.save { $0.cast.removeAll { $0 == person } } }
-            }
-          }
+          .editable { write(person, in: people) } remove: { dream.save { $0.cast.removeAll { $0 == person } } }
       }
     } header: {
       heading("Cast") { Button("Add Person") { write(nil, in: people) } }
@@ -136,12 +131,21 @@ struct TasteView: View {
       Preview(items: traits, id: \.key) { trait in
         let name = trait.modelName ?? dream.name(trait.kind, trait.name)
         let ref = TasteRef(kind: trait.kind, id: trait.name)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(name)
-          Text(TasteWords.kinds[trait.kind] ?? "").font(.caption).foregroundStyle(.secondary)
+        let words = ["words", "tags"].contains(trait.kind)
+        HStack(spacing: 16) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+            Text(TasteWords.kinds[trait.kind] ?? "").font(.caption).foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          Group {
+            Button("Add \(name) to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
+            Button("Add \(name) to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
         }
-        .rowMenu(name) {
-          let words = ["words", "tags"].contains(trait.kind)
+        .contextMenu {
           Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }
           Button("Add to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }
           Section {
@@ -149,8 +153,10 @@ struct TasteView: View {
             Button("Add to Never", systemImage: "nosign") { dream.add(ref, to: .never) }
           }
         }
-        .swipeActions(edge: .leading) { Button("Add to Likes", systemImage: "hand.thumbsup") { dream.add(ref, to: .likes) }.tint(.green) }
-        .swipeActions { Button("Add to Dislikes", systemImage: "hand.thumbsdown") { dream.add(ref, to: .dislikes) }.tint(.red) }
+        .swipeActions(edge: .leading) {
+          if words { Button("Always", systemImage: "checkmark") { dream.add(ref, to: .always) }.tint(.green) }
+        }
+        .swipeActions { Button("Never", systemImage: "nosign") { dream.add(ref, to: .never) }.tint(.red) }
       }
     } header: {
       heading(title) {
@@ -210,11 +216,7 @@ struct TasteView: View {
           Text(note.text)
           Text(Date(milliseconds: note.createdAt), format: .dateTime.weekday().day().month()).font(.caption).foregroundStyle(.secondary)
         }
-        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(note) } }
-        .rowMenu(note.text) {
-          Button("Edit", systemImage: "pencil") { write(note) }
-          Section { Button("Remove", systemImage: "trash", role: .destructive) { remove(note) } }
-        }
+        .editable { write(note) } remove: { remove(note) }
       }
     } header: {
       heading("Notes") { Button("New Note") { write(nil) } }
@@ -248,8 +250,7 @@ struct TasteView: View {
   private var danger: some View {
     Section("Danger Zone") {
       Button(role: .destructive) { clearing = true } label: {
-        Text("Clear Taste Profile…")
-        Text("Clears likes, dislikes, notes and all learnt.")
+        DangerLabel(title: "Clear Taste Profile…", hint: "Clears likes, dislikes, notes and all learnt.")
       }
       .confirmationDialog("Clear Taste Profile", isPresented: $clearing, titleVisibility: .visible) {
         Button("Clear", role: .destructive) { forget { _ = try await $0.send(API.deleteTasteProfile()) } }
@@ -257,8 +258,7 @@ struct TasteView: View {
         Text("Clears your likes, dislikes, notes and everything learnt. Your ratings stay.")
       }
       Button(role: .destructive) { resetting = true } label: {
-        Text("Reset Learnt Taste…")
-        Text("Forgets what Studio learnt and starts fresh.")
+        DangerLabel(title: "Reset Learnt Taste…", hint: "Forgets what Studio learnt and starts fresh.")
       }
       .confirmationDialog("Reset Learnt Taste", isPresented: $resetting, titleVisibility: .visible) {
         Button("Reset", role: .destructive) { forget { _ = try await $0.send(API.postTasteReset()) } }
@@ -295,13 +295,34 @@ extension DreamLikeRate {
 }
 
 extension View {
-  /// A row's actions behind a button at its end, and on a long press.
-  fileprivate func rowMenu<Items: View>(_ name: String, @ViewBuilder items: () -> Items) -> some View {
-    let items = items()
-    return HStack {
-      frame(maxWidth: .infinity, alignment: .leading)
-      Menu("\(name) Actions", systemImage: "ellipsis") { items }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless)
+  /// A row of written words, which a tap edits and a swipe removes.
+  fileprivate func editable(edit: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
+    Button(action: edit) {
+      HStack {
+        frame(maxWidth: .infinity, alignment: .leading)
+        Image(systemName: "pencil").foregroundStyle(.tint).accessibilityHidden(true)
+      }
+      .contentShape(.rect)
     }
-    .contextMenu { items }
+    .buttonStyle(.plain)
+    .accessibilityHint("Edits it")
+    .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
+    .contextMenu {
+      Button("Edit", systemImage: "pencil", action: edit)
+      Section { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
+    }
+  }
+}
+
+private struct DangerLabel: View {
+  let title: String
+  let hint: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(title)
+      Text(hint).font(.caption).foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

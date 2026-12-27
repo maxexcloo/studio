@@ -288,9 +288,6 @@ struct ProjectView: View {
             Button("Show in Dream", systemImage: "moon.stars") { dream.show(project, in: router) }.badge(project.unseen)
           }
           Button("Edit") { editing = .project(project) }
-          Menu("More", systemImage: "ellipsis") {
-            ProjectMenu(project: project) { editing = .project(project) } delete: { deleting = project }
-          }
         }
       }
     }
@@ -357,6 +354,7 @@ struct ProjectView: View {
       }
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
+      Section { Button("Delete Project…", role: .destructive) { deleting = project } }
     }
     .refreshable {
       await dream.projects.reload()
