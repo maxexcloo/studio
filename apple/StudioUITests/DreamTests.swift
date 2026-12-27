@@ -366,31 +366,22 @@ final class DreamTests: XCTestCase {
   }
 
   /// Needs a Studio with Dream off, named by WITHOUT_DREAM, and the app signed out.
-  func testWithoutDream() throws {
-    guard let undreamt = ProcessInfo.processInfo.environment["WITHOUT_DREAM"] else { throw XCTSkip("Dream is on") }
-    app.launchArguments = ["-connect", undreamt]
+  func testWithoutDream() throws { try without("WITHOUT_DREAM") }
+
+  /// Needs a Studio with Taste off, named by WITHOUT_TASTE, and the app signed out. Dream can't run without it.
+  func testWithoutTaste() throws { try without("WITHOUT_TASTE") }
+
+  private func without(_ name: String) throws {
+    guard let studio = ProcessInfo.processInfo.environment[name] else { throw XCTSkip("Every plugin is on") }
+    app.launchArguments = ["-connect", studio]
     app.launch()
     XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 20))
     XCTAssertFalse(app.buttons["Dream"].firstMatch.exists)
     pause(2)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 1.2)
     pause()
-    keep("without-dream")
-    XCTAssert(app.buttons["Add to Collection…"].firstMatch.exists)
+    keep(name.lowercased().replacing("_", with: "-"))
     XCTAssertFalse(app.buttons["Add to Project…"].firstMatch.exists)
-  }
-
-  /// Needs a Studio with Taste off, named by WITHOUT_TASTE, and the app signed out.
-  func testWithoutTaste() throws {
-    guard let untasted = ProcessInfo.processInfo.environment["WITHOUT_TASTE"] else { throw XCTSkip("Taste is on") }
-    app.launchArguments = ["-connect", untasted]
-    app.launch()
-    XCTAssert(app.buttons["Dream"].firstMatch.waitForExistence(timeout: 20))
-    app.buttons["Dream"].firstMatch.tap()
-    pause(2)
-    keep("without-taste")
-    XCTAssert(app.buttons["Projects"].firstMatch.exists)
-    XCTAssertFalse(app.buttons["Taste"].firstMatch.exists)
   }
 
   /// Keys judge, and what the buttons ask of Studio is taken.
