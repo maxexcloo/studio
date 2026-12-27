@@ -31,6 +31,9 @@ func (s *Service) subscribe(ctx context.Context, a store.Account, in SubscribeRe
 	if err != nil {
 		return Device{}, err
 	}
+	if !s.singleUser {
+		record.Session = plugin.Session(ctx)
+	}
 	return s.records.save(ctx, a.ID, record)
 }
 
