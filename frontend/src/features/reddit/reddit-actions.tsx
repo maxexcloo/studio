@@ -38,7 +38,13 @@ import {
   type Select,
 } from "../browse/offer";
 import { setBrowsing } from "../browse/open";
-import { matchMetadataLoras, stripLoraTags } from "../browse/prompt";
+import {
+  isLora,
+  leftText,
+  matchInstalledLora,
+  matchMetadataLoras,
+  stripLoraTags,
+} from "../browse/prompt";
 import { USES, useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
@@ -277,6 +283,17 @@ export function useReddit() {
       loras: matched.map(({ name, strength, enabled }) => ({ name, strength, enabled })),
     };
   };
+  /** Says which of its LoRAs recreating a post goes without; a post names no version to install. */
+  const tell = (m?: MediaAIMetadata) => {
+    const have = ready(loras);
+    const left =
+      have &&
+      leftText(
+        (m?.resources ?? []).filter((r) => isLora(r.type) && !matchInstalledLora(r.name, have))
+          .length,
+      );
+    if (left) toast(left);
+  };
   /** Imports an image or video and carries it into the composer. */
   const use = (p: RedditPost, index: number, how: Use) =>
     take(p, index).then((item) => {
@@ -285,6 +302,7 @@ export function useReddit() {
       if (how === "recreate") {
         const made = recipeOf(p.metadata);
         if (made) updateDraft(made);
+        if (prompt) tell(p.metadata);
       }
     }, failed);
   const usePrompt = (
@@ -298,6 +316,7 @@ export function useReddit() {
     const made = recipeOf(m);
     if (made) updateDraft(made);
     openComposer();
+    tell(m);
   };
 
   /** The menu's rows that put a subreddit in a feed. */
@@ -408,6 +427,7 @@ export function useReddit() {
                     loras: made?.loras?.map(({ name, strength }) => ({ name, strength })),
                   },
                   () => take(p, index),
+                  wanted === "recreate" ? () => tell(p.metadata) : undefined,
                 );
               },
             }),

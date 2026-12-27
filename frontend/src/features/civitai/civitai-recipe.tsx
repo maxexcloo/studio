@@ -274,7 +274,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
             <Icon of={Repeat2} />
             Recreate in Composer
           </Button>
-          <Clone item={props.item} mine={props.mine} />
+          <Clone item={props.item} />
         </Show>
       </div>
     </>
