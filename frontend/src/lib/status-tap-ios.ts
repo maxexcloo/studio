@@ -9,7 +9,7 @@ import { tops } from "./status-tap";
 export function statusTapToTop() {
   document.documentElement.dataset.statusTap = "";
   let touches = 0,
-    lifted = 0;
+    lifted = -Infinity;
   // The keyboard shrinks the visual viewport; a field merely focused, as Chat's box is, does not.
   const typing = () => {
     const vv = window.visualViewport!;
