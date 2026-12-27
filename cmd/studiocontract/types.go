@@ -72,9 +72,14 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 	return "JSONValue"
 }
 
+// typeName is a type's package's name and its own.
+func typeName(t reflect.Type) string {
+	return upperFirst(t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]) + upperFirst(t.Name())
+}
+
 // name exports a type once, as its package's name and its own, and returns that.
 func (w *wire) name(t reflect.Type, suffix string, write func() string) string {
-	name := upperFirst(t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]) + upperFirst(t.Name()) + suffix
+	name := typeName(t) + suffix
 	if from, ok := w.from[name]; ok {
 		if from != t {
 			panic(fmt.Sprintf("%s and %s would both be %s: rename one", from, t, name))
@@ -86,9 +91,16 @@ func (w *wire) name(t reflect.Type, suffix string, write func() string) string {
 	return name
 }
 
-// fields are a struct's JSON properties, an optional one's name ending in a question mark.
-func (w *wire) fields(t reflect.Type, request bool) map[string]string {
-	props := map[string]string{}
+// property is a struct's field as its JSON holds it.
+type property struct {
+	reflect.Type
+	// omitted says encoding leaves an empty value out, and quoted that it writes the value as a string.
+	omitted, quoted bool
+}
+
+// properties are a struct's JSON properties by name.
+func properties(t reflect.Type, request bool) map[string]property {
+	props := map[string]property{}
 	var embedded []reflect.Type
 	for f := range t.Fields() {
 		name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -114,33 +126,40 @@ func (w *wire) fields(t reflect.Type, request bool) map[string]string {
 				name = lowerField(name)
 			}
 		}
-		value := w.typeScript(f.Type, request)
-		optional := strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
-		switch {
-		case !optional || request:
-		case f.Type.Kind() == reflect.Pointer:
-			value = w.typeScript(f.Type.Elem(), request)
-		default:
-			value = strings.TrimSuffix(value, " | null")
-		}
-		if strings.Contains(options, "string") {
-			value = "string"
-		}
-		if optional || request && f.Type.Kind() == reflect.Pointer {
-			name += "?"
-		}
-		props[name] = value
+		props[name] = property{f.Type, strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero"), strings.Contains(options, "string")}
 	}
 	// As in encoding/json, a field hides an embedded struct's field of the same name.
 	for _, inner := range embedded {
-		for name, value := range w.fields(inner, request) {
-			bare := strings.TrimSuffix(name, "?")
-			if props[bare] == "" && props[bare+"?"] == "" {
-				props[name] = value
+		for name, p := range properties(inner, request) {
+			if _, hidden := props[name]; !hidden {
+				props[name] = p
 			}
 		}
 	}
 	return props
+}
+
+// fields are a struct's JSON properties, an optional one's name ending in a question mark.
+func (w *wire) fields(t reflect.Type, request bool) map[string]string {
+	fields := map[string]string{}
+	for name, p := range properties(t, request) {
+		value := w.typeScript(p.Type, request)
+		switch {
+		case !p.omitted || request:
+		case p.Kind() == reflect.Pointer:
+			value = w.typeScript(p.Elem(), request)
+		default:
+			value = strings.TrimSuffix(value, " | null")
+		}
+		if p.quoted {
+			value = "string"
+		}
+		if p.omitted || request && p.Kind() == reflect.Pointer {
+			name += "?"
+		}
+		fields[name] = value
+	}
+	return fields
 }
 
 func nullable(t string) string {
