@@ -99,7 +99,7 @@ struct GalleryQuery: Hashable {
 
   func page(after cursor: String?, limit: Int) -> StudioRequest<HttpapiMediaPage> {
     if !ids.isEmpty {
-      return API.getMedia(ids: ids.map(String.init).joined(separator: ","), limit: String(limit))
+      return API.getMedia(id: ids.map(String.init), limit: String(max(limit, ids.count)))
     }
     let search = search.trimmingCharacters(in: .whitespaces)
     // To the hour, so asking for the next page names the same list.
