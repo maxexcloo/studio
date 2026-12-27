@@ -14,6 +14,19 @@ struct ClientTests {
     #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Studio/") == true)
   }
 
+  @Test func keepsTheTokenToItsOwnServer() {
+    let client = StudioClient(server: StudioServer("https://studio.example:8443")!, token: "secret")
+    func token(_ address: String) -> String? {
+      client.urlRequest(StudioRequest<Data>("GET", address: address)).value(forHTTPHeaderField: "Authorization")
+    }
+    #expect(token("/api/media/1/thumb") == "Bearer secret")
+    #expect(token("https://STUDIO.example:8443/api/media/1/thumb") == "Bearer secret")
+    for elsewhere in [
+      "https://image.example/1.jpeg", "http://studio.example:8443/1", "https://studio.example/1", "//image.example/1",
+      "https://studio.example.evil.example:8443/1",
+    ] { #expect(token(elsewhere) == nil, "\(elsewhere)") }
+  }
+
   @Test func ridesOutARestartOnlyWhereItIsSafe() async throws {
     let restarting = Stub { _, before in before == 0 ? .reply(502, "Bad Gateway", type: "text/html") : .reply(200, "null") }
     #expect(try await restarting.client.send(API.getChatPresets()).isEmpty)
