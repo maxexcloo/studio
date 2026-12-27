@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import {
   FileDown,
   Images,
+  Layers,
   Link,
   MessageSquare,
   Pencil,
@@ -100,9 +101,15 @@ export function chatMenu(
     },
     ...shareRows(c),
     {
+      label: "Review Chat",
+      divider: true,
+      icon: <Icon of={Layers} />,
+      onSelect: () =>
+        void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
+    },
+    {
       label: "Show in Gallery",
       hint: results ? String(results) : undefined,
-      divider: true,
       icon: <Icon of={Images} />,
       onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
     },

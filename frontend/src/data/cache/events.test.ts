@@ -315,6 +315,24 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   expect(listRefetches).toHaveLength(1);
 });
 
+test("marking the rest viewed empties Review's lists, and undoing it reads them again", () => {
+  vi.useFakeTimers();
+  const review: MediaFilter = { review: "pending", viewed: "false" };
+  const client = seed([review], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.item(5), media(5, { review: "pending" }));
+  send(client, { payload: { ids: [5] }, type: "gallery.viewed" });
+  expect(ids(client, keys.media(review))).toEqual([[9]]);
+  expect(client.getQueryData<StoreMedia>(keys.item(5))).toMatchObject({ review: "reviewed" });
+  vi.advanceTimersByTime(500);
+  client.setQueryData(keys.media(review), pages([[media(9)]]));
+  send(client, { payload: { ids: [5] }, type: "gallery.unviewed" });
+  vi.advanceTimersByTime(500).useRealTimers();
+  expect(client.getQueryState(keys.media(review))?.isInvalidated).toBe(true);
+  const item = client.getQueryData<StoreMedia>(keys.item(5));
+  expect(item?.review).toBe("pending");
+  expect(item?.viewedAt).toBeUndefined();
+});
+
 test("a viewed mark reaches the item's own record but leaves lists as they were", () => {
   const client = seed([{}], pages([[media(5)]]));
   send(client, { payload: media(5, { viewedAt: 1 }), type: "media.marked" });

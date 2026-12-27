@@ -43,6 +43,28 @@ test("A paused, empty Dream shows only No More Images and resumes from its menu 
   await resumed;
 });
 
+test("An empty deck at its limit says when more come and offers the other kind @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({ json: { cards: [] } }),
+  );
+  const none = { comparisons: 0, failed: 0, pending: 0, ready: 0 };
+  await page.route("**/api/plugins/dream/count", (route) =>
+    route.fulfill({ json: { image: none, video: { ...none, ready: 85 } } }),
+  );
+  await page.route("**/api/plugins/dream/state", async (route) => {
+    const json = await (await route.fetch()).json();
+    const image = { ...json.image, limit: 200, used: 200 };
+    await route.fulfill({ json: { ...json, image, paused: false } });
+  });
+  await open(page, "/dream");
+  await expect(page.getByText("No More Images")).toBeVisible();
+  await expect(page.getByText(/^Today's limit is reached\. More from \d\d:\d\d\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Show 85 Videos" }).click();
+  await expect(page.getByRole("button", { name: /^Videos/ })).toBeVisible();
+});
+
 test("Dream's menu shows why it waits and when it resumes @shared", async ({ page }) => {
   await page.route("**/api/plugins/dream/cards?*", (route) =>
     route.fulfill({ json: { cards: [] } }),

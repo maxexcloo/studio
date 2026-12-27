@@ -219,21 +219,27 @@ type bulkResult struct {
 }
 
 func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) ([]bulkResult, error) {
-	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference", "viewed"}, in.Action) {
+	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference", "unviewed", "viewed"}, in.Action) {
 		return nil, plugin.ToolError{Message: "Choose a bulk action"}
 	}
-	ids, err := a.selected(ctx, account.ID, in.mediaSelection, in.Action == "viewed")
+	marks := in.Action == "viewed" || in.Action == "unviewed"
+	ids, err := a.selected(ctx, account.ID, in.mediaSelection, marks)
 	if err != nil {
 		return nil, err
 	}
 	results := make([]bulkResult, 0, len(ids))
-	if in.Action == "viewed" {
-		updated, err := a.DB.MarkViewed(ctx, account.ID, ids)
+	if marks {
+		viewed := in.Action == "viewed"
+		updated, err := a.DB.MarkViewed(ctx, account.ID, ids, viewed)
 		if err != nil {
 			return nil, itemError(err)
 		}
 		if len(updated) > 0 {
-			store.GalleryViewed.Publish(a.Events.Publish, account.ID, store.IDs{IDs: updated})
+			event := store.GalleryViewed
+			if !viewed {
+				event = store.GalleryUnviewed
+			}
+			event.Publish(a.Events.Publish, account.ID, store.IDs{IDs: updated})
 		}
 		done := make(map[int64]bool, len(updated))
 		for _, id := range updated {

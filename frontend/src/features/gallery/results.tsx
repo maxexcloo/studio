@@ -209,7 +209,7 @@ export function Results(props: {
           <Loading fallback={<LoadingState label="Loading Review" />}>
             <Review
               items={items()}
-              scope={JSON.stringify(filterOf(props.kind, c()))}
+              scope={JSON.stringify(filterOf(props.kind, c(), transient(props.kind)))}
               page={galleryPage(props.kind)}
               empty={
                 list.hasNextPage ? (

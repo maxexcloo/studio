@@ -111,7 +111,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		respond(w, errNoVision)
 		return
 	}
-	if s.Assistant.CloudOut() {
+	if s.Assistant.CloudOut(s.PreferUncensored(ctx, a)) {
 		if _, err := s.localModel(ctx, a, ""); !respond(w, err) {
 			return
 		}
@@ -168,7 +168,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
 func (s *service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
 		return recreation{}, err

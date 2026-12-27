@@ -22,6 +22,7 @@ import {
   clearFilters,
   columnsOf,
   filtersChanged,
+  narrowedWithEntry,
   setColumns,
   SORTS,
   type Kind,
@@ -81,7 +82,7 @@ export function Toolbar(props: {
         </>
       }
       after={
-        <Show when={desktop() && c().view !== "review"}>
+        <Show when={desktop() && (c().view !== "review" || narrowedWithEntry(props.kind))}>
           <FilterChips kind={props.kind} inline />
         </Show>
       }

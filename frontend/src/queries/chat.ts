@@ -59,6 +59,7 @@ const useModelsAnswer = () => {
       automatic: "",
       data: null,
       default: "",
+      uncensored: "",
       vision: false,
     });
 };
@@ -107,6 +108,11 @@ export function useChatFamily() {
 export const useTextModel = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.default }));
+};
+/** The text model writers use in its place while the account has Uncensored Writing on; empty when none fits. */
+export const useUncensoredTextModel = () => {
+  const models = useModelsAnswer();
+  return useQuery(() => ({ ...models(), select: (r) => r.uncensored }));
 };
 /** That model with no text model chosen at all, which Administration › Generation names beside Automatic. */
 export const useAutomaticTextModel = () => {

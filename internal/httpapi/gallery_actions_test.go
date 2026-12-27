@@ -592,4 +592,14 @@ func TestBulkMarkViewed(t *testing.T) {
 	if len(empty) != 0 {
 		t.Fatalf("expected empty result when nothing older matches, got %+v", empty)
 	}
+	// Undo names the items in a query, whose length isn't limited as a list of IDs is.
+	apitest.Request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"unviewed","query":"id=%d&id=%d"}`, oldID, midID), nil, 200)
+	oldItem = apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", oldID), "", nil, 200))
+	if oldItem.ViewedAt != nil || oldItem.Review != "pending" {
+		t.Fatalf("undone item should be unviewed & pending: %+v", oldItem)
+	}
+	counts = apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if counts.Review != 3 {
+		t.Fatalf("expected all 3 review items back, got %+v", counts)
+	}
 }

@@ -14,6 +14,11 @@ import { Deck, type DeckCard } from "./deck";
 import { ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 
+/** What Undo takes back: one verdict, or the rest marked viewed in one go. */
+type Done =
+  | { id: number; action: ReviewAction }
+  | { ids: ReadonlySet<number>; undo: () => Promise<unknown> };
+
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
 
 /**
@@ -39,7 +44,7 @@ export function Review(props: {
     caption: mediaCaption(m, isAdmin(me) ? m.modelName : plainModelName(m.modelName), loraTitle),
     media: m,
   });
-  const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
+  const [done, setDone] = createSignal<Done[]>([]);
   const [dropped, setDropped] = createSignal<ReadonlySet<number>>(new Set());
   createEffect(
     () => props.scope,
@@ -49,7 +54,7 @@ export function Review(props: {
     },
   );
   const apply = ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
-    setDone((d) => (undo ? d.filter((x) => x.id !== id) : [...d, { id, action }]));
+    setDone((d) => (undo ? d.filter((x) => "ids" in x || x.id !== id) : [...d, { id, action }]));
   const judge = (j: { id: number; action: ReviewAction; undo?: boolean }) => {
     apply(j);
     sendReview(j).catch((error: unknown) => {
@@ -76,7 +81,10 @@ export function Review(props: {
     return dealt.items;
   });
   const left = createMemo(() =>
-    kept().filter((m) => !done().some((d) => d.id === m.id) && !dropped().has(m.id)),
+    kept().filter(
+      (m) =>
+        !done().some((d) => ("ids" in d ? d.ids.has(m.id) : d.id === m.id)) && !dropped().has(m.id),
+    ),
   );
   const cards = createMemo(() => left().map(deckCard));
   createEffect(
@@ -87,7 +95,13 @@ export function Review(props: {
   );
   const undo = () => {
     const last = done().at(-1);
-    if (last) judge({ ...last, undo: true });
+    if (!last) return;
+    if (!("ids" in last)) return judge({ ...last, undo: true });
+    setDone((d) => d.filter((x) => x !== last));
+    last.undo().catch((error: unknown) => {
+      setDone((d) => [...d, last]);
+      reportError(error);
+    });
   };
   const at = untrack(() => props.page);
   const offerUndo = (run?: () => void) => setReviewUndo((all) => ({ ...all, [at]: run }));
@@ -108,9 +122,10 @@ export function Review(props: {
       return () => setReviewTop((all) => ({ ...all, [at]: undefined }));
     },
   );
-  const drop = (ids: ReadonlySet<number>) => {
+  const drop = (ids: ReadonlySet<number>, undo?: () => Promise<unknown>) => {
+    if (undo) return void setDone((d) => [...d, { ids, undo }]);
     setDropped((was) => new Set([...was, ...ids]));
-    setDone((d) => d.filter((x) => !ids.has(x.id)));
+    setDone((d) => d.filter((x) => "ids" in x || !ids.has(x.id)));
   };
   setReviewDrop((all) => ({ ...all, [at]: drop }));
   onCleanup(() => setReviewDrop((all) => ({ ...all, [at]: undefined })));

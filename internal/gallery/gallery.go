@@ -393,8 +393,9 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
+	ctx = s.prefer(ctx, account)
 	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if idle, ierr := s.db.QueueIdle(ctx); ierr == nil && idle {
+		if idle, ierr := s.db.QueueIdle(ctx); ierr == nil && idle && !radiance.CloudModel(s.assistant.Preferred(ctx).ID) {
 			if reply, rerr := s.resident(ctx, account, messages); rerr == nil {
 				return reply, nil
 			}
@@ -415,6 +416,19 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d st
 		return d, false, nil
 	}
 	return d, err == nil, err
+}
+
+// prefer has ctx try the account's uncensored text model first, where it asked for that.
+func (s *Service) prefer(ctx context.Context, account int64) context.Context {
+	a, err := s.db.EnabledAccount(ctx, account)
+	if err != nil {
+		return ctx
+	}
+	model := s.assistant.Prefers(ctx, s.radiance, s.db, a)
+	if model.ID == s.vision {
+		return ctx
+	}
+	return radiance.WithPreferred(ctx, model)
 }
 
 // errNoWriter is no chat model open on Radiance to outline with.

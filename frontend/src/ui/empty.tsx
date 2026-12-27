@@ -6,8 +6,8 @@ import { Icon } from "./icon";
 
 /**
  * An empty state's one short Title Case line, centred both ways; `compact` fits it into a popup or
- * list. Only a failure takes an `action` (Try Again). A data page with nothing yet gives its `icon`
- * and a `hint` on what will fill it, as the page's one state.
+ * list. Only a failure (Try Again) and Dream's empty deck (the other kind) take an `action`. A data
+ * page with nothing yet gives its `icon` and a `hint` on what will fill it, as the page's one state.
  */
 export const Empty = (props: {
   children?: JSX.Element;
