@@ -342,7 +342,7 @@ export function JobRow(props: {
           <p class="text-xs text-muted tabular-nums">
             {job().status === "cancelling"
               ? "Stopping"
-              : job().progress <= 0 && job().waiting
+              : job().waiting && (job().progress <= 0 || job().waiting === "Waiting for Storage")
                 ? job().waiting
                 : runState(
                     job().progress,

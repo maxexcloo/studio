@@ -132,7 +132,11 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		return errors.New("Cloud provider returned an unexpected image count")
 	}
 	result := response.Data[0]
-	save := func(ctx context.Context, content io.ReadCloser) error {
+	save := func(open func() (io.ReadCloser, error)) error {
+		content, err := open()
+		if err != nil {
+			return err
+		}
 		reader := bufio.NewReader(content)
 		head, err := reader.Peek(512)
 		m.MIME = http.DetectContentType(head)
@@ -150,23 +154,28 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		}{reader, content}})
 	}
 	if result.Base64 != "" {
-		return save(ctx, io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(result.Base64))))
+		return save(func() (io.ReadCloser, error) {
+			return io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(result.Base64))), nil
+		})
 	}
 	return p.fetch(ctx, result.URL, args.Model, save)
 }
 
-// fetch downloads a finished result and saves it, again from the start when the connection drops.
-// The result is paid for, so a failure is permanent: the queue's own retry would buy another.
-func (p provider) fetch(ctx context.Context, asset, model string, save func(context.Context, io.ReadCloser) error) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	_, err := retryTransient(ctx, func() (struct{}, error) {
+// fetch has save keep the finished result it opens, downloading it again from the start when the
+// connection drops. The result is paid for, so a failure is permanent: the queue's own retry would
+// buy another.
+func (p provider) fetch(ctx context.Context, asset, model string, save func(open func() (io.ReadCloser, error)) error) error {
+	// Each download has its own time, as a save may wait for Studio's storage.
+	open := func() (io.ReadCloser, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		content, err := p.downloadClient().Download(ctx, asset, p.mediaHosts(model))
 		if err != nil {
-			return struct{}{}, err
+			cancel()
+			return nil, err
 		}
-		return struct{}{}, save(ctx, content)
-	})
+		return download{content, cancel}, nil
+	}
+	_, err := retryTransient(ctx, func() (struct{}, error) { return struct{}{}, save(open) })
 	if err == nil {
 		return nil
 	}
@@ -175,6 +184,17 @@ func (p provider) fetch(ctx context.Context, asset, model string, save func(cont
 		err = errors.New("The finished result could not be downloaded from the cloud provider")
 	}
 	return queue.Permanent{Err: userError(err)}
+}
+
+// download is a result being read, whose time ends as it closes.
+type download struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (d download) Close() error {
+	defer d.cancel()
+	return d.ReadCloser.Close()
 }
 
 func (p provider) video(ctx context.Context, j store.Job, args request, m store.Media, r *queue.Reporter) error {
@@ -231,8 +251,8 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 					asset = response.OutputURL
 				}
 				m.MIME = "video/mp4"
-				return p.fetch(ctx, asset, args.Model, func(ctx context.Context, body io.ReadCloser) error {
-					return r.Save(ctx, media.Input{Record: m, Body: body})
+				return p.fetch(ctx, asset, args.Model, func(open func() (io.ReadCloser, error)) error {
+					return r.SaveFrom(ctx, m, open)
 				})
 			case "failed", "error", "expired", "cancelled", "canceled":
 				detail := strings.ToLower(string(response.Error))

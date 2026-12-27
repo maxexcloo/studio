@@ -141,11 +141,15 @@ func waveform(ctx context.Context, input, output string) error {
 	return nil
 }
 
+// ErrNoMedia is a run that ended without a result.
+var ErrNoMedia = errors.New("Generation returned no media")
+
 var ErrThumbnail = errors.New("Studio could not make a thumbnail")
 
 type staged struct {
 	record      store.Media
 	file, thumb string
+	finished    bool
 }
 
 // stage keeps an arriving file as the batch's item at index, leaving nothing behind when it fails, so the
@@ -198,8 +202,12 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (ite
 	return item, nil
 }
 
-// finish sizes a staged item that arrived without its size and makes its thumbnail.
+// finish sizes a staged item that arrived without its size and makes its thumbnail, once however
+// often its batch is committed.
 func (f *Files) finish(ctx context.Context, item *staged) error {
+	if item.finished {
+		return nil
+	}
 	// Uploads, imports and cloud results arrive without a size, and videos and audio without a length, which Animate's extend and the viewer need.
 	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind != "image" && item.record.Duration <= 0 {
 		if probed, err := probeMedia(ctx, item.file); err == nil {
@@ -228,6 +236,7 @@ func (f *Files) finish(ctx context.Context, item *staged) error {
 		return err
 	}
 	item.record.Bytes += thumb.Size()
+	item.finished = true
 	return nil
 }
 
@@ -268,9 +277,11 @@ func (b *Batch) finish(ctx context.Context) error {
 
 func (b *Batch) Close() { os.RemoveAll(b.dir) }
 
+// Commit moves a batch's items into storage and the gallery as job's results. One that fails leaves the
+// batch as it was, to commit again.
 func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.Job, error) {
 	if len(batch.items) == 0 {
-		return job, errors.New("Generation returned no media")
+		return job, ErrNoMedia
 	}
 	if err := batch.finish(ctx); err != nil {
 		return job, err

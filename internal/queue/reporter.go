@@ -1,9 +1,11 @@
 package queue
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -233,8 +235,38 @@ func (r *Reporter) Resubmit() (bool, error) {
 	return r.queue.db.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
 }
 
-// Save stores a result, a PNG with its prompt and settings written into it as other tools read them.
+// Save stores a result that has arrived; one still to download goes through SaveFrom.
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
+	data, err := io.ReadAll(input.Body)
+	input.Body.Close()
+	if err != nil {
+		return err
+	}
+	return r.SaveFrom(ctx, input.Record, func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil })
+}
+
+// SaveFrom stores the result open reads, opening it again for each try while Studio's storage
+// fails (Queue.keep). An error from open or from reading what it opened is the caller's to retry.
+func (r *Reporter) SaveFrom(ctx context.Context, record store.Media, open func() (io.ReadCloser, error)) error {
+	return r.queue.keep(ctx, r.run, func() error {
+		body, err := open()
+		if err != nil {
+			return err
+		}
+		return r.stage(ctx, media.Input{Record: record, Body: body})
+	})
+}
+
+// Kept has drop delete the generator's copy of the result once Studio has kept its own.
+func (r *Reporter) Kept(drop func(context.Context) error) {
+	r.run.mu.Lock()
+	r.run.kept = drop
+	r.run.mu.Unlock()
+}
+
+// stage adds a result to the run's batch, a PNG with its prompt and settings written into it as
+// other tools read them.
+func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	r.run.mu.Lock()
 	job := r.run.job
 	r.run.mu.Unlock()
