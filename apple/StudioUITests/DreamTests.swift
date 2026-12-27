@@ -131,6 +131,24 @@ final class DreamTests: XCTestCase {
     }
   }
 
+  /// A gallery item becomes a project's source from its menu.
+  func testAddingToAProject() {
+    open()
+    app.buttons["Gallery"].firstMatch.tap()
+    pause(2)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).press(forDuration: 1.2)
+    let add = app.buttons["Add to Project…"].firstMatch
+    XCTAssert(add.waitForExistence(timeout: 5))
+    keep("item-menu")
+    add.tap()
+    let project = app.buttons["High Country"].firstMatch
+    XCTAssert(project.waitForExistence(timeout: 10))
+    pause()
+    keep("add-to-project")
+    project.tap()
+    XCTAssert(app.descendants(matching: .any)["Added to High Country"].firstMatch.waitForExistence(timeout: 5))
+  }
+
   /// How smoothly cards follow a finger and fly.
   func testSwiping() {
     open()

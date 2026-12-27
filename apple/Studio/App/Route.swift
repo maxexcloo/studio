@@ -100,6 +100,7 @@ enum Sheet: Identifiable, Hashable {
   case activity
   case collections([Int])
   case notes(Int)
+  case projects([Int])
   case report(Int)
 
   var id: Self { self }

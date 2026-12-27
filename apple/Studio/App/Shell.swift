@@ -107,6 +107,7 @@ private struct SheetView: View {
     case .composer(let start): ComposerView(start: start)
     case .activity: ActivityView()
     case .collections(let ids): CollectionPicker(ids: ids)
+    case .projects(let ids): ProjectPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
     }

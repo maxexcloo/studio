@@ -83,11 +83,7 @@ private struct DeckTools: View {
   let create: (ComposerStart) -> Void
 
   var body: some View {
-    ScrollView(.horizontal) { row }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .defaultScrollAnchor(.center, for: .alignment)
-      .fixedSize(horizontal: false, vertical: true)
+    SlidingRow { row }
     .frame(minHeight: 34)
     .opacity(item == nil ? 0 : 1)
     .disabled(item == nil)
@@ -114,6 +110,20 @@ private struct DeckTools: View {
     .tint(.primary)
     .fixedSize()
     .padding(.horizontal, 12)
+  }
+}
+
+/// A row in the middle where it fits, and from its start, scrolling, where it doesn't.
+private struct SlidingRow<Row: View>: View {
+  @ViewBuilder let row: Row
+  @State private var width = 0.0
+
+  var body: some View {
+    ScrollView(.horizontal) { row.frame(minWidth: width) }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
   }
 }
 
@@ -216,11 +226,7 @@ struct DeckStrip: View {
   @Binding var over: DeckScreen.Over?
 
   var body: some View {
-    ScrollView(.horizontal) { row }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .defaultScrollAnchor(.center, for: .alignment)
-      .fixedSize(horizontal: false, vertical: true)
+    SlidingRow { row }
     .frame(minHeight: 36)
     .padding(.top, 4)
   }
