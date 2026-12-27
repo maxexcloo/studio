@@ -23,6 +23,10 @@ struct StoryboardView: View {
   let id: Int
 
   @State private var storyboard: StoryboardStoryboard?
+  /// It as Studio last gave it, shown once no change made here is on its way.
+  @State private var known: StoryboardStoryboard?
+  @State private var pending = 0
+  @State private var changing: Task<Void, Never>?
   @State private var gone = false
   @State private var failure: String?
   @State private var editing: Editing?
@@ -47,9 +51,9 @@ struct StoryboardView: View {
     .toolbar { if let storyboard { toolbar(storyboard) } }
     .sheet(item: $editing) { editing in
       switch editing {
-      case .storyboard: StoryboardForm(editing: storyboard, delete: { deleting = true }) { show($0) }
-      case .new: ShotForm(storyboard: id) { show($0) }
-      case .shot(let shot): ShotForm(storyboard: id, editing: shot, delete: { dropping = shot }) { show($0) }
+      case .storyboard: StoryboardForm(editing: storyboard, delete: { deleting = true }) { answered($0) }
+      case .new: ShotForm(storyboard: id) { answered($0) }
+      case .shot(let shot): ShotForm(storyboard: id, editing: shot, delete: { dropping = shot }) { answered($0) }
       }
     }
     .sheet(isPresented: $asking) { WriteShots(replacing: storyboard?.shots.count ?? 0) { count in Task { await write(count) } } }
@@ -59,7 +63,7 @@ struct StoryboardView: View {
       if let storyboard { Text("\(storyboardName(storyboard.title, storyboard.brief)) and its shots are deleted for good.") }
     }
     .confirmationDialog("Delete Shot", isPresented: $dropping.presence(), titleVisibility: .visible, presenting: dropping) { shot in
-      Button("Delete", role: .destructive) { Task { await drop(shot) } }
+      Button("Delete", role: .destructive) { drop(shot) }
     } message: { _ in
       Text("The shot is deleted for good; the others stay as they are.")
     }
@@ -177,7 +181,7 @@ struct StoryboardView: View {
 
   private func load() async {
     do {
-      show(try await session.send(API.getStoryboardStoryboards(id: id)))
+      answered(try await session.send(API.getStoryboardStoryboards(id: id)))
       failure = nil
     } catch is CancellationError {
     } catch StudioError.refused(404, _, _) {
@@ -187,30 +191,42 @@ struct StoryboardView: View {
     }
   }
 
-  /// Shows the new order at once; one refused goes back.
+  private func answered(_ next: StoryboardStoryboard) {
+    known = next
+    if pending == 0 { show(next) }
+  }
+
+  /// Shows a change at once and sends it after any before it; once all are answered, what Studio has shows.
+  private func change(_ next: StoryboardStoryboard, _ send: @escaping () async throws -> StoryboardStoryboard) {
+    show(next)
+    pending += 1
+    let before = changing
+    changing = Task {
+      await before?.value
+      await session.perform { answered(try await send()) }
+      pending -= 1
+      if pending == 0, let known { show(known) }
+    }
+  }
+
   private func move(_ storyboard: StoryboardStoryboard?, _ from: IndexSet, _ to: Int) {
     guard var next = storyboard else { return }
     next.shots.move(fromOffsets: from, toOffset: to)
-    self.storyboard = next
-    Task {
-      let body = StoryboardOrderFormInput(shots: next.shots.map(\.id))
-      if await !session.perform({ show(try await session.send(API.putStoryboardStoryboardsOrder(id: id, body: body))) }) { show(storyboard!) }
-    }
+    let body = StoryboardOrderFormInput(shots: next.shots.map(\.id))
+    change(next) { try await session.send(API.putStoryboardStoryboardsOrder(id: id, body: body)) }
   }
 
   private func write(_ count: Int) async {
     sending = true
     let body = StoryboardWriteFormInput(count: count, replace: storyboard?.shots.isEmpty == false)
-    await session.perform { show(try await session.send(API.postStoryboardStoryboardsWrite(id: id, body: body))) }
+    await session.perform { answered(try await session.send(API.postStoryboardStoryboardsWrite(id: id, body: body))) }
     sending = false
   }
 
-  private func drop(_ shot: StoryboardShot) async {
-    guard let before = storyboard else { return }
-    var next = before
+  private func drop(_ shot: StoryboardShot) {
+    guard var next = storyboard else { return }
     next.shots.removeAll { $0.id == shot.id }
-    show(next)
-    if await !session.perform({ show(try await session.send(API.deleteStoryboardStoryboardsShots(id: id, shot: shot.id))) }) { show(before) }
+    change(next) { try await session.send(API.deleteStoryboardStoryboardsShots(id: id, shot: shot.id)) }
   }
 
   private func delete() async {
