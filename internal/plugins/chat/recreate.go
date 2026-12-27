@@ -167,7 +167,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
 func (s *service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
-	ctx = s.PreferUncensored(ctx, a)
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
 		return recreation{}, err

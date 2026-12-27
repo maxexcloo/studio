@@ -183,6 +183,9 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 		s.WriterModel = "cloud/writer-uncensored"
 		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 			used = append(used, model)
+			if !radiance.MayUncensor(ctx) {
+				t.Errorf("the writer model's refusal should reach its uncensored version")
+			}
 			if radiance.MaxTokens(ctx) != 1500 {
 				t.Errorf("the writer model should get the writer's token cap")
 			}
@@ -197,15 +200,16 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 	}
 }
 
-// Dream's text model is chosen in one order, and is the same whether or not anyone is here: the
-// writer model, else the assistant's, else the away one where that is all there is. A model of
-// Radiance's writes only while nobody is here.
+// Dream's text model is the same whether or not anyone is here: the assistant's Radiance model,
+// which writes only while nobody is here, and a cloud one only where it names none.
 func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 	t.Parallel()
 	const reply = `{"prompt":"A glassblower shapes a vase at a furnace."}`
 	for _, c := range []struct{ writer, model, away, here, gone string }{
-		{"cloud/writer", "cloud/text", "writer", "cloud/writer", "cloud/writer"},
-		{"", "cloud/text", "writer", "cloud/text", "cloud/text"},
+		{"cloud/writer", "cloud/text", "writer", "", "writer"},
+		{"", "writer", "cloud/away", "", "writer"},
+		{"cloud/writer", "cloud/text", "", "cloud/writer", "cloud/writer"},
+		{"", "cloud/text", "cloud/away", "cloud/text", "cloud/text"},
 		{"", "", "writer", "", "writer"},
 	} {
 		for _, unattended := range []bool{false, true} {
@@ -237,7 +241,7 @@ func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 	}
 }
 
-// A refusal is final: neither the same model nor another is asked again, and Dream says so.
+// A refusal that reaches Dream is final, its uncensored version already tried, and Dream says so.
 func TestRefusedIdeaIsFinal(t *testing.T) {
 	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A glassblower shapes a vase at a furnace."}`)

@@ -79,7 +79,7 @@ const (
 
 type Assistant struct {
 	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and reads images." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes titles and tidies Taste while nobody is here." example:"text-chat" app:"true" live:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true" live:"true"`
 }
 
 type Agent struct {

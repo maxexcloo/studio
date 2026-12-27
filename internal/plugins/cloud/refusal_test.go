@@ -10,8 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// A refusal stays the reply it is, even where the gateway has an uncensored version of the model.
-func TestRefusedRequestsAreNotSentElsewhere(t *testing.T) {
+// A censored model's refusal retries once on its uncensored version, only where the account may
+// use one; a streamed reply, already shown, doesn't.
+func TestRefusedRequestsRetryUncensored(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			fmt.Fprint(w, `{"data":[{"id":"cloud/writer"},{"id":"cloud/writer-uncensored"}]}`)
@@ -41,11 +42,18 @@ func TestRefusedRequestsAreNotSentElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	messages := []radiance.ChatMessage{{Role: "user", Content: "Write it"}}
-	if got, err := cloud.Chat(t.Context(), "cloud/writer", messages); err != nil || !radiance.Declined(got, nil) {
-		t.Errorf("a refusal became %q %v", got, err)
+	allowed := radiance.WithUncensored(t.Context(), true)
+	if got, err := cloud.Chat(allowed, "cloud/writer", messages); err != nil || got != `{"text":"written"}` {
+		t.Errorf("a refusal should retry uncensored: %q %v", got, err)
 	}
-	if got, err := cloud.Converse(t.Context(), "cloud/writer", messages, nil, nil); err != nil || !radiance.Declined(got.Content, nil) {
-		t.Errorf("a refusal became %q %v", got.Content, err)
+	if got, err := cloud.Converse(allowed, "cloud/writer", messages, nil, nil); err != nil || got.Content != `{"text":"written"}` {
+		t.Errorf("an unstreamed refusal should retry uncensored: %q %v", got.Content, err)
+	}
+	if got, _ := cloud.Chat(t.Context(), "cloud/writer", messages); got == `{"text":"written"}` {
+		t.Error("an account without Uncensored Models should keep the refusal")
+	}
+	if got, _ := cloud.Converse(allowed, "cloud/writer", messages, nil, func(string) {}); got.Content == `{"text":"written"}` {
+		t.Error("a streamed reply should not retry")
 	}
 }
 

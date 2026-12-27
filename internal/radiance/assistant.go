@@ -61,13 +61,25 @@ func (a *Assistant) For(ctx context.Context) (model string, away bool) {
 
 type steadyKey struct{}
 
-// WithSteadyModel has background work made with ctx use one model whether or not anyone is here:
-// Model, or Away where only that is set.
+// WithSteadyModel has background work made with ctx use one model whether or not anyone is here
+// (Steady).
 func WithSteadyModel(ctx context.Context) context.Context {
 	return context.WithValue(ctx, steadyKey{}, true)
 }
 
 func steady(ctx context.Context) bool { return ctx.Value(steadyKey{}) != nil }
+
+// Steady is the model of work made with WithSteadyModel: the Radiance one named, Away before Model,
+// which costs nothing, else the cloud one, Model before Away.
+func (a *Assistant) Steady() string {
+	away := a.away()
+	for _, model := range []string{away, a.Model} {
+		if model != "" && !CloudModel(model) {
+			return model
+		}
+	}
+	return cmp.Or(a.Model, away)
+}
 
 // loads reports whether a call may load its Radiance model, as nobody waits behind it: the away
 // model's, or a steady one's while nobody is here.
@@ -106,7 +118,7 @@ var ErrNoModel = errors.New("no text model can write now")
 // usual is For without the account's preference.
 func (a *Assistant) usual(ctx context.Context) (model string, away bool) {
 	if steady(ctx) {
-		return cmp.Or(a.Model, a.away()), false
+		return a.Steady(), false
 	}
 	if awayModel := a.away(); awayModel != "" && ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && a.Unattended(ctx) {
 		return awayModel, true

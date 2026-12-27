@@ -64,7 +64,7 @@
 # assistant:
 #   # Writes next steps and reads images. (app)
 #   model: cloud/text-model
-#   # Writes titles and tidies Taste while nobody is here. (app)
+#   # Writes suggestions, titles and Dream's prompts. (app)
 #   away-model: text-chat
 
 # # Studio Agent, which manages Radiance's model and LoRA files and its fleet file for
@@ -244,7 +244,7 @@
 #     idle-minutes: 10
 #     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true
-#     # Writes Dream's prompts. (app)
+#     # Writes Dream's prompts where no local text model is set. (app)
 #     writer-model: cloud/text-model
 #   mcp:
 #     # Connects MCP clients and outside MCP servers. (app)

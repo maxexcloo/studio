@@ -144,6 +144,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		return promptIdeas{}, store.FeatureError("promptAssistant")
 	}
 	ctx = radiance.WithJob(ctx, "taste-ideas")
+	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	cloud := radiance.CloudModel(in.Model)
 	reads := false
 	if cloud {

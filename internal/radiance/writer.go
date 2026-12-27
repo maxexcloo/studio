@@ -58,7 +58,8 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 	var answer T
 	for attempt := range 2 {
 		reply, err := ask(ctx, messages)
-		// A refusal is final: asking again, or another model, would work around it.
+		// A cloud model's refusal has already tried its uncensored version (WithUncensored), so one
+		// that reaches here is final.
 		if Declined(WithoutThinking(reply), err) {
 			slog.Warn("A text model refused a request", "job", Job(ctx), "model", trace.model, "error", err)
 			return answer, errDeclined

@@ -258,9 +258,11 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	return err
 }
 
-// choreModel is the text model for Chat's own chores (summaries, run names, prompt rewrites and
-// scenes), chosen one way: the account's uncensored writer (UncensoredWriter) where it asked for
-// one, else a conversation's local model, else the assistant model, else the conversation's own.
+// choreModel picks a fast, low-cost model for mechanical Chat chores (summaries, run naming,
+// prompt rewrites and scene fan-out) instead of spending a frontier conversation model's tokens:
+// takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
+// keeps a local conversation model (already resident), else prefers a free idle resident Radiance
+// chat model, else the configured assistant model, falling back to conversationModel.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) string {
 	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
 		return own
@@ -268,8 +270,23 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	if !radiance.CloudModel(conversationModel) {
 		return conversationModel
 	}
+	if s.Radiance != nil {
+		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+			if resident, ok := radiance.ResidentChat(models, ""); ok {
+				if fleet, ferr := s.Radiance.FleetLoad(ctx); ferr == nil {
+					busy := slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool {
+						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
+					})
+					if !busy {
+						return resident
+					}
+				}
+			}
+		}
+	}
 	if s.Assistant != nil {
-		if model := s.Assistant.Model; model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
+		model, _ := s.Assistant.For(radiance.WithBackground(ctx))
+		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.model(ctx, a, model); err == nil {
 				return model
 			}

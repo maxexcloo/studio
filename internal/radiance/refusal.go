@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"strings"
@@ -34,3 +35,17 @@ func ContentError(status int, message string) bool {
 
 // RefusesContent reports whether a refusal's words say it was for the request's content.
 func RefusesContent(message string) bool { return refusalError.MatchString(message) }
+
+// WithUncensored lets chat calls made with ctx retry a refused request once on the uncensored
+// version of a censored cloud model, for an account with Uncensored Models.
+func WithUncensored(ctx context.Context, allowed bool) context.Context {
+	return context.WithValue(ctx, uncensoredKey{}, allowed)
+}
+
+// MayUncensor reports whether WithUncensored allowed it on ctx.
+func MayUncensor(ctx context.Context) bool {
+	allowed, _ := ctx.Value(uncensoredKey{}).(bool)
+	return allowed
+}
+
+type uncensoredKey struct{}

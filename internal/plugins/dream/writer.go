@@ -1427,11 +1427,13 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 }
 
 // writerReply answers with Dream's text model, the same whether or not anyone is here: the
-// account's uncensored writer where it asked for one, else writer-model where it may use it, else
-// the assistant model, else a chat model open on Radiance. One that is out gives way to the next; a
-// refusal is final. It is radiance.ErrNoModel without any.
+// account's uncensored writer where it asked for one, else the assistant's Radiance model. Only
+// where it names none does writer-model write, else the assistant's cloud model, else a chat model
+// open on Radiance, each giving way to the next while it is out. It is radiance.ErrNoModel without
+// any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = s.PreferUncensored(radiance.WithSteadyModel(radiance.WithBackground(ctx)), a)
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
 	named := s.namedWriter(a)
 	if named != "" && (strings.HasSuffix(named, "-uncensored") || s.Assistant.Preferred(ctx).ID == "") {
 		reply, err := s.askNamed(ctx, named, messages)
@@ -1443,8 +1445,12 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 	return s.Assistant.Answer(ctx, s.Radiance, radiance.Listed(models), messages, false)
 }
 
-// namedWriter is writer-model where there is a cloud to ask and the account may use it, else "".
+// namedWriter is writer-model where the assistant names no Radiance model, there is a cloud to ask
+// and the account may use it, else "".
 func (s *service) namedWriter(a store.Account) string {
+	if local := s.Assistant.Steady(); local != "" && !radiance.CloudModel(local) {
+		return ""
+	}
 	if s.Cloud == nil || s.Cloud.Converse == nil || strings.HasSuffix(s.WriterModel, "-uncensored") && !a.Access.Features["uncensoredModels"] {
 		return ""
 	}
