@@ -5,6 +5,7 @@ import SwiftUI
 struct GalleryView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.horizontalSizeClass) private var sizeClass
 
   @State private var query: GalleryQuery
   @State private var search = ""
@@ -31,8 +32,14 @@ struct GalleryView: View {
       .navigationTitle(title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .onChange(of: selection == nil) { router.immersed = selection != nil }
+        .onDisappear { if selection != nil { router.immersed = false } }
       #endif
       .toolbar { toolbar(list) }
+      #if os(macOS)
+        .toolbar(removing: query.similar.isEmpty && query.ids.isEmpty ? .title : nil)
+      #endif
       .searchable(text: $search, prompt: "Search \(query.kind.title)")
       #if os(iOS)
         .searchToolbarBehavior(.minimize)
@@ -96,13 +103,13 @@ struct GalleryView: View {
   @ToolbarContentBuilder private func toolbar(_ list: MediaList) -> some ToolbarContent {
     if let selection {
       ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
-      ToolbarItemGroup(placement: .primaryAction) { SelectionActions(ids: selection.sorted(by: >), deleting: $deleting) }
       ToolbarItem(placement: .principal) {
-        Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline)
+        Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
       }
+      ToolbarItemGroup(placement: actions) { SelectionActions(ids: selection.sorted(by: >), deleting: $deleting) }
     } else {
       if query.similar.isEmpty, query.ids.isEmpty {
-        ToolbarItem(placement: .principal) { places }
+        ToolbarItem(placement: titlePlacement) { places }
       }
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
@@ -118,6 +125,23 @@ struct GalleryView: View {
         ToolbarItem(placement: .navigation) { AccountMenu() }
       }
     }
+  }
+
+  /// Under iPad's tabs a title would take a row of its own.
+  private var titlePlacement: ToolbarItemPlacement {
+    #if os(iOS)
+      sizeClass == .compact ? .principal : .topBarLeading
+    #else
+      .principal
+    #endif
+  }
+
+  private var actions: ToolbarItemPlacement {
+    #if os(iOS)
+      .bottomBar
+    #else
+      .primaryAction
+    #endif
   }
 
   /// The gallery's kinds and views, under its title.
@@ -151,7 +175,9 @@ struct GalleryView: View {
     } label: {
       HStack(spacing: 4) {
         Text(title).font(.headline)
-        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+        #if os(iOS)
+          Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+        #endif
       }
       .foregroundStyle(.primary)
     }

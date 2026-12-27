@@ -50,19 +50,15 @@ public struct SingleSignOn: Sendable {
 extension StudioClient {
   /// Signs in and returns the session, which the caller keeps in a `SessionStore`.
   @concurrent public func signIn(_ credentials: Credentials) async throws -> StudioSession {
-    var form = Form()
+    var form = AuthTokenRequestInput()
     switch credentials {
     case .password(let username, let password): (form.username, form.password) = (username, password)
     case .singleSignOn(let signOn, let callback):
       (form.code, form.codeVerifier) = (try SingleSignOn.code(from: callback), signOn.verifier)
     case .thisComputer: break
     }
-    let token = try await send(StudioRequest<Token>("POST", "/api/auth/token", body: .json(form))).token
+    let token = try await send(API.postAuthToken(body: form)).token
     let me = try await StudioClient(server: server, token: token, configuration: configuration).send(API.getMe())
     return StudioSession(server: server, account: me.id, token: token)
   }
-
-  // Written by hand until the route (#5159) is in the contract.
-  private struct Form: Encodable { var code, codeVerifier, username, password: String? }
-  private struct Token: Decodable { let token: String }
 }

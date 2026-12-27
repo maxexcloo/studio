@@ -37,6 +37,8 @@ struct Pager<Page: View> {
         self.id = id
         super.init(rootView: page)
         view.backgroundColor = .clear
+        // The pager's frame already says how far the page runs.
+        safeAreaRegions = []
       }
       required init?(coder: NSCoder) { fatalError("made in code") }
     }

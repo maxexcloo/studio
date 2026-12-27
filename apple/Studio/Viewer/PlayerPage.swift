@@ -2,7 +2,7 @@ import AVKit
 import StudioKit
 import SwiftUI
 
-/// A video or sound, played by the system's player while its page shows.
+/// A video, played by the system's player while its page shows.
 struct PlayerPage: View {
   @Environment(Session.self) private var session
   let item: StoreMedia
@@ -28,26 +28,17 @@ struct PlayerPage: View {
   private var poster: some View {
     let width = min(size.width, size.height * item.ratio)
     return MediaImage(
-      id: item.id, variant: item.kind == "video" ? .poster : .thumb, hash: item.thumbhash,
+      id: item.id, variant: .poster, hash: item.thumbhash,
       size: CGSize(width: width, height: width / item.ratio))
   }
 
   private func play() {
-    guard player == nil else { return }
-    let client = session.account.client
-    guard let url = client.urlRequest(API.getMediaFile(id: String(item.id), size: "display")).url else { return }
-    let asset = AVURLAsset(url: url, options: client.cookie.map { [AVURLAssetHTTPCookiesKey: [$0]] })
+    guard player == nil, let clip = session.player(for: item) else { return }
     let queue = AVQueuePlayer()
     // Short clips go round, as they do on the web.
-    if item.kind == "video" { looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(asset: asset)) }
-    if item.kind == "audio" {
-      queue.insert(AVPlayerItem(asset: asset), after: nil)
-      #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-      #endif
-    }
+    looper = AVPlayerLooper(player: queue, templateItem: clip)
     player = queue
-    if item.kind == "video" { queue.play() }
+    queue.play()
   }
 
   private func stop() {
