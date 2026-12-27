@@ -34,9 +34,9 @@ final class Remote<Value> {
   }
 
   /// Reads again a moment after a change, so a run of them asks once.
-  func changed() {
+  func changed(after delay: Duration = .milliseconds(300)) {
     stale = true
-    if followers > 0 { start(after: .milliseconds(300)) }
+    if followers > 0 { start(after: delay) }
   }
 
   /// Shows a value before Studio confirms it; a read already under way would undo it.

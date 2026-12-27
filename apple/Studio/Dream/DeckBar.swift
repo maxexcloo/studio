@@ -173,6 +173,7 @@ private struct PullLight: View {
 struct DeckToolbar: ToolbarContent {
   @Environment(Router.self) private var router
   let dream: Dream
+  let motion: StackMotion
   let wide: Bool
   @Binding var over: DeckScreen.Over?
 
@@ -180,7 +181,7 @@ struct DeckToolbar: ToolbarContent {
     ToolbarItem(placement: .navigation) {
       Button("Dream Settings", systemImage: "gear") { router.open(.dreamSettings) }
     }
-    if !wide { ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck) } }
+    if !wide { ToolbarItem(placement: .principal) { KindSwitch(deck: dream.deck, motion: motion) } }
     ToolbarItemGroup(placement: .primaryAction) {
       Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: sort) {
@@ -211,21 +212,29 @@ struct DeckToolbar: ToolbarContent {
 /// Images or Videos, each with how many are ready.
 private struct KindSwitch: View {
   let deck: Deck
+  let motion: StackMotion
+  /// The counts as they were before a card moved, as a bar is slow to draw.
+  @State private var held: [String: Int] = [:]
 
   var body: some View {
     @Bindable var deck = deck
+    let counts = motion.moving ? held : now
     Picker("Show", selection: $deck.view.kind) {
-      Text(title("Images", "image")).tag("image")
-      Text(title("Videos", "video")).tag("video")
+      Text(title("Images", counts["image"])).tag("image")
+      Text(title("Videos", counts["video"])).tag("video")
     }
     .pickerStyle(.segmented)
     .fixedSize()
     .accessibilityIdentifier("dream-kind")
+    .onChange(of: counts, initial: true) { held = counts }
   }
 
-  private func title(_ name: String, _ kind: String) -> String {
-    let count = kind == deck.view.kind ? deck.total : deck.ready(kind)
-    return count.map { $0 > 0 ? "\(name) \($0.formatted())" : name } ?? name
+  private var now: [String: Int] {
+    ["image", "video"].reduce(into: [:]) { counts, kind in counts[kind] = kind == deck.view.kind ? deck.total : deck.ready(kind) }
+  }
+
+  private func title(_ name: String, _ count: Int?) -> String {
+    count.map { $0 > 0 ? "\(name) \($0.formatted())" : name } ?? name
   }
 }
 
@@ -233,6 +242,7 @@ private struct KindSwitch: View {
 struct DeckStrip: View {
   @Environment(Router.self) private var router
   let dream: Dream
+  let motion: StackMotion
   let wide: Bool
   @Binding var over: DeckScreen.Over?
 
@@ -245,7 +255,7 @@ struct DeckStrip: View {
   private var row: some View {
     let picks = dream.morning.value?.cards.count { !dream.deck.isOff($0) } ?? 0
     return HStack(spacing: 8) {
-      if wide { KindSwitch(deck: dream.deck) }
+      if wide { KindSwitch(deck: dream.deck, motion: motion) }
       Button { over = .status } label: {
         Label(dream.state.value?.brief ?? "Status", systemImage: dream.state.value?.paused == true ? "pause.circle" : "gauge.with.dots.needle.50percent")
       }
