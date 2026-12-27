@@ -32,7 +32,9 @@ final class Session {
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
   /// What the person's last action began, shown for a moment over any screen.
-  var notice: String?
+  var notice: String? { didSet { noticed += 1 } }
+  /// Counts notices, as the same words can come twice.
+  private(set) var noticed = 0
 
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]
