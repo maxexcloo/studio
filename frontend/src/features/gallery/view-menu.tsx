@@ -1,4 +1,5 @@
-import { BookmarkPlus, LayoutGrid, Pencil, Save, Trash2 } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { BookmarkPlus, LayoutGrid, ListVideo, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreGalleryFilterInput, StorePreferences } from "../../api/types.gen";
@@ -120,6 +121,7 @@ export function DisplayMenu(props: { kind: Scope }) {
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
+    navigate = useNavigate(),
     familyName = useFamilyName(),
     modelName = useModelName(),
     views = useViews(),
@@ -197,6 +199,16 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ...part(false, ordered(GROUPS)),
       ...part(true, ordered(NARROWED)),
       ...part(true, ordered(IMPORTED_VIEWS)),
+      ...(props.kind === "video" && hasPlugin(me, "storyboard")
+        ? [
+            {
+              divider: true,
+              label: "Storyboards",
+              icon: <Icon of={ListVideo} />,
+              onSelect: () => navigate("/storyboard"),
+            },
+          ]
+        : []),
       ...rest(),
     ];
   };

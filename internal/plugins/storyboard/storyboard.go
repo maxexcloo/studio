@@ -1,0 +1,67 @@
+// Package storyboard keeps shot lists: a storyboard's shots in playing order, each with its prompt,
+// length, camera and characters, written by Chat's text model or by hand.
+package storyboard
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+	"net/http"
+	"sync"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type Plugin struct{}
+
+func (Plugin) Description() string {
+	return "Plans a video as an ordered list of shots."
+}
+
+type service struct {
+	plugin.Services
+	mu sync.Mutex
+	// writing holds the storyboards whose shots are being written.
+	writing map[int64]bool
+}
+
+func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
+	if len(settings) != 0 {
+		return plugin.Contribution{}, errors.New("Storyboard has no plugin settings")
+	}
+	files, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
+	s := &service{Services: deps, writing: map[int64]bool{}}
+	return plugin.Contribution{
+		Migrations: files,
+		Routes: []plugin.Route{
+			{Method: "GET", Path: "/storyboards", Handler: plugin.Handle(s.list)},
+			{Method: "POST", Path: "/storyboards", Handler: plugin.HandleStatus(http.StatusCreated, s.create)},
+			{Method: "GET", Path: "/storyboards/{id}", Handler: plugin.Handle(s.detail)},
+			{Method: "PATCH", Path: "/storyboards/{id}", Handler: plugin.Handle(s.edit)},
+			{Method: "DELETE", Path: "/storyboards/{id}", Handler: plugin.Handle(s.remove)},
+			{Method: "POST", Path: "/storyboards/{id}/write", Handler: plugin.Handle(s.write)},
+			{Method: "PUT", Path: "/storyboards/{id}/order", Handler: plugin.Handle(s.order)},
+			{Method: "POST", Path: "/storyboards/{id}/shots", Handler: plugin.HandleStatus(http.StatusCreated, s.addShots)},
+			{Method: "PATCH", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.editShot)},
+			{Method: "DELETE", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.removeShot)},
+		},
+		Tools: s.tools(),
+	}, nil
+}
+
+type change struct {
+	ID int64 `json:"id"`
+}
+
+var storyboardChanged = events.Of[change]("storyboard.changed")
+
+func (s *service) changed(account, id int64) {
+	storyboardChanged.Publish(s.Publish, account, change{ID: id})
+}

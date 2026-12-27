@@ -64,7 +64,7 @@ jobs:
               shares) specs+=" share" ;;
               shell) specs+=" away history layout-width page top-tap" ;;
               viewer) specs+=" animate-length mask-paint motion rerun-models upscale video-menus viewer" ;;
-              activity | characters | chat | compare | iterate | setup | taste | *.spec) specs+=" $name" ;;
+              activity | characters | chat | compare | iterate | setup | storyboard | taste | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
           done < <(sed -nE '

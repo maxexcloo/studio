@@ -293,6 +293,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if strings.HasPrefix(system, "Write a character: ") {
 		parts = []string{`{"name":"Mara","appearance":"a tall woman in her thirties with short silver hair and green eyes, wearing a navy wool peacoat"}`}
 	}
+	if m := shotCount.FindStringSubmatch(system); m != nil {
+		parts = []string{writtenShots(m[1], system)}
+	}
 	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
 	// "fixture:tools <count> <name> <arguments>" calls it count times at once.
 	name, arguments, count := "search", `{"query":"fixture"}`, 1
@@ -478,4 +481,26 @@ func inputTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, http.StatusOK, map[string]any{"object": "response.input_tokens", "input_tokens": (len(input.Messages) + len(input.Tools)) / 4})
+}
+
+var (
+	shotCount  = regexp.MustCompile(`^Write the shot list of one short video .*: exactly (\d+) shot`)
+	shotPeople = regexp.MustCompile(`(?m)^- (\w[\w ]*): `)
+)
+
+// writtenShots is a shot list of as many shots as asked for, its first showing everyone listed.
+func writtenShots(count, system string) string {
+	people := []string{}
+	for _, m := range shotPeople.FindAllStringSubmatch(system, -1) {
+		people = append(people, m[1])
+	}
+	n, _ := strconv.Atoi(count)
+	shots := make([]map[string]any, n)
+	for i := range shots {
+		shots[i] = map[string]any{"prompt": "A ferry crosses a quiet harbor at dawn, view " + strconv.Itoa(i+1), "camera": "slow push in",
+			"seconds": 4, "characters": people}
+		people = []string{}
+	}
+	reply, _ := json.Marshal(map[string]any{"title": "Harbor at Dawn", "shots": shots})
+	return string(reply)
 }

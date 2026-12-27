@@ -9,5 +9,6 @@ export const catalogue: Catalogue = {
   mcp: () => import("./mcp/index.ts"),
   reddit: () => import("./reddit/index.ts"),
   shares: () => import("./shares/index.ts"),
+  storyboard: () => import("./storyboard/index.ts"),
   taste: () => import("./taste/index.ts"),
 };

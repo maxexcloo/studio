@@ -17,6 +17,14 @@ describe("toolLinks", () => {
       { label: "Harbour", href: "/dream-settings/projects?project=3" },
     ]);
   });
+  it("opens a storyboard a call made and each it listed", () => {
+    expect(toolLinks("storyboard", '{"id":4,"title":"","shots":[]}')).toEqual([
+      { label: "Open Storyboard", href: "/storyboard/4" },
+    ]);
+    expect(toolLinks("storyboard", '{"storyboards":[{"id":5,"title":"Pier"}]}')).toEqual([
+      { label: "Pier", href: "/storyboard/5" },
+    ]);
+  });
   it("opens a character or collection a call saved", () => {
     expect(toolLinks("characters", '{"id":2,"name":"Ada","appearance":"tall"}')).toEqual([
       { label: "Ada", href: "/settings/characters?q=Ada" },
