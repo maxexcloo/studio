@@ -92,6 +92,7 @@ export function Chip(props: {
 /** One on/off chip, a grey button; `radio` makes it one of a radiogroup's choices. */
 export function ToggleChip(props: {
   children: JSX.Element;
+  count?: number;
   pressed: boolean;
   onChange: (on: boolean) => void;
   radio?: boolean;
@@ -108,6 +109,9 @@ export function ToggleChip(props: {
       onClick={() => props.onChange(!props.pressed)}
     >
       <span class="min-w-0 truncate">{props.children}</span>
+      <Show when={props.count !== undefined}>
+        <span class="shrink-0 text-xs text-muted tabular-nums">{props.count}</span>
+      </Show>
       <Show when={props.pressed}>
         <Icon of={Check} />
       </Show>
