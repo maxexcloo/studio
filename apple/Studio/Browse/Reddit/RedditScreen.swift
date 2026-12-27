@@ -70,6 +70,13 @@ struct RedditScreen: View {
     .task(id: search) { await typed() }
     .task(id: query) { await list.load() }
     .task { browse.start(.reddit) }
+    .onChange(of: reddit.feeds) { old, new in
+      // The feed on screen shows its new subreddits.
+      guard query.source == .listing, let was = old.first(where: { $0.place.lowercased() == query.listing.place.lowercased() }),
+        let now = new.first(where: { $0.id == was.id }), now.place != was.place
+      else { return }
+      change { $0.listing.place = now.place }
+    }
     .refreshable { await list.reload() }
     .sheet(isPresented: $filtering) { RedditFilters().environment(session) }
     .sheet(isPresented: $about) { if let info = list.about { AboutPlace(info: info, title: title) } }
@@ -118,9 +125,11 @@ struct RedditScreen: View {
     switch RedditLink(words, redlib: reddit.redlib) {
     case .post(let id, let subreddit):
       search = ""
+      closeSearch()
       session.router.open(.find(.post(id: id, subreddit: subreddit)))
     case .share(let subreddit, let code):
       search = ""
+      closeSearch()
       Task {
         await session.perform {
           let post = try await session.send(API.getRedditShare(code: code, subreddit: subreddit))

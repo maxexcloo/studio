@@ -30,6 +30,8 @@ final class CivitaiStore {
   private(set) var agent = false
   private(set) var downloads: [AgentDownload] = []
   private(set) var ready = false
+  /// How often the Library was read, as what Civitai's pages say of it changes with it.
+  private(set) var reads = 0
   /// The Civitai models this Studio has.
   private(set) var owned: Set<Int> = []
   @ObservationIgnored private var suited: [String: [HttpapiModelEntry]] = [:]
@@ -85,6 +87,7 @@ final class CivitaiStore {
     suited = [:]
     owned = Set(all.filter { $0.installed == true }.compactMap { Self.page($0.source?.url) } + self.models.compactMap { Self.page($0.civitai) })
     ready = true
+    reads += 1
     settleBases()
   }
 
