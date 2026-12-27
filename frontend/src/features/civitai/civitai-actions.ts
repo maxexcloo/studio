@@ -41,6 +41,7 @@ export const refsOf = (item: CivitaiItem) => {
 /** Images and videos to add to a project, each imported as it is added. */
 export const mediaToAdd = (items: CivitaiItem[]): ToAdd => ({
   title: mediaName(items[0]!),
+  prompts: items.map((i) => i.generation?.prompt || mediaName(i)),
   sources: () =>
     Promise.all(
       items.map(async (item) => ({
@@ -228,6 +229,7 @@ export function useHandoff(mine: Mine) {
     modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>
       toProject({
         title: m.name,
+        prompts: [m.name],
         sources: async (project) => {
           const lora = installable(m.type);
           let name = !lora

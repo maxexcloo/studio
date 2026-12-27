@@ -1,10 +1,10 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import { ScanSearch, WandSparkles } from "lucide";
-import { createEffect, createSignal, lazy, Loading, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
 import { api } from "../../api/client";
-import type { ChatMoodboard, DreamProjectInput, StoreMedia } from "../../api/types.gen";
+import type { ChatMoodboard, StoreMedia } from "../../api/types.gen";
 import { noop } from "../../queries/client";
 import { useLoraTitle } from "../../queries/library";
 import { useModelName } from "../../queries/models";
@@ -18,15 +18,12 @@ import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { galleryToAdd, useAddSources } from "../browse/add-to-project";
+import { openNewProject } from "../browse/new-project";
 import { composeDraft } from "../composer/draft";
 import { aspectOf } from "../composer/profile";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { board, boarding, setBoarding } from "./dialogs";
 import { useFindSimilar } from "./find-similar";
-
-const ProjectForm = lazy(() =>
-  import("../dream/project-form").then((m) => ({ default: m.ProjectForm })),
-);
 
 /** A board's draft for the composer: its new prompt with the model, shape and LoRAs behind the look. */
 function compose(found: ChatMoodboard, prompt: string) {
@@ -55,7 +52,6 @@ export function Moodboard() {
     meta: { inlineError: true },
   }));
   const [prompt, setPrompt] = createSignal(() => read.data?.prompt ?? "");
-  const [project, setProject] = createSignal<DreamProjectInput>();
   createEffect(board, (items) => void (items.length && read.mutate(items).catch(noop)));
   const close = () => setBoarding(false);
   const recipe = (found: ChatMoodboard) =>
@@ -90,15 +86,19 @@ export function Moodboard() {
                 onClick={() => {
                   const found = read.data!;
                   close();
-                  setProject({
-                    name: found.name,
-                    enabled: true,
-                    brief: {
-                      description: found.brief,
-                      styles: found.look,
-                      loras: found.loras?.map((l) => l.name),
+                  const items = board();
+                  openNewProject({
+                    draft: {
+                      name: found.name,
+                      enabled: true,
+                      brief: {
+                        description: found.brief,
+                        styles: found.look,
+                        loras: found.loras?.map((l) => l.name),
+                      },
+                      constraints: {},
                     },
-                    constraints: {},
+                    onCreated: (p) => void addSources(p, galleryToAdd(items)),
                   });
                 }}
               >
@@ -149,17 +149,6 @@ export function Moodboard() {
           </Switch>
         </div>
       </Sheet>
-      <Show when={project()}>
-        {(draft) => (
-          <Loading fallback={null}>
-            <ProjectForm
-              project={draft()}
-              onClose={() => setProject(undefined)}
-              onCreated={(p) => void addSources(p, galleryToAdd(board()))}
-            />
-          </Loading>
-        )}
-      </Show>
     </>
   );
 }

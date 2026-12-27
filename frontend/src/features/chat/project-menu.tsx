@@ -1,15 +1,44 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowUpRight, FolderKanban } from "lucide";
+import { ArrowUpRight, FolderKanban, Plus } from "lucide";
 
-import { useAttachChat, useProjectChats, useProjects } from "../../queries/dream-projects";
+import { chatQueries } from "../../data/plugins/chat/queries";
+import { queryClient } from "../../queries/client";
+import {
+  briefFrom,
+  useAttachChat,
+  useProjectChats,
+  useProjects,
+  useWrites,
+} from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
+import { openNewProject, plainDraft, type Written } from "../browse/new-project";
+
+/** A new project's brief from what was asked for in a chat, its latest requests first. */
+async function briefOf(chat: string): Promise<Written> {
+  const { conversation, messages } = await queryClient.fetchQuery(chatQueries.conversation(chat));
+  const asked = messages.flatMap((m) => (m.role === "user" && m.content ? [m.content] : []));
+  return {
+    description: await briefFrom(
+      [
+        `Carry on this chat: ${conversation.title}`,
+        conversation.instructions && `Its instructions: ${conversation.instructions}`,
+        `What was asked for, latest first:\n${asked
+          .toReversed()
+          .map((text) => `- ${text.slice(0, 1000)}`)
+          .join("\n")}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    ),
+  };
+}
 
 /**
  * Each chat's Project row: the project whose brief its replies keep to, chosen from the account's
- * projects, then a row that opens it. Nothing while Dream is off or there is no project.
+ * projects or a new one, then a row that opens it. Nothing while Dream is off.
  */
 export function useProjectMenu(): (chat: string) => MenuItem[] {
   const me = useMe();
@@ -17,6 +46,7 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
   const projects = useProjects(on);
   const chats = useProjectChats(on);
   const attach = useAttachChat();
+  const writes = useWrites();
   const navigate = useNavigate();
   return (chat) => {
     // Read only once loaded, so a row's menu never suspends the chat list.
@@ -31,12 +61,25 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
       current ?? 0,
       (project) => attach.mutate({ chat, project: project || undefined }),
     );
+    row.items = [
+      ...(row.items as MenuItem[]),
+      {
+        label: "New Project…",
+        icon: <Icon of={Plus} />,
+        divider: true,
+        onSelect: () =>
+          openNewProject({
+            draft: plainDraft(),
+            write: writes() ? () => briefOf(chat) : undefined,
+            onCreated: (p) => attach.mutate({ chat, project: p.id }),
+          }),
+      },
+    ];
     const open = {
       label: "Open Project",
       icon: <Icon of={ArrowUpRight} />,
       onSelect: () => navigate(`/dream-settings/projects?project=${current}`),
     };
-    // No row without a project to choose, nor one to open without one chosen.
-    return [row, open].slice(0, !list.length ? 0 : current ? 2 : 1);
+    return [row, open].slice(0, !on() ? 0 : current ? 2 : 1);
   };
 }

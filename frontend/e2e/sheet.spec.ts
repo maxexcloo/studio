@@ -46,9 +46,9 @@ test("A dialog taller than the window scrolls to its last control @shared", asyn
   await page.setViewportSize({ width: 1440, height: 560 });
   await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
-  const last = page
-    .getByRole("dialog", { name: "New Project", exact: true })
-    .getByText("Higher Priority", { exact: true });
+  const form = page.getByRole("dialog", { name: "New Project", exact: true });
+  await form.getByRole("button", { name: "More Options", exact: true }).click();
+  const last = form.getByText("Higher Priority", { exact: true });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });
