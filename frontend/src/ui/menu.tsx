@@ -562,8 +562,7 @@ export function Menu(props: {
                 />
               </Show>
               <DropdownMenu.Content
-                // It still hears presses while it fades out, which by then belong to what they land on.
-                onPointerDownOutside={() => open() && swallowClick()}
+                onPointerDownOutside={() => open() && swallowClick() /* Not as it fades out. */}
                 ref={[(el: HTMLElement) => (content = el), scrollList]}
                 aria-label={props.label}
                 // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
