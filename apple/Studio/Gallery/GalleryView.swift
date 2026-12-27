@@ -224,8 +224,9 @@ struct GalleryView: View {
         Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
       }
       ToolbarItem(placement: .primaryAction) {
-        Button(selection.count == list.items.count ? "Select None" : "Select All") {
-          if selection.count == list.items.count {
+        let all = !list.isEmpty && selection.count >= list.items.count
+        Button(all ? "Select None" : "Select All") {
+          if all {
             self.selection = []
           } else {
             Task { self.selection = await list.everything() }

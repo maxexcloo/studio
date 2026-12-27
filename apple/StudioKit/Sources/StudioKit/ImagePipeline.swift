@@ -74,6 +74,9 @@ public final class ImagePipeline: Sendable {
   /// A picture already in memory, at once.
   public func cached(_ request: ImageRequest) -> CGImage? { memory[request] }
 
+  /// The copy last decoded at any size, to stand in until the right one is ready.
+  public func standIn(_ request: ImageRequest) -> CGImage? { memory.latest(request.address) }
+
   /// A picture, asked for once however many wait for it. It stops loading when every one of them is cancelled.
   public func image(_ request: ImageRequest) async throws -> CGImage {
     if let image = memory[request] { return image }
@@ -160,15 +163,27 @@ private final class MemoryCache: @unchecked Sendable {
   }
 
   private let cache = NSCache<Key, CGImage>()
+  /// Which size of each picture was decoded last. The picture itself counts once, above.
+  private let sizes = NSCache<NSString, Key>()
 
   init(limit: Int) { cache.totalCostLimit = limit }
 
   subscript(request: ImageRequest) -> CGImage? {
     get { cache.object(forKey: Key(request)) }
-    set { if let newValue { cache.setObject(newValue, forKey: Key(request), cost: newValue.bytesPerRow * newValue.height) } }
+    set {
+      guard let newValue else { return }
+      let key = Key(request)
+      cache.setObject(newValue, forKey: key, cost: newValue.bytesPerRow * newValue.height)
+      sizes.setObject(key, forKey: request.address as NSString)
+    }
   }
 
-  func removeAll() { cache.removeAllObjects() }
+  func latest(_ address: String) -> CGImage? { sizes.object(forKey: address as NSString).flatMap(cache.object) }
+
+  func removeAll() {
+    cache.removeAllObjects()
+    sizes.removeAllObjects()
+  }
 }
 
 /// Lets a few decodes run at once, leaving threads for everything else and room in memory for large originals.

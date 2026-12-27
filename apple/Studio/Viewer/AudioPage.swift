@@ -8,15 +8,14 @@ struct AudioPage: View {
   let item: StoreMedia
   let showing: Bool
   /// The room the bars take, which its words keep clear of.
-  var head = 0.0
+  var top = 0.0
   var foot = 0.0
   var keys: PageKeys?
   let tap: () -> Void
 
   @State private var player: AVPlayer?
   @State private var playing = false
-  @State private var time = 0.0
-  @State private var dragging = false
+  @State private var head = Playhead()
   @State private var wave: MediaWaveform?
 
   /// What it says or sings, how, and in whose voice.
@@ -51,40 +50,7 @@ struct AudioPage: View {
         }
         .scrollBounceBehavior(.basedOnSize)
       }
-      GeometryReader { space in
-        let played = space.size.width * min(time / length, 1)
-        ZStack(alignment: .leading) {
-          Bars(peaks: wave?.peaks ?? []).fill(.tertiary)
-          Bars(peaks: wave?.peaks ?? []).fill(.tint)
-            .mask(alignment: .leading) { Rectangle().frame(width: played) }
-        }
-        .contentShape(.rect)
-        .gesture(
-          DragGesture(minimumDistance: 0)
-            .onChanged {
-              dragging = true
-              time = min(max($0.location.x / space.size.width, 0), 1) * length
-            }
-            .onEnded { _ in
-              dragging = false
-              player?.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            }
-        )
-      }
-      .frame(minHeight: 40, maxHeight: 120)
-      .accessibilityElement()
-      .accessibilityLabel("Position")
-      .accessibilityValue(clock(time) + " of " + clock(length))
-      .accessibilityAdjustableAction { direction in
-        move(to: time + (direction == .increment ? 5 : -5))
-      }
-      HStack {
-        Text(clock(time))
-        Spacer()
-        Text(clock(length))
-      }
-      .font(.footnote.monospacedDigit())
-      .foregroundStyle(.secondary)
+      Scrubber(head: head, length: length, peaks: wave?.peaks ?? []) { move(to: $0) }
       Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { playing ? pause() : play() }
         .keyboardShortcut(showing ? KeyboardShortcut(.space, modifiers: []) : nil)
         .labelStyle(.iconOnly)
@@ -95,7 +61,7 @@ struct AudioPage: View {
         .contentTransition(.symbolEffect(.replace))
     }
     .padding(.horizontal, 24)
-    .padding(.top, head)
+    .padding(.top, top)
     .padding(.bottom, foot)
     .frame(maxWidth: 640)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,16 +69,16 @@ struct AudioPage: View {
     .onTapGesture(perform: tap)
     .onChange(of: showing, initial: true) {
       guard showing else { return pause() }
-      keys?.playing = .init(item: item.id) { playing ? pause() : play() } skip: { move(to: time + $0) }
+      keys?.playing = .init(item: item.id) { playing ? pause() : play() } skip: { move(to: head.time + $0) }
     }
     .onDisappear(perform: pause)
     .task(id: item.id) { wave = try? await session.send(API.getMediaWaveform(id: String(item.id))) }
     .task(id: playing) {
       while playing, !Task.isCancelled {
-        if let now = player?.currentTime().seconds, now.isFinite, !dragging { time = now }
-        if time >= length - 0.05 {
+        if let now = player?.currentTime().seconds, now.isFinite, !head.dragging { head.time = now }
+        if head.time >= length - 0.05 {
           pause()
-          time = 0
+          head.time = 0
           await player?.seek(to: .zero)
         }
         try? await Task.sleep(for: .milliseconds(33))
@@ -121,8 +87,8 @@ struct AudioPage: View {
   }
 
   private func move(to seconds: Double) {
-    time = min(max(seconds, 0), length)
-    player?.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+    head.time = min(max(seconds, 0), length)
+    player?.seek(to: CMTime(seconds: head.time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
   }
 
   private func play() {
@@ -130,7 +96,7 @@ struct AudioPage: View {
     #if os(iOS)
       try? AVAudioSession.sharedInstance().setCategory(.playback)
     #endif
-    if time > 0 { player?.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }
+    if head.time > 0 { player?.seek(to: CMTime(seconds: head.time, preferredTimescale: 600)) }
     player?.play()
     playing = true
   }
@@ -138,6 +104,56 @@ struct AudioPage: View {
   private func pause() {
     player?.pause()
     playing = false
+  }
+
+}
+
+/// Where a sound is up to, watched only by what shows it, as it moves many times a second.
+@Observable
+private final class Playhead {
+  var time = 0.0
+  var dragging = false
+}
+
+/// The waveform, dragged across to move through the sound, and its times.
+private struct Scrubber: View {
+  let head: Playhead
+  let length: Double
+  let peaks: [Int]
+  let move: (Double) -> Void
+
+  var body: some View {
+    GeometryReader { space in
+      ZStack(alignment: .leading) {
+        Bars(peaks: peaks).fill(.tertiary)
+        Bars(peaks: peaks).fill(.tint)
+          .mask(alignment: .leading) { Rectangle().frame(width: space.size.width * min(head.time / length, 1)) }
+      }
+      .contentShape(.rect)
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged {
+            head.dragging = true
+            head.time = min(max($0.location.x / space.size.width, 0), 1) * length
+          }
+          .onEnded { _ in
+            head.dragging = false
+            move(head.time)
+          }
+      )
+    }
+    .frame(minHeight: 40, maxHeight: 120)
+    .accessibilityElement()
+    .accessibilityLabel("Position")
+    .accessibilityValue(clock(head.time) + " of " + clock(length))
+    .accessibilityAdjustableAction { move(head.time + ($0 == .increment ? 5 : -5)) }
+    HStack {
+      Text(clock(head.time))
+      Spacer()
+      Text(clock(length))
+    }
+    .font(.footnote.monospacedDigit())
+    .foregroundStyle(.secondary)
   }
 
   private func clock(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
