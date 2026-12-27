@@ -106,18 +106,20 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
             : v)
     );
   };
-  const any = () =>
+  // Review keeps its filters in Filters alone, so only what it is narrowed to shows.
+  const review = () => c().view === "review";
+  const any = () => narrowedWithEntry(props.kind) || (!review() && filtered());
+  const filtered = () =>
     facetChips().length ||
     c().date ||
     ratingOf(c()) ||
     c().viewed ||
     c().comparison ||
     c().originals ||
-    c().length !== "any" ||
-    narrowedWithEntry(props.kind);
+    c().length !== "any";
   return (
     <ActiveFilters inline={props.inline} active={any()}>
-      <Show when={arrived(props.kind)}>
+      <Show when={arrived(props.kind) || t().review}>
         <Button
           variant="ghost"
           size="sm"
@@ -126,6 +128,8 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           // one entry, drops it here, as does a link opened directly.
           onClick={() => {
             const kind = props.kind;
+            // A Review narrowed on the gallery itself has an entry of its own (`useNarrowHistory`).
+            if (!arrived(kind)) return leave(() => unnarrow(kind), "narrow");
             leave(() => unnarrow(kind));
             if (ios) unnarrow(kind);
           }}
@@ -163,53 +167,55 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      {/* The single choices, then the counted values, each in the Filters panel's order. */}
-      <Show when={c().comparison}>
-        <FilterChip
-          label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
-          onRemove={() => choose(props.kind, { comparison: "" })}
-        />
-      </Show>
-      <Show when={c().date}>
-        <FilterChip
-          label={RANGES[c().date as keyof typeof RANGES].label}
-          onRemove={() => choose(props.kind, { date: "" })}
-        />
-      </Show>
-      <Show when={c().length !== "any"}>
-        <FilterChip
-          label={LENGTHS[c().length as keyof typeof LENGTHS].label}
-          onRemove={() => choose(props.kind, { length: "any" })}
-        />
-      </Show>
-      <Show when={c().originals}>
-        <FilterChip
-          label="Originals Only"
-          onRemove={() => choose(props.kind, { originals: false })}
-        />
-      </Show>
-      <Show when={ratingOf(c())}>
-        <FilterChip
-          label={RATINGS[ratingOf(c()) as keyof typeof RATINGS]}
-          onRemove={() => choose(props.kind, { rating: "" })}
-        />
-      </Show>
-      <Show when={c().viewed}>
-        <FilterChip
-          label={VIEWED[c().viewed as keyof typeof VIEWED]}
-          onRemove={() => choose(props.kind, { viewed: "" })}
-        />
-      </Show>
-      <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
-        {(chip) => (
+      <Show when={!review()}>
+        {/* The single choices, then the counted values, each in the Filters panel's order. */}
+        <Show when={c().comparison}>
           <FilterChip
-            label={name(chip().f, chip().v)}
-            onRemove={() =>
-              choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
-            }
+            label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
+            onRemove={() => choose(props.kind, { comparison: "" })}
           />
-        )}
-      </For>
+        </Show>
+        <Show when={c().date}>
+          <FilterChip
+            label={RANGES[c().date as keyof typeof RANGES].label}
+            onRemove={() => choose(props.kind, { date: "" })}
+          />
+        </Show>
+        <Show when={c().length !== "any"}>
+          <FilterChip
+            label={LENGTHS[c().length as keyof typeof LENGTHS].label}
+            onRemove={() => choose(props.kind, { length: "any" })}
+          />
+        </Show>
+        <Show when={c().originals}>
+          <FilterChip
+            label="Originals Only"
+            onRemove={() => choose(props.kind, { originals: false })}
+          />
+        </Show>
+        <Show when={ratingOf(c())}>
+          <FilterChip
+            label={RATINGS[ratingOf(c()) as keyof typeof RATINGS]}
+            onRemove={() => choose(props.kind, { rating: "" })}
+          />
+        </Show>
+        <Show when={c().viewed}>
+          <FilterChip
+            label={VIEWED[c().viewed as keyof typeof VIEWED]}
+            onRemove={() => choose(props.kind, { viewed: "" })}
+          />
+        </Show>
+        <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
+          {(chip) => (
+            <FilterChip
+              label={name(chip().f, chip().v)}
+              onRemove={() =>
+                choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
+              }
+            />
+          )}
+        </For>
+      </Show>
     </ActiveFilters>
   );
 }

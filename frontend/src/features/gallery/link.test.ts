@@ -27,6 +27,16 @@ test("a gallery link opens a view, or the plain list narrowed to a thread or a r
       set: { id: 4, title: "" },
     },
   });
+  // Review takes a thread's narrowing where the gallery has it.
+  const chat = { narrowing: { thread: { origin: ["chat"], ref: "c1", title: undefined } } };
+  expect(linkTarget("?origin=chat&origin-ref=c1&view=review", has)).toEqual({
+    view: "review",
+    ...chat,
+  });
+  expect(linkTarget("?origin=chat&origin-ref=c1&view=review", () => false)).toEqual({
+    view: "all",
+    ...chat,
+  });
   expect(linkTarget("", has)).toBeUndefined();
 });
 

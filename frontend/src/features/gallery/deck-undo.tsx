@@ -14,9 +14,12 @@ export const [reviewUndo, setReviewUndo] = createSignal<Partial<Record<Page, () 
 /** The card currently on top of each gallery's Review deck. */
 export const [reviewTop, setReviewTop] = createSignal<Partial<Record<Page, ReviewTop>>>({});
 
-/** Removes bulk-viewed items from each gallery's mounted Review deck at once. */
+/**
+ * Removes bulk-viewed items from each gallery's mounted Review deck at once; with `undo`, the deck's
+ * Undo brings them back.
+ */
 export const [reviewDrop, setReviewDrop] = createSignal<
-  Partial<Record<Page, (ids: ReadonlySet<number>) => void>>
+  Partial<Record<Page, (ids: ReadonlySet<number>, undo?: () => Promise<unknown>) => void>>
 >({}, { ownedWrite: true });
 
 /** Dream's and Review's Undo, in the toolbar after what the deck shows; greyed with nothing to undo. */
