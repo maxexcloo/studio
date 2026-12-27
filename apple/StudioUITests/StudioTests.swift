@@ -21,25 +21,82 @@ final class StudioTests: XCTestCase {
     app.swipeDown(velocity: .fast)
     app.swipeDown(velocity: .fast)
 
-    tiles.element(boundBy: 1).tap()
-    XCTAssert(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5))
+    tiles.element(boundBy: 0).tap()
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 5))
     pause()
     keep("viewer")
+    app.windows.firstMatch.doubleTap()
+    pause(3)
+    keep("viewer-zoomed")
+    app.windows.firstMatch.doubleTap()
+    app.windows.firstMatch.tap()
+    pause()
     app.swipeLeft()
     pause()
     keep("viewer-next")
-    app.windows.firstMatch.doubleTap()
-    pause()
-    keep("viewer-zoomed")
-    app.windows.firstMatch.doubleTap()
     app.buttons["Details"].firstMatch.tap()
     pause()
     keep("details")
-    app.swipeDown(velocity: .fast)
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25))
+      .press(forDuration: 0.01, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.25)))
+    pause()
+    keep("details-next")
+    app.buttons["Details"].firstMatch.tap()
     pause()
     app.navigationBars.buttons.firstMatch.tap()
     pause()
     keep("back")
+  }
+
+  func testNarrowing() {
+    open()
+    let tiles = app.scrollViews["gallery"].buttons
+    app.buttons["Search"].firstMatch.tap()
+    app.typeText("lighthouse")
+    pause(2)
+    keep("search")
+    XCTAssert(tiles.firstMatch.label.localizedCaseInsensitiveContains("lighthouse"))
+    app.buttons["close"].firstMatch.tap()
+    pause()
+
+    app.buttons["Filters"].firstMatch.tap()
+    pause()
+    keep("filters")
+    app.buttons["Done"].firstMatch.tap()
+
+    app.buttons["View"].firstMatch.tap()
+    pause()
+    keep("view-menu")
+    app.buttons["Select"].firstMatch.tap()
+    tiles.element(boundBy: 0).tap()
+    tiles.element(boundBy: 2).tap()
+    keep("selected")
+    app.buttons["Like"].firstMatch.tap()
+    pause()
+    app.buttons["Done"].firstMatch.tap()
+    pause()
+    tiles.element(boundBy: 1).press(forDuration: 1)
+    pause()
+    keep("item-menu")
+  }
+
+  func testVideoAndAudio() {
+    open()
+    let tiles = app.scrollViews["gallery"].buttons
+    for (kind, name) in [("Videos", "video"), ("Audio", "audio")] {
+      app.buttons["gallery-places"].firstMatch.tap()
+      pause()
+      if name == "video" { keep("places-menu") }
+      app.buttons[kind].firstMatch.tap()
+      XCTAssert(tiles.firstMatch.waitForExistence(timeout: 5))
+      pause()
+      keep(name + "-gallery")
+      tiles.firstMatch.tap()
+      pause(2)
+      keep(name)
+      app.navigationBars.buttons.firstMatch.tap()
+      pause()
+    }
   }
 
   func testLaunch() {
@@ -78,7 +135,7 @@ final class StudioTests: XCTestCase {
     pause()
   }
 
-  private func pause() { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: 1) }
+  private func pause(_ seconds: Double = 1) { _ = XCTWaiter.wait(for: [XCTestExpectation()], timeout: seconds) }
 
   /// Keeps a screenshot in the results, and in the folder `SHOTS` names.
   private func keep(_ name: String) {

@@ -36,6 +36,9 @@ struct ZoomView {
       showsVerticalScrollIndicator = false
       showsHorizontalScrollIndicator = false
       contentInsetAdjustmentBehavior = .never
+      // The bars float over the picture, which runs from edge to edge under them.
+      topEdgeEffect.isHidden = true
+      bottomEdgeEffect.isHidden = true
       picture.contentMode = .scaleAspectFit
       addSubview(picture)
       let once = UITapGestureRecognizer(target: self, action: #selector(tapped))

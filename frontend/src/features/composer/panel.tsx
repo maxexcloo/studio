@@ -190,7 +190,7 @@ function Expanded(props: PanelProps) {
     </Show>
   );
 
-  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one wrapping row.
+  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one row, wrapping only where the composer is narrow.
   const split = () => desktop() && !iterating();
 
   return (
@@ -199,7 +199,7 @@ function Expanded(props: PanelProps) {
       class={[
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "@container": split(), "px-1": !props.flush, hidden: !props.shown },
+        { "@container": desktop(), "px-1": !props.flush, hidden: !props.shown },
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
@@ -230,7 +230,7 @@ function Expanded(props: PanelProps) {
         data-rides
         class={[
           "flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
-          { "@min-[52rem]:flex-nowrap": split() },
+          { "@min-[52rem]:flex-nowrap": desktop() },
         ]}
       >
         <Show when={desktop()}>{output()}</Show>
@@ -241,8 +241,8 @@ function Expanded(props: PanelProps) {
           class={[
             "flex min-w-0 flex-wrap items-center pointer-coarse:gap-y-3",
             iterating() ? "flex-1 gap-1" : "gap-1.5",
-            split() &&
-              "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap",
+            desktop() && "@min-[52rem]:flex-nowrap",
+            split() && "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto",
           ]}
         >
           <CompactChips value={desktop}>
@@ -252,7 +252,7 @@ function Expanded(props: PanelProps) {
                 <WriterChip />
               </div>
             </Show>
-            <ModelChip shrink={split()} />
+            <ModelChip shrink={desktop()} />
             <NextFrame when={props.flush}>
               <Show when={caps()?.loras && me.data?.access.features?.loras !== false}>
                 <LorasChip />
