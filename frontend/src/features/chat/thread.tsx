@@ -3,7 +3,6 @@ import { ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
-import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
 import { setHandover } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
@@ -15,10 +14,10 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { DetailHeader } from "../../ui/sidebar";
-import { scrollers } from "../shell/pages";
+import { page, scrollers } from "../shell/pages";
 import { Failed } from "./bubbles";
 import { Composer, type Failure } from "./composer";
-import { jump, setJump } from "./current";
+import { chatAtList, jump, setJump } from "./current";
 import { Messages, NEW_CHAT } from "./messages";
 import { NewChat } from "./new-chat";
 import { useProjectMenu } from "./project-menu";
@@ -50,18 +49,15 @@ export function Thread(props: { id: string }) {
   // end the pill would only cover the last of what is being read.
   const [away, setAway] = createSignal(false);
   let pane!: HTMLDivElement,
-    header!: HTMLDivElement,
-    box!: HTMLDivElement,
     content!: HTMLDivElement,
     atEnd = true;
-  // On a phone the window scrolls the thread (chat.tsx), and only while it shows this chat.
-  const scroller = () => (desktop() ? pane : documentScroller());
-  const live = () => desktop() || ownsWindow(`chat:${props.id}`);
+  // The thread always scrolls its own pane so the header and message box stay anchored to the viewport.
+  const scroller = () => pane;
+  const live = () => desktop() || (page() === "chat" && !chatAtList());
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
-    lastHeight = 0,
-    clamped = false;
+    lastHeight = 0;
   const toEnd = () => {
     if (!live()) return;
     const s = scroller();
@@ -85,15 +81,13 @@ export function Thread(props: { id: string }) {
       const el = live() && unread() && firstUnread();
       if (!el) return;
       const { top } = el.getBoundingClientRect(),
-        view = desktop()
-          ? pane.getBoundingClientRect()
-          : { top: header?.getBoundingClientRect().bottom ?? 0, bottom: innerHeight };
+        view = pane.getBoundingClientRect();
       if (top >= view.top && top < view.bottom) dismiss();
     });
   };
   createEffect(unread, () => seenUnread());
   const scrolled = () => {
-    if (!live() || (!desktop() && programmaticScroll())) return;
+    if (!live()) return;
     const s = scroller(),
       top = s.scrollTop;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
@@ -101,8 +95,8 @@ export function Thread(props: { id: string }) {
     const left = s.scrollHeight - top - s.clientHeight;
     // The very top of a short page is a jump to it, though its end is near too.
     if (left < 80 && (top || left < 1)) atEnd = true;
-    // On a desktop a box shrinking after a send grows the pane, which clamps its scroll up.
-    else if (top < lastTop && s.clientHeight <= lastHeight && !clamped) atEnd = false;
+    // A box shrinking after a send grows the pane, which clamps its scroll up.
+    else if (top < lastTop && s.clientHeight <= lastHeight) atEnd = false;
     lastTop = top;
     lastHeight = s.clientHeight;
     markAway();
@@ -145,15 +139,16 @@ export function Thread(props: { id: string }) {
       );
     },
   );
-  // A chat taking the window back goes to its end if it was there, as it may have grown meanwhile.
+  // Register the thread pane as Chat's scroller while it is visible (tap-to-top and status-bar tap).
   createEffect(live, (on) => {
-    if (!on || !atEnd) return;
+    if (!on) return;
+    if (pane) scrollers.set("chat", pane);
+    if (!atEnd) return;
     toEnd();
     requestAnimationFrame(() => requestAnimationFrame(() => atEnd && toEnd()));
   });
   onSettled(() => {
-    if (desktop()) scrollers.set("chat", pane);
-    addEventListener("scroll", scrolled, { passive: true });
+    if (live()) scrollers.set("chat", pane);
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
@@ -162,23 +157,9 @@ export function Thread(props: { id: string }) {
     });
     follow.observe(content);
     follow.observe(pane);
-    // On a phone the box is fixed over the window's foot, so the thread clears its height itself.
-    // A box shrinking after a send shortens the page, and the scroll up it clamps to isn't a reader's.
-    const clear = new ResizeObserver(() => {
-      const pad = desktop() ? "" : `${box.offsetHeight}px`;
-      if (atEnd && parseFloat(pad) < parseFloat(pane.style.paddingBottom)) {
-        clamped = true;
-        requestAnimationFrame(() => requestAnimationFrame(() => (clamped = false)));
-      }
-      pane.style.paddingBottom = pad;
-      if (atEnd) toEnd();
-    });
-    clear.observe(box);
     return () => {
       cancelAnimationFrame(unreadFrame);
-      removeEventListener("scroll", scrolled);
       follow.disconnect();
-      clear.disconnect();
     };
   });
   const sent = () => {
@@ -189,7 +170,6 @@ export function Thread(props: { id: string }) {
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <DetailHeader
-        ref={(el) => (header = el)}
         width="reading"
         title={props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
         back={
@@ -233,6 +213,7 @@ export function Thread(props: { id: string }) {
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={pane}
+          data-anchored
           onScroll={scrolled}
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
         >
@@ -261,10 +242,10 @@ export function Thread(props: { id: string }) {
           </Page>
         </div>
       </div>
-      {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
+      {/* Anchored at the bottom of the flex column so the box stays put above the keyboard. */}
       <div
-        ref={box}
-        class="composer-dock inset-x-0 z-(--layer-raised) bg-background px-(--dock-inset) md:frosted"
+        data-anchored
+        class="composer-dock inset-x-0 z-(--layer-raised) shrink-0 bg-background px-(--dock-inset) md:frosted"
       >
         <div class="relative mx-auto max-w-(--composer-width)">
           {/* Over the thread's foot; its transform holds the pill there even as the window scrolls the thread. */}
