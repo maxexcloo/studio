@@ -19,7 +19,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -1078,24 +1077,13 @@ func (b builder) project(id *int64) (*project, error) {
 // seriesShare is the share of image turns that start a series from a liked image.
 const seriesShare = .02
 
-// outings are the series outings: a night out or a day out through its own places and times.
+// outings are the series outings: one night or one day through its own times.
 var outings = []struct {
-	title         string
-	places, times [][2]string
+	title string
+	times []string
 }{
-	{"Night Out", [][2]string{{"Rooftop Bar", "a rooftop bar above the city"}, {"Back Street", "a neon-lit back street in the rain"},
-		{"Diner", "an all-night diner"}, {"Hotel Room", "a hotel room high above the city"},
-		{"Beach", "a quiet beach with the city lights across the water"}, {"Jazz Club", "a jazz club"},
-		{"Night Market", "a night market"}, {"Subway", "an empty subway platform"}, {"Terrace", "a penthouse terrace"},
-		{"Backstage", "a backstage dressing room"}},
-		[][2]string{{"Dusk", "dusk, the last light fading"}, {"Evening", "early evening"}, {"Late Evening", "late evening"},
-			{"Midnight", "midnight"}, {"Small Hours", "the small hours"}, {"Before Dawn", "just before dawn"}}},
-	{"Day Out", [][2]string{{"Farmers Market", "a busy farmers market"}, {"Hiking Trail", "a hiking trail above a lake"},
-		{"Park", "a sunny city park"}, {"Boardwalk", "a seaside boardwalk"}, {"Botanical Garden", "a botanical garden glasshouse"},
-		{"Cafe Terrace", "a sidewalk cafe terrace"}, {"Sailboat", "a small sailboat on open water"},
-		{"Flower Field", "a field of wildflowers"}, {"Old Town Square", "an old town square"}, {"Beach", "a bright beach at midday"}},
-		[][2]string{{"Early Morning", "early morning, soft low sun"}, {"Morning", "mid-morning"}, {"Midday", "midday"},
-			{"Afternoon", "early afternoon"}, {"Late Afternoon", "late afternoon"}, {"Golden Hour", "golden hour"}}},
+	{"One Night", []string{"dusk, the last light fading", "early evening", "late evening", "midnight", "the small hours", "just before dawn"}},
+	{"One Day", []string{"early morning, soft low sun", "mid-morning", "midday", "early afternoon", "late afternoon", "golden hour"}},
 }
 
 // series follows a liked image's character through four places and times of one outing,
@@ -1113,21 +1101,27 @@ func (b builder) series() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	outing := outings[rand.IntN(len(outings))]
-	places := slices.Clone(outing.places)
-	rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
-	first := rand.IntN(len(outing.times) - seriesLength + 1)
+	// A series moves from place to place, which a brief that names its own rules out.
+	if p.placed() {
+		return card{}, nil
+	}
+	outing := outings[b.rng.IntN(len(outings))]
+	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, seriesLength, b.steering.Avoided(), b.rng)
+	if err != nil {
+		return card{}, err
+	}
+	first := b.rng.IntN(len(outing.times) - seriesLength + 1)
 	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}
 	// Each shot moves the character to one place alone: naming the source's setting or the other
 	// places beside it makes a model draw them as a collage of panels.
 	var shots []string
-	for i := range seriesLength {
-		place, at := places[i], outing.times[first+i]
-		shots = append(shots, "Move the scene to "+place[1]+", "+at[1]+": replace the whole setting, background and light with it, keep the same character with their look and clothing, and show one single scene.")
-		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+place[1]+", "+at[1]+".")
+	for i, scene := range scenes {
+		at := outing.times[first+i]
+		shots = append(shots, "Move the scene to "+scene.Place+", "+at+", and catch the character "+scene.Activity+", or doing something as specific where that clashes with them or the place: replace the whole setting, background and light, keep the same character with their look and clothing, and show one single scene."+p.within())
+		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+scene.Place+", "+at+".")
 	}
-	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: "A " + strings.ToLower(outing.title) + " with a result you liked",
+	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: outing.title + " with a result you liked",
 		Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
@@ -1168,17 +1162,18 @@ func (b builder) existing() (card, error) {
 		return card{}, err
 	}
 	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
-	scene, err := newScene(b.ctx, b.tx, b.account.ID, b.steering.Avoided(), b.rng)
+	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, 1, b.steering.Avoided(), b.rng)
 	if err != nil {
 		return card{}, err
 	}
-	change := "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the place, activity, light and framing with these, choosing another as specific where one clashes with the subject. " +
-		strings.TrimPrefix(prompts.SceneCues(b.rng, []prompts.Scene{scene}, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+	change, moved := rerun(b.rng, scenes[0], p)
 	if p != nil {
 		c.ProjectID = &p.ID
-		change += " Stay within its project's brief: " + radiance.Line(strings.Join(p.Brief.lines(), " "), 1000)
 	}
 	in := inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt}, Params: carried(source.params), References: source.references}
+	if moved {
+		in.Setting, in.Action = scenes[0].Place, scenes[0].Activity
+	}
 	*b.draft = writing{kind: b.kind, model: source.model, change: change, source: source.prompt, mode: "revisit",
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil

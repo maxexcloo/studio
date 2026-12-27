@@ -28,7 +28,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}}, direction: len(visualDirections) + 1,
 		aim: "a new concept", look: look{Medium: "a 3D render", Framing: "a close-up", Twist: "nature behaving impossibly"},
-		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
+		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
 		w.recent = append(w.recent, long)
@@ -45,7 +45,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"motifs to leave out this time: fog", visualDirections[1], "the brief comes first", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
+		"motifs to leave out this time: fog", visualDirections[1], "the brief comes first", "Disliked subjects to avoid: Clowns", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
@@ -335,8 +335,8 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	if strings.Join(w.disliked, ",") != "Twin,Kite,Clown" || strings.Join(w.subjects, ",") != "Echo,Glitch,Bridge,Market,Pier,Harbour" {
 		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
 	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 10 {
-		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
+	if strings.Join(w.motifs, ",") != "fog" || len(w.recent) != 10 {
+		t.Errorf("history should hold repeated tags and recent ideas: %+v", w)
 	}
 }
 
@@ -680,7 +680,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	}
 
 	imgCard := card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: json.RawMessage(`{}`)}
-	if err := s.writeLovePrompts(ctx, a, &imgCard, []string{"m1", "m2"}, nil); err != nil {
+	if err := s.writeLovePrompts(ctx, a, &imgCard, []string{"m1", "m2"}, taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
 	callsAfterFirst := len(*sent)
@@ -689,7 +689,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	}
 	// Reloading from SQLite and retrying must not re-run the LLM.
 	imgReloaded := card{ID: imgCardID, Kind: "image", Members: 2, Source: "love", Prompt: "a lantern", Inputs: readInputs(imgCardID)}
-	if err := s.writeLovePrompts(ctx, a, &imgReloaded, []string{"m1", "m2"}, nil); err != nil {
+	if err := s.writeLovePrompts(ctx, a, &imgReloaded, []string{"m1", "m2"}, taste.Steering{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(*sent) != callsAfterFirst {

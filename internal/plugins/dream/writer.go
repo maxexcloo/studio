@@ -33,10 +33,9 @@ const sampledTaste = 12
 // The idea writer's bounds: how much history it reads and shows, and how long it may take.
 const (
 	recentIdeas    = 100
-	shownIdeas     = 16
+	shownIdeas     = 4
 	shownSubjects  = 24
 	shownDisliked  = 20
-	shownCaptions  = 4
 	shownMotifs    = 14
 	shownNotes     = 2
 	motifImages    = 20
@@ -94,10 +93,10 @@ type writing struct {
 	// characters are the saved characters a project's idea shows people from.
 	characters []store.Character
 	// recent are the account's latest idea prompts, which the writer must not repeat.
-	recent                               []string
-	subjects, disliked, motifs, captions []string
-	projectIdeas                         []string
-	sources                              []string
+	recent                     []string
+	subjects, disliked, motifs []string
+	projectIdeas               []string
+	sources                    []string
 	// change is a change card's template instruction or a revisit's new scene, applied to its source
 	// prompt; mode is remake, edit, recreate or revisit.
 	change, source, mode string
@@ -150,8 +149,11 @@ func (b builder) history(w *writing) error {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		exploratory := b.settings.Exploration == "exploratory"
 		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, subject, exploratory, b.prompts, w.steering, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
+		}
+		if w.project.placed() {
+			w.look.Setting = ""
 		}
 		if w.kind == "video" {
 			// Video models make moving footage, not static print/craft media.
@@ -214,22 +216,22 @@ func (b builder) history(w *writing) error {
 		return err
 	}
 	w.disliked = distinct(disliked, nil, shownDisliked)
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.title,x.caption,x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.title,x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
 		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
 		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, shownSubjects)
 	if err != nil {
 		return err
 	}
-	var titles, captions []string
+	var titles []string
 	tags := map[string]int{}
 	for n := 0; rows.Next(); n++ {
-		var title, caption string
+		var title string
 		var raw []byte
-		if err := rows.Scan(&title, &caption, &raw); err != nil {
+		if err := rows.Scan(&title, &raw); err != nil {
 			rows.Close()
 			return err
 		}
-		titles, captions = append(titles, title), append(captions, radiance.Line(caption, ideaCharacters))
+		titles = append(titles, title)
 		var list []string
 		_ = json.Unmarshal(raw, &list)
 		for _, tag := range list {
@@ -242,7 +244,6 @@ func (b builder) history(w *writing) error {
 		return err
 	}
 	w.subjects = distinct(titles, w.disliked, shownSubjects)
-	w.captions = distinct(captions, nil, shownCaptions)
 	// Suppress over-repeated motifs across both taste and explore ideas, exempting only traits
 	// explicitly pinned in Taste's Always rules.
 	for _, ref := range b.steering.Always.Refs {
@@ -366,7 +367,6 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if len(w.disliked) > 0 {
 		user = append(user, "Disliked subjects to avoid: "+strings.Join(w.disliked, " | "))
 	}
-	add("Other recent rendered shots; vary the viewpoint, camera distance, action or expression:", w.captions, ideaCharacters)
 	if w.examples != "" {
 		user = append(user, w.examples)
 	}
@@ -394,6 +394,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		}
 	}
 	l := w.look
+	if w.project != nil {
+		idea = append(idea, "Any place, activity or light the brief names stays; the ones below only fill in what it leaves open.")
+	}
 	if w.aim != "" {
 		idea = append(idea, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
 	}
@@ -404,7 +407,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Compose it as "+l.Framing+".")
 	}
 	if l.Action != "" {
-		idea = append(idea, "Catch the subject "+l.Action+", unless the subject or what they avoid rules that out; then choose another action as specific.")
+		idea = append(idea, "Catch the subject "+l.Action+", unless the subject, the brief or what they avoid rules that out; then choose another action as specific.")
 	}
 	if l.Expression != "" || l.Gaze != "" {
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
@@ -648,7 +651,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 		opening = "You fix the prompt of an image the " + w.kind + " model " + w.model + " drew badly, so it draws it well this time. "
 		carried = "The model makes the image again from your prompt."
 	case "revisit":
-		carried = "The model makes a new image from your prompt, so nothing of the old scene need stay."
+		carried = "The model makes a new image from your prompt, so what the change replaces need not stay."
 	}
 	shape := `{"prompt": "<the prompt>"}`
 	if len(w.offered) > 0 {
@@ -795,18 +798,18 @@ func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writi
 }
 
 // adaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
-// guide. When sameScene is true (model comparisons), it preserves the exact subject, pose,
-// clothing, setting, light and framing while stripping idioms that harm targetModel; when false
-// (love variations), it creates a fresh take on the loved idea in targetModel's format.
-func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, sameScene bool) (string, error) {
+// guide. Without a change (model comparisons), it preserves the exact subject, pose, clothing,
+// setting, light and framing while stripping idioms that harm targetModel; with one (love
+// variations, rerun), it writes the loved idea anew in targetModel's format.
+func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change string) (string, error) {
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}
 	goal := "Rewrite the prompt for the image model " + targetModel + " following its prompting guide below. Keep the exact same core subject, appearance, clothing, pose, setting, lighting and framing so models are compared fairly; change only the format, phrasing and structure to suit this model and strip idioms that conflict with its guide."
 	craft := ""
-	if !sameScene {
-		goal = "Write a fresh variation of this loved image idea for the image model " + targetModel + " following its prompting guide below. Keep the subject and visual appeal the person loved, vary the pose, framing, setting detail or moment, and match this model's format and conventions."
+	if change != "" {
+		goal = "Write this image idea a person loved anew for the image model " + targetModel + ", in its format and conventions, following its prompting guide below. " + change
 		craft = prompts.Craft
 	}
 	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
@@ -817,7 +820,7 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		switch {
 		case written.Prompt == "":
 			return "Your reply had no prompt."
-		case !sameScene && normalised(written.Prompt) == normalised(sourcePrompt):
+		case change != "" && normalised(written.Prompt) == normalised(sourcePrompt):
 			return "Your prompt is the original unchanged; write a fresh variation."
 		case prompts.RefersBack(written.Prompt) != "":
 			return `Your prompt refers to another prompt ("` + prompts.RefersBack(written.Prompt) + `"); write it to stand on its own.`
@@ -871,7 +874,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 		if sourceFamily != "" && familyOf(side.Model) == sourceFamily {
 			continue
 		}
-		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, true)
+		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, "")
 		if errors.Is(err, radiance.ErrNoModel) {
 			// With no text model to adapt it, every side runs the prompt as it is.
 			return nil
@@ -901,9 +904,9 @@ func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, 
 	})
 }
 
-// writeLovePrompts adapts a pending love card's members into fresh variations formatted for each
-// member's chosen model before makeJobs runs.
-func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, never []string) error {
+// writeLovePrompts writes a pending love card's members anew (rerun), each for its chosen model,
+// before makeJobs runs.
+func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, steering taste.Steering) error {
 	if s.Assistant == nil || s.Radiance == nil || c.Kind != "image" || len(selected) == 0 {
 		return nil
 	}
@@ -918,22 +921,35 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	if err != nil {
 		return nil
 	}
-	prompts := make([]string, c.Members)
+	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	var scenes []prompts.Scene
+	var p *project
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		if p, err = (builder{s: s, tx: tx, ctx: ctx, account: a}).project(c.ProjectID); err != nil {
+			return err
+		}
+		scenes, err = newScenes(ctx, tx, a.ID, c.Members, steering.Avoided(), rng)
+		return err
+	}); err != nil {
+		return err
+	}
+	written := make([]string, c.Members)
 	sides := make([]side, c.Members)
 	start := rand.IntN(len(selected))
 	changed := false
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
 		sides[i] = side{Label: target, Model: target}
-		prompts[i] = c.Prompt
-		if adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, target, never, false); err == nil {
-			prompts[i] = adapted
+		written[i] = c.Prompt
+		change, _ := rerun(rng, scenes[i], p)
+		if adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change); err == nil {
+			written[i] = adapted
 			changed = true
 		}
 	}
 	if changed {
 		in.Sides = sides
-		in.Prompts = prompts
+		in.Prompts = written
 		*c = withInputs(*c, in)
 		return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
 	}

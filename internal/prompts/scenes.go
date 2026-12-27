@@ -2,6 +2,7 @@ package prompts
 
 import (
 	_ "embed"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -27,6 +28,7 @@ var (
 	// anywhere are the activities that suit any place.
 	anywhere    []string
 	sceneGroups = readScenes()
+	placeWords  = readPlaceWords()
 	sceneWords  = readSceneWords()
 )
 
@@ -48,13 +50,10 @@ func readScenes() []sceneGroup {
 	return groups
 }
 
-// readSceneWords are the words that name the pool's places and activities: each place's last word
-// and its plural, and each activity's first.
-func readSceneWords() map[string]bool {
+// readPlaceWords are the words that name the pool's places: each place's last word and its plural.
+func readPlaceWords() map[string]bool {
 	out := map[string]bool{}
-	activities := slices.Clone(anywhere)
 	for _, g := range sceneGroups {
-		activities = append(activities, g.activities...)
 		for _, place := range g.places {
 			// "a harbor at low tide" is a harbor.
 			place, _, _ = strings.Cut(place, " at ")
@@ -65,6 +64,17 @@ func readSceneWords() map[string]bool {
 			last := words[len(words)-1]
 			out[last], out[last+"s"], out[last+"es"] = true, true, true
 		}
+	}
+	return out
+}
+
+// readSceneWords are the words that name the pool's places and activities: its place words, and each
+// activity's first.
+func readSceneWords() map[string]bool {
+	out := maps.Clone(placeWords)
+	activities := slices.Clone(anywhere)
+	for _, g := range sceneGroups {
+		activities = append(activities, g.activities...)
 	}
 	for _, activity := range activities {
 		out[strings.Fields(activity)[0]] = true
@@ -80,6 +90,30 @@ var media = map[string]bool{"drawing": true, "painting": true, "sketching": true
 func NamesScene(text string) bool {
 	words := strings.Fields(strings.ToLower(text))
 	return len(words) > 0 && !media[words[0]] && (sceneWords[words[len(words)-1]] || sceneWords[words[0]] && strings.HasSuffix(words[0], "ing"))
+}
+
+// notPlaces are place words that more often name a season, a light or a look.
+var notPlaces = map[string]bool{"center": true, "flat": true, "spring": true, "window": true, "windows": true}
+
+// NamesPlace reports whether a description sets what it describes somewhere of the pool's kinds: a
+// place word within a few words of an "in" or the like, before any punctuation.
+func NamesPlace(text string) bool {
+	left := 0
+	for _, word := range strings.Fields(strings.ToLower(text)) {
+		bare := strings.Trim(word, ".,;:!?()\"'")
+		if left > 0 && placeWords[bare] && !notPlaces[bare] {
+			return true
+		}
+		switch {
+		case slices.Contains([]string{"in", "inside", "at", "on", "aboard", "around", "through", "along", "across"}, bare):
+			left = 5
+		case strings.ContainsAny(word, ".,;:!?"):
+			left = 0
+		default:
+			left--
+		}
+	}
+	return false
 }
 
 // Scenes draws a place and an activity for each of n pictures: a group first, so no kind of place

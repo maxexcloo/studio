@@ -150,6 +150,21 @@ func TestProjectWriterReadsTheTasteCast(t *testing.T) {
 	}
 }
 
+func TestProjectIdeasKeepAPlaceTheBriefNames(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Store: db, Taste: tasted(db, nil)}
+	for description, own := range map[string]bool{"Divers mending gear in an old harbor": true, "Divers mending gear": false} {
+		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Brief: brief{Description: description}}}
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: seeded()}.history(&w)
+		}); err != nil || (w.look.Setting == "") != own || w.look.Action == "" {
+			t.Errorf("%q drew %q: %v", description, w.look.Setting, err)
+		}
+	}
+}
+
 func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
