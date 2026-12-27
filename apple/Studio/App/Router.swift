@@ -39,11 +39,19 @@ final class Router {
     self[place].append(route)
   }
 
-  /// Opens a route followed from outside the app, in the place it belongs to.
+  /// Opens a route from what stands over the screen, which closes, so going back returns to that screen.
+  func leave(for route: Route) {
+    sheet = nil
+    if self[place].last != route { open(route) }
+  }
+
+  /// Opens a route followed from outside the app, in the place it belongs to, on top of what was open there.
   func follow(_ route: Route) {
     sheet = nil
     place = route.place
-    let path = route == place.root ? [] : [route]
+    // Chat shows one chat at a time beside its list.
+    var path = place == .chat ? [] : self[place]
+    if route == place.root { path = [] } else if path.last != route { path.append(route) }
     paths[place] = path
     if !opened.contains(place) { followed = (place, path) }
   }

@@ -257,6 +257,7 @@ private struct CallLinks: View {
     case .chatSettings: .settingsPage(.chat)
     case .taste: .taste
     case .dream: .dream
+    case .suggestions: .dreamSuggestions(project: nil)
     }
   }
 }

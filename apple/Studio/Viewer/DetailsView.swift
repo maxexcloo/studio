@@ -33,7 +33,14 @@ struct DetailsView<Leading: View>: View {
       if !item.model.isEmpty {
         Section("Generation") {
           LabeledContent("Model") {
-            if let name = item.plainModel { Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery") } else { stored(item.model) }
+            if let name = item.plainModel {
+              HStack {
+                Button(name) { gallery { $0.models = [item.model] } }.help("Show in Gallery")
+                record("models", item.model, name)
+              }
+            } else {
+              stored(item.model)
+            }
           }
           if session.administrator {
             if let served = item.settings.served, !served.isEmpty, served != item.model {
@@ -51,9 +58,15 @@ struct DetailsView<Leading: View>: View {
               Text(lora.strength, format: .number.precision(.fractionLength(0...2)))
             } label: {
               if let name = item.loraNames[lora.name] {
-                Button(name) { gallery { $0.loras = [lora.name] } }.help("Show in Gallery")
+                HStack {
+                  Button(name) { gallery { $0.loras = [lora.name] } }.help("Show in Gallery")
+                  if session.library.usesLoras { record("loras", lora.name, name) }
+                }
               } else {
                 stored(lora.name)
+              }
+              if let words = session.catalogue.loras[lora.name]?.triggers, !words.isEmpty {
+                Text("Trigger Words: \(words.joined(separator: ", "))").textSelection(.enabled)
               }
             }
           }
@@ -75,6 +88,13 @@ struct DetailsView<Leading: View>: View {
 
   /// The ID of what nothing names any more, set so that it never reads as a name.
   private func stored(_ id: String) -> some View { Text(id).monospaced().foregroundStyle(.secondary) }
+
+  /// Opens a model or LoRA's own page in the Library.
+  private func record(_ kind: String, _ id: String, _ name: String) -> some View {
+    Button("About \(name)", systemImage: "info.circle") { router.open(.libraryItem(kind: kind, id: id)) }
+      .labelStyle(.iconOnly)
+      .help("Open in Library")
+  }
 
   // MARK: Words
 
@@ -189,7 +209,7 @@ struct DetailsView<Leading: View>: View {
       } else if item.origin == "dream", let project = Int(ref), session.has(plugin: "dream") {
         Button(name) { router.open(.dreamProject(project)) }
       } else if let page = URL(string: ref), ["http", "https"].contains(page.scheme) {
-        Link(name, destination: page)
+        SourceLink(name, to: page)
       } else {
         Text([name, item.originDetail ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
       }

@@ -256,7 +256,7 @@ final class BrowseStore {
         try await _ = session.send(API.postDreamProjectsSources(id: project.id, body: source))
       }
       notice = Notice(
-        text: "Added to \(project.name)", action: ("Open", { self.session.router.follow(.dreamProject(project.id)) }))
+        text: "Added to \(project.name)", action: ("Open", { self.session.router.leave(for: .dreamProject(project.id)) }))
     } catch {
       notice = Notice(text: error.localizedDescription)
     }

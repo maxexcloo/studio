@@ -119,10 +119,7 @@ struct LibraryItemView: View {
     }
     LibraryRating(row: row).labelStyle(.iconOnly)
     if let source = row.source {
-      Link(destination: source) { Label("Source", systemImage: "arrow.up.right.square") }
-        .labelStyle(.titleOnly)
-        .fixedSize()
-        .accessibilityHint("Opens its page on the web.")
+      SourceLink("Source", to: source).fixedSize()
     }
   }
 }
