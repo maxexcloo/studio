@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -164,10 +165,10 @@ func mediumPool(liked []taste.Liked, steering []string) []option[string] {
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
-// ideas don't settle into one look: a composition always; a scene (newScene) and lighting unless a
-// project's brief sets its own; expression and gaze optionally when the action does not already fix
-// the face; and medium, mood, palette, subject and twist only where open.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
+// ideas don't settle into one look: a composition, a scene (newScenes) and lighting always, which a
+// project's brief overrules where it sets its own; expression and gaze optionally when the action
+// does not already fix the face; and medium, mood, palette, subject and twist only where open.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
 	drawFrom := func(id string, options []option[string], into *string) {
@@ -188,14 +189,15 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 		drawFrom(id, lists[id], into)
 	}
 	draw("framing", &l.Framing)
-	if !brief {
-		scene, sceneErr := newScene(ctx, tx, account, avoid, rng)
-		if sceneErr != nil {
-			return l, sceneErr
-		}
-		l.Action, l.Setting = scene.Activity, scene.Place
-		draw("lighting", &l.Lighting)
+	draw("lighting", &l.Lighting)
+	if err != nil {
+		return l, err
 	}
+	scenes, err := newScenes(ctx, tx, account, 1, avoid, rng)
+	if err != nil {
+		return l, err
+	}
+	l.Action, l.Setting = scenes[0].Activity, scenes[0].Place
 	if !actionFixesFace(l.Action) && rng.Float64() < expressionShare {
 		draw("expression", &l.Expression)
 		draw("gaze", &l.Gaze)
@@ -219,23 +221,46 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 	return l, err
 }
 
-// newScene draws a place and activity unlike those of the account's latest work and Dream's latest
-// cards, leaving out what avoid names. What they liked has no say in it.
-func newScene(ctx context.Context, tx *sql.Tx, account int64, avoid []string, rng *rand.Rand) (prompts.Scene, error) {
+// newScenes draws n places and activities unlike each other, those of the account's latest work and
+// those of Dream's latest cards, leaving out what avoid names. What they liked has no say in it.
+func newScenes(ctx context.Context, tx *sql.Tx, account int64, n int, avoid []string, rng *rand.Rand) ([]prompts.Scene, error) {
 	recent, err := store.RecentPrompts(ctx, tx, account)
 	if err != nil {
-		return prompts.Scene{}, err
+		return nil, err
 	}
-	// Cards whose jobs aren't queued yet count too, by the scene each was given and by its prompt.
-	for _, part := range []string{"prompt", "inputs->>'setting'", "inputs->>'action'"} {
+	// Cards whose jobs aren't queued yet count too, by the scene each was given and by its prompts.
+	for _, part := range []string{"prompt", "inputs->>'setting'", "inputs->>'action'", "inputs->>'prompts'"} {
 		cards, err := column(ctx, tx, `SELECT `+part+` FROM dream_cards WHERE account_id=? AND status!='withdrawn'
 			AND `+part+` IS NOT NULL ORDER BY id DESC LIMIT ?`, account, sceneHistory)
 		if err != nil {
-			return prompts.Scene{}, err
+			return nil, err
 		}
 		recent = append(recent, cards...)
 	}
-	return prompts.Scenes(rng, 1, recent, func(v string) bool { return excluded(v, avoid) })[0], nil
+	return prompts.Scenes(rng, n, recent, func(v string) bool { return excluded(v, avoid) }), nil
+}
+
+// closeShare is the share of reruns of a liked prompt that stay in its place.
+const closeShare = .2
+
+// rerun is the change that makes a liked prompt anew: most move to scene (moved), and a few stay
+// where they are and catch another moment there. A place or activity that p's brief names comes first.
+func rerun(rng *rand.Rand, scene prompts.Scene, p *project) (change string, moved bool) {
+	change = "Keep the subject, their look, the place, and the medium and style, and catch another moment there: a new action and pose, with this light and framing where they suit it. " +
+		strings.TrimPrefix(prompts.Cues(rng, 1, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+	if moved = rng.Float64() >= closeShare; moved {
+		change = "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the place, activity, light and framing with these, choosing another as specific where one clashes with the subject. " +
+			strings.TrimPrefix(prompts.SceneCues(rng, []prompts.Scene{scene}, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+	}
+	return change + p.within(), moved
+}
+
+// within holds a change to the project's brief, or is "" without a project.
+func (p *project) within() string {
+	if p == nil {
+		return ""
+	}
+	return " Stay within its project's brief, keeping any place or activity it names instead: " + radiance.Line(strings.Join(p.Brief.lines(), " "), 1000)
 }
 
 // drawOption is the option of one part of the look (key) furthest below its share of the latest

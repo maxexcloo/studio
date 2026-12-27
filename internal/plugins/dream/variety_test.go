@@ -34,7 +34,7 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 			photoAllowed[i] = o.value
 		}
 		for range 20 {
-			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, photoLikes, nil, nil, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, true, false, photoLikes, nil, nil, rng)
 			if err != nil {
 				return err
 			}
@@ -46,19 +46,30 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 				t.Fatalf("action %q should suppress expression/gaze, got %+v", l.Action, l)
 			}
 		}
-		// A taste idea keeps its basis's medium but draws a fresh composition, action, setting and lighting.
-		l, err := drawLook(ctx, tx, a.ID, false, false, false, false, photoLikes, nil, nil, rng)
+		// A taste or project idea keeps its basis's medium but draws a fresh composition, action, setting and lighting.
+		l, err := drawLook(ctx, tx, a.ID, false, false, false, photoLikes, nil, nil, rng)
 		if err != nil || l.Medium != "" || l.Mood != "" || l.Twist != "" || l.Framing == "" || l.Action == "" || l.Setting == "" || l.Lighting == "" {
 			t.Fatalf("a taste idea should draw fresh framing, action, setting and lighting without overriding medium/mood: %+v %v", l, err)
 		}
-		// A project idea takes only framing (and optional expression/gaze), leaving setting/action/lighting to the brief.
-		l, err = drawLook(ctx, tx, a.ID, false, true, false, false, photoLikes, nil, nil, rng)
-		if err != nil || l.Action != "" || l.Setting != "" || l.Lighting != "" || l.Medium != "" || l.Framing == "" {
-			t.Fatalf("a project's idea should leave action, setting and lighting to the brief: %+v %v", l, err)
+		// Whether for a project or not, ideas go somewhere new each time.
+		places := map[string]bool{}
+		for i := range 100 {
+			l, err := drawLook(ctx, tx, a.ID, i%2 == 0, false, false, nil, nil, nil, rng)
+			if err != nil {
+				return err
+			}
+			places[l.Setting] = true
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
+				VALUES (?,'single','image','ready','p','fixture',0,'project',json_object('setting',?,'action',?))`, a.ID, l.Setting, l.Action); err != nil {
+				return err
+			}
+		}
+		if len(places) < 95 {
+			t.Errorf("100 ideas went to %d places", len(places))
 		}
 		avoid := []string{"low angle", "high angle", "anime"}
 		for range 40 {
-			l, err := drawLook(ctx, tx, a.ID, true, false, true, false, nil, nil, avoid, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, true, false, nil, nil, avoid, rng)
 			if err != nil {
 				return err
 			}
