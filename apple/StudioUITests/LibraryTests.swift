@@ -94,17 +94,14 @@ final class LibraryTests: XCTestCase {
     let gallery = app.scrollViews["gallery"]
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
     if gallery.exists {
-      tap("Account")
-      app.buttons["Settings"].firstMatch.tap()
-      pause()
+      openSettings()
       app.swipeUp()
       let out = app.buttons.matching(NSPredicate(format: "label IN {'Sign Out', 'Disconnect'}")).firstMatch
       XCTAssert(out.waitForExistence(timeout: 5))
       out.tap()
       XCTAssert(server.waitForExistence(timeout: 10))
     }
-    server.tap()
-    server.typeText(given["SERVER"]! + "\n")
+    connect(server)
     let name = app.textFields["Username"].firstMatch
     XCTAssert(name.waitForExistence(timeout: 10))
     name.tap()
@@ -114,9 +111,7 @@ final class LibraryTests: XCTestCase {
     secret.typeText(password + "\n")
     XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 20))
     pause()
-    tap("Account")
-    app.buttons["Settings"].firstMatch.tap()
-    pause()
+    openSettings()
     keep("account-\(username)-settings")
     tap("MCP")
     tap("New Token…")
@@ -164,20 +159,41 @@ final class LibraryTests: XCTestCase {
     let gallery = app.scrollViews["gallery"]
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
     if server.exists {
-      server.tap()
-      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
+      connect(server)
       XCTAssert(gallery.waitForExistence(timeout: 20))
     }
-    if place == "Settings" { tap("Account") }
+    if place == "Settings" { return openSettings() }
     let tab = app.buttons[place].firstMatch
     XCTAssert(tab.waitForExistence(timeout: 5))
     tab.tap()
     pause()
   }
 
+  private func connect(_ server: XCUIElement) {
+    // The last address stays in the field.
+    server.tap()
+    let last = (server.value as? String) ?? ""
+    let address = ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"
+    server.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: last.count) + address + "\n")
+  }
+
+  /// The account button on an iPhone, behind the toolbar's overflow where an iPad has no room for it.
+  private func openSettings() {
+    let account = app.buttons["Account"].firstMatch
+    if !account.waitForExistence(timeout: 5) { app.buttons["More"].firstMatch.tap() }
+    tap("Account")
+    let settings = app.buttons["Settings"].firstMatch
+    if !settings.waitForExistence(timeout: 5) { account.tap() }
+    tap("Settings")
+    pause()
+  }
+
   private func tap(_ label: String) {
     let button = app.buttons[label].firstMatch
-    XCTAssert(button.waitForExistence(timeout: 5), label)
+    if !button.waitForExistence(timeout: 8) {
+      keep("missing")
+      XCTFail(label)
+    }
     button.tap()
   }
 

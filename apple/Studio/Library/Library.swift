@@ -32,6 +32,9 @@ final class Library {
     named[group]?[id]
   }
 
+  /// Whether the account's group may use LoRAs; Studio refuses the rest theirs.
+  var usesLoras: Bool { session.me?.access.features["loras"] != false }
+
   func start() async {
     guard listening == nil else { return }
     listening = session.listen { [weak self] in self?.receive($0) }
@@ -50,7 +53,7 @@ final class Library {
       async let collections = session.send(API.getGalleryCollections())
       async let records = self.records("models")
       async let guides = self.records("guides")
-      async let loras = self.records("loras")
+      async let loras = usesLoras ? self.records("loras") : []
       async let cards = session.send(API.getLibraryModels())
       async let models = session.send(API.getModels())
       async let uses = try? session.send(API.getLibraryLorasUsage())

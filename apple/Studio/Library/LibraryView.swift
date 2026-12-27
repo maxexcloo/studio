@@ -83,7 +83,10 @@ struct LibraryView: View {
       Place(title: "Characters", symbol: "person.crop.rectangle.stack", route: .characters),
       Place(title: "Share Links", symbol: "link", route: .shares),
     ]
-    return all.filter { session.offers($0.route) }
+    return all.filter { place in
+      if !library.usesLoras, place.route == .libraryList(.loras) || place.route == .libraryList(.stacks) { return false }
+      return session.offers(place.route)
+    }
   }
 
   private var collections: some View {
