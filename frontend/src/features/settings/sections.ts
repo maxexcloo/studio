@@ -17,7 +17,6 @@ import {
   Keyboard,
   Layers,
   LayoutTemplate,
-  ListChecks,
   Lightbulb,
   MessageSquare,
   Palette,
@@ -136,14 +135,6 @@ export const SETTINGS: Section[] = [
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
     plugins: ["push"],
-  },
-  {
-    id: "prompt-rules",
-    title: "Prompt Rules",
-    group: "",
-    icon: ListChecks,
-    plugins: ["taste"],
-    view: lazy(() => import("./sections/prompt-rules")),
   },
   {
     id: "shortcuts",

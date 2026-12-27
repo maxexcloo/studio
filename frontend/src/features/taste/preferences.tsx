@@ -19,8 +19,11 @@ type Props = {
   onSave: (patch: TastePreferenceEditInput) => void;
 };
 
-/** Always and Never: rules for every prompt Studio writes, wherever taste applies or not. */
-export function PromptRules(props: Props) {
+/** Always and Never, which hold wherever taste applies or not, then where it applies, then likes and dislikes in the person's words, with their models and LoRAs. */
+export function TastePreferences(props: Props) {
+  const me = useMe();
+  // An area is offered only where its plugin runs; one not offered keeps its saved choice.
+  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
   return (
     <>
       <Rule title="Always" side={props.prefs.likes} onSave={(likes) => props.onSave({ likes })} />
@@ -29,17 +32,6 @@ export function PromptRules(props: Props) {
         side={props.prefs.dislikes}
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
-    </>
-  );
-}
-
-/** Where taste applies, then likes and dislikes in the person's words, with their models and LoRAs. */
-export function TastePreferences(props: Props) {
-  const me = useMe();
-  // An area is offered only where its plugin runs; one not offered keeps its saved choice.
-  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
-  return (
-    <>
       {/* The full width of a two-column dialog, above Likes and Dislikes. */}
       <Show when={areas().length}>
         <div class="md:col-span-2">

@@ -26,7 +26,7 @@ export function TasteSuggestions() {
   );
 }
 
-/** A side's lines: what it takes out, then what it adds. */
+/** A list's lines: what it takes out, then what it adds. */
 type Line = { label: string; before: string[]; after: string[] };
 
 function Suggestion(props: { suggestion: TasteSuggestion }) {
@@ -37,20 +37,30 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
       undo.mutate(s.id),
     ),
   );
-  const label = (r: TasteRef) =>
-    `${name(r.kind, r.id)}${r.always ? " (Always)" : r.never ? " (Never)" : ""}`;
+  const labels = (refs: TasteRef[] | null | undefined, rules: boolean) =>
+    (refs ?? []).filter((r) => !!(r.always || r.never) === rules).map((r) => name(r.kind, r.id));
   const lines = (): Line[] => {
     const c = props.suggestion.change;
     return [
       {
+        label: "Always",
+        before: labels(c.likes.remove, true),
+        after: labels(c.likes.add, true),
+      },
+      {
+        label: "Never",
+        before: labels(c.dislikes.remove, true),
+        after: labels(c.dislikes.add, true),
+      },
+      {
         label: "Likes",
-        before: (c.likes.remove ?? []).map(label),
-        after: (c.likes.add ?? []).map(label),
+        before: labels(c.likes.remove, false),
+        after: labels(c.likes.add, false),
       },
       {
         label: "Dislikes",
-        before: (c.dislikes.remove ?? []).map(label),
-        after: (c.dislikes.add ?? []).map(label),
+        before: labels(c.dislikes.remove, false),
+        after: labels(c.dislikes.add, false),
       },
       {
         label: "Learnt",
