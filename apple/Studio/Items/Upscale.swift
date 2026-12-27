@@ -127,6 +127,7 @@ extension Session {
           }
         } + [.choice("Original", on: item.upscaleId == nil) { [self] in Task { await show(upscale: nil, of: item) } }]
       groups.append(MenuGroup(title: "Show", rows: rows))
+      groups.append(MenuGroup(rows: [.button("Compare…", "square.split.2x1") { [self] in router.sheet = .upscales(item.id) }]))
     }
     return groups
   }
@@ -138,8 +139,12 @@ struct UpscaleMenu: View {
   var versions: [StoreUpscale] = []
 
   var body: some View {
-    Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
-      MenuGroups(groups: session.upscaleMenu(for: item, versions: versions))
-    }
+    #if os(macOS)
+      MenuButton(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right") { session.upscaleMenu(for: item, versions: versions) }
+    #else
+      Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
+        MenuGroups(groups: session.upscaleMenu(for: item, versions: versions))
+      }
+    #endif
   }
 }

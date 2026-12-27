@@ -79,7 +79,7 @@ import SwiftUI
     #else
       private static func count(_ name: String, on view: NSView) {
         finish()
-        let next = Counter(name: name, screen: view.window?.screen)
+        let next = Counter(name: name, window: view.window)
         next.start(view.displayLink(target: next, selector: #selector(Counter.frame)))
         counter = next
       }
@@ -138,12 +138,30 @@ import SwiftUI
       private var used = 0.0
       #if os(macOS)
         private let rate: Int
-        init(name: String, screen: NSScreen?) {
+        private weak var window: NSWindow?
+        private let began: String
+
+        init(name: String, window: NSWindow?) {
           self.name = name
-          rate = screen?.maximumFramesPerSecond ?? 0
+          self.window = window
+          rate = window?.screen?.maximumFramesPerSecond ?? 0
+          began = Self.seen(window)
+        }
+
+        /// Whether anyone could have seen the frames: macOS may draw fewer, or none, behind a lock screen or another window.
+        private static func seen(_ window: NSWindow?) -> String {
+          let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+          return "screen \(session?["CGSSessionScreenIsLocked"] as? Bool == true ? "LOCKED" : "unlocked"), "
+            + "window \(window?.occlusionState.contains(.visible) == true ? "visible" : "HIDDEN")"
+        }
+
+        private var conditions: String {
+          let now = Self.seen(window)
+          return " [\(began)\(now == began ? "" : ", then \(now)")]"
         }
       #else
         private let rate = UIScreen.main.maximumFramesPerSecond
+        private let conditions = ""
         init(name: String) { self.name = name }
       #endif
 
@@ -173,7 +191,7 @@ import SwiftUI
         return "\(name): \(gaps.count) frames at \(Int((Double(gaps.count) / time).rounded())) fps on a \(rate) Hz display, "
           + "\(late.count) late, longest \(String(format: "%.1f", (gaps.max() ?? 0) * 1000)) ms; main thread "
           + "\(String(format: "%.1f", work.sorted()[work.count / 2])) ms a frame, \(work.filter { $0 > budget * 1000 }.count) over budget, "
-          + "most \(String(format: "%.1f", work.max() ?? 0)) ms"
+          + "most \(String(format: "%.1f", work.max() ?? 0)) ms\(conditions)"
       }
     }
   }

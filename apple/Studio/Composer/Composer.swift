@@ -15,6 +15,8 @@ final class Composer {
   private var shelf: [String: [Draft]]
   /// Something has run since the app opened, so it can run again.
   private(set) var ran = false
+  private(set) var review: Review?
+  @ObservationIgnored private var reviewing: Task<Void, Never>?
   /// The draft something replaced, for Undo.
   private(set) var replaced: (kind: GalleryQuery.Kind, draft: Draft, why: String)?
   /// What the assistant is doing.
@@ -455,12 +457,34 @@ final class Composer {
     if kind != .video { body.mode = pictures.isEmpty ? .recreate : .edit }
     ask("Changing Prompt…") { [self] in
       let out = try await session.send(API.postChatAssistant(body: body))
+      let read = reviewed == draft.prompt
       var next = draft
       if let text = out.patch["prompt"]?.text { next.prompt = text }
       if let text = out.patch["negative_prompt"]?.text { next.negative = text }
       if let seed = out.patch["seed"]?.number { next.seed = UInt64(seed) }
       if let sampler = out.patch["sampler"]?.text { next.sampler = sampler }
       replace(with: next, why: "Prompt changed")
+      if read {
+        reviewed = next.prompt
+        review(next.prompt)
+      }
+    }
+  }
+
+  /// Adds the LoRAs the assistant thinks suit the prompt.
+  func suggestLoras() {
+    let body = input("loras")
+    ask("Finding LoRAs…") { [self] in
+      let picks = try await session.send(API.postChatAssistant(body: body)).loras
+      let room = max(0, Self.mostLoras - draft.loras.filter(\.enabled).count)
+      let fresh = picks.filter { pick in !draft.loras.contains { $0.name == pick.name } }.prefix(room)
+      guard !fresh.isEmpty else {
+        session.notice = "No New LoRAs Fit This Prompt"
+        return
+      }
+      var next = draft
+      next.loras += fresh.map { Draft.Lora(name: $0.name, strength: $0.strength) }
+      replace(with: next, why: fresh.count == 1 ? "LoRA added" : "LoRAs added")
     }
   }
 
@@ -490,6 +514,49 @@ final class Composer {
     if let negative = out.negative, !negative.isEmpty { next.negative = negative }
     replace(with: next, why: "Prompt enhanced")
     reviewed = text
+    if catalogue.preferences?.reviewFirst ?? true { review(text) }
+  }
+
+  /// What the assistant would still do to a prompt it wrote, offered beneath it.
+  struct Review {
+    let prompt: String
+    var changes: [ChatNextStep] = []
+    var loras: [ChatLoraPick] = []
+    var reading = 2
+  }
+
+  /// Reads changes and LoRAs that suit the prompt, holding nothing up; either failing just offers less.
+  private func review(_ prompt: String) {
+    reviewing?.cancel()
+    review = Review(prompt: prompt)
+    let (changes, loras, fits) = (input("suggest"), input("loras"), caps?.loras == true ? model?.id : nil)
+    reviewing = Task {
+      async let steps = (try? await session.send(API.postChatAssistant(body: changes)))?.steps ?? []
+      var picks: [ChatLoraPick] = []
+      if let fits, let usable = try? await catalogue.loras(for: fits), draft.loras.count < usable.count {
+        picks = ((try? await session.send(API.postChatAssistant(body: loras)))?.loras ?? []).filter { usable.contains($0.name) }
+      }
+      guard !Task.isCancelled else { return }
+      review?.loras = picks
+      review?.reading -= 1
+      let written = await steps
+      guard !Task.isCancelled else { return }
+      review?.changes = written
+      review?.reading -= 1
+    }
+  }
+
+  func endReview() {
+    reviewing?.cancel()
+    review = nil
+  }
+
+  func toggle(lora pick: ChatLoraPick) {
+    if draft.loras.contains(where: { $0.name == pick.name }) {
+      draft.loras.removeAll { $0.name == pick.name }
+    } else if draft.loras.filter(\.enabled).count < Self.mostLoras {
+      draft.loras.append(Draft.Lora(name: pick.name, strength: pick.strength))
+    }
   }
 
   /// Prompt ideas for an empty prompt, from Taste, or changes for a written one.
