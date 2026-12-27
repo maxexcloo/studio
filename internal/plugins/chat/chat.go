@@ -607,7 +607,7 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		if picked.id == "" {
 			continue
 		}
-		if queue.ReusedProvider(picked.kind, picked.id) == store.ProviderCloud &&
+		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
 			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
 			continue
 		}

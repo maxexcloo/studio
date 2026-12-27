@@ -456,6 +456,11 @@ func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Studio lists the gateway's models at start, which asks nothing of the balance.
+		if r.URL.Path == "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
 		calls.Add(1)
 		if r.URL.Path != "/user/balance" || r.Header.Get("Authorization") != "Bearer fixture-credit" {
 			http.Error(w, "unexpected credit request", 400)

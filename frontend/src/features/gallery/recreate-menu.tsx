@@ -23,7 +23,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const [sameSeed, setSameSeed] = createSignal(false);
 
 /** The seed Run Again keeps, if it does. */
-const keptSeed = (m: StoreMedia) => (sameSeed() ? { seed: m.settings.seed } : {});
+export const keptSeed = (m: StoreMedia) => (sameSeed() ? { seed: m.settings.seed } : {});
 
 /** A run's row whose submenu holds its settings over the models it can run on, one tap away. */
 export const runMenu = (

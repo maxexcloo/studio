@@ -166,7 +166,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		}
 		for i, item := range items {
 			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, s.providerFor(item.Kind, item.Model), item.Model, requests[i], item.ID)
+				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, s.Queue.ProviderOf(item.Kind, item.Model), item.Model, requests[i], item.ID)
 			if err != nil {
 				return err
 			}
@@ -194,7 +194,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if len(input.Variants) > 0 || input.Matrix != nil {
 			return submission{}, errInput
 		}
-		variants, err := input.Vary.variants(s.providerFor)
+		variants, err := input.Vary.variants(s.Queue.ProviderOf)
 		if err != nil {
 			return submission{}, err
 		}
@@ -205,7 +205,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if len(input.Variants) > 0 {
 			return submission{}, errInput
 		}
-		variants, scouted, err := input.Matrix.variants(s.providerFor)
+		variants, scouted, err := input.Matrix.variants(s.Queue.ProviderOf)
 		if err != nil {
 			return submission{}, err
 		}

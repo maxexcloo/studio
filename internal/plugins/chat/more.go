@@ -86,7 +86,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		if prompt == "" || len(jobs) == input.Count {
 			continue
 		}
-		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
+		job, err := s.Queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
 		if err != nil {
 			return nil, err
 		}

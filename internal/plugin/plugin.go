@@ -145,6 +145,9 @@ type Cloud struct {
 	Generation func(id string) (queue.Capabilities, bool)
 	// GenerationModels lists the gateway's image and video models; nil without the Cloud plugin.
 	GenerationModels func(ctx context.Context) ([]string, error)
+	// Kind is the kind of media a model the gateway lists makes, empty for any other. It answers from
+	// the list last read, never asking the gateway; nil without the Cloud plugin.
+	Kind func(id string) string
 	// Quota is the share of the provider's quota used, from 0 to 100, and when it resets; ok is false
 	// where the provider reports none. nil without the Cloud plugin.
 	Quota func(ctx context.Context) (used float64, resets time.Time, ok bool)
@@ -444,6 +447,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
+			if services.Queue != nil {
+				services.Queue.SetCloudKind(part.Cloud.Kind)
+			}
 		}
 		if part.Posts != nil {
 			*services.Posts = *part.Posts
