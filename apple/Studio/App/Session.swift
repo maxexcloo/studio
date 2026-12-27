@@ -17,6 +17,9 @@ final class Session {
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
   @ObservationIgnored private(set) lazy var browse = BrowseStore(session: self)
 
+  /// Dream's deck, projects and Taste, shared by their screens.
+  @ObservationIgnored private(set) lazy var dream = Dream(session: self)
+
   /// Iterate's sessions, and the steps being made in them.
   @ObservationIgnored private(set) lazy var iterate = IterateStore(session: self)
 

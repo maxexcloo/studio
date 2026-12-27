@@ -17,19 +17,23 @@ struct Shell: View {
         Tab(place.title, systemImage: place.symbol, value: place) {
           if place == .chat { ChatPlace() } else { PlaceView(place: place) }
         }
+        .badge(place == .dream ? session.dream.waiting : 0)
       }
     }
     .tabViewStyle(.sidebarAdaptable)
     #if MEASURE
-      // `-meter-comparison 3` or `-meter-trail <session>` opens the screen to measure.
+      // `-meter-comparison 3`, `-meter-trail <session>`, `-meter-deck image` or `-meter-taste YES` opens the screen to measure.
       .task {
         let defaults = UserDefaults.standard
         let comparison = defaults.integer(forKey: "meter-comparison")
         if comparison > 0 { router.open(.comparison(comparison)) }
         if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+        if defaults.string(forKey: "meter-deck") != nil { router.place = .dream }
+        if defaults.bool(forKey: "meter-taste") { router.open(.taste) }
       }
     #endif
     .createAccessory(shown: !router.full)
+    .task { if session.has(plugin: "dream") { await session.dream.count.follow() } }
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .onOpenURL {
       session.router = router
@@ -268,6 +272,7 @@ private struct SheetView: View {
     case .activity: ActivityView()
     case .change(let ids, let mode): ChangeView(ids: ids, mode: mode)
     case .collections(let ids): CollectionPicker(ids: ids)
+    case .projects(let ids): ProjectPicker(ids: ids)
     case .join(let ids): JoinClips(ids: ids)
     case .moodboard(let ids): Moodboard(ids: ids)
     case .notes(let id): NotesEditor(id: id)
