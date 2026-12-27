@@ -529,12 +529,11 @@ export default function Civitai() {
                 items={viewable()}
                 scope={place()}
                 active={!viewer() && !model()}
-                hasMore={!!more.hasNextPage && !paused()}
+                pages={{ more, paused: !!source().hasNextPage && paused() }}
                 mine={mine}
                 handoff={handoff}
                 saved={saved}
                 hides={hides}
-                onLow={further}
                 onUndoReady={(run) => setReviewUndo(() => run)}
                 onZoom={(item) => openEntry(mediaEntry(item))}
                 onModel={openAt}

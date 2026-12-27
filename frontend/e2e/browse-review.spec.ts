@@ -1,4 +1,6 @@
-import { expect, test, unique } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+import { expect, open, test, unique } from "./fixtures";
 import { browser, civitaiPictures, openSource, searchBox, showTab } from "./helpers-browse";
 
 test("Civitai's Images Review swipes through items to skip, dislike and undo @shared", async ({
@@ -79,4 +81,64 @@ test("Reddit's Review deck swipes media posts to like, dislike, skip and undo @s
   await page.keyboard.press("Escape");
   await reviewBtn.click();
   await expect(reviewBtn).toHaveAttribute("aria-pressed", "false");
+});
+
+/** A subreddit of `last` pages of one picture each, whose first ask for page `failing` fails. */
+async function redditPages(page: Page, last: number, failing = 0) {
+  const own = unique("").trim();
+  const read: number[] = [];
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const url = new URL(route.request().url());
+    const at = Number(url.searchParams.get("after") ?? 1);
+    if (at === failing && !read.includes(at)) {
+      read.push(at);
+      return route.fulfill({ status: 400, json: { error: "Reddit didn't answer" } });
+    }
+    read.push(at);
+    url.searchParams.delete("after");
+    const response = await route.fetch({ url: url.href });
+    const json = await response.json();
+    const picture = json.items.find((p: { media?: { kind: string }[] }) =>
+      p.media?.every((m) => m.kind === "image"),
+    );
+    json.items = [{ ...picture, id: `page${at}${own}` }];
+    json.next = at < last ? String(at + 1) : "";
+    await route.fulfill({ response, json });
+  });
+  return read;
+}
+
+test("Reddit's Review stops where the grid does, then offers Search More @shared", async ({
+  page,
+}) => {
+  const read = await redditPages(page, 40);
+  // Videos of a subreddit of pictures has nothing to show.
+  await open(page, "/browse/reddit/r/pics?show=videos");
+  const review = browser(page).getByRole("button", { name: "Review", exact: true });
+  const more = browser(page).getByRole("button", { name: "Search More", exact: true });
+  await expect(more).toBeVisible();
+  await review.click();
+  await expect(review).toHaveAttribute("aria-pressed", "true");
+  await expect(browser(page).getByText("No Matches So Far", { exact: true })).toBeVisible();
+  await expect(browser(page).getByText("All Caught Up", { exact: true })).toHaveCount(0);
+  expect(Math.max(...read)).toBe(10);
+  await more.click();
+  await expect.poll(() => Math.max(...read)).toBe(11);
+  await expect(more).toBeVisible();
+});
+
+test("A page that fails in Review offers Try Again, which carries on to the end @shared", async ({
+  page,
+}) => {
+  await redditPages(page, 2, 2);
+  await open(page, "/browse/reddit/r/pics?show=images");
+  const again = browser(page).getByRole("button", { name: "Try Again", exact: true });
+  await expect(again).toBeVisible();
+  await browser(page).getByRole("button", { name: "Review", exact: true }).click();
+  const skip = browser(page).getByRole("button", { name: "Skip", exact: true });
+  await skip.click();
+  await expect(browser(page).getByText("Couldn't load more.", { exact: true })).toBeVisible();
+  await again.click();
+  await skip.click();
+  await expect(browser(page).getByText("All Caught Up", { exact: true })).toBeVisible();
 });

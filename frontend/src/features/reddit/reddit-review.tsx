@@ -2,9 +2,9 @@ import { createMemo, createSignal } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
-import { Empty, LoadingState } from "../../ui/empty";
 import { hideQuiet, unhide } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
+import type { ReviewPages } from "../browse/review-pages";
 import { promptOf, type Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
@@ -16,9 +16,8 @@ export function RedditReview(props: {
   posts: RedditPost[];
   scope: string;
   active: boolean;
-  hasMore: boolean;
+  pages: ReviewPages;
   reddit: Reddit;
-  onLow: () => void;
   onUndoReady: (run?: () => void) => void;
   onZoom: (post: RedditPost) => void;
   onLeave: () => void;
@@ -76,8 +75,7 @@ export function RedditReview(props: {
       items={cards()}
       scope={props.scope}
       active={props.active}
-      empty={props.hasMore ? <LoadingState label="Loading Review" /> : <Empty>All Caught Up</Empty>}
-      onLow={props.onLow}
+      pages={props.pages}
       onTop={(c) => setTop(c?.post)}
       onUndoReady={props.onUndoReady}
       onZoom={(c) => props.onZoom(c.post)}

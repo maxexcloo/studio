@@ -5,6 +5,7 @@ import { useCivitaiFollows } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import type { Pages } from "../../ui/load-more";
 import { Pending } from "../browse/pending";
 import { isMedia, SCREENFUL, view } from "./civitai-options";
 
@@ -28,12 +29,6 @@ export function matches(item: CivitaiItem, q: string) {
 /** How many are read for a search before it asks, and the most it reads in all. */
 const STEP = 2000;
 const MOST = 10_000;
-type Pages = {
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  fetchNextPage: () => unknown;
-};
 
 /**
  * Reading on for what narrows a listing here, as Civitai can't search prompts: while a stretch
