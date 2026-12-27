@@ -270,7 +270,7 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 		if err != nil {
 			return err
 		}
-		allowed, err := s.allowance(ctx, tx, a.ID, old.Kind, time.UnixMilli(jobs[0].CreatedAt))
+		allowed, err := s.allowance(ctx, tx, a.ID, state.Effective, old.Kind, time.UnixMilli(jobs[0].CreatedAt))
 		if err != nil {
 			return err
 		}
@@ -393,7 +393,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		for _, kind := range []string{"image", "video"} {
-			if v.allowance[kind], err = s.allowance(ctx, tx, account, kind, time.Now()); err != nil {
+			if v.allowance[kind], err = s.allowance(ctx, tx, account, v.state.Effective, kind, time.Now()); err != nil {
 				return err
 			}
 			var loved bool
@@ -816,7 +816,7 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		if err := yields(ctx, tx, pending.Provider, jobs, resident); err != nil {
 			return err
 		}
-		allowed, err := s.allowance(ctx, tx, id, pending.Kind, time.UnixMilli(jobs[0].CreatedAt))
+		allowed, err := s.allowance(ctx, tx, id, stateNow.Effective, pending.Kind, time.UnixMilli(jobs[0].CreatedAt))
 		if err != nil {
 			return err
 		}

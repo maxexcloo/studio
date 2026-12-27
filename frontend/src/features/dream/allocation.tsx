@@ -108,6 +108,9 @@ export function DreamStatus() {
               <span>{`${k().q.used} of ${k().q.limit}`}</span>
             </p>
             <Meter value={k().q.used} max={k().q.limit} label={`${k().label} Today`} />
+            <Show when={k().kind === "video" && k().q.lent}>
+              {(n) => <p>{n()} Lent to Images While Videos Wait Unseen</p>}
+            </Show>
             <Show when={shares(state.data, k().kind)}>{(line) => <p>{line()}</p>}</Show>
           </div>
         )}
