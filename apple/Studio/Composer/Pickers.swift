@@ -9,6 +9,8 @@ struct ModelPicker: View {
 
   @State private var search = ""
   @State private var recipes: LibraryRecipeList?
+  /// Whether the recipes show Update and Delete rather than being chosen.
+  @State private var editing = false
   @State private var naming = false
   @State private var name = ""
   /// A recipe that can no longer run as saved, before its closest replacement stands in.
@@ -29,6 +31,7 @@ struct ModelPicker: View {
     }
     .buttonStyle(.plain)
     .overlay { if families.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+    .onChange(of: recipes?.items.isEmpty) { if $1 == true { editing = false } }
     .searchable(text: $search, prompt: "Search Models")
     .safeAreaInset(edge: .bottom) {
       NotReviewed(count: (session.catalogue.models[composer.kind] ?? []).count - composer.models.count, page: .models)
@@ -64,17 +67,20 @@ struct ModelPicker: View {
   @ViewBuilder private var recipeRows: some View {
     let saved = (recipes?.items ?? []).filter { $0.kind == composer.kind.rawValue && matches($0.name) }
     if !saved.isEmpty {
-      Section("Recipes") {
+      Section {
         ForEach(saved, id: \.name) { recipe in
-          Button { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe } } label: {
+          SavedRow(editing: editing, savable: composer.model != nil) {
+            keep(as: recipe.name)
+          } delete: {
+            delete(recipe.name)
+          } choose: { if recipe.gone == nil { apply(recipe.model, recipe.settings) } else { replacing = recipe }
+          } words: {
             VStack(alignment: .leading, spacing: 2) {
               Text(recipe.name)
               Text(recipe.gone ?? about(recipe.model, recipe.settings)).font(.footnote).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
           }
-          .disabled(recipe.gone != nil && recipe.closest == nil)
+          .disabled(!editing && recipe.gone != nil && recipe.closest == nil)
           .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) } }
           .swipeActions(edge: .leading) { Button("Update", systemImage: "square.and.arrow.down") { keep(as: recipe.name) }.tint(.accentColor) }
           .contextMenu {
@@ -82,6 +88,8 @@ struct ModelPicker: View {
             Button("Delete", systemImage: "trash", role: .destructive) { delete(recipe.name) }
           }
         }
+      } header: {
+        SavedHeading(title: "Recipes", editing: $editing)
       }
     }
   }
@@ -178,6 +186,49 @@ struct NotReviewed: View {
         .buttonStyle(.glass)
         .font(.subheadline)
         .padding(.bottom, 8)
+    }
+  }
+}
+
+/// A recipe or stack to choose, or while its list is edited, to update with what the draft holds or delete.
+private struct SavedRow<Words: View>: View {
+  let editing: Bool
+  /// Whether the draft has anything to update it with.
+  let savable: Bool
+  let update: () -> Void
+  let delete: () -> Void
+  let choose: () -> Void
+  @ViewBuilder let words: Words
+
+  var body: some View {
+    if editing {
+      VStack(alignment: .leading, spacing: 8) {
+        words
+        HStack(spacing: 8) {
+          Button("Update", systemImage: "square.and.arrow.down", action: update).disabled(!savable)
+          Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+      }
+    } else {
+      Button(action: choose) { words.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+    }
+  }
+}
+
+private struct SavedHeading: View {
+  let title: String
+  @Binding var editing: Bool
+
+  var body: some View {
+    HStack {
+      Text(title)
+      Spacer()
+      Button(editing ? "Done" : "Edit") { withAnimation { editing.toggle() } }
+        .buttonStyle(.borderless)
+        .font(.subheadline)
+        .accessibilityLabel(editing ? "Finish Editing \(title)" : "Edit \(title)")
     }
   }
 }
@@ -372,6 +423,8 @@ struct LoraPicker: View {
 
   @State private var search = ""
   @State private var ids: [String]?
+  /// Whether the stacks show Update and Delete rather than being chosen.
+  @State private var editing = false
   @State private var failure: String?
   @State private var naming = false
   @State private var name = ""
@@ -380,22 +433,28 @@ struct LoraPicker: View {
     let shown = shown
     List {
       if search.isEmpty, !stacks.isEmpty {
-        Section("Stacks") {
+        Section {
           ForEach(stacks, id: \.name) { stack in
-            Button { apply(stack.loras) } label: {
+            SavedRow(editing: editing, savable: !on.isEmpty) {
+              keep(as: stack.name)
+            } delete: {
+              save(stacks.filter { $0.name != stack.name })
+            } choose: {
+              apply(stack.loras)
+            } words: {
               VStack(alignment: .leading, spacing: 2) {
                 Text(stack.name)
                 Text(stack.loras.map { session.catalogue.loras[$0.name]?.name ?? $0.name }.joined(separator: ", "))
                   .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
               }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(.rect)
             }
             .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
             .contextMenu {
               Button("Update With the LoRAs That Are On", systemImage: "square.and.arrow.down") { keep(as: stack.name) }.disabled(on.isEmpty)
               Button("Delete", systemImage: "trash", role: .destructive) { save(stacks.filter { $0.name != stack.name }) } }
           }
+        } header: {
+          SavedHeading(title: "Stacks", editing: $editing)
         }
       }
       if search.isEmpty, !oftenLiked.isEmpty {
@@ -443,6 +502,7 @@ struct LoraPicker: View {
         if search.isEmpty { ContentUnavailableView("No LoRAs Fit This Model", systemImage: "square.stack.3d.up") } else { ContentUnavailableView.search(text: search) }
       }
     }
+    .onChange(of: stacks.isEmpty) { if $1 { editing = false } }
     .searchable(text: $search, prompt: "Search LoRAs")
     .safeAreaInset(edge: .bottom) {
       NotReviewed(count: session.catalogue.unreviewed(among: ids, keeping: Set(composer.draft.loras.map(\.name))), page: .loras)
@@ -546,7 +606,11 @@ struct CharacterChooser: View {
     (characters ?? []).filter { search.isEmpty || $0.name.localizedStandardContains(search) }
   }
 
+  private var held: [StoreCharacter] { (characters ?? []).filter(composer.holds) }
+
   var body: some View {
+    let held = held
+    let full = held.count >= CharacterPicker.most
     ScrollView {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
         ForEach(shown, id: \.id) { character in
@@ -569,10 +633,24 @@ struct CharacterChooser: View {
             }
           }
           .buttonStyle(.plain)
+          .disabled(full && !on)
+          .opacity(full && !on ? 0.4 : 1)
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
       .padding(16)
+      VStack(alignment: .leading, spacing: 16) {
+        if composer.pictureSlots.isEmpty {
+          if composer.model != nil {
+            Text("\(composer.caps?.choosesReferences == true ? "With frames, this" : "This") model uses their description, not their pictures.")
+              .font(.footnote).foregroundStyle(.secondary)
+          }
+        } else {
+          ForEach(held, id: \.id, content: pictures)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding([.horizontal, .bottom], 16)
     }
     .overlay {
       if let failure {
@@ -595,12 +673,33 @@ struct CharacterChooser: View {
     // One made here joins the draft.
     .sheet(isPresented: $making) {
       CharacterWizard(start: CharacterStart()) { made in
-        if !composer.holds(made) { composer.toggle(made) }
+        if held.count < CharacterPicker.most, !composer.holds(made) { composer.toggle(made) }
         Task { await load() }
       }
       .readableSheet().environment(session).environment(session.router)
     }
     .task { await load() }
+  }
+
+  /// Which of a chosen character's pictures go with the draft, while the model has room.
+  @ViewBuilder private func pictures(_ character: StoreCharacter) -> some View {
+    let roles = CharacterRole.allCases.filter { character.picture($0) != nil }
+    let sent = composer.pictureSlots.compactMap { composer.draft.reference($0)?.item }
+    if !roles.isEmpty {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("\(character.name) Pictures").font(.subheadline.weight(.medium))
+        Flow(spacing: 8) {
+          ForEach(roles) { role in
+            let id = character.picture(role)!
+            let on = sent.contains(id)
+            Toggle(role.title, isOn: Binding { on } set: { _ in composer.toggle(picture: id) })
+              .toggleStyle(.button)
+              .buttonBorderShape(.capsule)
+              .disabled(!on && sent.count >= composer.pictureSlots.count)
+          }
+        }
+      }
+    }
   }
 
   private func load() async {

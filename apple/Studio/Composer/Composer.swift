@@ -350,7 +350,8 @@ final class Composer {
     let role = ReferenceRole.reference
     if holds(character) {
       next.prompt = next.prompt.replacingOccurrences(of: words, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-      next.references.removeAll { $0.role == role && pictures.contains($0.item) }
+      let all = CharacterRole.allCases.compactMap(character.picture)
+      next.references.removeAll { $0.role == role && all.contains($0.item) }
     } else {
       next.prompt = "\(words)\n\n\(next.prompt)".trimmingCharacters(in: .whitespacesAndNewlines)
       if caps?.choosesReferences == true, next.references.isEmpty { next.media = true }
@@ -359,6 +360,18 @@ final class Composer {
       for id in pictures { next.references.append(Draft.Reference(item: id, role: role, index: free.next()!)) }
     }
     draft = next
+  }
+
+  /// The places the model has for reference pictures as the draft stands.
+  var pictureSlots: [ReferenceSlot] { slots.filter { $0.role == .reference } }
+
+  /// Puts one of a character's pictures in the next free place, or takes it out.
+  func toggle(picture id: Int) {
+    if let held = pictureSlots.first(where: { draft.reference($0)?.item == id }) {
+      draft.empty(held)
+    } else if let free = pictureSlots.first(where: { draft.reference($0) == nil }) {
+      draft.fill(free, with: id)
+    }
   }
 
   func holds(_ character: StoreCharacter) -> Bool {
