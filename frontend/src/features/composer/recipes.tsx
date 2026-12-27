@@ -26,7 +26,6 @@ export function useSaveAsRecipe() {
     titleOf = useLoraTitle();
   return (r: Combination, onNaming?: () => void): MenuItem => ({
     label: "Save as Recipe…",
-    description: "Its model, LoRAs and settings.",
     icon: <Icon of={BookmarkPlus} />,
     disabled: !r.model,
     onSelect: () => {

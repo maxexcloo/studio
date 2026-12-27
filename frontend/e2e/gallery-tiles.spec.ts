@@ -47,7 +47,7 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
     .toContain(
-      "— Add to Collection Add to Project Chat About This New Character… Review Run Similar —",
+      "— Add to Collection Add to Project Chat About This New Character… Review Run Save as Recipe… Similar —",
     );
   if (isPhone(page)) return;
   // Revoke Links always shows, greyed until the item has a link, and Add to Project joins while Dream
