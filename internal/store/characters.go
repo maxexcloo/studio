@@ -43,10 +43,24 @@ func (c Character) References() []int64 {
 	return ids[:min(len(ids), 2)]
 }
 
+// CharacterReferences are the characters' References with each one's best picture first, so a model
+// that takes few still sees everyone.
+func CharacterReferences(characters []Character) []int64 {
+	var ids []int64
+	for place := range 2 {
+		for _, c := range characters {
+			if refs := c.References(); place < len(refs) && !slices.Contains(ids, refs[place]) {
+				ids = append(ids, refs[place])
+			}
+		}
+	}
+	return ids
+}
+
 // Prompt starts the prompt with the character's appearance, once: in an H3 prompt, its description.
 func (c Character) Prompt(prompt string) string {
 	appearance := strings.TrimSpace(c.Appearance)
-	if appearance == "" || strings.HasPrefix(prompt, appearance) {
+	if appearance == "" || strings.HasPrefix(prompt, appearance) || strings.Contains("\n\n"+prompt+"\n\n", "\n\n"+appearance+"\n\n") {
 		return prompt
 	}
 	if led, ok := h3.Lead(prompt, appearance); ok {

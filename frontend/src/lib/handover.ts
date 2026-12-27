@@ -4,7 +4,8 @@ import type { StoreMedia } from "../api/types.gen";
 
 /**
  * A draft handed to Chat from elsewhere, such as Chat About This on an item: its text, images and
- * text files attach as they would from the composer, and `send` sends it as a new chat's first message.
+ * text files attach as they would from the composer, the new chat keeps its characters, and `send`
+ * sends it as the first message.
  */
 export const [handover, setHandover] = createSignal<{
   text: string;
@@ -12,6 +13,7 @@ export const [handover, setHandover] = createSignal<{
   placeholder?: string;
   images: number[];
   files?: { name: string; text: string }[];
+  characters?: number[];
   send?: boolean;
 }>();
 /** The most pictures handed to Chat with items; the rest go by their records alone. */

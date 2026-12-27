@@ -60,7 +60,7 @@ type generateArgs struct {
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
-	Character      string         `json:"character,omitempty"`
+	Characters     []string       `json:"characters,omitempty"`
 	Roles          []string       `json:"roles,omitempty"`
 	Muted          []int64        `json:"muted,omitempty"`
 	Mask           string         `json:"mask,omitempty"`
@@ -102,7 +102,7 @@ const generateSchema = `"prompt":{"type":"string","description":"One finished, s
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference."},
-"character":{"type":"string","description":"Saved character name from characters (prepends appearance and attaches face plus turnaround or body picture for image models)."},
+"characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches their pictures where the model takes references)."},
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"Video reference roles in order; omit for a start frame."},
 "muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
@@ -147,7 +147,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "angle":{"type":"integer","description":"save: three-quarter picture gallery ID (0 clears)."},
 "expressions":{"type":"integer","description":"save: expressions sheet gallery ID (0 clears)."},
 "turnaround":{"type":"integer","description":"save: turnaround sheet gallery ID (0 clears)."}`, ""),
-			Description: "List or save reusable characters (pass a character name to generate's character argument), or fetch reference-card prompts with action cards."},
+			Description: "List or save reusable characters (pass their names to generate's characters argument), or fetch reference-card prompts with action cards."},
 		"delete_character": {Title: "Delete Character", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteCharacter,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The character."}`, `"name"`),
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
@@ -252,21 +252,24 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if args.Kind == "" {
 		args.Kind = "image"
 	}
-	if args.Character != "" {
-		character, err := s.Store.CharacterNamed(ctx, a.ID, args.Character)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, invalid("name a character characters lists")
+	if len(args.Characters) > queue.MaxReferences {
+		return nil, invalid(fmt.Sprintf("name at most %d characters", queue.MaxReferences))
+	}
+	characters := make([]store.Character, len(args.Characters))
+	for i, name := range args.Characters {
+		var err error
+		if characters[i], err = s.Store.CharacterNamed(ctx, a.ID, name); errors.Is(err, sql.ErrNoRows) {
+			return nil, invalid("no character is named " + name + "; characters lists them")
 		} else if err != nil {
 			return nil, err
 		}
-		for i, prompt := range prompts {
-			prompts[i] = character.Prompt(prompt)
-		}
-		if args.Kind == "image" {
-			pictures := slices.DeleteFunc(character.References(), func(id int64) bool { return slices.Contains(args.References, id) })
-			args.References = append(pictures[:min(len(pictures), max(0, 4-len(args.References)))], args.References...)
+	}
+	for i := range prompts {
+		for _, character := range slices.Backward(characters) {
+			prompts[i] = character.Prompt(prompts[i])
 		}
 	}
+	pictures := store.CharacterReferences(characters)
 	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxToolResults))
 	}
@@ -305,10 +308,15 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	models, switched := args.Models, false
 	if len(models) == 0 {
 		kind := args.Kind
-		if kind == "image" && len(args.References) > 0 {
+		if kind == "image" && len(args.References)+len(pictures) > 0 {
 			kind = "edit"
 		}
 		model, moved, err := s.pickModel(ctx, a, kind, args.Tier)
+		// Without a model that takes their pictures, characters keep to their appearance in words.
+		if err != nil && kind == "edit" && len(args.References) == 0 {
+			kind = "image"
+			model, moved, err = s.pickModel(ctx, a, kind, args.Tier)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -385,6 +393,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
+		settings.References = withPictures(args.Kind, settings.References, pictures, cards[model])
 		if err := s.wantedSettings(ctx, a, model, settings, cards[model]); err != nil {
 			return nil, err
 		}
@@ -1077,6 +1086,37 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		}
 	}
 	return settings, dropped, nil
+}
+
+// withPictures adds characters' pictures after a request's own references, as many as the model's
+// card leaves room for; a video takes them only as reference pictures, never as a frame.
+func withPictures(kind string, references []store.Reference, pictures []int64, card queue.Capabilities) []store.Reference {
+	most, role := 0, ""
+	switch {
+	case kind == "image" && card.Kind == "":
+		most = queue.MaxReferences
+	case kind == "image":
+		most = card.References
+	case kind == "video":
+		most, role = card.VideoReferences, "reference"
+	}
+	used := 0
+	for _, r := range references {
+		switch {
+		case kind == "image" || r.Role == "reference":
+			used++
+		case (r.Role == "" || r.Role == "start" || r.Role == "end") && !card.KeyframesWithRefs:
+			return references
+		}
+	}
+	out := slices.Clone(references)
+	for _, id := range pictures {
+		if used < most && !slices.ContainsFunc(references, func(r store.Reference) bool { return r.ID == id }) {
+			out = append(out, store.Reference{ID: id, Role: role})
+			used++
+		}
+	}
+	return out
 }
 
 // aspectWords are the shapes assistants name in words.

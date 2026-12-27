@@ -19,6 +19,7 @@ import {
   useDeleteMessage,
   useDraft,
   useRegenerate,
+  useUpdateChat,
 } from "../../queries/chat";
 import { ready } from "../../queries/client";
 import { cachedMedia } from "../../queries/media";
@@ -29,6 +30,7 @@ import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
 import { useItemActions } from "../gallery/actions";
 import { Failed, Mine, Reply, Thinking } from "./bubbles";
+import { MOST_CHARACTERS } from "./characters-chip";
 import {
   deletingMessage,
   regeneratingMessage,
@@ -65,11 +67,22 @@ export function Messages(props: {
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
   const remove = useDeleteMessage();
+  const update = useUpdateChat();
   const draftQuery = useDraft(() => props.id);
   const draft = () => (draftQuery.isSuccess ? draftQuery.data : undefined);
   const [followUps, setFollowUps] = createSignal<StoreJob[]>([]);
   const itemActions = useItemActions({
     onJob: (j) => setFollowUps((list) => [...list, j]),
+    // A person made from a result can stay in the chat they came from.
+    onCharacter: ({ id: made }) => {
+      const { id, characters: kept = [] } = chat.data.conversation;
+      return kept.length < MOST_CHARACTERS
+        ? {
+            label: "Keep in Chat",
+            onClick: () => update.mutate({ id, change: { characters: [...kept, made] } }),
+          }
+        : undefined;
+    },
   });
   const messages = createMemo(() => (chat.data.messages ?? []).filter((m) => !m.queue));
   // Messages sent mid-reply wait below it, in order.

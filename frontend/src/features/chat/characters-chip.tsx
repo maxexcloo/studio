@@ -1,0 +1,104 @@
+import { Plus, UserRound } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import { desktop } from "../../lib/viewport";
+import { useCharacters } from "../../queries/characters";
+import { ready } from "../../queries/client";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { PickerChip } from "../../ui/picker-chip";
+import { SearchField } from "../../ui/text-field";
+import { openCharacter } from "../characters/open";
+import { picturesOf } from "../composer/character-prompt";
+import { CharacterGrid } from "../composer/reference-characters";
+
+/** As many as a chat keeps, one for each reference an image model usually takes. */
+export const MOST_CHARACTERS = 4;
+
+/** The saved characters a chat keeps in everything it generates, by face with their names, or their count on phones. */
+export function CharactersChip(props: {
+  characters: number[];
+  onCharacters: (ids: number[]) => void;
+}) {
+  const saved = useCharacters();
+  const listed = () => ready(saved) ?? [];
+  const kept = () => props.characters.flatMap((id) => listed().find((c) => c.id === id) ?? []);
+  const ids = () => kept().map((c) => c.id);
+  const full = () => kept().length >= MOST_CHARACTERS;
+  const [q, setQ] = createSignal("");
+  return (
+    <PickerChip
+      label="Characters"
+      size="md"
+      panel
+      shrink
+      active={!!kept().length}
+      text={
+        desktop() && kept().length ? (
+          <span class="block max-w-28 truncate">
+            {kept()
+              .map((c) => c.name)
+              .join(", ")}
+          </span>
+        ) : kept().length > 1 ? (
+          kept().length
+        ) : undefined
+      }
+      icon={
+        <Show when={kept().length} fallback={<Icon of={UserRound} />}>
+          <span class="flex shrink-0 -space-x-2">
+            <For each={desktop() ? kept() : kept().slice(0, 1)} keyed={(c) => c.id}>
+              {(c) => (
+                <Show when={picturesOf(c())[0]} fallback={<Icon of={UserRound} />}>
+                  {(id) => (
+                    <img
+                      src={thumbUrl({ id: id() })}
+                      alt=""
+                      class="size-5 rounded-xs object-cover ring-2 ring-default"
+                    />
+                  )}
+                </Show>
+              )}
+            </For>
+          </span>
+        </Show>
+      }
+    >
+      {(close) => (
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center gap-1">
+            <SearchField
+              class="min-w-0 flex-1"
+              label="Search Characters"
+              value={q()}
+              onChange={setQ}
+            />
+            <Button
+              variant="ghost"
+              label="New Character"
+              onClick={() => {
+                close();
+                // One made from here joins the chat it was made for, while there is room.
+                openCharacter({
+                  onSaved: (c) => !full() && props.onCharacters([...ids(), c.id]),
+                });
+              }}
+            >
+              <Icon of={Plus} />
+            </Button>
+          </div>
+          <CharacterGrid
+            characters={listed()}
+            q={q()}
+            picked={(c) => ids().includes(c.id)}
+            most={full()}
+            onPick={(c, add) =>
+              props.onCharacters(add ? [...ids(), c.id] : ids().filter((id) => id !== c.id))
+            }
+          />
+        </div>
+      )}
+    </PickerChip>
+  );
+}

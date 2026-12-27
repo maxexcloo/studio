@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -244,6 +245,31 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 	for _, forbidden := range []string{"cloudModels", "dream", "promptAssistant"} {
 		if strings.Contains(string(multi["accounts"].InputSchema), forbidden) {
 			t.Errorf("accounts features enum leaked %q while its plugin was off", forbidden)
+		}
+	}
+}
+
+// Characters' pictures fill the room a model's card leaves after the request's own references.
+func TestCharacterPicturesFitTheModel(t *testing.T) {
+	video := queue.Capabilities{Kind: "video", StartFrame: true, VideoReferences: 2}
+	both := video
+	both.KeyframesWithRefs = true
+	for name, test := range map[string]struct {
+		kind string
+		own  []store.Reference
+		card queue.Capabilities
+		want []store.Reference
+	}{
+		"editor":              {"image", []store.Reference{{ID: 9}}, queue.Capabilities{Kind: "image", Edit: true, References: 2}, []store.Reference{{ID: 9}, {ID: 1}}},
+		"no editor":           {"image", nil, queue.Capabilities{Kind: "image"}, nil},
+		"own picture":         {"image", []store.Reference{{ID: 1}}, queue.Capabilities{Kind: "image", References: 4}, []store.Reference{{ID: 1}, {ID: 2}, {ID: 3}}},
+		"video":               {"video", nil, video, []store.Reference{{ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
+		"video from a frame":  {"video", []store.Reference{{ID: 9}}, video, []store.Reference{{ID: 9}}},
+		"frame & references":  {"video", []store.Reference{{ID: 9, Role: "start"}}, both, []store.Reference{{ID: 9, Role: "start"}, {ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
+		"video, frames alone": {"video", nil, queue.Capabilities{Kind: "video", StartFrame: true}, nil},
+	} {
+		if got := withPictures(test.kind, test.own, []int64{1, 2, 3}, test.card); !slices.Equal(got, test.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, test.want)
 		}
 	}
 }
