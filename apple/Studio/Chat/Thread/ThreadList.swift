@@ -38,15 +38,11 @@ struct ThreadList {
 
   /// Opens a link to one of Studio's own pages in the app, and any other in the browser.
   private func follow(_ link: URL) -> OpenURLAction.Result {
-    let server = session.account.client.server.url
-    guard link.host() == nil || (link.host() == server.host() && link.port == server.port) else { return .systemAction }
-    // A filtered gallery's address says more than a route holds, so it opens as the page it is.
-    let filtered = link.query() != nil && Int(link.lastPathComponent) == nil
-    if !filtered, let route = Route(link: link), session.offers(route) {
+    if let route = session.route(within: link) {
       router.open(route)
       return .handled
     }
-    return .systemAction(URL(string: link.relativeString, relativeTo: server)?.absoluteURL ?? link)
+    return link.host() == nil ? .systemAction(URL(string: link.relativeString, relativeTo: session.account.client.server.url)?.absoluteURL ?? link) : .systemAction
   }
 
   private func make() -> ThreadColumn { ThreadColumn(scroll: scroll) }
