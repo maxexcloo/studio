@@ -18,7 +18,7 @@ import {
   useMove,
   usePauseGroup,
 } from "../../queries/jobs";
-import { useModelName } from "../../queries/models";
+import { useModelName, useModels } from "../../queries/models";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
@@ -29,7 +29,7 @@ import { pauseRun } from "./about";
 import { createReorder, Grip, MoveButtons, type Drag, type MoveActions } from "./drag";
 import { placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
-import { useSpeedItem } from "./speed";
+import { speedLabel, useSpeedItem } from "./speed";
 
 /** A run of several jobs within its section's box: a collapsible disclosure row saying what it is, its model and "N of M Done" with its actions, then its jobs. */
 export function RunGroup(props: {
@@ -56,23 +56,26 @@ export function RunGroup(props: {
     return t?.href.startsWith("/") ? t : undefined;
   };
   const named = useModelName();
+  const models = useModels();
   // A run on one model names it here rather than on each of its jobs. What it is cuts off where the
   // line is short; how far along it is always shows.
   const what = () =>
     [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
       .filter(Boolean)
       .join(" · ");
-  const sideBySide = () =>
-    !props.entry.dream &&
-    props.entry.jobs.some(
-      (j) => (j.status === "running" || j.status === "queued") && !j.speed && j.sideBySide,
-    );
+  const gpuMode = () => {
+    const active = props.entry.jobs.filter((j) => j.status === "running" || j.status === "queued");
+    const modes = [
+      ...new Set(
+        active
+          .map((j) => speedLabel(j, !!models.data?.find((m) => m.id === j.model)?.twoWays))
+          .filter(Boolean),
+      ),
+    ];
+    return modes.length === 1 ? modes[0] : undefined;
+  };
   const state = () =>
-    [
-      `${props.entry.done} of ${props.entry.total} Done`,
-      sideBySide() && "Side by Side",
-      held() && "Paused",
-    ]
+    [`${props.entry.done} of ${props.entry.total} Done`, gpuMode(), held() && "Paused"]
       .filter(Boolean)
       .join(" · ");
   const title = () => (

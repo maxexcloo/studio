@@ -51,7 +51,7 @@ import {
   type Entry,
 } from "./model";
 import { Sent } from "./sent";
-import { useSpeedItem } from "./speed";
+import { speedLabel, useSpeedItem } from "./speed";
 
 /** Shared context for rows: which runs are paused, places in line and wait estimates. */
 export type RowContext = {
@@ -163,10 +163,12 @@ export function JobRow(props: {
     return secs && secs > 0 ? `Starts in ~${duration(secs)}` : undefined;
   };
   const usual = () => queued() && typical() && `Usually ${elapsed(typical()!)}`;
-  // A job of its own says who asked for it, where a run's row says so above.
-  const asker = () => (props.run ? [] : [heading(job()), job().originDetail]);
+  // A job of its own says who asked for it, where a run's row says so above. Dream sits under its own bucket heading.
+  const asker = () =>
+    props.run ? [] : [job().origin === "dream" ? "" : heading(job()), job().originDetail];
   const line = (parts: (string | number | false | undefined)[]) =>
     parts.filter(Boolean).join(" · ");
+  const gpuMode = () => speedLabel(job(), !!model()?.twoWays);
   const meta = () =>
     line([
       // A run names its model in its heading, or in each row's title where it compares models; a
@@ -174,7 +176,7 @@ export function JobRow(props: {
       !props.run && !reason() && name(),
       reason(),
       waitIn(),
-      !props.run && (live() || queued()) && !job().speed && job().sideBySide && "Side by Side",
+      !props.run && gpuMode(),
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       ...(usual() ? [] : asker()),
