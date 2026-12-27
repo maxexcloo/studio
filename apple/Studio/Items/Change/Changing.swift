@@ -58,6 +58,7 @@ final class Changing {
 
   @ObservationIgnored private let session: Session
   @ObservationIgnored private var asking: Task<Void, Never>?
+  @ObservationIgnored private var asked: Ask?
 
   init(items: [StoreMedia], mode: ChangeMode, session: Session) {
     self.items = items
@@ -303,7 +304,14 @@ final class Changing {
     }
   }
 
+  /// Has the assistant write the same change afresh.
+  func writeAgain() { if let asked { propose(asked) } }
+
+  func addProposal() { proposals.append(Proposal(item: first, prompt: "")) }
+
   private func propose(_ ask: Ask) {
+    asking?.cancel()
+    asked = ask
     proposing = true
     proposals = []
     let item = first
@@ -351,7 +359,7 @@ final class Changing {
 
   /// Runs the proposals exactly as they read.
   func runProposals() {
-    let (mode, prompts) = (mode, proposals.map(\.prompt).filter { !$0.isEmpty })
+    let (mode, prompts) = (mode, proposals.map { $0.prompt.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
     let item = first
     Task {
       switch mode {
