@@ -10,6 +10,8 @@ DELETE FROM taste_suggestions; DELETE FROM taste_notes; DELETE FROM taste_asks; 
 DELETE FROM taste_dismissed;
 UPDATE media SET hidden=0, viewed_at=NULL, verdict='neutral', parent_id=NULL;
 CREATE TEMP TABLE now AS SELECT unixepoch() * 1000 AS at;
+-- A minute apart, so no two cards read the same.
+UPDATE media SET created_at=(SELECT at FROM now)-86400000+id*60000;
 CREATE TEMP TABLE pictures AS SELECT job_id, id, title, prompt, row_number() OVER (ORDER BY id) AS n FROM media
   WHERE kind='image' AND job_id IS NOT NULL AND deleted_at IS NULL;
 
