@@ -57,8 +57,8 @@ export function RunGroup(props: {
   };
   const named = useModelName();
   const models = useModels();
-  // A run on one model names it here rather than on each of its jobs. What it is cuts off where the
-  // line is short; how far along it is always shows.
+  // A run on one model names it here rather than on each of its jobs. What it is sits on the first
+  // line and its progress and GPU mode on the second so neither crowds the other on narrow screens.
   const what = () =>
     [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
       .filter(Boolean)
@@ -78,11 +78,16 @@ export function RunGroup(props: {
     [`${props.entry.done} of ${props.entry.total} Done`, gpuMode(), held() && "Paused"]
       .filter(Boolean)
       .join(" · ");
-  const title = () => (
-    <>
-      <span class="truncate">{what()}</span>
-      <span class="shrink-0 whitespace-pre"> · {state()}</span>
-    </>
+  const title = (linked: boolean) => (
+    <span class="flex min-w-0 flex-col leading-snug">
+      <span class="flex min-w-0 items-center text-foreground">
+        <span class="truncate">{what()}</span>
+        <Show when={linked}>
+          <LinkIcon />
+        </Show>
+      </span>
+      <span class="truncate font-normal text-muted tabular-nums">{state()}</span>
+    </span>
   );
   const [open, setOpen] = createSignal(true);
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
@@ -234,17 +239,16 @@ export function RunGroup(props: {
             ]}
           />
         </button>
-        <div class="min-w-0 grow truncate text-xs font-medium text-muted">
-          <Show when={thread()} fallback={<span class="flex">{title()}</span>}>
+        <div class="min-w-0 grow text-xs font-medium">
+          <Show when={thread()} fallback={title(false)}>
             {(t) => (
               <a
                 href={t().href}
                 title={t().label}
                 onClick={() => props.ctx.close()}
-                class="flex items-center hover:underline"
+                class="block min-w-0 hover:underline"
               >
-                {title()}
-                <LinkIcon />
+                {title(true)}
               </a>
             )}
           </Show>
