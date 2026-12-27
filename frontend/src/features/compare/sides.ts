@@ -21,15 +21,31 @@ export const firstResults = (c: CompareComparison) => {
   return firsts.length > 1 && firsts.every(Boolean) ? (firsts as StoreMedia[]) : undefined;
 };
 
+/** The LoRA and strength a label stored as "lora-id 0.8" names. */
+export function strengthOfLabel(label: string) {
+  const m = /^(.+) (-?\d+(?:\.\d+)?)$/.exec(label);
+  return m ? { name: m[1]!, strength: Number(m[2]) } : undefined;
+}
+
+/** The one LoRA and strength a side ran at, where another side ran the same LoRA at a different one. */
+export function strengthOf(c: CompareComparison, mediaId: number | undefined) {
+  const variants = c.variants ?? [];
+  const at = variants.findIndex((v) => v.media?.some((m) => m.id === mediaId));
+  const ran = variants.map((v) => strengthOfLabel(v.label));
+  const won = ran[at];
+  if (!won?.strength) return undefined;
+  return ran.some((r) => r?.name === won.name && r.strength !== won.strength) ? won : undefined;
+}
+
 /**
  * A LoRA strength's label, stored as "lora-id 0.8" (several joined by " + "), by the LoRA's Library
  * name: "Detail Tweaker · 0.8", or "Without" at 0. Any other label stays as it is.
  */
 function loraLabel(label: string, titleOf: (id: string) => string | undefined) {
-  const parts = label.split(" + ").map((p) => /^(.+) (\d+(?:\.\d+)?)$/.exec(p));
-  if (!parts.every((m) => m && titleOf(m[1]!))) return label;
-  const on = parts.filter((m) => Number(m![2]) !== 0);
-  return on.length ? on.map((m) => `${titleOf(m![1]!)} · ${m![2]}`).join(" + ") : "Without";
+  const parts = label.split(" + ").map(strengthOfLabel);
+  if (!parts.every((p) => p && titleOf(p.name))) return label;
+  const on = parts.filter((p) => p!.strength !== 0);
+  return on.length ? on.map((p) => `${titleOf(p!.name)} · ${p!.strength}`).join(" + ") : "Without";
 }
 
 /**

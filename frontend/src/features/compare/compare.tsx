@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { X } from "lucide";
+import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -39,6 +39,7 @@ import { useComparisonMenu } from "./menu";
 import { firstResults, sidesOf } from "./sides";
 import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
+import { useSaveDefault } from "./strength";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
 
@@ -108,6 +109,23 @@ function Workspace(props: { id: number; back: () => void }) {
   const navigate = useNavigate();
   const openComposer = useOpenComposer();
   const menu = useComparisonMenu();
+  const saveDefault = useSaveDefault();
+  const items = (): MenuItem[] => {
+    const save = saveDefault(c());
+    return [
+      ...(save
+        ? [
+            {
+              label: "Save Default Strength…",
+              description: "Starts the LoRA at the winner's.",
+              icon: <Icon of={Save} />,
+              onSelect: save,
+            },
+          ]
+        : []),
+      ...menu(c(), first(), props.back),
+    ];
+  };
   // Any other saved layout is one the grid replaced.
   const layout = (): Layout => (prefs.layout === "split" ? "split" : "grid"),
     setLayout = (layout: Layout) => savePrefs({ layout });
@@ -128,13 +146,15 @@ function Workspace(props: { id: number; back: () => void }) {
       .filter(Boolean)
       .join(" · ");
   const first = () => sides().find((s) => s.media)?.media;
-  // Picking a winner offers to carry on from it.
-  const pickWinner = (m: StoreMedia) =>
+  // Picking a winner offers to keep its LoRA's strength, else to carry on from it.
+  const pickWinner = (m: StoreMedia) => {
+    const save = saveDefault(c(), m.id);
     void pick.mutate({ id: props.id, mediaId: m.id }).then(
       () =>
         toast.success("Winner picked", {
-          action:
-            m.kind === "image"
+          action: save
+            ? { label: "Save Default Strength", onClick: save }
+            : m.kind === "image"
               ? {
                   label: "Continue in Iterate",
                   onClick: () => navigate(newTrailPath(m.id)),
@@ -149,6 +169,7 @@ function Workspace(props: { id: number; back: () => void }) {
         }),
       noop,
     );
+  };
   const canPick = () => c().archivedAt === undefined && sides().filter((s) => s.media).length > 1;
   const clearWinner = () => void pick.mutate({ id: props.id }).catch(noop);
   // Picking the winner again clears it.
@@ -199,11 +220,7 @@ function Workspace(props: { id: number; back: () => void }) {
         <Menu
           label="Comparison"
           lone
-          items={
-            desktop()
-              ? menu(c(), first(), props.back)
-              : [...layoutItems(layout(), setLayout), ...group(menu(c(), first(), props.back))]
-          }
+          items={desktop() ? items() : [...layoutItems(layout(), setLayout), ...group(items())]}
           trigger={(p) => <MoreButton {...p} />}
         />
         <Button variant="ghost" label="Close" onClick={() => props.back()}>

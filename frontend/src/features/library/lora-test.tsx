@@ -4,6 +4,8 @@ import { createSignal, Show, untrack } from "solid-js";
 import type { LibraryEntry } from "../../api/types.gen";
 import { modelState } from "../../data/models";
 import { byName } from "../../lib/sort";
+import { noop } from "../../queries/client";
+import { useCompareRun } from "../../queries/composer";
 import { useLoraActivation, useLoraInfo, wordsOf } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -16,7 +18,7 @@ import { strengthSweep } from "../composer/compare";
 import { switchKind, updateDraft } from "../composer/draft";
 import { dataOf } from "./parts";
 
-/** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
+/** Test a LoRA: compares its strengths on a local image model, at once or set up in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {
   const models = useModels();
   const navigate = useNavigate();
@@ -29,7 +31,25 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
     model() ?? (images().find((m) => m.state === "resident") ?? images()[0])?.id ?? "";
   const [prompt, setPrompt] = createSignal(wordsOf(d).join(", ") || untrack(() => props.lora.name));
   const info = useLoraInfo(() => props.lora.id, chosen);
-  const compare = () => {
+  const values = strengthSweep(d.strengthRange);
+  const compare = useCompareRun();
+  const run = () =>
+    void compare
+      .mutate({
+        prompt: prompt(),
+        title: `${props.lora.name} Strengths`,
+        vary: {
+          axis: "strength",
+          base: { kind: "image", model: chosen(), settings: { count: 1 } },
+          lora: props.lora.id,
+          values: values.map(Number),
+        },
+      })
+      .then(({ id }) => {
+        props.onClose();
+        navigate(`/compare/${id}`);
+      }, noop);
+  const setUp = () => {
     switchKind("image");
     updateDraft({
       model: chosen(),
@@ -38,7 +58,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
       compare: {
         axis: "lora",
         values: [],
-        loras: [{ name: props.lora.id, values: strengthSweep(d.strengthRange) }],
+        loras: [{ name: props.lora.id, values }],
       },
     });
     props.onClose();
@@ -69,8 +89,15 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button disabled={!chosen() || !prompt().trim()} onClick={compare}>
-            Compare
+          <Button variant="secondary" disabled={!chosen()} onClick={setUp}>
+            Compare in Composer
+          </Button>
+          <Button
+            disabled={!chosen() || !prompt().trim()}
+            pending={compare.isPending}
+            onClick={run}
+          >
+            {`Compare · ${values.length}`}
           </Button>
         </DialogFooter>
       }
