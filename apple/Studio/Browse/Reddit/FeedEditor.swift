@@ -165,6 +165,7 @@ struct FeedEditor: View {
     }
     reddit.save(feeds)
     dismiss()
+    if start.id == nil { session.browse.open(.reddit(reddit.choices.query("/r/" + names.joined(separator: "+")))) }
   }
 }
 

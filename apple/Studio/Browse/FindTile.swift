@@ -37,7 +37,9 @@ nonisolated struct FindMarks: Equatable {
   typealias NativeView = NSView
   typealias NativeFont = NSFont
   typealias NativeColor = NSColor
-  typealias TileLabel = NSTextField
+  final class TileLabel: NSTextField {
+    override func accessibilityPerformPress() -> Bool { pressFind() }
+  }
 #endif
 
 /// A find's picture or playing clip, with its marks and name over the corners. It is the system's own
@@ -46,6 +48,7 @@ final class FindTileView: NativeView {
   struct Look: Equatable {
     var badges = true
     var captions = true
+    var type = DynamicTypeSize.large
     var selected: Bool?
   }
 
@@ -103,6 +106,7 @@ final class FindTileView: NativeView {
     private var scale: Double { Double(window?.backingScaleFactor ?? 2) }
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func accessibilityPerformPress() -> Bool { pressFind() }
     override func layout() {
       super.layout()
       place()
@@ -375,7 +379,7 @@ enum TileText {
       label.numberOfLines = lines
       label.isAccessibilityElement = false
     #else
-      let label = lines == 1 ? NSTextField(labelWithString: "") : NSTextField(wrappingLabelWithString: "")
+      let label = lines == 1 ? TileLabel(labelWithString: "") : TileLabel(wrappingLabelWithString: "")
       label.maximumNumberOfLines = lines
       label.cell?.truncatesLastVisibleLine = true
       if lines == 1 { label.lineBreakMode = .byTruncatingTail }

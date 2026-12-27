@@ -59,7 +59,7 @@ struct ModelView: View {
         }
       }
     }
-    .task { await load() }
+    .task(id: civitai.reads) { await load() }
     .task { browse.start(.civitai) }
   }
 
@@ -71,7 +71,7 @@ struct ModelView: View {
       failure = nil
     } catch is CancellationError {
     } catch {
-      failure = error.localizedDescription
+      if model == nil, !Task.isCancelled { failure = error.localizedDescription }
     }
   }
 

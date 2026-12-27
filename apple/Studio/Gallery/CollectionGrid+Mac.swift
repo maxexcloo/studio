@@ -272,6 +272,8 @@
     var asked: (IndexPath) -> NSMenu? = { _ in nil }
     var pinched: (Int) -> Void = { _ in }
     var pressed: (NSEvent) -> Bool = { _ in false }
+    /// What VoiceOver's press does.
+    var chosen: (IndexPath) -> Void = { _ in }
     var all: () -> Void = {}
     private var stretch = 0.0
 

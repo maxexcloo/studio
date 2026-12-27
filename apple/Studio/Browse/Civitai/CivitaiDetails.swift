@@ -32,7 +32,7 @@ struct CivitaiDetails: View {
         }
       }
     }
-    .task { await read() }
+    .task(id: civitai.reads) { await read() }
     if let prompt = shown.generation?.prompt, !prompt.isEmpty {
       PromptRows(prompt: prompt, negative: shown.generation?.negative)
     } else if !reading {
@@ -230,6 +230,7 @@ struct CivitaiComments: View {
 
   @State private var comments: [(comment: CivitaiComment, text: AttributedString)] = []
   @State private var next: String?
+  @State private var reading = true
   @State private var failed = false
 
   var body: some View {
@@ -243,15 +244,14 @@ struct CivitaiComments: View {
       }
       if failed {
         LabeledContent("Couldn't load comments.") { AsyncButton("Try Again") { await read() } }
+      } else if reading {
+        // A section without rows never starts its task.
+        ProgressView().frame(maxWidth: .infinity).task { await read() }
       } else if next != nil {
         AsyncButton("Show More") { await read() }
       }
     } header: {
       if !comments.isEmpty || failed { Text("Comments") }
-    }
-    .task(id: id) {
-      (comments, next) = ([], nil)
-      await read()
     }
   }
 
@@ -261,10 +261,9 @@ struct CivitaiComments: View {
       let texts = await PlainHTML.all(markdown: page.items.map(\.body))
       comments += zip(page.items, texts).map { ($0, $1) }
       next = page.cursor.flatMap { $0.isEmpty ? nil : $0 }
-      failed = false
-    } catch is CancellationError {
+      (reading, failed) = (false, false)
     } catch {
-      failed = true
+      if !Task.isCancelled { failed = true }
     }
   }
 }
