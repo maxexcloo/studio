@@ -455,6 +455,49 @@ final class StudioTests: XCTestCase {
     XCTAssert(second.waitForNonExistence(timeout: 10))
   }
 
+  /// Keeps Create beside iPad's gallery through two runs, while an item opens and closes.
+  func testCreatePanel() {
+    open()
+    let gallery = app.collectionViews["gallery"]
+    create("A tram crossing a bridge")
+    keep("panel")
+    XCTAssert(gallery.cells.firstMatch.isHittable)
+    for _ in 0..<2 {
+      app.buttons["generate"].firstMatch.tap()
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
+      pause(3)
+    }
+    keep("panel-ran")
+    gallery.cells.element(boundBy: 1).tap()
+    pause(2)
+    keep("panel-viewer")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'xmark'} OR identifier == 'xmark'")).firstMatch.tap()
+    pause()
+    XCTAssertFalse(app.buttons["generate"].exists)
+    keep("panel-closed")
+  }
+
+  /// Create opens on its first tap, however soon after launch it comes.
+  func testCreateOpensAtOnce() {
+    open()
+    var lost: [Int] = []
+    for round in 0..<8 {
+      app.terminate()
+      app.launch()
+      XCTAssert(app.buttons["Create"].firstMatch.waitForExistence(timeout: 10))
+      if round % 2 == 1 { pause(1.5) }
+      app.buttons["Create"].firstMatch.tap()
+      if !app.descendants(matching: .any)["prompt"].firstMatch.waitForExistence(timeout: 4) { lost.append(round) }
+    }
+    XCTAssertEqual(lost, [])
+  }
+
   /// Opens Create afresh with a prompt.
   private func create(_ prompt: String, as kind: String = "Image") {
     app.buttons["Create"].firstMatch.tap()
