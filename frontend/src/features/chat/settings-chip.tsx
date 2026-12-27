@@ -25,6 +25,7 @@ export function ChatSettingsChip(props: {
   variety: string;
   onVariety: (v: string) => void;
   presets: StoreChatPreset[];
+  preset?: StoreChatPreset;
   onPreset: (p: StoreChatPreset) => void;
   onSavePreset: (name: string) => void;
 }) {
@@ -45,6 +46,7 @@ export function ChatSettingsChip(props: {
               <For each={props.presets} keyed={(p) => p.name}>
                 {(p) => (
                   <Choice
+                    on={props.preset?.name === p().name}
                     onClick={() => {
                       props.onPreset(p());
                       close();
@@ -101,7 +103,7 @@ export function ChatSettingsChip(props: {
                   action: "Save",
                   placeholder: "Storyboard Helper",
                   maxLength: 60,
-                  hint: "Saves this chat's model and settings; a preset with the same name is replaced.",
+                  hint: "Adds this chat's model and settings to the model picker; a preset with the same name is replaced.",
                   run: (name) => props.onSavePreset(name.trim()),
                 });
               }}
