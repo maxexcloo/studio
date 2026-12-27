@@ -6,7 +6,11 @@ import Observation
 final class Router {
   var place = Place.gallery
   var paths: [Place: [Route]] = [:]
-  var sheet: Sheet?
+  var sheet: Sheet? { didSet { if let sheet, elsewhere?(sheet) == true { self.sheet = nil } } }
+  /// Opens what has somewhere better than a sheet: a window on the Mac, a panel on iPad.
+  @ObservationIgnored var elsewhere: ((Sheet) -> Bool)? {
+    didSet { if let sheet { self.sheet = sheet } }
+  }
   /// Whether Create stands beside the screen, as it does on iPad.
   var creating = false
   /// What the Mac's Create window or iPad's panel works from, new each time something opens it.
@@ -24,7 +28,7 @@ final class Router {
   var full: Bool {
     if immersed { return true }
     return switch self[place].last {
-    case .item, .chat, .newChat: true
+    case .item, .chat, .newChat, .comparison, .trail: true
     default: false
     }
   }
