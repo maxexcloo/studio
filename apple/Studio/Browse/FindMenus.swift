@@ -230,17 +230,26 @@ private func openPage(_ page: URL) {
 /// The system's share sheet, from a menu no view of ours holds.
 private func sharePage(_ page: URL) {
   #if os(iOS)
-    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
-    var top = window.rootViewController
-    while let next = top?.presentedViewController { top = next }
-    let sheet = UIActivityViewController(activityItems: [page], applicationActivities: nil)
-    sheet.popoverPresentationController?.sourceView = window
-    sheet.popoverPresentationController?.sourceRect = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 1, height: 1)
-    sheet.popoverPresentationController?.permittedArrowDirections = []
-    top?.present(sheet, animated: true)
+    openShareSheet(for: [page])
   #else
     guard let view = NSApp.keyWindow?.contentView else { return }
     let at = view.window.map { view.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
     NSSharingServicePicker(items: [page]).show(relativeTo: CGRect(origin: at, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
   #endif
 }
+
+#if os(iOS)
+  /// The share sheet over whatever is open, and what follows once it closes.
+  func openShareSheet(for urls: [URL], closed: @escaping () -> Void = {}) {
+    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return closed() }
+    var top = window.rootViewController
+    while let next = top?.presentedViewController { top = next }
+    let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+    // An app picked from it closes the sheet only once it has taken the files.
+    sheet.completionWithItemsHandler = { activity, completed, _, _ in if completed || activity == nil { closed() } }
+    sheet.popoverPresentationController?.sourceView = window
+    sheet.popoverPresentationController?.sourceRect = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 1, height: 1)
+    sheet.popoverPresentationController?.permittedArrowDirections = []
+    top?.present(sheet, animated: true)
+  }
+#endif
