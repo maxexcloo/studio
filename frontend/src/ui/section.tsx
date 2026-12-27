@@ -2,10 +2,13 @@ import type { JSX } from "@solidjs/web";
 
 import { Button } from "./button";
 
-/** A popup's titled stretch, as a filter's chips, its title over any quiet headings within it; elsewhere a `Group`. */
-export const Section = (props: { title: string; children: JSX.Element }) => (
+/** A popup's titled stretch, as a filter's chips, its title over any quiet headings within it; elsewhere a `Group`, or this over cards that each stand alone, with any action on them all. */
+export const Section = (props: { title: string; action?: JSX.Element; children: JSX.Element }) => (
   <section class="space-y-2">
-    <h3 class="text-sm font-medium">{props.title}</h3>
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-sm font-medium">{props.title}</h3>
+      {props.action}
+    </div>
     {props.children}
   </section>
 );

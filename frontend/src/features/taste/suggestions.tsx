@@ -2,27 +2,42 @@ import { Check, Pencil, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { TasteRef, TasteSuggestion } from "../../api/types.gen";
-import { ago } from "../../lib/format";
+import { ago, count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
-import { useDecideSuggestion, useTaste, useUndoSuggestion } from "../../queries/taste";
+import { useClearSuggestions, useDecideSuggestion, useUndoSuggestion } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
+import { Section } from "../../ui/section";
 import { useRefName } from "./names";
 
-/** The tidy-ups Taste suggests for its own lists, waiting for a press. */
-export const useTasteSuggestions = () => {
-  const taste = useTaste();
-  return () => taste.data?.suggestions ?? [];
-};
-
-/** Taste's tidy-ups, each as a suggestion card with why, what it changes and its preview. */
-export function TasteSuggestions() {
-  const suggestions = useTasteSuggestions();
+/** Taste's tidy-ups of its own lists, each a card with why, what it changes and its preview. */
+export function TasteSuggestions(props: { suggestions: TasteSuggestion[] }) {
+  const clear = useClearSuggestions((cleared, restore) =>
+    undoable(`Cleared ${count(cleared, "suggestion")}`, restore),
+  );
   return (
-    <For each={suggestions()} keyed={(s) => s.id}>
-      {(s) => <Suggestion suggestion={s()} />}
-    </For>
+    <Section
+      title="Suggestions"
+      action={
+        <Show when={props.suggestions.length > 1}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Clear Suggestions"
+            title="Declines them all."
+            disabled={clear.isPending}
+            onClick={() => clear.mutate(props.suggestions)}
+          >
+            Clear
+          </Button>
+        </Show>
+      }
+    >
+      <For each={props.suggestions} keyed={(s) => s.id}>
+        {(s) => <Suggestion suggestion={s()} />}
+      </For>
+    </Section>
   );
 }
 
@@ -68,10 +83,10 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
   const accept = (phrase?: string) =>
     decide.mutate({ id: props.suggestion.id, action: "accept", phrase });
   return (
-    <article class="max-w-3xl space-y-3 rounded-lg bg-(--card-surface) p-4">
+    <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
         <h3 class="text-base font-medium">{props.suggestion.title}</h3>
-        <p class="text-xs text-muted">Taste · {ago(props.suggestion.createdAt)}</p>
+        <p class="text-xs text-muted">{ago(props.suggestion.createdAt)}</p>
       </div>
       <p class="text-sm text-muted">
         {props.suggestion.why}{" "}

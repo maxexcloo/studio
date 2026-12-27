@@ -114,17 +114,17 @@ Controls automatic retries, concurrency and circuit breaking (Administration ›
 
 Paces and switches background AI tasks (Administration › Upkeep). Background work always yields to interactive runs and runs only while its model is resident or a GPU has room; inside the daily window, captions and Dream reviews may also load the vision model in place of idle models.
 
-| Setting                      | Default       | App | Purpose                                                                  |
-| ---------------------------- | ------------- | --- | ------------------------------------------------------------------------ |
-| `background.window`          | `01:00-07:00` | Yes | Daily window (`HH:MM-HH:MM`); `00:00-00:00` runs at any hour.            |
-| `background.timezone`        | Server local  | Yes | IANA time zone for `background.window` (such as `Australia/Sydney`).     |
-| `background.idle-minutes`    | `15`          | Yes | Also run after this many idle minutes (`0` disables idle runs).          |
-| `background.max-per-minute`  | `12`          | Yes | Rate limit for background requests (`1`–`600`).                          |
-| `background.captions`        | `true`        | Yes | Title and tag gallery media using `models.vision`.                       |
-| `background.titles`          | `true`        | Yes | Generate quick prompt-based titles for new items until captioned.        |
-| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar and search by meaning.                    |
-| `background.dream-reviews`   | `true`        | Yes | Vision-score Dream images (requires `dream` plugin).                     |
-| `background.dream-proposals` | `true`        | Yes | Propose Dream projects in Dream › Suggestions (requires `dream` plugin). |
+| Setting                      | Default       | App | Purpose                                                               |
+| ---------------------------- | ------------- | --- | --------------------------------------------------------------------- |
+| `background.window`          | `01:00-07:00` | Yes | Daily window (`HH:MM-HH:MM`); `00:00-00:00` runs at any hour.         |
+| `background.timezone`        | Server local  | Yes | IANA time zone for `background.window` (such as `Australia/Sydney`).  |
+| `background.idle-minutes`    | `15`          | Yes | Also run after this many idle minutes (`0` disables idle runs).       |
+| `background.max-per-minute`  | `12`          | Yes | Rate limit for background requests (`1`–`600`).                       |
+| `background.captions`        | `true`        | Yes | Title and tag gallery media using `models.vision`.                    |
+| `background.titles`          | `true`        | Yes | Generate quick prompt-based titles for new items until captioned.     |
+| `background.embeddings`      | `true`        | Yes | Compute embeddings for Similar and search by meaning.                 |
+| `background.dream-reviews`   | `true`        | Yes | Vision-score Dream images (requires `dream` plugin).                  |
+| `background.dream-proposals` | `true`        | Yes | Propose Dream projects in Dream › Projects (requires `dream` plugin). |
 
 ## Benchmarks & Library
 

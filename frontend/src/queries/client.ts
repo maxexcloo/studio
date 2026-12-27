@@ -27,6 +27,13 @@ export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
 /** The one failure notice, for changes sent outside a mutation too. */
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
+/** Waits for every change and reports the first that failed, so the rest still count. */
+export const settle = async <T>(changes: Promise<T>[]) => {
+  const settled = await Promise.allSettled(changes);
+  const failed = settled.find((r) => r.status === "rejected");
+  if (failed) reportError(failed.reason);
+  return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+};
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
 
