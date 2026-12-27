@@ -5,7 +5,7 @@ import { createEffect, For, Loading, Show, untrack } from "solid-js";
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame, useVisited } from "../../lib/reveal";
-import { desktop, touchOnly } from "../../lib/viewport";
+import { desktop, inApp, touchOnly } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -113,7 +113,6 @@ export function Sections(props: {
       place={() => current()?.id ?? ""}
       covered={!!browsing()}
       notice={props.notice}
-      level={current()?.wide || current()?.toolbar}
     >
       <Guard what={props.name}>
         <Loading
@@ -163,7 +162,7 @@ export function Sections(props: {
                   class={[
                     "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
                     !s().wide && "pt-4 md:pt-0",
-                    (s().wide || s().toolbar) && HEADER_ROW,
+                    HEADER_ROW,
                     current()?.id === s().id ? "flex" : "hidden",
                   ]}
                 >
@@ -180,10 +179,17 @@ export function Sections(props: {
                       </Page>
                     }
                   >
-                    <Page width="reading" class="flex flex-1 flex-col">
+                    {/* The dialog is as wide as a column reads, so every section shares its edges there. */}
+                    <Page
+                      width={desktop() && !inApp ? "full" : "reading"}
+                      class="flex flex-1 flex-col"
+                    >
                       <div class="flex flex-1 animate-view-enter flex-col space-y-5">
                         <Show when={!s().toolbar}>
-                          <h2 class="hidden text-lg font-medium md:block">{s().title}</h2>
+                          {/* As a toolbar, which leads the sections that have one with their title. */}
+                          <h2 class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) hidden h-[var(--toolbar-height,calc(var(--spacing)*14))] shrink-0 items-center bg-overlay px-(--page-inset) text-lg font-medium md:flex">
+                            {s().title}
+                          </h2>
                         </Show>
                         <Loading fallback={<LoadingState label={`Loading ${s().title}`} />}>
                           <Guard what={s().title}>
