@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"testing"
 
@@ -44,6 +46,17 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	if len(list.Devices) != 1 || len(list.Devices[0]) != 3 || list.Devices[0]["id"] != sub.DeviceID {
 		t.Fatalf("unexpected device list: %+v", list)
 	}
+	// Another browser signing the rest out ends this one's notifications with its session.
+	other := f
+	jar, _ := cookiejar.New(nil)
+	other.Client = &http.Client{Transport: f.Client.Transport, Jar: jar}
+	apitest.Request(t, other, "GET", "/api/me", "", nil, 200).Body.Close()
+	apitest.Request(t, other, "DELETE", "/api/sessions", "", nil, 200).Body.Close()
+	list = apitest.ReadJSON[struct{ Devices []map[string]any }](t, apitest.Request(t, other, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
+	if len(list.Devices) != 0 {
+		t.Fatalf("a signed-out device still hears: %+v", list)
+	}
+	apitest.Request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201).Body.Close()
 	apitest.Request(t, f, "DELETE", "/api/plugins/push/subscriptions/"+first.ID, "", nil, 204).Body.Close()
 	apitest.Request(t, f, "POST", "/api/plugins/push/seen", "", nil, 204).Body.Close()
 	const path = "/api/plugins/push/preferences"

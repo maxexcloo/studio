@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,4 +224,57 @@ func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
 	if err != nil || result != (Result{Status: http.StatusCreated}) {
 		t.Fatalf("fake Web Push returned %+v %v", result, err)
 	}
+}
+
+// Signing a device out from elsewhere ends its notifications, and leaves the others'.
+func TestNotificationsEndWithTheirSession(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testsqlite.OpenStore(t)
+	rec := records{db}
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"fixture-phone", "fixture-laptop", "fixture-tablet"} {
+		if err := db.SaveSession(ctx, a.ID, "session-"+id, id); err != nil {
+			t.Fatal(err)
+		}
+		sub := testSubscription(t, id)
+		sub.Session = "session-" + id
+		if _, err := rec.save(ctx, a.ID, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A single-user Studio's devices belong to no session.
+	if _, err := rec.save(ctx, a.ID, testSubscription(t, "fixture-single")); err != nil {
+		t.Fatal(err)
+	}
+	left := func(want ...string) {
+		t.Helper()
+		devices, err := rec.list(ctx, a.ID)
+		var got []string
+		for _, device := range devices {
+			got = append(got, device.ID)
+		}
+		if slices.Sort(got); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("devices %v, want %v: %v", got, want, err)
+		}
+	}
+	sessions, err := db.SessionDevices(ctx, a.ID, "session-fixture-laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range sessions {
+		if session.UserAgent == "fixture-phone" {
+			if _, err := db.RevokeSessionDevice(ctx, a.ID, session.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	left("fixture-laptop", "fixture-single", "fixture-tablet")
+	if _, err := db.RevokeOtherSessions(ctx, a.ID, "session-fixture-laptop"); err != nil {
+		t.Fatal(err)
+	}
+	left("fixture-laptop", "fixture-single")
 }
