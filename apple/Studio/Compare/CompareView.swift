@@ -192,7 +192,7 @@ struct CompareView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
-            .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+            .glassEffect(.regular.tint(Color(.accentFill)).interactive(), in: .capsule)
           }
           ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .upscale, .share, .collect]) {
             if item.kind == "video" {

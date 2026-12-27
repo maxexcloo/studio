@@ -19,6 +19,8 @@ final class MediaList {
   private(set) var items: [StoreMedia] = []
   /// The items by the day they were made, where the list is in that order.
   private(set) var days: [Day] = []
+  /// What a search describes, after what its words find.
+  private(set) var similar: [StoreMedia] = []
   private(set) var state = State.loading
   /// The item last shown full screen, which the list keeps in view to return to.
   var focus: Int?
@@ -29,6 +31,7 @@ final class MediaList {
   @ObservationIgnored private var more: Task<Void, Never>?
   @ObservationIgnored private var listening: UUID?
   @ObservationIgnored private var started = false
+  @ObservationIgnored private var describing: Task<Void, Never>?
 
   private static let page = 100
 
@@ -67,6 +70,7 @@ final class MediaList {
       let page = try await session.send(query.page(after: nil, limit: Self.page))
       replace(ordered(page.items))
       cursor = page.nextCursor
+      describe()
       state = .ready
       let cache = session.account.cache
       Task { await cache.save(page.items) }
@@ -90,11 +94,35 @@ final class MediaList {
       guard let page = try? await session.send(query.page(after: cursor, limit: Self.page)), !Task.isCancelled else { return }
       self.cursor = page.nextCursor
       append(page.items)
+      describe()
     }
+  }
+
+  /// Once a search's words have found all they do, what it describes follows, so it never holds them up.
+  private func describe() {
+    guard cursor == nil, similar.isEmpty, !query.search.trimmingCharacters(in: .whitespaces).isEmpty, query.ids.isEmpty,
+      query.similar.isEmpty
+    else { return }
+    describing?.cancel()
+    describing = Task {
+      guard let page = try? await session.send(query.page(after: nil, limit: Self.page, .meaning)), !Task.isCancelled else { return }
+      let fresh = page.items.filter { places[$0.id] == nil }
+      for item in fresh { places[item.id] = places.count }
+      items += fresh
+      similar = fresh
+    }
+  }
+
+  /// Every item it matches, loaded or not.
+  func everything() async -> Set<Int> {
+    guard query.ids.isEmpty, query.similar.isEmpty, let page = try? await session.send(query.page(after: nil, limit: Self.page, .ids))
+    else { return Set(items.map(\.id)) }
+    return Set(page.ids)
   }
 
   func close() {
     more?.cancel()
+    describing?.cancel()
     if let listening { session.unlisten(listening) }
   }
 
@@ -105,6 +133,7 @@ final class MediaList {
     let old = items[place]
     if old == item { return old }
     items[place] = item
+    if let at = similar.firstIndex(where: { $0.id == item.id }) { similar[at] = item }
     if query.byDay, let day = days.firstIndex(where: { $0.id == Self.day(of: item) }),
       let at = days[day].items.firstIndex(where: { $0.id == item.id })
     {
@@ -137,13 +166,19 @@ final class MediaList {
 
   func remove(_ ids: Set<Int>) {
     guard ids.contains(where: { places[$0] != nil }) else { return }
-    replace(items.filter { !ids.contains($0.id) })
+    let kept = similar.filter { !ids.contains($0.id) }
+    let old = Set(similar.map(\.id))
+    replace(items.filter { !ids.contains($0.id) && !old.contains($0.id) })
+    for item in kept { places[item.id] = places.count }
+    items += kept
+    similar = kept
   }
 
   // MARK: Order
 
   private func replace(_ next: [StoreMedia]) {
     items = []
+    similar = []
     days = []
     places = [:]
     append(next)

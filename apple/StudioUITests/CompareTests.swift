@@ -70,7 +70,7 @@ final class CompareTests: XCTestCase {
     app.buttons["Cancel"].firstMatch.tap()
     pause()
     let boathouse = app.scrollViews["comparisons"].buttons.matching(NSPredicate(format: "label CONTAINS 'Blue Boathouse'")).firstMatch
-    XCTAssert(boathouse.waitForExistence(timeout: 5))
+    for _ in 0..<8 where !boathouse.waitForExistence(timeout: 1) { app.scrollViews["comparisons"].swipeUp() }
     boathouse.tap()
     XCTAssert(app.scrollViews["matrix"].waitForExistence(timeout: 10))
     pause()
@@ -279,7 +279,7 @@ final class CompareTests: XCTestCase {
   private func open(_ place: String) {
     app.launchArguments = ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]
     app.launch()
-    XCTAssert(app.scrollViews["gallery"].buttons.firstMatch.waitForExistence(timeout: 40))
+    XCTAssert(app.scrollViews["gallery-views"].buttons["Iterate"].waitForExistence(timeout: 40))
     pause()
     let views = app.scrollViews["gallery-views"]
     let button = views.buttons[place]

@@ -9,6 +9,7 @@ struct GalleryView: View {
 
   @State private var query: GalleryQuery
   @State private var search = ""
+  @State private var changes = 0
   @State private var counts: StoreGalleryCounts?
   @State private var collections: [StoreCollection] = []
   @State private var filtering = false
@@ -29,6 +30,13 @@ struct GalleryView: View {
     let list = list
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
       .safeAreaBar(edge: .top, spacing: 0) { if root, selection == nil { views } }
+      .safeAreaBar(edge: .bottom) {
+        if selection != nil {
+          SelectionBar(list: list, selection: $selection) { deleting = $0 }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+      }
       .overlay { placeholder(list) }
       .navigationTitle(title)
       #if os(iOS)
@@ -51,9 +59,19 @@ struct GalleryView: View {
         query.search = search
       }
       .task(id: query) { await list.load() }
-      .task(id: query.kind) { await count() }
+      .task(id: Counted(kind: query.kind, changes: changes)) {
+        // A run's items land together, so they are counted once they have.
+        if changes > 0, (try? await Task.sleep(for: .seconds(1))) == nil { return }
+        await count()
+      }
+      .onStudioEvent { event in
+        switch event {
+        case .mediaCreated, .mediaDeleted, .mediaMarked, .reset: changes += 1
+        default: break
+        }
+      }
       .refreshable { await list.reload() }
-      .sheet(isPresented: $filtering) { FilterView(query: $query) }
+      .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .confirmationDialog(
         deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),
         titleVisibility: .visible, presenting: deleting
@@ -107,7 +125,15 @@ struct GalleryView: View {
       ToolbarItem(placement: .principal) {
         Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
       }
-      ToolbarItemGroup(placement: actions) { SelectionActions(ids: selection.sorted(by: >), compares: query.kind == .image, deleting: $deleting) }
+      ToolbarItem(placement: .primaryAction) {
+        Button(selection.count == list.items.count ? "Select None" : "Select All") {
+          if selection.count == list.items.count {
+            self.selection = []
+          } else {
+            Task { self.selection = await list.everything() }
+          }
+        }
+      }
     } else {
       if root {
         ToolbarItem(placement: titlePlacement) { kinds }
@@ -119,7 +145,8 @@ struct GalleryView: View {
           .badge(query.filters)
       }
       #if os(macOS)
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .primaryAction) {
+          ActivityButton()
           Button("Create", systemImage: "plus") { router.sheet = .composer(.blank) }
         }
       #endif
@@ -135,26 +162,15 @@ struct GalleryView: View {
     #endif
   }
 
-  private var actions: ToolbarItemPlacement {
-    #if os(iOS)
-      .bottomBar
-    #else
-      .primaryAction
-    #endif
-  }
-
-  private var compact: Bool {
-    #if os(iOS)
-      sizeClass == .compact
-    #else
-      false
-    #endif
-  }
-
   private var kinds: some View {
     Picker("Kind", selection: $query.kind) {
       ForEach(GalleryQuery.Kind.allCases) { kind in
-        if compact { Image(systemName: kind.symbol).accessibilityLabel(kind.title) } else { Text(kind.title) }
+        // Names leave no room for the rest beside iPad's tabs.
+        #if os(iOS)
+          Image(systemName: kind.symbol).accessibilityLabel(kind.title)
+        #else
+          Text(kind.title)
+        #endif
       }
     }
     .pickerStyle(.segmented)
@@ -168,7 +184,7 @@ struct GalleryView: View {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
-            Chip(title: scope.title, count: counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
+            Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
           }
           if !collections.isEmpty {
             Menu {
@@ -195,9 +211,13 @@ struct GalleryView: View {
         .padding(.leading, 12)
       }
       .scrollIndicators(.hidden)
+      // An action rather than a view, so it reads as text beside the filled views.
       Button("Select") { selection = [] }
+        .buttonStyle(.borderless)
+        .tint(.accentColor)
+        .fontWeight(.medium)
         .disabled(list.items.isEmpty)
-        .padding(.trailing, 12)
+        .padding(.horizontal, 12)
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
@@ -230,11 +250,16 @@ struct GalleryView: View {
     }
   }
 
+  private struct Counted: Equatable {
+    let kind: GalleryQuery.Kind
+    let changes: Int
+  }
+
   private func count() async {
     async let counts = session.send(API.getGalleryCounts(kind: query.kind.rawValue))
     async let collections = session.send(API.getGalleryCollections())
-    self.counts = try? await counts
-    self.collections = (try? await collections) ?? []
+    if let counts = try? await counts { self.counts = counts }
+    if let collections = try? await collections { self.collections = collections }
   }
 }
 
@@ -257,30 +282,6 @@ private struct Chip: View {
   }
 }
 
-/// What a selection can have done to it.
-private struct SelectionActions: View {
-  @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
-  let ids: [Int]
-  let compares: Bool
-  @Binding var deleting: [Int]?
-
-  var body: some View {
-    Button("Like", systemImage: "hand.thumbsup") { Task { await session.rate(ids, .star) } }
-      .disabled(ids.isEmpty)
-    Button("Dislike", systemImage: "hand.thumbsdown") { Task { await session.rate(ids, .hide) } }
-      .disabled(ids.isEmpty)
-    if compares, session.has(plugin: "compare") {
-      Button("Compare", systemImage: "rectangle.split.2x1") { Task { await session.compare(ids) } }
-        .disabled(ids.count < 2)
-    }
-    Button("Add to Collection", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }
-      .disabled(ids.isEmpty)
-    Button("Delete", systemImage: "trash", role: .destructive) { deleting = ids }
-      .disabled(ids.isEmpty)
-  }
-}
-
 /// The account's own menu: its work, its settings, and Administration.
 private struct AccountMenu: View {
   @Environment(Session.self) private var session
@@ -291,7 +292,6 @@ private struct AccountMenu: View {
       if session.offline {
         Section("Offline. Showing what this device last saw.") {}
       }
-      Button("Activity", systemImage: "list.bullet.rectangle") { router.sheet = .activity }
       Button("Settings", systemImage: "gear") { router.open(.settings) }
       if session.administrator {
         Button("Administration", systemImage: "wrench.and.screwdriver") { router.open(.web(.administration)) }

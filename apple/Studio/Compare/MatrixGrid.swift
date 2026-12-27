@@ -89,7 +89,7 @@ struct MatrixGrid<Cell: View>: View {
         AsyncButton("Stop Here") { await resume?([]) }.buttonStyle(.bordered)
         if !type.isAccessibilitySize { Spacer() }
         AsyncButton(left > 0 ? "Run Remaining · \(count(left, "Image"))" : "Run Remaining") { await resume?(kept) }
-          .buttonStyle(.borderedProminent)
+          .prominent(glass: false)
           .disabled(left == 0)
       }
     }

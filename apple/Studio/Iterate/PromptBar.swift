@@ -70,7 +70,7 @@ struct PromptBar: View {
         Button("Generate", systemImage: "arrow.up", action: submit)
           .labelStyle(.iconOnly)
           .fontWeight(.semibold)
-          .buttonStyle(.borderedProminent)
+          .prominent(glass: false)
           .buttonBorderShape(.circle)
           .disabled(!ready)
       }

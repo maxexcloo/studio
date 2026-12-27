@@ -101,12 +101,3 @@ struct RunAgain: View {
     }
   }
 }
-
-extension Session {
-  /// Compares existing images as they are, making nothing.
-  func compare(_ ids: [Int]) async {
-    await perform {
-      router.open(.comparison(try await send(API.postCompareComparisons(body: CompareRunInputInput(mediaIds: ids, prompt: ""))).id))
-    }
-  }
-}

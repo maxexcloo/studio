@@ -100,7 +100,7 @@ struct ViewerView: View {
 
   private func pager(_ list: MediaList) -> some View {
     Pager(list: list, current: $current) { item, showing in
-      ViewerPage(item: item, showing: showing) {
+      ViewerPage(item: item, showing: showing, controls: chrome && !raised) {
         withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
       } zoom: {
         if !details { withAnimation(.easeInOut(duration: 0.2)) { chrome = false } }
@@ -203,6 +203,7 @@ struct ViewerView: View {
 private struct ViewerPage: View {
   let item: StoreMedia
   let showing: Bool
+  let controls: Bool
   let tap: () -> Void
   let zoom: () -> Void
 
@@ -210,7 +211,7 @@ private struct ViewerPage: View {
     switch item.kind {
     case "image": ImagePage(item: item, showing: showing, tap: tap, zoom: zoom)
     case "audio": AudioPage(item: item, showing: showing, tap: tap)
-    default: PlayerPage(item: item, showing: showing, tap: tap)
+    default: PlayerPage(item: item, showing: showing, controls: controls, tap: tap)
     }
   }
 }

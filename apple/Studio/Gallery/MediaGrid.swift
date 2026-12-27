@@ -1,134 +1,123 @@
 import StudioKit
 import SwiftUI
 
-/// Items as a grid of tiles, headed by day where they are in that order.
+/// Items as a grid of tiles, headed by day where they are in that order. The tiles are the system's own
+/// collection view's, which reuses them as they scroll: SwiftUI's lazy grid takes longer than a frame to make a row.
 struct MediaGrid: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.zoomSpace) private var space
-  @Environment(\.displayScale) private var scale
   @AppStorage("grid.columns") private var chosen = 0
 
   let list: MediaList
   @Binding var selection: Set<Int>?
   let delete: (Int) -> Void
 
-  @State private var width = 0.0
-  @State private var pinched: Int?
-  @State private var ahead: Task<Void, Never>?
-
-  private let gap = 2.0
-
-  private var columns: Int { GridOptions.columns(chosen, width: width) }
-
-  private var side: Double {
-    ((width - gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
-  }
+  /// Where the tile being opened, or closed back into, is.
+  @State private var place: (id: Int, frame: CGRect)?
 
   var body: some View {
-    // Measured around the scroll view, which is only as wide as what it holds.
-    GeometryReader { space in
-      ScrollViewReader { scroll in
-        grid
-          .onChange(of: space.size.width, initial: true) { width = space.size.width }
-          .onChange(of: list.focus) { if let focus = list.focus { scroll.scrollTo(focus) } }
-      }
-    }
-  }
-
-  private var grid: some View {
-    ScrollView {
-      if width > 0 {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns), spacing: gap) {
-          if list.query.byDay {
-            ForEach(list.days) { day in
-              Section { tiles(day.items) } header: { DayHeading(day: day.id) }
-            }
-          } else {
-            tiles(list.items)
-          }
+    GeometryReader { whole in
+      ZStack(alignment: .topLeading) {
+        CollectionGrid(
+          sections: sections,
+          list: list, session: session, columns: GridOptions.columns(chosen, width: whole.size.width),
+          insets: whole.safeAreaInsets, selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
+          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu)
+        if let place {
+          Color.clear
+            .frame(width: place.frame.width, height: place.frame.height)
+            .opensViewer(place.id, in: space)
+            .offset(x: place.frame.minX, y: place.frame.minY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
       }
-    }
-    .frame(maxWidth: .infinity)
-    .accessibilityIdentifier("gallery")
-    .simultaneousGesture(pinch)
-    .onDisappear { ahead?.cancel() }
-  }
-
-  private func tiles(_ items: [StoreMedia]) -> some View {
-    ForEach(items) { item in
-      tile(item)
-        .onAppear {
-          list.reached(item.id)
-          if let index = list.index(of: item.id), index % (columns * 4) == 0 { prefetch(after: index) }
-        }
+      .ignoresSafeArea()
     }
   }
 
-  private func tile(_ item: StoreMedia) -> some View {
-    Button { open(item) } label: {
-      MediaTile(item: item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(item.id) })
-        .equatable()
-    }
-    .buttonStyle(.plain)
-    .opensViewer(item.id, in: space)
-    .contextMenu {
-      ItemMenu(item: item, delete: { delete(item.id) }) {
-        Button("Select", systemImage: "checkmark.circle") { selection = [item.id] }
-      } making: {
-      }
-    }
-    .draggable(MediaFile(item: item, client: session.account.client))
+  private var sections: [GridSection] {
+    let listed =
+      list.query.byDay
+      ? list.days.map { GridSection(heading: .day($0.id), items: $0.items) }
+      : [GridSection(heading: nil, items: Array(list.items.dropLast(list.similar.count)))]
+    return list.similar.isEmpty ? listed : listed + [GridSection(heading: .similar, items: list.similar)]
   }
 
-  private func open(_ item: StoreMedia) {
-    if selection != nil {
-      if selection!.remove(item.id) == nil { selection!.insert(item.id) }
-    } else {
-      router.open(.item(ItemRoute(id: item.id, among: list.query)))
-    }
-  }
-
-  /// Decodes the next few rows before they scroll in.
-  private func prefetch(after index: Int) {
-    let size = CGSize(width: side * scale, height: side * scale)
-    let next = list.items[min(index + columns * 4, list.items.count)..<min(index + columns * 12, list.items.count)]
-    let requests = next.map { ImageRequest(media: $0.shown.id, .thumb, pixels: size) }
-    ahead?.cancel()
-    ahead = Task { await session.account.images.prefetch(requests) }
-  }
-
-  private var pinch: some Gesture {
-    MagnifyGesture()
-      .onChanged { value in
-        let start = pinched ?? columns
-        pinched = start
-        let next = GridOptions.clamp(Int((Double(start) / value.magnification).rounded()))
-        if next != columns { withAnimation(.snappy) { chosen = next } }
-      }
-      .onEnded { _ in pinched = nil }
+  private func menu(_ item: StoreMedia) -> [MenuGroup] {
+    ItemMenuRows(item: item, session: session, delete: { delete(item.id) })
+      .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
   }
 }
 
-private struct DayHeading: View {
-  let day: Date
+nonisolated struct GridSection {
+  enum Heading: Hashable {
+    case day(Date), similar
 
-  var body: some View {
-    Text(label)
-      .font(.headline)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 12)
-      .padding(.top, 16)
-      .padding(.bottom, 6)
-      .accessibilityAddTraits(.isHeader)
+    var title: String {
+      guard case .day(let day) = self else { return "Similar" }
+      if Calendar.current.isDateInToday(day) { return "Today" }
+      if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+      let thisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
+      return day.formatted(thisYear ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.day().month(.wide).year())
+    }
   }
 
-  private var label: String {
-    if Calendar.current.isDateInToday(day) { return "Today" }
-    if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
-    let thisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
-    return day.formatted(thisYear ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.day().month(.wide).year())
+  let heading: Heading?
+  let items: [StoreMedia]
+
+  static let gap = 2.0
+  static let height = 44.0
+}
+
+/// Fills a tile with its item's picture: one in memory at once, else its ThumbHash until it arrives.
+final class TilePicture {
+  private var loading: Task<Void, Never>?
+  private var shown: (id: Int, request: ImageRequest)?
+
+  private static let blurs = NSCache<NSString, CGImage>()
+
+  func load(_ item: StoreMedia, pixels: Double, from images: ImagePipeline, show: @escaping (CGImage?) -> Void) {
+    let id = item.shown.id
+    let request = ImageRequest(media: id, .thumb, pixels: CGSize(width: pixels, height: pixels))
+    guard shown?.request != request else { return }
+    let same = shown?.id == id
+    loading?.cancel()
+    shown = (id, request)
+    if let ready = images.cached(request) { return show(ready) }
+    // A tile that only changed size keeps its picture until the sharper one comes.
+    if !same { show(item.thumbhash.flatMap(Self.blur)) }
+    loading = Task {
+      if let image = try? await images.image(request), !Task.isCancelled { show(image) }
+    }
+  }
+
+  func clear() {
+    loading?.cancel()
+    shown = nil
+  }
+
+  private static func blur(_ hash: String) -> CGImage? {
+    if let kept = blurs.object(forKey: hash as NSString) { return kept }
+    guard let made = ThumbHash.image(hash) else { return nil }
+    blurs.setObject(made, forKey: hash as NSString)
+    return made
+  }
+}
+
+extension StoreMedia {
+  /// What a tile says of the item to VoiceOver, after its name.
+  var tileValue: String {
+    var parts: [String] = []
+    if liked { parts.append("Liked") }
+    if disliked { parts.append("Disliked") }
+    if let stack, stack > 1 { parts.append("\(stack) items") }
+    return parts.joined(separator: ", ")
+  }
+
+  var length: String? {
+    kind != "image" && duration > 0 ? Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)) : nil
   }
 }
 
@@ -146,7 +135,7 @@ struct GridOptions: View {
 
   private func step(_ by: Int) {
     let now = chosen == 0 ? (sizeClass == .compact ? 3 : 6) : chosen
-    withAnimation(.snappy) { chosen = Self.clamp(now + by) }
+    chosen = Self.clamp(now + by)
   }
 
   static func clamp(_ columns: Int) -> Int { min(max(columns, 1), 12) }

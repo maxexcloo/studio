@@ -3,6 +3,7 @@ import XCTest
 /// Uses the app against the Studio `Scripts/fixture.sh` runs.
 @MainActor
 final class StudioTests: XCTestCase {
+  private static let server = ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"
   private let app = XCUIApplication()
 
   override func setUp() async throws {
@@ -11,7 +12,7 @@ final class StudioTests: XCTestCase {
 
   func testGalleryAndViewer() throws {
     open()
-    let tiles = app.scrollViews["gallery"].buttons
+    let tiles = app.collectionViews["gallery"].cells
     keep("gallery")
 
     app.swipeUp()
@@ -50,13 +51,19 @@ final class StudioTests: XCTestCase {
 
   func testNarrowing() {
     open()
-    let tiles = app.scrollViews["gallery"].buttons
+    let tiles = app.collectionViews["gallery"].cells
     app.buttons["Search"].firstMatch.tap()
     app.typeText("lighthouse")
     pause(2)
     keep("search")
     XCTAssert(tiles.firstMatch.label.localizedCaseInsensitiveContains("lighthouse"))
-    app.buttons["close"].firstMatch.tap()
+    let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Cancel'}")).firstMatch
+    if close.exists {
+      close.tap()
+    } else {
+      // iPad keeps the field open, with only its text to clear.
+      app.buttons["Clear text"].firstMatch.tap()
+    }
     pause()
 
     app.buttons["Filters"].firstMatch.tap()
@@ -71,6 +78,10 @@ final class StudioTests: XCTestCase {
     app.buttons["Select"].firstMatch.tap()
     tiles.element(boundBy: 0).tap()
     tiles.element(boundBy: 2).tap()
+    XCTAssert(app.staticTexts["2 Selected"].exists)
+    // Dragging across tiles takes in each one.
+    tiles.element(boundBy: 3).press(forDuration: 0.05, thenDragTo: tiles.element(boundBy: 5))
+    XCTAssert(app.staticTexts["5 Selected"].waitForExistence(timeout: 2))
     keep("selected")
     app.buttons["Like"].firstMatch.tap()
     pause()
@@ -81,9 +92,91 @@ final class StudioTests: XCTestCase {
     keep("item-menu")
   }
 
+  /// Upscales from the viewer's bar, on the fixture's stand-in for Radiance.
+  func testUpscaling() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 1).tap()
+    let upscale = app.buttons["Upscale"].firstMatch
+    XCTAssert(upscale.waitForExistence(timeout: 5))
+    upscale.tap()
+    pause()
+    keep("upscale-menu")
+    app.collectionViews.buttons.firstMatch.tap()
+    XCTAssert(app.buttons["Upscaling"].waitForExistence(timeout: 5))
+    keep("upscaling")
+  }
+
+  /// Writes a prompt, looks through the composer's choices and makes images on the fixture.
+  func testCreating() {
+    open()
+    app.buttons["Create"].firstMatch.tap()
+    let prompt = app.descendants(matching: .any)["prompt"].firstMatch
+    XCTAssert(prompt.waitForExistence(timeout: 5))
+    if app.buttons["Clear"].firstMatch.isEnabled { app.buttons["Clear"].firstMatch.tap() }
+    keep("create")
+    prompt.tap()
+    prompt.typeText("a red lighthouse in the snow")
+    pause()
+    keep("create-typed")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    keep("create-recent")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.swipeUp()
+    pause()
+    keep("create-lower")
+    app.buttons["Add LoRA…"].firstMatch.tap()
+    pause(2)
+    keep("create-loras")
+    app.navigationBars.buttons.firstMatch.tap()
+    app.swipeDown()
+    pause()
+    app.descendants(matching: .any)["model"].firstMatch.tap()
+    pause()
+    keep("create-model")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.buttons["generate"].firstMatch.tap()
+    // Review Prompt First, on unless turned off, shows the enhanced prompt before anything runs.
+    if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) {
+      keep("create-reviewed")
+      app.buttons["generate"].firstMatch.tap()
+    }
+    let made = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+    XCTAssert(made.waitForExistence(timeout: 5))
+    keep("create-sent")
+  }
+
+  /// Edits, animates and recreates an item from the viewer's bar.
+  func testMakingFromAnItem() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 6).tap()
+    for action in ["Edit", "Animate", "Recreate"] {
+      let button = app.buttons[action].firstMatch
+      XCTAssert(button.waitForExistence(timeout: 5))
+      button.tap()
+      pause(2)
+      keep("from-" + action.lowercased())
+      if action == "Edit" {
+        app.buttons["Paint Mask…"].firstMatch.tap()
+        pause(2)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+          .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        pause()
+        keep("mask")
+        app.buttons["Done"].firstMatch.tap()
+        pause()
+        keep("masked")
+      }
+      app.buttons["Close"].firstMatch.tap()
+      pause()
+    }
+  }
+
   func testVideoAndAudio() {
     open()
-    let tiles = app.scrollViews["gallery"].buttons
+    let tiles = app.collectionViews["gallery"].cells
     for (kind, name) in [("Videos", "video"), ("Audio", "audio")] {
       app.segmentedControls.buttons[kind].firstMatch.tap()
       XCTAssert(tiles.firstMatch.waitForExistence(timeout: 5))
@@ -92,6 +185,10 @@ final class StudioTests: XCTestCase {
       tiles.firstMatch.tap()
       pause(2)
       keep(name)
+      if name == "video" {
+        app.buttons["Pause"].firstMatch.tap()
+        XCTAssert(app.buttons["Play"].firstMatch.waitForExistence(timeout: 3))
+      }
       app.navigationBars.buttons.firstMatch.tap()
       pause()
     }
@@ -105,7 +202,7 @@ final class StudioTests: XCTestCase {
 
   func testScrolling() {
     open()
-    let gallery = app.scrollViews["gallery"]
+    let gallery = app.collectionViews["gallery"]
     let options = XCTMeasureOptions()
     options.invocationOptions = [.manuallyStop]
     options.iterationCount = 5
@@ -122,14 +219,14 @@ final class StudioTests: XCTestCase {
   private func open() {
     app.launch()
     let server = app.textFields["server"]
-    let gallery = app.scrollViews["gallery"]
+    let gallery = app.collectionViews["gallery"]
     let first = NSPredicate { _, _ in server.exists || gallery.exists }
     wait(for: [XCTNSPredicateExpectation(predicate: first, object: nil)], timeout: 20)
     if server.exists {
       server.tap()
-      server.typeText((ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799") + "\n")
+      server.typeText(Self.server + "\n")
     }
-    XCTAssert(gallery.buttons.firstMatch.waitForExistence(timeout: 20))
+    XCTAssert(gallery.cells.firstMatch.waitForExistence(timeout: 20))
     pause()
   }
 
@@ -145,5 +242,69 @@ final class StudioTests: XCTestCase {
     if let folder = ProcessInfo.processInfo.environment["SHOTS"] {
       try? shot.pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
+  }
+
+  /// A run waiting, running and failed, each acted on.
+  func testActivity() async throws {
+    open()
+    try await make("fixture:fail")
+    try await make("fixture:wait A heron at dusk")
+    let run = UUID().uuidString
+    for prompt in ["fixture:wait A kelp forest", "fixture:wait Paper boats in rain", "fixture:wait A lantern"] {
+      try await make(prompt, run: run)
+    }
+    pause(2)
+    keep("activity-button")
+    app.buttons["Activity"].firstMatch.tap()
+    XCTAssert(app.navigationBars["Activity"].waitForExistence(timeout: 5))
+    keep("activity")
+    app.staticTexts["fixture:wait A heron at dusk"].firstMatch.tap()
+    pause(1)
+    keep("activity-job")
+    app.navigationBars.buttons.firstMatch.tap()
+    app.buttons["Pause"].firstMatch.tap()
+    XCTAssert(app.buttons["Resume"].waitForExistence(timeout: 5))
+    keep("activity-paused")
+    app.buttons["Resume"].firstMatch.tap()
+    let clear = app.buttons["Clear All"].firstMatch
+    XCTAssert(clear.waitForExistence(timeout: 5))
+    clear.tap()
+    XCTAssert(clear.waitForNonExistence(timeout: 5))
+    pause(2)
+    keep("activity-cleared")
+    app.buttons["Stop All"].firstMatch.tap()
+    app.buttons["Stop All Generations"].firstMatch.tap()
+    XCTAssert(app.staticTexts["No Activity"].waitForExistence(timeout: 10))
+  }
+
+  /// A picture forming shows on the button, in the queue and by itself.
+  func testRunning() async throws {
+    open()
+    try await make("fixture:steps A heron at dusk")
+    pause(4)
+    keep("running-button")
+    app.buttons["Activity"].firstMatch.tap()
+    pause(1)
+    keep("running")
+    app.staticTexts["fixture:steps A heron at dusk"].firstMatch.tap()
+    pause(2)
+    keep("running-job")
+    XCTAssert(app.staticTexts["Finished"].waitForExistence(timeout: 20))
+    pause()
+    keep("running-finished")
+    app.buttons["Open Result"].firstMatch.tap()
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 5))
+    pause()
+    keep("running-result")
+  }
+
+  private func make(_ prompt: String, run: String = UUID().uuidString) async throws {
+    var request = URLRequest(url: URL(string: Self.server + "/api/jobs")!)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: [
+      "kind": "image", "model": "fixture-image", "request": ["enhance": "off", "prompt": prompt, "size": "1024x768"], "run": run,
+    ])
+    _ = try await URLSession.shared.data(for: request)
   }
 }

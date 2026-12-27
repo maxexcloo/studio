@@ -69,11 +69,62 @@ nonisolated extension StoreIDs {
   }
 }
 
-/// An item's menu, in one order on every screen: opening it, making from it, rating, organising,
-/// sharing, its record, and Delete.
+/// What an item's menu holds, in one order on every screen: making from it, rating, organising, sharing,
+/// its record, and Delete.
+struct ItemMenuRows {
+  let making, rating, organising, sharing, record, deleting: [MenuRow]
+
+  init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
+    let router = session.router
+    func create(_ start: ComposerStart) { router.sheet = .composer(start) }
+    var making: [MenuRow] = []
+    if item.kind != "audio" {
+      making.append(.button(item.kind == "video" ? "Extend…" : "Animate…", "film") { create(.animate(item.id)) })
+      making.append(.button("Edit…", "paintbrush") { create(.edit(item.id)) })
+    }
+    if item.kind == "image", !item.prompt.isEmpty {
+      making.append(.button("Continue in Iterate", "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) })
+    }
+    making.append(.button("Recreate…", "arrow.clockwise") { create(.recreate(item.id)) })
+    if session.canUpscale(item) {
+      making.append(MenuRow(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right", does: .open(session.upscaleMenu(for: item))))
+    }
+    self.making = making
+    rating = [
+      .button(item.liked ? "Undo Like" : "Like", item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") { session.rate(item, .star) },
+      .button(item.disliked ? "Undo Dislike" : "Dislike", item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
+        session.rate(item, .hide)
+      },
+    ]
+    organising = [
+      .button("Add to Collection…", "folder.badge.plus") { router.sheet = .collections([item.id]) },
+      .button("Similar", "square.on.square.dashed") {
+        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
+        query.similar = [item.id]
+        router.open(.gallery(query))
+      },
+    ]
+    var sharing = [
+      MenuRow(title: "Share…", symbol: "square.and.arrow.up", does: .share(MediaFile(item: item, client: session.account.client)))
+    ]
+    if session.canSave(item) { sharing.append(.button(Session.saveTitle, "square.and.arrow.down") { session.save([item]) }) }
+    self.sharing = sharing
+    record = [
+      .button("Report…", "flag") { router.sheet = .report(item.id) },
+      .button("Title & Notes…", "pencil.line") { router.sheet = .notes(item.id) },
+    ]
+    deleting = [.button("Delete", "trash", destructive: true, delete)]
+  }
+
+  /// The whole menu, with the screen's own rows first.
+  func groups(opening: [MenuRow] = []) -> [MenuGroup] {
+    [opening, making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) }
+  }
+}
+
+/// An item's menu in SwiftUI.
 struct ItemMenu<Opening: View, Making: View>: View {
   @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
 
   let item: StoreMedia
   var delete: () -> Void
@@ -82,49 +133,14 @@ struct ItemMenu<Opening: View, Making: View>: View {
   @ViewBuilder var making: Making
 
   var body: some View {
+    let rows = ItemMenuRows(item: item, session: session, delete: delete)
     Section { opening }
     Section {
-      if item.kind != "audio" {
-        Button(item.kind == "video" ? "Extend…" : "Animate…", systemImage: "film") { create(.animate(item.id)) }
-        Button("Edit…", systemImage: "paintbrush") { create(.edit(item.id)) }
-      }
-      if item.kind == "image", !item.prompt.isEmpty {
-        Button("Continue in Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) }
-      }
-      Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
-      if session.canUpscale(item) { UpscaleMenu(item: item) }
+      MenuRows(rows: rows.making)
       making
     }
-    Section {
-      Button(item.liked ? "Undo Like" : "Like", systemImage: item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") {
-        session.rate(item, .star)
-      }
-      Button(item.disliked ? "Undo Dislike" : "Dislike", systemImage: item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
-        session.rate(item, .hide)
-      }
-    }
-    Section {
-      Button("Add to Collection…", systemImage: "folder.badge.plus") { router.sheet = .collections([item.id]) }
-      Button("Similar", systemImage: "square.on.square.dashed") {
-        var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
-        query.similar = [item.id]
-        router.open(.gallery(query))
-      }
-    }
-    Section {
-      ShareLink(item: MediaFile(item: item, client: session.account.client), preview: SharePreview(item.label))
-      DownloadButton(item: item)
-    }
-    Section {
-      Button("Report…", systemImage: "flag") { router.sheet = .report(item.id) }
-      Button("Title & Notes…", systemImage: "pencil.line") { router.sheet = .notes(item.id) }
-    }
-    Section {
-      Button("Delete", systemImage: "trash", role: .destructive, action: delete)
-    }
+    MenuGroups(groups: [rows.rating, rows.organising, rows.sharing, rows.record, rows.deleting].map { MenuGroup(rows: $0) })
   }
-
-  private func create(_ start: ComposerStart) { router.sheet = .composer(start) }
 }
 
 extension ItemMenu where Opening == EmptyView, Making == EmptyView {
