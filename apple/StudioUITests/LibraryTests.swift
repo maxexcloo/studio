@@ -14,9 +14,9 @@ final class LibraryTests: XCTestCase {
     XCTAssert(app.staticTexts["Analogue Film"].firstMatch.waitForExistence(timeout: 10))
     keep("loras")
     app.staticTexts["Analogue Film"].firstMatch.tap()
-    XCTAssert(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5))
     pause()
     keep("lora")
+    XCTAssert(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5))
     app.buttons["Test…"].firstMatch.tap()
     XCTAssert(app.buttons["Compare · 5"].waitForExistence(timeout: 5))
     pause()
@@ -71,6 +71,47 @@ final class LibraryTests: XCTestCase {
     keep("characters-after")
   }
 
+  /// What changes something: a strength test, a like, a collection renamed and a picture chosen.
+  func testActions() {
+    open("Library")
+    tap("Edit")
+    pause()
+    keep("collections-editing")
+    tap("Rename…")
+    let name = app.alerts.textFields.firstMatch
+    XCTAssert(name.waitForExistence(timeout: 5))
+    name.typeText("!")
+    tap("Rename")
+    pause()
+    tap("Done")
+    app.swipeDown()
+    tap("Characters")
+    XCTAssert(app.staticTexts["Mara"].firstMatch.waitForExistence(timeout: 10))
+    app.staticTexts["Mara"].firstMatch.tap()
+    tap("Pictures")
+    tap("Choose Face")
+    pause()
+    keep("chooser")
+    app.buttons["chooser-picture"].firstMatch.tap()
+    pause()
+    keep("chosen")
+    tap("Cancel")
+    pause()
+    back()
+    tap("LoRAs")
+    app.staticTexts["Analogue Film"].firstMatch.tap()
+    let like = app.buttons.matching(NSPredicate(format: "label IN {'Like', 'Undo Like'}")).firstMatch
+    XCTAssert(like.waitForExistence(timeout: 5))
+    let was = like.label
+    like.tap()
+    pause()
+    XCTAssertNotEqual(like.label, was)
+    tap("Test…")
+    tap("Compare · 5")
+    pause()
+    keep("strengths-after")
+  }
+
   func testSettings() {
     open("Settings")
     keep("settings")
@@ -91,7 +132,7 @@ final class LibraryTests: XCTestCase {
     guard let password = given["PASSWORD"], let username = given["USERNAME"] else { throw XCTSkip("No account given") }
     app.launch()
     let server = app.textFields["server"]
-    let gallery = app.scrollViews["gallery"]
+    let gallery = app.descendants(matching: .any)["gallery"].firstMatch
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
     if gallery.exists {
       openSettings()
@@ -126,11 +167,14 @@ final class LibraryTests: XCTestCase {
     keep("account-\(username)-mcp")
     back()
     tap("Connections")
-    tap("Connect…")
-    let key = app.alerts.secureTextFields.firstMatch
-    XCTAssert(key.waitForExistence(timeout: 5))
-    key.typeText("fixture")
-    app.alerts.buttons["Connect"].firstMatch.tap()
+    // Connected already where the walk has been before.
+    if app.buttons["Connect…"].firstMatch.waitForExistence(timeout: 5) {
+      tap("Connect…")
+      let key = app.alerts.secureTextFields.firstMatch
+      XCTAssert(key.waitForExistence(timeout: 5))
+      key.typeText("fixture")
+      app.alerts.buttons["Connect"].firstMatch.tap()
+    }
     XCTAssert(app.staticTexts["fixture-person"].firstMatch.waitForExistence(timeout: 10))
     keep("account-\(username)-connections")
     back()
@@ -139,6 +183,20 @@ final class LibraryTests: XCTestCase {
     keep("account-\(username)-account")
     app.swipeUp()
     keep("account-\(username)-sessions")
+    app.buttons.matching(identifier: "Change…").firstMatch.tap()
+    let current = app.secureTextFields["Current Password"].firstMatch
+    XCTAssert(current.waitForExistence(timeout: 5))
+    current.tap()
+    current.typeText("wrong")
+    for field in ["At least 8 characters", "Confirm New Password"] {
+      let box = app.secureTextFields[field].firstMatch
+      box.tap()
+      box.typeText("not a password")
+    }
+    tap("Save")
+    pause()
+    keep("account-\(username)-refused")
+    XCTAssert(current.exists, "A wrong password keeps the person signed in")
   }
 
   func testShares() {
@@ -188,7 +246,7 @@ final class LibraryTests: XCTestCase {
   private func open(_ place: String) {
     app.launch()
     let server = app.textFields["server"]
-    let gallery = app.scrollViews["gallery"]
+    let gallery = app.descendants(matching: .any)["gallery"].firstMatch
     wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.exists || gallery.exists }, object: nil)], timeout: 20)
     if server.exists {
       connect(server)
@@ -222,6 +280,8 @@ final class LibraryTests: XCTestCase {
 
   private func tap(_ label: String) {
     let button = app.buttons[label].firstMatch
+    // Further down a list than larger text leaves room for.
+    if !button.waitForExistence(timeout: 2) { app.swipeUp() }
     if !button.waitForExistence(timeout: 8) {
       keep("missing")
       XCTFail(label)
@@ -230,7 +290,9 @@ final class LibraryTests: XCTestCase {
   }
 
   private func back() {
-    app.navigationBars.buttons.firstMatch.tap()
+    let button = app.navigationBars.buttons.firstMatch
+    XCTAssert(button.waitForExistence(timeout: 5), "Back")
+    button.tap()
     pause()
   }
 

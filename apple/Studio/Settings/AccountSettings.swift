@@ -356,11 +356,13 @@ private struct SignInEditor: View {
   }
 
   private func save() async {
+    // Past the session, which takes a wrong password's refusal for having been signed out.
+    let client = session.account.client
     do {
       if changesPassword {
-        _ = try await session.send(API.putMePassword(body: HttpapiPasswordChangeInput(current: current, password: password)))
+        _ = try await client.send(API.putMePassword(body: HttpapiPasswordChangeInput(current: current, password: password)))
       } else {
-        _ = try await session.send(API.putMeUsername(body: HttpapiUsernameChangeInput(current: current, username: username.trimmed)))
+        _ = try await client.send(API.putMeUsername(body: HttpapiUsernameChangeInput(current: current, username: username.trimmed)))
       }
       dismiss()
     } catch is CancellationError {

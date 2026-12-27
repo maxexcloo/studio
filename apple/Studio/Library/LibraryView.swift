@@ -6,6 +6,7 @@ struct LibraryView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 
+  @Environment(\.dynamicTypeSize) private var type
   @State private var naming = false
   @State private var editing = false
   @State private var name = ""
@@ -17,7 +18,7 @@ struct LibraryView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 28) {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 240 : 150), spacing: 12)], spacing: 12) {
           ForEach(places, id: \.title) { place in
             Button { router.open(place.route) } label: { PlaceCard(place: place) }
               .buttonStyle(.plain)
@@ -55,7 +56,7 @@ struct LibraryView: View {
   private var administration: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Administration").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 240 : 150), spacing: 12)], spacing: 12) {
         ForEach([WebPage.files, .loras, .models, .templates], id: \.self) { page in
           Button { router.open(.web(page)) } label: {
             Label(page.title, systemImage: page.symbol).frame(maxWidth: .infinity, alignment: .leading)

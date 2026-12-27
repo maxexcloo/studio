@@ -27,6 +27,7 @@ struct PictureChooser: View {
             .buttonStyle(.plain)
             .accessibilityLabel(item.label)
             .accessibilityHint(item.prompt)
+            .accessibilityIdentifier("chooser-picture")
             .onAppear { list.reached(item.id) }
           }
         }

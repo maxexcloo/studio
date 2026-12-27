@@ -6,6 +6,7 @@ struct LibraryItemView: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.horizontalSizeClass) private var width
+  @Environment(\.dynamicTypeSize) private var type
   let group: LibraryRow.Group
   let id: String
 
@@ -76,7 +77,8 @@ struct LibraryItemView: View {
 
   private func heading(_ row: LibraryRow) -> some View {
     VStack(alignment: .leading, spacing: 14) {
-      HStack(alignment: .top, spacing: 16) {
+      let beside = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+      beside {
         if row.group == .loras, row.cover != nil {
           Cover(id: row.cover)
             .frame(width: width == .compact ? 104 : 160)
@@ -85,7 +87,7 @@ struct LibraryItemView: View {
         VStack(alignment: .leading, spacing: 6) {
           Text(row.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
           if row.name != row.id, session.administrator { Text(row.id).font(.caption).foregroundStyle(.secondary) }
-          if !row.about.isEmpty { Text(row.about).foregroundStyle(.secondary).textSelection(.enabled) }
+          if !row.about.isEmpty { Text(row.about).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
           if let alert = row.alert { Label(alert, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
           if row.uncensored { Text("Uncensored").font(.caption).foregroundStyle(.secondary) }
         }
@@ -104,19 +106,24 @@ struct LibraryItemView: View {
         .buttonStyle(.borderedProminent)
         .fixedSize()
     }
-    HStack {
-      if row.tests, row.installed, session.has(plugin: "compare") {
-        Button("Test…") { router.sheet = .strengths(row.id) }.fixedSize()
-      }
-      LibraryRating(row: row).labelStyle(.iconOnly)
-      if let source = row.source {
-        Link(destination: source) { Label("Source", systemImage: "arrow.up.right.square") }
-          .labelStyle(.titleOnly)
-          .fixedSize()
-          .accessibilityHint("Opens its page on the web.")
-      }
+    ViewThatFits(in: .horizontal) {
+      HStack { more(row) }
+      VStack(alignment: .leading) { more(row) }
     }
     .buttonStyle(.bordered)
+  }
+
+  @ViewBuilder private func more(_ row: LibraryRow) -> some View {
+    if row.tests, row.installed, session.has(plugin: "compare") {
+      Button("Test…") { router.sheet = .strengths(row.id) }.fixedSize()
+    }
+    LibraryRating(row: row).labelStyle(.iconOnly)
+    if let source = row.source {
+      Link(destination: source) { Label("Source", systemImage: "arrow.up.right.square") }
+        .labelStyle(.titleOnly)
+        .fixedSize()
+        .accessibilityHint("Opens its page on the web.")
+    }
   }
 }
 

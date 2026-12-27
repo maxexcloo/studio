@@ -19,7 +19,6 @@ struct LibraryListView: View {
   var body: some View {
     rowsInGroups
     .overlay { standIn }
-    .safeAreaBar(edge: .top) { showing }
     .navigationTitle(title)
     .searchable(text: $filter.search, placement: .alwaysShown, prompt: "Search \(title)")
     .toolbar { toolbar }
@@ -41,6 +40,7 @@ struct LibraryListView: View {
     #if os(macOS)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
+          showing.padding(.horizontal, -16)
           ForEach(list.groups) { group in
             Section {
               ForEach(group.rows) { row in
@@ -56,6 +56,11 @@ struct LibraryListView: View {
       }
     #else
       List {
+        // The first row rather than a bar of its own, which can cover the rows under a search field.
+        Section {
+          showing.listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        .listSectionMargins(.vertical, 0)
         ForEach(list.groups) { group in
           Section { ForEach(group.rows) { LibraryRowView(row: $0) } } header: { heading(group) }
         }
@@ -109,23 +114,27 @@ struct LibraryListView: View {
             Button { filter.chosen[facet] = nil } label: {
               Label(filter.chosen[facet] ?? "", systemImage: "xmark")
             }
-            .buttonStyle(.glass)
             .accessibilityLabel("Remove \(facet.rawValue): \(filter.chosen[facet] ?? "")")
           }
         }
-        .padding(.horizontal)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        #if os(macOS)
+          .padding(.horizontal)
+        #endif
         .padding(.vertical, 6)
       }
       .scrollIndicators(.hidden)
+      .scrollClipDisabled()
     }
   }
 
   @ViewBuilder private func choice(_ title: String, _ type: String) -> some View {
     let on = filter.type == type
     if on {
-      Button(title) {}.buttonStyle(.glassProminent).accessibilityAddTraits(.isSelected)
+      Button(title) {}.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
     } else {
-      Button(title) { filter.type = type }.buttonStyle(.glass)
+      Button(title) { filter.type = type }
     }
   }
 
