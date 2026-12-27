@@ -163,12 +163,20 @@ func (s *service) verdict(ctx context.Context, a store.Account, in feedback) (pl
 	})
 	if err == nil {
 		s.decided(a.ID, in.ID, in.Action, outcome)
+		if s.Queue != nil {
+			for _, id := range outcome.liked {
+				if err := s.Queue.PromoteLiked(ctx, a, id); err != nil {
+					slog.Warn("upgrade a liked Dream bulk draft", "media", id, "error", err)
+				}
+			}
+		}
 	}
 	return plugin.None{}, err
 }
 
 type decision struct {
 	kept      []int64
+	liked     []int64
 	variation int64
 }
 
@@ -226,8 +234,11 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if ch.verdict != "pass" {
 			out.kept = append(out.kept, media)
 		}
-		if ch.verdict == "like" && liked == 0 {
-			liked = media
+		if ch.verdict == "like" {
+			out.liked = append(out.liked, media)
+			if liked == 0 {
+				liked = media
+			}
 		}
 	}
 	if err := s.Taste.Pass(ctx, tx, account, id, passed); err != nil {

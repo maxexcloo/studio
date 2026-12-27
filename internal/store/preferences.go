@@ -35,6 +35,9 @@ type Preferences struct {
 	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
 	// unset means off.
 	CompactDays *bool `json:"compactDays,omitempty" tool:"Let short gallery days share a row."`
+	// DraftBulkImages creates bulk image runs (more than one image) at ~1K and queues a higher-res
+	// version when a result is liked: off, upscale or remake; unset means off.
+	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"Create bulk image runs at ~1K and upgrade liked results: off, upscale or remake."`
 	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
 	// means on.
 	EnterToGenerate *bool `json:"enterToGenerate,omitempty" tool:"Enter sends the composer's prompt."`
@@ -92,6 +95,20 @@ type ChatPreset struct {
 type LoRAStack struct {
 	Name  string `json:"name"`
 	LoRAs []LoRA `json:"loras"`
+}
+
+// DraftMode is how bulk image creations draft at ~1K and promote liked results to higher resolution.
+type DraftMode string
+
+const (
+	DraftModeOff     DraftMode = "off"
+	DraftModeUpscale DraftMode = "upscale"
+	DraftModeRemake  DraftMode = "remake"
+)
+
+// Choices lists every DraftMode.
+func (DraftMode) Choices() []DraftMode {
+	return []DraftMode{DraftModeOff, DraftModeUpscale, DraftModeRemake}
 }
 
 // TileShow is when a part of a tile shows: always, while the tile is hovered, or never.
@@ -238,7 +255,7 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
-		choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
+		choice(p.DraftBulkImages) && choice(p.TileActions) && choice(p.TileBadges) && choice(p.TileCaptions) &&
 		choice(p.TileDifferences) && (p.TileDifferences == nil || *p.TileDifferences != TileShowHover)
 }
 
