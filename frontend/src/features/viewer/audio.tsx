@@ -107,6 +107,8 @@ function Waveform(props: {
 }) {
   let canvas!: HTMLCanvasElement;
   let heights: number[] = [];
+  // Kept from the effect below: reading the query in a resize callback throws while it is pending.
+  let peaks: number[] = [];
   let colour = "";
   let dragging = false;
   let frame = 0;
@@ -117,7 +119,6 @@ function Waveform(props: {
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(canvas.clientHeight * ratio);
     const n = Math.max(1, Math.floor((width + GAP) / (BAR + GAP)));
-    const peaks = props.peaks ?? [];
     heights = Array.from({ length: n }, (_, i) => {
       const from = Math.floor((i * peaks.length) / n);
       const slice = peaks.slice(from, Math.max(Math.floor(((i + 1) * peaks.length) / n), from + 1));
@@ -167,7 +168,8 @@ function Waveform(props: {
   );
   createEffect(
     () => props.peaks,
-    () => {
+    (next) => {
+      peaks = next ?? [];
       measure();
       schedule();
     },
