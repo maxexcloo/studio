@@ -162,7 +162,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 }
 
 // itemOriginContext pulls concise origin context (Dream's card and project brief, chat
-// title/instructions/opening & latest turns, set/item notes, or Iterate trail steps) from the
+// title/instructions/opening & the turns that made it, set/item notes, or Iterate trail steps) from the
 // database—walking up derived parents when needed—so Animate, Edit, Recreate and suggestions adapt
 // automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
@@ -201,8 +201,29 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 	return strings.Join(parts, "\n")
 }
 
-// chatOrigin reads the chat title, direction, opening and latest user turns (plus assistant note)
-// or Iterate trail steps for an item originating from Chat or Iterate.
+// upTo lists, as SQL for a message's ID in ?1, it and the messages before it on its branch, for
+// `id IN branch`.
+const upTo = `WITH RECURSIVE branch(id) AS (SELECT ?1
+	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
+
+// madeAt is the message whose result lists the job that made an item, or the nearest of its parents
+// the chat made, and that message's turn; without one, the end of the chat's branch.
+func madeAt(ctx context.Context, tx *sql.Tx, account int64, chat string, media int64) (id int64, turn string, err error) {
+	err = tx.QueryRowContext(ctx, `WITH RECURSIVE line(id,job,parent,depth) AS (SELECT id,job_id,parent_id,0 FROM media WHERE id=?2 AND account_id=?3
+			UNION ALL SELECT m.id,m.job_id,m.parent_id,l.depth+1 FROM media m JOIN line l ON m.id=l.parent WHERE m.account_id=?3 AND l.depth<3)
+		SELECT c.id,c.turn FROM line l JOIN jobs j ON j.id=l.job JOIN chat_messages c ON c.conversation_id=?1 AND c.role='tool' AND c.queue=''
+			AND EXISTS(SELECT 1 FROM json_tree(iif(json_valid(c.content),c.content,'null')) n
+				WHERE n.type='object' AND n.value->>'id' IN (j.id,j.retry_of) AND n.value->>'status' IS NOT NULL)
+		ORDER BY l.depth,c.id LIMIT 1`, chat, media, account).Scan(&id, &turn)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, `SELECT head,turn FROM chat_conversations WHERE id=?`, chat).Scan(&id, &turn)
+	}
+	return id, turn, err
+}
+
+// chatOrigin reads the chat title and direction with its opening request, the requests that led to
+// an item and the reply that made it, or the Iterate trail's steps, for an item originating from
+// Chat or Iterate.
 func (s *service) chatOrigin(ctx context.Context, account int64, _, origin store.Media) []string {
 	var parts []string
 	switch {
@@ -216,14 +237,15 @@ func (s *service) chatOrigin(ctx context.Context, account int64, _, origin store
 			).Scan(&title, &instructions); err != nil {
 				return err
 			}
-			_ = tx.QueryRowContext(ctx, branch+
-				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id ASC LIMIT 1`,
-				origin.OriginRef,
+			end, turn, err := madeAt(ctx, tx, account, origin.OriginRef, origin.ID)
+			if err != nil {
+				return err
+			}
+			_ = tx.QueryRowContext(ctx, upTo+
+				`SELECT content FROM chat_messages WHERE id IN branch AND role='user' AND trim(content)<>'' ORDER BY id ASC LIMIT 1`, end,
 			).Scan(&firstUser)
-			rows, err := tx.QueryContext(ctx, branch+
-				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id DESC LIMIT 2`,
-				origin.OriginRef,
-			)
+			rows, err := tx.QueryContext(ctx, upTo+
+				`SELECT content FROM chat_messages WHERE id IN branch AND role='user' AND trim(content)<>'' ORDER BY id DESC LIMIT 2`, end)
 			if err == nil {
 				defer rows.Close()
 				for rows.Next() {
@@ -233,9 +255,10 @@ func (s *service) chatOrigin(ctx context.Context, account int64, _, origin store
 					}
 				}
 			}
-			_ = tx.QueryRowContext(ctx, branch+
-				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='assistant' AND trim(content)<>'' ORDER BY id DESC LIMIT 1`,
-				origin.OriginRef,
+			// What the reply said once it had made the item, else the last it said before.
+			_ = tx.QueryRowContext(ctx, upTo+
+				`SELECT content FROM chat_messages WHERE conversation_id=?2 AND queue='' AND role='assistant' AND trim(content)<>''
+				 AND (id IN branch OR id>?1 AND turn=?3) ORDER BY id>?1 DESC, abs(id-?1) LIMIT 1`, end, origin.OriginRef, turn,
 			).Scan(&lastAssistant)
 			return nil
 		})
