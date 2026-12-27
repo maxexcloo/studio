@@ -589,12 +589,24 @@ private struct ProposalView: View {
       ForEach($changing.proposals) { $proposal in
         Section {
           TextField("Prompt", text: $proposal.prompt, axis: .vertical).labelsHidden().lineLimit(4...30)
+          if changing.proposals.count > 1 {
+            Button("Remove", role: .destructive) { changing.proposals.removeAll { $0.id == proposal.id } }
+              .accessibilityLabel("Remove Prompt")
+          }
         }
+      }
+      if !changing.proposing {
+        Section { Button("Add Prompt", systemImage: "plus") { changing.addProposal() } }
       }
     }
     .formStyle(.grouped)
     .overlay { if changing.proposing { ProgressView("Writing the prompt…") } }
-    .navigationTitle("Review Prompt")
+    .navigationTitle(changing.proposals.count > 1 ? "Review Prompts (\(changing.proposals.count))" : "Review Prompt")
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Write Again", systemImage: "arrow.clockwise") { changing.writeAgain() }.disabled(changing.proposing)
+      }
+    }
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
