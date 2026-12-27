@@ -5,9 +5,9 @@ import { chatOf, comparisonOf, ofChats } from "./stack";
 import {
   choices,
   choose,
-  clearFilters,
   FACETS,
   narrowedWithEntry,
+  showAll,
   SORTS,
   transient,
   viewIsOrigin,
@@ -167,8 +167,7 @@ export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
   const uploads = !!f.uploads;
   const imported = !!f.imported;
-  choose(kind, { view: "all" });
-  clearFilters(kind);
+  showAll(kind);
   choose(kind, {
     view: uploads ? "uploads" : imported ? "imported" : "all",
     saved: view.id,

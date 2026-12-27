@@ -30,9 +30,9 @@ import { preloadReview } from "./review-preload";
 import {
   choices,
   choose,
-  clearFilters,
   filtersChanged,
   setTransient,
+  showAll,
   viewIsRating,
   type Kind,
   type Scope,
@@ -178,7 +178,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     checked: c().view === v && !c().saved,
     onSelect: () => {
       go(v);
-      if (v === "all") clearFilters(props.kind);
+      if (v === "all") showAll(props.kind);
     },
   });
   // How the list groups, then ratings/Dream/Review/Archived, then imported views.
