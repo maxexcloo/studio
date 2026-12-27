@@ -5,6 +5,7 @@
 /.studio-ci/
 /studio
 /data/
+/apple/StudioKit/.build/
 node_modules/
 # Internal docs, design notes and anything else not meant for the public repo.
 /private/
