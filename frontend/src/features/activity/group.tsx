@@ -29,7 +29,7 @@ import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { failure, placedBlock, runTitle, type Entry } from "./model";
+import { placedBlock, runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -275,7 +275,7 @@ export function RunGroup(props: {
           <For each={heldModels()} keyed={(h) => h.model}>
             {(h) => (
               <p class="w-full text-xs text-danger">
-                {`${named(h().model)} failed twice, so the rest wait. ${failure({ kind: props.entry.jobs[0].kind, error: h().error })}`}
+                {`${named(h().model)} failed twice, so the rest wait. ${h().error}`}
               </p>
             )}
           </For>

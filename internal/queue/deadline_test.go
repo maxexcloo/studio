@@ -84,7 +84,7 @@ func deadlinePasses(t *testing.T, held bool) {
 	time.Sleep(2 * time.Minute)
 	synctest.Wait()
 	got, err := db.Job(ctx, account.ID, job.ID)
-	if err != nil || got.Status != "failed" || got.Error != "Radiance reported nothing on this run for 60 minutes." || provider.cancelled.Load() == held {
+	if err != nil || got.Status != "failed" || got.Error != "The generator reported nothing on this run for 60 minutes" || provider.cancelled.Load() == held {
 		t.Fatalf("job past its deadline: %+v %v, cancelled %v", got, err, provider.cancelled.Load())
 	}
 }

@@ -28,7 +28,9 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
     .getByRole("button", { name: /^fixture:fail/ })
     .last();
   await expect(failure).toBeVisible();
-  await expect(queue.getByText("Couldn't make this image.").last()).toBeVisible();
+  await expect(
+    queue.getByText("The generator refused this run — check its settings").last(),
+  ).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
