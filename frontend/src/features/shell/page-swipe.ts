@@ -84,8 +84,12 @@ export function pageSwipe(
   /** Puts the pages beside back; `park` leaves those next to home drawn out of view for the next swipe. */
   const hide = (park: boolean) => {
     for (const [i, { el: e, undo }] of beside) {
+      if (park && Math.abs(i) === 1) {
+        // Keep parked left neighbours off-screen to the left so clearing transform never flashes them across.
+        e.style.transform = i < 0 ? "translate3d(calc(-100% - 1rem), 0, 0)" : "";
+        continue;
+      }
       e.style.transform = "";
-      if (park && Math.abs(i) === 1) continue;
       undo();
       delete e.dataset.peek;
       delete e.dataset.slide;
@@ -283,14 +287,14 @@ export function pageSwipe(
     },
     /** The page has changed from `was`: by a swipe coming to rest, a tab or a link. */
     changed(was: Page | undefined) {
-      // A swipe's page leaves its place beside before the change's effects measure it, so the
-      // frame lays out once.
+      // Wait until Solid commits data-hidden on the old and new pages before releasing slide
+      // transforms, so the old page never flickers back for a frame before restoreNow runs.
       const landed = opening;
-      if (landed) clear();
-      // After every effect of the change and before it is painted, so the new page takes the
-      // window, its place and the swipe's in one frame.
       queueMicrotask(() => {
-        if (landed) return restoreNow();
+        if (landed) {
+          clear();
+          return restoreNow();
+        }
         if (was && !opening && leaving() && stack.clientWidth) return slide(was);
         const slid = active;
         clear();
