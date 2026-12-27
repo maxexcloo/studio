@@ -64,7 +64,7 @@ struct MatrixGrid<Cell: View>: View {
         // Large names sit over their switches, which would leave them no width.
         let stack = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
         stack {
-          Text(name(model)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+          Text(name(model)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
           Toggle("Keep \(name(model))", isOn: Binding { !dropped.contains(model) } set: { keep in
             if keep { dropped.remove(model) } else { dropped.insert(model) }
           })

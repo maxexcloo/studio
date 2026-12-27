@@ -20,6 +20,8 @@ final class Pages<Item> {
     loading = false
   }
 
+  func edit(_ change: (inout Item) -> Void) { for at in items.indices { change(&items[at]) } }
+
   func next() async { if more { await fetch(after: cursor) } }
 
   private func fetch(after: String?) async {

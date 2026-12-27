@@ -1,9 +1,10 @@
 import StudioKit
 import SwiftUI
 
-/// What a new comparison starts from: a draft, or an earlier comparison's setup.
+/// What a new comparison starts from: a draft, a draft whose LoRAs vary, or an earlier comparison's setup.
 enum CompareStart: Hashable {
   case draft(Draft)
+  case loras(Draft)
   case comparison(Int)
 }
 
@@ -132,6 +133,7 @@ struct CompareSetup: View {
       if comparing.axis != .prompt, comparing.axis != .matrix {
         TextField("Prompt", text: $draft.prompt, prompt: Text("Describe an image…"), axis: .vertical)
           .labelsHidden()
+          .accessibilityLabel("Prompt")
           .lineLimit(2...8)
           .accessibilityIdentifier("prompt")
       }
@@ -173,6 +175,7 @@ struct CompareSetup: View {
     Section("Prompts") {
       TextField("Prompts", text: $prompts, prompt: Text("One prompt per line"), axis: .vertical)
         .labelsHidden()
+        .accessibilityLabel("Prompts")
         .lineLimit(4...12)
         .accessibilityIdentifier("prompts")
         .onChange(of: prompts) {
@@ -264,6 +267,10 @@ struct CompareSetup: View {
       switch start {
       case .draft(let given):
         draft = given
+      case .loras(let given):
+        draft = given
+        comparing.axis = .lora
+        comparing.loras = stack
       case .comparison(let id):
         let run = try await session.send(API.getCompareComparisonsRecreate(id: id))
         draft = Draft(run)
@@ -306,15 +313,17 @@ struct CompareSetup: View {
     case .size: next.sizes = sizes.filter { last.sizes.contains($0.name) }.map(\.value)
     case .seed: next.seeds = Comparing.randomSeeds(max(2, last.seeds))
     case .lora:
-      let stack = draft.loras.filter(\.enabled).map {
-        Comparing.Lora(name: $0.name, strengths: Comparing.sweep(catalogue.loras[$0.name]?.range))
-      }
       next.loras = last.loras.isEmpty ? stack : last.loras
       next.mix = last.mix
       next.without = last.without
     }
     comparing = next
     prompts = next.prompts.joined(separator: "\n")
+  }
+
+  /// The draft's LoRAs, each across its own range.
+  private var stack: [Comparing.Lora] {
+    draft.loras.filter(\.enabled).map { Comparing.Lora(name: $0.name, strengths: Comparing.sweep(catalogue.loras[$0.name]?.range)) }
   }
 
   /// The prompts typed so far, else the one prompt.
@@ -459,6 +468,7 @@ private struct LoraChecks: View {
       }
     }
     .searchable(text: $search, prompt: "Search LoRAs")
+    .safeAreaInset(edge: .bottom) { NotReviewed(count: session.catalogue.unreviewed(among: ids, keeping: chosen), page: .loras) }
     .navigationTitle("LoRAs")
   }
 }

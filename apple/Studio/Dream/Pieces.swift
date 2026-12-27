@@ -34,6 +34,8 @@ struct Flow: Layout {
 /// A word or two about something, or a choice that can be taken off.
 struct TasteTag: View {
   let text: String
+  /// What sort of thing it is, said faintly before it.
+  var kind = ""
   var prominent = false
   var remove: (() -> Void)?
 
@@ -41,6 +43,7 @@ struct TasteTag: View {
     if let remove {
       Button(action: remove) {
         HStack(spacing: 5) {
+          if !kind.isEmpty { Text(kind).foregroundStyle(.secondary) }
           Text(text)
           Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary)
         }
@@ -48,6 +51,7 @@ struct TasteTag: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Remove \(text)")
+      .accessibilityValue(kind)
     } else {
       Text(text).modifier(Shape(prominent: prominent, tall: false))
     }

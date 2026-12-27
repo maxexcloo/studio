@@ -242,7 +242,7 @@ private struct ProposalView: View {
           .font(.subheadline).foregroundStyle(.secondary)
       }
       if !proposal.evidence.isEmpty { ThumbStrip(ids: proposal.evidence) }
-      if let folded = dream.project(proposal.mergeId) { part("Folds In") { Text(folded.name) } }
+      if let folded = dream.project(proposal.mergeId) { part("Folds In \(folded.name)") { Text(folded.brief.description).strikethrough().foregroundStyle(.secondary) } }
       ForEach(dream.changes(from: project, to: proposal.draft)) { change in
         // Without a project to change, all of it is new and reads plain.
         part(change.label) { project == nil ? Text(change.after) : Text(change.marked) }

@@ -17,6 +17,7 @@ struct MediaGrid: View {
   /// Where the tile being opened, or closed back into, is.
   @State private var place: (id: Int, frame: CGRect)?
 
+  private var captions: Bool { session.catalogue.preferences?.tileCaptions != .never }
   private var differences: Bool { session.catalogue.preferences?.tileDifferences == .always }
   private var compact: Bool { session.catalogue.preferences?.compactDays == true }
 
@@ -27,8 +28,10 @@ struct MediaGrid: View {
           sections: sections,
           list: list, session: session, columns: GridOptions.columns(chosen, width: space.size.width),
           insets: space.safeAreaInsets,
-          look: TileLook(notes: list.notes, badges: session.catalogue.preferences?.tileBadges != .never, whole: whole), selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
-          open: { router.open(.item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
+          look: TileLook(notes: list.notes, badges: session.catalogue.preferences?.tileBadges != .never, whole: whole,
+            unviewed: session.catalogue.preferences?.tileBadges != .never),
+          selection: $selection, resize: { chosen = $0 }, place: { place = $0 },
+          open: { router.open(list.query.whole(of: $0) ?? .item(ItemRoute(id: $0.id, among: list.query))) }, menu: menu, delete: delete)
         if let place {
           Color.clear
             .frame(width: place.frame.width, height: place.frame.height)
@@ -40,12 +43,13 @@ struct MediaGrid: View {
       }
       .ignoresSafeArea()
     }
-    .task(id: Noted(differences: differences, days: compact, items: list.items.count, first: list.items.first?.id)) {
-      await list.annotate(differences: differences, days: compact)
+    .task(id: Noted(titles: captions ? list.items.map(\.title) : nil, differences: differences, days: compact, items: list.items.count, first: list.items.first?.id)) {
+      await list.annotate(captions: captions, differences: differences, days: compact)
     }
   }
 
   private struct Noted: Equatable {
+    let titles: [String]?
     let differences, days: Bool
     let items: Int
     let first: Int?
@@ -60,7 +64,7 @@ struct MediaGrid: View {
   }
 
   private func menu(_ item: StoreMedia) -> [MenuGroup] {
-    ItemMenuRows(item: item, session: session, delete: { delete(item.id) })
+    ItemMenuRows(item: item, session: session, among: list.query, delete: { delete(item.id) })
       .groups(opening: [.button("Select", "checkmark.circle") { selection = (selection ?? []).union([item.id]) }])
   }
 }
@@ -129,6 +133,7 @@ extension StoreMedia {
     var parts: [String] = []
     if liked { parts.append("Liked") }
     if disliked { parts.append("Disliked") }
+    if viewedAt == nil { parts.append("Unviewed") }
     if let stack, stack > 1 { parts.append("\(stack) items") }
     return parts.joined(separator: ", ")
   }
@@ -156,6 +161,9 @@ struct GridOptions: View {
       Toggle("Whole Pictures", isOn: $whole)
       Toggle("Compact Days", isOn: Binding { preferences?.compactDays == true } set: { save(StorePreferencesInput(compactDays: $0)) })
       Toggle("Badges", isOn: Binding { preferences?.tileBadges != .never } set: { save(StorePreferencesInput(tileBadges: $0 ? .always : .never)) })
+      if query.kind != .audio {
+        Toggle("Captions", isOn: Binding { preferences?.tileCaptions != .never } set: { save(StorePreferencesInput(tileCaptions: $0 ? .always : .never)) })
+      }
       Toggle(
         "Differences", isOn: Binding { preferences?.tileDifferences == .always } set: { save(StorePreferencesInput(tileDifferences: $0 ? .always : .never)) })
       if query.kind == .image { Toggle("Upscales as Items", isOn: $query.upscales) }

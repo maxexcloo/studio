@@ -88,7 +88,8 @@ struct ItemMenuRows {
 
   var groups: [MenuGroup] { [making, rating, organising, sharing, record, deleting].map { MenuGroup(rows: $0) } }
 
-  init(item: StoreMedia, session: Session, delete: @escaping () -> Void) {
+  /// `among` is the list it shows in, whose folded tiles stand for a whole chat.
+  init(item: StoreMedia, session: Session, among: GalleryQuery? = nil, delete: @escaping () -> Void) {
     let router = session.router
     func change(_ mode: ChangeMode) { router.sheet = .change([item.id], mode) }
     var making: [MenuRow] = []
@@ -125,7 +126,11 @@ struct ItemMenuRows {
         router.open(.gallery(query))
       },
     ]
-    if let run = item.setId, item.kind != "audio", item.hidden != true {
+    if among?.view == .chats, item.kind != "audio", item.hidden != true, case .gallery(let chat)? = among?.whole(of: item) {
+      organising.append(.button("Review Chat", "rectangle.stack") {
+        router.open(.review(GalleryQuery(kind: chat.kind, view: chat.view)))
+      })
+    } else if let run = item.setId, item.kind != "audio", item.hidden != true {
       organising.append(.button("Review Run", "rectangle.stack") {
         var query = GalleryQuery(kind: GalleryQuery.Kind(rawValue: item.kind) ?? .image)
         query.view = .run(id: run, name: item.setTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Run")
