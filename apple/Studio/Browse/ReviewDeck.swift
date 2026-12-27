@@ -311,7 +311,7 @@ private struct DeckCards: View {
     let picture = find.pictures[0]
     let ratio = session.browse.ratio(picture)
     let width = max(1, min(size.width, size.height * ratio))
-    return RemoteImage(address: picture.full, size: CGSize(width: width, height: width / ratio))
+    return RemoteImage(address: picture.full, size: CGSize(width: width, height: width / ratio), preview: picture.thumbnail)
       .overlay {
         if front, picture.video, playing, let asset = session.clip(picture.stream ?? picture.clip ?? "") { ClipView(asset: asset) }
       }

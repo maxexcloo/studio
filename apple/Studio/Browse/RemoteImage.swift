@@ -8,13 +8,14 @@ struct RemoteImage: View {
 
   let address: String
   let size: CGSize
-  var fill = true
+  /// The tile's small copy, shown until the picture is ready.
+  var preview: String?
 
   @State private var loaded: (address: String, image: CGImage)?
   @State private var failed = false
 
   private var request: ImageRequest {
-    ImageRequest(address: address, pixels: CGSize(width: size.width * scale, height: size.height * scale), fill: fill)
+    ImageRequest(address: address, pixels: CGSize(width: size.width * scale, height: size.height * scale))
   }
 
   var body: some View {
@@ -26,7 +27,7 @@ struct RemoteImage: View {
       if let image {
         Image(decorative: image, scale: scale)
           .resizable()
-          .aspectRatio(contentMode: fill ? .fill : .fit)
+          .aspectRatio(contentMode: .fill)
       } else if failed {
         Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary).font(.title2)
       }
@@ -34,6 +35,10 @@ struct RemoteImage: View {
     .frame(width: size.width, height: size.height)
     .clipped()
     .task(id: request) {
+      if let preview, loaded?.address != address, session.account.images.cached(request) == nil {
+        let small = try? await session.account.images.image(ImageRequest(address: preview, pixels: CGSize(width: 768, height: 768)))
+        if let small, !Task.isCancelled { loaded = (address, small) }
+      }
       do {
         loaded = (address, try await session.account.images.image(request))
         failed = false
