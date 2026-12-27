@@ -8,6 +8,8 @@ import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
 import { ready, settle } from "./client";
+import { useAssistantModel } from "./composer";
+import { hasPlugin, useMe } from "./settings";
 import { useTaste } from "./taste";
 
 export const useProjects = (on: () => boolean = () => true) =>
@@ -159,26 +161,36 @@ export const useDeleteDiscards = () =>
       }),
   }));
 
+/** Studio's chat model writing one text of a project from what it is given. */
+const write = async (action: string, prompt: string) =>
+  (
+    await api.request("POST /api/plugins/chat/assistant", { body: { action, model: "", prompt } })
+  ).text?.trim() ?? "";
 /**
- * Writes or improves one text of a project's brief with Studio's chat model: the Brief from the
- * name, the others from the name and Brief; text already written is improved.
+ * Writes or improves one text of a project's brief: the Brief from the name, the others from the
+ * name and Brief; text already written is improved.
  */
-export const writeBrief = async (
+export const writeBrief = (
   field: "description" | "styles" | "avoid",
   sent: { name: string; brief: string; value: string },
 ) =>
-  (
-    await api.request("POST /api/plugins/chat/assistant", {
-      body: {
-        action: { avoid: "avoid", description: "brief", styles: "style" }[field],
-        model: "",
-        prompt: [
-          sent.name && `Project: ${sent.name}`,
-          field !== "description" && sent.brief && `Brief: ${sent.brief}`,
-          sent.value && `Current text: ${sent.value}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-      },
-    })
-  ).text?.trim() ?? "";
+  write(
+    { avoid: "avoid", description: "brief", styles: "style" }[field],
+    [
+      sent.name && `Project: ${sent.name}`,
+      field !== "description" && sent.brief && `Brief: ${sent.brief}`,
+      sent.value && `Current text: ${sent.value}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  );
+/** Writes a new project's brief from what it carries on, such as a chat or pictures' prompts. */
+export const briefFrom = (from: string) => write("brief", from.slice(0, 8000));
+/** Names a project from its brief, within the server's length. */
+export const nameProject = async (brief: string) => (await write("name", brief)).slice(0, 100);
+/** Whether Studio can write a project's texts for the account. */
+export const useWrites = () => {
+  const me = useMe();
+  const writer = useAssistantModel();
+  return () => hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
+};
