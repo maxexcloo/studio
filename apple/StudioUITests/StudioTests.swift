@@ -428,16 +428,16 @@ final class StudioTests: XCTestCase {
     // The sheet stands over half of iPhone's screen, so it scrolls from its own words.
     let words = app.staticTexts["Prompt"].firstMatch
     let list = words.exists ? words : app.staticTexts["Generation"].firstMatch
-    let run = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Show Run'")).firstMatch
+    let link = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Show Run'")).firstMatch
     for name in ["details-middle", "details-origin", "details-file"] {
       let from = list.exists && list.isHittable ? list.coordinate(withNormalizedOffset: .zero) : app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8))
       from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -320)))
       pause()
       keep(name)
-      if run.exists { break }
+      if link.exists { break }
     }
     write(app, "details")
-    run.tap()
+    link.tap()
     pause(2)
     keep("details-run")
     XCTAssert(app.collectionViews["gallery"].waitForExistence(timeout: 5))
