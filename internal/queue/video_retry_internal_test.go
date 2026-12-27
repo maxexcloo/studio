@@ -299,8 +299,11 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 }
 
 // A model without the memory to load keeps its retries where no other model can take the job.
+// Not parallel, as it shortens refusalDelay.
 func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
-	t.Parallel()
+	delay := refusalDelay
+	refusalDelay = time.Millisecond
+	t.Cleanup(func() { refusalDelay = delay })
 	fleet := &videoFleet{refuse: func(string) (int, string) {
 		return 503, `{"error":{"message":"no room","code":"insufficient_memory"}}`
 	}}
@@ -316,7 +319,8 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), []string{"first", "first"}) || end.Status != "failed" {
+	want := slices.Repeat([]string{"first"}, 2*(refusalTries+1))
+	if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), want) || end.Status != "failed" {
 		t.Fatalf("ran on %v and ended %s", fleet.models(), end.Status)
 	}
 }

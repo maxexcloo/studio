@@ -441,7 +441,7 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 			first := len(models) == 1
 			mu.Unlock()
 			if first {
-				http.Error(w, `{"error":{"message":"model could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
+				http.Error(w, `{"error":{"message":"model could not be loaded","code":"weights_unavailable"}}`, http.StatusInternalServerError)
 				return
 			}
 			dreamImage(w)

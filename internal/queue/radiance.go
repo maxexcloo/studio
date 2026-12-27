@@ -119,13 +119,16 @@ func HoldReason(client *radiance.Client, db *store.Store, model string) func(con
 			case "loading":
 				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress), ""
 			case "waiting":
-				return WaitingForMemory, ""
+				return WaitingForCard, ""
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
 				if m.ErrorCode == "unsupported" {
 					return WaitingForMemory, radiance.LoadRefusal
 				}
 				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				if m.ErrorCode == "insufficient_memory" {
+					return WaitingForCard, failure
+				}
 				return failure, failure
 			}
 		}
@@ -151,16 +154,6 @@ func loadDetail(p *radiance.LoadProgress) string {
 
 // Run sends the job's image request, which fails with why Radiance held it once it has waited HoldLimit.
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	err := p.run(ctx, stop, job, reporter)
-	if held, ok := errors.AsType[HeldError](context.Cause(ctx)); ok {
-		return held
-	}
-	return err
-}
-
-func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
 		return err
@@ -198,7 +191,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
 	}
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), previews > 0)()
+	reason := HoldReason(p.client, reporter.queue.db, model)
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -219,7 +212,9 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		var seen map[int]bool
 		for {
 			completed, seen = 0, map[int]bool{}
-			err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
+			attempt, stop := context.WithCancelCause(ctx)
+			watched := reporter.watchHold(attempt, stop, reason, previews > 0)
+			err = p.client.Images(attempt, endpoint, body, func(image radiance.Image) error {
 				mime := "image/" + image.Format
 				if strings.HasSuffix(image.Type, ".partial_image") {
 					data, err := base64.StdEncoding.DecodeString(image.Base64)
@@ -247,17 +242,28 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 				}
 				return reporter.Progress(100 * ((previews+1)*saved + previews*size + completed) / ((previews + 1) * n))
 			})
+			watched()
+			if held, ok := errors.AsType[HeldError](context.Cause(attempt)); ok {
+				err = held
+			}
+			stop(nil)
 			// A request Radiance couldn't take yet goes again, unless some images were already saved or
 			// Radiance has refused it for refusalLimit; Dream's first goes back to wait instead.
 			delay, again := resend(err, refusals)
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
 			}
-			refused(reporter, err, &refusals)
 			if saved == 0 {
 				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 					return cmp.Or(yerr, err)
 				}
+			}
+			if memoryWait(err) {
+				refusals++
+				if err := reporter.rest(ctx, err, delay); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := wait(ctx, delay); err != nil {
 				return err
@@ -482,22 +488,18 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
-// refusalDelay is the first wait after Radiance refuses to load a model, doubling with each of
-// refusalTries refusals.
+// refusalDelay is the first wait after Radiance finds no memory to load a model, doubling with each
+// of refusalTries refusals: ten minutes in all, past the five an idle model of another app keeps a
+// card for.
 var refusalDelay = 20 * time.Second
 
 const refusalTries = 5
 
 // resend reports how long to wait before sending a refused request again, given how many times
 // Radiance has refused to load the model: while it loads the model, is busy or can't be reached,
-// after its Retry-After, or refusalTries times, each wait twice the last, while it refuses the
-// load, as every try may unload a model that is working. A load that found no memory isn't asked
-// for again: Radiance has by then tried it over and over for as long as it lets a request wait,
-// unloading the other models each time.
+// after its Retry-After, or refusalTries times, each wait twice the last, while the load finds no
+// memory, as every try may unload a model that is working.
 func resend(err error, refusals int) (time.Duration, bool) {
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && response.Code == "insufficient_memory" {
-		return 0, false
-	}
 	if memoryWait(err) {
 		return refusalDelay << refusals, refusals < refusalTries
 	}
@@ -506,20 +508,23 @@ func resend(err error, refusals int) (time.Duration, bool) {
 
 // memoryWait reports a run that failed only because its model couldn't load beside what other
 // models hold: Radiance refusing the load, finding too little memory, or holding it waiting for
-// memory past HoldLimit. Another try may well succeed once that memory is freed.
+// memory past HoldLimit or LoadFailLimit. Another try may well succeed once that memory is freed.
 func memoryWait(err error) bool {
-	response, ok := errors.AsType[*radiance.HTTPError](err)
-	held, waited := errors.AsType[HeldError](err)
-	return radiance.Refused(err) || ok && response.Code == "insufficient_memory" || waited && held.Why == WaitingForMemory
+	return hostMemory(err) || cardMemory(err)
 }
 
-// refused shows a request Radiance couldn't load the model for as waiting for memory, and counts
-// the failed load.
-func refused(reporter *Reporter, err error, refusals *int) {
-	if memoryWait(err) {
-		_ = reporter.hold(WaitingForMemory)
-		*refusals++
-	}
+// hostMemory reports a memoryWait for the machine's own memory.
+func hostMemory(err error) bool {
+	held, ok := errors.AsType[HeldError](err)
+	return radiance.Refused(err) || ok && (held.Why == WaitingForMemory || held.Why == radiance.LoadRefusal)
+}
+
+// cardMemory reports a memoryWait for a graphics card's.
+func cardMemory(err error) bool {
+	const code = "insufficient_memory"
+	response, answered := errors.AsType[*radiance.HTTPError](err)
+	held, ok := errors.AsType[HeldError](err)
+	return answered && response.Code == code || ok && (held.Why == WaitingForCard || held.Why == radiance.LoadFailure(code))
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
@@ -547,9 +552,15 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
-			refused(reporter, err, &refusals)
 			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 				return id, cmp.Or(yerr, err)
+			}
+			if memoryWait(err) {
+				refusals++
+				if err := reporter.rest(ctx, err, delay); err != nil {
+					return "", err
+				}
+				continue
 			}
 			if err := reporter.checkHold(ctx, reason); err != nil {
 				return "", err

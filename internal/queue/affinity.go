@@ -225,7 +225,7 @@ func (q *Queue) waitsForLoad(job store.Job) *hold {
 	var due *deferral
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
-		if r := q.active[id]; r != nil && !r.paced {
+		if r := q.active[id]; r != nil && (!r.paced || r.resting) {
 			continue
 		}
 		// The account whose model least recently took a turn goes first, so one person's many

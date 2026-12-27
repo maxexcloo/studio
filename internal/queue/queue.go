@@ -119,7 +119,10 @@ type run struct {
 	// paced, dream, own, model and member (the pool member it runs on, place) are the job's as it
 	// launched, readable under q.mu alone; paced clears once Radiance has finished the request,
 	// while Studio still saves its results.
-	paced      bool
+	paced bool
+	// resting, guarded by q.mu, says the run waits to be sent again once its model may find memory
+	// (Reporter.rest), so other models' work needn't wait for it.
+	resting    bool
 	dream      bool
 	own        bool
 	model      string
@@ -796,7 +799,7 @@ func (q *Queue) otherModelBusy(job store.Job) bool {
 // only someone's own work when own is set, or empty for none; q.mu is held.
 func (q *Queue) otherModel(job store.Job, own bool) string {
 	for _, other := range q.active {
-		if other.paced && other.model != job.Model && (!own || other.own) {
+		if other.paced && !other.resting && other.model != job.Model && (!own || other.own) {
 			return other.model
 		}
 	}
