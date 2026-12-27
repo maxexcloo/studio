@@ -68,17 +68,16 @@ export function useMediaList(filter: () => MediaFilter) {
 }
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than
- * disabling the query, which would hold its reader in `<Loading>`. With `keep`, a list that grows or
- * shrinks shows the items it had until the new ones arrive.
+ * disabling the query, which would hold its reader in `<Loading>`. A list that grows or
+ * shrinks shows the items it had until the new ones arrive, holding back what else its reader shows.
  */
-export function useItems(ids: () => number[], keep = false) {
+export function useItems(ids: () => number[]) {
   const list = useInfiniteQuery(() => {
     const options = queries.media({ id: ids().map(String) });
     return {
       ...options,
       queryFn: ids().length ? options.queryFn : () => ({ items: [] }),
       select: (data) => data.pages.flatMap((page) => page.items ?? []),
-      ...(keep && { placeholderData: keepPreviousData }),
     };
   });
   // A page that failed stops the reading rather than retrying it endlessly.
