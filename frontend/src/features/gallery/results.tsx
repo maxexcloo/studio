@@ -181,14 +181,19 @@ export function Results(props: {
   const moreNewer = () => {
     if (jumped() && newer.hasNextPage && !newer.isFetchingNextPage) void newer.fetchNextPage();
   };
-  // A day not yet loaded restarts the list there, with the days before it paging in above.
+  // A day not yet loaded restarts the list there, with the days before it paging in above. Until
+  // that list arrives the one before it still shows, so a day picked there must replace the jump
+  // on its way rather than scroll what it is about to take the place of.
+  let restart: string | undefined;
   const jump = (day: string) => {
-    if (grid?.scrollToDay(day)) return;
+    if ((!restart || grid?.hasDay(restart)) && grid?.scrollToDay(day)) return;
+    restart = undefined;
     if (day === props.days?.[0]?.period) {
       setTransient(props.kind, { ...transient(props.kind), jump: undefined });
       props.scroller().scrollTo({ top: 0 });
       return;
     }
+    restart = day;
     const [y, m, d] = day.split("-").map(Number);
     setTransient(props.kind, {
       ...transient(props.kind),
