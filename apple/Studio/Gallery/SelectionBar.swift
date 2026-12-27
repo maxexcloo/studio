@@ -52,6 +52,10 @@ struct SelectionBar: View {
         Button("Join", systemImage: "film.stack") { router.sheet = .join(ids.reversed()) }.disabled(!(2...JoinClips.most).contains(ids.count))
       }
       Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
+      if list.query.kind != .audio, session.has(plugin: "dream") {
+        Button("Project", systemImage: "moon.stars") { router.sheet = .projects(ids) }.disabled(ids.isEmpty)
+          .accessibilityLabel("Add to Project")
+      }
       if let collection = list.query.view.collection {
         Button("Remove", systemImage: "folder.badge.minus") { remove(ids, from: collection) }.disabled(ids.isEmpty)
       }
