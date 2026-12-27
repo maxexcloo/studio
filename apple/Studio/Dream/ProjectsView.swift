@@ -602,6 +602,10 @@ private struct ProjectResults: View {
               if let at = card.jobs[job].media.firstIndex(where: { $0.id == item.id }) { card.jobs[job].media[at] = item }
             }
           }
+        case .mediaDeleted(let gone):
+          results.edit { card in
+            for job in card.jobs.indices { card.jobs[job].media.removeAll { $0.id == gone.id } }
+          }
         default: break
         }
       }

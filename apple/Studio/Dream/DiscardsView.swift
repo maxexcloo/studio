@@ -7,6 +7,7 @@ struct DiscardsView: View {
   @Environment(Router.self) private var router
   @Environment(\.zoomSpace) private var space
   @AppStorage("grid.columns") private var chosen = 0
+  @AppStorage("grid.whole") private var whole = false
   @AppStorage("dream.discards.kind") private var kind = ""
 
   private struct Discard: Identifiable, Equatable {
@@ -79,7 +80,11 @@ struct DiscardsView: View {
         router.open(.item(ItemRoute(id: discard.id, ids: around(discard.id))))
       }
     } label: {
-      MediaTile(item: discard.item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(discard.id) })
+      let preferences = session.catalogue.preferences
+      let titled = preferences?.tileCaptions != .never && !discard.item.title.isEmpty
+      MediaTile(
+        item: discard.item, size: CGSize(width: side, height: side), selected: selection.map { $0.contains(discard.id) },
+        note: titled ? TileNote(title: discard.item.title) : nil, badges: preferences?.tileBadges != .never, whole: whole)
         .equatable()
         .overlay(alignment: .top) {
           if let reason = discard.reason {
@@ -118,6 +123,7 @@ struct DiscardsView: View {
       }
     } else {
       ToolbarItemGroup(placement: .primaryAction) {
+        Menu("View", systemImage: "square.grid.2x2") { GridOptions() }
         Button("Select") { selection = [] }.disabled(shown.isEmpty)
         Button("Delete All…", systemImage: "trash", role: .destructive) { deleting = true }.disabled(shown.isEmpty)
       }

@@ -12,14 +12,17 @@ struct CharacterChooser: View {
   @State private var making = false
   @State private var failure: String?
 
+  private var held: [StoreCharacter] { (characters ?? []).filter(composer.holds) }
+
   var body: some View {
+    let held = held
+    let full = held.count >= CharacterPicker.most
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
-        let held = (characters ?? []).filter(composer.holds)
         if let note = composer.charactersNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(held) { character in chosen(character) }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
-          ForEach(shown) { character in card(character) }
+          ForEach(shown) { character in card(character, full: full) }
         }
       }
       .padding(16)
@@ -46,7 +49,7 @@ struct CharacterChooser: View {
     // One made here joins the draft.
     .sheet(isPresented: $making) {
       CharacterWizard(start: CharacterStart()) { made in
-        if !composer.holds(made) { composer.toggle(made) }
+        if !composer.holds(made), self.held.count < CharacterPicker.most { composer.toggle(made) }
         Task { await load() }
       }
       .readableSheet().environment(session).environment(session.router)
@@ -90,7 +93,7 @@ struct CharacterChooser: View {
     }
   }
 
-  private func card(_ character: StoreCharacter) -> some View {
+  private func card(_ character: StoreCharacter, full: Bool) -> some View {
     let on = composer.holds(character)
     return Button { composer.toggle(character) } label: {
       VStack(spacing: 6) {
@@ -108,6 +111,7 @@ struct CharacterChooser: View {
       }
     }
     .buttonStyle(.plain)
+    .disabled(!on && full)
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 

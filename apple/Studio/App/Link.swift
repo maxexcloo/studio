@@ -23,8 +23,9 @@ extension Route {
       asked.ids = ids
       if let run = value("set").flatMap(Int.init) {
         asked.view = .run(id: run, name: value("title") ?? "Run")
-      } else if let ref = value("origin-ref"), let origin = value("origin") {
-        asked.view = .source(origin: origin, ref: ref, name: value("title") ?? "Results")
+      } else if let ref = value("origin-ref") {
+        // An Iterate session's results are named by their reference alone.
+        asked.view = .source(origin: value("origin") ?? "composer", ref: ref, name: value("title") ?? "Results")
       } else if let view = value("view").flatMap(GalleryScope.init(link:)) {
         asked.view = view
       }
