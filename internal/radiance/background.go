@@ -213,6 +213,34 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	return err
 }
 
+// ErrHeld means a request can't go without making other work wait.
+var ErrHeld = errors.New("the model is busy or has no room")
+
+// Now runs call, a small embedding request someone waits for, at once or not at all: like Do it goes
+// only while model is loaded or loads without evicting anything and nothing loads or is waited for,
+// but it takes no turn and keeps to no rate cap. ErrHeld means it can't go, or its server was busy.
+func (b *Background) Now(ctx context.Context, model string, call func(context.Context) error) error {
+	if b.cloud != nil && CloudModel(model) {
+		return b.cloud.Now(ctx, model, call)
+	}
+	b.mu.Lock()
+	backing := b.until.After(b.now())
+	b.mu.Unlock()
+	if backing {
+		return ErrHeld
+	}
+	if b.load != nil {
+		if wait, _ := b.check(ctx, Embedding, model); wait > 0 {
+			return cmp.Or(ctx.Err(), ErrHeld)
+		}
+	}
+	err := call(WithBackground(ctx))
+	if ctx.Err() == nil && Busy(err) {
+		return ErrHeld
+	}
+	return err
+}
+
 // CloudRefusal is why the cloud gateway refused its last background request, in words for an
 // administrator; "" once it answers one.
 func (b *Background) CloudRefusal() string {

@@ -186,17 +186,28 @@ func (s *Service) Similar(ctx context.Context, account int64, to []int64, strict
 	if err != nil {
 		return nil, false, err
 	}
-	keep := Strictness[strictness]
-	best := make(closest, 0, keep+1)
+	for _, id := range to {
+		delete(visible, id)
+	}
+	return rank(base, ids, vectors, visible, Strictness[strictness], nil), false, nil
+}
+
+// rank lists up to limit of the items to keep by how alike their vectors are to base, closest first,
+// leaving out those fits turns down.
+func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool, limit int, fits func(score float32) bool) []int64 {
+	best := make(closest, 0, limit+1)
 	for i, vector := range vectors {
-		if slices.Contains(to, ids[i]) || len(vector) != len(base) || !visible[ids[i]] {
+		if len(vector) != len(base) || !keep[ids[i]] {
 			continue
 		}
 		var score float32
 		for j, v := range vector {
 			score += v * base[j]
 		}
-		if len(best) < keep {
+		if fits != nil && !fits(score) {
+			continue
+		}
+		if len(best) < limit {
 			heap.Push(&best, scored{ids[i], score})
 		} else if score > best[0].score {
 			best[0] = scored{ids[i], score}
@@ -208,7 +219,7 @@ func (s *Service) Similar(ctx context.Context, account int64, to []int64, strict
 	for i, item := range best {
 		out[i] = item.id
 	}
-	return out, false, nil
+	return out
 }
 
 // Status is what the background description has left.

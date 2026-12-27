@@ -16,8 +16,11 @@ export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
 export const BAND = 800;
 
-/** A grid tile: a finished result, and the pile it was dealt out from, whose day it keeps. */
-export type Cell = { type: "media"; item: StoreMedia; from?: StoreMedia };
+/**
+ * A grid tile: a finished result, the pile it was dealt out from, whose day it keeps, and the
+ * heading it lists under, last and in place of its day's, where it has one.
+ */
+export type Cell = { type: "media"; item: StoreMedia; from?: StoreMedia; under?: string };
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
 type Placed = { cell: Cell; box: Box };
@@ -70,7 +73,7 @@ export type Layout = {
 
 /**
  * A masonry of lanes: each tile joins the leftmost of the shortest lanes, under a `heading`-tall
- * heading per day unless it is 0. A tile with a line (by item id) leaves room
+ * heading per day unless it is 0, and a `label`-tall one over those with a heading of their own. A tile with a line (by item id) leaves room
  * for the rows it `wraps` to across the lane. `tops` and `days` give each tile's and each day's place in the whole.
  *
  * Given `prev`, an earlier layout at the same size, it keeps what `prev` laid out for the cells the
@@ -94,7 +97,14 @@ export function layout(
     line: lineHeight,
     square = false,
     even = false,
-  }: { gap: number; line: number; square?: boolean; even?: boolean } = METRICS,
+    label = heading,
+  }: {
+    gap: number;
+    line: number;
+    square?: boolean;
+    even?: boolean;
+    label?: number;
+  } = METRICS,
 ): Layout {
   const gap = square ? 0 : spacing;
   const lane = (width - gap * (columns - 1)) / columns;
@@ -116,8 +126,9 @@ export function layout(
     const line = w >= LINE_MIN_WIDTH && lines.get(cell.item.id);
     return line ? lineHeight * wraps(line, w) : 0;
   };
-  const keyOf = (cell: Cell) => (days ? dayKey((cell.from ?? cell.item).createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${even}`;
+  const keyOf = (cell: Cell) =>
+    cell.under ?? (days ? dayKey((cell.from ?? cell.item).createdAt) : "");
+  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${even} ${label}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -126,7 +137,9 @@ export function layout(
   if (was) {
     const both = Math.min(cells.length, was.cells.length);
     const same = (c: Cell, w: Cell) =>
-      c.item === w.item && (!lined || lines.get(c.item.id) === was.lines.get(c.item.id));
+      c.item === w.item &&
+      c.under === w.under &&
+      (!lined || lines.get(c.item.id) === was.lines.get(c.item.id));
     while (from < both && same(cells[from], was.cells[from])) from++;
     // Back to a cell the masonry can carry on before: one in a day's lanes, or a day's first that
     // still starts a day.
@@ -197,7 +210,7 @@ export function layout(
       while (end < cells.length && keys[end] === key) end++;
       const at = cell.item.createdAt;
       // Compact days: a day that fits one row shares it with the days after it, each keeping its heading.
-      if (sharing && end - i <= columns) {
+      if (sharing && !cell.under && end - i <= columns) {
         if (!shared || shared.used + end - i > columns) shared = { top: bottom, used: 0, bottom };
         heads.push({
           top: shared.top,
@@ -219,11 +232,12 @@ export function layout(
         continue;
       }
       shared = undefined;
-      if (days) {
-        heads.push({ top: bottom, height: heading, label: dayLabel(at) });
+      const height = cell.under ? label : heading;
+      if (height) {
+        heads.push({ top: bottom, height, label: cell.under ?? dayLabel(at) });
         dayTops.push([key, bottom]);
       }
-      lanes = Array(columns).fill(bottom + (days ? heading : 0));
+      lanes = Array(columns).fill(bottom + height);
     } else if (!sharing || i - start > columns) {
       // Past a row's worth of cells, more of the same day can't make it compact.
       marks[i] = snap();
@@ -291,7 +305,7 @@ export function layout(
     rows,
     height,
     tops: new Map(placed.map((p) => [p.cell.item.id, p.box.top])),
-    days: new Map(dayTops),
+    days: new Map(dayTops.filter(([key]) => key !== cells.at(-1)?.under)),
     resume: { params, cells, lines, keys, placed, heads, dayTops, marks, holds },
   };
 }

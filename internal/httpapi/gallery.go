@@ -71,6 +71,8 @@ type mediaQuery struct {
 	// Similar lists the items that look most like those taken together, closest first, within the filter.
 	Similar    []string `json:"-" query:"similar"`
 	Strictness string   `json:"-" query:"strictness"`
+	// Meaning lists what the search describes but its words don't find, closest first, within the filter.
+	Meaning string `json:"-" query:"meaning"`
 }
 
 // mediaQueryOf reads a listing's query string as plugin.Handle reads its address.
@@ -156,9 +158,9 @@ func (a API) parseGallery(ctx context.Context, q filterQuery) (store.GalleryFilt
 	return f, nil
 }
 
-// listing reads a listing's filter from its query; empty is true when similar finds nothing alike,
-// which lists nothing rather than everything, and pending when that is because its item has no
-// vector yet.
+// listing reads a listing's filter from its query; empty is true when similar or meaning finds nothing
+// alike, which lists nothing rather than everything, and pending when that is because its item has no
+// vector yet or the search can't be read for now.
 func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.GalleryFilter, empty, pending bool, err error) {
 	f, err = a.parseGallery(ctx, q.filterQuery)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
@@ -173,6 +175,11 @@ func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.Ga
 	}
 	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
 	f.Chosen = len(f.IDs) > 0
+	if q.Meaning == "true" {
+		f.IDs, pending, err = a.Gallery.Described(ctx, owner, f)
+		f.Search = ""
+		return f, len(f.IDs) == 0, pending, itemError(err)
+	}
 	if len(q.Similar) == 0 {
 		return f, false, false, nil
 	}
@@ -217,7 +224,8 @@ type mediaPage struct {
 	// IDs answers ids=true: every match's ID, in no order, without the items.
 	IDs        []int64 `json:"ids,omitempty"`
 	NextCursor string  `json:"nextCursor,omitempty"`
-	// Pending means similar's item has no vector yet, so nothing is listed for now.
+	// Pending means similar's item has no vector yet, or meaning's search can't be read without making
+	// other work wait, so nothing is listed for now.
 	Pending bool `json:"pending,omitempty"`
 }
 
