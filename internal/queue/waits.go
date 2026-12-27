@@ -143,3 +143,50 @@ func (q *Queue) showWaits(jobs []store.Job, why string) {
 		store.QueueMoved.Publish(q.hub.Publish, account, jobs)
 	}
 }
+
+// runWait is a job's wait for a run on another model: the reason shown and the time left last sent
+// with it.
+type runWait struct {
+	account          int64
+	model, why, left string
+}
+
+// showWait shows that job waits for the run on model, and about how long that has left. Only the
+// reason is written, so a new estimate is sent without touching the database. Callers hold
+// q.creating and not q.mu.
+func (q *Queue) showWait(job store.Job, why, model string) {
+	left := q.finishesIn(model)
+	q.mu.Lock()
+	was := q.runWaits[job.ID]
+	q.runWaits[job.ID] = runWait{job.AccountID, model, why, left}
+	q.mu.Unlock()
+	if job.Waiting != why {
+		q.showWaits([]store.Job{job}, why)
+		return
+	}
+	if was.left == left {
+		return
+	}
+	shown, err := q.db.Job(q.ctx, job.AccountID, job.ID)
+	if err != nil {
+		if q.ctx.Err() == nil {
+			slog.Warn("show how long a job waits", "job", job.ID, "error", err)
+		}
+		return
+	}
+	jobs := []store.Job{shown}
+	q.Annotate(q.ctx, jobs)
+	store.QueueMoved.Publish(q.hub.Publish, job.AccountID, jobs)
+}
+
+// waitLeft is about how long the run a waiting job shows it waits for has left, as finishesIn says
+// it. Callers must not hold q.mu.
+func (q *Queue) waitLeft(job store.Job) string {
+	q.mu.Lock()
+	w, ok := q.runWaits[job.ID]
+	q.mu.Unlock()
+	if !ok || job.Waiting != w.why {
+		return ""
+	}
+	return q.finishesIn(w.model)
+}

@@ -40,6 +40,12 @@ func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
 
+// Described is the caption version an item was described under, empty without one.
+func (s *Store) Described(ctx context.Context, id int64) (version string, err error) {
+	err = s.read.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ?", id).Scan(&version)
+	return version, err
+}
+
 type Description struct {
 	Title   string
 	Caption string

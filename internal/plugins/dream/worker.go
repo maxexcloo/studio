@@ -362,7 +362,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		// Someone writing in the composer or Chat is here as much as their last job.
 		v.peopleJob = max(v.peopleJob, s.Queue.Attended())
-		if v.run, err = readRun(ctx, tx, account); err != nil {
+		if v.run, err = s.readRun(ctx, tx, account); err != nil {
 			return err
 		}
 		if v.othersBusy, err = peopleBusy(ctx, tx); err != nil {
@@ -665,7 +665,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 				written++
 			}
 		}
-		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
+		// The run's model is chosen as it is written, so the one that needs the longest run decides.
+		want := shortestRun
+		for _, model := range selected {
+			want = max(want, s.runLength(ctx, kind, model))
+		}
+		if s.writesRun(id, kind, written, min(want, allowance.available()), now) {
 			_, err := propose(card{})
 			if err == nil {
 				s.signal(id)

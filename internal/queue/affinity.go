@@ -296,8 +296,8 @@ func (q *Queue) modelName(model string) string {
 	return radiance.NameOfCard(q.ctx, q.db, model, card)
 }
 
-// pruneDeferred forgets deferrals of jobs that no longer wait to be released, except an overdue
-// load Radiance is running: of every account when account is 0, else of that account's.
+// pruneDeferred forgets deferrals and run waits of jobs that no longer wait to be released, except
+// an overdue load Radiance is running: of every account when account is 0, else of that account's.
 func (q *Queue) pruneDeferred(jobs []store.Job, account int64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -307,6 +307,11 @@ func (q *Queue) pruneDeferred(jobs []store.Job, account int64) {
 		}
 		if (account == 0 || d.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
 			delete(q.deferred, id)
+		}
+	}
+	for id, w := range q.runWaits {
+		if (account == 0 || w.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
+			delete(q.runWaits, id)
 		}
 	}
 }

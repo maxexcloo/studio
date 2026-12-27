@@ -159,13 +159,6 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 		WHERE c.account_id=? AND c.kind='video' ORDER BY j.id DESC LIMIT 1`, account).Scan(&m.last); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return m, err
 	}
-	r, err := readRun(ctx, tx, account)
-	if err != nil {
-		return m, err
-	}
-	if r.continues(kind) {
-		m.keep = r.model
-	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model,count(*) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
 		WHERE c.account_id=? AND c.kind=? AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
 	if err != nil {

@@ -51,6 +51,8 @@ type Service struct {
 	// Between holds Dream's next run and waits out its current one while model is loaded
 	// (queue.BetweenDream), so captions can go between them; nil never does.
 	Between func(ctx context.Context, model string) (done func(), ok bool)
+	// captioning holds the items a pass is writing a caption for (Claim).
+	captioning sync.Map
 	// burst is when captions last went between Dream's runs; only the caption pass touches it.
 	burst time.Time
 	// wakes holds the caption and vector passes' wake channels.
@@ -372,6 +374,20 @@ func (s *Service) embedNext(ctx context.Context) (bool, error) {
 	return true, s.embed(ctx, items)
 }
 
+// Claim takes an item to caption, for the pass whose turn it is, until done; ok is false when another
+// pass is writing its caption or has written it under this Version.
+func (s *Service) Claim(ctx context.Context, id int64) (done func(), ok bool) {
+	if _, taken := s.captioning.LoadOrStore(id, true); taken {
+		return nil, false
+	}
+	done = func() { s.captioning.Delete(id) }
+	if version, err := s.db.Described(ctx, id); err != nil || version == s.Version {
+		done()
+		return nil, false
+	}
+	return done, true
+}
+
 func (s *Service) describe(ctx context.Context, item store.Media) error {
 	ctx = radiance.WithJob(ctx, "caption")
 	image, err := s.files.ThumbnailURL(item, 1<<20)
@@ -383,14 +399,23 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		prompt += "\nThe prompt it was made from, as context only: " + radiance.Truncate(item.Prompt, 1000)
 	}
 	var reply string
+	var claimed bool
+	release := func() {}
+	defer func() { release() }()
 	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
+		// Dream's check may have captioned it while this waited its turn.
+		var done func()
+		if done, claimed = s.Claim(ctx, item.ID); !claimed {
+			return nil
+		}
+		release = done
 		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(ctx), 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
-	if radiance.Busy(err) || ctx.Err() != nil {
+	if radiance.Busy(err) || ctx.Err() != nil || err == nil && !claimed {
 		return nil
 	}
 	d, ok := parse(reply)

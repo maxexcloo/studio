@@ -68,6 +68,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	if err != nil {
 		return nil, err
 	}
+	s.Queue.Annotate(ctx, jobs)
 	state, err := s.Store.QueueState(ctx, a.ID)
 	if err != nil {
 		return nil, err
@@ -195,6 +196,8 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 	if err != nil {
 		return nil, err
 	}
+	shown := []store.Job{job}
+	s.Queue.Annotate(ctx, shown)
 	results := []any{}
 	for _, mediaID := range job.ResultIDs {
 		m, err := s.Store.Media(ctx, a.ID, mediaID)
@@ -206,5 +209,5 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 		}
 		results = append(results, plugin.MediaLinks(m))
 	}
-	return map[string]any{"job": job, "results": results}, nil
+	return map[string]any{"job": shown[0], "results": results}, nil
 }

@@ -87,7 +87,9 @@ func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Clie
 	client := New(server.URL, "fixture")
 	b := NewBackground(client.FleetLoad, Window{}, 60000)
 	b.poll = 5 * time.Millisecond
-	b.backoff.Min, b.backoff.Max = 5*time.Millisecond, 20*time.Millisecond
+	for _, lane := range []*lane{&b.embeds, &b.rest} {
+		lane.backoff.Min, lane.backoff.Max = 5*time.Millisecond, 20*time.Millisecond
+	}
 	return b, client
 }
 
@@ -104,7 +106,7 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	var workers sync.WaitGroup
 	for i := range 6 {
 		workers.Go(func() {
-			if err := b.Do(t.Context(), Work(i%2), radiancefake.EmbedModel, embed(client)); err != nil {
+			if err := b.Do(t.Context(), []Work{Vision, Text}[i%2], radiancefake.EmbedModel, embed(client)); err != nil {
 				t.Error(err)
 			}
 		})
@@ -112,6 +114,35 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	workers.Wait()
 	if served, peak := fleet.Served(); served != 6 || peak != 1 {
 		t.Fatalf("served %d with %d at once", served, peak)
+	}
+}
+
+// A caption can take a minute, which vectors don't wait out, nor their backoff vision's; vision work
+// goes beside an embedding, which takes a moment.
+func TestEmbeddingsAndVisionWorkGoApart(t *testing.T) {
+	embedding := FleetModel{ID: "embed", State: "resident"}
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{embedding, {ID: "vision", State: "resident"}}}, nil
+	}, Window{}, 60000)
+	within, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := b.Do(within, Vision, "vision", func(context.Context) error {
+		return b.Do(within, Embedding, "embed", func(context.Context) error { return nil })
+	}); err != nil {
+		t.Fatalf("an embedding waited for vision work: %v", err)
+	}
+	embedding.InFlight = 1
+	if wait, why := b.check(t.Context(), Vision, "vision"); wait != 0 {
+		t.Fatalf("vision work waits because %q", why)
+	}
+	if err := b.Do(within, Vision, "vision", func(context.Context) error { return &HTTPError{Status: 503} }); !Busy(err) {
+		t.Fatal(err)
+	}
+	if wait, _ := b.wait(Vision); wait < 10*time.Second {
+		t.Fatalf("vision work goes again in %v", wait)
+	}
+	if wait, _ := b.wait(Embedding); wait > time.Second {
+		t.Fatalf("an embedding waits %v for vision's backoff", wait)
 	}
 }
 
@@ -198,7 +229,7 @@ func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) 
 func TestNowGoesAtOnceOrNotAtAll(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
-	b.turn <- struct{}{}
+	b.embeds.turn <- struct{}{}
 	if err := b.Now(t.Context(), radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatal(err)
 	}
@@ -266,16 +297,16 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 		t.Fatalf("Retry-After ignored: next request in %v", wait)
 	}
 	fleet.Full(true, 0)
-	b.until = time.Time{}
+	b.embeds.until = time.Time{}
 	for range 3 {
 		b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client))
 	}
-	if b.backoff.step != b.backoff.Max {
-		t.Fatalf("backoff at %v after four refusals, want the cap", b.backoff.step)
+	if b.embeds.backoff.step != b.embeds.backoff.Max {
+		t.Fatalf("backoff at %v after four refusals, want the cap", b.embeds.backoff.step)
 	}
 	fleet.Full(false, 0)
-	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil || b.backoff.step != 0 {
-		t.Fatalf("an answer did not end the backoff: %v %v", err, b.backoff.step)
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil || b.embeds.backoff.step != 0 {
+		t.Fatalf("an answer did not end the backoff: %v %v", err, b.embeds.backoff.step)
 	}
 }
 
@@ -352,7 +383,7 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	if err := ask(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b := &Background{turn: make(chan struct{}, 1), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
+	b := &Background{rest: newLane(), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
 		return Fleet{Models: []FleetModel{{ID: "chat", State: "resident"}}}, nil
 	}}
 	if err := b.Do(t.Context(), Text, "chat", ask); err != nil {
