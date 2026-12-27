@@ -22,6 +22,8 @@ final class MediaList {
   /// What a search describes, after what its words find.
   private(set) var similar: [StoreMedia] = []
   private(set) var state = State.loading
+  /// Goes up as items come, go or are titled, which is what the notes on them follow.
+  private(set) var revision = 0
   /// Whether Similar waits for Studio to look at its item.
   private(set) var pending = false
   /// What the grid writes over its tiles.
@@ -115,6 +117,7 @@ final class MediaList {
       for item in fresh { places[item.id] = places.count }
       items += fresh
       similar = fresh
+      revision += 1
     }
   }
 
@@ -149,6 +152,7 @@ final class MediaList {
     let old = items[place]
     if old == item { return old }
     items[place] = item
+    if old.title != item.title { revision += 1 }
     if let at = similar.firstIndex(where: { $0.id == item.id }) { similar[at] = item }
     if query.byDay, let day = days.firstIndex(where: { $0.id == Self.day(of: item) }),
       let at = days[day].items.firstIndex(where: { $0.id == item.id })
@@ -188,6 +192,7 @@ final class MediaList {
     for item in kept { places[item.id] = places.count }
     items += kept
     similar = kept
+    revision += 1
   }
 
   // MARK: Order
@@ -197,6 +202,7 @@ final class MediaList {
     similar = []
     days = []
     places = [:]
+    revision += 1
     append(next)
   }
 
@@ -207,6 +213,7 @@ final class MediaList {
       places[item.id] = places.count
     }
     items += fresh
+    revision += 1
     guard query.byDay else { return }
     var days = days
     for item in fresh {
