@@ -3,8 +3,22 @@ import Foundation
 
 /// The blurred stand-in Studio sends with an item, a port of https://github.com/evanw/thumbhash (MIT).
 public enum ThumbHash {
-  /// A picture of up to 32 by 32 pixels from an item's `thumbhash`.
+  /// NSCache is safe from any thread.
+  nonisolated(unsafe) private static let made: NSCache<NSString, CGImage> = {
+    let made = NSCache<NSString, CGImage>()
+    made.countLimit = 1000
+    return made
+  }()
+
+  /// A picture of up to 32 by 32 pixels from an item's `thumbhash`, kept, as a view asks each time it draws.
   public static func image(_ base64: String) -> CGImage? {
+    if let kept = made.object(forKey: base64 as NSString) { return kept }
+    guard let image = decode(base64) else { return nil }
+    made.setObject(image, forKey: base64 as NSString)
+    return image
+  }
+
+  private static func decode(_ base64: String) -> CGImage? {
     guard let hash = Data(base64Encoded: base64).map(Array.init), hash.count >= 5 else { return nil }
     let head = Int(hash[0]) | Int(hash[1]) << 8 | Int(hash[2]) << 16
     let tail = Int(hash[3]) | Int(hash[4]) << 8

@@ -141,8 +141,6 @@ final class TilePicture {
   private var loading: Task<Void, Never>?
   private var shown: (id: Int, request: ImageRequest)?
 
-  private static let blurs = NSCache<NSString, CGImage>()
-
   func load(_ item: StoreMedia, pixels: Double, large: Bool = false, from images: ImagePipeline, show: @escaping (CGImage?) -> Void) {
     let id = item.shown.id
     let request = Self.request(item, pixels: pixels, large: large)
@@ -152,7 +150,7 @@ final class TilePicture {
     shown = (id, request)
     if let ready = images.cached(request) { return show(ready) }
     // A tile that only changed size keeps its picture until the sharper one comes.
-    if !same { show(item.thumbhash.flatMap(Self.blur)) }
+    if !same { show(item.thumbhash.flatMap(ThumbHash.image)) }
     loading = Task {
       if let image = try? await images.image(request), !Task.isCancelled {
         show(image)
@@ -170,13 +168,6 @@ final class TilePicture {
   static func request(_ item: StoreMedia, pixels: Double, large: Bool) -> ImageRequest {
     ImageRequest(
       media: item.shown.id, !large ? .thumb : item.kind == "video" ? .poster : .display, pixels: CGSize(width: pixels, height: pixels))
-  }
-
-  private static func blur(_ hash: String) -> CGImage? {
-    if let kept = blurs.object(forKey: hash as NSString) { return kept }
-    guard let made = ThumbHash.image(hash) else { return nil }
-    blurs.setObject(made, forKey: hash as NSString)
-    return made
   }
 }
 
