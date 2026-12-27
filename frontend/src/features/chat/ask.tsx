@@ -6,6 +6,7 @@ import { sendMessage, useAllowCall, useChatTools } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
+import { pickDraft } from "./current";
 import { toolLine, toolTitle } from "./tools";
 
 /** Chat's own tools, which show as part of the thread rather than as calls. */
@@ -41,7 +42,7 @@ export const Own = (props: {
 
 /**
  * A question the assistant asked, with its choices to press under it while it waits for the
- * answer; pressing one sends it as the person's message, which the thread then shows.
+ * answer; pressing one places it into the chat input box without submitting so it can be edited.
  */
 function Ask(props: { arguments?: string; conversation: string; answerable: boolean }) {
   const asked = createMemo(() => {
@@ -57,11 +58,6 @@ function Ask(props: { arguments?: string; conversation: string; answerable: bool
       return { question: "", choices: [] };
     }
   });
-  const [sending, setSending] = createSignal(false);
-  const answer = (choice: string) => {
-    setSending(true);
-    sendMessage(props.conversation, { content: choice }).catch(() => setSending(false));
-  };
   return (
     <div class="space-y-2">
       <Show when={asked().question}>{(question) => <Markdown text={question()} />}</Show>
@@ -73,8 +69,9 @@ function Ask(props: { arguments?: string; conversation: string; answerable: bool
                 size="sm"
                 variant="secondary"
                 class="rounded-full!"
-                disabled={sending()}
-                onClick={() => answer(choice())}
+                onClick={() =>
+                  pickDraft({ chat: props.conversation, text: choice(), seq: Date.now() })
+                }
               >
                 {choice()}
               </Button>
