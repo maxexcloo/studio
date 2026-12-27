@@ -166,7 +166,7 @@ Every plugin has a `plugins.<name>.enabled` switch (editable in Administration �
 | `dream`      | **On**  | `taste` | Idle-time image and video generation deck                                                 |
 | `push`       | **On**  | —       | Web Push notifications (generates its own keys in `data-dir`; needs HTTPS or `localhost`) |
 | `shares`     | **On**  | —       | Revocable public share links for gallery items and chats                                  |
-| `taste`      | **On**  | —       | Learnt taste profile and `Always` / `Never` Prompt Rules                                  |
+| `taste`      | **On**  | —       | Learnt taste profile and `Always` / `Never` rules                                         |
 | `civitai`    | Off     | —       | Browse Civitai, import media and install LoRAs                                            |
 | `cloud`      | Off     | —       | OpenAI-compatible cloud image, video, text and embedding gateways                         |
 | `mcp`        | Off     | —       | Streamable HTTP MCP server (`/mcp`) and outside MCP servers for Chat                      |

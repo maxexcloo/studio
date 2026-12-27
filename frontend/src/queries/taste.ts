@@ -130,7 +130,7 @@ export const useConfirmAvoid = () => {
     const dislikes = queryClient.getQueryData<TasteProfile>(key)?.preferences.dislikes;
     if (!dislikes) return;
     const ref = { kind: "words", id: phrase, never: true };
-    save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
+    return save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
   };
 };
 
