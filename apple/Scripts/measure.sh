@@ -14,7 +14,10 @@ log stream --style compact --predicate 'subsystem == "com.excloo.studio.meter"' 
 stream=$!
 sleep 1
 open -g -n "${app%/Contents*}" --args -ApplePersistenceIgnoreState YES -connect "$server" -meter-scroll YES "$@"
-sleep 28
+sleep 3
+id=$(pgrep -f "$app" | head -1)
+sleep 25
 kill "$stream"
-pkill -f "^$app" || true
-grep -o 'METER.*' "$log"
+pkill -f "$app" || true
+# Other copies of the app log here too.
+grep -F "[$id:" "$log" | grep -o 'METER.*'

@@ -27,14 +27,12 @@ struct ItemActionButton: View {
   var body: some View {
     switch action {
     case .like:
-      Button("Like", systemImage: item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") { session.rate(item, .star) }
-        .tint(item.liked ? .green : nil)
+      Button { session.rate(item, .star) } label: { mark("Like", "hand.thumbsup", on: item.liked, .green) }
         .accessibilityAddTraits(item.liked ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: item.liked)
         .help(item.liked ? "Undo Like" : "Like")
     case .dislike:
-      Button("Dislike", systemImage: item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") { session.rate(item, .hide) }
-        .tint(item.disliked ? .red : nil)
+      Button { session.rate(item, .hide) } label: { mark("Dislike", "hand.thumbsdown", on: item.disliked, .red) }
         .accessibilityAddTraits(item.disliked ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: item.disliked)
         .help(item.disliked ? "Undo Dislike" : "Dislike")
@@ -63,6 +61,14 @@ struct ItemActionButton: View {
     }
   }
 
+  private func mark(_ title: String, _ symbol: String, on: Bool, _ colour: Color) -> some View {
+    Label {
+      Text(title)
+    } icon: {
+      Image(systemName: on ? symbol + ".fill" : symbol).foregroundStyle(on ? AnyShapeStyle(colour) : AnyShapeStyle(.primary))
+    }
+  }
+
   private struct Shown: Equatable {
     let id: Int
     let upscale: Int?
@@ -80,21 +86,10 @@ struct ItemBar<Trailing: View>: View {
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 0) {
-        ForEach(actions.filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
-        trailing
-      }
-      .padding(.horizontal, 6)
+    ActionBar {
+      ForEach(actions.filter { $0.suits(item, in: session) }) { ItemActionButton(action: $0, item: item) }
+      trailing
     }
-    .scrollIndicators(.hidden)
-    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    .buttonStyle(BarButtonStyle())
-    .menuStyle(.button)
-    .labelStyle(BarLabelStyle())
-    .fixedSize(horizontal: false, vertical: true)
-    .clipShape(.capsule)
-    .glassEffect(.regular.interactive(), in: .capsule)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Actions")
   }
@@ -106,8 +101,30 @@ extension ItemBar where Trailing == EmptyView {
   }
 }
 
+/// Labelled buttons on glass, as wide as they are, scrolling sideways where they don't fit.
+struct ActionBar<Buttons: View>: View {
+  @ViewBuilder var buttons: Buttons
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      row
+      ScrollView(.horizontal) { row }
+        .scrollIndicators(.hidden)
+        .clipShape(.capsule)
+    }
+    .buttonStyle(BarButtonStyle())
+    .menuStyle(.button)
+    .labelStyle(BarLabelStyle())
+    .glassEffect(.regular, in: .capsule)
+  }
+
+  private var row: some View {
+    HStack(spacing: 0) { buttons }.padding(.horizontal, 6)
+  }
+}
+
 /// A symbol over its name, as a bar with room for a thumb shows each action.
-struct BarLabelStyle: LabelStyle {
+private struct BarLabelStyle: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(spacing: 3) {
       configuration.icon.font(.system(size: 19)).frame(height: 22)
@@ -119,10 +136,12 @@ struct BarLabelStyle: LabelStyle {
   }
 }
 
-struct BarButtonStyle: ButtonStyle {
+private struct BarButtonStyle: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundStyle(.tint)
-      .opacity(configuration.isPressed ? 0.5 : 1)
+      .foregroundStyle(.primary)
+      .opacity(configuration.isPressed || !enabled ? 0.4 : 1)
   }
 }

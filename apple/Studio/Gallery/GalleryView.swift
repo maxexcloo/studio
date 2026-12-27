@@ -29,6 +29,13 @@ struct GalleryView: View {
     let list = list
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
       .safeAreaBar(edge: .top, spacing: 0) { if root, selection == nil { views } }
+      .safeAreaBar(edge: .bottom) {
+        if selection != nil {
+          SelectionBar(list: list, selection: $selection) { deleting = $0 }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+      }
       .overlay { placeholder(list) }
       .navigationTitle(title)
       #if os(iOS)
@@ -53,7 +60,7 @@ struct GalleryView: View {
       .task(id: query) { await list.load() }
       .task(id: query.kind) { await count() }
       .refreshable { await list.reload() }
-      .sheet(isPresented: $filtering) { FilterView(query: $query) }
+      .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
       .confirmationDialog(
         deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),
         titleVisibility: .visible, presenting: deleting
@@ -107,7 +114,15 @@ struct GalleryView: View {
       ToolbarItem(placement: .principal) {
         Text(selection.isEmpty ? "Select Items" : "\(selection.count) Selected").font(.headline).monospacedDigit()
       }
-      ToolbarItemGroup(placement: actions) { SelectionActions(ids: selection.sorted(by: >), deleting: $deleting) }
+      ToolbarItem(placement: .primaryAction) {
+        Button(selection.count == list.items.count ? "Select None" : "Select All") {
+          if selection.count == list.items.count {
+            self.selection = []
+          } else {
+            Task { self.selection = await list.everything() }
+          }
+        }
+      }
     } else {
       if root {
         ToolbarItem(placement: titlePlacement) { kinds }
@@ -135,26 +150,15 @@ struct GalleryView: View {
     #endif
   }
 
-  private var actions: ToolbarItemPlacement {
-    #if os(iOS)
-      .bottomBar
-    #else
-      .primaryAction
-    #endif
-  }
-
-  private var compact: Bool {
-    #if os(iOS)
-      sizeClass == .compact
-    #else
-      false
-    #endif
-  }
-
   private var kinds: some View {
     Picker("Kind", selection: $query.kind) {
       ForEach(GalleryQuery.Kind.allCases) { kind in
-        if compact { Image(systemName: kind.symbol).accessibilityLabel(kind.title) } else { Text(kind.title) }
+        // Names leave no room for the rest beside iPad's tabs.
+        #if os(iOS)
+          Image(systemName: kind.symbol).accessibilityLabel(kind.title)
+        #else
+          Text(kind.title)
+        #endif
       }
     }
     .pickerStyle(.segmented)
@@ -168,7 +172,7 @@ struct GalleryView: View {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
-            Chip(title: scope.title, count: counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
+            Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope) { query.view = scope }
           }
           if !collections.isEmpty {
             Menu {
@@ -195,9 +199,13 @@ struct GalleryView: View {
         .padding(.leading, 12)
       }
       .scrollIndicators(.hidden)
+      // An action rather than a view, so it reads as text beside the filled views.
       Button("Select") { selection = [] }
+        .buttonStyle(.borderless)
+        .tint(.accentColor)
+        .fontWeight(.medium)
         .disabled(list.items.isEmpty)
-        .padding(.trailing, 12)
+        .padding(.horizontal, 12)
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
@@ -254,25 +262,6 @@ private struct Chip: View {
     }
     .tint(on ? .accentColor : .secondary)
     .accessibilityAddTraits(on ? .isSelected : [])
-  }
-}
-
-/// What a selection can have done to it.
-private struct SelectionActions: View {
-  @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
-  let ids: [Int]
-  @Binding var deleting: [Int]?
-
-  var body: some View {
-    Button("Like", systemImage: "hand.thumbsup") { Task { await session.rate(ids, .star) } }
-      .disabled(ids.isEmpty)
-    Button("Dislike", systemImage: "hand.thumbsdown") { Task { await session.rate(ids, .hide) } }
-      .disabled(ids.isEmpty)
-    Button("Add to Collection", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }
-      .disabled(ids.isEmpty)
-    Button("Delete", systemImage: "trash", role: .destructive) { deleting = ids }
-      .disabled(ids.isEmpty)
   }
 }
 

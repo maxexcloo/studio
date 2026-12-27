@@ -107,12 +107,9 @@ nonisolated enum Find: Identifiable, Equatable {
 /// A picture or clip as a site serves it, by addresses on Studio or elsewhere.
 nonisolated struct FindPicture: Equatable, Hashable {
   let thumbnail: String
-  /// The copy sized for a screen.
-  let full: String
-  /// A small silent copy of a clip, for a tile.
-  var clip: String?
-  /// A clip with its sound, for the viewer.
-  var stream: String?
+  private let file: String
+  private var sound: String?
+  private let civitai: Bool
   let video: Bool
   let width: Int
   let height: Int
@@ -124,6 +121,16 @@ nonisolated struct FindPicture: Equatable, Hashable {
   /// Width over height, unknown until the picture loads where the site doesn't say.
   var ratio: Double? { width > 0 && height > 0 ? Double(width) / Double(height) : nil }
 
+  /// The copy sized for a screen.
+  var full: String { video ? thumbnail : civitai ? rendition("width=\(min(width > 0 ? width : 1600, 1600)),optimized=true") : file }
+  /// A small silent copy of a clip, for a tile.
+  var clip: String? { !video ? nil : civitai ? rendition("transcode=true,width=450") : file }
+  /// A clip with its sound, for the viewer.
+  var stream: String? { !video ? nil : civitai ? rendition("transcode=true,width=1080") : sound ?? file }
+
+  /// Civitai takes a rendition's options as one part of the path, where its original's stand.
+  private func rendition(_ options: String) -> String { file.replacing("/original=true/", with: "/\(options)/") }
+
   init(_ item: CivitaiItem) {
     self.init(url: item.url, thumbnail: item.thumbnail, video: item.kind == "video", width: item.width, height: item.height)
     seconds = item.duration
@@ -134,24 +141,15 @@ nonisolated struct FindPicture: Equatable, Hashable {
     self.init(url: image.url, thumbnail: image.thumbnail, video: image.type == "video", width: image.width, height: image.height)
   }
 
-  /// Civitai takes a rendition's options as one part of the path, where its original's stand.
   private init(url: String, thumbnail: String, video: Bool, width: Int, height: Int) {
-    func rendition(_ options: String) -> String { url.replacing("/original=true/", with: "/\(options)/") }
-    self.thumbnail = thumbnail
-    self.video = video
-    self.width = width
-    self.height = height
-    full = video ? thumbnail : rendition("width=\(min(width > 0 ? width : 1600, 1600)),optimized=true")
-    clip = video ? rendition("transcode=true,width=450") : nil
-    stream = video ? rendition("transcode=true,width=1080") : nil
+    (self.thumbnail, self.video, self.width, self.height) = (thumbnail, video, width, height)
+    (file, civitai) = (url, true)
   }
 
   init(_ media: RedditPostMedia) {
     thumbnail = media.thumbnail
     video = media.kind == "video"
-    full = video ? media.thumbnail : media.file
-    clip = video ? media.file : nil
-    stream = video ? media.stream ?? media.file : nil
+    (file, sound, civitai) = (media.file, media.stream, false)
     width = media.width ?? 0
     height = media.height ?? 0
     caption = media.caption

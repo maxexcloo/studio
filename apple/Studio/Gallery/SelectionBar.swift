@@ -1,0 +1,96 @@
+import StudioKit
+import SwiftUI
+
+/// What can be done to the items chosen, in the order every screen shows an item's actions.
+struct SelectionBar: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let list: MediaList
+  @Binding var selection: Set<Int>?
+  let delete: ([Int]) -> Void
+
+  private var ids: [Int] { (selection ?? []).sorted(by: >) }
+  private var items: [StoreMedia] { ids.compactMap(list.item) }
+
+  var body: some View {
+    let items = items
+    let ids = ids
+    // What works on the items rather than their IDs waits until they are all loaded.
+    let loaded = !items.isEmpty && items.count == ids.count
+    let liked = loaded && items.allSatisfy(\.liked)
+    let disliked = loaded && items.allSatisfy(\.disliked)
+    ActionBar {
+      Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { rate(liked ? .neutral : .star) }
+      Button("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") { rate(disliked ? .neutral : .hide) }
+      if list.query.kind == .image {
+        Button("Edit", systemImage: "paintbrush") { edit(items) }.disabled(!loaded || items.count > 8)
+      }
+      let engines = items.first.map(session.upscalers) ?? []
+      if list.query.kind != .audio, !engines.isEmpty {
+        Menu("Upscale", systemImage: "arrow.up.left.and.arrow.down.right") {
+          ForEach(engines, id: \.id) { engine in Button(engine.name) { upscale(items, with: engine) } }
+        }
+        .disabled(!loaded)
+      }
+      if list.query.kind == .image, session.offers(.comparisons) {
+        Button("Compare", systemImage: "rectangle.split.2x1") { compare(ids) }.disabled(!loaded || ids.count < 2)
+      }
+      if list.query.kind != .audio, session.has(plugin: "chat") {
+        Button("Chat", systemImage: "bubble.left.and.bubble.right") {
+          selection = nil
+          router.open(.newChat(ChatStart(pictures: ids)))
+        }
+        .disabled(ids.isEmpty || ids.count > 100)
+      }
+      Button("Collect", systemImage: "folder.badge.plus") { router.sheet = .collections(ids) }.disabled(ids.isEmpty)
+      if let collection = list.query.view.collection {
+        Button("Remove", systemImage: "folder.badge.minus") { remove(ids, from: collection) }.disabled(ids.isEmpty)
+      }
+      ShareLink(items: items.map { MediaFile(item: $0, client: session.account.client) }) { SharePreview($0.name) }
+        .disabled(!loaded)
+      if items.isEmpty || items.contains(where: session.canSave) {
+        Button("Save", systemImage: "square.and.arrow.down") { session.save(items) }.disabled(!loaded)
+      }
+      Button("Delete", systemImage: "trash", role: .destructive) { delete(ids) }.disabled(ids.isEmpty)
+    }
+  }
+
+  private func rate(_ rating: GalleryQuery.Rating) {
+    let ids = ids
+    Task { await session.rate(ids, rating) }
+  }
+
+  private func edit(_ items: [StoreMedia]) {
+    var draft = Draft()
+    draft.references = items.enumerated().map { Draft.Reference(item: $1.id, role: .reference, index: $0) }
+    selection = nil
+    router.sheet = .composer(.draft(.image, draft))
+  }
+
+  private func upscale(_ items: [StoreMedia], with engine: QueueUpscaleEngine) {
+    let size = UpscaleSize(session.catalogue.preferences?.upscaleSize)
+    selection = nil
+    Task { for item in items { await session.upscale(item, with: engine, to: size) } }
+  }
+
+  private func compare(_ ids: [Int]) {
+    Task {
+      await session.perform {
+        let made = try await session.send(API.postCompareComparisons(body: CompareRunInputInput(mediaIds: ids, prompt: "")))
+        selection = nil
+        router.open(.comparison(made.id))
+      }
+    }
+  }
+
+  private func remove(_ ids: [Int], from collection: String) {
+    Task {
+      await session.perform {
+        _ = try await session.send(
+          API.deleteGalleryCollectionsMedia(collection: collection, body: HttpapiCollectionMediaFormInput(ids: ids)))
+        list.remove(Set(ids))
+        selection = []
+      }
+    }
+  }
+}

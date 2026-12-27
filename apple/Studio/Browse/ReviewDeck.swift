@@ -9,41 +9,12 @@ struct ReviewDeck: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   let query: FindQuery
 
-  private enum Verdict {
-    case skip, dislike, like
-
-    var stamp: String {
-      switch self {
-      case .skip: "Skipped."
-      case .dislike: "Not This."
-      case .like: "Liked."
-      }
-    }
-    var tint: Color {
-      switch self {
-      case .skip: .orange
-      case .dislike: .red
-      case .like: .green
-      }
-    }
-
-    /// What letting go of a card would say of it.
-    init?(_ move: CGSize, past: Double) {
-      if move.height > past, move.height > abs(move.width) {
-        self = .like
-      } else if abs(move.width) > past {
-        self = move.width > 0 ? .skip : .dislike
-      } else {
-        return nil
-      }
-    }
-  }
+  private typealias Verdict = DeckMotion.Verdict
 
   @State private var judged: [(find: Find, verdict: Verdict)] = []
   @State private var ids: Set<Find.ID> = []
   @State private var revived: [Find] = []
-  @State private var move = CGSize.zero
-  @State private var leaving: Verdict?
+  @State private var motion = DeckMotion()
   @State private var bare = false
   @State private var details = false
   @State private var filled: Find?
@@ -68,11 +39,7 @@ struct ReviewDeck: View {
             ForEach(cards.prefix(3).reversed()) { find in
               let front = find.id == top.id
               card(find, front: front, in: space.size)
-                .offset(front ? move : .zero)
-                .rotationEffect(front && !still ? .degrees(move.width / 30) : .zero)
-                .scaleEffect(front ? 1 : 0.96)
-                // The next shows as the top one leaves, so a tall one never frames a wide one.
-                .opacity(front ? 1 : find.id == cards.dropFirst().first?.id ? min(1, hypot(move.width, move.height) / 120) : 0)
+                .modifier(Dealt(motion: motion, place: front ? .top : find.id == cards.dropFirst().first?.id ? .next : .later, still: still))
                 .allowsHitTesting(front)
                 .accessibilityHidden(!front)
             }
@@ -174,7 +141,7 @@ struct ReviewDeck: View {
       .overlay {
         if front, picture.video, !details, let asset = session.clip(picture.stream ?? picture.clip ?? "") { ClipView(asset: asset) }
       }
-      .overlay(alignment: .top) { if front, let verdict = leaving ?? Verdict(move, past: 40) { stamp(verdict) } }
+      .overlay(alignment: .top) { if front { Stamp(motion: motion) } }
       .overlay(alignment: .bottomTrailing) {
         if find.pictures.count > 1 {
           Label("\(find.pictures.count)", systemImage: "square.on.square").labelStyle(.titleAndIcon).font(.caption.bold()).foregroundStyle(.white)
@@ -191,18 +158,8 @@ struct ReviewDeck: View {
       .accessibilityAction(named: "Skip") { judge(find, .skip) }
   }
 
-  private func stamp(_ verdict: Verdict) -> some View {
-    Text(verdict.stamp)
-      .font(.title2.bold())
-      .foregroundStyle(.white)
-      .padding(.horizontal, 18)
-      .padding(.vertical, 8)
-      .background(verdict.tint.opacity(0.85), in: .capsule)
-      .padding(20)
-  }
-
   private func actions(_ find: Find) -> some View {
-    FindBar {
+    ActionBar {
       Button("Dislike", systemImage: "hand.thumbsdown") { judge(find, .dislike) }.tint(.red)
       Button("Like", systemImage: "hand.thumbsup") { judge(find, .like) }.tint(.green)
       Button("Skip", systemImage: "arrow.right") { judge(find, .skip) }.tint(.orange)
@@ -215,34 +172,31 @@ struct ReviewDeck: View {
 
   @ViewBuilder private func more(_ find: Find) -> some View {
     Section {
-      if find.pictures.first?.video == false { Button("Animate…", systemImage: "film") { Task { await browse.animate(find) } } }
-      Button("Edit…", systemImage: "paintbrush") { Task { await browse.edit(find) } }
-      Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
       if find.prompt != nil { Button("Use Prompt", systemImage: "text.quote") { Task { await browse.usePrompt(find) } } }
     }
-    Section { FindKeeping(find: find) }
-    Section {
-      FindFollows(find: find)
-      FindDislikes(find: find, others: true)
-    }
-    Section { FindSource(find: find) }
+    let rows = FindRows(session: session, finds: [find])
+    MenuGroups(groups: [rows.keeping, rows.follows + rows.dislikesOthers, rows.source].filter { !$0.isEmpty }.map { MenuGroup(rows: $0) })
   }
 
   // MARK: Judging
 
   private func drag(_ find: Find, in space: CGSize) -> some Gesture {
     DragGesture(minimumDistance: 12)
-      .onChanged { if leaving == nil { move = $0.translation } }
+      .onChanged { value in
+        if motion.leaving != nil { return }
+        if motion.move == .zero { Meter.watch("Deck swipe") }
+        motion.drag(value.translation)
+      }
       .onEnded { value in
-        guard leaving == nil else { return }
+        guard motion.leaving == nil else { return }
         let thrown = value.predictedEndTranslation
         if thrown.height < -240, abs(thrown.width) < 160 {
-          withAnimation(.snappy) { move = .zero }
+          withAnimation(.snappy) { motion.drag(.zero) }
           details = true
         } else if let verdict = Verdict(thrown, past: min(space.width, 500) * 0.45) {
           judge(find, verdict)
         } else {
-          withAnimation(.snappy) { move = .zero }
+          withAnimation(.snappy) { motion.drag(.zero) }
         }
       }
   }
@@ -255,19 +209,19 @@ struct ReviewDeck: View {
 
   /// Sends the card off, then deals the next.
   private func judge(_ find: Find, _ verdict: Verdict) {
-    guard leaving == nil else { return }
-    leaving = verdict
+    guard motion.leaving == nil else { return }
+    (motion.leaving, motion.verdict) = (verdict, verdict)
     withAnimation(still ? nil : .easeIn(duration: 0.2)) {
       switch verdict {
-      case .skip: move = CGSize(width: 1000, height: move.height)
-      case .dislike: move = CGSize(width: -1000, height: move.height)
-      case .like: move = CGSize(width: move.width, height: 1200)
+      case .skip: motion.move = CGSize(width: 1000, height: motion.move.height)
+      case .dislike: motion.move = CGSize(width: -1000, height: motion.move.height)
+      case .like: motion.move = CGSize(width: motion.move.width, height: 1200)
       }
     } completion: {
       judged.append((find, verdict))
       ids.insert(find.id)
       revived.removeAll { $0.id == find.id }
-      (move, leaving) = (.zero, nil)
+      motion.settle()
       switch verdict {
       case .skip: break
       case .dislike: browse.hides(find.site).hide([find.hideables[0]], quiet: true)
@@ -277,7 +231,7 @@ struct ReviewDeck: View {
   }
 
   private func undo() {
-    guard leaving == nil, let last = judged.popLast() else { return }
+    guard motion.leaving == nil, let last = judged.popLast() else { return }
     ids.remove(last.find.id)
     withAnimation(.snappy) { revived.insert(last.find, at: 0) }
     switch last.verdict {
@@ -303,5 +257,84 @@ struct ReviewDeck: View {
       if !Task.isCancelled { filled = full }
     }
     await warmed
+  }
+}
+
+/// Where the top card is under a finger, apart from the deck so a drag redraws nothing else.
+@Observable private final class DeckMotion {
+  enum Verdict {
+    case skip, dislike, like
+
+    var stamp: String {
+      switch self {
+      case .skip: "Skipped."
+      case .dislike: "Not This."
+      case .like: "Liked."
+      }
+    }
+    var tint: Color {
+      switch self {
+      case .skip: .orange
+      case .dislike: .red
+      case .like: .green
+      }
+    }
+
+    /// What letting go of a card would say of it.
+    init?(_ move: CGSize, past: Double) {
+      if move.height > past, move.height > abs(move.width) {
+        self = .like
+      } else if abs(move.width) > past {
+        self = move.width > 0 ? .skip : .dislike
+      } else {
+        return nil
+      }
+    }
+  }
+
+  var move = CGSize.zero
+  /// What letting go now would say, and what a card on its way out said.
+  var verdict: Verdict?
+  var leaving: Verdict?
+
+  func drag(_ to: CGSize) {
+    move = to
+    let next = Verdict(to, past: 40)
+    if next != verdict { verdict = next }
+  }
+
+  func settle() { (move, verdict, leaving) = (.zero, nil, nil) }
+}
+
+private struct Dealt: ViewModifier {
+  enum Place { case top, next, later }
+  let motion: DeckMotion
+  let place: Place
+  let still: Bool
+
+  func body(content: Content) -> some View {
+    let move = place == .later ? .zero : motion.move
+    content
+      .offset(place == .top ? move : .zero)
+      .rotationEffect(place == .top && !still ? .degrees(move.width / 30) : .zero)
+      .scaleEffect(place == .top ? 1 : 0.96)
+      // The next shows as the top one leaves, so a tall one never frames a wide one.
+      .opacity(place == .top ? 1 : min(1, hypot(move.width, move.height) / 120))
+  }
+}
+
+private struct Stamp: View {
+  let motion: DeckMotion
+
+  var body: some View {
+    if let verdict = motion.verdict {
+      Text(verdict.stamp)
+        .font(.title2.bold())
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(verdict.tint.opacity(0.85), in: .capsule)
+        .padding(20)
+    }
   }
 }

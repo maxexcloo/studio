@@ -1,41 +1,45 @@
 import StudioKit
 import SwiftUI
 
-/// A tile that opens its find, or in a feed a card with its name and actions under it.
+/// A find as a card with its name and actions under it, or as words where it has no picture.
 struct FindCell: View {
   @Environment(Session.self) private var session
-  @Environment(\.zoomSpace) private var space
   let find: Find
   let size: CGSize
+  /// What the card adds under its picture, or nothing where it is a tile among tiles.
   let footer: Double
   let playing: Bool
   let badges: Bool
-  let captions: Bool
   let query: FindQuery
   @Binding var selection: Set<Find.ID>?
 
   var body: some View {
     let browse = session.browse
     VStack(spacing: 0) {
-      if footer > 0, find.pictures.isEmpty {
-        Button(action: open) { words(browse) }.buttonStyle(.plain).accessibilityIdentifier("find")
-      } else {
       Button(action: open) {
-        FindTile(
-          find: find, size: CGSize(width: size.width, height: size.height - footer), marks: browse.marks(find), playing: playing,
-          badges: badges, captions: captions, headed: footer == 0, selected: selection.map { $0.contains(find.id) }
-        )
-        .equatable()
+        if find.pictures.isEmpty { words(browse) } else { tile(browse) }
       }
       .buttonStyle(.plain)
-      .opensFind(find.id, in: space)
       .accessibilityIdentifier("find")
-      }
       if footer > 0 { card(browse).frame(height: find.pictures.isEmpty ? 48 : footer) }
     }
-    .background { if footer > 0 { Rectangle().fill(.background.secondary) } }
+    .background { Rectangle().fill(footer > 0 ? AnyShapeStyle(.background.secondary) : AnyShapeStyle(.quinary)) }
     .clipShape(.rect(cornerRadius: footer > 0 ? 14 : 0))
-    .contextMenu { FindMenu(find: find) { selection = [find.id] } }
+  }
+
+  private func tile(_ browse: BrowseStore) -> some View {
+    let marks = browse.marks(find)
+    let size = CGSize(width: size.width, height: size.height - footer)
+    return FindTile(
+      find: find, size: size, marks: marks, playing: playing,
+      look: .init(badges: badges, captions: false, selected: selection.map { $0.contains(find.id) })
+    )
+    .frame(width: size.width, height: size.height)
+    .contentShape(.rect)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(find.label)
+    .accessibilityValue(marks.value(of: find))
+    .accessibilityAddTraits(selection?.contains(find.id) == true ? [.isImage, .isButton, .isSelected] : [.isImage, .isButton])
   }
 
   private func open() {
@@ -57,12 +61,13 @@ struct FindCell: View {
         }
       }
       Text(find.byline).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      if footer == 0, let status = browse.marks(find).status { Text(status).font(.caption.weight(.semibold)).foregroundStyle(.green) }
       if case .post(let post) = find, let text = browse.excerpt(post) { Text(text).font(.footnote).foregroundStyle(.secondary) }
       Spacer(minLength: 0)
     }
     .multilineTextAlignment(.leading)
     .padding([.horizontal, .top], 12)
-    .frame(width: size.width, height: size.height - 48, alignment: .topLeading)
+    .frame(width: size.width, height: size.height - (footer > 0 ? 48 : 0), alignment: .topLeading)
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(selection?.contains(find.id) == true ? .isSelected : [])
@@ -137,25 +142,6 @@ extension View {
   }
 }
 
-/// Actions in view at the foot of a screen, scrolling sideways where they don't fit.
-struct FindBar<Content: View>: View {
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    ScrollView(.horizontal) { HStack(spacing: 0) { content }.padding(.horizontal, 6) }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .buttonStyle(BarButtonStyle())
-      .menuStyle(.button)
-      .labelStyle(BarLabelStyle())
-      .fixedSize(horizontal: false, vertical: true)
-      .clipShape(.capsule)
-      .glassEffect(.regular.interactive(), in: .capsule)
-      .accessibilityElement(children: .contain)
-      .accessibilityLabel("Actions")
-  }
-}
-
 extension View {
   /// Lists a selection's actions at the foot of a listing in place of the tabs.
   func selects(_ selection: Binding<Set<Find.ID>?>, in list: FindList) -> some View { modifier(Selecting(list: list, selection: selection)) }
@@ -170,7 +156,7 @@ private struct Selecting: ViewModifier {
     content
       .overlay(alignment: .bottom) {
         if selection != nil {
-          FindBar { FindSelectionActions(list: list, selection: $selection) }.padding(12).transition(.move(edge: .bottom).combined(with: .opacity))
+          ActionBar { FindSelectionActions(list: list, selection: $selection) }.padding(12).transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }
       .animation(.snappy, value: selection == nil)
@@ -217,8 +203,10 @@ private struct FindSelectionActions: View {
       }
       Button("Import", systemImage: "square.and.arrow.down") { Task { await importAll(finds) } }
         .disabled(finds.allSatisfy { $0.pictures.isEmpty })
-      Menu("Collect", systemImage: "folder.badge.plus") { if !finds.isEmpty { FindLikes(finds: finds) } }
-      if session.has(plugin: "dream") { ProjectMenu(finds: finds, title: "Project") }
+      Menu("Collect", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).likes) } }
+      if session.has(plugin: "dream") {
+        Menu("Project", systemImage: "folder.badge.plus") { if !finds.isEmpty { MenuGroups(groups: FindRows(session: session, finds: finds).projects) } }
+      }
     }
     .disabled(finds.isEmpty)
   }
@@ -354,8 +342,25 @@ struct PlacesLabel: View {
   var body: some View {
     HStack(spacing: 4) {
       Text(title).font(.headline).lineLimit(1)
-      Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+      #if os(iOS)
+        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+      #endif
     }
     .foregroundStyle(.primary)
+  }
+}
+
+extension LabelStyle where Self == ToolbarLabelStyle {
+  /// Names a toolbar's tools on a Mac, whose window has room for them.
+  static var toolbar: ToolbarLabelStyle { ToolbarLabelStyle() }
+}
+
+struct ToolbarLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    #if os(macOS)
+      Label(configuration).labelStyle(.titleAndIcon)
+    #else
+      Label(configuration)
+    #endif
   }
 }

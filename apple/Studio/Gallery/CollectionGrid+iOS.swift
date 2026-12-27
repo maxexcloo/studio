@@ -1,0 +1,435 @@
+#if os(iOS)
+  import StudioKit
+  import SwiftUI
+
+  struct CollectionGrid: UIViewRepresentable {
+    let sections: [GridSection]
+    let list: MediaList
+    let session: Session
+    let columns: Int
+    let insets: EdgeInsets
+    @Binding var selection: Set<Int>?
+    let resize: (Int) -> Void
+    let place: ((id: Int, frame: CGRect)) -> Void
+    let open: (StoreMedia) -> Void
+    let menu: (StoreMedia) -> [MenuGroup]
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> UICollectionView { context.coordinator.make() }
+
+    func updateUIView(_ view: UICollectionView, context: Context) {
+      context.coordinator.refresh = context.environment.refresh
+      context.coordinator.update(to: self)
+    }
+
+    final class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDataSourcePrefetching {
+      var grid: CollectionGrid
+      var refresh: RefreshAction?
+      private var view: UICollectionView!
+      private let layout = UICollectionViewFlowLayout()
+      private var source: UICollectionViewDiffableDataSource<GridSection.Heading?, Int>!
+      private var ids: [[Int]] = []
+      private var headings: [GridSection.Heading?] = []
+      private var focus: Int?
+      private var ahead: [Int: Task<Void, Never>] = [:]
+      private var pinched = 0
+
+      init(_ grid: CollectionGrid) { self.grid = grid }
+
+      func make() -> UICollectionView {
+        layout.minimumInteritemSpacing = GridSection.gap
+        layout.minimumLineSpacing = GridSection.gap
+        view = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        view.backgroundColor = .clear
+        view.contentInsetAdjustmentBehavior = .never
+        view.alwaysBounceVertical = true
+        view.allowsMultipleSelectionDuringEditing = true
+        view.delegate = self
+        view.dragDelegate = self
+        view.prefetchDataSource = self
+        view.accessibilityIdentifier = "gallery"
+        let pull = UIRefreshControl()
+        pull.addAction(UIAction { [weak self] _ in self?.reload() }, for: .valueChanged)
+        view.refreshControl = pull
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch)))
+
+        let picture = UICollectionView.CellRegistration<TileCell, Int> { [weak self] cell, _, id in self?.fill(cell, with: id) }
+        let sound = UICollectionView.CellRegistration<UICollectionViewCell, Int> { [weak self] cell, _, id in self?.fill(cell, with: id) }
+        source = UICollectionViewDiffableDataSource(collectionView: view) { [weak self] view, path, id in
+          self?.grid.list.item(id)?.kind == "audio"
+            ? view.dequeueConfiguredReusableCell(using: sound, for: path, item: id)
+            : view.dequeueConfiguredReusableCell(using: picture, for: path, item: id)
+        }
+        let heading = UICollectionView.SupplementaryRegistration<Heading>(elementKind: UICollectionView.elementKindSectionHeader) {
+          [weak self] heading, _, path in heading.title.text = self?.headings[path.section]?.title
+        }
+        source.supplementaryViewProvider = { view, _, path in view.dequeueConfiguredReusableSupplementary(using: heading, for: path) }
+        return view
+      }
+
+      private var side: Double { layout.itemSize.width }
+      private var pixels: Double { side * view.traitCollection.displayScale }
+
+      private func fill(_ cell: UICollectionViewCell, with id: Int) {
+        guard let item = grid.list.item(id) else { return }
+        if let cell = cell as? TileCell {
+          cell.show(item, pixels: pixels, images: grid.session.account.images)
+        } else {
+          let size = CGSize(width: side, height: side)
+          let session = grid.session
+          cell.configurationUpdateHandler = { cell, state in
+            cell.contentConfiguration = UIHostingConfiguration {
+              MediaTile(item: item, size: size, selected: state.isEditing ? state.isSelected : nil).environment(session)
+            }
+            .margins(.all, 0)
+          }
+          cell.accessibilityLabel = item.label
+        }
+      }
+
+      func update(to grid: CollectionGrid) {
+        self.grid = grid
+        let insets = UIEdgeInsets(
+          top: grid.insets.top, left: grid.insets.leading, bottom: grid.insets.bottom, right: grid.insets.trailing)
+        if view.contentInset != insets {
+          let top = view.contentOffset.y <= -view.contentInset.top + 1
+          view.contentInset = insets
+          view.verticalScrollIndicatorInsets = UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0)
+          if top { view.contentOffset.y = -insets.top }
+        }
+        resize()
+        show()
+        select()
+        if grid.list.focus != focus {
+          focus = grid.list.focus
+          if let focus { reveal(focus) }
+        }
+      }
+
+      private var width = 0.0
+      private var columns = 0
+
+      private func resize() {
+        let width = view.bounds.width - view.contentInset.left - view.contentInset.right
+        guard width > 0 else {
+          // The first update comes before the view has a size.
+          DispatchQueue.main.async { [weak self] in
+            guard let self, view.bounds.width > 0 else { return }
+            resize()
+          }
+          return
+        }
+        guard width != self.width || grid.columns != columns else { return }
+        let animated = self.width == width
+        (self.width, columns) = (width, grid.columns)
+        let scale = view.traitCollection.displayScale
+        let side = ((width - GridSection.gap * Double(columns - 1)) / Double(columns) * scale).rounded(.down) / scale
+        let apply = { [self] in
+          layout.itemSize = CGSize(width: side, height: side)
+          view.layoutIfNeeded()
+        }
+        if animated, !UIAccessibility.isReduceMotionEnabled {
+          UIView.animate(springDuration: 0.35, bounce: 0) { apply() }
+        } else {
+          apply()
+        }
+        for path in view.indexPathsForVisibleItems { refill(path) }
+      }
+
+      private func refill(_ path: IndexPath) {
+        if let id = source.itemIdentifier(for: path), let cell = view.cellForItem(at: path) { fill(cell, with: id) }
+      }
+
+      private func show() {
+        let next = grid.sections.map { $0.items.map(\.id) }
+        let nextHeadings = grid.sections.map(\.heading)
+        guard next != ids || nextHeadings != headings else {
+          for path in view.indexPathsForVisibleItems { refill(path) }
+          return
+        }
+        let before = ids.reduce(0) { $0 + $1.count }
+        let after = next.reduce(0) { $0 + $1.count }
+        // A few coming or going move; a page added at the end, or another list, just shows.
+        let moves = before > 0 && after > 0 && abs(after - before) < 30 && !UIAccessibility.isReduceMotionEnabled
+        (ids, headings) = (next, nextHeadings)
+        var snapshot = NSDiffableDataSourceSnapshot<GridSection.Heading?, Int>()
+        for (index, items) in next.enumerated() {
+          snapshot.appendSections([nextHeadings[index]])
+          snapshot.appendItems(items, toSection: nextHeadings[index])
+        }
+        if moves { source.apply(snapshot) } else { source.applySnapshotUsingReloadData(snapshot) }
+      }
+
+      private func select() {
+        let editing = grid.selection != nil
+        if view.isEditing != editing { view.isEditing = editing }
+        let chosen = grid.selection ?? []
+        let now = Set((view.indexPathsForSelectedItems ?? []).compactMap(source.itemIdentifier))
+        guard chosen != now else { return }
+        for id in now.subtracting(chosen) { source.indexPath(for: id).map { view.deselectItem(at: $0, animated: false) } }
+        for id in chosen.subtracting(now) { source.indexPath(for: id).map { view.selectItem(at: $0, animated: false, scrollPosition: []) } }
+      }
+
+      /// Keeps the item the viewer shows in view, so closing returns to its tile.
+      private func reveal(_ id: Int) {
+        guard let path = source.indexPath(for: id), let frame = layout.layoutAttributesForItem(at: path)?.frame else { return }
+        let seen = view.bounds.inset(by: view.contentInset)
+        if !seen.contains(frame) {
+          view.scrollToItem(at: path, at: .centeredVertically, animated: false)
+          view.layoutIfNeeded()
+        }
+        mark(path)
+      }
+
+      private func mark(_ path: IndexPath) {
+        guard let id = source.itemIdentifier(for: path), let frame = layout.layoutAttributesForItem(at: path)?.frame else { return }
+        let place = grid.place
+        let at = view.convert(frame, to: view.superview)
+        DispatchQueue.main.async { place((id, at)) }
+      }
+
+      private func reload() {
+        Task {
+          await refresh?()
+          view.refreshControl?.endRefreshing()
+        }
+      }
+
+      // MARK: Touch
+
+      func collectionView(_ view: UICollectionView, didHighlightItemAt path: IndexPath) {
+        // Before the tap lands, so the viewer has a tile to open out of.
+        if !view.isEditing { mark(path) }
+      }
+
+      func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
+        guard let id = source.itemIdentifier(for: path) else { return }
+        if view.isEditing {
+          grid.selection?.insert(id)
+        } else {
+          view.deselectItem(at: path, animated: false)
+          if let item = grid.list.item(id) { grid.open(item) }
+        }
+      }
+
+      func collectionView(_ view: UICollectionView, didDeselectItemAt path: IndexPath) {
+        if view.isEditing, let id = source.itemIdentifier(for: path) { grid.selection?.remove(id) }
+      }
+
+      func collectionView(_ view: UICollectionView, shouldBeginMultipleSelectionInteractionAt path: IndexPath) -> Bool { true }
+
+      func collectionView(_ view: UICollectionView, didBeginMultipleSelectionInteractionAt path: IndexPath) {
+        if grid.selection == nil { grid.selection = [] }
+      }
+
+      func collectionView(
+        _ view: UICollectionView, contextMenuConfigurationForItemsAt paths: [IndexPath], point: CGPoint
+      ) -> UIContextMenuConfiguration? {
+        guard let path = paths.first, let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+          guard let self else { return nil }
+          return MenuGroup.menu(grid.menu(item)) { [weak self] in self?.share($0, from: path) }
+        })
+      }
+
+      private func share(_ file: MediaFile, from path: IndexPath) {
+        let sheet = UIActivityViewController(activityItemsConfiguration: UIActivityItemsConfiguration(itemProviders: [file.provider]))
+        sheet.popoverPresentationController?.sourceView = view.cellForItem(at: path) ?? view
+        var top = view.window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        top?.present(sheet, animated: true)
+      }
+
+      func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at path: IndexPath) -> [UIDragItem] {
+        drag(path)
+      }
+
+      func collectionView(
+        _ view: UICollectionView, itemsForAddingTo session: UIDragSession, at path: IndexPath, point: CGPoint
+      ) -> [UIDragItem] { drag(path) }
+
+      private func drag(_ path: IndexPath) -> [UIDragItem] {
+        guard let id = source.itemIdentifier(for: path), let item = grid.list.item(id) else { return [] }
+        return [UIDragItem(itemProvider: MediaFile(item: item, client: grid.session.account.client).provider)]
+      }
+
+      @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
+        if gesture.state == .began { pinched = columns }
+        guard gesture.state == .changed else { return }
+        let next = GridOptions.clamp(Int((Double(pinched) / gesture.scale).rounded()))
+        if next != columns { grid.resize(next) }
+      }
+
+      // MARK: Scrolling
+
+      func collectionView(_ view: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt path: IndexPath) {
+        if let id = source.itemIdentifier(for: path) { grid.list.reached(id) }
+      }
+
+      func collectionView(
+        _ view: UICollectionView, layout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int
+      ) -> CGSize {
+        guard headings.indices.contains(section), headings[section] != nil else { return .zero }
+        return CGSize(width: width, height: UIFontMetrics(forTextStyle: .headline).scaledValue(for: GridSection.height))
+      }
+
+      func collectionView(_ view: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
+        let items = paths.compactMap(source.itemIdentifier).compactMap(grid.list.item)
+        guard let first = items.first else { return }
+        let size = CGSize(width: pixels, height: pixels)
+        let requests = items.map { ImageRequest(media: $0.shown.id, .thumb, pixels: size) }
+        let images = grid.session.account.images
+        ahead[first.id] = Task { [weak self] in
+          await images.prefetch(requests)
+          self?.ahead[first.id] = nil
+        }
+      }
+
+      func collectionView(_ view: UICollectionView, cancelPrefetchingForItemsAt paths: [IndexPath]) {
+        for id in paths.compactMap(source.itemIdentifier) { ahead.removeValue(forKey: id)?.cancel() }
+      }
+    }
+  }
+
+  private final class Heading: UICollectionReusableView {
+    let title = UILabel()
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      title.font = .preferredFont(forTextStyle: .headline)
+      title.adjustsFontForContentSizeCategory = true
+      title.accessibilityTraits = .header
+      addSubview(title)
+    }
+
+    required init?(coder: NSCoder) { fatalError("made in code") }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      title.frame = bounds.inset(by: UIEdgeInsets(top: 8, left: 12, bottom: 0, right: 12))
+    }
+  }
+
+  /// One picture's tile, reused as the grid scrolls.
+  private final class TileCell: UICollectionViewCell {
+    private let picture = UIImageView()
+    private let loader = TilePicture()
+    private lazy var mark = badge(UIImageView())
+    private lazy var length = badge(UILabel())
+    private lazy var pile = badge(UILabel())
+    private lazy var shade = UIView()
+    private lazy var tick = badge(UIImageView())
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      picture.contentMode = .scaleAspectFill
+      picture.clipsToBounds = true
+      picture.backgroundColor = .quaternarySystemFill
+      picture.isAccessibilityElement = false
+      contentView.addSubview(picture)
+      isAccessibilityElement = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("made in code") }
+
+    override func prepareForReuse() {
+      super.prepareForReuse()
+      loader.clear()
+    }
+
+    func show(_ item: StoreMedia, pixels: Double, images: ImagePipeline) {
+      loader.load(item, pixels: pixels, from: images) { [picture] in picture.image = $0.map { UIImage(cgImage: $0) } }
+      let rated = item.liked || item.disliked
+      if rated {
+        mark.image = item.liked ? Self.liked : Self.disliked
+        mark.sizeToFit()
+      }
+      set(mark, shown: rated)
+      if let text = item.length { write(text, on: length) }
+      set(length, shown: item.length != nil)
+      let stack = item.stack ?? 1
+      if stack > 1 { write("\(stack)", on: pile, symbol: "square.stack") }
+      set(pile, shown: stack > 1)
+      accessibilityLabel = item.label
+      accessibilityValue = item.tileValue
+      setNeedsLayout()
+    }
+
+    private static let small = UIImage.SymbolConfiguration(textStyle: .caption2).applying(UIImage.SymbolConfiguration(weight: .semibold))
+    private static let liked = UIImage(systemName: "hand.thumbsup.fill", withConfiguration: small)
+    private static let disliked = UIImage(systemName: "hand.thumbsdown.fill", withConfiguration: small)
+    private static let ticked = UIImage(
+      systemName: "checkmark.circle.fill",
+      withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3).applying(
+        UIImage.SymbolConfiguration(paletteColors: [.white, UIColor(named: "AccentColor") ?? .tintColor])))?.withRenderingMode(.alwaysOriginal)
+    private static let empty = UIImage(systemName: "circle", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3))
+
+    /// White over a picture's corner, its shadow drawn once.
+    private func badge<View: UIView>(_ view: View) -> View {
+      view.tintColor = .white
+      view.layer.shadowOpacity = 0.7
+      view.layer.shadowRadius = 2
+      view.layer.shadowOffset = CGSize(width: 0, height: 0.5)
+      view.layer.shouldRasterize = true
+      view.layer.rasterizationScale = traitCollection.displayScale
+      contentView.addSubview(view)
+      return view
+    }
+
+    private func write(_ text: String, on label: UILabel, symbol: String? = nil) {
+      let font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+        for: .monospacedDigitSystemFont(ofSize: 11, weight: .semibold), maximumPointSize: 16)
+      let whole = NSMutableAttributedString()
+      if let image = symbol.flatMap({ UIImage(systemName: $0, withConfiguration: Self.small) }) {
+        whole.append(NSAttributedString(attachment: NSTextAttachment(image: image.withTintColor(.white))))
+        whole.append(NSAttributedString(string: " "))
+      }
+      whole.append(NSAttributedString(string: text))
+      whole.addAttributes([.font: font, .foregroundColor: UIColor.white], range: NSRange(location: 0, length: whole.length))
+      label.attributedText = whole
+      label.sizeToFit()
+    }
+
+    /// Makes nothing for a tile that needs none.
+    private func set(_ view: @autoclosure () -> UIView, shown: Bool) {
+      if shown || made { view().isHidden = !shown }
+      if shown { made = true }
+    }
+    private var made = false
+
+    override func updateConfiguration(using state: UICellConfigurationState) {
+      if state.isEditing || selecting {
+        selecting = true
+        if shade.superview == nil {
+          contentView.insertSubview(shade, aboveSubview: picture)
+        }
+        shade.backgroundColor = .black.withAlphaComponent(0.3)
+        shade.isHidden = !state.isEditing || !state.isSelected
+        tick.image = state.isSelected ? Self.ticked : Self.empty
+        tick.sizeToFit()
+        tick.isHidden = !state.isEditing
+        setNeedsLayout()
+      }
+      picture.alpha = state.isHighlighted && !state.isEditing ? 0.8 : 1
+      accessibilityTraits = state.isEditing && state.isSelected ? [.image, .button, .selected] : [.image, .button]
+    }
+    private var selecting = false
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      let bounds = contentView.bounds
+      picture.frame = bounds
+      let edge = 6.0
+      if made {
+        mark.frame.origin = CGPoint(x: edge, y: bounds.maxY - mark.bounds.height - edge)
+        length.frame.origin = CGPoint(x: bounds.maxX - length.bounds.width - edge, y: bounds.maxY - length.bounds.height - edge)
+        pile.frame.origin = CGPoint(x: bounds.maxX - pile.bounds.width - edge, y: edge)
+      }
+      if selecting {
+        shade.frame = bounds
+        tick.frame.origin = CGPoint(x: bounds.maxX - tick.bounds.width - edge, y: bounds.maxY - tick.bounds.height - edge)
+        if made, !length.isHidden, !tick.isHidden { length.frame.origin.y = edge }
+      }
+    }
+  }
+#endif

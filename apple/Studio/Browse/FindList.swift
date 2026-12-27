@@ -48,6 +48,8 @@ final class FindList {
   private(set) var read = 0
   /// What a viewer over the listing shows, which the grid returns to.
   var focus: Find.ID?
+  /// The tile at the top of the screen and how far past it, to come back to.
+  @ObservationIgnored var anchor: (id: Find.ID, past: Double)?
 
   @ObservationIgnored private unowned let store: BrowseStore
   @ObservationIgnored private var all: [Find] = []
@@ -135,21 +137,32 @@ final class FindList {
     return .paused
   }
 
-  /// Adds things in order, each once its shape is known or has taken too long.
+  /// Adds things in order, each once its shape is known or has taken too long, a few at a time.
   private func append(_ finds: [Find]) async throws {
     let shapes = finds.map { find in Task { await store.measure(find) } }
     try await withTaskCancellationHandler {
+      var waiting: [Find] = []
+      var last = ContinuousClock.now
       for (find, shape) in zip(finds, shapes) {
         await shape.value
         try Task.checkCancellation()
-        if store.shows(find, in: query) {
-          places[find.id] = items.count
-          items.append(find)
+        waiting.append(find)
+        if last.duration(to: .now) > .milliseconds(100) {
+          join(waiting)
+          (waiting, last) = ([], .now)
         }
       }
+      join(waiting)
     } onCancel: {
       shapes.forEach { $0.cancel() }
     }
+  }
+
+  private func join(_ finds: [Find]) {
+    let shown = finds.filter { store.shows($0, in: query) }
+    guard !shown.isEmpty else { return }
+    for (index, find) in shown.enumerated() { places[find.id] = items.count + index }
+    items += shown
   }
 
   /// Leaves out what was just hidden or unliked, and brings back what no longer is.

@@ -120,7 +120,25 @@ func downsample(_ data: Data, to pixels: CGSize, fill: Bool) -> CGImage? {
     kCGImageSourceShouldCacheImmediately: true,
     kCGImageSourceThumbnailMaxPixelSize: (max(width, height) * scale).rounded(.up),
   ]
-  return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(ready)
+}
+
+/// The picture as the screen takes it, so showing one converts nothing on the main thread.
+private func ready(_ image: CGImage) -> CGImage {
+  #if os(macOS)
+    let space = CGDisplayCopyColorSpace(CGMainDisplayID())
+  #else
+    let space = CGColorSpace(name: image.colorSpace?.isWideGamutRGB == true ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
+  #endif
+  let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+  let alpha = opaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst
+  guard
+    let context = CGContext(
+      data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+      bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+  else { return image }
+  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+  return context.makeImage() ?? image
 }
 
 /// Decoded pictures. NSCache is safe from any thread and gives memory back when the system runs short.

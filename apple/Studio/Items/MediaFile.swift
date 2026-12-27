@@ -8,13 +8,14 @@ import UniformTypeIdentifiers
 nonisolated struct MediaFile: Transferable, Sendable {
   let id: Int
   let name: String
+  let type: UTType
   let client: StudioClient
   /// Without the prompt and settings written into it, for what leaves Studio.
   var clean = true
 
   init(item: StoreMedia, client: StudioClient, clean: Bool = true) {
     id = item.shown.id
-    let type = UTType(mimeType: item.mime) ?? .data
+    type = UTType(mimeType: item.mime) ?? .data
     let label = item.label.replacing(/[\/:\\]/, with: "-").prefix(80)
     name = "\(label).\(type.preferredFilenameExtension ?? "bin")"
     self.client = client
@@ -37,45 +38,84 @@ nonisolated struct MediaFile: Transferable, Sendable {
   }
 }
 
-/// Saves an item to Photos on iPhone and iPad, and to Downloads on the Mac.
-struct DownloadButton: View {
-  @Environment(Session.self) private var session
-  let item: StoreMedia
+/// Saves items to Photos on iPhone and iPad, and to a folder on the Mac.
+extension Session {
+  #if os(iOS)
+    static let saveTitle = "Save to Photos"
+  #else
+    static let saveTitle = "Download"
+  #endif
 
-  var body: some View {
+  /// Photos takes no sound.
+  func canSave(_ item: StoreMedia) -> Bool {
     #if os(iOS)
-      if item.kind != "audio" {
-        Button("Save to Photos", systemImage: "square.and.arrow.down") {
-          Task { await session.perform { try await saveToPhotos() } }
-        }
-      }
+      item.kind != "audio"
     #else
-      Button("Download", systemImage: "square.and.arrow.down") {
-        Task { await session.perform { try await saveToDisk() } }
-      }
+      true
     #endif
   }
 
-  #if os(iOS)
-    private func saveToPhotos() async throws {
-      let file = try await MediaFile(item: item, client: session.account.client, clean: false).fetch()
-      defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-      let video = item.kind == "video"
-      try await PHPhotoLibrary.shared().performChanges { @Sendable in
-        let options = PHAssetResourceCreationOptions()
-        options.originalFilename = file.lastPathComponent
-        PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: file, options: options)
+  func save(_ items: [StoreMedia]) {
+    let files = items.filter(canSave).map { (file: MediaFile(item: $0, client: account.client, clean: false), video: $0.kind == "video") }
+    guard !files.isEmpty else { return }
+    Task {
+      await perform {
+        #if os(iOS)
+          for (file, video) in files {
+            let url = try await file.fetch()
+            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
+              let options = PHAssetResourceCreationOptions()
+              options.originalFilename = url.lastPathComponent
+              PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: url, options: options)
+            }
+          }
+          notice = files.count == 1 ? "Saved to Photos" : "Saved \(files.count) to Photos"
+        #else
+          guard let to = destination(for: files.map(\.file.name)) else { return }
+          for (file, _) in files {
+            let from = try await file.fetch()
+            let place = files.count == 1 ? to : to.appending(path: file.name)
+            if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
+            try FileManager.default.moveItem(at: from, to: place)
+          }
+        #endif
       }
     }
-  #else
-    private func saveToDisk() async throws {
-      let file = MediaFile(item: item, client: session.account.client, clean: false)
-      let panel = NSSavePanel()
-      panel.nameFieldStringValue = file.name
-      guard panel.runModal() == .OK, let to = panel.url else { return }
-      let from = try await file.fetch()
-      if FileManager.default.fileExists(atPath: to.path) { try FileManager.default.removeItem(at: to) }
-      try FileManager.default.moveItem(at: from, to: to)
+  }
+
+  #if os(macOS)
+    /// Where one file is saved, or the folder several go in.
+    private func destination(for names: [String]) -> URL? {
+      if names.count == 1 {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = names[0]
+        return panel.runModal() == .OK ? panel.url : nil
+      }
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false
+      panel.canChooseDirectories = true
+      panel.canCreateDirectories = true
+      panel.prompt = "Download"
+      return panel.runModal() == .OK ? panel.url : nil
     }
   #endif
+}
+
+nonisolated extension MediaFile {
+  /// The file for a drag or a share UIKit or AppKit starts, fetched once it is taken.
+  var provider: NSItemProvider {
+    let provider = NSItemProvider()
+    provider.suggestedName = name
+    provider.registerFileRepresentation(for: type, visibility: .all) { @Sendable done in
+      nonisolated(unsafe) let done = done
+      let work = Task {
+        do { done(try await fetch(), false, nil) } catch { done(nil, false, error) }
+      }
+      let progress = Progress(totalUnitCount: 1)
+      progress.cancellationHandler = { work.cancel() }
+      return progress
+    }
+    return provider
+  }
 }

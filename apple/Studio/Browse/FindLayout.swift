@@ -44,12 +44,15 @@ final class FindFrames {
   private var ids: [Find.ID] = []
   private var ends: [Double] = []
   private var column: [Find.ID: Int] = [:]
+  /// The tiles crossing each stretch of the listing, so finding those on screen never walks them all.
+  private var bands: [[Int]] = []
+  private static let band = 800.0
 
   func update(_ items: [Find], version: Int, shape: Shape, ratio: (Find) -> Double) {
     guard version != self.version || shape != self.shape else { return }
     if shape.columns != self.shape.columns { column = [:] }
     let grows = shape == self.shape && items.count >= ids.count && zip(ids, items).allSatisfy { $0 == $1.id }
-    if !grows { (frames, ids, ends) = ([], [], []) }
+    if !grows { (frames, ids, ends, bands) = ([], [], [], []) }
     if ends.count != shape.columns { ends = Array(repeating: 0, count: shape.columns) }
     (self.version, self.shape) = (version, shape)
     let side = shape.side
@@ -65,7 +68,12 @@ final class FindFrames {
         }
       column[item.id] = at
       ids.append(item.id)
-      frames.append(CGRect(x: Double(at) * (side + shape.gap), y: ends[at], width: side, height: height.rounded()))
+      let frame = CGRect(x: Double(at) * (side + shape.gap), y: ends[at], width: side, height: height.rounded())
+      for band in Int(frame.minY / Self.band)...Int(frame.maxY / Self.band) {
+        while bands.count <= band { bands.append([]) }
+        bands[band].append(frames.count)
+      }
+      frames.append(frame)
       ends[at] += height.rounded() + shape.gap
     }
     height = max(0, (ends.max() ?? 0) - shape.gap)
@@ -73,7 +81,14 @@ final class FindFrames {
 
   /// The tiles within a stretch of the listing.
   func indices(in range: ClosedRange<Double>) -> [Int] {
-    frames.indices.filter { frames[$0].maxY >= range.lowerBound && frames[$0].minY <= range.upperBound }
+    let first = max(0, Int(range.lowerBound / Self.band))
+    let last = min(bands.count - 1, Int(range.upperBound / Self.band))
+    guard first <= last else { return [] }
+    var found: Set<Int> = []
+    for band in first...last {
+      found.formUnion(bands[band].filter { frames[$0].maxY >= range.lowerBound && frames[$0].minY <= range.upperBound })
+    }
+    return found.sorted()
   }
 }
 

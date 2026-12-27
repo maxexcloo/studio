@@ -40,6 +40,9 @@ struct CivitaiScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
+    #if os(macOS)
+      .toolbar(removing: .title)
+    #endif
     .toolbar { toolbar(list) }
     .searchable(text: $search, prompt: query.media || !query.listed ? "Search \(query.tab.title)" : "Search Models or Paste a Link")
     #if os(iOS)
@@ -208,7 +211,7 @@ struct CivitaiScreen: View {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        if !toolsInHeader { tools }
+        if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }

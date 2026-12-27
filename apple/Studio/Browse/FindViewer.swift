@@ -85,7 +85,7 @@ struct FindViewer: View {
       if chrome, !raised {
         VStack(spacing: 10) {
           caption
-          if !Self.toolbars, let leaf { FindBar { actions(leaf) }.padding(.horizontal, 12) }
+          if !Self.toolbars, let leaf { ActionBar { actions(leaf) }.padding(.horizontal, 12) }
         }
         .padding(.bottom, 8)
         .transition(.opacity)

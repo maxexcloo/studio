@@ -45,6 +45,9 @@ struct RedditScreen: View {
     .selects($selection, in: list)
     .navigationTitle(title)
     .inlineTitle()
+    #if os(macOS)
+      .toolbar(removing: .title)
+    #endif
     .toolbar { toolbar(list) }
     .searchable(text: $search, prompt: query.liked ? "Search Liked" : "Search or Paste a Link")
     .searchSuggestions { if !query.liked { suggestions } }
@@ -279,7 +282,7 @@ struct RedditScreen: View {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        if !toolsInHeader { tools }
+        if !toolsInHeader { tools.labelStyle(.toolbar) }
         Menu("View", systemImage: "ellipsis") {
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }
@@ -434,7 +437,7 @@ struct RedditScreen: View {
           let follows = reddit.follows(member)
           Button(follows ? "Unfollow" : "Follow", systemImage: follows ? "person.badge.minus" : "person.badge.plus") { reddit.toggleFollow(member) }
           switch member {
-          case .subreddit(let name): Menu("Add to Feed", systemImage: "text.badge.plus") { FeedToggles(subreddit: name) }
+          case .subreddit(let name): Menu("Add to Feed", systemImage: "text.badge.plus") { MenuGroups(groups: FindRows.feeds(name, session)) }
           case .user(let name): Button("Comments", systemImage: "bubble.left.and.bubble.right") { browse.sheet = .userComments(name) }
           }
         }
