@@ -450,7 +450,7 @@ function Docked() {
                 {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
                 <Loading fallback={null}>
                   <Show when={hasPlugin(me, "chat")}>
-                    <WriterChip />
+                    <WriterChip bare />
                   </Show>
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />
