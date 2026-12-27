@@ -170,6 +170,7 @@ private struct AskedQuestion: View {
             .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 16)).multilineTextAlignment(.leading)
         }
       }
+      .disabled(thread?.kept == true)
     }
   }
 }
