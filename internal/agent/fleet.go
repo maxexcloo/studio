@@ -90,24 +90,19 @@ type Preview struct {
 var modelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 type fleet struct {
-	mu     sync.Mutex
-	root   *os.Root
-	name   string
-	models string
-	// modelRoot is the models directory, which a new entry's file must be in.
-	modelRoot *os.Root
+	mu   sync.Mutex
+	root *os.Root
+	name string
+	// models are the models folders, one of which a new entry's file must be in.
+	models []folder
 }
 
-func openFleet(file, models string) (*fleet, error) {
+func openFleet(file string, models []folder) (*fleet, error) {
 	root, err := os.OpenRoot(filepath.Dir(file))
 	if err != nil {
 		return nil, err
 	}
-	modelRoot, err := os.OpenRoot(models)
-	if err != nil {
-		return nil, err
-	}
-	f := &fleet{root: root, name: filepath.Base(file), models: filepath.Clean(models), modelRoot: modelRoot}
+	f := &fleet{root: root, name: filepath.Base(file), models: models}
 	if _, err := f.read(); err != nil {
 		return nil, err
 	}
@@ -454,21 +449,48 @@ func (s *Server) putFleetModel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// modelFile checks a new entry's model path is a file or folder in the models directory.
+// modelFile checks a new entry's model path is a file or folder in one of the models folders.
 func (f *fleet) modelFile(model string) error {
-	rel, err := filepath.Rel(f.models, filepath.Clean(model))
-	if err != nil || !filepath.IsAbs(model) || !filepath.IsLocal(rel) {
-		return errors.New("a new entry's model is in " + f.models)
+	inside := false
+	var paths []string
+	for _, dir := range f.models {
+		paths = append(paths, dir.path)
+		rel, err := filepath.Rel(dir.path, filepath.Clean(model))
+		if err != nil || !filepath.IsAbs(model) || !filepath.IsLocal(rel) {
+			continue
+		}
+		inside = true
+		if _, err := dir.root.Stat(rel); err == nil {
+			return nil
+		}
 	}
-	if _, err := f.modelRoot.Stat(rel); err != nil {
-		return errors.New("the model file doesn't exist")
+	if !inside {
+		return errors.New("a new entry's model is in " + strings.Join(paths, " or "))
 	}
-	return nil
+	return errors.New("the model file doesn't exist")
 }
 
-// repoint names a moved model file's new path in every entry whose model named the old one, by its
-// path or, as Radiance may see the models directory elsewhere, by its path under the directory.
-func (f *fleet) repoint(name, to string) error {
+// eachModel visits every value of models that names a model file, an entry's own or a variant's.
+func eachModel(models *yaml.Node, visit func(model *yaml.Node)) {
+	model := func(entry *yaml.Node) {
+		if m := value(entry, "model"); m != nil && m.Kind == yaml.ScalarNode {
+			visit(m)
+		}
+	}
+	for i := 1; i < len(models.Content); i += 2 {
+		model(models.Content[i])
+		if variants := value(models.Content[i], "variants"); variants != nil && variants.Kind == yaml.MappingNode {
+			for j := 1; j < len(variants.Content); j += 2 {
+				model(variants.Content[j])
+			}
+		}
+	}
+}
+
+// rename names a renamed model file's new path in every entry whose model named the old one, by its
+// path or, as Radiance may see the folder elsewhere, by its path under the folder. A file of the
+// same name in another models folder is left alone.
+func (f *fleet) rename(dir, name, to string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	raw, err := f.read()
@@ -480,20 +502,12 @@ func (f *fleet) repoint(name, to string) error {
 		return err
 	}
 	moved := false
-	repointValue := func(model *yaml.Node) {
-		if model != nil && model.Kind == yaml.ScalarNode && (model.Value == filepath.Join(f.models, name) || strings.HasSuffix(model.Value, "/"+name)) {
+	eachModel(models, func(model *yaml.Node) {
+		if model.Value == filepath.Join(dir, name) || strings.HasSuffix(model.Value, "/"+name) && !f.inAnother(dir, name, model.Value) {
 			model.Value = strings.TrimSuffix(model.Value, name) + to
 			moved = true
 		}
-	}
-	for i := 1; i < len(models.Content); i += 2 {
-		repointValue(value(models.Content[i], "model"))
-		if variants := value(models.Content[i], "variants"); variants != nil && variants.Kind == yaml.MappingNode {
-			for j := 1; j < len(variants.Content); j += 2 {
-				repointValue(value(variants.Content[j], "model"))
-			}
-		}
-	}
+	})
 	if !moved {
 		return nil
 	}
@@ -502,6 +516,30 @@ func (f *fleet) repoint(name, to string) error {
 		return err
 	}
 	return f.write(raw, next)
+}
+
+// inAnother reports whether model is the path of name in a models folder other than dir.
+func (f *fleet) inAnother(dir, name, model string) bool {
+	return slices.ContainsFunc(f.models, func(other folder) bool {
+		return other.path != dir && other.file(name) == filepath.Clean(model)
+	})
+}
+
+// paths reads the paths the fleet file names model files by.
+func (f *fleet) paths() ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, err := f.read()
+	if err != nil {
+		return nil, err
+	}
+	_, models, err := parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	eachModel(models, func(model *yaml.Node) { paths = append(paths, filepath.Clean(model.Value)) })
+	return paths, nil
 }
 
 func (s *Server) deleteFleetModel(w http.ResponseWriter, r *http.Request) {

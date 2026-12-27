@@ -253,7 +253,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil && a.ModelDir != "" && a.LoRADir != "" {
 		services.Agent, err = agent.Start(ctx, agent.Config{MaxBytes: agent.MaxBytes, Fleet: a.RadianceConfig,
-			Directories: map[string]string{"loras": a.LoRADir, "models": a.ModelDir},
+			Directories: map[string][]string{"loras": {a.LoRADir}, "models": append([]string{a.ModelDir}, a.ExtraModelDirs...)},
 			Sources:     agent.Sources(a.CivitaiToken, a.HFToken)})
 		if err != nil {
 			return fmt.Errorf("agent: %w", err)

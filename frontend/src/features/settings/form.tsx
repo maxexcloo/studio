@@ -3,6 +3,7 @@ const WORDS: Record<string, string> = {
   api: "API",
   by: "by",
   dir: "Directory",
+  dirs: "Directories",
   env: "Variable",
   gpu: "GPU",
   hf: "Hugging Face",

@@ -37,7 +37,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string]string{"loras": t.TempDir(), "models": models},
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {models}},
 		Fleet: file, MaxBytes: agent.MaxBytes})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestUploadedModelJoinsRadianceNotReviewed(t *testing.T) {
 	if err := os.WriteFile(file, []byte("models:\n  fixture-video:\n    model: "+models+"/video.rad\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string]string{"loras": t.TempDir(), "models": models},
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {models}},
 		Fleet: file, MaxBytes: agent.MaxBytes})
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestRadianceConfigEditAndReload(t *testing.T) {
 	if err := os.WriteFile(file, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string]string{"loras": t.TempDir(), "models": models},
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {models}},
 		Fleet: file, MaxBytes: agent.MaxBytes})
 	if err != nil {
 		t.Fatal(err)
@@ -229,4 +229,63 @@ func TestRadianceConfigEditAndReload(t *testing.T) {
 	apitest.Request(t, noAgent, "GET", "/api/library/fleet/config", "", nil, 503).Body.Close()
 	apitest.Request(t, noAgent, "PUT", "/api/library/fleet/config", string(saveBody), nil, 503).Body.Close()
 	apitest.Request(t, noAgent, "POST", "/api/library/radiance/reload", "", nil, 204).Body.Close()
+}
+
+// Moving a model to another disk takes its fleet entry with it once Radiance accepts the new file,
+// and leaves everything where it was when Radiance refuses.
+func TestMoveModelToAnotherDisk(t *testing.T) {
+	t.Parallel()
+	fleet := &radiancefake.Fleet{}
+	rad := httptest.NewServer(radiancefake.WithFleet(fleet))
+	t.Cleanup(rad.Close)
+	fast, slow := t.TempDir(), t.TempDir()
+	file := filepath.Join(fast, "radiance.yaml")
+	for name, text := range map[string]string{"radiance.yaml": "models:\n  fixture-video:\n    model: " + fast + "/video.rad\n", "video.rad": "weights"} {
+		if err := os.WriteFile(filepath.Join(fast, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {fast, slow}},
+		Fleet: file, MaxBytes: agent.MaxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+		func(s *plugin.Services) { s.Agent = client })
+	move := func() agent.Download {
+		d := apitest.ReadJSON[agent.Download](t, apitest.Request(t, f, "POST", "/api/library/moves", `{"name":"video.rad","to":"`+slow+`"}`, nil, 202))
+		if err := client.Follow(t.Context(), d.ID, func(state agent.Download) { d = state }); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	at := func() (string, bool, bool) {
+		raw, _ := os.ReadFile(file)
+		_, inFast := os.Stat(filepath.Join(fast, "video.rad"))
+		_, inSlow := os.Stat(filepath.Join(slow, "video.rad"))
+		return string(raw), inFast == nil, inSlow == nil
+	}
+
+	fleet.Refuse("bad entry")
+	d := move()
+	if text, inFast, inSlow := at(); d.State != agent.Failed || !inFast || inSlow || !strings.Contains(text, fast+"/video.rad") {
+		t.Fatalf("after a refusal: %+v, fast %v, slow %v\n%s", d, inFast, inSlow, text)
+	}
+
+	fleet.Refuse("")
+	d = move()
+	_, reloads := fleet.Admin()
+	if text, inFast, inSlow := at(); d.State != agent.Done || inFast || !inSlow || !strings.Contains(text, slow+"/video.rad") || reloads != 1 {
+		t.Fatalf("after moving: %+v, fast %v, slow %v, %d reloads\n%s", d, inFast, inSlow, reloads, text)
+	}
+	listing := apitest.ReadJSON[struct {
+		Files []struct {
+			Name, ModelDir string
+			Orphaned       bool
+		}
+		ModelDirs []string
+	}](t, apitest.Request(t, f, "GET", "/api/library/files", "", nil, 200))
+	if len(listing.Files) != 1 || listing.Files[0].ModelDir != slow || listing.Files[0].Orphaned || !slices.Equal(listing.ModelDirs, []string{fast, slow}) {
+		t.Fatalf("listing: %+v", listing)
+	}
 }

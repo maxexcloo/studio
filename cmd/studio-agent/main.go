@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -43,7 +44,11 @@ func run() error {
 	flags := flag.NewFlagSet("studio-agent", flag.ContinueOnError)
 	listen := flags.String("listen", "", "address to serve on, such as :8790")
 	loras := flags.String("lora-dir", "", "folder LoRAs download into (Radiance's lora-dir)")
-	models := flags.String("model-dir", "", "folder models download into")
+	var models []string
+	flags.Func("model-dir", "folder models download into; repeat it for more disks, the default one first", func(dir string) error {
+		models = append(models, dir)
+		return nil
+	})
 	fleet := flags.String("radiance-config", "", "Radiance's fleet file, which Studio may then edit, optional")
 	maxBytes := flags.Int64("max-bytes", agent.MaxBytes, "largest file to download")
 	keyEnv := flags.String("key-env", "", "environment variable holding the key Studio sends")
@@ -55,13 +60,13 @@ func run() error {
 		}
 		return err
 	}
-	for name, value := range map[string]string{"--listen": *listen, "--lora-dir": *loras, "--model-dir": *models, "--key-env": *keyEnv} {
+	for name, value := range map[string]string{"--listen": *listen, "--lora-dir": *loras, "--model-dir": strings.Join(models, ""), "--key-env": *keyEnv} {
 		if value == "" {
 			return fmt.Errorf("%s is required", name)
 		}
 	}
 	if *maxBytes < 1 || flags.NArg() > 0 {
-		return errors.New("usage: studio-agent [--listen <address> --lora-dir <dir> --model-dir <dir> --key-env <name> [--radiance-config <file>] [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>] | update [--check] [--force] | version]")
+		return errors.New("usage: studio-agent [--listen <address> --lora-dir <dir> --model-dir <dir> [--model-dir <dir>]... --key-env <name> [--radiance-config <file>] [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>] | update [--check] [--force] | version]")
 	}
 	key, err := secret(*keyEnv)
 	if err != nil {
@@ -82,7 +87,7 @@ func run() error {
 	defer cancel()
 	server, err := agent.New(downloads, agent.Config{
 		Key:         key,
-		Directories: map[string]string{"loras": *loras, "models": *models},
+		Directories: map[string][]string{"loras": {*loras}, "models": models},
 		Fleet:       *fleet,
 		MaxBytes:    *maxBytes,
 		Sources:     agent.Sources(civitai, hf),

@@ -53,7 +53,7 @@ func TestModelFileDownloads(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	loras := t.TempDir()
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": t.TempDir()},
+		Directories: map[string][]string{"loras": {loras}, "models": {t.TempDir()}},
 		Sources:     []agent.Source{{Origin: upstream.URL}}})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		}
 	}
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": models}})
+		Directories: map[string][]string{"loras": {loras}, "models": {models}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 		}
 	}
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+		Directories: map[string][]string{"loras": {loras}, "models": {t.TempDir()}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
 		t.Fatal(err)
 	}
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": t.TempDir()},
+		Directories: map[string][]string{"loras": {loras}, "models": {t.TempDir()}},
 		Sources:     []agent.Source{{Origin: upstream.URL}}})
 	if err != nil {
 		t.Fatal(err)

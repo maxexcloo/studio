@@ -83,14 +83,15 @@ type Assistant struct {
 }
 
 type Agent struct {
-	URL                           string `yaml:"url" hint:"-" doc:"Address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
-	APIKeyEnv                     string `yaml:"api-key-env" doc:"Environment variable holding the shared Studio Agent key." example:"STUDIO_AGENT_API_KEY"`
-	ModelDir                      string `yaml:"model-dir" doc:"Radiance models folder for the built-in Studio Agent." example:"/models" app:"true"`
-	LoRADir                       string `yaml:"lora-dir" doc:"Radiance LoRAs folder for the built-in Studio Agent." example:"/models/loras" app:"true"`
-	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance fleet file for the built-in Studio Agent." example:"/models/radiance.yaml" app:"true"`
-	HFTokenEnv                    string `yaml:"hf-token-env" doc:"Environment variable holding a Hugging Face download token." example:"STUDIO_AGENT_HF_TOKEN"`
-	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"Environment variable holding a Civitai download token." example:"STUDIO_AGENT_CIVITAI_TOKEN"`
-	APIKey, HFToken, CivitaiToken string `yaml:"-"`
+	URL                           string   `yaml:"url" hint:"-" doc:"Address of Studio Agent running beside Radiance." example:"http://localhost:8790" app:"true"`
+	APIKeyEnv                     string   `yaml:"api-key-env" doc:"Environment variable holding the shared Studio Agent key." example:"STUDIO_AGENT_API_KEY"`
+	ModelDir                      string   `yaml:"model-dir" doc:"Radiance models folder for the built-in Studio Agent." example:"/models" app:"true"`
+	ExtraModelDirs                []string `yaml:"extra-model-dirs" doc:"More Radiance models folders for the built-in Studio Agent, on other disks." example:"[/models-fast]" app:"true"`
+	LoRADir                       string   `yaml:"lora-dir" doc:"Radiance LoRAs folder for the built-in Studio Agent." example:"/models/loras" app:"true"`
+	RadianceConfig                string   `yaml:"radiance-config" doc:"Radiance fleet file for the built-in Studio Agent." example:"/models/radiance.yaml" app:"true"`
+	HFTokenEnv                    string   `yaml:"hf-token-env" doc:"Environment variable holding a Hugging Face download token." example:"STUDIO_AGENT_HF_TOKEN"`
+	CivitaiTokenEnv               string   `yaml:"civitai-token-env" doc:"Environment variable holding a Civitai download token." example:"STUDIO_AGENT_CIVITAI_TOKEN"`
+	APIKey, HFToken, CivitaiToken string   `yaml:"-"`
 }
 
 type Models struct {
@@ -480,7 +481,7 @@ func (c *Config) validate(editingKey string) error {
 		return fmt.Errorf("updates.mode: expected off, check or auto")
 	}
 	if a := c.Agent; a != nil {
-		localAgent := a.ModelDir != "" || a.LoRADir != "" || a.RadianceConfig != ""
+		localAgent := a.ModelDir != "" || len(a.ExtraModelDirs) > 0 || a.LoRADir != "" || a.RadianceConfig != ""
 		switch {
 		case a.URL != "" && localAgent:
 			return fmt.Errorf("agent: set url or model-dir, not both")

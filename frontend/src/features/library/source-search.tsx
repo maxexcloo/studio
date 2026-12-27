@@ -38,6 +38,16 @@ const Picture = (props: { src?: string; icon: IconNode }) => (
 
 const line = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 
+/** The disk a folder's files are on; for models, the one holding the given models folder. */
+export const diskOf = (
+  files: LibraryFileListing | null | undefined,
+  folder: string | undefined,
+  modelDir?: string,
+) =>
+  files?.disks?.find((d) =>
+    modelDir ? d.modelDirs?.includes(modelDir) : !!folder && d.directories?.includes(folder),
+  );
+
 /**
  * New's search of Civitai (LoRAs, with the Civitai plugin on) and Hugging Face: each result with
  * its picture, family, licence and downloads, and whether it is installed. Picking a Civitai
@@ -46,6 +56,8 @@ const line = (...parts: (string | false | undefined)[]) => parts.filter(Boolean)
 export function SourceSearch(props: {
   q: string;
   kind: "lora" | "model" | undefined;
+  /** The models folder a model goes into, where there are several. */
+  modelDir?: string;
   onPick: (link: string) => void;
 }) {
   const me = useMe();
@@ -106,6 +118,7 @@ export function SourceSearch(props: {
                 repo={r()}
                 icon={icon()}
                 folder={folder()}
+                modelDir={props.modelDir}
                 files={ready(files)}
                 onPick={props.onPick}
               />
@@ -125,6 +138,7 @@ function HubRepo(props: {
   repo: LibraryHubRepo;
   icon: IconNode;
   folder: string | undefined;
+  modelDir?: string;
   files: LibraryFileListing | null | undefined;
   onPick: (link: string) => void;
 }) {
@@ -136,8 +150,7 @@ function HubRepo(props: {
   const installed = (name: string) =>
     !!props.files?.files?.some((f) => f.name === name.split("/").pop());
   // Free space on the disk holding the kind's folder, where Studio can tell.
-  const free = () =>
-    props.files?.disks?.find((d) => props.folder && d.directories?.includes(props.folder))?.free;
+  const free = () => diskOf(props.files, props.folder, props.modelDir)?.free;
   const fits = (size: number) => free() === undefined || size <= free()!;
   return (
     <>

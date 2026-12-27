@@ -80,6 +80,7 @@ Optional file and fleet manager for Radiance. Configure either `agent.url` (stan
 | `agent.url`               | —                            | Yes | Address of a standalone `studio-agent` running beside Radiance.         |
 | `agent.api-key-env`       | `STUDIO_AGENT_API_KEY`       | No  | Shared secret environment variable (required with `agent.url`).         |
 | `agent.model-dir`         | —                            | Yes | Radiance's models directory when Studio runs `studio-agent` itself.     |
+| `agent.extra-model-dirs`  | —                            | Yes | More models directories, on other disks (with `agent.model-dir`).       |
 | `agent.lora-dir`          | —                            | Yes | Radiance's LoRAs directory (required with `agent.model-dir`).           |
 | `agent.radiance-config`   | —                            | Yes | Path to Radiance's `radiance.yaml` fleet file (with `agent.model-dir`). |
 | `agent.hf-token-env`      | `STUDIO_AGENT_HF_TOKEN`      | No  | Optional Hugging Face token variable (with `agent.model-dir`).          |

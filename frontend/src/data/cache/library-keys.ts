@@ -12,6 +12,10 @@ export const withDownload = <T extends { downloads: AgentDownload[] | null }>(
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
   };
 
+/** Whether a download or a move between disks is still under way. */
+export const transferring = (d: { state: string }) =>
+  ["queued", "downloading", "checking", "copied"].includes(d.state);
+
 /** Every Library query sits under one root, which the plugin's events refresh. */
 export const libraryKeys = {
   all: ["plugin", "library"],

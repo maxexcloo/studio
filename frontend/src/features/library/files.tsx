@@ -1,7 +1,15 @@
-import { ArrowUpRight, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
+import {
+  ArrowUpRight,
+  HardDrive,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
-import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
+import type { AgentDisk, AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
 import { count, bytes, dayLabel } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -9,7 +17,7 @@ import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
-import { useDeleteFile, useFiles, useLibraryItems } from "../../queries/library";
+import { useDeleteFile, useFiles, useLibraryItems, useMoveFile } from "../../queries/library";
 import { KINDS, useFamilyName, useModelNameOrId } from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -34,9 +42,10 @@ import { AddFile } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
+import { diskOf } from "./source-search";
 
 const DIRS = Object.keys(FOLDERS);
-const NO_FILTERS = { family: "", status: "", type: "" };
+const NO_FILTERS = { disk: "", family: "", status: "", type: "" };
 type FileFilters = typeof NO_FILTERS;
 type Sort = "name" | "size" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
@@ -57,6 +66,10 @@ export function Files() {
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
   const remove = useDeleteFile();
+  const move = useMoveFile();
+  // Models may be spread over several disks, each named by its folder.
+  const modelDirs = () => files.data?.modelDirs ?? [];
+  const spread = () => modelDirs().length > 1;
   const fleet = useFleet();
   const verify = useVerifyFile();
   const [adding, setAdding] = createSignal(false);
@@ -70,16 +83,21 @@ export function Files() {
   const modelName = useModelNameOrId();
   // The checksum is compared with the one the file's source published, where its metadata holds it.
   const check = (f: AgentFile) =>
-    void verify.mutate({ directory: f.directory, name: f.name }).then(({ sha256 }) => {
-      const published = (f.metadata as { sha256?: string } | undefined)?.sha256;
-      if (!published) toast(`${f.name}: SHA-256 ${sha256}`);
-      else if (published === sha256) toast.success(`${f.name} matches its source.`);
-      else toast.error(`${f.name} doesn't match its source; download it again.`);
-    });
-  const verifying = (f: AgentFile) => verify.isPending && verify.variables?.name === f.name;
+    void verify
+      .mutate({ directory: f.directory, modelDir: f.modelDir, name: f.name })
+      .then(({ sha256 }) => {
+        const published = (f.metadata as { sha256?: string } | undefined)?.sha256;
+        if (!published) toast(`${f.name}: SHA-256 ${sha256}`);
+        else if (published === sha256) toast.success(`${f.name} matches its source.`);
+        else toast.error(`${f.name} doesn't match its source; download it again.`);
+      });
+  const verifying = (f: AgentFile) =>
+    verify.isPending &&
+    verify.variables?.name === f.name &&
+    verify.variables.modelDir === f.modelDir;
   // The fleet entry that loads a model file, which Add to Radiance would repeat.
-  const entryOf = (f: AgentFile) =>
-    f.directory === "models"
+  const entryOf = (f: LibraryListedFile) =>
+    f.directory === "models" && !f.orphaned
       ? fleet()?.models?.find((e) => e.model === f.path || e.model?.endsWith(`/${f.name}`))
       : undefined;
   const loras = useLibraryItems(() => "loras");
@@ -107,6 +125,7 @@ export function Files() {
       .filter(
         (f) =>
           matches(f.name, q()) &&
+          (!filters().disk || f.modelDir === filters().disk) &&
           (!filters().family || f.family === filters().family) &&
           (!filters().status || statusOf(f) === filters().status) &&
           (!filters().type || f.type === filters().type),
@@ -125,6 +144,7 @@ export function Files() {
   const facets = (): FilterFacet[] =>
     (
       [
+        { key: "disk", title: "Disk", options: choices((f) => f.modelDir) },
         { key: "family", title: "Family", options: choices((f) => f.family, familyName) },
         {
           key: "status",
@@ -149,7 +169,7 @@ export function Files() {
         onChange: (v: string) => setFilters({ ...filters(), [f.key]: v }),
       }));
   const active = () => Object.values(filters()).filter(Boolean).length;
-  const keyOf = (f: LibraryListedFile) => `${f.directory}/${f.name}`;
+  const keyOf = (f: LibraryListedFile) => `${f.modelDir ?? f.directory}/${f.name}`;
   const all = () => DIRS.flatMap(shown);
   const selection = useSelection(() => all().map(keyOf));
   const deleteSelected = () => {
@@ -164,11 +184,20 @@ export function Files() {
           : `${count(files.length, "File")} are deleted from disk.`,
       run: () => {
         for (const f of files)
-          void remove.mutate({ directory: f.directory, name: f.name }).catch(() => {});
+          void remove
+            .mutate({ directory: f.directory, modelDir: f.modelDir, name: f.name })
+            .catch(() => {});
         selection.exit();
       },
     });
   };
+  // Disks holding models are told apart by those folders, the rest by what they hold.
+  const diskName = (d: AgentDisk) =>
+    (d.directories ?? [])
+      .flatMap((dir) =>
+        dir === "models" && spread() ? (d.modelDirs ?? []) : (FOLDERS[dir] ?? dir),
+      )
+      .join(" & ");
   const menuOf = (f: LibraryListedFile): MenuItem[] => [
     ...byLabel<MenuItem>([
       ...(recordOf(f)
@@ -203,6 +232,21 @@ export function Files() {
               onSelect: () => setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
             },
           ]
+        : []),
+      // A file in a folder of Radiance's own stays there.
+      ...(f.directory === "models" && fleet() && !f.name.includes("/")
+        ? modelDirs()
+            .filter((dir) => dir !== f.modelDir)
+            .map((dir) => ({
+              label: `Move to ${dir}`,
+              description: `${bytes(diskOf(files.data, "models", dir)?.free ?? 0)} free.`,
+              icon: <Icon of={HardDrive} />,
+              onSelect: () =>
+                void move
+                  .mutate({ name: f.name, from: f.modelDir, to: dir })
+                  .then(() => toast(`Moving ${f.name}`))
+                  .catch(() => {}),
+            }))
         : []),
       {
         label: "Rename…",
@@ -304,6 +348,7 @@ export function Files() {
                       meta={[
                         recordOf(f)?.name,
                         bytes(f.size),
+                        spread() && f.modelDir,
                         f.family && familyName(f.family),
                         dayLabel(f.modified),
                       ]
@@ -335,8 +380,8 @@ export function Files() {
               <div class="flex items-center gap-3 text-xs text-muted">
                 {/* One disk needs no name; several are named by the folders each holds. */}
                 <Show when={files.data!.disks!.length > 1}>
-                  <span class="w-28 shrink-0 truncate">
-                    {(d.directories ?? []).map((dir) => FOLDERS[dir] ?? dir).join(" & ")}
+                  <span class="w-28 shrink-0 truncate sm:w-44" title={diskName(d)}>
+                    {diskName(d)}
                   </span>
                 </Show>
                 <div class="min-w-0 flex-1">
@@ -362,7 +407,11 @@ export function Files() {
         action="Delete"
         danger
         onConfirm={() =>
-          remove.mutate({ directory: deleting()!.directory, name: deleting()!.name })
+          remove.mutate({
+            directory: deleting()!.directory,
+            modelDir: deleting()!.modelDir,
+            name: deleting()!.name,
+          })
         }
       >
         <p>
@@ -416,7 +465,12 @@ function Rename(props: { open: boolean; file: AgentFile; onClose: () => void }) 
         onSubmit={(e) => {
           e.preventDefault();
           void rename
-            .mutate({ directory: props.file.directory, name: props.file.name, to: name().trim() })
+            .mutate({
+              directory: props.file.directory,
+              modelDir: props.file.modelDir,
+              name: props.file.name,
+              to: name().trim(),
+            })
             .then(props.onClose, (err: Error) => setError(err.message));
         }}
       >

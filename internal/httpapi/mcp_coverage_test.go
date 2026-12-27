@@ -204,6 +204,7 @@ var reach = map[string]string{
 	"DELETE /api/library/files/{directory}/{name...}":   "library_files",
 	"PATCH /api/library/files/{directory}/{name...}":    "library_files",
 	"PUT /api/library/files/{directory}/{name...}":      "no: streams a model file from the browser",
+	"POST /api/library/moves":                           "library_files",
 	"POST /api/library/checksums":                       "library_files",
 	"DELETE /api/library/downloads/{id}":                "library_files",
 	"PUT /api/library/fleet/config":                     "library_files",

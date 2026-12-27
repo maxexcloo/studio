@@ -140,7 +140,7 @@ func sourceName(ctx context.Context, source Source, link string) string {
 // A temp file left by an interrupted attempt is resumed with a Range request when the result can
 // still be checked against a checksum.
 func (s *Server) fetch(ctx context.Context, d *download) (err error) {
-	root := s.roots[d.Directory]
+	root := d.folder.root
 	if dir := path.Dir(d.Name); dir != "." {
 		if err := root.MkdirAll(dir, 0o755); err != nil {
 			return errors.New("could not create the folder")
@@ -262,8 +262,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	if total > s.cfg.MaxBytes {
 		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
 	}
-	if free, _, _, ok := usage(s.cfg.Directories[d.Directory]); ok && total-offset > free {
-		const gb = 1 << 30
+	if free, _, _, ok := usage(d.folder.path); ok && total-offset > free {
 		return fmt.Errorf("not enough space: needs %.1f GB, %.1f GB free",
 			float64(total-offset)/gb, float64(free)/gb)
 	}
@@ -364,7 +363,7 @@ func rangeStart(value string) int64 {
 }
 
 // progress counts bytes, resets the stall watchdog and publishes the count and its smoothed rate
-// at most once an interval.
+// at most once an interval. A move, between disks, has no watchdog.
 type progress struct {
 	s         *Server
 	d         *download
@@ -378,7 +377,9 @@ type progress struct {
 
 func (p *progress) Write(b []byte) (int, error) {
 	p.received += int64(len(b))
-	p.watchdog.Reset(p.stall)
+	if p.watchdog != nil {
+		p.watchdog.Reset(p.stall)
+	}
 	if time.Since(p.last) >= p.s.interval {
 		p.publish()
 	}

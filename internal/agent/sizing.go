@@ -35,13 +35,13 @@ func (s *Server) sizing(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusConflict, "The file is still downloading")
 		return
 	}
-	root := s.roots[directory]
-	if !regular(w, root, name) {
+	f, ok := s.locate(w, directory, r.URL.Query().Get("modelDir"), name)
+	if !ok {
 		return
 	}
 	var out ModelSizing
 	if strings.HasSuffix(name, ".safetensors") || strings.HasSuffix(name, ".gguf") {
-		file, err := root.Open(name)
+		file, err := f.root.Open(name)
 		if err != nil {
 			problem(w, http.StatusInternalServerError, "Could not read the file")
 			return

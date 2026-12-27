@@ -52,7 +52,7 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	if queued {
 		return nil
 	}
-	if err := l.dropFile(ctx, "loras", from+".safetensors"); err != nil {
+	if err := l.dropFile(ctx, folderFile{Directory: "loras", Name: from + ".safetensors"}); err != nil {
 		if missing, ok := errors.AsType[*agent.Error](err); !ok || missing.Status != 404 {
 			return err
 		}

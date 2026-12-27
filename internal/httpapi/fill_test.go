@@ -24,7 +24,7 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	loras := t.TempDir()
 	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+		Directories: map[string][]string{"loras": {loras}, "models": {t.TempDir()}}})
 	if err != nil {
 		t.Fatal(err)
 	}
