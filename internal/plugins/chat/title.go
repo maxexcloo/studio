@@ -19,7 +19,7 @@ var titleInstruction = prompts.Lines("Title this conversation in at most six wor
 // title names a conversation after its first reply with the assistant model, unless someone named it.
 func (s *service) title(ctx context.Context, a store.Account, c Conversation, reply string) {
 	ctx = radiance.WithJob(ctx, "title")
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = s.PreferUncensored(ctx, a)
 	var first string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT m.content FROM chat_conversations c JOIN chat_messages m ON m.conversation_id = c.id
@@ -68,7 +68,7 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 	ctx = radiance.WithBackground(ctx)
 	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check)
-		if err == nil || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
 		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {

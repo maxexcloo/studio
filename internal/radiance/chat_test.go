@@ -96,7 +96,7 @@ func TestChatCapsTheReplyUnlessUncapped(t *testing.T) {
 	}))
 	defer upstream.Close()
 	client := New(upstream.URL, "fixture-key")
-	for _, ctx := range []context.Context{context.Background(), WithMaxTokens(context.Background(), 300), WithMaxTokens(context.Background(), Uncapped)} {
+	for _, ctx := range []context.Context{context.Background(), WithJob(context.Background(), "run-name"), WithoutCap(context.Background())} {
 		if _, err := client.Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestVisionReplyPlacesImageFirstAndRequestsJSONWhenSupported(t *testing.T) {
 	}))
 	defer upstream.Close()
 	client := New(upstream.URL, "")
-	if _, err := client.VisionReply(WithJSONObject(t.Context()), "vis", "Check image", []string{"data:image/png;base64,AA=="}, 200); err != nil {
+	if _, err := client.VisionReply(WithJSONObject(t.Context()), "vis", "Check image", []string{"data:image/png;base64,AA=="}); err != nil {
 		t.Fatal(err)
 	}
 	msgs := body["messages"].([]any)

@@ -115,7 +115,7 @@ func TestProjectIdeasShowItsCharacters(t *testing.T) {
 		// Sharing a character's looks with an earlier idea repeats nothing.
 		recent: []string{"A tall sailor with a grey braid mends a net on the quay."}}
 	c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
-	if !s.writeIdea(t.Context(), a, &c, w) {
+	if err := s.writeIdea(t.Context(), a, &c, w); err != nil {
 		t.Fatal("the idea should be written")
 	}
 	for _, want := range []string{"Mara: a tall sailor with a grey braid", "Ines: a potter", "anyone beside the saved characters, cast them as an old diver"} {

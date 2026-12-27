@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -947,47 +945,19 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	}
 }
 
-// choreModel routes mechanical chores off a cloud conversation model onto an idle resident local
-// model when free, else the configured assistant model, while keeping a local conversation model.
-func TestChoreModelRouting(t *testing.T) {
+// Chat's chores keep a local conversation's model, and take a cloud one's to the assistant model
+// however busy Radiance is.
+func TestChoreModelIsChosenOneWay(t *testing.T) {
 	t.Parallel()
-	fleetBusy := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			fmt.Fprint(w, `{"data":[{"id":"qwen-local","capabilities":{"chat":true},"state":"resident"}]}`)
-		case "/admin/fleet":
-			if fleetBusy {
-				fmt.Fprint(w, `{"models":[{"id":"flux","state":"resident","in_flight":1}]}`)
-			} else {
-				fmt.Fprint(w, `{"models":[{"id":"qwen-local","state":"resident","in_flight":0}]}`)
-			}
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
 	s, a := testChat(t, nil, func(string, any) {})
-	a.Access.AllModels = true
-	s.Radiance = radiance.New(srv.URL, "")
 	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
-		talker := radiance.Model{ID: "cloud/talker"}
-		talker.Capabilities.Chat, talker.Capabilities.Tools = true, true
-		writer := radiance.Model{ID: "cloud/writer"}
-		writer.Capabilities.Chat = true
+		talker, writer := radiance.Model{ID: "cloud/talker"}, radiance.Model{ID: "cloud/writer"}
+		talker.Capabilities.Chat, writer.Capabilities.Chat = true, true
 		return []radiance.Model{talker, writer}, nil
 	}
-
-	if got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
-		t.Fatalf("local conversation model: got %q, want qwen-local", got)
-	}
-	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
-		t.Fatalf("idle resident local model: got %q, want qwen-local", got)
-	}
-	fleetBusy = true
-	s.Radiance = radiance.New(srv.URL, "")
-	if got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
-		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
+	for conversation, want := range map[string]string{"local-chat": "local-chat", "cloud/talker": "cloud/writer"} {
+		if got := s.choreModel(t.Context(), a, conversation); got != want {
+			t.Errorf("a chat on %s has its chores done by %q, want %q", conversation, got, want)
+		}
 	}
 }

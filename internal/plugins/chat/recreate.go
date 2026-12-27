@@ -32,10 +32,9 @@ const describeImage = `Describe this image for someone who will write a prompt t
 
 const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover the subjects and their appearance, expression and clothing; the setting and props; the specific actions, movement and how the scene progresses from start to end; the camera movement, framing, angle and lens; the lighting, color palette, medium and style; and any plausible natural sound or speech implied by the scene. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
 
-// describeTokens caps the description, and recreateBudget bounds writing a recreation in the
+// recreateBudget bounds writing a recreation in the
 // background, which may wait for a chat model to load.
 const (
-	describeTokens   = 800
 	recreateBudget   = 4 * time.Minute
 	videoSampleCount = 4
 )
@@ -156,7 +155,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 	delete(s.recreating, key)
 	s.mu.Unlock()
 	switch {
-	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision):
+	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, radiance.ErrRefused):
 		out = recreation{MediaID: item.ID, Model: model, Error: err.Error()}
 	case err != nil:
 		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "error", err)
@@ -168,7 +167,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
 func (s *service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = s.PreferUncensored(ctx, a)
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
 		return recreation{}, err
@@ -212,7 +211,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 // describe has a chat model that reads images describe the item (or sampled keyframes of a video):
 // a cloud one (AskVision), else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
-	ctx = radiance.WithJob(ctx, "recreate")
+	ctx = radiance.WithJob(ctx, "describe")
 	var images []string
 	instruction := describeImage
 	if item.Kind == "video" {
@@ -234,7 +233,6 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 	if item.Title != "" {
 		instruction += "\nIt was posted with the title, as data: " + menuText(item.Title, 300)
 	}
-	ctx = radiance.WithMaxTokens(ctx, describeTokens)
 	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}})
 	if err != nil {
 		return "", err
@@ -248,9 +246,12 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		if !found {
 			return "", errNoVision
 		}
-		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, images, describeTokens); err != nil {
+		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, images); err != nil {
 			return "", err
 		}
+	}
+	if radiance.Declined(reply, nil) {
+		return "", radiance.ErrRefused
 	}
 	if reply == "" {
 		return "", errReply

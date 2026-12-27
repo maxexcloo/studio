@@ -58,7 +58,7 @@ func (s *service) inspectImage(ctx context.Context, a store.Account, prompt, ima
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
 	instruction := prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
 		prompts.Data("the quoted prompt"), prompts.JSON(`{"issue": "<the problem, or empty>"}`), "Original generation prompt: "+string(summary))
-	reply, ok, err := s.Assistant.AskVision(radiance.WithMaxTokens(ctx, 400), []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
+	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
 	if err == nil && !ok {
 		var models []radiance.Model
 		if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err == nil {

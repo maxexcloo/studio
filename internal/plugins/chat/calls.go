@@ -105,9 +105,25 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	work, cancel := context.WithCancelCause(s.Context)
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
+		given := args
 		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
 		var result any
-		if err == nil {
+		if err == nil && name == "generate" {
+			// The person asked for this run, so a prompt they ran before stays as it is.
+			var own struct{ Scenes int }
+			_ = json.Unmarshal(given, &own)
+			var earlier []radiance.ChatCall
+			for _, m := range records {
+				earlier = append(earlier, m.Calls...)
+			}
+			if args, err = s.writeScenes(work, a, c, args, own.Scenes); err == nil {
+				args = s.checked(work, a, c, args, earlierPrompts(earlier), "", true)
+			} else if work.Err() == nil {
+				slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
+				result, err = map[string]string{"error": err.Error()}, nil
+			}
+		}
+		if err == nil && result == nil {
 			result, err = s.callTool(work, a, c, name, tool, args)
 		}
 		if err == nil {

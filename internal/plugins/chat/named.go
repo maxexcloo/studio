@@ -29,7 +29,7 @@ func (s *service) nameRun(ctx context.Context, a store.Account, model, request s
 	}
 	given, _ := json.Marshal(generatePrompts(string(arguments)))
 	text := "Request: " + menuText(request, 2000) + "\nPrompts, as data: " + menuText(string(given), 4000)
-	named, err := writeAs(radiance.WithMaxTokens(ctx, 300), s, a, model, []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
+	named, err := writeAs(ctx, s, a, model, []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
 		if strings.TrimSpace(reply.Title) == "" || strings.TrimSpace(reply.Notes) == "" {
 			return `Your reply needs a "title" and "notes".`
 		}

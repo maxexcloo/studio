@@ -343,7 +343,6 @@ func (s *service) recentMotions(ctx context.Context, account int64) []string {
 
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	ctx = radiance.WithJob(ctx, "motion")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	var images []string
@@ -364,7 +363,7 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	if len(images) > 0 {
 		messages[1].Images = images
 	}
-	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, func(w *motion.Written) string {
+	written, err := writeAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
 		if problem := b.Check(w); problem != "" {
 			return problem
 		}

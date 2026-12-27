@@ -234,11 +234,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		guidance[model] = card.Guidance
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
-	// afterwards only if Dream's state hasn't changed meanwhile. A new idea or a new wording the
-	// writer can't write gives way once to the deck's other sources and comparisons.
+	// afterwards only if Dream's state hasn't changed meanwhile. Anything the writer can't
+	// write gives way once to what needs no writing (skipNew).
 	var c card
 	var dropSteers bool
 	var draft writing
+	var failure error
 	for skipNew := false; ; skipNew = true {
 		c, dropSteers, draft = card{}, false, writing{}
 		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -280,10 +281,14 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
-			firsts := []func() (card, error){b.steered, b.series, b.continuation, b.remaster}
+			series := b.series
+			if skipNew {
+				series = func() (card, error) { return card{}, nil }
+			}
+			firsts := []func() (card, error){b.steered, series, b.continuation, b.remaster}
 			// A draft is remade in full before it would be continued.
 			if b.settings.DraftFirst {
-				firsts = []func() (card, error){b.steered, b.series, b.remaster, b.continuation}
+				firsts = []func() (card, error){b.steered, series, b.remaster, b.continuation}
 			}
 			// A clip written without a picture gives way to an image they like, as a new clip does.
 			if before.plain() {
@@ -338,7 +343,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			for _, group := range deckOrder(counts, kind, current.Effective) {
-				if full(group) || group == "new" && skipNew {
+				if full(group) || skipNew && (group == "new" || group == "existing" && kind == "image") {
 					continue
 				}
 				switch group {
@@ -372,34 +377,23 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errNothing
 		})
 		if errors.Is(err, errNothing) && skipNew {
-			return card{}, errUnwritten
+			return card{}, unwritten(failure)
 		}
 		if err != nil {
 			return card{}, err
 		}
 		// The writer runs between the read and the write, before the card claims a model.
-		if c.Axis == "wording" {
-			// Without new wording there is nothing to compare.
-			if !s.writeWording(ctx, a, &c, draft) {
-				continue
-			}
-		} else if draft.change != "" {
-			s.writeChange(ctx, a, &c, draft)
-		} else if len(draft.shots) > 0 {
-			s.writeSeries(ctx, a, &c, draft)
-		} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
-			s.writeComparisonPrompts(ctx, a, &c, draft.source, draft.excluded)
-		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
-			if c.Source == "steer" {
-				// Without a writer, More Like This falls back to its template.
-				break
-			}
-			if skipNew {
-				return card{}, errUnwritten
-			}
-			continue
+		failure = s.writeCard(ctx, a, &c, draft)
+		// Without a writer, More Like This falls back to its template.
+		if failure == nil || c.Source == "steer" {
+			break
 		}
-		break
+		if firstOnly {
+			return card{}, errNothing
+		}
+		if skipNew {
+			return card{}, unwritten(failure)
+		}
 	}
 	if c.Kind == "video" && c.Source == "remaster" {
 		s.writeRemasterPrompt(ctx, a, &c, draft.source, draft.excluded)
@@ -436,6 +430,23 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 	})
 	return c, err
+}
+
+// writeCard has the writer write what a drafted card needs written, or says why it can't.
+func (s *service) writeCard(ctx context.Context, a store.Account, c *card, draft writing) error {
+	switch {
+	case c.Axis == "wording":
+		return s.writeWording(ctx, a, c, draft)
+	case draft.change != "":
+		return s.writeChange(ctx, a, c, draft)
+	case len(draft.shots) > 0:
+		return s.writeSeries(ctx, a, c, draft)
+	case c.Source == "comparison" && c.Axis == "model" && c.Kind == "image":
+		return s.writeComparisonPrompts(ctx, a, c, draft.source, draft.excluded)
+	case draft.template != "":
+		return s.writeIdea(ctx, a, c, draft)
+	}
+	return nil
 }
 
 // builder drafts one new card for an account inside the proposing read.

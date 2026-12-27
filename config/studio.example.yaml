@@ -64,7 +64,7 @@
 # assistant:
 #   # Writes next steps and reads images. (app)
 #   model: cloud/text-model
-#   # Writes suggestions, titles and Dream's prompts. (app)
+#   # Writes titles and tidies Taste while nobody is here. (app)
 #   away-model: text-chat
 
 # # Studio Agent, which manages Radiance's model and LoRA files and its fleet file for

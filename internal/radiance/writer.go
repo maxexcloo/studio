@@ -10,6 +10,15 @@ import (
 // ErrUnusable is a writer's reply that failed its check twice.
 var ErrUnusable = errors.New("The text model returned an unusable reply")
 
+// errDeclined is a refusal as Write returns it: ErrRefused, whose words it has, and ErrUnusable, as
+// it leaves its caller with nothing to use either.
+var errDeclined error = declined{}
+
+type declined struct{}
+
+func (declined) Error() string   { return ErrRefused.Error() }
+func (declined) Unwrap() []error { return []error{ErrRefused, ErrUnusable} }
+
 type writingKey struct{}
 
 type formatKey struct{}
@@ -40,7 +49,8 @@ func noteWriterModel(ctx context.Context, id string) {
 // Write asks a writer for an answer in a JSON object, read into T, and returns it once check
 // passes it. ask sends messages to a chat model of its choice with the ctx it is given, which it
 // fits to that model (Fit). check may tidy the answer, and returns why it is unusable or "". An
-// unusable reply is asked again once, told why; a second one is ErrUnusable.
+// unusable reply is asked again once, told why; a second one is ErrUnusable. A refusal is ErrRefused
+// at once.
 func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.Context, []ChatMessage) (string, error), check func(*T) string) (T, error) {
 	trace := &writeTrace{}
 	ctx = context.WithValue(ctx, writingKey{}, trace)
@@ -48,6 +58,11 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 	var answer T
 	for attempt := range 2 {
 		reply, err := ask(ctx, messages)
+		// A refusal is final: asking again, or another model, would work around it.
+		if Declined(WithoutThinking(reply), err) {
+			slog.Warn("A text model refused a request", "job", Job(ctx), "model", trace.model, "error", err)
+			return answer, errDeclined
+		}
 		if err != nil {
 			return answer, err
 		}
@@ -58,10 +73,13 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 			problem = check(&answer)
 		}
 		if problem == "" {
+			if attempt > 0 {
+				slog.Info("A text model needed a second try", "job", Job(ctx), "model", trace.model)
+			}
 			return answer, nil
 		}
 		if attempt == 1 {
-			slog.Warn("Chat writer returned an unusable reply", "model", trace.model, "problem", problem,
+			slog.Warn("A text model returned an unusable reply twice", "job", Job(ctx), "model", trace.model, "problem", problem,
 				"length", len(reply))
 			return answer, ErrUnusable
 		}

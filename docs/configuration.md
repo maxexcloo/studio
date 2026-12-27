@@ -65,7 +65,7 @@ Radiance runs your local models. Studio always connects to a Radiance server; ev
 | `radiance.text-api-key-env` | `STUDIO_RADIANCE_TEXT_API_KEY` | No         | Environment variable holding the local text server's API key, if it requires one.                                                                                                                                         |
 | `radiance.gpu-use`          | `automatic`                    | Yes (live) | How multi-GPU models share cards: `automatic` (full speed for videos and small runs, side by side for Dream, batches of 8+ or busy text), `side-by-side` (one card beside local text), or `full-speed` (all cards alone). |
 | `assistant.model`           | Any ready text model           | Yes        | Text model that writes next steps, enhances prompts and inspects images. Accepts local or `cloud/` models.                                                                                                                |
-| `assistant.away-model`      | `assistant.model`              | Yes (live) | Text model for suggestions, titles and Dream prompts. Accepts local or `cloud/` models.                                                                                                                                   |
+| `assistant.away-model`      | `assistant.model`              | Yes (live) | Text model for titles and Taste's tidying while nobody is here. Accepts local or `cloud/` models.                                                                                                                         |
 | `models.vision`             | —                              | Yes        | Vision model for gallery captions, import descriptions, image inspection and Dream reviews.                                                                                                                               |
 | `models.embedding`          | —                              | Yes        | Embedding model for Similar, search by meaning, Near-Twins and Taste. Accepts local or `cloud/` embedding models from `plugins.cloud.chat`.                                                                               |
 
@@ -210,7 +210,7 @@ Needs `taste` enabled. Settings appear in Administration › Dream.
 | `plugins.dream.unseen-limit`       | `1000`                       | `0`–`2000`   | Yes | Highest unseen-card cap users can set (`0` never pauses).                        |
 | `plugins.dream.idle-minutes`       | `10`                         | `0`–`120`    | Yes | Idle minutes before Dream starts generating.                                     |
 | `plugins.dream.quality-steering`   | `true`                       | —            | Yes | Use vision quality reviews to draw weaker models less often.                     |
-| `plugins.dream.writer-model`       | `assistant.away-model`       | —            | Yes | Cloud text model for writing Dream prompts (needs `cloud`).                      |
+| `plugins.dream.writer-model`       | `assistant.model`            | —            | Yes | Cloud text model for writing Dream prompts, away or not (needs `cloud`).         |
 
 ### MCP (`plugins.mcp`)
 

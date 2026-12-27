@@ -658,7 +658,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
 	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
-	if writer, away := s.awayWriter(ctx); away && !radiance.CloudModel(writer) && !ahead && provider == store.ProviderRadiance {
+	if writer := s.localWriter(ctx, a); writer != "" && !ahead && provider == store.ProviderRadiance {
 		written := 0
 		for _, c := range v.pending {
 			if fits(c) {
@@ -669,7 +669,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			_, err := propose(card{})
 			if err == nil {
 				s.signal(id)
-				message := "Writing Ideas on " + s.writerName(ctx, a, writer) + " (Away)"
+				message := "Writing Ideas on " + s.writerName(ctx, a, writer)
 				if mix, err := s.sessionMix(ctx, id, v.peopleJob); err != nil {
 					return err
 				} else if mix != "" {
@@ -682,7 +682,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 			s.endPhase(id)
 			if errors.Is(err, errUnwritten) && written == 0 {
-				return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+				return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 			}
 		}
 	}
@@ -717,7 +717,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 		}
 		if errors.Is(err, errUnwritten) {
-			return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+			return s.poll(ctx, id, state.Version, writerRetry, unwrittenStatus(err))
 		}
 		if errors.Is(err, errNothing) && (kindFull(kind) || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen, time.Time{})
@@ -1028,12 +1028,40 @@ func (s *service) slots(ctx context.Context) int {
 	return max(1, len(fleet.Cards))
 }
 
-// awayWriter is the away assistant model and whether it writes Dream's ideas now.
-func (s *service) awayWriter(ctx context.Context) (string, bool) {
-	if s.Assistant == nil {
-		return "", false
+// unwritten is errUnwritten with why the writer failed, where that is known.
+func unwritten(cause error) error {
+	if cause == nil {
+		return errUnwritten
 	}
-	return s.Assistant.For(radiance.WithBackground(ctx))
+	return fmt.Errorf("%w: %w", errUnwritten, cause)
+}
+
+// unwrittenStatus says why Dream has no new idea to make now.
+func unwrittenStatus(err error) string {
+	switch {
+	case errors.Is(err, radiance.ErrNoModel):
+		return "Waiting for a Text Model"
+	case errors.Is(err, radiance.ErrRefused):
+		return "The Text Model Refused an Idea · Trying Another"
+	case errors.Is(err, radiance.ErrUnusable):
+		return "The Text Model's Idea Wasn't Usable · Trying Another"
+	case err != errUnwritten:
+		return "The Text Model Failed · Trying Again"
+	}
+	return "Writing New Ideas"
+}
+
+// localWriter is the Radiance model that writes Dream's ideas while nobody is here, which it may
+// load then; "" while someone is or another model writes.
+func (s *service) localWriter(ctx context.Context, a store.Account) string {
+	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) || s.namedWriter(a) != "" {
+		return ""
+	}
+	model, _ := s.Assistant.For(radiance.WithSteadyModel(radiance.WithBackground(ctx)))
+	if radiance.CloudModel(model) {
+		return ""
+	}
+	return model
 }
 
 // sessionMix is what Dream made the account since people's work last changed, such as

@@ -34,7 +34,7 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage) ([]string, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	out := make([]string, len(messages))
-	g, ctx := errgroup.WithContext(radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(1)), 1))
+	g, ctx := errgroup.WithContext(radiance.WithPrompts(ctx, 1))
 	g.SetLimit(promptWriters)
 	for i := range messages {
 		g.Go(func() error {
