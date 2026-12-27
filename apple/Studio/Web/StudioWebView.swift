@@ -97,6 +97,19 @@ extension WebPage {
   }
 }
 
+extension WebPage {
+  var symbol: String {
+    switch self {
+    case .administration: "gearshape.2"
+    case .setup: "wand.and.stars"
+    case .models: LibraryList.models.symbol
+    case .loras: LibraryList.loras.symbol
+    case .templates: "doc.text"
+    case .files: "externaldrive"
+    }
+  }
+}
+
 /// What a page asks of the person: its dialogs, its file pickers and where its downloads go.
 private struct WebAsking: ViewModifier {
   let web: WebPageController?

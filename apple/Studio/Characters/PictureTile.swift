@@ -3,8 +3,8 @@ import StudioKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// One picture of a character, whose tap lists what can be done with it: seen, made, chosen, uploaded or
-/// taken away. Without a role it is the picture the character starts from.
+/// One picture of a character with what can be done to it underneath: made, chosen, uploaded or taken
+/// away. Its tap opens it, or chooses one. Without a role it is the picture the character starts from.
 struct PictureTile: View {
   @Environment(Session.self) private var session
   let role: CharacterRole?
@@ -23,14 +23,20 @@ struct PictureTile: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      Menu {
-        items
+      Button {
+        if let picture { preview = picture } else { choosing = true }
       } label: {
         tile
       }
       .buttonStyle(.plain)
+      .disabled(running)
+      .contextMenu { items }
       .accessibilityLabel(title)
       .accessibilityValue(state)
+      .accessibilityHint(picture == nil ? "Chooses a picture." : "Opens the picture.")
+      HStack(spacing: 0) { buttons.frame(maxWidth: .infinity, minHeight: 36) }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
       if role != nil {
         Text(state.isEmpty ? title : "\(title) · \(state)")
           .font(.caption)
@@ -70,6 +76,35 @@ struct PictureTile: View {
     if running { return "Making" }
     if maker.job(role)?.status == "failed" { return "Failed" }
     return ""
+  }
+
+  /// What is done most, always in view.
+  @ViewBuilder private var buttons: some View {
+    if running, let role {
+      Button("Stop \(title)", systemImage: "stop.fill", role: .destructive) { Task { await maker.stop(role) } }
+        .disabled(maker.job(role) == nil)
+    } else {
+      if let role, maker.can(role) {
+        Button(
+          picture == nil ? "Make \(title)" : "Make \(title) Again", systemImage: picture == nil ? "sparkles" : "arrow.clockwise"
+        ) {
+          maker.make(role)
+        }
+      }
+      Button("Choose \(title)", systemImage: "photo.on.rectangle") { choosing = true }
+      Menu("Upload \(title)", systemImage: "square.and.arrow.up") {
+        Button("From Photos…", systemImage: "photo.badge.plus") { picking = true }
+        Button("From Files…", systemImage: "folder") { importing = true }
+      }
+      .menuIndicator(.hidden)
+      if let role, let before = maker.making?.before[role] {
+        Button("Undo \(title)", systemImage: "arrow.uturn.backward") { withAnimation { maker.making?.place(role, before) } }
+      } else if picture != nil {
+        Button("Remove \(title)", systemImage: "trash") {
+          withAnimation { if let role { maker.making?.place(role, nil) } else { maker.making?.start(from: nil) } }
+        }
+      }
+    }
   }
 
   @ViewBuilder private var items: some View {

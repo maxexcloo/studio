@@ -28,30 +28,44 @@ struct CharactersView: View {
   @State private var deleting: StoreCharacter?
   @State private var cast: [String]?
 
-  private var shown: [StoreCharacter] {
+  /// The characters as searched and sorted, worked out as either changes rather than while drawing.
+  @State private var shown: [StoreCharacter] = []
+
+  private struct Arranging: Equatable {
+    let characters: [StoreCharacter]?
+    let search: String
+    let sort: Sort
+  }
+
+  private func arrange() {
     let words = search.split(separator: " ")
     let found = (characters ?? []).filter { character in
       words.allSatisfy { "\(character.name) \(character.appearance)".localizedStandardContains($0) }
     }
-    switch sort {
-    case .name: return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    case .nameDown: return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
-    case .newest: return found.sorted { $0.id > $1.id }
-    case .oldest: return found.sorted { $0.id < $1.id }
-    }
+    shown =
+      switch sort {
+      case .name: found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      case .nameDown: found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+      case .newest: found.sorted { $0.id > $1.id }
+      case .oldest: found.sorted { $0.id < $1.id }
+      }
   }
 
   var body: some View {
-    let shown = shown
     ScrollView {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
         ForEach(shown) { character in
-          Button { router.sheet = .character(CharacterStart(character: character)) } label: {
-            CharacterCard(character: character)
+          VStack(spacing: 6) {
+            Button { router.sheet = .character(CharacterStart(character: character)) } label: {
+              CharacterCard(character: character)
+            }
+            .buttonStyle(.plain)
+            .contextMenu { menu(character) }
+            .accessibilityHint("Edits the character.")
+            HStack(spacing: 0) { uses(character).frame(maxWidth: .infinity, minHeight: 36) }
+              .labelStyle(.iconOnly)
+              .buttonStyle(.borderless)
           }
-          .buttonStyle(.plain)
-          .contextMenu { menu(character) }
-          .accessibilityHint("Edits the character.")
         }
       }
       .padding()
@@ -69,9 +83,11 @@ struct CharactersView: View {
       }
       ToolbarItem(placement: .primaryAction) {
         Button("New Character", systemImage: "plus") { router.sheet = .character(CharacterStart()) }
+          .keyboardShortcut("n", modifiers: [.command, .shift])
       }
     }
     .task { await load() }
+    .onChange(of: Arranging(characters: characters, search: search, sort: sort), initial: true) { arrange() }
     .refreshable { await load() }
     .onStudioEvent(receive)
     .confirmationDialog(
@@ -105,6 +121,16 @@ struct CharactersView: View {
   @ViewBuilder private func menu(_ character: StoreCharacter) -> some View {
     Section {
       Button("Edit", systemImage: "pencil") { router.sheet = .character(CharacterStart(character: character)) }
+      uses(character)
+    }
+    Section {
+      Button("Delete…", systemImage: "trash", role: .destructive) { deleting = character }
+    }
+  }
+
+  /// What a character is used for, as buttons under its card and in its menu.
+  @ViewBuilder private func uses(_ character: StoreCharacter) -> some View {
+    Group {
       Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(.character(character)) }
       if session.has(plugin: "storyboard") {
         AsyncButton { await storyboard(character) } label: { Label("New Storyboard", systemImage: "rectangle.split.3x1") }
@@ -114,14 +140,9 @@ struct CharactersView: View {
         Button(kept ? "In the Taste Cast" : "Add to Taste Cast", systemImage: "theatermasks") { add(character, to: cast) }
           .disabled(kept)
       }
-    }
-    if session.has(plugin: "chat") {
-      Section {
+      if session.has(plugin: "chat") {
         Button("Chat About This", systemImage: "bubble.left.and.bubble.right") { chat(character) }
       }
-    }
-    Section {
-      Button("Delete", systemImage: "trash", role: .destructive) { deleting = character }
     }
   }
 

@@ -72,11 +72,6 @@ struct LibraryItemView: View {
     // Here rather than on its section, which isn't there until something has loaded.
     .task(id: row.gallery) { if let query = row.gallery { await session.list(query).load() } }
     .navigationTitle(row.name)
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Menu("More", systemImage: "ellipsis") { LibraryItemMenu(row: row) }
-      }
-    }
   }
 
   private func heading(_ row: LibraryRow) -> some View {
@@ -97,7 +92,7 @@ struct LibraryItemView: View {
       }
       ViewThatFits(in: .horizontal) {
         HStack { actions(row) }
-        VStack(alignment: .leading) { actions(row) }
+        VStack(alignment: .leading, spacing: 10) { actions(row) }
       }
     }
     .padding(.vertical, 4)
@@ -109,22 +104,19 @@ struct LibraryItemView: View {
         .buttonStyle(.borderedProminent)
         .fixedSize()
     }
-    if row.tests, row.installed, session.has(plugin: "compare") {
-      Button("Test…") { router.sheet = .strengths(row.id) }
-        .buttonStyle(.bordered)
-        .fixedSize()
-    }
-    if row.group == .loras, row.installed, session.has(plugin: "taste") {
-      let liked = library.ratings[row.id]
-      ControlGroup {
-        Button("Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") { library.rate(row.id, true) }
-          .accessibilityAddTraits(liked == true ? .isSelected : [])
-        Button("Dislike", systemImage: liked == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") { library.rate(row.id, false) }
-          .accessibilityAddTraits(liked == false ? .isSelected : [])
+    HStack {
+      if row.tests, row.installed, session.has(plugin: "compare") {
+        Button("Test…") { router.sheet = .strengths(row.id) }.fixedSize()
       }
-      .labelStyle(.iconOnly)
-      .fixedSize()
+      LibraryRating(row: row).labelStyle(.iconOnly)
+      if let source = row.source {
+        Link(destination: source) { Label("Source", systemImage: "arrow.up.right.square") }
+          .labelStyle(.titleOnly)
+          .fixedSize()
+          .accessibilityHint("Opens its page on the web.")
+      }
     }
+    .buttonStyle(.bordered)
   }
 }
 
@@ -132,6 +124,7 @@ struct LibraryItemView: View {
 private struct RecentResults: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.zoomSpace) private var space
   let query: GalleryQuery
 
   private var list: MediaList { session.list(query) }
@@ -148,6 +141,7 @@ private struct RecentResults: View {
                     .clipShape(.rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .opensViewer(item.id, in: space)
               }
             }
             .frame(height: 104)

@@ -8,6 +8,7 @@ import StudioKit
 final class Library {
   private(set) var models: [LibraryRow] = []
   private(set) var loras: [LibraryRow] = []
+  private var named: [LibraryRow.Group: [String: LibraryRow]] = [:]
   /// The LoRAs liked together again and again.
   private(set) var liked: [LibraryLikedStack] = []
   private(set) var collections: [StoreCollection] = []
@@ -28,7 +29,7 @@ final class Library {
   init(session: Session) { self.session = session }
 
   func row(_ group: LibraryRow.Group, _ id: String) -> LibraryRow? {
-    (group == .models ? models : loras).first { $0.id == id }
+    named[group]?[id]
   }
 
   func start() async {
@@ -66,6 +67,7 @@ final class Library {
       try Task.checkCancellation()
       if self.models != rows.models { self.models = rows.models }
       if self.loras != rows.loras { self.loras = rows.loras }
+      named = rows.named
       (loaded, problem) = (true, nil)
     } catch is CancellationError {
     } catch {
@@ -227,7 +229,19 @@ private nonisolated struct LibrarySources: Sendable {
   let cloud: [CloudGenerationModel]
   let administrator: Bool
 
-  @concurrent func rows() async -> (models: [LibraryRow], loras: [LibraryRow]) { (modelRows() + cloudRows(), loraRows()) }
+  @concurrent func rows() async -> (models: [LibraryRow], loras: [LibraryRow], named: [LibraryRow.Group: [String: LibraryRow]]) {
+    func described(_ rows: [LibraryRow]) -> [LibraryRow] {
+      rows.map { row in
+        var row = row
+        row.describe()
+        return row
+      }
+    }
+    func named(_ rows: [LibraryRow]) -> [String: LibraryRow] { Dictionary(rows.map { ($0.id, $0) }) { first, _ in first } }
+    let models = described(modelRows() + cloudRows())
+    let loras = described(loraRows())
+    return (models, loras, [.models: named(models), .loras: named(loras)])
+  }
 
   /// The words Studio uses for what a model does, in the order one that does several is known by.
   private static let types = [

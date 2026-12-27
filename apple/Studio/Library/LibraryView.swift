@@ -7,6 +7,7 @@ struct LibraryView: View {
   @Environment(Router.self) private var router
 
   @State private var naming = false
+  @State private var editing = false
   @State private var name = ""
   @State private var renaming: StoreCollection?
   @State private var deleting: StoreCollection?
@@ -23,24 +24,11 @@ struct LibraryView: View {
           }
         }
         collections
+        if session.administrator { administration }
       }
       .padding()
     }
     .navigationTitle("Library")
-    .toolbar {
-      if session.administrator {
-        ToolbarItem {
-          Menu("Manage", systemImage: "gearshape") {
-            Section("Administration") {
-              Button("Files", systemImage: "externaldrive") { router.open(.web(.files)) }
-              Button("LoRAs", systemImage: "wand.and.sparkles") { router.open(.web(.loras)) }
-              Button("Models", systemImage: "cube") { router.open(.web(.models)) }
-              Button("Templates", systemImage: "doc.text") { router.open(.web(.templates)) }
-            }
-          }
-        }
-      }
-    }
     .task { await library.start() }
     .refreshable { await library.load() }
     .alert("New Collection", isPresented: $naming) {
@@ -61,6 +49,21 @@ struct LibraryView: View {
       Button("Delete", role: .destructive) { withAnimation { library.delete(collection) } }
     } message: { collection in
       Text("\(collection.name) is deleted; its items stay in the gallery.")
+    }
+  }
+
+  private var administration: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Administration").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+        ForEach([WebPage.files, .loras, .models, .templates], id: \.self) { page in
+          Button { router.open(.web(page)) } label: {
+            Label(page.title, systemImage: page.symbol).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .buttonStyle(.bordered)
+          .controlSize(.large)
+        }
+      }
     }
   }
 
@@ -88,6 +91,12 @@ struct LibraryView: View {
       HStack {
         Text("Collections").font(.title2.bold()).accessibilityAddTraits(.isHeader)
         Spacer()
+        if !library.collections.isEmpty {
+          Button(editing ? "Done" : "Edit") { withAnimation(.snappy) { editing.toggle() } }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .accessibilityHint("Shows Rename and Delete under each collection.")
+        }
         Button("New Collection", systemImage: "plus") {
           name = ""
           naming = true
@@ -107,19 +116,18 @@ struct LibraryView: View {
       }
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 16, alignment: .top)], spacing: 20) {
         ForEach(library.collections, id: \.id) { collection in
-          Button {
-            router.open(.gallery(GalleryQuery(view: .collection(id: collection.id, name: collection.name))))
-          } label: {
-            CollectionCard(collection: collection, cover: library.covers[collection.id])
-          }
-          .buttonStyle(.plain)
-          .contextMenu {
-            Button("Rename…", systemImage: "pencil") {
-              name = collection.name
-              renaming = collection
+          VStack(spacing: 6) {
+            Button {
+              router.open(.gallery(GalleryQuery(view: .collection(id: collection.id, name: collection.name))))
+            } label: {
+              CollectionCard(collection: collection, cover: library.covers[collection.id])
             }
-            Section {
-              Button("Delete…", systemImage: "trash", role: .destructive) { deleting = collection }
+            .buttonStyle(.plain)
+            .contextMenu { changes(collection) }
+            if editing {
+              HStack { changes(collection).frame(maxWidth: .infinity, minHeight: 36) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
             }
           }
           .task(id: collection.count) { await library.cover(collection) }
@@ -127,6 +135,14 @@ struct LibraryView: View {
       }
       .animation(.snappy, value: library.collections.map(\.id))
     }
+  }
+
+  @ViewBuilder private func changes(_ collection: StoreCollection) -> some View {
+    Button("Rename…", systemImage: "pencil") {
+      name = collection.name
+      renaming = collection
+    }
+    Button("Delete…", systemImage: "trash", role: .destructive) { deleting = collection }
   }
 }
 

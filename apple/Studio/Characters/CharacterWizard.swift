@@ -11,6 +11,7 @@ struct CharacterWizard: View {
 
   /// The place a picture is being chosen for, by any way.
   @State private var preview: Int?
+  @State private var deleting = false
 
   private var maker: CharacterMaker { session.maker }
 
@@ -67,12 +68,31 @@ struct CharacterWizard: View {
       case .details: DetailsStep()
       case .pictures: PicturesStep(preview: $preview)
       }
+      if let character = start.character {
+        Section {
+          Button("Delete Character…", systemImage: "trash", role: .destructive) { deleting = true }
+            .confirmationDialog("Delete \(character.name)", isPresented: $deleting, titleVisibility: .visible) {
+              Button("Delete", role: .destructive) { Task { await delete(character) } }
+            } message: {
+              Text("Its pictures stay in your gallery.")
+            }
+        }
+      }
     }
     .formStyle(.grouped)
     .safeAreaBar(edge: .bottom) { makeAll }
     .sheet(isPresented: $preview.presence()) {
       if let preview { PicturePreview(id: preview) }
     }
+  }
+
+  private func delete(_ character: StoreCharacter) async {
+    let gone = await session.perform {
+      _ = try await session.send(API.deleteCharacters(id: character.id))
+    }
+    guard gone else { return }
+    maker.end()
+    dismiss()
   }
 
   @ViewBuilder private var makeAll: some View {
@@ -182,7 +202,7 @@ private struct PicturesStep: View {
 
   var body: some View {
     Section {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 220), spacing: 12)], spacing: 16) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 220), spacing: 12)], spacing: 16) {
         ForEach(CharacterRole.allCases) { PictureTile(role: $0, preview: $preview) }
       }
       .padding(.vertical, 8)

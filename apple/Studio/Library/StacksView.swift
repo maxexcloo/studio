@@ -11,46 +11,51 @@ struct StacksView: View {
   @State private var notice: UndoNotice?
 
   private var library: Library { session.library }
-  private var saved: [StoreLoRAStack] {
-    (session.catalogue.preferences?.loraStacks ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
-  private var liked: [LibraryLikedStack] {
-    let known = Set(saved.map { key($0.loras) })
-    return library.liked.filter { !known.contains(key($0.loras)) }
+  private var saved: [StoreLoRAStack] { session.catalogue.preferences?.loraStacks ?? [] }
+
+  /// A stack as its row says it.
+  private struct Row: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let line: String
+    let covers: [Int?]
+    let loras: [StoreLoRA]
+    var liked = 0
   }
 
-  private func key(_ loras: [StoreLoRA]) -> [String] { loras.map(\.name).sorted() }
+  @State private var mine: [Row] = []
+  @State private var often: [Row] = []
+
+  /// What the rows are made from.
+  private struct Arranging: Equatable {
+    let saved: [StoreLoRAStack]
+    let liked: [LibraryLikedStack]
+    let loras: [LibraryRow]
+  }
+
+  private func arrange() {
+    func key(_ loras: [StoreLoRA]) -> [String] { loras.map(\.name).sorted() }
+    func row(_ title: String, _ loras: [StoreLoRA], liked: Int = 0) -> Row {
+      Row(
+        id: liked > 0 ? key(loras).joined(separator: "\n") : title, title: title,
+        line: loras.map { "\(self.title($0)) \($0.strength.formatted())" }.joined(separator: ", "),
+        covers: loras.prefix(3).map { library.row(.loras, $0.name)?.cover }, loras: loras, liked: liked)
+    }
+    let known = Set(saved.map { key($0.loras) })
+    mine = saved.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { row($0.name, $0.loras) }
+    often = library.liked.filter { !known.contains(key($0.loras)) }
+      .map { row($0.loras.map(title).joined(separator: " + "), $0.loras, liked: $0.liked) }
+  }
+
   private func title(_ lora: StoreLoRA) -> String { library.row(.loras, lora.name)?.name ?? lora.name }
 
   var body: some View {
     List {
-      if !saved.isEmpty {
-        Section("Saved") {
-          ForEach(saved, id: \.name) { stack in
-            row(stack.name, stack.loras)
-              .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(stack) } }
-              .contextMenu {
-                use(stack.loras)
-                Section { Button("Delete", systemImage: "trash", role: .destructive) { delete(stack) } }
-              }
-          }
-        }
-      }
-      if !liked.isEmpty {
-        Section("Often Liked") {
-          ForEach(liked, id: \.loras) { stack in
-            row(stack.loras.map(title).joined(separator: " + "), stack.loras, about: "Liked ^[\(stack.liked) time](inflect: true).")
-              .swipeActions { Button("Save", systemImage: "bookmark") { ask(stack.loras) }.tint(.accentColor) }
-              .contextMenu {
-                use(stack.loras)
-                Button("Save Stack…", systemImage: "bookmark") { ask(stack.loras) }
-              }
-          }
-        }
-      }
+      if !mine.isEmpty { Section("Saved") { ForEach(mine) { row($0) } } }
+      if !often.isEmpty { Section("Often Liked") { ForEach(often) { row($0) } } }
     }
     .overlay {
-      if saved.isEmpty, liked.isEmpty {
+      if mine.isEmpty, often.isEmpty {
         if library.loaded {
           ContentUnavailableView(
             "No Stacks", systemImage: LibraryList.stacks.symbol,
@@ -60,7 +65,8 @@ struct StacksView: View {
         }
       }
     }
-    .animation(.snappy, value: saved)
+    .animation(.snappy, value: mine)
+    .onChange(of: Arranging(saved: saved, liked: library.liked, loras: library.loras), initial: true) { arrange() }
     .navigationTitle("Stacks")
     .task { await library.start() }
     .undoNotice($notice)
@@ -74,34 +80,47 @@ struct StacksView: View {
     }
   }
 
-  private func row(_ title: String, _ loras: [StoreLoRA], about: LocalizedStringKey? = nil) -> some View {
-    Button { router.sheet = .composer(library.draft(loras)) } label: {
-      HStack(spacing: 12) {
-        HStack(spacing: -18) {
-          ForEach(loras.prefix(3), id: \.name) { lora in
-            Cover(id: library.row(.loras, lora.name)?.cover, symbol: "wand.and.sparkles")
-              .frame(width: 44)
-              .background(.background)
-              .clipShape(.rect(cornerRadius: 10))
-              .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.background, lineWidth: 1.5) }
+  private func row(_ stack: Row) -> some View {
+    HStack(spacing: 12) {
+      Button { router.sheet = .composer(library.draft(stack.loras)) } label: {
+        HStack(spacing: 12) {
+          HStack(spacing: -18) {
+            ForEach(stack.covers.indices, id: \.self) { index in
+              Cover(id: stack.covers[index], symbol: "wand.and.sparkles")
+                .frame(width: 44)
+                .background(.background)
+                .clipShape(.rect(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.background, lineWidth: 1.5) }
+            }
           }
+          VStack(alignment: .leading, spacing: 3) {
+            Text(stack.title).font(.body.weight(.medium)).lineLimit(2)
+            Text(stack.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            if stack.liked > 0 {
+              Text("Liked ^[\(stack.liked) time](inflect: true).").font(.caption).foregroundStyle(.secondary)
+            }
+          }
+          Spacer(minLength: 0)
         }
-        VStack(alignment: .leading, spacing: 3) {
-          Text(title).font(.body.weight(.medium)).lineLimit(2)
-          Text(loras.map { "\(self.title($0)) \($0.strength.formatted())" }.joined(separator: ", "))
-            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-          if let about { Text(about).font(.caption).foregroundStyle(.secondary) }
-        }
-        Spacer(minLength: 0)
+        .contentShape(.rect)
       }
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityHint("Opens the composer with these LoRAs.")
+      change(stack).labelStyle(.iconOnly).buttonStyle(.borderless)
     }
-    .buttonStyle(.plain)
-    .accessibilityHint("Opens the composer with these LoRAs.")
+    .swipeActions { change(stack).tint(stack.liked > 0 ? .accentColor : .red) }
+    .contextMenu {
+      Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(library.draft(stack.loras)) }
+      change(stack)
+    }
   }
 
-  private func use(_ loras: [StoreLoRA]) -> some View {
-    Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(library.draft(loras)) }
+  @ViewBuilder private func change(_ stack: Row) -> some View {
+    if stack.liked > 0 {
+      Button("Save Stack…", systemImage: "bookmark") { ask(stack.loras) }
+    } else {
+      Button("Delete", systemImage: "trash", role: .destructive) { delete(stack.title) }
+    }
   }
 
   private func ask(_ loras: [StoreLoRA]) {
@@ -109,9 +128,9 @@ struct StacksView: View {
     naming = StoreLoRAStack(name: name, loras: loras)
   }
 
-  private func delete(_ stack: StoreLoRAStack) {
+  private func delete(_ name: String) {
     let before = saved
-    store(before.filter { $0.name != stack.name })
+    store(before.filter { $0.name != name })
     notice = UndoNotice(text: "Stack deleted") { store(before) }
   }
 

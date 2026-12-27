@@ -7,8 +7,8 @@ struct LibraryListView: View {
   let group: LibraryRow.Group
 
   @State private var filter = LibraryFilter()
-  @State private var groups: [LibraryGroup] = []
-  /// Whether `groups` has been worked out for what is loaded.
+  @State private var list = LibraryArranged()
+  /// Whether `list` has been worked out for what is loaded.
   @State private var arranged = false
   @State private var filtering = false
 
@@ -18,7 +18,7 @@ struct LibraryListView: View {
 
   var body: some View {
     List {
-      ForEach(groups) { group in
+      ForEach(list.groups) { group in
         Section {
           ForEach(group.rows) { LibraryRowView(row: $0) }
         } header: {
@@ -31,17 +31,18 @@ struct LibraryListView: View {
       }
     }
     .overlay { standIn }
+    .safeAreaBar(edge: .top) { showing }
     .navigationTitle(title)
     .searchable(text: $filter.search, placement: .alwaysShown, prompt: "Search \(title)")
     .toolbar { toolbar }
     .sheet(isPresented: $filtering) {
-      LibraryFilterView(filter: $filter, choices: LibraryGroup.choices(rows, ratings: library.ratings))
+      LibraryFilterView(filter: $filter, choices: list.choices)
     }
     .task { await library.start() }
     .task(id: Arranging(filter: filter, rows: rows, ratings: library.ratings)) {
       let next = await LibraryGroup.arrange(rows, by: filter, ratings: library.ratings)
       guard !Task.isCancelled else { return }
-      if arranged { withAnimation(.snappy) { groups = next } } else { groups = next }
+      if arranged { withAnimation(.snappy) { list = next } } else { list = next }
       arranged = library.loaded
     }
     .refreshable { await library.load() }
@@ -58,7 +59,7 @@ struct LibraryListView: View {
       LoadFailure(message: problem) { await library.load() }
     } else if !library.loaded {
       ProgressView()
-    } else if arranged, groups.isEmpty {
+    } else if arranged, list.groups.isEmpty {
       if filter.narrowed {
         ContentUnavailableView {
           Label("No Matches", systemImage: "magnifyingglass")
@@ -71,17 +72,42 @@ struct LibraryListView: View {
     }
   }
 
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    let types = LibraryGroup.types(rows)
-    ToolbarItem {
-      Menu("Sort & Show", systemImage: "arrow.up.arrow.down") {
-        if types.count > 1 {
-          Picker("Show", selection: $filter.type) {
-            Text("All").tag("")
-            ForEach(types, id: \.self) { Text(LibraryGroup.title($0)) }
+  /// The types to switch between, then what else narrows the list, each taken off with a tap.
+  @ViewBuilder private var showing: some View {
+    if list.types.count > 1 || !filter.chosen.isEmpty {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          if list.types.count > 1 {
+            choice("All", "")
+            ForEach(list.types, id: \.self) { choice(LibraryGroup.title($0), $0) }
           }
-          .pickerStyle(.inline)
+          ForEach(LibraryFilter.Facet.allCases.filter { filter.chosen[$0] != nil }) { facet in
+            Button { filter.chosen[facet] = nil } label: {
+              Label(filter.chosen[facet] ?? "", systemImage: "xmark")
+            }
+            .buttonStyle(.glass)
+            .accessibilityLabel("Remove \(facet.rawValue): \(filter.chosen[facet] ?? "")")
+          }
         }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+      }
+      .scrollIndicators(.hidden)
+    }
+  }
+
+  @ViewBuilder private func choice(_ title: String, _ type: String) -> some View {
+    let on = filter.type == type
+    if on {
+      Button(title) {}.buttonStyle(.glassProminent).accessibilityAddTraits(.isSelected)
+    } else {
+      Button(title) { filter.type = type }.buttonStyle(.glass)
+    }
+  }
+
+  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    ToolbarItem {
+      Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: $filter.sort) {
           ForEach(LibraryFilter.Sort.allCases) { Text($0.title) }
         }
@@ -138,9 +164,10 @@ private struct LibraryFilterView: View {
   }
 }
 
-/// A model or LoRA in a list.
+/// A model or LoRA in a list. Swiping has what is done with it most; a wide window shows it as buttons.
 struct LibraryRowView: View {
   @Environment(Session.self) private var session
+  @Environment(\.horizontalSizeClass) private var width
   let row: LibraryRow
 
   var body: some View {
@@ -154,63 +181,86 @@ struct LibraryRowView: View {
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 6) {
             Text(row.name).font(.body.weight(.medium)).lineLimit(2)
-            if session.library.ratings[row.id] == true, row.group == .loras {
+            if row.group == .loras, session.library.ratings[row.id] == true {
               Image(systemName: "hand.thumbsup.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Liked")
             }
           }
-          if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-          if !marks.isEmpty { Text(marks).font(.caption).foregroundStyle(row.alert == nil ? .secondary : Color.orange) }
+          if !row.line.isEmpty { Text(row.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+          if !row.marks.isEmpty {
+            Text(row.marks).font(.caption).foregroundStyle(row.alert == nil ? .secondary : Color.orange)
+          }
+        }
+        if width != .compact {
+          Spacer(minLength: 12)
+          HStack(spacing: 14) {
+            LibraryRating(row: row)
+            LibraryUses(row: row)
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
         }
       }
       .padding(.vertical, 2)
     }
+    .swipeActions(edge: .leading) { LibraryRating(row: row).tint(.accentColor) }
+    .swipeActions { LibraryUses(row: row).tint(.accentColor) }
     .contextMenu { LibraryItemMenu(row: row) }
   }
+}
 
-  private var line: String {
-    if !row.about.isEmpty { return row.about }
-    return row.triggers.isEmpty ? "" : "Trigger: \(row.triggers.joined(separator: ", "))"
+/// Using a model or LoRA, and testing one that has strengths to compare.
+struct LibraryUses: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let row: LibraryRow
+
+  var body: some View {
+    if row.installed, row.kind != nil {
+      Button("Use in Composer", systemImage: "sparkles") {
+        if let start = session.library.draft(row) { router.sheet = .composer(start) }
+      }
+      .help("Use in Composer")
+    }
+    if row.tests, row.installed, session.has(plugin: "compare") {
+      Button("Test…", systemImage: "flask") { router.sheet = .strengths(row.id) }
+        .help("Test Strengths")
+    }
   }
+}
 
-  private var marks: String {
-    [
-      row.alert, row.pinned ? "Pinned" : nil, row.installed ? nil : "Available", row.update.map { "Update: \($0)" },
-      row.uncensored ? "Uncensored" : nil, row.review == "Reviewed" || row.review.isEmpty ? nil : row.review,
-    ].compactMap(\.self).joined(separator: " · ")
+/// Liking and disliking a LoRA in Taste.
+struct LibraryRating: View {
+  @Environment(Session.self) private var session
+  let row: LibraryRow
+
+  var body: some View {
+    if row.group == .loras, row.installed, session.has(plugin: "taste") {
+      let liked = session.library.ratings[row.id]
+      Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
+        session.library.rate(row.id, true)
+      }
+      .sensoryFeedback(.impact(weight: .light), trigger: liked)
+      Button(liked == false ? "Undo Dislike" : "Dislike", systemImage: liked == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
+        session.library.rate(row.id, false)
+      }
+    }
   }
 }
 
 /// What can be done with a model or LoRA, the same from its row and its page.
 struct LibraryItemMenu: View {
-  @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   @Environment(\.openURL) private var openURL
   let row: LibraryRow
 
   var body: some View {
     Section {
-      if row.installed, let start = session.library.draft(row) {
-        Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(start) }
-      }
-      if row.tests, session.has(plugin: "compare") {
-        Button("Test…", systemImage: "flask") { router.sheet = .strengths(row.id) }
-          .disabled(!row.installed)
-      }
+      LibraryUses(row: row)
       if let query = row.gallery {
         Button("Show in Gallery", systemImage: "photo.on.rectangle") { router.open(.gallery(query)) }
       }
     }
-    if row.group == .loras, row.installed, session.has(plugin: "taste") {
-      let liked = session.library.ratings[row.id]
-      Section {
-        Button(liked == true ? "Undo Like" : "Like", systemImage: liked == true ? "hand.thumbsup.fill" : "hand.thumbsup") {
-          session.library.rate(row.id, true)
-        }
-        Button(liked == false ? "Undo Dislike" : "Dislike", systemImage: liked == false ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
-          session.library.rate(row.id, false)
-        }
-      }
-    }
+    Section { LibraryRating(row: row) }
     Section {
       if !row.triggers.isEmpty {
         Button("Copy Trigger Words", systemImage: "doc.on.doc") { Pasteboard.copy(row.triggers.joined(separator: ", ")) }

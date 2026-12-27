@@ -78,9 +78,9 @@ struct McpSettings: View {
 
   private func row(_ token: McpToken) -> some View {
     LabeledContent {
-      Menu("\(token.label) Actions", systemImage: "ellipsis") { actions(token) }
+      HStack(spacing: 14) { actions(token) }
         .labelStyle(.iconOnly)
-        .menuIndicator(.hidden)
+        .buttonStyle(.borderless)
     } label: {
       Text(token.label)
       Text("Created \(Date(studio: token.createdAt).formatted(date: .abbreviated, time: .shortened))")
@@ -89,19 +89,17 @@ struct McpSettings: View {
   }
 
   @ViewBuilder private func actions(_ token: McpToken) -> some View {
-    Section {
-      if token.kept {
-        Button("Show…", systemImage: "eye") {
-          Task {
-            await session.perform {
-              secret = Secret(label: token.label, token: try await session.send(API.getMcpTokensSecret(id: token.id)).token)
-            }
+    if token.kept {
+      Button("Show…", systemImage: "eye") {
+        Task {
+          await session.perform {
+            secret = Secret(label: token.label, token: try await session.send(API.getMcpTokensSecret(id: token.id)).token)
           }
         }
       }
-      Button("Rotate…", systemImage: "arrow.clockwise") { rotating = token }
     }
-    Section { Button("Revoke…", systemImage: "trash", role: .destructive) { revoking = token } }
+    Button("Rotate…", systemImage: "arrow.clockwise") { rotating = token }
+    Button("Revoke…", systemImage: "trash", role: .destructive) { revoking = token }
   }
 
   private func issue(_ label: String) {

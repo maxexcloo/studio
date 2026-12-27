@@ -46,6 +46,15 @@ struct PictureChooser: View {
         try? await Task.sleep(for: .milliseconds(300))
         if !Task.isCancelled { query.search = words }
       }
+      .safeAreaBar(edge: .top) {
+        Picker("Show", selection: $query.view) {
+          ForEach([GalleryScope.all, .liked, .uploads, .imported], id: \.self) { Text($0.title) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+      }
       .searchable(text: $words, prompt: "Search Pictures")
       .navigationTitle(title)
       #if os(iOS)
@@ -54,15 +63,10 @@ struct PictureChooser: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
         ToolbarItem(placement: .primaryAction) {
-          Menu("Show", systemImage: "line.3.horizontal.decrease") {
-            Picker("Type", selection: $query.kind) {
-              ForEach([GalleryQuery.Kind.image, .video]) { Label($0.title, systemImage: $0.symbol).tag($0) }
-            }
-            Picker("Show", selection: $query.view) {
-              ForEach([GalleryScope.all, .liked, .uploads, .imported], id: \.self) { Text($0.title) }
-            }
+          Picker("Type", selection: $query.kind) {
+            ForEach([GalleryQuery.Kind.image, .video]) { Label($0.title, systemImage: $0.symbol).tag($0) }
           }
-          .pickerStyle(.inline)
+          .pickerStyle(.segmented)
         }
       }
     }

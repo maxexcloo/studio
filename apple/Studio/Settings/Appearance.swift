@@ -86,6 +86,7 @@ struct AppearanceSettings: View {
       }
     }
     .formStyle(.grouped)
+    .sensoryFeedback(.selection, trigger: appearance?.accent)
     .navigationTitle("Appearance")
   }
 

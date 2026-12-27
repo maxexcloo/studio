@@ -63,6 +63,19 @@ nonisolated struct LibraryRow: Identifiable, Hashable, Sendable {
   /// Everything a search reads.
   var words = ""
 
+  /// What its row says under its name, then what to know about it.
+  private(set) var line = ""
+  private(set) var marks = ""
+
+  /// Works out what its row says, once the rest is known.
+  mutating func describe() {
+    line = !about.isEmpty ? about : triggers.isEmpty ? "" : "Trigger: \(triggers.joined(separator: ", "))"
+    marks = [
+      alert, pinned ? "Pinned" : nil, installed ? nil : "Available", update.map { "Update: \($0)" },
+      uncensored ? "Uncensored" : nil, review == "Reviewed" || review.isEmpty ? nil : review,
+    ].compactMap(\.self).joined(separator: " · ")
+  }
+
   struct Fact: Hashable, Sendable {
     let name: String
     let value: String
@@ -128,6 +141,13 @@ nonisolated struct LibraryFilter: Hashable, Sendable {
   var narrowed: Bool { !search.trimmed.isEmpty || !type.isEmpty || !chosen.isEmpty }
 }
 
+/// A list as it shows, with what it can be narrowed to.
+nonisolated struct LibraryArranged: Sendable {
+  var groups: [LibraryGroup] = []
+  var types: [String] = []
+  var choices: [(LibraryFilter.Facet, [String])] = []
+}
+
 /// Rows of one type and family.
 nonisolated struct LibraryGroup: Identifiable, Sendable {
   let id: String
@@ -169,7 +189,12 @@ nonisolated struct LibraryGroup: Identifiable, Sendable {
     }
   }
 
-  @concurrent static func arrange(_ rows: [LibraryRow], by filter: LibraryFilter, ratings: [String: Bool]) async -> [LibraryGroup] {
+  @concurrent static func arrange(_ rows: [LibraryRow], by filter: LibraryFilter, ratings: [String: Bool]) async -> LibraryArranged {
+    LibraryArranged(
+      groups: groups(rows, by: filter, ratings: ratings), types: types(rows), choices: choices(rows, ratings: ratings))
+  }
+
+  private static func groups(_ rows: [LibraryRow], by filter: LibraryFilter, ratings: [String: Bool]) -> [LibraryGroup] {
     let words = filter.search.split(whereSeparator: \.isWhitespace)
     let shown = rows.filter { row in
       (filter.type.isEmpty || row.type == filter.type)
