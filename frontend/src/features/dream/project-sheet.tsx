@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Pencil } from "lucide";
+import { Pencil, Undo2 } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -18,6 +18,7 @@ import {
   useProjectSources,
   useProposals,
   useRemoveSource,
+  useRestoreProject,
   useSaveProject,
 } from "../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -53,7 +54,7 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
 /** A project's sheet at /dream-settings/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: {
   id?: number;
-  /** The listed project the sheet is of, which names it and takes Edit. */
+  /** The listed project the sheet is of, which names it and takes Edit, or Restore once deleted. */
   project?: DreamProject;
   onEdit: (p: DreamProject) => void;
 }) {
@@ -67,10 +68,12 @@ export function ProjectSheet(props: {
       actions={
         <Show when={props.project}>
           {(p) => (
-            <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
-              <Icon of={Pencil} />
-              Edit
-            </Button>
+            <Show when={!p().archived} fallback={<RestoreButton id={p().id} />}>
+              <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
+                <Icon of={Pencil} />
+                Edit
+              </Button>
+            </Show>
           )}
         </Show>
       }
@@ -89,13 +92,26 @@ export function ProjectSheet(props: {
   );
 }
 
+/** Brings a deleted project back as it was. */
+export function RestoreButton(props: { id: number }) {
+  const restore = useRestoreProject();
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={restore.isPending}
+      onClick={() => restore.mutate(props.id)}
+    >
+      <Icon of={Undo2} />
+      Restore
+    </Button>
+  );
+}
+
 function Detail(props: { id: number }) {
   const project = useProject(() => props.id);
   return (
-    <Show
-      when={project.isSuccess && !project.data.archived && project.data}
-      fallback={<Empty>Project Not Found</Empty>}
-    >
+    <Show when={project.isSuccess && project.data} fallback={<Empty>Project Not Found</Empty>}>
       {(p) => <Body project={p()} />}
     </Show>
   );
@@ -163,29 +179,35 @@ function Body(props: { project: DreamProject }) {
   return (
     <div class="space-y-5">
       <Stats stats={projectStats(p(), true)} />
-      <Group title="Settings">
-        <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
-        <SwitchRow
-          label="Add & Try by Itself"
-          hint="Installs what's added and tries it first."
-          checked={!p().tryOff}
-          onChange={(on) => set({ tryOff: !on })}
-        />
-        <Show when={hasPlugin(me, "taste")}>
+      <Show when={!p().archived}>
+        <Group title="Settings">
           <SwitchRow
-            label="Contribute to Taste"
-            hint="Future ratings shape your account's Taste too."
-            checked={!p().localTaste}
-            onChange={(on) => set({ localTaste: !on })}
+            label="Enabled"
+            checked={p().enabled}
+            onChange={(enabled) => set({ enabled })}
           />
-        </Show>
-        <SwitchRow
-          label="Higher Priority"
-          hint="Doubles its share of project turns."
-          checked={p().favoured}
-          onChange={(favoured) => set({ favoured })}
-        />
-      </Group>
+          <SwitchRow
+            label="Add & Try by Itself"
+            hint="Installs what's added and tries it first."
+            checked={!p().tryOff}
+            onChange={(on) => set({ tryOff: !on })}
+          />
+          <Show when={hasPlugin(me, "taste")}>
+            <SwitchRow
+              label="Contribute to Taste"
+              hint="Future ratings shape your account's Taste too."
+              checked={!p().localTaste}
+              onChange={(on) => set({ localTaste: !on })}
+            />
+          </Show>
+          <SwitchRow
+            label="Higher Priority"
+            hint="Doubles its share of project turns."
+            checked={p().favoured}
+            onChange={(favoured) => set({ favoured })}
+          />
+        </Group>
+      </Show>
       <Show when={chats().length}>
         <Group title="Chats">
           <Preview items={chats()}>

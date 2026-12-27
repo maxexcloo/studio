@@ -52,6 +52,13 @@ export const dreamViews = {
       queryFn: () => api.request("GET /api/plugins/dream/projects"),
       queryKey: dreamKeys.projects,
     }),
+  /** The deleted projects, which Undo brings back. */
+  deletedProjects: () =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects", { query: { archived: "true" } }),
+      queryKey: [...dreamKeys.projects, "deleted"],
+    }),
   results: (id: number) =>
     infiniteQueryOptions({
       getNextPageParam: pageOf,

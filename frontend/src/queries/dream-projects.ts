@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { DreamProjectInputInput, DreamProposal } from "../api/types.gen";
+import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
@@ -16,6 +16,8 @@ export const useProjects = (on: () => boolean = () => true) =>
     enabled: on(),
     select: (r) => [...(r.projects ?? [])].sort(byName),
   }));
+export const useDeletedProjects = () =>
+  useQuery(() => ({ ...dreamViews.deletedProjects(), select: (r) => r.projects ?? [] }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
     ...dreamViews.results(id()),
@@ -52,12 +54,25 @@ export const saveProject = ({ id, input }: { id?: number; input: DreamProjectInp
       })
     : api.request("POST /api/plugins/dream/projects", { body: input });
 export const useSaveProject = () => useMutation(() => ({ mutationFn: saveProject }));
-export const useDeleteProject = () =>
+type Gone = Pick<DreamProject, "id" | "name">;
+/** Deletes a project; `onSuccess` hears of it even after its card has gone. */
+export const useDeleteProject = (onSuccess: (p: Gone) => void) =>
   useMutation(() => ({
-    mutationFn: (id: number) =>
+    onSuccess: (_, p) => onSuccess(p),
+    mutationFn: (p: Gone) =>
       api.request("DELETE /api/plugins/dream/projects/{id}", {
-        params: { id: String(id) },
+        params: { id: String(p.id) },
       }),
+  }));
+/** Brings a deleted project back. One already back stays as it is, as Undo would revert its last edit. */
+export const useRestoreProject = () =>
+  useMutation(() => ({
+    mutationFn: async (id: number) => {
+      const params = { id: String(id) };
+      const project = await api.request("GET /api/plugins/dream/projects/{id}", { params });
+      if (project.archived)
+        await api.request("POST /api/plugins/dream/projects/{id}/undo", { params });
+    },
   }));
 
 /** The chats attached to projects, while `on`. */
