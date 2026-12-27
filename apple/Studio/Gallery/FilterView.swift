@@ -53,10 +53,10 @@ struct FilterView: View {
             facet("Family", facets.families, $query.families)
             facet("LoRA", facets.loras, $query.loras)
             facet("Model", facets.models, $query.models)
-            facet("Origin", query.view.origin == nil ? facets.origins : [], $query.origins)
+            facet("Origin", query.view.origin == nil ? facets.origins : [], $query.origins, named: StoreMedia.named(origin:))
             facet("Shape", facets.aspects, $query.aspects)
             facet("Size", facets.sizes, $query.sizes)
-            facet("Tag", facets.tags, $query.tags)
+            facet("Tag", facets.tags, $query.tags, more: facets.moreTags ? query : nil)
           }
         } else if let failure {
           LoadFailure(message: failure, retry: load)
@@ -83,10 +83,12 @@ struct FilterView: View {
     #endif
   }
 
-  @ViewBuilder private func facet(_ title: String, _ values: [StoreFacetValue], _ chosen: Binding<[String]>) -> some View {
+  @ViewBuilder private func facet(
+    _ title: String, _ values: [StoreFacetValue], _ chosen: Binding<[String]>, named name: ((String) -> String)? = nil, more: GalleryQuery? = nil
+  ) -> some View {
     if !values.isEmpty || !chosen.wrappedValue.isEmpty {
       NavigationLink {
-        FacetView(title: title, values: values, chosen: chosen)
+        FacetView(title: title, values: values, more: more, name: name, chosen: chosen)
       } label: {
         LabeledContent(title) {
           if !chosen.wrappedValue.isEmpty { Text(chosen.wrappedValue.count, format: .number) }
@@ -108,24 +110,38 @@ struct FilterView: View {
 
 /// One filter's values, any number of which can be on.
 private struct FacetView: View {
+  @Environment(Session.self) private var session
   let title: String
   let values: [StoreFacetValue]
+  /// The gallery to search in Studio, where it has more of them than were listed.
+  let more: GalleryQuery?
+  let name: ((String) -> String)?
   @Binding var chosen: [String]
   @State private var search = ""
+  @State private var found: [StoreFacetValue]?
 
   private var shown: [StoreFacetValue] {
-    search.isEmpty ? values : values.filter { ($0.label ?? $0.value).localizedStandardContains(search) }
+    if !search.isEmpty, let found { return found }
+    return search.isEmpty ? values : values.filter { label($0).localizedStandardContains(search) }
   }
 
   var body: some View {
     List(shown, id: \.value) { value in
       Toggle(isOn: on(value.value)) {
-        LabeledContent(value.label ?? value.value) { Text(value.count, format: .number) }
+        LabeledContent(label(value)) { Text(value.count, format: .number) }
       }
     }
     .navigationTitle(title)
     .searchable(text: $search)
+    .overlay { if shown.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+    .task(id: search) {
+      guard let more, !search.isEmpty else { return found = nil }
+      guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+      if let tags = try? await session.send(more.tags(named: search)) { found = tags }
+    }
   }
+
+  private func label(_ value: StoreFacetValue) -> String { name?(value.value) ?? value.label ?? value.value }
 
   private func on(_ value: String) -> Binding<Bool> {
     Binding { chosen.contains(value) } set: { on in
@@ -144,6 +160,35 @@ extension GalleryQuery {
       maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
       origin: view.origin.map { [$0] } ?? origins, originals: originals ? "1" : nil,
       q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil, size: sizes, tag: tags,
+      uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
+      viewed: viewed.map { $0 ? "true" : "false" })
+  }
+
+  /// Its tags by name, most used first.
+  func tags(named name: String) -> StudioRequest<[StoreFacetValue]> {
+    API.getGalleryTags(
+      aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
+      comparison: compared.map { $0 ? "compared" : "standalone" }, comparisons: view == .comparisons ? "1" : nil, family: families,
+      folded: view == .runs ? "1" : nil, from: days.map { String(Int(Date.now.timeIntervalSince1970 - Double($0) * 86_400) * 1000) },
+      imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras,
+      maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
+      origin: view.origin.map { [$0] } ?? origins, originRef: view.ref, originals: originals ? "1" : nil,
+      q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil,
+      search: name, set: view.run.map(String.init), size: sizes, sort: sort.rawValue, tag: tags, uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
+      viewed: viewed.map { $0 ? "true" : "false" })
+  }
+
+  /// How many it has each day, whichever day it is open at.
+  var timeline: StudioRequest<[StoreGalleryPeriod]> {
+    API.getGalleryTimeline(
+      aspect: aspects, chats: view == .chats ? "1" : nil, collection: view.collection,
+      comparison: compared.map { $0 ? "compared" : "standalone" }, comparisons: view == .comparisons ? "1" : nil, family: families,
+      folded: view == .runs ? "1" : nil, from: days.map { String(Int(Date.now.timeIntervalSince1970 - Double($0) * 86_400) * 1000) },
+      imported: view == .imported ? "1" : nil, kind: kind.rawValue, lora: loras,
+      maxDuration: length?.to.map { String($0) }, minDuration: length?.from.map { String($0) }, model: models,
+      origin: view.origin.map { [$0] } ?? origins, originRef: view.ref, originals: originals ? "1" : nil, period: "day",
+      q: search.isEmpty ? nil : search, review: reviewing ? "pending" : view == .archived ? "archived" : nil,
+      set: view.run.map(String.init), size: sizes, sort: sort.rawValue, tag: tags, timeZone: TimeZone.current.identifier,
       uploads: view == .uploads ? "1" : nil, upscales: upscales && kind == .image ? "1" : nil, verdict: view.rating?.rawValue ?? rating?.rawValue,
       viewed: viewed.map { $0 ? "true" : "false" })
   }

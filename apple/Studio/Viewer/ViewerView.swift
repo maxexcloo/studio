@@ -20,6 +20,12 @@ struct ViewerView: View {
   @State private var deleting = false
   #if os(macOS)
     @State private var shown = Shown()
+    @State private var title: String?
+
+    private struct Settling: Equatable {
+      let item, upscale: Int?
+      let label: String?
+    }
   #endif
 
   init(route: ItemRoute) {
@@ -55,10 +61,16 @@ struct ViewerView: View {
         .simultaneousGesture(raise, isEnabled: chrome && !details)
       #endif
       .overlay { if list.items.isEmpty { placeholder(list) } }
-      .navigationTitle(item?.label ?? "")
-      .toolbar { toolbar }
-      #if os(macOS)
-        .onChange(of: item, initial: true) { shown.item = item }
+      #if os(iOS)
+        .navigationTitle(item?.label ?? "")
+        .toolbar { toolbar }
+      #else
+        .navigationTitle(title ?? item?.label ?? "")
+        .modifier(ViewerToolbar(shown: shown, details: $details, deleting: $deleting))
+        .onChange(of: item, initial: true) {
+          shown.show(item, in: session)
+          if title == nil { title = item?.label }
+        }
       #endif
       .inspector(isPresented: $details) {
         if let item {
@@ -85,8 +97,14 @@ struct ViewerView: View {
       #if os(iOS)
         .onChange(of: current) { list.focus = current }
       #else
-        // The grid behind catches up once the pages stop turning, so it takes no time from them.
-        .task(id: current) { if (try? await Task.sleep(for: .milliseconds(500))) != nil { list.focus = current } }
+        // The grid behind and the window's title catch up once the pages stop turning, so they take no time from them.
+        .task(id: Settling(item: current, upscale: item?.upscaleId, label: item?.label)) {
+          guard (try? await Task.sleep(for: .milliseconds(500))) != nil, let item else { return }
+          list.focus = current
+          title = item.label
+          let versions = (try? await session.send(API.getMediaUpscales(id: item.id))) ?? []
+          if shown.item?.id == item.id { shown.versions = versions }
+        }
         .onDisappear { list.focus = current }
       #endif
       .confirmationDialog("Delete Item", isPresented: $deleting, titleVisibility: .visible) {
@@ -152,20 +170,7 @@ struct ViewerView: View {
     }
   #endif
 
-  #if os(macOS)
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-      ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
-        ToolbarItemGroup(placement: .primaryAction) {
-          ForEach(actions) { ShownAction(action: $0, shown: shown) }
-        }
-        ToolbarSpacer(.fixed)
-      }
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
-        ShownMenu(shown: shown, deleting: $deleting)
-      }
-    }
-  #else
+  #if os(iOS)
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
       if let item {
         ToolbarItemGroup(placement: .primaryAction) {
@@ -232,21 +237,86 @@ private struct ViewerPage: View {
 }
 
 #if os(macOS)
-  /// The item in view, read by each toolbar button for itself so that turning pages leaves the toolbar alone.
+  /// The item in view, of which the toolbar's buttons watch only what they show: macOS takes several frames to
+  /// make a toolbar again, so turning pages mustn't touch it.
   @Observable
   private final class Shown {
-    var item: StoreMedia?
+    @ObservationIgnored private(set) var item: StoreMedia?
+    @ObservationIgnored var versions: [StoreUpscale] = []
+    private(set) var liked = false
+    private(set) var disliked = false
+    private(set) var video = false
+    private(set) var suited: Set<ItemAction> = []
+
+    func show(_ item: StoreMedia?, in session: Session) {
+      if item?.id != self.item?.id || item?.upscaleId != self.item?.upscaleId { versions = [] }
+      self.item = item
+      guard let item else { return }
+      let suited = Set(ItemAction.allCases.filter { $0.suits(item, in: session) })
+      if liked != item.liked { liked = item.liked }
+      if disliked != item.disliked { disliked = item.disliked }
+      if video != (item.kind == "video") { video.toggle() }
+      if self.suited != suited { self.suited = suited }
+    }
+  }
+
+  private struct ViewerToolbar: ViewModifier {
+    let shown: Shown
+    @Binding var details: Bool
+    @Binding var deleting: Bool
+
+    func body(content: Content) -> some View {
+      content.toolbar {
+        ForEach([[ItemAction.accept, .like, .dislike], [.edit, .animate, .recreate, .upscale], [.collect, .share]], id: \.self) { actions in
+          ToolbarItemGroup(placement: .primaryAction) {
+            ForEach(actions) { ShownAction(action: $0, shown: shown) }
+          }
+          ToolbarSpacer(.fixed)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button("Details", systemImage: "info.circle") { details.toggle() }.help("Details")
+          ShownMenu(shown: shown, deleting: $deleting)
+        }
+      }
+    }
   }
 
   private struct ShownAction: View {
     @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
     let action: ItemAction
     let shown: Shown
 
     var body: some View {
-      if let item = shown.item, action != .accept || action.suits(item, in: session) {
-        ItemActionButton(action: action, item: item).disabled(!action.suits(item, in: session))
+      if action != .accept || shown.suited.contains(.accept) { button.disabled(!shown.suited.contains(action)) }
+    }
+
+    @ViewBuilder private var button: some View {
+      switch action {
+      case .accept: press("Accept", "checkmark") { session.dream.accept([$0.id]) }
+      case .like: rate("Like", "hand.thumbsup", shown.liked, .green, .star)
+      case .dislike: rate("Dislike", "hand.thumbsdown", shown.disliked, .red, .hide)
+      case .edit: press("Edit", "paintbrush") { router.sheet = .change([$0.id], .edit) }
+      case .animate: press(shown.video ? "Extend" : "Animate", "film") { router.sheet = .change([$0.id], .animate) }
+      case .recreate: press("Recreate", "arrow.clockwise") { router.sheet = .change([$0.id], .recreate) }
+      case .upscale:
+        MenuButton(title: "Upscale", symbol: "arrow.up.left.and.arrow.down.right") {
+          shown.item.map { session.upscaleMenu(for: $0, versions: shown.versions) } ?? []
+        }
+        .help("Upscale")
+      case .share: ShareButton { shown.item.map { MediaFile(item: $0, client: session.account.client) } }.help("Share")
+      case .collect: press("Collect", "folder.badge.plus") { router.sheet = .collections([$0.id]) }.help("Add to Collection")
       }
+    }
+
+    private func press(_ title: String, _ symbol: String, _ run: @escaping (StoreMedia) -> Void) -> some View {
+      Button(title, systemImage: symbol) { if let item = shown.item { run(item) } }.help(title)
+    }
+
+    private func rate(_ title: String, _ symbol: String, _ on: Bool, _ colour: Color, _ rating: GalleryQuery.Rating) -> some View {
+      Button { if let item = shown.item { session.rate(item, rating) } } label: { RatingLabel(title: title, symbol: symbol, on: on, colour: colour) }
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .help(on ? "Undo \(title)" : title)
     }
   }
 

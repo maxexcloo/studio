@@ -13,16 +13,45 @@ struct AudioPage: View {
   @State private var playing = false
   @State private var time = 0.0
   @State private var dragging = false
+  @State private var wave: MediaWaveform?
+
+  /// What it says or sings, how, and in whose voice.
+  private var words: [ItemFacts.Fact] {
+    let music = session.catalogue.model(item.model)?.caps.audioKind == "music"
+    return [
+      (music ? "Lyrics" : "Text", item.prompt), (music ? "Style" : "Instructions", item.settings.instructions ?? ""),
+      ("Voice", item.settings.voice ?? ""),
+    ].filter { !$0.1.isEmpty }
+  }
 
   private var length: Double { max(item.duration, 0.1) }
 
   var body: some View {
     VStack(spacing: 24) {
+      if wave?.cover == true {
+        MediaImage(id: item.id, hash: item.thumbhash, size: CGSize(width: 176, height: 176)).clipShape(.rect(cornerRadius: 16))
+          .accessibilityLabel("Artwork")
+      }
+      if !words.isEmpty {
+        ScrollView {
+          VStack(spacing: 16) {
+            ForEach(words, id: \.name) { part in
+              VStack(spacing: 4) {
+                Text(part.name).font(.caption.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                Text(part.value).textSelection(.enabled)
+              }
+            }
+          }
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+      }
       GeometryReader { space in
         let played = space.size.width * min(time / length, 1)
         ZStack(alignment: .leading) {
-          Waveform(item: item, size: space.size).foregroundStyle(.tertiary)
-          Waveform(item: item, size: space.size).foregroundStyle(.tint)
+          Bars(peaks: wave?.peaks ?? []).fill(.tertiary)
+          Bars(peaks: wave?.peaks ?? []).fill(.tint)
             .mask(alignment: .leading) { Rectangle().frame(width: played) }
         }
         .contentShape(.rect)
@@ -68,6 +97,7 @@ struct AudioPage: View {
     .onTapGesture(perform: tap)
     .onChange(of: showing) { if !showing { pause() } }
     .onDisappear(perform: pause)
+    .task(id: item.id) { wave = try? await session.send(API.getMediaWaveform(id: String(item.id))) }
     .task(id: playing) {
       while playing, !Task.isCancelled {
         if let now = player?.currentTime().seconds, now.isFinite, !dragging { time = now }
@@ -96,6 +126,26 @@ struct AudioPage: View {
   }
 
   private func clock(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
+}
+
+/// A sound's loudness as bars, each the loudest of the peaks it covers.
+private nonisolated struct Bars: Shape {
+  let peaks: [Int]
+
+  func path(in space: CGRect) -> Path {
+    guard !peaks.isEmpty else { return Path() }
+    let (bar, step) = (3.0, 5.0)
+    let count = max(1, Int((space.width + step - bar) / step))
+    return Path { path in
+      for at in 0..<count {
+        let from = at * peaks.count / count
+        let loudest = peaks[from..<max((at + 1) * peaks.count / count, from + 1)].max() ?? 0
+        let height = max(space.height * Double(loudest) / 100, bar)
+        path.addRoundedRect(
+          in: CGRect(x: Double(at) * step, y: space.midY - height / 2, width: bar, height: height), cornerSize: CGSize(width: bar / 2, height: bar / 2))
+      }
+    }
+  }
 }
 
 /// A sound's waveform in the colour around it.

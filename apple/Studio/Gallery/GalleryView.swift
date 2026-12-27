@@ -18,6 +18,7 @@ struct GalleryView: View {
   @State private var name = ""
   @State private var discarding: Discarding?
   @State private var filtering = false
+  @State private var dating = false
   @State private var selection: Set<Int>?
   @State private var deleting: [Int]?
 
@@ -31,8 +32,7 @@ struct GalleryView: View {
 
   private var list: MediaList { session.list(query) }
 
-  var body: some View {
-    let list = list
+  private func grid(_ list: MediaList) -> some View {
     MediaGrid(list: list, selection: $selection, delete: { deleting = [$0] })
       .safeAreaBar(edge: .top, spacing: 0) {
         if root, selection == nil { views } else if !query.similar.isEmpty, selection == nil { closeness }
@@ -66,6 +66,11 @@ struct GalleryView: View {
       #if os(iOS)
         .searchToolbarBehavior(.minimize)
       #endif
+  }
+
+  var body: some View {
+    let list = list
+    grid(list)
       .task(id: search) {
         // The list follows a moment after typing stops.
         guard search != query.search, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
@@ -94,6 +99,8 @@ struct GalleryView: View {
       } message: { Text($0.says) }
       .refreshable { await list.reload() }
       .sheet(isPresented: $filtering) { FilterView(query: $query).readableSheet() }
+      .sheet(isPresented: $dating) { DatePlaces(query: $query).readableSheet() }
+      .onChange(of: query.byDay) { if !query.byDay { query.day = nil } }
       .confirmationDialog(
         deleting?.count == 1 ? "Delete Item" : "Delete \(deleting?.count ?? 0) Items", isPresented: $deleting.presence(),
         titleVisibility: .visible, presenting: deleting
@@ -166,11 +173,7 @@ struct GalleryView: View {
           Button("Review", systemImage: "rectangle.stack") { router.open(.review(query)) }.help("Review These One at a Time")
         }
       }
-      ToolbarItemGroup(placement: .primaryAction) {
-        Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
-        Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
-          .badge(query.filters)
-      }
+      if !wide { ToolbarItemGroup(placement: .primaryAction) { arranging } }
       #if os(macOS)
         ToolbarItemGroup(placement: .primaryAction) {
           ActivityButton()
@@ -178,6 +181,21 @@ struct GalleryView: View {
         }
       #endif
     }
+  }
+
+  /// Whether iPad's tabs fill the bar, so sorting and filters go beside Select, not into a menu of what didn't fit.
+  private var wide: Bool {
+    #if os(iOS)
+      root && sizeClass == .regular
+    #else
+      false
+    #endif
+  }
+
+  @ViewBuilder private var arranging: some View {
+    Menu("Sort & Size", systemImage: "arrow.up.arrow.down") { options }
+    Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }
+      .badge(query.filters)
   }
 
   /// Under iPad's tabs a title would take a row of its own.
@@ -210,6 +228,16 @@ struct GalleryView: View {
     HStack(spacing: 8) {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
+          if let day = query.day {
+            Button { query.day = nil } label: {
+              HStack(spacing: 5) {
+                Text(day, format: .dateTime.day().month().year())
+                Image(systemName: "xmark").imageScale(.small)
+              }
+            }
+            .tint(.accentColor)
+            .accessibilityLabel("Leave \(day.formatted(date: .long, time: .omitted))")
+          }
           ForEach((GalleryScope.grouped + GalleryScope.kept + GalleryScope.brought).filter(offers), id: \.self) { scope in
             Chip(title: scope.title, count: query.narrowed ? nil : counts.flatMap(scope.count), on: query.view == scope && openView == nil) { query.view = scope }
           }
@@ -252,6 +280,13 @@ struct GalleryView: View {
         .padding(.leading, 12)
       }
       .scrollIndicators(.hidden)
+      if wide {
+        HStack(spacing: 4) { arranging }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
+          .tint(query.filters > 0 ? .accentColor : .secondary)
+          .padding(.leading, 12)
+      }
       // An action rather than a view, so it reads as text beside the filled views.
       Button { selection = [] } label: { Text("Select").frame(minHeight: 44).contentShape(.rect) }
         .buttonStyle(.borderless)
@@ -418,6 +453,7 @@ struct GalleryView: View {
       ForEach(GalleryQuery.Sort.allCases.filter { $0 != .best || counts?.best == true }) { Text($0.title) }
     }
     .pickerStyle(.inline)
+    if query.byDay { Button("Go to Date…", systemImage: "calendar") { dating = true } }
     GridOptions(query: $query)
   }
 

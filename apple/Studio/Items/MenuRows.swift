@@ -161,10 +161,10 @@ struct MenuRows: View {
   /// Shares a file from the button pressed, for the same reason.
   struct ShareButton: View {
     @Environment(Session.self) private var session
-    let file: MediaFile
+    let file: () -> MediaFile?
 
     var body: some View {
-      Button("Share", systemImage: "square.and.arrow.up") { Pressed()?.share(file, in: session) }
+      Button("Share", systemImage: "square.and.arrow.up") { if let file = file() { Pressed()?.share(file, in: session) } }
     }
   }
 

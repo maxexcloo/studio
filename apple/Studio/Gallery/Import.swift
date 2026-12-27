@@ -152,6 +152,7 @@ extension Session {
     if has(plugin: "reddit"), host == "redd.it" || host == "reddit.com" || host.hasSuffix(".reddit.com") {
       return router.open(.reddit(path: link.path()))
     }
+    if has(plugin: "civitai"), let page = CivitaiLink(link.absoluteString) { return open(page) }
     notice = "Importing…"
     await perform {
       brought = try await send(API.postMediaImportUrl(body: HttpapiImportFormInput(url: link.absoluteString)))
@@ -162,10 +163,11 @@ extension Session {
   func importClipboard() {
     #if os(iOS)
       let board = UIPasteboard.general
-      if let provider = board.itemProviders.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }) {
-        let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) ? .image : .movie
-        Task { await perform { await bring([try await BroughtFile(from: provider, as: type).url]) } }
-        return
+      for provider in board.itemProviders {
+        for kind in [UTType.image, .movie] where !provider.registeredContentTypes(conformingTo: kind).isEmpty {
+          Task { await perform { await bring([try await BroughtFile(from: provider, as: kind).url]) } }
+          return
+        }
       }
       let link = board.url ?? board.string.flatMap(Self.link)
     #else
