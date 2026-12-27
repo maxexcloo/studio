@@ -100,7 +100,7 @@ func (o *offered) cloud() bool {
 // allows reports whether the account may see a combination at all: one that needs a feature or
 // plugin it doesn't have is left out rather than called gone.
 func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
-	return !o.models[model] && (queue.ReusedProvider(kind, model) != store.ProviderCloud || o.cloud()) &&
+	return !o.models[model] && (o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
 		(len(loras) == 0 || o.account.Access.Features["loras"]) &&
 		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[l.Name] })
 }
@@ -108,7 +108,7 @@ func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
 // lists reports whether a model is there to run; one whose provider couldn't be read counts as there.
 func (o *offered) lists(kind, model string) bool {
 	_, ok := o.cards[model]
-	return ok || o.unread[queue.ReusedProvider(kind, model)]
+	return ok || o.unread[o.Queue.ProviderOf(kind, model)]
 }
 
 // missing are the LoRAs Radiance doesn't list for a model, none while it can't say.
@@ -117,7 +117,7 @@ func (o *offered) missing(ctx context.Context, kind, model string, loras []store
 		return nil
 	}
 	names, read := o.loras[model]
-	if !read && queue.ReusedProvider(kind, model) != store.ProviderCloud {
+	if !read && o.Queue.ProviderOf(kind, model) != store.ProviderCloud {
 		var err error
 		if names, err = o.Radiance.LoRANames(ctx, model); err != nil {
 			return nil
@@ -164,7 +164,7 @@ func (o *offered) now(ctx context.Context, r store.Recipe) (Recipe, error) {
 	var uses, leaves []string
 	if target != r.Model {
 		uses = append(uses, radiance.NameOfModel(ctx, o.Store, target))
-		closest.Model, closest.Settings = target, onModel(r, o.cards[target], target)
+		closest.Model, closest.Settings = target, o.onModel(r, o.cards[target], target)
 	}
 	absent := o.missing(ctx, r.Kind, target, r.Settings.LoRAs)
 	closest.Settings.LoRAs = nil
@@ -209,7 +209,7 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 	ids := o.Queue.Nearest(ctx, r.Kind, r.Model)
 	var clouds []string
 	for id, card := range o.cards {
-		if card.Kind == r.Kind && queue.ReusedProvider(r.Kind, id) == store.ProviderCloud {
+		if card.Kind == r.Kind && o.Queue.ProviderOf(r.Kind, id) == store.ProviderCloud {
 			clouds = append(clouds, id)
 		}
 	}
@@ -236,13 +236,13 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 
 // onModel is a recipe's settings on another model: its shape and length within the model's card,
 // without what was tuned for the old one.
-func onModel(r store.Recipe, card queue.Capabilities, model string) store.Settings {
+func (o *offered) onModel(r store.Recipe, card queue.Capabilities, model string) store.Settings {
 	old := r.Settings
 	s := store.Settings{Seconds: old.Seconds, Sound: old.Sound, LoRAs: old.LoRAs}
 	if card.Transparent {
 		s.Background = old.Background
 	}
-	if queue.ReusedProvider(r.Kind, model) == store.ProviderCloud {
+	if o.Queue.ProviderOf(r.Kind, model) == store.ProviderCloud {
 		s.Aspect, s.Resolution = old.Aspect, old.Resolution
 	} else if width, height := radiance.Size(old.Size); width > 0 && height > 0 {
 		s.Size = card.Fit(float64(width)/float64(height), width*height)

@@ -1,5 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
-import { searchFor, tile } from "./helpers";
+import { searchFor, tile, viewerReady } from "./helpers";
 
 test("Recreate's More Like This offers Count, the other models, Original Model and Choose…, as Run Again does @shared", async ({
   page,
@@ -98,6 +98,12 @@ test("Run Again takes a new seed, and keeps the item's with Same Seed ticked @sh
   await same.click();
   await expect(same).toHaveAttribute("aria-checked", "true");
   expect((await run()).request.seed).toBe(4242);
+  // The viewer's key keeps it too.
+  await tile(page, made!).click();
+  await viewerReady(page);
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/jobs"));
+  await page.keyboard.press("r");
+  expect((await sent).postDataJSON().request.seed).toBe(4242);
 });
 
 test("More Like This offers Count with no other model to run on @shared", async ({

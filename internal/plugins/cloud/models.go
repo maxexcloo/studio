@@ -169,6 +169,16 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	return models, nil
 }
 
+// kind is the kind of media a listed model makes, empty for one that isn't listed.
+func (m *gatewayModels) kind(id string) string {
+	for _, listed := range m.cached() {
+		if listed.ID == id {
+			return mediaKind(listed)
+		}
+	}
+	return ""
+}
+
 func isGrokModel(id string) bool {
 	return id == radiance.CloudFamily || strings.HasPrefix(id, radiance.CloudFamily+"-")
 }
