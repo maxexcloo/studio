@@ -46,7 +46,7 @@ test("One pick sets Civitai's sort and its time, which its button names, kept pe
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
 });
 
-test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, View and Select", async ({
+test("A phone's toolbar is the gallery's: the place, search and Filters, then Sort, Select and View", async ({
   page,
 }) => {
   test.skip(!isPhone(page), "Desktop's toolbar has the room for its gap");
@@ -63,8 +63,8 @@ test("A phone's toolbar is the gallery's: the place, search and Filters, then So
     await x("Search Models"),
     await x("Filters"),
     await x(/^Sort: /),
-    await x("View"),
     await x("Select"),
+    await x("View"),
   ];
   expect(order).toEqual([...order].sort((a, b) => a - b));
 });
@@ -233,7 +233,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   ).toEqual(["Add to Project", "Use Prompt", "More from painter", "Open on Civitai"]);
 });
 
-test("Zoom leads the controls, then Sort, View and Select, and a grid's tiles carry captions", async ({
+test("Zoom leads the controls, then Sort, Select and View, and a grid's tiles carry captions", async ({
   page,
 }) => {
   test.skip(isPhone(page), "Desktop's toolbar");
@@ -249,8 +249,8 @@ test("Zoom leads the controls, then Sort, View and Select, and a grid's tiles ca
   const order = [
     await x("slider", "Zoom"),
     await x("button", /^Sort: /),
-    await x("button", "View"),
     await x("button", "Select"),
+    await x("button", "View"),
   ];
   expect(order).toEqual([...order].sort((a, b) => a - b));
   // The caption lies over the picture: the name, its type at the end.
