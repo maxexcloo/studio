@@ -18,7 +18,7 @@ import (
 )
 
 // promptWriters is how many of a call's prompts are written at once, each by its own writer call.
-const promptWriters = 4
+const promptWriters = 12
 
 // errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
 var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")

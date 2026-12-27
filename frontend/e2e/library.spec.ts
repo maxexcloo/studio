@@ -107,12 +107,12 @@ test("Models sorts by name either way and opens Civitai from its toolbar @shared
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
 });
 
-test("A phone's Library search clears and gives the toolbar back on Cancel", async ({ page }) => {
+test("A phone's Library search clears and closes on Close Search", async ({ page }) => {
   test.skip(!isPhone(page), "Phones only");
   await open(page, "/administration/models");
   await search(page, "Models", unique("Nothing"));
   await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Close Search", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sort", exact: true })).toBeVisible();
   await expect(page.getByText("No Matches", { exact: true })).toHaveCount(0);
 });

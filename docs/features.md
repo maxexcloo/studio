@@ -36,6 +36,8 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
+**Build Character** on a person in **Dream › Taste**'s cast writes their name and appearance and makes every card in one go, ready to check and **Create**; **Add to Taste Cast** on a character goes the other way, so Dream draws people like them.
+
 **Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
 
 The **Character Wizard** guides you through creating or updating a character in three steps:
@@ -114,7 +116,7 @@ Open Civitai or Reddit directly from the Studio header menu (or swipe horizontal
 - **Civitai:** browse Models, Images and Videos with search, sorts, ratings, video lengths, prompted-only filters, comments and full generation parameters. LoRA tiles and model versions display **`Works Here`** or **`Won't Run Here`** based on the base models your Studio serves, and the Base Model filter lists your Studio's own base models first alongside **`Installed`** and **`Hide Imported`** filters. Install LoRAs straight into Library, import one or all example images and videos, jump to community media made with a model, and sync your personal Civitai collections by adding your API key in Settings › Connections.
 - **Reddit:** browse subreddits, users, search results, posts and comments via Redlib without a Reddit account. Group subreddits into feeds, collect posts, and hide creators or subreddits.
 - **Review Swipe Deck:** switch Civitai Images/Videos or Reddit Media into **Review** to triage items one card at a time with like, dislike, skip, undo and Details.
-- **Import, Projects & Taste:** import single items, selections or whole posts while preserving Automatic1111 and ComfyUI prompts and settings for recreation; send any picture, post, LoRA or model straight to a Dream project; likes teach Taste and can inspire Dream project suggestions (`Learn From Civitai` / `Learn From Reddit`).
+- **Import, Projects & Taste:** import single items, selections or whole posts while preserving Automatic1111 and ComfyUI prompts and settings for recreation; **Clone** makes a Civitai image or video again in one go, showing which of your models and LoRAs stand in, installing the LoRAs you lack and queueing the run once they land, with one of your characters in it if you like; send any picture, post, LoRA or model straight to a Dream project; likes teach Taste and can inspire Dream project suggestions (`Learn From Civitai` / `Learn From Reddit`).
 
 ## Organise & Share
 

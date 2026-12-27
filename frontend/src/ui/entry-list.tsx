@@ -4,7 +4,7 @@ import { Button } from "./button";
 import { askText } from "./dialogs";
 import { Group, Preview } from "./group";
 import { Icon } from "./icon";
-import { Menu, MoreButton } from "./menu";
+import { Menu, type MenuItem, MoreButton } from "./menu";
 import { Row, UseDefault } from "./row";
 
 /** A box of short texts, each with a menu to edit or remove it, and New at its foot. */
@@ -15,6 +15,8 @@ export function EntryList(props: {
   empty: string;
   entries: string[];
   onSave: (entries: string[]) => void;
+  /** Rows of its own for an entry's menu, below Edit. */
+  menu?: (entry: string) => MenuItem[];
   /** Given while the list differs from its default, `Use Default` in its header puts it back. */
   onDefault?: () => void;
 }) {
@@ -54,6 +56,7 @@ export function EntryList(props: {
                   icon: <Icon of={Pencil} />,
                   onSelect: () => write(index),
                 },
+                ...(props.menu?.(entry) ?? []),
                 {
                   label: "Remove",
                   icon: <Icon of={Trash2} />,

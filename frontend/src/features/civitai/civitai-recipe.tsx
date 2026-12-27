@@ -15,6 +15,7 @@ import { lengthOf } from "../browse/clip-length";
 import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts, type LoraFact } from "../viewer/lora-section";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
+import { Clone } from "./civitai-clone";
 import { Comments } from "./civitai-comments";
 import { InlineInstall, InstallMissing } from "./civitai-install";
 import { civitaiPage } from "./civitai-link";
@@ -269,6 +270,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
             <Icon of={Repeat2} />
             Recreate in Composer
           </Button>
+          <Clone item={props.item} mine={props.mine} />
         </Show>
       </div>
     </>

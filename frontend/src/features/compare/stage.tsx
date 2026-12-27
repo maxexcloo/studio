@@ -14,7 +14,7 @@ import { Split } from "./split";
 /** The grid's gap, its padding for the selected side's ring and a side's label row, in pixels (`gap-2`, `p-1`, `h-8`). */
 const GAP = 8,
   PAD = 4,
-  LABEL = 32;
+  LABEL = 44;
 
 /**
  * The sides in the chosen layout over one action bar for the selected side: the one last tapped,

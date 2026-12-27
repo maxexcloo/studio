@@ -47,10 +47,10 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
   const picture = (await video.boundingBox())!;
   // The row's last button: Back, Play, Forward, then Mute.
   const last = (await page.getByRole("button", { name: /^(Mute|Unmute)$/ }).boundingBox())!;
-  // Bottom right of the picture, a little in from its edges.
+  // Bottom right of the picture, above the thumbnail strip.
   expect(last.x).toBeGreaterThan(picture.x + picture.width / 2);
   expect(last.x + last.width).toBeLessThanOrEqual(picture.x + picture.width);
-  expect(picture.y + picture.height - (last.y + last.height)).toBeLessThan(40);
+  expect(picture.y + picture.height - (last.y + last.height)).toBeLessThan(80);
   expect(last.y + last.height).toBeLessThanOrEqual(picture.y + picture.height);
   // Redlib names no length, so Details show the clip's own once it has loaded.
   if (!isPhone(page))

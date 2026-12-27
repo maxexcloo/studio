@@ -35,9 +35,9 @@ export type StackControl = {
 const PLACE: Record<Role | "hidden", string> = {
   leaving: "z-30 pointer-events-none",
   top: "z-20",
-  next: "z-10 translate-y-2.5 scale-95",
-  behind: "z-10 translate-y-2.5 scale-95",
-  hidden: "z-0 translate-y-2.5 scale-95 opacity-0",
+  next: "z-10 pointer-events-none translate-y-2.5 scale-95",
+  behind: "z-10 pointer-events-none translate-y-2.5 scale-95",
+  hidden: "z-0 pointer-events-none translate-y-2.5 scale-95 opacity-0",
 };
 
 /**
@@ -164,7 +164,7 @@ export function Stack<T extends { id: string | number }>(props: {
           return (
             <div
               ref={(el) => els.set(id, el)}
-              inert={r() !== "top"}
+              aria-hidden={r() !== "top" ? "true" : undefined}
               class={[
                 "absolute inset-0 grid grid-cols-[minmax(0,1fr)] place-items-center will-change-transform transition-[transform,translate,scale,opacity] duration-(--duration-base) ease-(--ease-spring) motion-reduce:transition-none",
                 PLACE[r() === "behind" && depth(id) > 1 ? "hidden" : r()],

@@ -209,6 +209,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/civitai/runs/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiRunList;
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/sync": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1111,6 +1119,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CivitaiResourceList;
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/runs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiRunList;
     transport: "json";
   };
   "GET /api/plugins/civitai/sync": {
@@ -2297,6 +2313,14 @@ export interface StudioRoutes {
     response: AgentDownload;
     transport: "json";
   };
+  "POST /api/plugins/civitai/runs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: CivitaiRunFormInput;
+    response: CivitaiRunList;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/sync": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3103,6 +3127,7 @@ export interface StudioEventMap {
   "civitai.follows.changed": CivitaiFollowChange;
   "civitai.hides.changed": PluginHideChange;
   "civitai.pages.changed": CivitaiPageChange;
+  "civitai.runs.changed": Record<string, never>;
   "civitai.sync.changed": Record<string, never>;
   "civitai.updates.checked": Record<string, never>;
   "compare.changed": CompareChange;
@@ -3190,6 +3215,7 @@ export const STUDIO_EVENT_NAMES = [
   "civitai.follows.changed",
   "civitai.hides.changed",
   "civitai.pages.changed",
+  "civitai.runs.changed",
   "civitai.sync.changed",
   "civitai.updates.checked",
   "compare.changed",
@@ -3465,6 +3491,12 @@ export type CivitaiResource = { "baseModel"?: string; "hash"?: string; "name"?: 
 
 export type CivitaiResourceList = { "items": Array<CivitaiUsedResource> | null; };
 
+export type CivitaiRunFormInput = { "kind": string; "loras": Array<CivitaiRunLoraInput> | null; "media"?: number; "model": string; "request": StoreJobInputInput; };
+
+export type CivitaiRunList = { "items": Array<CivitaiWaitingRun> | null; };
+
+export type CivitaiRunLoraInput = { "strength": number; "triggers"?: Array<string> | null; "version": number; };
+
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 
 export type CivitaiSetting = { "name": string; "value": string; };
@@ -3474,6 +3506,8 @@ export type CivitaiSyncStatus = { "failed"?: string; "syncedAt"?: number; "synci
 export type CivitaiUsedResource = { "baseModel": string; "description"?: string; "imported": boolean; "libraryId"?: string; "modelId": number; "name": string; "ref": string; "triggers"?: Array<string>; "type": string; "version": string; "versionId": number; };
 
 export type CivitaiVersionImage = { "hasPositivePrompt": boolean; "height": number; "id": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
+
+export type CivitaiWaitingRun = { "createdAt": number; "error"?: string; "id": number; "kind": string; "loras": Array<string> | null; "media"?: number; "model": string; };
 
 export type CloudCreditAmount = { "available": number; "currency": string; };
 

@@ -135,10 +135,17 @@ export function swipe<ID extends string | number>(
       // Settle the next card and bar lights (and drag state if this was the dragged card) without
       // stripping the flying card's transform before WAAPI takes over, preventing a 1-frame snap.
       if (fromDrag) {
-        for (const el of [parts?.next, ...Object.values(lights)])
-          for (const p of STYLES) el?.style.removeProperty(p);
+        const nextEl = parts?.next;
+        for (const el of Object.values(lights)) for (const p of STYLES) el?.style.removeProperty(p);
         for (const [way, el] of Object.entries(cardStamps))
           if (way !== to) for (const p of STYLES) el?.style.removeProperty(p);
+        // Clear the promoted next card's drag overrides after onJudge promotes it to top so it
+        // never snaps back down to scale-95 for a frame.
+        if (nextEl) {
+          queueMicrotask(() => {
+            for (const p of STYLES) nextEl.style.removeProperty(p);
+          });
+        }
         h.dragging(false);
         parts = undefined;
         stamps = {};

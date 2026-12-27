@@ -20,8 +20,7 @@ type Times<T extends string> = {
 
 /**
  * A browser's Sort, its button naming the sort chosen on desktop (a phone's row has room only for
- * its icon): groups split by dividers, the first given leading as the usual, the rest A–Z. Given `time`, a ranked sort is offered once for each time, named by both (`Top – This
- * Week`); a phone, short of room, opens a ranked sort's times from its row. One pick sets both.
+ * its icon): all sort options and, when given, time periods sit in one flat menu with no submenus.
  */
 export function BrowseSort<T extends string>(props: {
   groups: Choice<T>[][];
@@ -30,24 +29,29 @@ export function BrowseSort<T extends string>(props: {
   time?: Times<T>;
 }) {
   const ranked = (c: Choice<T>) => !!props.time?.ranks(c.value);
-  const times = (c: Choice<T>, short: boolean): MenuItem[] =>
-    props.time!.options.map((o) => ({
-      label: short ? o.label : `${c.label} – ${o.label}`,
-      checked: c.value === props.value && o.value === props.time!.value,
-      onSelect: () => props.time!.onChange(c.value, o.value),
-    }));
-  const items = (): MenuItem[] =>
-    sortGroups(props.groups, props.groups[0]?.[0]?.value).flatMap((group, g) =>
-      group.flatMap((c, i): MenuItem[] => {
-        const first = { divider: g > 0 && i === 0 };
-        const checked = c.value === props.value;
-        if (!ranked(c))
-          return [{ ...first, label: c.label, checked, onSelect: () => props.onChange(c.value) }];
-        if (!desktop()) return [{ ...first, label: c.label, checked, items: times(c, true) }];
-        const [head, ...rest] = times(c, false);
-        return [{ ...head!, ...first }, ...rest];
-      }),
+  const currentRanked = () => !!props.time?.ranks(props.value);
+  const defaultRanked = () => props.groups.flat().find(ranked)?.value ?? props.value;
+  const items = (): MenuItem[] => {
+    const sorts = sortGroups(props.groups, props.groups[0]?.[0]?.value).flatMap((group, g) =>
+      group.map((c, i): MenuItem => ({
+        divider: g > 0 && i === 0,
+        label: c.label,
+        checked: c.value === props.value,
+        onSelect: () =>
+          ranked(c) ? props.time!.onChange(c.value, props.time!.value) : props.onChange(c.value),
+      })),
     );
+    if (!props.time?.options.length) return sorts;
+    const times = props.time.options.map((o, i): MenuItem => ({
+      section: i === 0 ? "Time" : undefined,
+      divider: i === 0,
+      label: o.label,
+      checked: currentRanked() && o.value === props.time!.value,
+      onSelect: () =>
+        props.time!.onChange(currentRanked() ? props.value : defaultRanked(), o.value),
+    }));
+    return [...sorts, ...times];
+  };
   const name = () => {
     const c = props.groups.flat().find((x) => x.value === props.value);
     const time = c && ranked(c) && props.time!.options.find((o) => o.value === props.time!.value);

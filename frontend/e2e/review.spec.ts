@@ -46,6 +46,9 @@ async function scopeReview(
   await chooseView(page, "Review");
 }
 
+// A routed read may still be running as a test ends.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("Review deals unrated results to like, dislike, skip and undo without Search or Import @shared", async ({
   page,
   request,

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Search } from "lucide";
+import { Search, X } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
@@ -72,46 +72,46 @@ export function Toolbar(
   },
 ) {
   const [searching, setSearching] = createSignal(false);
-  // The row a phone's search gives back fades in, as the field did over it; a page's first doesn't.
-  const back = () => (searched ? "animate-view-enter" : undefined);
-  let input: HTMLInputElement | undefined,
-    searched = false;
-  const search = () => {
-    searched = true;
+  let input: HTMLInputElement | undefined;
+  const searchOpen = () => !desktop() && !!props.onQ && (searching() || !!props.q);
+  const openSearch = () => {
     setSearching(true);
+    requestAnimationFrame(() => input?.focus());
   };
-  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : search()));
+  const closeSearch = () => {
+    props.onQ?.("");
+    setSearching(false);
+  };
+  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : openSearch()));
   const field = (onQ: (q: string) => void, phone: boolean) =>
     props.field ? (
-      <div class={phone ? "flex min-w-0 flex-1 animate-view-enter" : "mr-1 flex w-72 min-w-32"}>
-        {props.field(phone, () => setSearching(false))}
+      <div class={phone ? "flex min-w-0 flex-1" : "mr-1 flex w-72 min-w-32"}>
+        {props.field(phone, () => {
+          if (!props.q) setSearching(false);
+        })}
       </div>
     ) : (
       <SearchField
         ref={(el) => (input = el)}
-        class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-32"}
+        class={phone ? "min-w-0 flex-1" : "mr-1 w-72 min-w-32"}
         label={`Search ${props.noun}`}
         autofocus={phone}
         disabled={props.searchDisabled}
         value={props.q ?? ""}
         onChange={onQ}
         onKeyDown={(e) => {
-          // Escape leaves the field and keeps its words, rather than closing the layer around it;
-          // the clear button and Cancel empty it.
           if (e.key === "Escape") {
             e.stopPropagation();
-            setSearching(false);
+            if (!props.q) setSearching(false);
             (e.currentTarget as HTMLInputElement).blur();
           }
-          // A phone's Search key keeps the query and gives the toolbar back.
-          if (e.key === "Enter") setSearching(false);
+          if (e.key === "Enter" && !props.q) setSearching(false);
         }}
       />
     );
   return (
     <div
       class={[
-        "@container flex h-12 items-center gap-1 md:h-14 md:gap-2",
         !props.placed && [
           "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
           desktop() ? "bg-overlay" : "bg-background",
@@ -119,25 +119,8 @@ export function Toolbar(
         props.class,
       ]}
     >
-      <Show
-        when={desktop() || !searching() || !props.onQ}
-        fallback={
-          <>
-            {field(props.onQ!, true)}
-            <Button
-              variant="ghost"
-              class="animate-view-enter"
-              onClick={() => {
-                props.onQ!("");
-                setSearching(false);
-              }}
-            >
-              Cancel
-            </Button>
-          </>
-        }
-      >
-        <div class={["flex min-w-0 flex-1 items-center gap-1 md:gap-3", back()]}>
+      <div class="@container flex h-12 items-center gap-1 md:h-14 md:gap-2">
+        <div class="flex min-w-0 flex-1 items-center gap-1 md:gap-3">
           {props.start}
           <div
             class={[
@@ -152,11 +135,12 @@ export function Toolbar(
                   when={desktop()}
                   fallback={
                     <Button
-                      variant={props.q ? "accent" : "ghost"}
+                      variant={searchOpen() ? "accent" : "ghost"}
                       label={`Search ${props.noun}`}
                       title={props.q ? `Search ${props.noun}: ${props.q}` : undefined}
+                      aria-expanded={searchOpen() ? "true" : "false"}
                       disabled={props.searchDisabled}
-                      onClick={search}
+                      onClick={() => (searchOpen() ? closeSearch() : openSearch())}
                     >
                       <Icon of={Search} />
                     </Button>
@@ -177,13 +161,16 @@ export function Toolbar(
           </Show>
           {props.after}
         </div>
-        <div
-          class={[
-            "flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
-            back(),
-          ]}
-        >
+        <div class="flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1">
           <Actions {...props} />
+        </div>
+      </div>
+      <Show when={searchOpen()}>
+        <div class="flex items-center gap-1 pb-2 animate-view-enter">
+          {field(props.onQ!, true)}
+          <Button variant="ghost" label="Close Search" onClick={closeSearch}>
+            <Icon of={X} />
+          </Button>
         </div>
       </Show>
     </div>
