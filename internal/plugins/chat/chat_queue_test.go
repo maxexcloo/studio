@@ -34,6 +34,8 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 				return
 			}
 			last := body.Messages[len(body.Messages)-1]
+			// What Chat adds after the person's words isn't part of them.
+			last.Content, _, _ = strings.Cut(last.Content, "\n\nFrom Studio, not the person:")
 			w.Header().Set("Content-Type", "text/event-stream")
 			switch {
 			case last.Content == "hold":

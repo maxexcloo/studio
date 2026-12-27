@@ -131,7 +131,9 @@ function ModelRow(
   const unset = () => {
     const studioModel = props.account && studio.data?.[props.name];
     if (studioModel) return line("Default", name(studioModel));
-    return line("Automatic", props.automatic && name(props.automatic));
+    const model = props.automatic && name(props.automatic);
+    // A gateway's router, named Auto, chooses by the work itself, so it names no model.
+    return line("Automatic", model === "Auto" ? undefined : model);
   };
   const line = (how: string, model?: string) => (model ? `${how} · ${model}` : how);
   const name = (id: string) => props.models.find((m) => m.id === id)?.name ?? modelName(id);

@@ -140,6 +140,8 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				return
 			}
 			last := body.Messages[len(body.Messages)-1]
+			// What Chat adds after the person's words isn't part of them.
+			last.Content, _, _ = strings.Cut(last.Content, "\n\nFrom Studio, not the person:")
 			writeChunk := func(s string) { fmt.Fprintf(w, "data: %s\n\n", s) }
 			w.Header().Set("Content-Type", "text/event-stream")
 			switch {

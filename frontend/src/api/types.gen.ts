@@ -3535,7 +3535,7 @@ export type ChatEditInputInput = { "change"?: string; "context"?: string; "count
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; };
 
-export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; };
+export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "timeZone"?: string; };
 
 export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
 
@@ -3551,7 +3551,7 @@ export type ChatLoraPick = { "name": string; "reason": string; "strength": numbe
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
-export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
+export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
 export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
 
@@ -3563,7 +3563,7 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 
 export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
 
-export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; };
+export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 

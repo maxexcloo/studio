@@ -226,6 +226,8 @@ test("A trail's changes are written by the chat model picked in its composer", a
   await picker.getByRole("button", { name: "Cloud Writer", exact: true }).click();
   await expect(picker).toBeHidden();
   if (isPhone(page)) {
+    // The bar shows the model as its icon alone.
+    await expect(chip).toHaveText("");
     // The trail's name keeps some room, and nothing runs off the narrowest phone.
     await page.setViewportSize({ width: 320, height: 800 });
     const title = page.getByRole("heading", { name: first, exact: true }).first();
