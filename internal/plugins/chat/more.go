@@ -55,6 +55,9 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
 		return nil, fmt.Errorf("%w: this item has no prompt to vary", errInput)
 	}
+	if err := s.adults(ctx, a.ID, []int64{item.ID}); err != nil {
+		return nil, err
+	}
 	if _, err := s.model(ctx, a, input.Model); err != nil {
 		return nil, err
 	}

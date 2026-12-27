@@ -215,7 +215,7 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 	seeing[1].Images = images
 	parsed, err := reply{}, errCloudOut
 	if len(images) > 0 {
-		parsed, err = radiance.Write(ctx, seeing, s.askCloudVision, check)
+		parsed, err = write(ctx, s, a.ID, seeing, s.askCloudVision, check)
 		if errors.Is(err, errCloudOut) {
 			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
 				parsed, err = writeAs(ctx, s, a, model, seeing, check)
@@ -223,7 +223,7 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 		}
 	}
 	if errors.Is(err, errCloudOut) {
-		parsed, err = radiance.Write(ctx, blind, s.askCloud, check)
+		parsed, err = write(ctx, s, a.ID, blind, s.askCloud, check)
 	}
 	if errors.Is(err, errCloudOut) {
 		var model string

@@ -1256,7 +1256,7 @@ func (b builder) bridge() (card, error) {
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,x.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
 		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
 		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
-		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
+		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!='' AND NOT refused(m.prompt)
 		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
 		ORDER BY random() LIMIT 20`, b.account.ID)
 	if err != nil {
@@ -1322,7 +1322,7 @@ func (b builder) remaster() (card, error) {
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND dm.choice='like' AND c.decided_at>=?2) AS recent
 		FROM media m
-		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
+		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND NOT refused(m.prompt) AND m.action!='video-edit'
 		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
 		AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL)
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
@@ -1410,7 +1410,7 @@ func (b builder) extend(target int) (card, error) {
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
-		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
+		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND NOT refused(m.prompt)
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
 		AND (m.verdict='star' AND ?2=0 OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
 			WHERE dm.media_id=m.id AND (dm.choice='like' OR ?2>0 AND dm.choice='keep') AND coalesce(c.decided_at,0)>=?2))

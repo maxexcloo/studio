@@ -78,6 +78,10 @@ type Queue struct {
 	delay   time.Duration
 	maximum int
 
+	// chatTurns are each chat's latest turn to queue work and refusedTurns the ones the adults-only
+	// check refused, by conversation.
+	chatTurns, refusedTurns sync.Map
+
 	creating  sync.Mutex
 	releasing sync.Mutex
 	mu        sync.Mutex

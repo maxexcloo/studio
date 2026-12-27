@@ -13,6 +13,7 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -353,7 +354,7 @@ func Refusal(err error) bool {
 	_, field := errors.AsType[FieldError](err)
 	return errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
 		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
-		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
+		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, safety.ErrRefused) ||
 		feature || field
 }
 

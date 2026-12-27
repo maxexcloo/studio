@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -342,6 +343,12 @@ func (s *service) recentMotions(ctx context.Context, account int64) []string {
 }
 
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
+	// The writer is refused with these and the brief's own source together.
+	lineage, err := s.Store.LineageText(ctx, a.ID, []int64{item.ID})
+	if err != nil {
+		return "", err
+	}
+	ctx = queue.WithAsked(ctx, append(lineage, b.Theme, b.Context)...)
 	ctx = radiance.WithJob(ctx, "motion")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	b.Opening = &item
@@ -490,7 +497,9 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			prompt, err := s.writeMotion(ctx, a, itemBrief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
-				if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
+				if errors.Is(err, safety.ErrRefused) {
+					result.Prompts[i].Error = err.Error()
+				} else if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
 					result.Prompts[i].Error = because("Studio couldn't write this motion prompt", refused.Message)
 				} else {
 					result.Prompts[i].Error = "Studio couldn't write this motion prompt"

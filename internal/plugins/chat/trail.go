@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -122,7 +123,13 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 	if err != nil {
 		return err
 	}
+	ctx = queue.WithAsked(ctx, input.BasePrompt, input.Change, input.Title)
 	if clip >= 0 {
+		lineage, err := s.Store.LineageText(ctx, a.ID, []int64{job.References[clip].ID})
+		if err != nil {
+			return err
+		}
+		ctx = queue.WithAsked(ctx, lineage...)
 		job.References = slices.Delete(job.References, clip, clip+1)
 	}
 	return s.Queue.Check(ctx, a, job)
@@ -167,7 +174,7 @@ func (s *service) backgroundTrailStep(a store.Account, input trailStepInput) {
 }
 
 func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {
-	ctx = radiance.WithJob(ctx, "vary")
+	ctx = queue.WithAsked(radiance.WithJob(ctx, "vary"), input.BasePrompt, input.Change, input.Title)
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants}

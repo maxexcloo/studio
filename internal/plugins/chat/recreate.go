@@ -262,6 +262,9 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 // described image or video on a model, in the style its prompting guides ask for.
 func (s *service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
 	ctx = radiance.WithJob(ctx, "recreate")
+	if err := s.adults(ctx, a.ID, []int64{item.ID}, description); err != nil {
+		return recreation{}, err
+	}
 	guides, err := s.guides(ctx, a, models, model)
 	if err != nil {
 		return recreation{}, err
@@ -336,7 +339,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		}
 		return ""
 	}
-	parsed, err := radiance.Write(ctx, written(a, instruction, text), s.askCloud, check)
+	parsed, err := write(ctx, s, a.ID, written(a, instruction, text), s.askCloud, check)
 	if errors.Is(err, errCloudOut) {
 		var local string
 		if local, err = s.localModel(ctx, a, ""); err != nil {

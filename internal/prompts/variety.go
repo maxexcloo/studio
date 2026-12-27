@@ -18,7 +18,7 @@ type Axis struct {
 // they are once used.
 var (
 	Subjects = Axis{"subject", []string{
-		"a person at work at their craft", "a group sharing one moment", "an animal in its element", "a child absorbed in play",
+		"a person at work at their craft", "a group sharing one moment", "an animal in its element",
 		"an elderly person with a lifetime in their hands", "a crowd seen as one shape", "a still life of everyday objects",
 		"a building or interior with no one in it", "a vehicle or machine in use", "a landscape shaped by weather",
 		"a creature from folklore", "two strangers meeting", "food being made or shared", "a performer mid-performance",

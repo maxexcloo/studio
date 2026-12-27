@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -109,6 +110,7 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 			people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + described(saved)
 		}
 	}
+	ctx = queue.WithAsked(ctx, people)
 	rng := seeded()
 	cues := prompts.Cues(rng, scenes, varietyAxes(c.Variety)...)
 	messages := make([][]radiance.ChatMessage, scenes)

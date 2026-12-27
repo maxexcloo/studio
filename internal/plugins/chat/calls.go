@@ -26,6 +26,11 @@ var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true
 // tool refused. It fails only when a stop ends the turn.
 func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
+	asked, err := s.asked(ctx, a.ID, c)
+	if err != nil {
+		return nil, err
+	}
+	ctx = queue.WithAsked(ctx, asked...)
 	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
@@ -39,6 +44,36 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 		return map[string]string{"error": "Tool call was stopped"}, nil
 	}
 	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
+}
+
+// asked is what a chat's work is asked for with: the person's messages, the instructions and memory
+// the model is told beside them, and what they like while Taste steers Chats.
+func (s *service) asked(ctx context.Context, account int64, c Conversation) ([]string, error) {
+	records, err := s.records(ctx, account, c.ID, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	prefs, err := s.Store.Preferences(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	asked := []string{c.Instructions}
+	if prefs.ChatMemory != nil {
+		asked = append(asked, *prefs.ChatMemory)
+	}
+	for _, m := range records {
+		if m.Role == "user" {
+			asked = append(asked, m.Content)
+		}
+	}
+	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
+		steering, err := s.Taste.Steering(ctx, account, "chats")
+		if err != nil {
+			return nil, err
+		}
+		asked = append(asked, steering.Liked()...)
+	}
+	return asked, nil
 }
 
 type runRequest struct {

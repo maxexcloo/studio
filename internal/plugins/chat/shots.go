@@ -7,6 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -41,6 +42,7 @@ func (s *service) writeShots(ctx context.Context, a store.Account, brief plugin.
 	if len(brief.Characters) > 0 {
 		people = "The people it may show. Studio puts their descriptions before each prompt that lists them, so refer to them there by a few words of their look, never by name:\n" + described(brief.Characters)
 	}
+	ctx = queue.WithAsked(ctx, people)
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), prompts.Craft, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "storyboard")

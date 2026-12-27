@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -745,7 +746,8 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) strin
 // changedWithLoRAs applies w's change and, when w.offered is non-empty, returns any non-conflicting
 // offered LoRAs the writer chose.
 func (s *service) changedWithLoRAs(ctx context.Context, a store.Account, w writing) (string, []lora) {
-	if s.Assistant == nil || s.Radiance == nil {
+	// Its template meets the adults-only check before it runs.
+	if s.Assistant == nil || s.Radiance == nil || safety.Refused(w.change, w.source) {
 		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)

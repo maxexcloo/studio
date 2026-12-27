@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,6 +50,15 @@ func chain(hooks []Prepare) Prepare {
 }
 
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		return job, err
+	}
+	// Before the rewrite, so no writer is given what admission would refuse, and after it, as it may
+	// have added to the prompt.
+	if err := q.checkRunning(ctx, job, params); err != nil {
+		return job, err
+	}
 	if q.expandHook == nil {
 		return job, nil
 	}
@@ -55,11 +66,10 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err != nil {
 		return job, err
 	}
-	params := map[string]json.RawMessage{}
-	if err := json.Unmarshal(job.Request, &params); err != nil {
+	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
 		return job, err
 	}
-	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
+	if err := q.checkRunning(ctx, job, params); err != nil {
 		return job, err
 	}
 	job.Request, err = json.Marshal(params)
@@ -170,10 +180,22 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 	}
 }
 
-// checked prepares a job for a provider Studio has.
+// checked prepares a job for a provider Studio has. Once a chat's turn has asked for something the
+// adults-only check refuses, the rest of that turn is refused too, however it is reworded.
 func (q *Queue) checked(ctx context.Context, a store.Account, job store.Job, batchImages int) (store.Job, error) {
+	from, run := From(ctx), Run(ctx)
+	chat, turn := from.Kind+":"+from.Ref, from.Ref != "" && run != ""
+	if turn {
+		q.chatTurns.Store(chat, run)
+		if refused, _ := q.refusedTurns.Load(chat); refused == run {
+			return job, FieldError{"request.prompt", safety.ErrRefused}
+		}
+	}
 	prepared, err := q.prepare(ctx, a, job, batchImages)
 	if err != nil {
+		if turn && errors.Is(err, safety.ErrRefused) {
+			q.refusedTurns.Store(chat, run)
+		}
 		return job, err
 	}
 	if q.providers[job.Route()] == nil {
@@ -316,6 +338,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
 		}
 	}
+	if err := q.checkAdults(ctx, a.ID, job, params); err != nil {
+		return job, err
+	}
 	body, err := json.Marshal(params)
 	if err != nil {
 		return job, err
@@ -325,6 +350,106 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		job.Action = "upscale"
 	}
 	return job, nil
+}
+
+// checkRunning is checkAdults as a job runs, whose refusal also refuses the rest of the chat turn
+// that asked for it.
+func (q *Queue) checkRunning(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+	err := q.checkAdults(ctx, job.AccountID, job, params)
+	if errors.Is(err, safety.ErrRefused) {
+		// The job keeps no turn, so its chat's latest stands for the one it came from.
+		chat := job.Origin + ":" + job.OriginRef
+		if run, ok := q.chatTurns.Load(chat); ok {
+			q.refusedTurns.Store(chat, run)
+		}
+	}
+	return err
+}
+
+// checkAdults refuses a job whose words together sexualise anyone not clearly an adult: every text
+// in its request but the negative prompt, its LoRAs' and model's Library records, what its sources
+// and everything they came from say of themselves, and the words it was asked for with, which its
+// prompt may leave out. An uncensored model or LoRA counts as sexual by itself. Nothing turns the
+// check off, and its refusal never runs again.
+func (q *Queue) checkAdults(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	texts := []string{job.ResultTitle}
+	for key, raw := range params {
+		if !unread[key] {
+			texts = appendTexts(texts, key, raw)
+		}
+	}
+	for _, words := range job.LoRATriggers {
+		texts = append(texts, words...)
+	}
+	var prompt string
+	_ = json.Unmarshal(params["prompt"], &prompt)
+	var loras []string
+	for _, lora := range store.LoRAsOf(params) {
+		loras = append(loras, lora.Name)
+	}
+	for _, match := range promptLoRA.FindAllStringSubmatch(prompt, -1) {
+		loras = append(loras, match[1])
+	}
+	resources, explicit, err := q.db.Resources(ctx, job.Model, loras)
+	if err != nil {
+		return err
+	}
+	sources := make([]int64, 0, len(job.References)+1)
+	if job.ParentID != nil {
+		sources = append(sources, *job.ParentID)
+	}
+	for _, ref := range job.References {
+		sources = append(sources, ref.ID)
+	}
+	lineage, err := q.db.LineageText(ctx, account, sources)
+	if err != nil {
+		return err
+	}
+	texts = slices.Concat(texts, resources, lineage)
+	// Only the job's own words count against an uncensored model, as a long chat may mention anyone.
+	if explicit && safety.Young(texts...) || safety.Refused(append(texts, Asked(ctx)...)...) {
+		return FieldError{"request.prompt", safety.ErrRefused}
+	}
+	return nil
+}
+
+// unread are the request fields that never describe what is shown: what to keep out, and pictures,
+// sizes and settings.
+var unread = map[string]bool{"negative_prompt": true, "mask": true, "mask_crop": true, "images": true, "image": true, "filename": true, "size": true, "background": true, "boundary": true}
+
+// promptLoRA is a LoRA named inside a prompt.
+var promptLoRA = regexp.MustCompile(`(?i)<lora:([^:>]+)`)
+
+// inline is media sent inside a request, whose base64 is no words.
+var inline = regexp.MustCompile(`^data:(?:audio|image|video)/[\w.+-]+;base64,[A-Za-z0-9+/]+=*$`)
+
+// appendTexts adds every string inside a request value, leaving out media sent inline.
+func appendTexts(texts []string, key string, raw json.RawMessage) []string {
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return texts
+	}
+	var walk func(string, any)
+	walk = func(key string, v any) {
+		switch v := v.(type) {
+		case string:
+			if key == "prompt" || key == "lyrics" || !inline.MatchString(v) {
+				texts = append(texts, v)
+			}
+		case []any:
+			for _, item := range v {
+				walk(key, item)
+			}
+		case map[string]any:
+			for key, item := range v {
+				if !unread[key] {
+					walk(key, item)
+				}
+			}
+		}
+	}
+	walk(key, value)
+	return texts
 }
 
 func hasAdapter(raw json.RawMessage) bool {
@@ -369,4 +494,18 @@ func From(ctx context.Context) store.Origin {
 func Run(ctx context.Context) string {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)
 	return from.run
+}
+
+type askedKey struct{}
+
+// WithAsked adds the words the jobs queued under ctx were asked for with, such as what a person
+// wrote in a chat, for the adults-only check.
+func WithAsked(ctx context.Context, words ...string) context.Context {
+	return context.WithValue(ctx, askedKey{}, slices.Concat(Asked(ctx), words))
+}
+
+// Asked is the words WithAsked gave ctx.
+func Asked(ctx context.Context) []string {
+	words, _ := ctx.Value(askedKey{}).([]string)
+	return words
 }

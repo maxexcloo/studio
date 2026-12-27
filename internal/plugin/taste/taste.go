@@ -98,6 +98,11 @@ type Steering struct {
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.Phrases() }
 
+// Liked is what the steering leans a prompt toward, in words.
+func (s Steering) Liked() []string {
+	return slices.Concat([]string{s.Likes.Text}, s.Likes.IDs("words"), s.Likes.IDs("tags"), s.Always.Phrases())
+}
+
 // Complete is a prompt with each word or tag the account always includes that it doesn't name,
 // added at its end; an empty prompt stays empty.
 func (s Steering) Complete(prompt string) string {

@@ -670,7 +670,11 @@ func (s *service) variations(ctx context.Context, a store.Account, in variations
 	delete(params, "seed")
 	params["n"], _ = json.Marshal(in.Count)
 	body, _ := json.Marshal(params)
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
+	admitting, err := s.withAsked(ctx, a.ID, in.ID)
+	if err != nil {
+		return store.Job{}, err
+	}
+	job, err := s.Queue.Admit(admitting, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
 		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &in.MediaID, Action: "recreate"})
 	if err != nil {
 		return store.Job{}, err

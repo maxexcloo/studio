@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -225,7 +226,82 @@ type assistantDraft struct {
 	Variations []string `json:"variations,omitempty"`
 }
 
+// assist answers a writing action, refusing it where the words, what the pictures given say of
+// themselves and what it wrote together sexualise anyone not clearly an adult.
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+	ids := input.ReferenceIDs
+	if input.MediaID > 0 {
+		ids = append(slices.Clip(ids), input.MediaID)
+	}
+	lineage, err := s.Store.LineageText(ctx, a.ID, ids)
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	// Every writer below is refused with these too.
+	ctx = queue.WithAsked(ctx, append(lineage, input.Prompt, input.Issue, input.Change, input.Context)...)
+	if err := s.adults(ctx, a.ID, nil); err != nil {
+		return assistantDraft{}, err
+	}
+	draft, err := s.compose(ctx, a, input)
+	// A negative prompt names what to keep out.
+	if err != nil || input.Action == "negative" {
+		return draft, err
+	}
+	if len(draft.Variations) > 0 {
+		draft.Variations = slices.DeleteFunc(draft.Variations, func(v string) bool {
+			refused := s.adults(ctx, a.ID, nil, v)
+			err = cmp.Or(refused, err)
+			return refused != nil
+		})
+		if len(draft.Variations) == 0 {
+			return assistantDraft{}, err
+		}
+	}
+	texts := []string{draft.Text, draft.Name}
+	var prompt string
+	_ = json.Unmarshal(draft.Patch["prompt"], &prompt)
+	texts = append(texts, prompt)
+	for _, step := range slices.Concat(draft.Steps, draft.Motion) {
+		texts = append(texts, step.Label, step.Brief, step.Request)
+	}
+	if err := s.adults(ctx, a.ID, nil, texts...); err != nil {
+		return assistantDraft{}, err
+	}
+	return draft, nil
+}
+
+// adults is the adults-only check on work not yet at admission: the texts, what they were asked for
+// with and what the items given and everything they came from say of themselves.
+func (s *service) adults(ctx context.Context, account int64, ids []int64, texts ...string) error {
+	lineage, err := s.Store.LineageText(ctx, account, ids)
+	if err == nil && safety.Refused(slices.Concat(texts, queue.Asked(ctx), lineage)...) {
+		err = safety.ErrRefused
+	}
+	return err
+}
+
+// write is radiance.Write for a writer of prompts, refusing before any model is asked where what it
+// is given, with the person's taste where it is told that, sexualises anyone not clearly an adult.
+func write[T any](ctx context.Context, s *service, account int64, messages []radiance.ChatMessage, ask func(context.Context, []radiance.ChatMessage) (string, error), check func(*T) string) (T, error) {
+	var given []string
+	for _, m := range messages {
+		if m.Role == "user" {
+			given = append(given, m.Content)
+		} else if strings.Contains(m.Content, prompts.TasteLead) {
+			steering, err := s.Taste.Steering(ctx, account, "writing")
+			if err != nil {
+				return *new(T), err
+			}
+			given = append(given, steering.Liked()...)
+		}
+	}
+	if err := s.adults(ctx, account, nil, given...); err != nil {
+		return *new(T), err
+	}
+	return radiance.Write(ctx, messages, ask, check)
+}
+
+func (s *service) compose(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
 		return assistantDraft{}, store.FeatureError("promptAssistant")
@@ -511,7 +587,7 @@ func writeAs[T any](ctx context.Context, s *service, a store.Account, id string,
 	if err != nil {
 		m = radiance.Model{ID: id}
 	}
-	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	return write(ctx, s, a.ID, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.reply(ctx, a, m, messages)
 	}, check)
 }
@@ -910,10 +986,10 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	if image != "" {
 		messages := written(a, instruction(true), text)
 		messages[1].Images = []string{image}
-		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
+		_, err = write(ctx, s, a.ID, messages, s.askCloudVision, check)
 	}
 	if image == "" || errors.Is(err, errCloudOut) {
-		_, err = radiance.Write(ctx, written(a, instruction(false), text), s.askCloud, check)
+		_, err = write(ctx, s, a.ID, written(a, instruction(false), text), s.askCloud, check)
 	}
 	switch {
 	case err == nil:

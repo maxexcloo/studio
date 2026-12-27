@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -84,7 +85,7 @@ type promptIdea struct {
 }
 
 var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; vary the setting, subject or action, light and framing across the four ideas to fit each concept naturally. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
-	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
+	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish, prompts.Adults,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
 // ideasInstruction is the Prompt Ideas instruction for a draft that makes kind with references
@@ -231,6 +232,13 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("words")...)
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("tags")...)
 	}
+	lineage, err := s.Store.LineageText(ctx, a.ID, references)
+	if err != nil {
+		return promptIdeas{}, err
+	}
+	if safety.Refused(slices.Concat([]string{in.Prompt}, steering.Liked(), lineage)...) {
+		return promptIdeas{}, safety.ErrRefused
+	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": in.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
@@ -273,7 +281,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
 			key := prompts.MenuKey(idea.Label)
-			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] {
+			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] || safety.Refused(idea.Label, idea.Brief, idea.Prompt) {
 				continue
 			}
 			if i := slices.IndexFunc(never, func(e string) bool {

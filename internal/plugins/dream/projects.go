@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -281,7 +282,8 @@ func turnShares(projects []project) map[int64]float64 {
 
 func activeProjects(ctx context.Context, tx *sql.Tx, account int64) ([]project, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+`
-		FROM dream_projects p WHERE p.account_id=? AND p.enabled AND NOT p.archived ORDER BY p.id`, account)
+		FROM dream_projects p WHERE p.account_id=? AND p.enabled AND NOT p.archived
+		AND NOT refused(p.name||' '||p.description||' '||p.styles) ORDER BY p.id`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -433,6 +435,9 @@ func (s *service) storeProject(ctx context.Context, account, id int64, input pro
 func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input projectInput, by change) (project, error) {
 	if !input.valid() {
 		return project{}, plugin.ErrToolArguments
+	}
+	if safety.Refused(input.Name, input.Brief.Description, input.Brief.Styles) {
+		return project{}, safety.ErrRefused
 	}
 	// A name is refused only when it is new to the project, so projects that already share one still save.
 	nameTaken := func() error {

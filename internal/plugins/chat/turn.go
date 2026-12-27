@@ -720,7 +720,7 @@ func (s *service) instruction() string {
 		tasteNote +
 		browseNote +
 		"A generation tool only queues the work: after calling it, briefly report what you queued and with which model (never that it is made or here, without job IDs; conversation cards show progress and results). " +
-		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate). " + prompts.AmericanEnglish
+		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate). " + prompts.AmericanEnglish + " " + prompts.Adults
 }
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
@@ -728,7 +728,7 @@ func (s *service) instruction() string {
 const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
-	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish
+	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish + " " + prompts.Adults
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
 func (s *service) turn(ctx context.Context, account int64, c Conversation, model radiance.Model) (*Message, error) {
@@ -855,6 +855,13 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				return nil, err
 			}
 			records = append(records, m)
+		}
+		// A message asking for what admission refuses reaches no model, as a model that declined it
+		// would pass it to its uncensored version.
+		if i := lastAsked(records); i >= 0 {
+			if err := s.adults(ctx, account, records[i].Images, records[i].Content); err != nil {
+				return nil, err
+			}
 		}
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
@@ -1393,4 +1400,14 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
+}
+
+// lastAsked is the position of the person's latest message, or -1.
+func lastAsked(records []Message) int {
+	for i, m := range slices.Backward(records) {
+		if m.Role == "user" {
+			return i
+		}
+	}
+	return -1
 }

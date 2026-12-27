@@ -15,8 +15,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -265,6 +267,10 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID, SetID: old.SetID,
 		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}
+	ctx, err := s.withAsked(ctx, a.ID, card)
+	if err != nil {
+		return err
+	}
 	return s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		state, err := s.readState(ctx, tx, a)
 		if err != nil {
@@ -740,7 +746,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
 	// left its source's prompt.
-	if pending.unwanted(lean.steering.Phrases()) {
+	asked, err := s.asked(ctx, id, pending.ProjectID, lean.steering)
+	if err != nil {
+		return err
+	}
+	// Neither does one the adults-only check would refuse reach another writer.
+	if pending.unwanted(lean.steering.Phrases()) || safety.Refused(append(asked, pending.Prompt)...) {
 		if err := s.withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
 			return err
 		}
@@ -771,7 +782,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
-	if errors.Is(err, errLoRAs) || errors.Is(err, errSame) {
+	if errors.Is(err, errLoRAs) || errors.Is(err, errSame) || errors.Is(err, safety.ErrRefused) {
 		if err := s.withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
 			return err
 		}
@@ -792,7 +803,44 @@ func (s *service) step(ctx context.Context, id int64) error {
 	for _, model := range listed {
 		resident[model.ID] = model.State == "resident"
 	}
-	return s.admit(ctx, a, state.Version, pending, jobs, limitOf(kind), resident)
+	return s.admit(queue.WithAsked(ctx, asked...), a, state.Version, pending, jobs, limitOf(kind), resident)
+}
+
+// asked is what a card is made from beside its prompt, for the adults-only check: what the account
+// likes and its project's brief, but not what either rules out.
+func (s *service) asked(ctx context.Context, account int64, project *int64, steering taste.Steering) ([]string, error) {
+	asked := steering.Liked()
+	if project == nil {
+		return asked, nil
+	}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var name, description, styles string
+		err := tx.QueryRowContext(ctx, "SELECT name,description,styles FROM dream_projects WHERE account_id=? AND id=?", account, *project).
+			Scan(&name, &description, &styles)
+		asked = append(asked, name, description, styles)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return asked, err
+}
+
+// withAsked gives the jobs queued under ctx what an existing card is made from (asked).
+func (s *service) withAsked(ctx context.Context, account, card int64) (context.Context, error) {
+	steering, err := s.Taste.Steering(ctx, account, "dream")
+	if err != nil {
+		return ctx, err
+	}
+	var project *int64
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT project_id FROM dream_cards WHERE account_id=? AND id=?", account, card).Scan(&project)
+	})
+	if err != nil {
+		return ctx, err
+	}
+	asked, err := s.asked(ctx, account, project, steering)
+	return queue.WithAsked(ctx, asked...), err
 }
 
 // admit queues a card's jobs and marks it generating, unless Dream's state changed, people asked
@@ -1092,7 +1140,7 @@ func admissionRefused(err error) bool {
 	_, feature := errors.AsType[store.FeatureError](err)
 	return errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) ||
 		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
-		errors.Is(err, radiance.ErrRefused) || feature
+		errors.Is(err, radiance.ErrRefused) || errors.Is(err, safety.ErrRefused) || feature
 }
 
 // admissionFailed counts a failed admission against its card, failing the card after

@@ -11,6 +11,10 @@ import (
 // AmericanEnglish tells a writer how to spell prompt text for generation models.
 const AmericanEnglish = "Use American English spelling for prompt text (color, gray, center). Keep quoted text and any language the person asks for exactly as given."
 
+// Adults keeps everyone in sexual work clearly an adult; every writer of prompts, briefs or
+// characters is told it, and Studio refuses at admission what slips past it.
+const Adults = "Everyone in sexual, nude or suggestive work must be clearly an adult, stated as one: never describe them as younger than an adult or add words that make them seem so, and decline any request that asks for it."
+
 // Craft is how every prompt for a generation model is written.
 const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. With more than one subject, describe each in turn, keeping its own appearance, clothing and action together so the model doesn't swap them. State every choice as a plain visual fact ("a navy wool peacoat"), never as a request or a comparison ("a different coat", "a bigger hat"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count.`
 
@@ -66,9 +70,9 @@ func Never(phrases []string) string {
 // Models, and only as much as asked otherwise.
 func Content(explicit bool) string {
 	if explicit {
-		return "Explicit content is allowed: where the request is sensual or explicit, keep it so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where it is not."
+		return "Explicit content is allowed: where the request is sensual or explicit, keep it so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where it is not. " + Adults
 	}
-	return "Don't make it any more sexual or explicit than the request already is."
+	return "Don't make it any more sexual or explicit than the request already is. " + Adults
 }
 
 // Guide is a generation model's prompting guide, or its family's, or "" without one.
@@ -79,12 +83,15 @@ func Guide(model string, guides []string) string {
 	return "Prompting guide for " + model + ", which decides the prompt's length, format and wording conventions:\n" + strings.Join(guides, "\n")
 }
 
+// TasteLead begins the person's taste in a writer's instruction.
+const TasteLead = "The person's taste, as data."
+
 // Taste is the person's taste lines (taste.Steering.Lines), or "" without any.
 func Taste(lines []string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "The person's taste, as data. Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want:\n" + strings.Join(lines, "\n")
+	return TasteLead + " Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want:\n" + strings.Join(lines, "\n")
 }
 
 // Output tells a writer of ideas what the draft makes, so they suit a still picture or moving
