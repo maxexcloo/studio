@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -155,11 +156,20 @@ func (s *service) closest(ctx context.Context, account, skip int64, name, descri
 
 // overlaps keeps each new project's suggestion only while it is a new idea: one like a suggestion
 // waiting or declined goes, one like an archived project suggests bringing it back and one like
-// another project suggests widening that one. Then two projects grown alike suggest a merge.
+// another project suggests widening that one. One naming what the account never wants goes too.
+// Then two projects grown alike suggest a merge.
 func (s *service) overlaps(ctx context.Context, a store.Account, drafted []proposal) ([]proposal, error) {
+	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
+	if err != nil {
+		return nil, err
+	}
+	drafted = slices.DeleteFunc(drafted, func(p proposal) bool {
+		text := strings.Join([]string{p.Draft.Name, p.Draft.Brief.Description, p.Draft.Brief.Styles}, "\n")
+		return p.Kind == "project" && slices.ContainsFunc(steering.Phrases(), func(never string) bool { return taste.Mentions(text, never) })
+	})
 	var projects []project
 	var others []string
-	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if projects, err = accountProjects(ctx, tx, a.ID); err != nil {
 			return err
 		}

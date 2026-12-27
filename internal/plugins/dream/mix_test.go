@@ -22,7 +22,7 @@ func draws(n int, pick func(*rand.Rand) string) map[string]int {
 
 func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	t.Parallel()
-	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {1, 10}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
+	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {0, 5}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
 	if got := m.weight("model:a"); math.Abs(got-10.0/12*10.0/12*spreadFloor) > 1e-9 {
 		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
 	}
@@ -35,8 +35,13 @@ func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	if plain["a"] < 10*plain["b"] || plain["b"] == 0 {
 		t.Errorf("a model that keeps well should be drawn far more, leaving the other some turns: %v", plain)
 	}
-	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] < 3*plain["b"] {
+	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] < 2*plain["b"] {
 		t.Errorf("comparisons should still steer the draw: %v", picks)
+	}
+	if picks := draws(1000, func(rng *rand.Rand) string {
+		return m.model([]string{"a", "b"}, map[string]float64{"model:b": 50}, rng)
+	}); picks["b"] > picks["a"]/2 {
+		t.Errorf("a model often compared should not crowd out one liked far more: %v", picks)
 	}
 	clips := mix{last: "a"}
 	if picks := draws(1000, func(rng *rand.Rand) string { return clips.model([]string{"a", "b"}, nil, rng) }); picks["a"] > picks["b"]/2 {
@@ -166,8 +171,8 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := m.judged["model:a"]; got != (tally{1, 2}) {
-		t.Errorf("only ordinary likes and passes for taste should count, and an accept for neither: %+v", got)
+	if got := m.judged["model:a"]; got != (tally{1, 3}) {
+		t.Errorf("only ordinary likes and passes should count, one too similar among them, and an accept for neither: %+v", got)
 	}
 	if m.images != 5 || m.used["lora:ink"] != 5 || m.runs["a"] != 5 || m.explored != 1 {
 		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
