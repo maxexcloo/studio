@@ -9,7 +9,7 @@ final class CompareTests: XCTestCase {
 
   override func setUp() async throws { continueAfterFailure = false }
 
-  override func tearDown() async throws { keep("last") }
+  override func tearDown() async throws { keep("last-\(name.filter(\.isLetter))") }
 
   func testCompare() throws {
     open("Compare")
@@ -208,6 +208,8 @@ final class CompareTests: XCTestCase {
         if !compare.isEnabled {
           app.swipeDown()
           app.buttons["Choose LoRAs"].firstMatch.tap()
+          pause()
+          keep("axis-LoRA-choosing")
           app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch.tap()
           app.navigationBars.buttons.firstMatch.tap()
         }
@@ -563,9 +565,17 @@ final class CompareTests: XCTestCase {
     keep("reference-picker")
     app.scrollViews.buttons.allElementsBoundByIndex.filter(\.isHittable)[6].tap()
     XCTAssert(app.buttons["Change Image to Edit"].waitForExistence(timeout: 5))
+    let more = app.buttons["Add LoRA…"].firstMatch
+    for _ in 0..<3 where !more.isHittable { app.swipeUp() }
+    more.tap()
+    let lora = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'")).firstMatch
+    XCTAssert(lora.waitForExistence(timeout: 10))
+    lora.tap()
+    keep("lora-picker")
+    app.navigationBars["LoRAs"].buttons.firstMatch.tap()
     app.buttons["Done"].firstMatch.tap()
     pause()
-    XCTAssertEqual(app.buttons["References, LoRAs & Settings"].firstMatch.value as? String, "1 Reference")
+    XCTAssertEqual(app.buttons["References, LoRAs & Settings"].firstMatch.value as? String, "1 Reference · 1 LoRA")
     field.tap()
     let words = "a kite over dunes \(Int.random(in: 1000...9999))"
     field.typeText(words)
@@ -577,6 +587,7 @@ final class CompareTests: XCTestCase {
     let made = try send("GET", "media?limit=1&kind=image")["items"] as? [[String: Any]]
     let settings = made?.first?["settings"] as? [String: Any]
     XCTAssertEqual((settings?["references"] as? [Any])?.count, 1, "Reference sent")
+    XCTAssertEqual((settings?["loras"] as? [[String: Any]])?.first?["name"] as? String, "fixture-adapter", "LoRA sent")
 
     open("Compare")
     let first = app.scrollViews["comparisons"].buttons.firstMatch
@@ -641,7 +652,7 @@ final class CompareTests: XCTestCase {
     keep("audit-\(name)")
     guard !large else { return }
     try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection]) { issue in
-      print("AUDIT \(name): \(issue.compactDescription) — \(issue.element?.debugDescription.split(separator: "\n").first(where: { $0.contains("label") }) ?? "")")
+      print("AUDIT \(name): \(issue.compactDescription) \(issue.detailedDescription) — \(issue.element?.debugDescription.split(separator: "\n").first(where: { $0.contains("label") }) ?? "")")
       return true
     }
   }
