@@ -106,6 +106,7 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
       title="Morning Picks"
       placement="right"
       reopens
+      wide
       actions={
         <Show when={last()}>
           {(j) => (
@@ -118,7 +119,7 @@ function MorningSheet(props: { morning: DreamMorning; picks: DreamCard[] }) {
     >
       <div class="space-y-5">
         <Show when={props.picks.length} fallback={<Empty compact>No More Picks</Empty>}>
-          <div class="grid grid-cols-2 gap-2 md:grid-cols-3">
+          <div class="grid grid-cols-2 gap-2 md:grid-cols-5">
             <For each={props.picks} keyed={(c) => c.id}>
               {(c) => (
                 <Show when={mediaOf(c())[0]}>

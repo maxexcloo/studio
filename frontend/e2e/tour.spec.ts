@@ -18,7 +18,7 @@ import {
   withLoras,
 } from "./helpers";
 import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
-import { morningDeck, routeCards } from "./helpers-dream";
+import { morningDeck, morningPicks, routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
 import { cleanTourMedia, isolateTourScreen, TOUR_DIR, type TourSeed, tourSeed } from "./tour";
 
@@ -223,14 +223,7 @@ const SCREENS: Screen[] = [
     },
   ],
   ["dream-morning", (c) => morningDeck(c.page, c.request, c.tour.morning)],
-  [
-    "dream-morning-picks",
-    async (c) => {
-      await morningDeck(c.page, c.request, c.tour.morning);
-      await button(c.page, "Open").click();
-      await expect(dialog(c.page, "Morning Picks")).toBeVisible();
-    },
-  ],
+  ["dream-morning-picks", (c) => morningPicks(c.page, c.request, c.tour.morning)],
   [
     "dream-video",
     async (c) => {

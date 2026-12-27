@@ -80,6 +80,12 @@ export async function morningDeck(page: Page, api: APIRequestContext, ids: numbe
   await expect(page.getByRole("button", { name: "Details" }).first()).toBeVisible();
 }
 
+export async function morningPicks(...of: Parameters<typeof morningDeck>) {
+  await morningDeck(...of);
+  await of[0].getByRole("button", { name: "Open", exact: true }).click();
+  await expect(of[0].getByRole("dialog", { name: "Morning Picks" })).toBeVisible();
+}
+
 export async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
   // Its own pixels: Studio keeps one item for the same file, and an earlier spec's events for it
   // could reach this page.

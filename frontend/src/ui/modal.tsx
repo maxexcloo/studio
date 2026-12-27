@@ -18,6 +18,7 @@ const widths = {
   md: "w-[min(28rem,calc(100vw-2rem))]",
   lg: "w-[min(30rem,calc(100vw-2rem))]",
   xl: "w-[min(40rem,calc(100vw-2rem))]",
+  "2xl": "w-[min(60rem,calc(100vw-2rem))]",
 };
 
 /** Spread over the screen, centring the dialog. */
