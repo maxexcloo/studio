@@ -27,6 +27,8 @@ final class Composer {
   /// How long the draft would take, and wait.
   private(set) var estimate: HttpapiEstimate?
   var uploads = 0
+  /// The reference being dragged to another place.
+  @ObservationIgnored var dragged: ReferenceSlot?
 
   @ObservationIgnored unowned let session: Session
   @ObservationIgnored private var asking: Task<Void, Never>?

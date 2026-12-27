@@ -186,16 +186,18 @@ private struct CardNotes: View {
     }
     .task(id: text) {
       guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
-      await save()
+      // Its own task, as leaving or typing on would stop one already on its way.
+      Task { await save() }
     }
     // Leaving before the pause is up still keeps what was written.
     .onDisappear { Task { await save() } }
   }
 
   private func save() async {
-    let text = text
-    guard text != saved else { return }
+    let (text, before) = (text, saved)
+    guard text != before else { return }
     saved = text
-    await session.perform { _ = try await session.send(API.putDreamCardsNotes(id: card.id, body: DreamNoteFormInput(text: text))) }
+    let sent = await session.perform { _ = try await session.send(API.putDreamCardsNotes(id: card.id, body: DreamNoteFormInput(text: text))) }
+    if !sent, saved == text { saved = before }
   }
 }

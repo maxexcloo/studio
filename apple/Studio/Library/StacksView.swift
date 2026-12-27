@@ -6,6 +6,7 @@ struct StacksView: View {
   @AppStorage("appearance.accent") private var accent = "studio"
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.dynamicTypeSize) private var type
 
   @State private var naming: StoreLoRAStack?
   @State private var name = ""
@@ -61,6 +62,8 @@ struct StacksView: View {
           ContentUnavailableView(
             "No Stacks", systemImage: LibraryList.stacks.symbol,
             description: Text("Save the LoRAs you use together from the composer."))
+        } else if let problem = library.problem {
+          LoadFailure(message: problem) { await library.load() }
         } else {
           ProgressView()
         }
@@ -82,9 +85,10 @@ struct StacksView: View {
   }
 
   private func row(_ stack: Row) -> some View {
-    HStack(spacing: 12) {
+    let beside = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+    return beside {
       Button { router.sheet = .composer(library.draft(stack.loras)) } label: {
-        HStack(spacing: 12) {
+        beside {
           HStack(spacing: -18) {
             ForEach(stack.covers.indices, id: \.self) { index in
               Cover(id: stack.covers[index], symbol: "wand.and.sparkles", width: 44)
@@ -95,7 +99,7 @@ struct StacksView: View {
           }
           VStack(alignment: .leading, spacing: 3) {
             Text(stack.title).font(.body.weight(.medium)).lineLimit(2)
-            Text(stack.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            Text(stack.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? nil : 2)
             if stack.liked > 0 {
               Text("Liked ^[\(stack.liked) time](inflect: true).").font(.caption).foregroundStyle(.secondary)
             }
