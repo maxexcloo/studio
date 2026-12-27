@@ -80,6 +80,47 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), err
 	}
 }
 
+// BetweenDream holds Dream's next run and waits out its current one, so short background work on
+// model can go between them, until done. It doesn't hold, returning false, unless model stays
+// loaded and nobody's own work runs or waits.
+func (q *Queue) BetweenDream(ctx context.Context, model string) (done func(), ok bool) {
+	hold := func(by int) {
+		q.mu.Lock()
+		q.textHolds += by
+		q.mu.Unlock()
+	}
+	release := func() { hold(-1); q.releaseNext() }
+	for holding := false; ; {
+		q.ensureFleet(ctx)
+		q.mu.Lock()
+		_, warm := q.warm(model)
+		free, dream, wake := warm && !q.ownWorkInFlight(), q.dreamInFlight(), q.textWakeLocked()
+		q.mu.Unlock()
+		if ctx.Err() != nil || !free || q.ownWorkWaitsDB() {
+			if holding {
+				release()
+			}
+			return nil, false
+		}
+		// Dream's next run could start before the hold, so it is looked for again after.
+		if !holding {
+			holding = true
+			hold(1)
+			continue
+		}
+		if !dream {
+			return release, true
+		}
+		timer := time.NewTimer(textPoll)
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+}
+
 func (q *Queue) textWakeLocked() <-chan struct{} {
 	if q.textWake == nil {
 		q.textWake = make(chan struct{})
