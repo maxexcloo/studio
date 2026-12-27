@@ -454,7 +454,9 @@ final class CompareTests: XCTestCase {
     steps.buttons["Vary"].firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: -70)).press(forDuration: 1.2)
     keep("changes-menu")
     let delete = app.buttons["Delete"].firstMatch
-    for _ in 0..<3 where !delete.isHittable { app.buttons["Dislike"].firstMatch.swipeUp() }
+    // Let go above the menu, as one let go over a row picks it.
+    let low = app.buttons["Dislike"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    for _ in 0..<3 where !delete.isHittable { low.press(forDuration: 0, thenDragTo: low.withOffset(CGVector(dx: 0, dy: -500)), withVelocity: .fast, thenHoldForDuration: 0) }
     delete.tap()
     XCTAssert(app.staticTexts["Delete Item"].waitForExistence(timeout: 5))
     app.buttons["Delete"].firstMatch.tap()
