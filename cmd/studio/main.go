@@ -37,6 +37,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -174,6 +175,11 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
+	words, err := safety.Read(cfg.Safety.WordsFile)
+	if err != nil {
+		return err
+	}
+	safety.Use(words)
 	hub := events.New()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)

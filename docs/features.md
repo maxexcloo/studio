@@ -13,6 +13,7 @@ Everything Studio does, organised by what you want to do. Optional capabilities 
 - [Organise & Share](#organise--share)
 - [Use Studio From Other Apps](#use-studio-from-other-apps)
 - [Run Studio for Others](#run-studio-for-others)
+- [Safety](#safety)
 - [How the Parts Work Together](#how-the-parts-work-together)
 
 ## Make Something
@@ -145,6 +146,10 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 - **Connections, Radiance, Workers, Usage & Performance:** verify upstream health and cloud credits in **Connections**; open **Radiance** for live fleet overview, per-card VRAM bars, `/history` sparkline gauges (busy, power, temperature, memory, fan and clock over 5 min, 15 min or 1 hr windows), loaded model telemetry and a **Dashboard** button to Radiance's built-in dashboard proxied through `/admin/radiance/` (also linked from **Connections**); inspect active, queued and failed work plus per-card VRAM bars in **Workers**; track **Usage** by model and origin; view local timings (including **First Answer** alongside **First Token** for reasoning models), Radiance fleet timings and optional **Bifrost** cloud gateway speeds and costs in **Performance**, with collapsible sections and tables throughout.
 - **Quality & Benchmarks:** vision-scored Dream quality insights in **Quality**, plus Smoke Test and MediaBench for image and video models, and BetterBench, microBenchmark and QualityBench for text models (where installed or running as sidecars), one at a time or with **Run All**. Open any benchmark result's **Details** modal to inspect its summary and raw payload or **Export JSON**.
 - **Upkeep:** schedule and toggle background captions, titles, embeddings, Dream reviews and proposals, trigger Catch Up on demand, archive unrated items, tidy orphaned metadata, download effective settings with **Export Settings** (without secrets), manage standalone binary **Updates** and restart Studio cleanly.
+
+## Safety
+
+Studio refuses a job only when its words hold both a plainly sexual term and someone plainly under 18: a stated age, or a word that means a child or teenager. Neither alone is ever refused, whatever the model or LoRA. It reads the job's prompt as sent, the prompt and caption of the pictures or clips it is made straight from and, for Chat and MCP, the message that asked for it, when the job is queued and again as it starts. A refusal is final: nothing retries it, switches its model or rewrites it. A chat message that is refused itself reaches no model. The words are in [a file a server can add to](setup.md#words-studio-refuses).
 
 ## How the Parts Work Together
 

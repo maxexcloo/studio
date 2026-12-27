@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -37,6 +38,9 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 		for _, call := range m.Calls {
 			tools = append(tools, call.Function.Name)
 		}
+	}
+	if safety.Refused(request) {
+		return
 	}
 	text := "User: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
 	if len(tools) > 0 {

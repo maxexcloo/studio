@@ -23,9 +23,10 @@ import (
 var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true, "more_like_this": true, "reuse": true}
 
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
-// tool refused. It fails only when a stop ends the turn.
-func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+// tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
+func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
+	ctx = queue.WithAsked(ctx, asked)
 	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
@@ -60,9 +61,13 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 		return c, err
 	}
 	var call radiance.ChatCall
+	var asked, latest string
 	for _, m := range records {
+		if m.Role == "user" {
+			latest = m.Content
+		}
 		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == in.CallID }); i >= 0 {
-			call = m.Calls[i]
+			call, asked = m.Calls[i], latest
 		}
 	}
 	name := call.Function.Name
@@ -108,7 +113,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
 		var result any
 		if err == nil {
-			result, err = s.callTool(work, a, c, name, tool, args)
+			result, err = s.callTool(work, a, c, asked, name, tool, args)
 		}
 		if err == nil {
 			err = s.save(work, a.ID, c, &saved, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})

@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -481,7 +482,7 @@ func failed(err error) string {
 		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case isHeld:
 		return held.Error()
-	case errors.Is(err, errModel), errors.Is(err, errBlank):
+	case errors.Is(err, errModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"
