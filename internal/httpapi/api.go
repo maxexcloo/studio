@@ -192,6 +192,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/gallery/export", Handler: plugin.Raw[exportQuery, plugin.File]("binary", a.export)},
 		{Pattern: "POST /api/media/import", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadMedia)},
 		{Pattern: "POST /api/media/import/url", Handler: plugin.HandleStatus(http.StatusCreated, a.importURL)},
+		{Pattern: "POST /api/media/join", Handler: plugin.HandleStatus(http.StatusCreated, a.joinClips)},
 		{Pattern: "GET /api/media/{id}/frame", Handler: plugin.Raw[frameQuery, plugin.File]("binary", a.frame)},
 		{Pattern: "GET /api/media/{id}/gif", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.gif)},
 		{Pattern: "POST /api/media/{id}/frames", Handler: plugin.HandleStatus(http.StatusCreated, a.keepFrame)},

@@ -35,6 +35,8 @@ export function drag(
     axis?: Axis;
     /** Whether a drag that has picked its axis may go on, asked once; otherwise the press is left alone. */
     take?: (d: Drag) => boolean;
+    /** What holds the pointer in place of `el`, where `move` moves `el` within the page: WebKit lets go of one that moves. */
+    holder?: () => Element;
     move: (d: Drag) => void;
     end: (d: Drag) => void;
     cancel: () => void;
@@ -92,7 +94,7 @@ export function drag(
       if (h.take && !h.take(d)) return void stop();
       state = "active";
       taken = id;
-      el.setPointerCapture(e.pointerId);
+      (h.holder?.() ?? el).setPointerCapture(e.pointerId);
       // The first move doesn't wait for a frame, which may be a slow one.
       return h.move(d);
     }
@@ -119,7 +121,7 @@ export function drag(
     if (e.pointerId === id && stop()) h.cancel();
   }
   // Touch presses start captured by the pressed child, which hands over to `el` with a bubbling lost event.
-  el.addEventListener("lostpointercapture", (e) => e.target === el && lost(e));
+  if (!h.holder) el.addEventListener("lostpointercapture", (e) => e.target === el && lost(e));
 }
 
 /** How far back a pan's release speed looks (ms), so a quick flick counts whole and a pause stops it. */
@@ -446,6 +448,7 @@ export function reorder(
     h.move(h.at(), h.at() + by);
   });
   drag(handle, {
+    holder: h.follow ? undefined : () => handle.closest("[data-reorder]")!,
     start: (e) => {
       ({ clientX: x, clientY: y } = e);
       from = to = h.at();

@@ -32,11 +32,11 @@ import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
+import { Grip, MoveButtons, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { pauseRun } from "./about";
-import { Grip, MoveButtons, type Drag, type MoveActions } from "./drag";
 import {
   failure,
   heading,

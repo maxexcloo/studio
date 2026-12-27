@@ -2105,6 +2105,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "POST /api/media/join": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiJoinFormInput;
+    response: StoreMedia;
+    transport: "json";
+  };
   "POST /api/media/{id}/frames": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3768,6 +3776,8 @@ export type HttpapiJobCheck = { "problems": Array<HttpapiSubmitProblem> | null; 
 export type HttpapiJobFormInput = { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
 
 export type HttpapiJobSettings = { "mask"?: string; "settings": StoreSettings; };
+
+export type HttpapiJoinFormInput = { "ids": Array<number> | null; };
 
 export type HttpapiMaintainFormInput = { "action": string; "ids": Array<number> | null; };
 
