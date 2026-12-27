@@ -34,7 +34,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, ""},
 		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal},
 		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, 1, "Not enough memory right now"},
-		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "size: must be one of 1024x1024"},
+		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "This model doesn't make that size — try another size"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

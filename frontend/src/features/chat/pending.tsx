@@ -8,7 +8,6 @@ import { usePreviews } from "../../queries/jobs";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { PILL, TileButton } from "../../ui/tile-corners";
-import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 
 const height = () => (desktop() ? 160 : 120);
@@ -103,7 +102,7 @@ export function Pending(props: { job: StoreJob; index: number; onStop?: () => vo
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >
-          {failed() ? failure(props.job) : props.job.title}
+          {failed() ? props.job.error : props.job.title}
         </p>
       </div>
     </Slot>

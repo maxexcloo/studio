@@ -187,9 +187,9 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 		results int
 	}{
 		"an invalid request stops": {&videoFleet{fail: only("", `{"code":"invalid_request","message":"the clip is too short"}`)},
-			[]string{"first"}, "the clip is too short", 0},
+			[]string{"first"}, refusedRun, 0},
 		"a refused request stops": {&videoFleet{refuse: refuses(400, `{"error":{"message":"size: not a size this model makes"}}`)},
-			[]string{"first"}, "size: not a size this model makes", 0},
+			[]string{"first"}, "This model doesn't make that size — try another size", 0},
 		"a failed run retries, then switches": {&videoFleet{fail: only("first", broke)},
 			[]string{"first", "first", "sibling"}, "", 1},
 		"every model failing ends": {&videoFleet{fail: only("", broke)},

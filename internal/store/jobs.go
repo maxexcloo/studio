@@ -93,6 +93,8 @@ type Job struct {
 	// never stored.
 	Phase string `json:"phase,omitempty"`
 	Error string `json:"error,omitempty"`
+	// ErrorCode names a failure the app acts on: ErrorContent or ErrorMemory, else empty.
+	ErrorCode string `json:"errorCode,omitempty"`
 	// ErrorDetail is the failure as reported, before Error made it plain, for administrators only.
 	ErrorDetail string `json:"-"`
 	// Waiting is why Radiance holds the unfinished job before starting it, such as "Loading Krea 2".
@@ -112,6 +114,12 @@ type Job struct {
 	// Member is the pool member the queue names for this run in place of Model; never stored.
 	Member string `json:"-"`
 }
+
+// A job's ErrorCode: refused for its content, or short of memory, which a smaller size may fit.
+const (
+	ErrorContent = "content"
+	ErrorMemory  = "memory"
+)
 
 // A job's Speed: SpeedFull runs it alone across both cards, SpeedSide on one beside text.
 const (
@@ -237,7 +245,7 @@ var jobFields = `id, account_id, kind, provider, model, parent_id, status, progr
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
-	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed`
+	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code`
 var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, enhance_add_ons, result_title"
 
 // releaseColumns leave out a job's place in line, which costs a count per queued job and which
@@ -255,7 +263,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &j.Speed, &j.ErrorCode, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &addOns, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}
@@ -595,9 +603,9 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Waiting = ""
 	}
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
+		UPDATE jobs SET status = ?, progress = ?, error = ?, error_code = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
-		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Status, j.Progress, j.Error, j.ErrorCode, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance, updated.EnhanceAddOns, updated.SideBySide =
 		j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance, j.EnhanceAddOns, j.SideBySide
 	return updated, err

@@ -302,7 +302,7 @@ test.describe(() => {
       const comparison = await (await route.fetch()).json();
       comparison.variants[1] = {
         ...comparison.variants[1],
-        error: "The model ran out of memory.",
+        error: "Not enough memory right now",
         media: [],
         status: "failed",
       };
@@ -315,8 +315,7 @@ test.describe(() => {
       route.fulfill({ status: 202, json: { id, jobIds: [1] } }),
     );
     await open(page, `/compare/${id}`);
-    await expect(page.getByText(/^Not enough memory right now/)).toBeVisible();
-    await expect(page.getByText("The model ran out of memory.")).toHaveCount(0);
+    await expect(page.getByText("Not enough memory right now")).toBeVisible();
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await retried;
   });
