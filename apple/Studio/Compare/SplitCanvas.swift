@@ -159,6 +159,7 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       switch gesture.state {
       case .began:
         before = divider
+        Meter.watch("Divider")
         fallthrough
       case .changed:
         divider = min(1, max(0, before + gesture.translation(in: self).x / bounds.width))
@@ -197,6 +198,7 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
     func scrollViewDidZoom(_ scrollView: UIScrollView) { if laidOut == bounds.size { place() } }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+      Meter.watch("Split zoom")
       zoomed()
       // A second finger makes it a pinch, so what the first did to the divider is undone.
       if drag.state == .began || drag.state == .changed {
@@ -328,6 +330,31 @@ private nonisolated func contain(_ ratio: Double, in box: CGSize) -> CGSize {
       super.layout()
       place()
     }
+
+    #if MEASURE
+      /// Moves the divider, then the zoom, by themselves through the same steps a hand takes them.
+      override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, UserDefaults.standard.bool(forKey: "meter-split") else { return }
+        Task {
+          try? await Task.sleep(for: .seconds(6))
+          for name in ["Divider", "Split zoom", "Divider", "Split zoom"] {
+            var time = 0.0
+            Meter.watch(name, for: 2.5) { [weak self] elapsed in
+              guard let self else { return }
+              time += elapsed
+              if name == "Divider" {
+                divider = 0.5 + 0.45 * sin(time * 4)
+                place()
+              } else {
+                zoom(by: exp(cos(time * 3) * elapsed * 2), at: CGPoint(x: bounds.width * 0.4, y: bounds.height * 0.6))
+              }
+            }
+            try? await Task.sleep(for: .seconds(3))
+          }
+        }
+      }
+    #endif
 
     private func place(animated: Bool = false) {
       guard bounds.width > 0, bounds.height > 0 else { return }

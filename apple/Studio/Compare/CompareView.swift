@@ -61,6 +61,10 @@ struct CompareView: View {
       #endif
       .toolbar { toolbar }
       .overlay(alignment: .bottom) { offer }
+      .safeAreaBar(edge: .bottom) {
+        // Its room is kept while the selected side is still being made, so the sides never shift.
+        bar.frame(maxWidth: .infinity, minHeight: 60)
+      }
       .animation(.snappy, value: next)
       .inspector(isPresented: $details) {
         if let item = selected?.media { DetailsView(item: item).presentationDetents([.medium, .large]) }
@@ -168,53 +172,40 @@ struct CompareView: View {
         }
       }
     }
+  }
+
+  /// The selected side's own actions, with the pick given the emphasis.
+  @ViewBuilder private var bar: some View {
     if let item = selected?.media {
-      ToolbarItemGroup(placement: actions) {
-        Button(item.liked ? "Undo Like" : "Like", systemImage: item.liked ? "hand.thumbsup.fill" : "hand.thumbsup") {
-          session.rate(item, .star)
-        }
-        .tint(item.liked ? .green : nil)
-        spacer
-        Button(item.disliked ? "Undo Dislike" : "Dislike", systemImage: item.disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
-          session.rate(item, .hide)
-        }
-        .tint(item.disliked ? .red : nil)
-        spacer
-        if model.canPick {
-          let winner = item.id == model.comparison?.winnerId
-          Button { pick(item) } label: {
-            Label(winner ? "Clear Winner" : "Pick Winner", systemImage: winner ? "trophy.fill" : "trophy")
+      let winner = item.id == model.comparison?.winnerId
+        HStack(spacing: 8) {
+          if model.canPick {
+            Button { pick(item) } label: {
+              VStack(spacing: 3) {
+                Image(systemName: winner ? "trophy.fill" : "trophy").font(.system(size: 19)).frame(height: 22)
+                Text(winner ? "Clear Winner" : "Pick Winner").font(.caption2).lineLimit(1)
+              }
+              .frame(minWidth: 76, minHeight: 52)
+              .contentShape(.capsule)
+              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
           }
-          .labelStyle(.titleAndIcon)
-          .tint(winner ? .yellow : nil)
-          spacer
+          ItemBar(item: item, actions: [.like, .dislike, .edit, .animate, .recreate, .upscale, .share, .collect]) {
+            if item.kind == "video" {
+              Button(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash" : "speaker.wave.2") { muted.toggle() }
+            }
+            Button("Details", systemImage: "info.circle") { details.toggle() }
+            Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
+          }
         }
-        if item.kind == "video" {
-          Button(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash" : "speaker.wave.2") { muted.toggle() }
-          spacer
-        }
-        Button("Details", systemImage: "info.circle") { details.toggle() }
-        // A phone has room for five, and a tap on the selected side opens it too.
-        if item.kind != "video" || sizeClass != .compact {
-          spacer
-          Button("Open", systemImage: "arrow.up.left.and.arrow.down.right") { open(item) }
-        }
-      }
+        .frame(maxWidth: 900)
+        .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 12)
+      .padding(.bottom, 4)
     }
-  }
-
-  private var actions: ToolbarItemPlacement {
-    #if os(iOS)
-      .bottomBar
-    #else
-      .primaryAction
-    #endif
-  }
-
-  @ViewBuilder private var spacer: some View {
-    #if os(iOS)
-      Spacer()
-    #endif
   }
 
   private func itemMenu(_ item: StoreMedia) -> some View {

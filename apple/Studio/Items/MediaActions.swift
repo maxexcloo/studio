@@ -92,6 +92,7 @@ struct ItemMenu<Opening: View, Making: View>: View {
         Button("Continue in Iterate", systemImage: "arrow.trianglehead.2.clockwise") { router.open(.trail(Trail.fresh(from: item.id))) }
       }
       Button("Recreate…", systemImage: "arrow.clockwise") { create(.recreate(item.id)) }
+      if session.canUpscale(item) { UpscaleMenu(item: item) }
       making
     }
     Section {
