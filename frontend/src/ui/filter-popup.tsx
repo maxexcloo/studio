@@ -118,11 +118,13 @@ const trigger = (p: object, props: { active: number; disabled?: boolean }): JSX.
 
 /**
  * The Filters button and its panel: every choice in view, applied as made, with no footer; Use
- * Default in the title row clears them all, greyed out while none is in use.
+ * Default in the title row clears them all, greyed out while none is in use, beside Save View…
+ * where `onSave` keeps them.
  */
 export function FilterPopup(props: {
   active: number;
   onReset: () => void;
+  onSave?: () => void;
   /** Whether Use Default has anything to put back, where the defaults narrow; else any filter in use. */
   changed?: boolean;
   children: JSX.Element;
@@ -134,7 +136,28 @@ export function FilterPopup(props: {
       title="Filters"
       class={props.class ?? "w-96"}
       placement="bottom-end"
-      actions={<UseDefault disabled={!(props.changed ?? props.active)} onClick={props.onReset} />}
+      actions={(close) => (
+        <div class="flex shrink-0 items-center gap-1">
+          <Show when={props.onSave}>
+            {(save) => (
+              <Button
+                size="sm"
+                variant="ghost"
+                tone="muted"
+                // The panel would sit over the name's dialog.
+                onClick={() => {
+                  const ask = save();
+                  close();
+                  ask();
+                }}
+              >
+                Save View…
+              </Button>
+            )}
+          </Show>
+          <UseDefault disabled={!(props.changed ?? props.active)} onClick={props.onReset} />
+        </div>
+      )}
       trigger={(p) => trigger(p, props)}
     >
       {/* A switch's own padding, for touch, isn't added to the gaps. */}

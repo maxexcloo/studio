@@ -15,6 +15,7 @@ import { DeckUndo, reviewUndo } from "./deck-undo";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
 import { ImportMenu } from "./import";
+import { useSaveViewAs } from "./save-view";
 import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
@@ -46,6 +47,7 @@ export function Toolbar(props: {
 }) {
   const c = () => choices(props.kind);
   const pages = usePageCounts(() => props.kind);
+  const saveAs = useSaveViewAs(() => props.kind);
   const [text, setText] = createSignal(() => c().q);
   let timer = 0;
   createEffect(
@@ -125,6 +127,7 @@ export function Toolbar(props: {
           // Review starts at Unrated and Unviewed, which count for nothing: only what differs does.
           active={filtersChanged(props.kind)}
           onReset={() => clearFilters(props.kind, c().q)}
+          onSave={saveAs.ready() ? saveAs.ask : undefined}
           class="w-128 outline-none"
           disabled={empty()}
         >
