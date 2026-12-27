@@ -211,6 +211,15 @@ export default function Dream() {
           onChange={(videos) => save.mutate({ videos })}
           onDefault={reset("videos")}
         />
+        <Show when={value("videos")}>
+          <SwitchRow
+            label="Draft Videos First"
+            hint="Animates pictures on a quick model, then remakes what you like in full."
+            checked={value("draftFirst")}
+            onChange={(draftFirst) => save.mutate({ draftFirst })}
+            onDefault={reset("draftFirst")}
+          />
+        </Show>
         <Show when={admin() && state.data.limits.unseenLimit > 0}>
           <SwitchRow
             label="Never Pause"

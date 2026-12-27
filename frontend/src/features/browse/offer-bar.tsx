@@ -65,6 +65,7 @@ export function OfferBar(props: { offer: Offer; compact: boolean }) {
           </ActionButton>
         )}
       />
+      <BarDivider />
       <MoreMenu items={() => moreRows(props.offer)} />
     </>
   );

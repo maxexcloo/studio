@@ -256,6 +256,9 @@ type Chats struct {
 	// Said is what those of messages the chat still holds show the person, in order, with the items
 	// messages name rather than any made since.
 	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
+	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
+	// context for a writer.
+	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
 }
 
 // ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.

@@ -14,7 +14,11 @@ export function Links(props: { name: string; result?: string }) {
     toolLinks(props.name, props.result).filter(
       (l) =>
         (!l.href.startsWith("/compare/") || hasPlugin(me, "compare")) &&
-        (!l.href.startsWith("/dream-settings/") || hasPlugin(me, "dream")) &&
+        (!l.href.startsWith("/dream-settings/taste") || hasPlugin(me, "taste")) &&
+        (!l.href.startsWith("/dream-settings/") ||
+          l.href.startsWith("/dream-settings/taste") ||
+          hasPlugin(me, "dream")) &&
+        (l.href !== "/dream" || hasPlugin(me, "dream")) &&
         (!l.href.startsWith("/browse/civitai/") || hasPlugin(me, "civitai")) &&
         (!l.href.startsWith("/browse/reddit/") || hasPlugin(me, "reddit")),
     ),

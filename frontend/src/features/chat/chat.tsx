@@ -11,15 +11,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
 import { leaving, page, scrollers } from "../shell/pages";
-import {
-  current,
-  deleting,
-  setChatAtList,
-  setCurrent,
-  setDeleting,
-  setShown,
-  shown,
-} from "./current";
+import { current, deleting, setChatAtList, setCurrent, setDeleting, setShown } from "./current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
@@ -179,9 +171,8 @@ function PhonePanes() {
       if (v !== undefined) setChatAtList(v);
     },
   );
-  const key = (listed: boolean) => (listed ? "chat:list" : `chat:${shown() ?? "new"}`);
   createEffect(
-    () => (page() === "chat" ? key(atList()) : undefined),
+    () => (page() === "chat" && atList() ? "chat:list" : undefined),
     (owner) => {
       if (!owner) return;
       scrollers.set("chat", documentScroller());
@@ -189,13 +180,13 @@ function PhonePanes() {
     },
   );
   return (
-    <div class="flex min-w-0 flex-1 touch-pan-y">
+    <div class="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y">
       <section aria-label="Chats" hidden={!atList()} class="flex min-w-0 flex-1 flex-col">
         <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
           <ChatList />
         </div>
       </section>
-      <section hidden={atList()} class="flex min-w-0 flex-1 flex-col">
+      <section hidden={atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Chat" />}>
           <Open />
         </Loading>

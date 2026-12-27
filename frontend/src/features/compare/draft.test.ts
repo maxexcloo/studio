@@ -35,3 +35,29 @@ test("comparisonDraft keeps a LoRA comparison axis", () => {
     mix: false,
   });
 });
+
+test("comparisonDraft sets a matrix up again with its prompts, models and images each", () => {
+  const variant = (model: string, seed: number, prompt?: string) => ({
+    kind: "image",
+    model,
+    settings: { seed, prompt },
+  });
+  comparisonDraft({
+    prompt: "a gum tree",
+    variants: [
+      variant("moss", 1),
+      variant("fern", 1),
+      variant("moss", 1, "a wattle"),
+      variant("fern", 1, "a wattle"),
+      variant("moss", 2),
+    ],
+  });
+  flush();
+  expect(draft().compare).toEqual({
+    axis: "matrix",
+    values: ["a gum tree", "a wattle"],
+    models: ["moss", "fern"],
+    count: 2,
+    scout: true,
+  });
+});

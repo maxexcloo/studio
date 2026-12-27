@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
+import type { CompareComparison } from "../../api/types.gen.ts";
 import { fit } from "./grid.ts";
-import { distinct } from "./sides.ts";
+import { distinct, strengthOf } from "./sides.ts";
 
 test("The grid takes the columns that show its cells largest, and scrolls once they would be too small", () => {
   // Two square sides sit side by side on a wide screen and stack on a tall one.
@@ -18,4 +19,15 @@ test("Labels drop the parts they all share", () => {
     "Z-Image Turbo · 4 Steps",
   ]);
   expect(distinct(["Plain", "Plain"])).toEqual(["Plain", "Plain"]);
+});
+
+test("Only a side whose one LoRA ran at several strengths has a strength to save", () => {
+  const made = (...labels: string[]) =>
+    ({
+      variants: labels.map((label, i) => ({ label, media: [{ id: i + 1 }] })),
+    }) as unknown as CompareComparison;
+  expect(strengthOf(made("ink -0.5", "ink 0.8"), 1)).toEqual({ name: "ink", strength: -0.5 });
+  expect(strengthOf(made("Without", "ink 0.8"), 2)).toBeUndefined();
+  expect(strengthOf(made("ink 0", "ink 0.8"), 1)).toBeUndefined();
+  expect(strengthOf(made("ink 0.4 + film 1", "ink 0.8 + film 1"), 1)).toBeUndefined();
 });

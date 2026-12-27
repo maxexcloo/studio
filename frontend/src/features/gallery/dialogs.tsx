@@ -13,6 +13,17 @@ export const openRename = (item: StoreMedia, run = false) => {
   setRename({ item, run });
   setRenaming(true);
 };
+// Kept with the last board, so the sheet plays its exit and a new project takes its images.
+const [board, setBoard] = createSignal<StoreMedia[]>([]);
+const [boarding, setBoarding] = createSignal(false);
+export { board, boarding, setBoarding };
+/** How many images a moodboard takes, as the server allows. */
+export const BOARD = { min: 3, max: 10 };
+/** Moodboard: finds the look the images share. */
+export const openMoodboard = (items: StoreMedia[]) => {
+  setBoard(items);
+  setBoarding(true);
+};
 /** Delete, confirmed with the count: it removes the items and their files for good. */
 export const confirmDelete = (count: number, run: () => void) =>
   confirmAction({

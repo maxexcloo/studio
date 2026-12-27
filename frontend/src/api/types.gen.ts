@@ -851,7 +851,7 @@ export interface StudioRoutes {
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "chats"?: string; "collection"?: string; "comparison-id"?: string; "comparison"?: string; "comparisons"?: string; "cursor"?: string; "family"?: string | string[]; "folded"?: string; "from"?: string; "has-video"?: string; "id"?: string | string[]; "ids"?: string; "imported"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin-ref-prefix"?: string; "origin-ref"?: string; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string | string[]; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "until"?: string; "uploads"?: string; "upscales"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: HttpapiMediaPage;
@@ -2153,6 +2153,14 @@ export interface StudioRoutes {
     response: ChatInspection;
     transport: "json";
   };
+  "POST /api/plugins/chat/assistant/moodboard": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatMoodboardRequestInput;
+    response: ChatMoodboard;
+    transport: "json";
+  };
   "POST /api/plugins/chat/assistant/trail-step": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2318,6 +2326,14 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
+    response: CompareSubmission;
+    transport: "json";
+  };
+  "POST /api/plugins/compare/comparisons/{id}/continue": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: CompareResumeFormInput;
     response: CompareSubmission;
     transport: "json";
   };
@@ -3339,6 +3355,10 @@ export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
+export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
+
+export type ChatMoodboardRequestInput = { "ids": Array<number> | null; };
+
 export type ChatMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
 
 export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
@@ -3475,17 +3495,23 @@ export type CompareChange = { "action": string; "id": number; };
 
 export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
+export type CompareMatrix = { "base": CompareVariantInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
+
+export type CompareMatrixInput = { "base": CompareVariantInputInput; "count"?: number; "models": Array<string> | null; "prompts": Array<string> | null; "scout"?: boolean; };
+
 export type ComparePickFormInput = { "mediaId"?: number | null; };
 
-export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
+export type CompareResumeFormInput = { "models": Array<string> | null; };
 
-export type CompareRunInputInput = { "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
+export type CompareRunInput = { "matrix"?: CompareMatrix; "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
+
+export type CompareRunInputInput = { "matrix"?: CompareMatrixInput | null; "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
 export type CompareTitleFormInput = { "title": string; };
 
-export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "provider": StoreProvider; "status": string; };
+export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "prompt": string; "provider": StoreProvider; "seed"?: number; "status": string; };
 
 export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInput; };
 
@@ -3567,7 +3593,7 @@ export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden":
 
 export type DreamPausedState = { "paused": boolean; };
 
-export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "cast"?: DreamCast; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3599,7 +3625,7 @@ export type DreamQualityAnswer = { "models": Array<DreamModelQuality> | null; "s
 
 export type DreamQualityFinding = { "better": string; "gap": number; "of": number; "others": number; };
 
-export type DreamQuota = { "admitted": number; "ceiling": number; "limit": number; "used": number; };
+export type DreamQuota = { "admitted": number; "ceiling": number; "lent": number; "limit": number; "used": number; };
 
 export type DreamQuotaChange = { "allocation"?: DreamAllocation; "kind"?: string; "quota"?: DreamQuota; };
 
@@ -3909,7 +3935,7 @@ export type PluginChatTurn = { "conversationId": string; "error": string; "statu
 
 export type PluginDreamCard = { "aiScore"?: number; "error"?: string; "galleryAdded"?: Array<number> | null; "galleryRemoved"?: Array<number> | null; "id": number; "notes"?: string; "reviewed"?: number; "status"?: string; "tasteChanged"?: boolean; "verdict"?: string; };
 
-export type PluginDreamSettings = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type PluginDreamSettings = { "draftFirst": boolean; "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "longClips": string; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type PluginDreamState = { "defaults"?: PluginDreamSettings; "effective"?: PluginDreamSettings; "error": string; "paused"?: boolean; "resumesAt": number; "settings"?: PluginDreamSettings; "status": string; };
 

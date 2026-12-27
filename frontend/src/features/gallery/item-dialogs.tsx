@@ -9,13 +9,17 @@ import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
-import { rename, renaming, setRenaming } from "./dialogs";
+import { board, rename, renaming, setRenaming } from "./dialogs";
+import { Moodboard } from "./moodboard";
 import { ReviewPrompt } from "./review-prompt";
 
 export function ItemDialogs() {
   return (
     <>
       <ReviewPrompt />
+      <Show when={board().length}>
+        <Moodboard />
+      </Show>
       <Show when={rename()}>
         {(of) => (
           <RenameDialog

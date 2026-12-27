@@ -36,12 +36,10 @@ export const galleryToAdd = (items: StoreMedia[]): ToAdd => ({
     ),
 });
 
-/** Add to Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
-export function useAddToProject() {
-  const me = useMe();
+/** Adds what a pick holds to a project, then offers to open it. */
+export function useAddSources() {
   const navigate = useNavigate();
-  const projects = useProjects(() => hasPlugin(me, "dream"));
-  const add = async (project: { id: number; name: string; tryOff?: boolean }, what: ToAdd) => {
+  return async (project: { id: number; name: string; tryOff?: boolean }, what: ToAdd) => {
     try {
       for (const body of await what.sources(project))
         await api.request("POST /api/plugins/dream/projects/{id}/sources", {
@@ -58,6 +56,13 @@ export function useAddToProject() {
       toast.error(e instanceof Error ? e.message : "Couldn't add to the project");
     }
   };
+}
+
+/** Add to Project's row: the projects, A–Z, then New Project…; none while Dream is off. */
+export function useAddToProject() {
+  const me = useMe();
+  const projects = useProjects(() => hasPlugin(me, "dream"));
+  const add = useAddSources();
   const create = (what: ToAdd) =>
     askText({
       title: "New Project",

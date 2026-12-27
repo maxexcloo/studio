@@ -1,15 +1,15 @@
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
-import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
+import type { RadianceChatCall, StoreJob } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { same, useJobs } from "../../queries/job-batch";
-import { useLoraStrength } from "../../queries/library";
-import { fetchItem, useMediaList } from "../../queries/media";
-import { useModelName } from "../../queries/models";
+import { useLoraStrength, useLoraTitle } from "../../queries/library";
+import { fetchItem } from "../../queries/media";
+import { useModelName, useModelNameOrId } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -26,19 +26,22 @@ import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
 import { Inputs } from "./call-inputs";
 import { Act } from "./card-actions";
-import { Lines, Links } from "./links";
+import { Links } from "./links";
 import { Found, Results } from "./results";
-import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
+import { toolInfo } from "./tool-info";
+import { ChatMedia, ToolDetails } from "./tool-view";
+import { toolLine, toolOutcome, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
+const NON_GENERATION = new Set(["queue", "control_queue"]);
+
 /**
  * One tool call in a reply: a call that makes something as one card of what it made with and
- * makes, which can run again; a lookup as one quiet line that unfolds what it read; and any other
- * call as a card whose arguments, and the media a call such as Search Gallery found, fold away
- * under its name with how many it found. `chat` names the chat whose media stands in for a result
- * the call no longer has; `actions` shows the results' actions.
+ * makes, which can run again; any other call as a card whose scope and count show on its heading
+ * and whose structured results or found media unfold underneath. `chat` names the chat whose media
+ * stands in for a result the call no longer has; `actions` shows the results' actions.
  */
 export function Tool(props: {
   name: string;
@@ -54,11 +57,15 @@ export function Tool(props: {
   followUps?: () => StoreJob[];
 }) {
   const tools = useChatTools();
+  const modelName = useModelNameOrId();
+  const loraName = useLoraTitle();
   let line!: HTMLDetailsElement;
   const outcome = createMemo(() => toolOutcome(props.result));
   const [open, setOpen] = createSignal(false);
   const listed = () => (tools.isSuccess ? tools.data?.[props.name] : undefined);
   const title = () => listed()?.title ?? toolTitle(props.name);
+  const isGeneration = () =>
+    !NON_GENERATION.has(props.name) && (outcome().jobs.length > 0 || !!listed()?.rerun);
   const state = () => {
     if (props.result === undefined) return "busy";
     if (outcome().error) return "failed";
@@ -66,18 +73,24 @@ export function Tool(props: {
   };
   const detail = () => outcome().error ?? "";
   // Media a call found rather than made; what it made shows below, unfolded.
-  const found = () => (outcome().jobs.length ? [] : outcome().media);
+  const found = () => (isGeneration() ? [] : outcome().media);
   const foundLabel = () => {
     const n = found().length;
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
+  const info = createMemo(() =>
+    found().length || isGeneration()
+      ? {}
+      : toolInfo(props.name, props.arguments, props.result, { model: modelName, lora: loraName }),
+  );
   const asked = createMemo(() => (open() ? toolLine(props.arguments) : ""));
-  const read = createMemo(() => (open() && lookup() ? toolSummary(props.result) : []));
-  // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
-  const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
+  const badge = () => foundLabel() || info().badge || "";
+  const hasContent = () => !!(info().rows?.length || info().lines?.length || found().length);
+  const quiet = () =>
+    !props.chat && !outcome().error && !found().length && !badge() && !hasContent();
   return (
     <Show
-      when={!outcome().jobs.length && !listed()?.rerun}
+      when={!isGeneration()}
       fallback={
         <Errored fallback={null}>
           <Loading fallback={null}>
@@ -101,7 +114,7 @@ export function Tool(props: {
     >
       <div
         class={
-          lookup()
+          quiet()
             ? "min-w-0"
             : "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3"
         }
@@ -110,10 +123,17 @@ export function Tool(props: {
           ref={(el) => (line = el)}
           state={state()}
           title={title()}
-          quiet={lookup()}
+          quiet={quiet()}
           onToggle={setOpen}
           extra={
             <>
+              <Show when={!detail() && info().context}>
+                {(ctx) => (
+                  <span class="min-w-0 truncate font-normal text-muted" title={ctx()}>
+                    {ctx()}
+                  </span>
+                )}
+              </Show>
               <Show when={detail()}>
                 <span
                   class={[
@@ -125,27 +145,17 @@ export function Tool(props: {
                   {detail()}
                 </span>
               </Show>
-              <Show when={foundLabel()}>
-                <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
+              <Show when={badge()}>
+                {(b) => <span class="shrink-0 font-normal text-muted tabular-nums">{b()}</span>}
               </Show>
             </>
           }
         >
-          <Show when={asked()}>
+          <Show when={asked() && asked() !== info().context}>
             <p class="text-xs break-words text-muted">{asked()}</p>
           </Show>
-          <Show when={read().length}>
-            <div class="space-y-0.5">
-              <p class="text-xs font-medium text-muted">Found</p>
-              <Unfolded
-                text={read()
-                  .map(([key, value]) => `${key}: ${value}`)
-                  .join("\n")}
-                onClose={() => fold(line)}
-              >
-                <Lines lines={read()} />
-              </Unfolded>
-            </div>
+          <Show when={!found().length && (info().rows?.length || info().lines?.length)}>
+            <ToolDetails info={info()} onClose={() => fold(line)} />
           </Show>
           {/* The thread gets only what was found's IDs, so it reads them in full once opened. */}
           <Show when={open() && found().length}>
@@ -204,7 +214,10 @@ export function Tools(props: {
       for (const call of props.calls) {
         const name = call.function.name;
         const outcome = toolOutcome(props.result(call.id));
-        const folds = !listed(name)?.rerun && call.id !== props.lost && !outcome.jobs.length;
+        const folds =
+          !listed(name)?.rerun &&
+          call.id !== props.lost &&
+          (NON_GENERATION.has(name) || !outcome.jobs.length);
         const last = runs.at(-1);
         if (folds && last?.folds && last.calls[0]!.function.name === name) {
           last.calls.push(call);
@@ -561,30 +574,4 @@ function madeLabel(jobs: StoreJob[]) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-/** What a chat made, oldest first, for a call whose own result an earlier Studio didn't keep. */
-function ChatMedia(props: {
-  chat: string;
-  itemActions?: SharedActions;
-  followUps?: () => StoreJob[];
-}) {
-  const list = useMediaList(() => ({
-    "origin-ref": props.chat,
-    verdict: "any",
-    review: "any",
-    sort: "oldest",
-  }));
-  const media = () =>
-    list.data?.pages.flatMap((p) => p.items).filter((m): m is StoreMedia => !!m) ?? [];
-  return (
-    <Show when={media().length}>
-      <Results
-        media={media()}
-        jobs={[]}
-        itemActions={props.itemActions}
-        followUps={props.followUps}
-      />
-    </Show>
-  );
 }

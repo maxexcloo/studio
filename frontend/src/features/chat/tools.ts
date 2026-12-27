@@ -97,37 +97,6 @@ export function toolLine(json: string | undefined): string {
 }
 
 /**
- * What a lookup read, as named lines: a list by the names of what it holds (or how many), anything
- * else as it reads. Studio's own notes to the model are left out.
- */
-export function toolSummary(json: string | undefined): [string, string][] {
-  let value: unknown;
-  try {
-    value = JSON.parse(json ?? "");
-  } catch {
-    return [];
-  }
-  const named = (v: unknown) =>
-    isRecord(v) ? [v.name, v.title, v.label].find((x) => typeof x === "string") : undefined;
-  const line = (v: unknown): string => {
-    if (Array.isArray(v)) {
-      const names = v.map((x) => (isRecord(x) ? named(x) : x)).filter((x) => typeof x === "string");
-      if (names.length < v.length) return `${v.length} ${v.length === 1 ? "Item" : "Items"}`;
-      return names.slice(0, 8).join(", ") + (v.length > 8 ? ` and ${v.length - 8} More` : "");
-    }
-    if (isRecord(v))
-      return (named(v) as string | undefined) ?? Object.keys(v).map(toolTitle).join(", ");
-    return String(v);
-  };
-  if (Array.isArray(value)) return value.length ? [["Items", line(value)]] : [];
-  if (!isRecord(value)) return value == null ? [] : [["Result", String(value)]];
-  return Object.entries(value)
-    .filter(([key, v]) => key !== "note" && key !== "person" && v != null)
-    .map(([key, v]): [string, string] => [toolTitle(key), line(v)])
-    .filter(([, text]) => text);
-}
-
-/**
  * A tool's name as people read it: `edit_library` is Edit Library, and an outside server's
  * `home_assistant__turn_on` is Home Assistant · Turn On.
  */
@@ -220,6 +189,14 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
         label: p.title,
         href: `/browse/reddit/r/${p.subreddit}/comments/${p.id}`,
       }));
+  }
+  if (name === "taste" || name === "edit_taste" || name === "tidy_taste")
+    return [{ label: "Taste", href: "/dream-settings/taste" }];
+  if (name === "dream") {
+    if (Array.isArray(value.proposals))
+      return [{ label: "Suggestions", href: "/dream-settings/suggestions" }];
+    if (Array.isArray(value.cards) || isRecord(value.image) || isRecord(value.video))
+      return [{ label: "Open Dream", href: "/dream" }];
   }
   return [];
 }

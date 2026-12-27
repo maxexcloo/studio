@@ -20,7 +20,7 @@ func notRetrying(task string) string {
 }
 
 // Undescribed is the newest visible picture or video without a caption, else the newest whose caption was
-// written under other instructions than version, or sql.ErrNoRows.
+// written under another version, or sql.ErrNoRows.
 func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) {
 	now := time.Now().UnixMilli()
 	item, err := scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
@@ -46,7 +46,7 @@ type Description struct {
 	Tags    []string
 }
 
-// Describe saves what an item shows under the instructions' version, and titles it unless a person did.
+// Describe saves what an item shows under a caption version, and titles it unless a person did.
 func (s *Store) Describe(ctx context.Context, id int64, version string, d Description) (Media, error) {
 	tags, err := json.Marshal(d.Tags)
 	if err != nil {
@@ -213,7 +213,7 @@ func (s *Store) Away(ctx context.Context) (bool, error) {
 }
 
 // DescriptionStatus is what the background description has left: items without a caption from the
-// current instructions and items without a vector from the embedding model.
+// current version and items without a vector from the embedding model.
 type DescriptionStatus struct {
 	Captions int `json:"captions"`
 	Vectors  int `json:"vectors"`
@@ -221,11 +221,14 @@ type DescriptionStatus struct {
 	Failed int `json:"failed"`
 }
 
-func (s *Store) DescriptionStatus(ctx context.Context, model, version string) (DescriptionStatus, error) {
+func (s *Store) DescriptionStatus(ctx context.Context, version string) (DescriptionStatus, error) {
 	var out DescriptionStatus
-	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(described <> ?2), 0), coalesce(sum(embedded = 0), 0),
-		(SELECT count(*) FROM gallery_retries r JOIN media m ON m.id = r.media_id WHERE r.due = ?1 AND m.kind <> 'audio' AND m.hidden = 0 AND m.deleted_at IS NULL)
-		FROM media WHERE kind <> 'audio' AND `+visibleMedia, int64(math.MaxInt64), version).
+	// Each count reads one partial index (media_captions, media_unembedded), never the wide media rows.
+	err := s.read.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM media INDEXED BY media_captions WHERE described <> ?2 AND kind <> 'audio' AND `+visibleMedia+`),
+		(SELECT count(*) FROM media INDEXED BY media_unembedded WHERE embedded = 0 AND kind <> 'audio' AND `+visibleMedia+`),
+		(SELECT count(*) FROM gallery_retries r JOIN media m ON m.id = r.media_id WHERE r.due = ?1 AND m.kind <> 'audio' AND m.hidden = 0 AND m.deleted_at IS NULL)`,
+		int64(math.MaxInt64), version).
 		Scan(&out.Captions, &out.Vectors, &out.Failed)
 	return out, err
 }

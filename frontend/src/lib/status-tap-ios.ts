@@ -40,7 +40,8 @@ export function statusTapToTop() {
     },
     { passive: true },
   );
-  // Parks again once the keyboard closes.
+  // Parks again once the keyboard closes, and after WebKit lays out the 1 px body height.
   window.visualViewport!.addEventListener("resize", park, { passive: true });
   park();
+  requestAnimationFrame(park);
 }
