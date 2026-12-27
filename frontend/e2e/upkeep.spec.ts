@@ -84,7 +84,7 @@ test("Upkeep keeps each task with its hours and how it stands @shared", async ({
     .filter({ has: page.getByRole("heading", { name: "Titles & Captions", exact: true }) });
   await expect(box.getByText("12 waiting until 01:00, or until Studio is idle.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run Catch Up", exact: true })).toBeEnabled();
-  // Unset, a task keeps Upkeep's hours; a start alone makes a span, and Default puts it back.
+  // Unset, a task keeps Upkeep's hours; a start alone makes a span, and Use Default puts it back.
   const hours = box.locator("[data-slot=select]");
   await expect(hours).toHaveText(/Default · 01:00 – 07:00/);
   await hours.getByRole("button").click();
@@ -92,9 +92,8 @@ test("Upkeep keeps each task with its hours and how it stands @shared", async ({
   await page.getByRole("option", { name: "22:30", exact: true }).click();
   expect((await done).request().postDataJSON()).toEqual({ value: "22:30-04:30" });
   await expect(hours).toHaveCount(2);
-  await hours.first().getByRole("button").click();
   done = saved();
-  await page.getByRole("option", { name: /^Default/ }).click();
+  await box.getByRole("button", { name: "Use Default", exact: true }).click();
   await done;
   await expect(hours).toHaveCount(1);
 });

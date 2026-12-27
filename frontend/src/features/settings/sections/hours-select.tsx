@@ -34,7 +34,7 @@ export const spanLabel = (span?: string) => {
 export function HoursSelect(props: {
   label: string;
   value?: string;
-  /** What it comes to while unset, offered as Default; a setting with a default of its own has none. */
+  /** What it comes to while unset; once set, the row's Use Default puts it back. */
   inherited?: string;
   disabled?: boolean;
   onChange: (span: string | null) => void;
