@@ -129,7 +129,7 @@ struct AudioPage: View {
 }
 
 /// A sound's loudness as bars, each the loudest of the peaks it covers.
-private struct Bars: Shape {
+private nonisolated struct Bars: Shape {
   let peaks: [Int]
 
   func path(in space: CGRect) -> Path {
