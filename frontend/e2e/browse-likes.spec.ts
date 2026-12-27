@@ -43,6 +43,18 @@ test("A post of several keeps Import's icon while its choices are open", async (
   await expect(rows.first().locator("svg path").first()).toBeAttached();
 });
 
+test("A post's menu lists Open on Reddit last, with where it leads @shared", async ({ page }) => {
+  const own = await openOwn(page);
+  await tile(page, `slow4${own}`)
+    .getByRole("link", { name: /^A slow egret/ })
+    .click({ button: "right" });
+  const rows = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
+    .map((n) => n.trim())
+    .filter(Boolean);
+  expect(rows).toContain("Recreate");
+  expect(rows.indexOf("Open on Reddit")).toBe(rows.length - 1);
+});
+
 for (const source of ["Civitai", "Reddit"] as const)
   test(`${source}'s selection likes and hides as the gallery's does`, async ({ page }) => {
     let chosen;
