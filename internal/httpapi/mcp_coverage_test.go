@@ -124,6 +124,7 @@ var reach = map[string]string{
 
 	"POST /api/plugins/chat/assistant":                                       "rewrite_prompt",
 	"POST /api/plugins/chat/assistant/inspect":                               "inspect_image",
+	"POST /api/plugins/chat/assistant/moodboard":                             "moodboard",
 	"POST /api/plugins/chat/assistant/trail-step":                            "no: a step of an Iterate trail on screen; edit and more_like_this make the same results outside one",
 	"POST /api/plugins/chat/animate":                                         "animate",
 	"POST /api/plugins/chat/animate/prompts":                                 "no: a preview of Animate's motion prompts; a client writes its own and passes them to animate",
@@ -170,6 +171,7 @@ var reach = map[string]string{
 	"POST /api/plugins/compare/comparisons/{id}/restore":                   "variants",
 	"PUT /api/plugins/compare/comparisons/{id}/winner":                     "variants",
 	"POST /api/plugins/compare/comparisons/{id}/again":                     "variants",
+	"POST /api/plugins/compare/comparisons/{id}/continue":                  "variants",
 	"POST /api/plugins/compare/comparisons/{id}/variants":                  "variants",
 	"POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": "variants",
 

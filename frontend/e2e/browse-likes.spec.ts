@@ -112,15 +112,12 @@ test("A post without pictures has the same bar in its sheet, and Like keeps it i
     .getByRole("link", { name: /^A heron long gone/ })
     .click();
   const bar = page.getByRole("dialog", { name: "Post", exact: true }).getByRole("toolbar");
-  expect(await names(bar)).toEqual(["Like", "Dislike", "More"]);
+  expect(await names(bar)).toEqual(["Open on Reddit", "Like", "Dislike", "More"]);
   await bar.getByRole("button", { name: "Like", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: `Follow r/own_${own}` })).toBeVisible();
   await page.getByRole("menuitemcheckbox", { name: "Liked", exact: true }).click();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "More", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Open on Reddit", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Open on Reddit", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
   await showPlace(page, "Liked");

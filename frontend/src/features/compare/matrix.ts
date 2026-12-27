@@ -1,0 +1,49 @@
+import type { CompareComparison } from "../../api/types.gen";
+import type { Side } from "./sides";
+
+/** A comparison's prompts and seeds down the side, its models across and the sides each pair made. */
+export type Matrix = {
+  models: string[];
+  rows: { key: string; prompt: string; name: string; cells: Side[][] }[];
+  /** The models with images waiting to be chosen, and how many each has. */
+  held: Record<string, number>;
+};
+
+/** The matrix a comparison makes, or nothing where it varies only its models or only something else. */
+export function matrixOf(c: CompareComparison, sides: Side[]): Matrix | undefined {
+  const variants = c.variants ?? [];
+  const models = [...new Set(variants.map((v) => v.model))];
+  const prompts = [...new Set(variants.map((v) => v.prompt))];
+  const rowOf = (v: { prompt: string; seed?: number }) => `${prompts.indexOf(v.prompt)}:${v.seed}`;
+  const first = new Map(variants.map((v) => [rowOf(v), v]));
+  // Its models share prompts and seeds, where existing images compared as they are share neither.
+  if (first.size < 2 || !variants.some((v) => first.get(rowOf(v))!.model !== v.model))
+    return undefined;
+  const count = new Map<string, number>();
+  const rows = [...first]
+    .toSorted(([, a], [, b]) => prompts.indexOf(a.prompt) - prompts.indexOf(b.prompt))
+    .map(([key, v]) => {
+      const nth = (count.get(v.prompt) ?? 0) + 1;
+      count.set(v.prompt, nth);
+      return { key, prompt: v.prompt, nth };
+    });
+  const held: Record<string, number> = {};
+  for (const v of variants) if (v.status === "held") held[v.model] = (held[v.model] ?? 0) + 1;
+  return {
+    models,
+    held,
+    rows: rows.map(({ key, prompt, nth }) => ({
+      key,
+      prompt,
+      name: [
+        prompts.length > 1 ? `Prompt ${prompts.indexOf(prompt) + 1}` : "",
+        count.get(prompt)! > 1 ? `Image ${nth}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      cells: models.map((m) =>
+        sides.filter((s) => s.variant.model === m && rowOf(s.variant) === key),
+      ),
+    })),
+  };
+}

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ChevronDown, Images, Pencil, RefreshCw } from "lucide";
+import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
@@ -174,8 +174,19 @@ export function Reply(props: {
               },
               ...(props.made
                 ? [
+                    // Audio has no Review.
+                    ...(props.made.href.startsWith("/audio")
+                      ? []
+                      : [
+                          {
+                            divider: true,
+                            label: "Review Run",
+                            icon: <Icon of={Layers} />,
+                            onSelect: () => navigate(`${props.made!.href}&view=review`),
+                          },
+                        ]),
                     {
-                      divider: true,
+                      divider: props.made.href.startsWith("/audio"),
                       label: "Show in Gallery",
                       hint: String(props.made.count),
                       icon: <Icon of={Images} />,

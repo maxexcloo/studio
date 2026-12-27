@@ -20,7 +20,7 @@ Everything Studio does, organised by what you want to do. Optional capabilities 
 The composer sits under the gallery pages — and can also open over the viewer — for generating images, videos and audio. It shows only the controls, LoRAs and references the chosen model supports, and keeps separate drafts for Image, Video and Audio across reloads.
 
 - **References:** attach gallery items or uploaded files as pictures to edit from, a video's start and end frames, source video clips, sounds or a song.
-- **LoRAs:** stack LoRAs with individual strengths, automatic trigger words, and **Suggest LoRAs** to pick ones that fit your prompt.
+- **LoRAs:** stack LoRAs with individual strengths, automatic trigger words, and **Suggest LoRAs** to pick ones that fit your prompt. **Test…** in Library makes one image at each of a LoRA's strengths and, once you pick a winner, an administrator can **Save Default Strength** from it.
 - **Audio:** generate speech using a model's built-in voices, library voices or a custom voice name with spoken delivery instructions, or generate music from lyrics and a style description.
 - **AI Tools:** **Enhance** rewrites a prompt before it runs, from a light tidy to a full scene, following the model's own prompting guide. Other tools write a negative prompt or apply a change you describe. **Review Prompt First** lets you check or edit the rewritten prompt before generation starts, and a non-blocking review strip beneath an assistant rewrite suggests compatible LoRAs and concrete prompt changes without interrupting typing or Generate.
 - **Upscale:** in the composer's settings, automatically upscale each finished image.
@@ -51,6 +51,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 - **Prompt Ideas:** with an empty prompt, AI Tools suggests prompts informed by your Taste profile.
 - **More Like This:** writes fresh variations of an item's prompt and runs them.
 - **Similar:** finds visually and semantically similar items in your gallery, from close to loose, using either a local embedding model or a cloud gateway embedding model.
+- **Moodboard:** select 3 to 10 images and pick **Moodboard** from the selection's `⋯` to see the look they share, with the model and LoRAs most of them used. Edit its new prompt and open it in the composer, find what looks like all of them together with **Similar**, or start a Dream project from its brief, styles and images with **Dream From This…**.
 - **From Elsewhere:** any image or video on Civitai or Reddit can be imported, animated, used as a reference or recreated, keeping its original prompt where available.
 
 ## Refine a Result
@@ -71,8 +72,8 @@ The viewer's **Details** panel shows an item's full version family from original
 
 ## Decide Between Options
 
-- **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
-- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs.
+- **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds, or several prompts against several models in one matrix. **Scout First** makes two images on each model, then waits: keep the models worth more, drop the rest and **Run Remaining**. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
+- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs. **Review Run** and **Review Chat**, in the menus of results, replies and chats, deal just that run or chat; **Mark Rest Viewed** there clears what is left once you have kept your favourites, **Undo** brings it back, and Back returns to where you were.
 - **Differences:** toggle in the gallery's View menu to show a short label on each tile describing what sets it apart from the rest of its run.
 
 ## Ask for It in Chat
@@ -84,6 +85,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 - **Tool Calls:** inspect what each tool call ran, edit its arguments or open it in the composer to run again.
 - **Steer:** send a message while a reply is streaming to redirect it immediately or queue it for the next turn.
 - **Versions & Forking:** edit a message or regenerate a reply (even on a different model) while keeping both versions, or fork a chat to explore another branch.
+- **Uncensored Writing:** accounts allowed uncensored models can turn this on in Settings › Account to have Studio's own writing (prompts, suggestions, titles, and Dream's and Taste's ideas) try an uncensored text model first, falling back to the usual one when none is ready. A chat or tool call stays on the model chosen for it.
 - **Memory & Instructions:** Chat remembers preferences you ask it to keep across conversations. Each chat can also carry standing instructions and a variety level. **Save as Preset…** in its settings keeps its model, thinking, instructions, variety and MCP servers under a name to pick from the model picker. Administrators can offer a preset to everyone and manage those in Administration › Assistant; a preset marked uncensored shows only to accounts allowed uncensored models.
 - **Projects:** attach a chat to a Dream project so its replies follow that project's brief.
 - **Outside MCP Tools:** with the `mcp` plugin enabled, add external Streamable HTTP MCP servers in **Settings › Chat**, choose which tools each server exposes, tick defaults for new chats, and (as an administrator) offer shared servers to everyone. Chat asks for your approval before calling any outside tool that may modify data unless you always allow that tool.
@@ -94,12 +96,12 @@ Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in
 
 **Dream** generates images and videos while Radiance is idle and deals them as a deck of cards (filterable by kind, source, model **Family** and project). **Accept** keeps a card neutrally, **Like** keeps it and teaches Taste, and **Dislike** moves it to **Discards** (with an optional reason). **Steer Dream Toward This** nudges upcoming ideas toward a card, and every card explains why Dream made it.
 
-- **What It Makes:** fresh ideas, comparisons, short character series, new takes on items you liked (edited, animated, extended or remade on a better model) and **Long Videos** (`Off`, `Sometimes` or `Often` in Settings › Dream when a video model supports long clips).
+- **What It Makes:** fresh ideas, comparisons, short character series, new takes on items you liked (edited, animated, extended or remade on a better model) and **Long Videos** (`Off`, `Sometimes` or `Often` in Settings › Dream when a video model supports long clips). **Draft Videos First** animates pictures on a quick model and remakes the clips you like on a fuller one.
 - **Projects:** give Dream a brief with preferred styles, avoidances, LoRAs and limits, a **Cast** of saved characters or your Taste cast to keep the same people from idea to idea (models that take references also get the characters' pictures), plus reference sources (pictures, Civitai/Reddit posts, LoRAs or models) that Dream explores on its own.
 - **Near-Twins:** automatically routes near-duplicate new ideas straight to Discards (where you can still accept them) once your comparisons calibrate similarity. Requires an embedding model.
 - **Suggestions:** Dream proposes new projects and refinements to existing ones — each backed by evidence — in **Dream › Suggestions** for you to accept, edit or decline.
 - **Kept Results:** optionally upscale kept images (`Off`, `Automatic`, `2×`, `4×`) and extend kept videos to a target length (`Off`, `Automatic`, `20 s`, `30 s`) while Studio is idle.
-- **Your Limits:** configure your daily image and video limits, unseen pause thresholds, card mix (`Comparisons`, `From Your Gallery`, `New Ideas`) and exploration level (`Familiar`, `Balanced`, `Exploratory`). Interactive work always takes priority over Dream, and Dream stops using cloud models once usage reaches `stops-cloud-at`.
+- **Your Limits:** configure your daily image and video limits, unseen pause thresholds, card mix (`Comparisons`, `From Your Gallery`, `New Ideas`) and exploration level (`Familiar`, `Balanced`, `Exploratory`). While more than 40 videos wait unseen, Dream makes fewer and lends the rest of their daily limit to images. Interactive work always takes priority over Dream, and Dream stops using cloud models once usage reaches `stops-cloud-at`.
 
 **Taste** learns from what you rate, create, request, save and hide. **Dream › Taste** lays out everything Studio has learnt — traits it leans toward or away from, cast, notes, frequent requests and like rates — so you can correct, refresh, reset or clear it and choose which areas it guides (Chat, Dream, prompt writing or suggestions). **Settings › Prompt Rules** defines global **`Always`** rules (words every written prompt must include) and **`Never`** rules (words or traits excluded everywhere, including MCP client instructions). Taste also flags when recent output starts repeating itself, and suggests tidy-ups to its own lists: Dream's `⋯` counts the suggestions waiting, and **Review** in **Dream › Taste** opens them to accept, edit or decline, with **Undo**.
 

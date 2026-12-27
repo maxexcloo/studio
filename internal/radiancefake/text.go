@@ -287,6 +287,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			}
 		}
 	}
+	if strings.HasPrefix(system, "You find the look a set of pictures share") {
+		parts = []string{`{"name":"Quiet Coast","brief":"Empty beaches at first light.","look":"soft haze, muted film tones","prompt":"A lone jetty at dawn, soft haze, muted film tones"}`}
+	}
 	if strings.HasPrefix(system, "Write a character: ") {
 		parts = []string{`{"name":"Mara","appearance":"a tall woman in her thirties with short silver hair and green eyes, wearing a navy wool peacoat"}`}
 	}

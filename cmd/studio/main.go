@@ -260,6 +260,9 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
+	if described != nil {
+		described.Between = jobs.BetweenDream
+	}
 	services.Gallery = described
 	textURL, textKey := cfg.Radiance.URL, cfg.Radiance.APIKey
 	if cfg.Radiance.TextURL != "" {

@@ -33,18 +33,22 @@ func markMedia(ctx context.Context, db interface {
 		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
 }
 
-// MarkViewed marks ids as viewed and transitions pending review items to reviewed in one write,
-// returning the updated item IDs.
-func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64) ([]int64, error) {
+// MarkViewed marks ids as viewed and moves pending review items to reviewed in one write, or takes
+// both back when viewed is false, returning the updated item IDs.
+func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64, viewed bool) ([]int64, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	from, to := "pending", "reviewed"
+	if !viewed {
+		from, to = to, from
+	}
 	raw, _ := json.Marshal(ids)
 	rows, err := s.write.QueryContext(ctx, `UPDATE media
-		SET viewed_at=coalesce(viewed_at,?1),
-			review=CASE review WHEN 'pending' THEN 'reviewed' ELSE review END
+		SET viewed_at=CASE WHEN ?4 THEN coalesce(viewed_at,?1) END,
+			review=CASE review WHEN ?5 THEN ?6 ELSE review END
 		WHERE account_id=?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?3))
-		RETURNING id`, time.Now().UnixMilli(), account, string(raw))
+		RETURNING id`, time.Now().UnixMilli(), account, string(raw), viewed, from, to)
 	if err != nil {
 		return nil, err
 	}

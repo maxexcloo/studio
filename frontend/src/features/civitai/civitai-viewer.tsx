@@ -1,9 +1,11 @@
-import { createMemo, createSignal, untrack } from "solid-js";
+import { MessageSquare, ThumbsUp } from "lucide";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { ago } from "../../lib/format";
+import { ago, compact } from "../../lib/format";
 import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
+import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useGrowingList } from "../browse/growing-list";
 import { useHides } from "../browse/hides";
@@ -57,22 +59,50 @@ export function CivitaiViewer(props: {
   const items = createMemo((): ExternalItem[] => {
     const shown = list();
     const asSet = inSet() && shown.length > 1;
-    return shown.map((m, i) => ({
-      key: String(m.id),
-      kind: m.kind === "video" ? "video" : "image",
-      url: shownUrl(m, m.kind === "video"),
-      thumbnail: m.thumbnail,
-      width: m.width,
-      height: m.height,
-      title: mediaName(m),
-      subtitle: [
-        m.baseModel,
-        m.createdAt && ago(Date.parse(m.createdAt)),
-        asSet && `${i + 1} of ${shown.length}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    }));
+    return shown.map((m, i) => {
+      const reactions =
+        (m.stats?.likeCount ?? 0) +
+        (m.stats?.heartCount ?? 0) +
+        (m.stats?.laughCount ?? 0) +
+        (m.stats?.cryCount ?? 0);
+      const comments = m.stats?.commentCount ?? 0;
+      return {
+        key: String(m.id),
+        kind: m.kind === "video" ? "video" : "image",
+        url: shownUrl(m, m.kind === "video"),
+        thumbnail: m.thumbnail,
+        width: m.width,
+        height: m.height,
+        title: mediaName(m),
+        subtitle: () => (
+          <>
+            <Show when={m.baseModel}>
+              <span class="min-w-0 truncate">{m.baseModel}</span>
+            </Show>
+            <Show when={reactions > 0}>
+              <span class="inline-flex shrink-0 items-center gap-0.5" title="Likes">
+                <Icon of={ThumbsUp} class="size-3" />
+                {compact(reactions)}
+              </span>
+            </Show>
+            <Show when={comments > 0}>
+              <span class="inline-flex shrink-0 items-center gap-0.5" title="Comments">
+                <Icon of={MessageSquare} class="size-3" />
+                {compact(comments)}
+              </span>
+            </Show>
+            <Show when={m.createdAt}>
+              <span class="shrink-0">{ago(Date.parse(m.createdAt!))}</span>
+            </Show>
+            <Show when={asSet}>
+              <span class="shrink-0">
+                {i + 1} / {shown.length}
+              </span>
+            </Show>
+          </>
+        ),
+      };
+    });
   });
   // The image shown gives Use Prompt what its file says where its post says nothing.
   const [at, setAt] = createSignal(initialStart);

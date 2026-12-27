@@ -66,6 +66,9 @@ type DreamSettings struct {
 	// LongClips is how often Dream draws a long multi-beat clip on a model that makes them: off,
 	// sometimes or often.
 	LongClips string `json:"longClips"`
+	// DraftFirst animates on a quick video model where a fuller one could remake the clip, and remakes
+	// each such clip they like.
+	DraftFirst bool `json:"draftFirst"`
 	// UpscaleKept upscales results kept or liked this past week 2x, 4x or, on auto, images to a 4K
 	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
 	// account's own work is idle, or is off.

@@ -43,7 +43,7 @@ export type ExternalItem = {
   width?: number;
   height?: number;
   title: string;
-  subtitle?: string;
+  subtitle?: string | (() => JSX.Element);
   /** What a sound shows between the bars, given the element that plays it. */
   stage?: (player: HTMLVideoElement | undefined) => JSX.Element;
 };
@@ -354,7 +354,15 @@ export function ExternalViewer(props: {
           <p class="min-w-0 flex-1 px-3 text-sm">
             <span class="block truncate font-medium">{item()?.title}</span>
             <Show when={item()?.subtitle}>
-              <span class="block truncate text-xs opacity-60 tabular-nums">{item()!.subtitle}</span>
+              {(sub) => (
+                <span class="flex min-w-0 items-center gap-2 overflow-hidden text-xs opacity-65 tabular-nums">
+                  {typeof sub() === "function" ? (
+                    (sub() as () => JSX.Element)()
+                  ) : (
+                    <span class="truncate">{sub() as string}</span>
+                  )}
+                </span>
+              )}
             </Show>
           </p>
         }

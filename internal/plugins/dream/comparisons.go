@@ -94,6 +94,10 @@ type base struct {
 	muted []int64
 	// dreamLiked is true when it was liked in Dream, rather than only in the gallery.
 	dreamLiked bool
+	// derived is true when the item already has derived work (an animation, edit, recreation, or
+	// active Dream card); hasContext is true when it carries Chat, set, item, or project context.
+	derived    bool
+	hasContext bool
 	// created, unopened and vector are when it was made, whether it was never opened and what it
 	// shows, which spread draws apart by.
 	created  int64
@@ -121,9 +125,10 @@ func names(stack []lora) []string {
 
 // likedBases are the account's liked items of a kind that can start new work (an accepted result is
 // not one), drawn from a pool of starred and Dream-liked history: generated here with a prompt,
-// not hidden or deleted, not used by `source` within the last week (an animation, ever) or by
-// another existing-work source within the last two days, and with references only where
-// `referenced` allows them, all still there.
+// not hidden or deleted, not used by `source` within the last week (an animation, ever — and never
+// an image that already has any non-deleted derived video), not used by another existing-work source
+// within the last two days, and with references only where `referenced` allows them. Items without
+// prior derived work and items carrying Chat, set, item, or project context are prioritised first.
 func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
 	now := time.Now()
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
@@ -132,8 +137,8 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		since = 0
 	}
 	pool := limit
-	if pool > 0 && pool < 80 {
-		pool = 80
+	if pool > 0 && pool < 160 {
+		pool = 160
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
@@ -141,13 +146,24 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
+		(EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
+			OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))),
+		((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
+			OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
+			OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND (trim(c.notes)!='' OR c.project_id IS NOT NULL))),
 		m.created_at,m.viewed_at IS NULL,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1)
 		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
-		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
+		AND (?2!='animate' OR NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id))))
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
-		ORDER BY EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status!='withdrawn' AND c.created_at>=?7) ASC,
+		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
+				OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))) ASC,
+			EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?7) ASC,
+			((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
+				OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
+				OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND (trim(c.notes)!='' OR c.project_id IS NOT NULL))) DESC,
 			m.verdict='star' DESC,random() LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
 	if err != nil {
 		return nil, err
@@ -156,7 +172,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		var b base
 		var settings []byte
 		var refs, roles, muted, vector []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked, &b.created, &b.unopened, &vector); err != nil {
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked, &b.derived, &b.hasContext, &b.created, &b.unopened, &vector); err != nil {
 			return b, err
 		}
 		b.vector = store.DecodeVector(vector)
@@ -169,14 +185,31 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 	if err != nil || len(out) <= 1 {
 		return out, err
 	}
-	// The pool is drawn at random from the account's whole history, not its newest likes, and is
-	// dealt spread apart.
-	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
-	out = farApart(out)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	// Shuffle and spread within freshness/context priority tiers so fresh non-derived likes and
+	// items with Chat/notes/project context stay ahead of already-reused sources.
+	var tiers [4][]base
+	for _, b := range out {
+		tier := 0
+		if b.derived {
+			tier += 2
+		}
+		if !b.hasContext {
+			tier++
+		}
+		tiers[tier] = append(tiers[tier], b)
 	}
-	return out, nil
+	ordered := make([]base, 0, len(out))
+	for _, tier := range tiers {
+		if len(tier) == 0 {
+			continue
+		}
+		rand.Shuffle(len(tier), func(i, j int) { tier[i], tier[j] = tier[j], tier[i] })
+		ordered = append(ordered, farApart(tier)...)
+	}
+	if limit > 0 && len(ordered) > limit {
+		ordered = ordered[:limit]
+	}
+	return ordered, nil
 }
 
 // baseOf reads one item of a kind as new work builds on it: its prompt, model, settings and the
@@ -255,6 +288,8 @@ type learnt struct {
 	// and guidance is each model's default guidance, as its card states.
 	distilled map[string]bool
 	guidance  map[string]float64
+	// poor reports whether the account keeps a model's results too seldom to compare it; nil for none.
+	poor func(model string) bool
 	// reword is true where a chat model can reword a prompt for a wording comparison.
 	reword bool
 }
@@ -295,7 +330,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	var out []axis
 	// Another model takes the same LoRAs, so it is compared only where it offers them all.
 	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
-		if m == b.model || !open(modelSubject(b.model, m)) {
+		if m == b.model || !open(modelSubject(b.model, m)) || k.poor != nil && k.poor(m) {
 			return true
 		}
 		for _, l := range stack {

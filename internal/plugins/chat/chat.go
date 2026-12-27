@@ -156,13 +156,14 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said},
+		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
 		Tasks:   tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: handle(200, s.models)},
 			{Method: "POST", Path: "/assistant", Handler: handle(200, s.assistant)},
 			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.inspect)},
+			{Method: "POST", Path: "/assistant/moodboard", Handler: handle(200, s.moodboard)},
 			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[trailStepInput, trailStepStarted]("json", s.trailStep)},
 			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[nextStepsQuery, nextStepsAnswer]("json", s.savedNextSteps)},
 			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[recreateQuery, recreateAnswer]("json", s.recreate)},
@@ -258,9 +259,13 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries, run naming,
 // prompt rewrites and scene fan-out) instead of spending a frontier conversation model's tokens:
+// takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
 // keeps a local conversation model (already resident), else prefers a free idle resident Radiance
 // chat model, else the configured assistant model, falling back to conversationModel.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) string {
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
+		return own
+	}
 	if !radiance.CloudModel(conversationModel) {
 		return conversationModel
 	}
@@ -280,7 +285,7 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	}
 	if s.Assistant != nil {
 		model, _ := s.Assistant.For(radiance.WithBackground(ctx))
-		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut()) {
+		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.model(ctx, a, model); err == nil {
 				return model
 			}
@@ -339,6 +344,8 @@ type textModels struct {
 	Data []any `json:"data"`
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	Default string `json:"default"`
+	// Uncensored is the one a writer uses in its place with Uncensored Writing on; empty when none fits or Default is one.
+	Uncensored string `json:"uncensored"`
 	// Vision says Inspect Image has a model to read images with.
 	Vision bool `json:"vision"`
 }
@@ -396,7 +403,14 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 				"reasoning": m.Capabilities.Reasoning}})
 	}
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
-	out.Default, _ = s.writer(ctx, a, "")
+	out.Default, _ = s.textModel(ctx, a, "")
+	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
+	if err != nil {
+		return textModels{}, err
+	}
+	if !s.localUncensored(ctx, out.Default) {
+		out.Uncensored = uncensored.ID
+	}
 	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
 	return out, nil
 }
@@ -522,7 +536,7 @@ func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 		return false
 	}
 	switch name {
-	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "edit", "more_like_this":
+	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "moodboard", "edit", "more_like_this":
 		return a.Access.Features["promptAssistant"]
 	case "suggest_loras":
 		return a.Access.Features["promptAssistant"] && a.Access.Features["loras"]

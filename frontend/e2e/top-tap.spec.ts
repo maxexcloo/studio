@@ -202,7 +202,7 @@ test.describe("On iOS", () => {
     await settings.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
   });
-  test("A chat scrolls with the window, so iOS's status-bar tap takes it to the top", async ({
+  test("A chat scrolls its anchored pane, and iOS's status-bar tap takes it to the top", async ({
     page,
     request,
   }) => {
@@ -213,10 +213,14 @@ test.describe("On iOS", () => {
       ["One", "Two", "Three", "Four"].map(unique),
     );
     await open(page, `/chat/${id}`);
-    await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
-    // It opens at its newest message, then the status-bar tap scrolls the document to its top.
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    const paneTop = () =>
+      page.evaluate(
+        () => document.querySelector<HTMLElement>(".pane[data-anchored]")?.scrollTop ?? 0,
+      );
+    // It opens at its newest message, then the status-bar tap scrolls the anchored pane to its top.
+    await expect.poll(paneTop).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
     await page.evaluate(() => scrollTo(0, 0));
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect.poll(paneTop).toBe(0);
   });
 });

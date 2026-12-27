@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Hash, ScanSearch, Sparkles } from "lucide";
+import { Hash, Layers, ScanSearch, Sparkles } from "lucide";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
@@ -8,6 +8,7 @@ import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
+import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -31,6 +32,7 @@ import { newTrailPath } from "../iterate/shown";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useClipEditor, useEditMenu, useEditSettings } from "./edit-menu";
+import { useFindSimilar } from "./find-similar";
 import {
   useItemChoices,
   whileWriting,
@@ -40,7 +42,8 @@ import {
 } from "./item-jobs";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
-import { openNarrowed, showSimilar, type Kind } from "./state";
+import { chatOf, ofChats, stacked } from "./stack";
+import { openReview, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -69,6 +72,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     enhance = useEnhance(),
     templates = useTemplates("change");
   const more = useMoreLikeThis();
+  const findSimilar = useFindSimilar();
   const compose = (fill: () => void) => {
     fill();
     options.onCompose?.();
@@ -192,6 +196,23 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     ]);
   };
 
+  // Review on what the item was made with: a folded chat's tile stands for all of it, any other
+  // for its run.
+  const reviewRow = (m: StoreMedia) => {
+    if (!m.setId || m.hidden) return [];
+    const set = { id: m.setId, title: runTitle(m) };
+    const chat = stacked(m) && ofChats(m);
+    return [
+      {
+        id: "discover-review",
+        label: chat ? "Review Chat" : "Review Run",
+        icon: <Icon of={Layers} />,
+        onSelect: () =>
+          openReview(navigate, m.kind as Kind, { thread: chatOf(m), ...(!chat && { set }) }),
+      },
+    ];
+  };
+
   const menus = {
     animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
@@ -267,22 +288,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     }),
     // An item's menus list this as a row of its own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
+      ...reviewRow(m),
       {
         id: "discover-similar",
         label: "Similar",
         icon: <Icon of={ScanSearch} />,
-        // Asked first, so a gallery without an embedding model says so instead of failing to list.
-        onSelect: () =>
-          void api
-            .request("GET /api/media", {
-              query: { kind: m.kind, similar: String(m.id), limit: "1" },
-            })
-            .then(
-              () => {
-                openNarrowed(navigate, m.kind as Kind, () => showSimilar(m));
-              },
-              (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
-            ),
+        onSelect: () => findSimilar(m.kind as Kind, [m], m.title || "This Item"),
       },
     ],
   };

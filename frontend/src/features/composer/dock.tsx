@@ -21,7 +21,6 @@ import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { fluid } from "../../theme/motion";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { DropHint } from "../../ui/drop-hint";
@@ -334,17 +333,14 @@ function Docked() {
           onPointerDown={preloadPanel}
           onSubmit={(e) => e.preventDefault()}
           // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
-          ref={[
-            (el) => {
-              form = el;
-              el.addEventListener(
-                "keydown",
-                () => (popupOpen = !!el.querySelector("[aria-expanded='true']")),
-                { capture: true },
-              );
-            },
-            fluid(),
-          ]}
+          ref={(el) => {
+            form = el;
+            el.addEventListener(
+              "keydown",
+              () => (popupOpen = !!el.querySelector("[aria-expanded='true']")),
+              { capture: true },
+            );
+          }}
           onKeyDown={onKeyDown}
           // Phones open on a tap: the drawer hands focus back to this prompt as it closes.
           onFocusIn={(e) => {

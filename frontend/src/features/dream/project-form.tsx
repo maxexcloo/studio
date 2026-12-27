@@ -107,15 +107,18 @@ export function useAnimateName() {
 }
 
 /**
- * New Project and Edit Project, or with `accept` a suggestion's draft to edit before accepting it.
+ * New Project, blank or from a draft, and Edit Project, or with `accept` a suggestion's draft to
+ * edit before accepting it.
  * Brief and styles are text for generation models, so American English.
  */
 export function ProjectForm(props: {
   project?: DreamProject | DreamProjectInput | "new";
   accept?: (draft: DreamProjectInputInput) => void;
   onClose: () => void;
+  onCreated?: (p: DreamProject) => void;
 }) {
   const existing = () => (props.project === "new" ? undefined : props.project);
+  const id = () => (existing() as DreamProject | undefined)?.id;
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
@@ -124,6 +127,7 @@ export function ProjectForm(props: {
     mutationFn: saveProject,
     meta: { inlineError: true },
     onSuccess: (saved) => {
+      if (!id()) props.onCreated?.(saved);
       props.onClose();
       // A new project says which one is already close, to open instead; it never blocks.
       const near = "close" in saved ? saved.close : undefined;
@@ -167,10 +171,9 @@ export function ProjectForm(props: {
     if (props.accept) {
       props.accept(input);
       props.onClose();
-    } else save.mutate({ id: (p as DreamProject | undefined)?.id, input });
+    } else save.mutate({ id: id(), input });
   };
-  const title = () =>
-    props.accept ? "Edit Suggestion" : existing() ? "Edit Project" : "New Project";
+  const title = () => (props.accept ? "Edit Suggestion" : id() ? "Edit Project" : "New Project");
   return (
     <Sheet
       open={!!props.project}
@@ -187,7 +190,7 @@ export function ProjectForm(props: {
             disabled={!form().name.trim() || !form().description.trim() || save.isPending}
             onClick={submit}
           >
-            {props.accept ? "Accept" : existing() ? "Save" : "Create"}
+            {props.accept ? "Accept" : id() ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       }

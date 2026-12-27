@@ -67,9 +67,9 @@ type mediaQuery struct {
 	filterQuery
 	// IDs keeps each item named, in the order given, such as the media a comparison shows.
 	IDs []string `json:"-" query:"id"`
-	// Similar lists the items that look most like that one, closest first, within the filter.
-	Similar    string `json:"-" query:"similar"`
-	Strictness string `json:"-" query:"strictness"`
+	// Similar lists the items that look most like those taken together, closest first, within the filter.
+	Similar    []string `json:"-" query:"similar"`
+	Strictness string   `json:"-" query:"strictness"`
 }
 
 // mediaQueryOf reads a listing's query string as plugin.Handle reads its address.
@@ -172,21 +172,28 @@ func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.Ga
 	}
 	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
 	f.Chosen = len(f.IDs) > 0
-	if q.Similar == "" {
+	if len(q.Similar) == 0 {
 		return f, false, false, nil
 	}
-	id, err := positive(q.Similar)
-	if err != nil {
-		return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
+	if len(q.Similar) > gallery.MaxSimilar {
+		return f, false, false, plugin.ToolError{Message: "Too many items to find similar ones to"}
 	}
-	if _, err := a.DB.Media(ctx, owner, id); err != nil {
-		return f, false, false, itemError(err)
+	to := make([]int64, 0, len(q.Similar))
+	for _, raw := range q.Similar {
+		id, err := positive(raw)
+		if err != nil {
+			return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
+		}
+		if _, err := a.DB.Media(ctx, owner, id); err != nil {
+			return f, false, false, itemError(err)
+		}
+		to = append(to, id)
 	}
 	strictness := cmp.Or(q.Strictness, "similar")
 	if gallery.Strictness[strictness] == 0 {
 		return f, false, false, plugin.ToolError{Message: "Choose a strictness of close, similar or loose"}
 	}
-	f.IDs, pending, err = a.Gallery.Similar(ctx, owner, id, strictness)
+	f.IDs, pending, err = a.Gallery.Similar(ctx, owner, to, strictness)
 	if errors.Is(err, gallery.ErrOff) {
 		return f, false, false, plugin.ConflictError("Similar needs a gallery embedding model")
 	}

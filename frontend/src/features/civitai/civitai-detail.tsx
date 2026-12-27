@@ -1,4 +1,4 @@
-import { Check, Download, Library } from "lucide";
+import { Check, Download, Library, ThumbsUp } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
@@ -166,13 +166,31 @@ export function CivitaiModel(props: Props) {
       width: i.width,
       height: i.height,
       title: page.m()!.name,
-      subtitle: [
-        typeName(page.m()!.type),
-        page.current()!.baseModel,
-        page.m()!.creator?.username && `by ${page.m()!.creator!.username}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      subtitle: () => {
+        const model = page.m()!;
+        const ver = page.current()!;
+        const downloads = model.stats?.downloadCount ?? 0;
+        const likes = model.stats?.thumbsUpCount ?? 0;
+        return (
+          <>
+            <span class="min-w-0 truncate">
+              {[typeName(model.type), ver.baseModel].filter(Boolean).join(" ")}
+            </span>
+            <Show when={downloads > 0}>
+              <span class="inline-flex shrink-0 items-center gap-0.5" title="Downloads">
+                <Icon of={Download} class="size-3" />
+                {compact(downloads)}
+              </span>
+            </Show>
+            <Show when={likes > 0}>
+              <span class="inline-flex shrink-0 items-center gap-0.5" title="Likes">
+                <Icon of={ThumbsUp} class="size-3" />
+                {compact(likes)}
+              </span>
+            </Show>
+          </>
+        );
+      },
     })),
   );
   // Kept here, so stepping through the samples stays on the side chosen.

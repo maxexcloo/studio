@@ -207,10 +207,10 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 		if out.accountState, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
-		if out.Image, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
+		if out.Image, err = s.allowance(ctx, tx, a.ID, out.Effective, "image", now); err != nil {
 			return err
 		}
-		if out.Video, err = s.allowance(ctx, tx, a.ID, "video", now); err != nil {
+		if out.Video, err = s.allowance(ctx, tx, a.ID, out.Effective, "video", now); err != nil {
 			return err
 		}
 		if out.Counts, err = s.deck(ctx, tx, a.ID); err != nil {

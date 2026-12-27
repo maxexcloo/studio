@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { X } from "lucide";
+import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -10,7 +10,12 @@ import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
-import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
+import {
+  useComparison,
+  useContinueComparison,
+  usePickWinner,
+  useRetryVariant,
+} from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -29,10 +34,12 @@ import { contrast } from "../gallery/differences";
 import { newTrailPath } from "../iterate/shown";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
+import { matrixOf } from "./matrix";
 import { useComparisonMenu } from "./menu";
 import { firstResults, sidesOf } from "./sides";
 import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
+import { useSaveDefault } from "./strength";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
 
@@ -94,11 +101,31 @@ function Workspace(props: { id: number; back: () => void }) {
   const modelName = useModelName();
   const loraTitle = useLoraTitles();
   const sides = createMemo(() => sidesOf(c(), modelName, loraTitle));
+  const matrix = createMemo(() => matrixOf(c(), sides()));
+  const held = () => (c().variants ?? []).filter((v) => v.status === "held").length;
   const retry = useRetryVariant();
+  const resume = useContinueComparison();
   const pick = usePickWinner();
   const navigate = useNavigate();
   const openComposer = useOpenComposer();
   const menu = useComparisonMenu();
+  const saveDefault = useSaveDefault();
+  const items = (): MenuItem[] => {
+    const save = saveDefault(c());
+    return [
+      ...(save
+        ? [
+            {
+              label: "Save Default Strength…",
+              description: "Starts the LoRA at the winner's.",
+              icon: <Icon of={Save} />,
+              onSelect: save,
+            },
+          ]
+        : []),
+      ...menu(c(), first(), props.back),
+    ];
+  };
   // Any other saved layout is one the grid replaced.
   const layout = (): Layout => (prefs.layout === "split" ? "split" : "grid"),
     setLayout = (layout: Layout) => savePrefs({ layout });
@@ -111,6 +138,7 @@ function Workspace(props: { id: number; back: () => void }) {
     [
       differs().length ? `Differs in ${list(differs())}` : "",
       count(c().variants?.length ?? 0, "Variant"),
+      held() ? `${held()} Waiting for Your Pick` : "",
       c().winnerId ? "Winner Picked" : "",
       c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
       c().seed ? `Seed ${c().seed}` : "",
@@ -118,13 +146,15 @@ function Workspace(props: { id: number; back: () => void }) {
       .filter(Boolean)
       .join(" · ");
   const first = () => sides().find((s) => s.media)?.media;
-  // Picking a winner offers to carry on from it.
-  const pickWinner = (m: StoreMedia) =>
+  // Picking a winner offers to keep its LoRA's strength, else to carry on from it.
+  const pickWinner = (m: StoreMedia) => {
+    const save = saveDefault(c(), m.id);
     void pick.mutate({ id: props.id, mediaId: m.id }).then(
       () =>
         toast.success("Winner picked", {
-          action:
-            m.kind === "image"
+          action: save
+            ? { label: "Save Default Strength", onClick: save }
+            : m.kind === "image"
               ? {
                   label: "Continue in Iterate",
                   onClick: () => navigate(newTrailPath(m.id)),
@@ -139,6 +169,7 @@ function Workspace(props: { id: number; back: () => void }) {
         }),
       noop,
     );
+  };
   const canPick = () => c().archivedAt === undefined && sides().filter((s) => s.media).length > 1;
   const clearWinner = () => void pick.mutate({ id: props.id }).catch(noop);
   // Picking the winner again clears it.
@@ -189,11 +220,7 @@ function Workspace(props: { id: number; back: () => void }) {
         <Menu
           label="Comparison"
           lone
-          items={
-            desktop()
-              ? menu(c(), first(), props.back)
-              : [...layoutItems(layout(), setLayout), ...group(menu(c(), first(), props.back))]
-          }
+          items={desktop() ? items() : [...layoutItems(layout(), setLayout), ...group(items())]}
           trigger={(p) => <MoreButton {...p} />}
         />
         <Button variant="ghost" label="Close" onClick={() => props.back()}>
@@ -203,6 +230,15 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
+        matrix={matrix()}
+        onContinue={
+          c().archivedAt === undefined
+            ? (models) =>
+                resume.mutate({ id: props.id, models }).catch((e: Error) => {
+                  toast.error(e.message);
+                })
+            : undefined
+        }
         winnerId={c().winnerId}
         onPick={canPick() ? toggleWinner : undefined}
         onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}

@@ -273,12 +273,17 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			b.mix.lean = lean
+			b.learnt.poor = func(model string) bool { return b.mix.judged["model:"+model].poor() }
 			if err = s.steerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
 				return err
 			}
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
 			firsts := []func() (card, error){b.steered, b.series, b.continuation, b.remaster}
+			// A draft is remade in full before it would be continued.
+			if b.settings.DraftFirst {
+				firsts = []func() (card, error){b.steered, b.series, b.remaster, b.continuation}
+			}
 			// A clip written without a picture gives way to an image they like, as a new clip does.
 			if before.plain() {
 				firsts = append(firsts, b.animate)
@@ -320,7 +325,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					rows.Close()
 					return err
 				}
-				counts[category(source)]++
+				group := category(source)
+				// New video turns animate liked images first; count them as "new" for mix pacing so
+				// "existing" (extend and bridge) still gets its turns.
+				if kind == "video" && source == "animate" {
+					group = "new"
+				}
+				counts[group]++
 			}
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
@@ -1078,11 +1089,11 @@ func (b builder) series() (card, error) {
 }
 
 // existing revisits a liked image on its model with its LoRAs and size, changes one for
-// changeShare of image turns, or animates one; continueShare of clips extends a liked clip
+// changeShare of image turns, or animates one; continueShareFor of clips extends a liked clip
 // instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
-		if turn(b.kindCount, continueShare) {
+		if turn(b.kindCount, continueShareFor(b.settings.LongClips)) {
 			if c, err := b.extend(0); err != nil || c.Prompt != "" {
 				return c, err
 			}
@@ -1117,8 +1128,19 @@ func (b builder) existing() (card, error) {
 // changeShare is the share of Existing Work image turns that change a liked image.
 const changeShare = 1. / 3
 
-// continueShare is the share of Existing Work clips that extend a liked clip.
-const continueShare = .2
+// continueShareFor is the share of Existing Work clips that extend a liked clip, scaling with the
+// account's Long Clips preference so longer videos are built through fresh continuations rather
+// than looping rolling windows.
+func continueShareFor(longClips string) float64 {
+	switch longClips {
+	case "off":
+		return .1
+	case "often":
+		return .4
+	default:
+		return .25
+	}
+}
 
 // change applies a Library change template to a liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
@@ -1233,7 +1255,7 @@ func (b builder) bridge() (card, error) {
 			c.ProjectID = &p.ID
 		}
 		c.clip = clipWriting{opening: item.source, closing: item.edit}
-		return withInputs(c, inputs{SourceID: item.edit, Model: b.mix.model(models, b.learnt.scores, b.rng),
+		return withInputs(c, inputs{SourceID: item.edit, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng),
 			References: []int64{item.source, item.edit}, Roles: []string{"start", "end"}}), nil
 	}
 	return card{}, nil
@@ -1243,16 +1265,23 @@ func (b builder) bridge() (card, error) {
 const remasterShare = .1
 
 // remaster remakes a liked clip from its own start frame on a model of a stronger tier, or
-// one framing it at least remasterScale times larger; never a downgrade.
+// one framing it at least remasterScale times larger; never a downgrade. With Draft First, clips
+// liked in Dream this past week on a quick model go first, without waiting for a turn.
 func (b builder) remaster() (card, error) {
-	if b.kind != "video" || !turn(b.kindCount, remasterShare) {
+	due := turn(b.kindCount, remasterShare)
+	if b.kind != "video" || !due && !b.settings.DraftFirst {
 		return card{}, nil
+	}
+	since := int64(math.MaxInt64)
+	if b.settings.DraftFirst {
+		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
-		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
+		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
+		EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND dm.choice='like' AND c.decided_at>=?2) AS recent
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
 		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
@@ -1260,7 +1289,7 @@ func (b builder) remaster() (card, error) {
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
-		ORDER BY m.verdict='star' DESC,random() LIMIT 20`, b.account.ID)
+		ORDER BY recent DESC,m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since)
 	if err != nil {
 		return card{}, err
 	}
@@ -1272,11 +1301,12 @@ func (b builder) remaster() (card, error) {
 		roles         []string
 		muted         []int64
 		projectID     *int64
+		recent        bool
 	}
 	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
 		var refs, roles, muted []byte
-		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID)
+		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID, &c.recent)
 		_ = json.Unmarshal(refs, &c.refs)
 		_ = json.Unmarshal(roles, &c.roles)
 		_ = json.Unmarshal(muted, &c.muted)
@@ -1286,7 +1316,7 @@ func (b builder) remaster() (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Phrases()) {
+		if excluded(clip.prompt, b.steering.Phrases()) || !due && !(clip.recent && b.shapes[clip.model].distilled) {
 			continue
 		}
 		p, err := b.project(clip.projectID)
@@ -1369,6 +1399,10 @@ func (b builder) extend(target int) (card, error) {
 		if b.provider == store.ProviderRadiance && !b.cards[clip.model].StartFrame {
 			continue
 		}
+		// A liked draft is remade instead, and that remake continued once liked.
+		if target != 0 && b.settings.DraftFirst && b.fuller(clip.model, b.models) {
+			continue
+		}
 		p, err := b.project(clip.projectID)
 		if err != nil {
 			return card{}, err
@@ -1393,7 +1427,8 @@ func (b builder) extend(target int) (card, error) {
 // modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
 const modifierShare = .25
 
-// modifiers are the instructions of the Animate modifiers the account ticked.
+// modifiers are the instructions of the Animate modifiers the account ticked, skipping slow-motion
+// so Dream clips keep natural real-time pacing unless slow motion is explicitly asked for.
 func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, error) {
 	p, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
@@ -1402,7 +1437,7 @@ func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, err
 	styles, err := library.Templates(ctx, s.Store, a, "animate")
 	var out []string
 	for _, t := range styles {
-		if t.Modifier && slices.Contains(*p.Modifiers, t.ID) {
+		if t.Modifier && t.ID != "animate:slow-motion" && slices.Contains(*p.Modifiers, t.ID) {
 			out = append(out, t.Instruction)
 		}
 	}
@@ -1464,7 +1499,7 @@ func (b builder) animated(limit int) (card, error) {
 		if theme.Instruction == "" && len(b.modifiers) > 0 && b.rng.Float64() < modifierShare {
 			c.clip.modifier = b.modifiers[b.rng.IntN(len(b.modifiers))]
 		}
-		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
+		in := inputs{SourceID: source.id, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}
 		var offered []lora
 		addOffered := func(l lora) {
@@ -1546,6 +1581,25 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 		rank = source.rank
 	}
 	return target.rank >= rank && scale >= 1 && (target.rank > rank || scale >= remasterScale)
+}
+
+// fuller reports whether another of models could remake in full a clip that model, a quick one, made.
+func (b builder) fuller(model string, models []string) bool {
+	quick := b.shapes[model]
+	return quick.distilled && slices.ContainsFunc(models, func(m string) bool {
+		return m != model && b.cards[m].StartFrame && b.shapes[m].remasters(quick, true, quick.width, quick.height)
+	})
+}
+
+// drafts are the models a clip from a picture is drawn on: with Draft First, the quick ones a fuller
+// one could remake, where there are any.
+func (b builder) drafts(models []string) []string {
+	if b.settings.DraftFirst {
+		if quick := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !b.fuller(m, models) }); len(quick) > 0 {
+			return quick
+		}
+	}
+	return models
 }
 
 // cardActions are what a card's results do to its source.

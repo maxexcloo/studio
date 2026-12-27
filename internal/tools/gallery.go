@@ -97,7 +97,7 @@ func (s services) searchSchema() json.RawMessage {
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
-"similar":{"type":"integer","description":"Rank items by how alike they look to this gallery item, closest first; other filters still apply."},
+"similar":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":10,"description":"Rank items by how alike they look to these gallery items taken together, closest first; other filters still apply."},
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, "")
@@ -178,7 +178,7 @@ type searchArgs struct {
 	Originals  bool     `json:"originals"`
 	View       string   `json:"view"`
 	Sets       bool     `json:"sets"`
-	Similar    int64    `json:"similar"`
+	Similar    []int64  `json:"similar"`
 	Strictness string   `json:"strictness"`
 	Cursor     string   `json:"cursor"`
 	Limit      int      `json:"limit"`
@@ -243,13 +243,18 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		result["items"] = sets
 		return result, nil
 	}
-	if args.Similar != 0 {
+	if len(args.Similar) > 0 {
 		strictness := cmp.Or(args.Strictness, "similar")
 		if gallery.Strictness[strictness] == 0 {
 			return nil, invalid("choose a strictness of close, similar or loose")
 		}
-		if _, err := s.Store.Media(ctx, a.ID, args.Similar); err != nil {
-			return nil, err
+		if len(args.Similar) > gallery.MaxSimilar {
+			return nil, invalid("give up to 10 items as similar")
+		}
+		for _, id := range args.Similar {
+			if _, err := s.Store.Media(ctx, a.ID, id); err != nil {
+				return nil, err
+			}
 		}
 		var pending bool
 		filter.IDs, pending, err = s.Gallery.Similar(ctx, a.ID, args.Similar, strictness)
@@ -790,7 +795,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 			return nil, err
 		}
 	}
-	if search.View != "" || search.Similar != 0 || search.Sets || search.Cursor != "" {
+	if search.View != "" || len(search.Similar) > 0 || search.Sets || search.Cursor != "" {
 		return nil, invalid("save filters only, without view, similar, sets or cursor")
 	}
 	collections, err := s.Store.Collections(ctx, a.ID)

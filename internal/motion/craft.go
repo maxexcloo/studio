@@ -47,7 +47,7 @@ var (
 		"a leading track, retreating ahead of whoever moves so the face stays in view",
 		"an arc partway around the high point of the moment",
 		"a rack focus that moves attention between the foreground and the background",
-		"a creeping zoom in from a distance",
+		"a brisk push in that locks onto the reaction",
 		"a low, close tracking shot at the level of feet, hands or wheels",
 	}
 	// Cameras are a clip's lead camera move and what motivates it, adding moves suited to text-to-video.
@@ -73,9 +73,9 @@ var (
 	// Tones are grounded film registers for performance, pacing and sound.
 	Tones = []string{
 		"observational: unguarded, caught in passing, nobody performing",
-		"restrained drama: understated posture, measured timing, room tone",
-		"tense: quiet alertness, weight held back, something unresolved",
-		"intimate: close physical presence, soft breathing room, quiet, steady attention",
+		"grounded drama: understated expression, clear physical intent, natural room tone",
+		"tense: alert posture, brisk guarded motion, something unresolved",
+		"intimate: close physical presence, natural real-time movement, steady attention",
 		"kinetic: brisk momentum, physical weight, decisive follow-through",
 		"wry: dry, understated humor without winking or mugging",
 		"atmospheric: weather, light, or environment sharing the frame with the subject",

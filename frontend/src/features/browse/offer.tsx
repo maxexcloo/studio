@@ -36,6 +36,8 @@ export type Offer = {
   source: Source;
   /** Making from it, which leads the bar's first part and a tile's menu after Select. */
   first: ExternalAction[];
+  /** Extra making actions moved to ⋯ when the bar's four-button budget is full. */
+  overflow?: ExternalAction[];
   /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Project in a tile's menu. */
   imports?: ExternalAction[];
   /** Listings it opens, such as a model's More Images: a part of their own after the first. */
@@ -145,10 +147,12 @@ const promptRow = (o: Offer): MenuItem[] =>
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
     : [];
 
-/** ⋯'s rows beside the bar's own actions: Add to Feed, Add to Project and Use Prompt, then where it leads. */
+/** ⋯'s rows beside the bar's own actions: any overflow action, Add to Feed, Add to Project and Use Prompt, then where it leads. */
 export const moreRows = (o: Offer): MenuItem[] => [
-  ...addRows(o),
-  ...promptRow(o),
+  ...byLabel(o.overflow ?? []).map(actionRow),
+  ...(o.overflow?.length
+    ? group([...addRows(o), ...promptRow(o)])
+    : [...addRows(o), ...promptRow(o)]),
   ...group(byLabel(o.goTo)),
 ];
 
@@ -181,7 +185,7 @@ export const reviewMoreRows = (o: Offer): MenuItem[] => [
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
   ...newTab(o.href),
-  ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
+  ...group([...byLabel([...o.first, ...(o.overflow ?? [])]).map(actionRow), ...promptRow(o)]),
   ...group((o.more ?? []).map(actionRow)),
   ...group([
     { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },

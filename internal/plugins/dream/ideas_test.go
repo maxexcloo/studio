@@ -287,13 +287,22 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	if params["seconds"] != "8" {
 		t.Fatalf("Settings › Models' length should be cut to the longest the model makes: %v", params)
 	}
-	// A model whose card continues a clip makes some of Dream's own clips long, and they stay long.
+	// A model whose card makes long clips in a single window draws them; rolling-window-only
+	// MaxLongFrames past MaxFrames must never auto-draw looping long clips.
 	long := map[string]any{}
 	longClip(long, card, "sometimes")
 	if long["seconds"] != nil {
 		t.Fatalf("a model that makes no long clip should draw none: %v", long)
 	}
-	card.Length.MaxLongFrames = 600
+	card.Length.MaxLongFrames = 1200
+	for range 200 {
+		rolling := map[string]any{}
+		longClip(rolling, card, "often")
+		if rolling["seconds"] != nil {
+			t.Fatalf("rolling-window-only MaxLongFrames past MaxFrames should never auto-draw: %v", rolling)
+		}
+	}
+	card.Length.MaxFrames = 600
 	off := map[string]any{}
 	for range 200 {
 		longClip(off, card, "off")
@@ -321,7 +330,7 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	if drawn < 300 || drawn > 520 || !longSeen["15"] || !longSeen["20"] {
 		t.Fatalf("about a fifth of the clips should be long across 15s and 20s: %d of 2000, seen %v", drawn, longSeen)
 	}
-	card.Length.MaxLongFrames = 1200
+	card.Length.MaxFrames = 1200
 	fullLongSeen := map[any]bool{}
 	for range 400 {
 		params := map[string]any{}
@@ -332,10 +341,10 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	}
 	for _, want := range []string{"15", "20", "30", "45"} {
 		if !fullLongSeen[want] {
-			t.Fatalf("expected long clip length %s to be drawn when MaxLongFrames allows it: %v", want, fullLongSeen)
+			t.Fatalf("expected long clip length %s to be drawn when MaxFrames allows it: %v", want, fullLongSeen)
 		}
 	}
-	card.Length.MaxLongFrames = 0
+	card.Length.MaxFrames, card.Length.MaxLongFrames = 200, 0
 	params = map[string]any{"seconds": "20"}
 	clipSettings(params, card, 8)
 	if params["seconds"] != "8" {
@@ -732,6 +741,62 @@ func TestLikedBasesDrawFromTheWholeHistory(t *testing.T) {
 		return nil
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLikedBasesExcludeAnimatedAndPreferFreshContext(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var animatedID, derivedID, plainID, chatContextID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		insert := func(prompt, origin, originRef, notes string) (int64, error) {
+			var id int64
+			err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,origin,origin_ref,notes)
+				VALUES (?,'image','x',1,1,0,'image/png',?,'m',0,'star',?,?,?) RETURNING id`, a.ID, prompt, origin, originRef, notes).Scan(&id)
+			return id, err
+		}
+		var err error
+		if animatedID, err = insert("already animated lantern", "composer", "", ""); err != nil {
+			return err
+		}
+		if derivedID, err = insert("already recreated lantern", "composer", "", ""); err != nil {
+			return err
+		}
+		if plainID, err = insert("plain fresh lantern", "composer", "", ""); err != nil {
+			return err
+		}
+		if chatContextID, err = insert("chat context lantern", "chat", "conv-1", ""); err != nil {
+			return err
+		}
+		// Give animatedID a non-deleted derived video outside Dream.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,parent_id,created_at,action)
+			VALUES (?,'video','v',1,1,5,'video/mp4','vid','h3',?,0,'animate')`, a.ID, animatedID); err != nil {
+			return err
+		}
+		// Give derivedID a non-deleted derived image edit.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,parent_id,created_at,action)
+			VALUES (?,'image','e',1,1,0,'image/png','edit','m',?,0,'edit')`, a.ID, derivedID); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		bases, err := likedBases(ctx, tx, a.ID, "image", "animate", 10, true)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(bases, func(b base) bool { return b.id == animatedID }) {
+			t.Fatalf("animate must exclude images that already have a derived video: %+v", bases)
+		}
+		if len(bases) != 3 || bases[0].id != chatContextID || bases[1].id != plainID || bases[2].id != derivedID {
+			t.Fatalf("expected order [chatContext=%d, plain=%d, derived=%d], got %+v", chatContextID, plainID, derivedID, bases)
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

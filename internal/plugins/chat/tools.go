@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -36,6 +37,9 @@ func (s *service) tools() map[string]plugin.Tool {
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
+		"moodboard": {Title: "Moodboard", Call: s.moodboardTool, InputSchema: plugin.Schema(
+			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
+			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
@@ -64,8 +68,28 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-// writer is the chat model a tool writes with: the one named, or the default text model.
+// writer is the chat model a tool writes with: the one named, else the account's uncensored one
+// (UncensoredWriter), else the default text model.
 func (s *service) writer(ctx context.Context, a store.Account, model string) (string, error) {
+	if model != "" {
+		return model, nil
+	}
+	usual, err := s.textModel(ctx, a, "")
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, usual) {
+		return own, nil
+	}
+	return usual, err
+}
+
+// localUncensored reports whether a Radiance model is marked uncensored, so uncensored writing
+// keeps it even while it isn't loaded.
+func (s *service) localUncensored(ctx context.Context, model string) bool {
+	marked, err := s.Store.RestrictedModel(ctx, model)
+	return err == nil && marked && !radiance.CloudModel(model)
+}
+
+// textModel is the chat model named, or the default text model.
+func (s *service) textModel(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil
 	}

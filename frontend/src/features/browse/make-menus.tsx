@@ -69,7 +69,11 @@ function chosen(
             let found = find(at);
             // If the imported file carried its own prompt (e.g. PNG metadata or an OP comment),
             // Recreate With AI gives way to Recreate in Composer with that prompt ready to run.
-            if (!found && at[0] === "Recreate With AI") found = find(["Recreate in Composer"]);
+            if (
+              !found &&
+              (at[0] === "Recreate Image With AI" || at[0] === "Recreate Video With AI")
+            )
+              found = find(["Recreate in Composer"]);
             if (found && !found.disabled) found.onSelect?.();
             else toast("That action isn't available for this item.");
           },

@@ -19,7 +19,7 @@ var titleInstruction = prompts.Lines("Title this conversation in at most six wor
 // title names a conversation after its first reply with the assistant model, unless someone named it.
 func (s *service) title(ctx context.Context, a store.Account, c Conversation, reply string) {
 	ctx = radiance.WithJob(ctx, "title")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	var first string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT m.content FROM chat_conversations c JOIN chat_messages m ON m.conversation_id = c.id
@@ -62,11 +62,11 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 
 // afterTurn writes for a conversation once its turn ends: when the conversation itself ran on a
 // local Radiance model (already resident), reuse it first to avoid unnecessary cloud spend,
-// falling back to the cloud assistant model if local fails; otherwise use the cloud assistant
-// model first, falling back to a local model when cloud is out.
+// falling back to the cloud assistant model if local fails; otherwise, or when the account prefers
+// an uncensored cloud model, use the cloud first, falling back to a local model when cloud is out.
 func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conversation, messages []radiance.ChatMessage, check func(*T) string) error {
 	ctx = radiance.WithBackground(ctx)
-	if !radiance.CloudModel(c.Model) && s.Radiance != nil {
+	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
 		err := afterTurnLocal(ctx, s, a, c, messages, check)
 		if err == nil || ctx.Err() != nil {
 			return err

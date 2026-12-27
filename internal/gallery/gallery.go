@@ -7,13 +7,12 @@ package gallery
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,8 +45,13 @@ type Service struct {
 	titles bool
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
-	// Version names the caption instructions and model each caption is written under.
+	// Version names the vision model and captionVersion each caption is written under.
 	Version string
+	// Between holds Dream's next run and waits out its current one while model is loaded
+	// (queue.BetweenDream), so captions can go between them; nil never does.
+	Between func(ctx context.Context, model string) (done func(), ok bool)
+	// burst is when captions last went between Dream's runs; only the caption pass touches it.
+	burst time.Time
 	// wakes holds the caption and vector passes' wake channels.
 	wakes [2]chan struct{}
 	// finished holds jobs whose results wait to be outlined, oldest first, up to maxFinished; ready
@@ -62,8 +66,19 @@ type Service struct {
 	unreported bool
 }
 
+// captionVersion is raised only when every caption is worth writing again: rewording the
+// instructions keeps those already written.
+const captionVersion = 1
+
+// While Dream keeps the queue busy inside the background window, captions go between its runs for
+// at most burstFor, every burstEvery.
+const (
+	burstFor   = time.Minute
+	burstEvery = 5 * time.Minute
+)
+
 // DescriptionFields are the shared JSON field rules for vision-based gallery descriptions,
-// reused by Dream's combined quality/caption pass so both stay aligned with Service.Version.
+// reused by Dream's combined quality/caption pass so both write the same captions.
 const DescriptionFields = `- title: a plain title of at most six words.
 - caption: one or two plain sentences on what the image shows: subject, setting, composition, lighting and style.
 - tags: up to 15 short lowercase tags of one or two words each, for what is visible.`
@@ -93,9 +108,8 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if !switches.Embeddings {
 		embedding = ""
 	}
-	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
 	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
-		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
+		Version: vision + "/" + strconv.Itoa(captionVersion), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
 	if vision != "" || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 		for _, event := range []string{store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
@@ -277,11 +291,15 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	}
 }
 
-// caption describes the newest undescribed item while Studio's queue is idle, reporting whether
-// there was one.
+// caption describes the newest undescribed item while Studio's queue is idle, or a burst of them
+// between Dream's runs, reporting whether there was one.
 func (s *Service) caption(ctx context.Context) (bool, error) {
-	if idle, err := s.db.QueueIdle(ctx); err != nil || !idle {
+	idle, err := s.db.QueueIdle(ctx)
+	if err != nil {
 		return false, err
+	}
+	if !idle {
+		return s.captionBetween(ctx)
 	}
 	item, err := s.db.Undescribed(ctx, s.Version)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -291,6 +309,47 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return true, s.describe(ctx, item)
+}
+
+// captionBetween describes items between Dream's runs, for at most burstFor every burstEvery, inside
+// the background window while nobody waits on Studio and the vision model is already loaded.
+func (s *Service) captionBetween(ctx context.Context) (worked bool, err error) {
+	if s.Between == nil || !s.background.InWindow() || time.Since(s.burst) < burstEvery {
+		return false, nil
+	}
+	if _, err := s.db.Undescribed(ctx, s.Version); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		return false, err
+	}
+	done, ok := s.Between(ctx, s.vision)
+	if !ok {
+		return false, nil
+	}
+	defer done()
+	s.burst = time.Now()
+	// The last description may finish after burstFor, but not hold Dream long if Radiance stalls.
+	burst, cancel := context.WithTimeout(ctx, 2*burstFor)
+	defer cancel()
+	for time.Since(s.burst) < burstFor {
+		away, err := s.db.Away(ctx)
+		if err != nil || !away {
+			return worked, err
+		}
+		item, err := s.db.Undescribed(ctx, s.Version)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return worked, err
+		}
+		if err := s.describe(burst, item); err != nil || burst.Err() != nil {
+			return worked, err
+		}
+		worked = true
+	}
+	return worked, nil
 }
 
 // embedNext embeds the newest items without a vector, reporting whether there were any.
@@ -392,8 +451,9 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
+	ctx = s.prefer(ctx, account)
 	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		if idle, ierr := s.db.QueueIdle(ctx); ierr == nil && idle {
+		if idle, ierr := s.db.QueueIdle(ctx); ierr == nil && idle && !radiance.CloudModel(s.assistant.Preferred(ctx).ID) {
 			if reply, rerr := s.resident(ctx, account, messages); rerr == nil {
 				return reply, nil
 			}
@@ -414,6 +474,19 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d st
 		return d, false, nil
 	}
 	return d, err == nil, err
+}
+
+// prefer has ctx try the account's uncensored text model first, where it asked for that.
+func (s *Service) prefer(ctx context.Context, account int64) context.Context {
+	a, err := s.db.EnabledAccount(ctx, account)
+	if err != nil {
+		return ctx
+	}
+	model := s.assistant.Prefers(ctx, s.radiance, s.db, a)
+	if model.ID == s.vision {
+		return ctx
+	}
+	return radiance.WithPreferred(ctx, model)
 }
 
 // errNoWriter is no chat model open on Radiance to outline with.

@@ -4,6 +4,7 @@ import {
   Download,
   Ellipsis,
   FolderPlus,
+  LayoutDashboard,
   MessageSquare,
   type IconNode,
   SquareCheckBig,
@@ -25,7 +26,7 @@ import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
-import { confirmDelete } from "./dialogs";
+import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
 import { selectAll } from "./select-all";
 import {
   animateItems,
@@ -91,6 +92,21 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           },
         ]
       : [];
+  const boardItems = (): MenuItem[] =>
+    props.kind === "image" &&
+    picked().length >= BOARD.min &&
+    picked().length <= BOARD.max &&
+    hasPlugin(me, "chat") &&
+    me.data?.access.features?.promptAssistant
+      ? [
+          {
+            label: "Moodboard",
+            description: "Finds the look these share.",
+            icon: icon(LayoutDashboard),
+            onSelect: () => openMoodboard(picked()),
+          },
+        ]
+      : [];
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
   const rate = (verdict: "star" | "hide") => () => run(all(verdict) ? "neutral" : verdict);
@@ -147,6 +163,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         items: collectionItems(chosen(props.kind), props.kind),
       },
       ...(loaded() ? chatItems() : []),
+      ...(loaded() ? boardItems() : []),
       ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),
     ]),
     delete: [

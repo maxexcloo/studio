@@ -321,3 +321,35 @@ test.describe(() => {
     await retried;
   });
 });
+
+test("A scouted matrix waits for the models to keep, then runs the rest of those alone @shared", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Shoot-Out");
+  const response = await request.post("/api/plugins/compare/comparisons", {
+    data: {
+      title,
+      prompt: "",
+      matrix: {
+        base: { kind: "image", model: "" },
+        prompts: ["a gum tree", "a wattle", "a banksia"],
+        models: ["fixture-image", "fixture-cold"],
+        scout: true,
+      },
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const { id } = (await response.json()) as Comparison;
+  await open(page, `/compare/${id}`);
+  await expect(heading(page, title)).toBeVisible();
+  const keep = page.getByRole("switch", { name: /^Keep / });
+  await expect(keep).toHaveCount(2);
+  await expect(page.getByText("Waits for Your Pick")).toHaveCount(2);
+  await keep.first().press("Space");
+  await page.getByRole("button", { name: "Run Remaining · 1 Image", exact: true }).click();
+  await expect(keep).toHaveCount(0);
+  const variants = (await read(request, id)) as Comparison & { variants: { model: string }[] };
+  expect(variants.variants.map((v) => v.model).filter((m) => m === "fixture-cold")).toHaveLength(3);
+  expect(variants.variants).toHaveLength(5);
+});

@@ -116,7 +116,7 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	}
 	// A conversation nobody chose a model for answers on the text default.
 	var err error
-	if c.Model, err = s.writer(ctx, a, in.Model); err != nil {
+	if c.Model, err = s.textModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
 	if _, err := s.model(ctx, a, c.Model); err != nil {

@@ -93,6 +93,23 @@ type Services struct {
 	Admin *Admin
 }
 
+// UncensoredWriter is the uncensored text model Studio's own writing tries first for the account;
+// empty when it didn't ask for one, may not use one or none is ready.
+func (s Services) UncensoredWriter(ctx context.Context, a store.Account) radiance.Model {
+	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
+}
+
+// PreferUncensored has the assistant's calls made with ctx try the account's UncensoredWriter first.
+func (s Services) PreferUncensored(ctx context.Context, a store.Account) context.Context {
+	return radiance.WithPreferred(ctx, s.UncensoredWriter(ctx, a))
+}
+
+// UncensoredOut reports whether err is an outage of the account's UncensoredWriter, model, which
+// then rests so the usual model writes.
+func (s Services) UncensoredOut(ctx context.Context, a store.Account, model string, err error) bool {
+	return err != nil && ctx.Err() == nil && s.UncensoredWriter(ctx, a).ID == model && s.Assistant.Rest(model, err)
+}
+
 // ImageURLs are the account's media items as data URLs of their thumbnails, for a model that
 // reads images, leaving out any purged since.
 func (s Services) ImageURLs(ctx context.Context, account int64, ids []int64) ([]string, error) {
@@ -239,6 +256,9 @@ type Chats struct {
 	// Said is what those of messages the chat still holds show the person, in order, with the items
 	// messages name rather than any made since.
 	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
+	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
+	// context for a writer.
+	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
 }
 
 // ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.

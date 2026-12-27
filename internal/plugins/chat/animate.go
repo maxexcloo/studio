@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -161,13 +162,21 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 }
 
 // itemOriginContext pulls concise origin context (Dream's card and project brief, chat
-// title/instructions/opening & latest turns, or Iterate trail steps) from the database—walking up derived parents when
-// needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
+// title/instructions/opening & latest turns, set/item notes, or Iterate trail steps) from the
+// database—walking up derived parents when needed—so Animate, Edit, Recreate and suggestions adapt
+// automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
 	var parts []string
 	hasSetTitle := item.SetTitle != ""
 	if hasSetTitle {
 		parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
+	}
+	hasSetNotes := strings.TrimSpace(item.SetNotes) != ""
+	if hasSetNotes {
+		parts = append(parts, "Set notes: "+radiance.Line(item.SetNotes, 240))
+	}
+	if note := radiance.Line(item.Notes, 240); note != "" {
+		parts = append(parts, "Item notes: "+note)
 	}
 	origin := item
 	for hops := 0; origin.OriginRef == "" && origin.ParentID != nil && *origin.ParentID > 0 && hops < 3; hops++ {
@@ -179,11 +188,23 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			hasSetTitle = true
 			parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
 		}
+		if !hasSetNotes && strings.TrimSpace(parent.SetNotes) != "" {
+			hasSetNotes = true
+			parts = append(parts, "Set notes: "+radiance.Line(parent.SetNotes, 240))
+		}
 		origin = parent
 	}
 	if s.Enabled("dream") && s.Dream != nil && s.Dream.Origin != nil {
 		parts = append(parts, s.Dream.Origin(ctx, account, item, origin)...)
 	}
+	parts = append(parts, s.chatOrigin(ctx, account, item, origin)...)
+	return strings.Join(parts, "\n")
+}
+
+// chatOrigin reads the chat title, direction, opening and latest user turns (plus assistant note)
+// or Iterate trail steps for an item originating from Chat or Iterate.
+func (s *service) chatOrigin(ctx context.Context, account int64, _, origin store.Media) []string {
+	var parts []string
 	switch {
 	case origin.Origin == "chat" && origin.OriginRef != "":
 		var title, instructions, firstUser, lastAssistant string
@@ -262,7 +283,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			parts = append(parts, "Trail step: "+step)
 		}
 	}
-	return strings.Join(parts, "\n")
+	return parts
 }
 
 // combineContext merges automatic origin context with any explicit UI or user direction.
@@ -343,7 +364,19 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 	if len(images) > 0 {
 		messages[1].Images = images
 	}
-	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, b.Check)
+	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, func(w *motion.Written) string {
+		if problem := b.Check(w); problem != "" {
+			return problem
+		}
+		if item.Kind == "video" && item.Prompt != "" {
+			got, prev := h3.Descriptive(w.Prompt), h3.Descriptive(item.Prompt)
+			if strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(prev), " ")) ||
+				prompts.Overlap(got, prev, "") >= 0.45 {
+				return "Your prompt repeats the previous clip's action; advance from the final frame into a new beat and camera move instead of replaying it."
+			}
+		}
+		return ""
+	})
 	return written.Prompt, err
 }
 
@@ -448,7 +481,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			continue
 		}
 		itemBrief := brief
-		if len(cameraOrder) > 0 && item.Kind == "image" {
+		if len(cameraOrder) > 0 {
 			itemBrief.CameraHint = motion.ImageCameras[cameraOrder[i%len(cameraOrder)]]
 		}
 		wg.Go(func() {
