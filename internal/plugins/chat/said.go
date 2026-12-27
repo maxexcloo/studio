@@ -47,8 +47,8 @@ var makes = map[string]bool{"animate": true, "edit": true, "generate": true, "mo
 // inlineMedia is one of Studio's own images in a reply's Markdown, which needs a sign-in to load.
 var inlineMedia = regexp.MustCompile(`!\[([^\]]*)\]\(/api/media/[^)]*\)`)
 
-// said reads what a chat's messages show the person, for plugin.Chats: never reasoning, arguments,
-// results as the model reads them or attached files.
+// said reads what a chat's messages show the person, for plugin.Chats: never reasoning, arguments
+// but a question's, results as the model reads them or attached files.
 func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []plugin.ThreadMessage) ([]plugin.Said, error) {
 	ids, media := make([]int64, len(messages)), map[int64][]int64{}
 	for i, m := range messages {
@@ -74,7 +74,15 @@ func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages 
 		case "user":
 			out = append(out, plugin.Said{Role: m.Role, Text: m.Content, Media: media[m.ID]})
 		case "assistant":
-			out = append(out, plugin.Said{Role: m.Role, Text: inlineMedia.ReplaceAllString(m.Content, "$1")})
+			// A question shows under the reply's text, as the next message answers it.
+			text := m.Content
+			for _, call := range m.Calls {
+				var args struct{ Question string }
+				if call.Function.Name == askTool && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+					text += "\n\n" + args.Question
+				}
+			}
+			out = append(out, plugin.Said{Role: m.Role, Text: inlineMedia.ReplaceAllString(text, "$1")})
 		case "tool":
 			// messages may name a result without the reply that asked for it.
 			if len(out) == 0 || out[len(out)-1].Role != "assistant" {
