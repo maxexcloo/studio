@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
+import { useChatModels } from "../../../queries/chat";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
@@ -16,6 +17,9 @@ export default function Chat() {
   const me = useMe();
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
+  const models = useChatModels();
+  const modelName = (id: string) =>
+    models.isSuccess ? models.data.find((m) => m.id === id)?.name : undefined;
   return (
     <>
       <Show when={preferences.data?.chatPresets?.length}>
@@ -24,6 +28,7 @@ export default function Chat() {
             {(preset) => (
               <RecordRow
                 name={preset.name}
+                meta={modelName(preset.model)}
                 menu={[
                   {
                     label: "Delete",

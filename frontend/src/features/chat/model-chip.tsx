@@ -1,5 +1,6 @@
 import { createSignal, untrack } from "solid-js";
 
+import type { StoreChatPreset } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
 import { offered } from "../../queries/models";
@@ -8,18 +9,34 @@ import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
+import { offeredPresets } from "./presets";
 
-/** Chat models to pick from: a search, the current and recent ones, then families A–Z, Other and
- * Cloud, each by name alone. */
-export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
+/** A chat's saved presets, the one it matches and what picking one does. */
+type Presets = {
+  presets: StoreChatPreset[];
+  preset?: StoreChatPreset;
+  onPreset: (p: StoreChatPreset) => void;
+};
+type Row = { model: ChatModel; preset?: StoreChatPreset };
+
+/** Chat models to pick from: a search, a chat's presets, the current and recent models, then
+ * families A–Z, Other and Cloud, each by name alone. */
+export function ChatModelList(props: {
+  model: string;
+  onPick: (id: string) => void;
+  presets?: Presets;
+}) {
   const models = useChatModels(),
     family = useChatFamily();
   // Snapshot Recent on open so picking a model never jumps or grows the list while it closes.
   const opened = untrack(() => [props.model, ...chatPrefs.recent]);
-  const groups = (q: string) => {
+  const groups = (q: string): (readonly [string, Row[]])[] => {
     // A model no administrator has reviewed lists only while it is the one chosen.
     const all = offered(models.data ?? [], props.model);
     const find = q.trim().toLowerCase();
+    const presets = offeredPresets(props.presets?.presets, all).filter(({ preset, model }) =>
+      `${preset.name} ${model.name}`.toLowerCase().includes(find),
+    );
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : opened);
     // Recent repeats its models under their families, so each family stays whole.
@@ -28,23 +45,39 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
     for (const m of all.toSorted(byName))
       if (!m.member && `${m.name} ${family(m)}`.toLowerCase().includes(find))
         families.set(family(m), [...(families.get(family(m)) ?? []), m]);
+    const rows = (list: ChatModel[]): Row[] => list.map((model) => ({ model }));
     return [
-      ["Recent", recentList] as const,
-      ...[...families].sort(([a], [b]) => familyOrder(a, b)),
+      ["Presets", presets] as const,
+      ["Recent", rows(recentList)] as const,
+      ...[...families]
+        .sort(([a], [b]) => familyOrder(a, b))
+        .map(([name, list]) => [name, rows(list)] as const),
     ].filter(([, list]) => list.length);
   };
   return (
     <GroupedPicker
       label="Search Models"
       groups={groups}
-      id={(m) => m.id}
+      id={(r) => (r.preset ? `preset:${r.preset.name}` : r.model.id)}
       loading={models.isPending}
       loadingLabel="Loading Models"
       empty={models.data?.length ? "No Matches" : "No Models"}
     >
-      {(m) => (
-        <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
-          <span class="block truncate">{m().name}</span>
+      {(row) => (
+        <Choice
+          on={
+            row().preset
+              ? props.presets?.preset?.name === row().preset?.name
+              : props.model === row().model.id
+          }
+          description={row().preset && row().model.name}
+          onClick={() => {
+            const { model, preset } = row();
+            if (preset) props.presets?.onPreset(preset);
+            else props.onPick(model.id);
+          }}
+        >
+          <span class="block truncate">{row().preset?.name ?? row().model.name}</span>
         </Choice>
       )}
     </GroupedPicker>
@@ -59,13 +92,14 @@ const THINKING: { value: Thinking; label: string }[] = [
   { value: "high", label: "High" },
 ];
 
-/** The chat's model chip, with how hard the model thinks for a model that reasons. */
+/** The chat's model chip, named by the preset the chat matches, with how hard the model thinks for a model that reasons. */
 export function ChatModelChip(props: {
   model: string;
   disabled: boolean;
   onPick: (id: string) => void;
   thinking: string;
   onThinking: (v: Thinking) => void;
+  presets: Presets;
 }) {
   const models = useChatModels();
   const current = () => models.data?.find((m) => m.id === props.model);
@@ -80,7 +114,7 @@ export function ChatModelChip(props: {
       size="md"
       tall
       disabled={props.disabled}
-      text={current()?.name ?? "Model"}
+      text={props.presets.preset?.name ?? current()?.name ?? "Model"}
       footer={() =>
         reasoning() ? (
           <div class="flex w-full items-center justify-between gap-3">
@@ -97,13 +131,24 @@ export function ChatModelChip(props: {
     >
       {(close) => {
         setFrozen(undefined);
+        const leave = () => {
+          setFrozen(!!current()?.reasoning);
+          close();
+        };
         return (
           <ChatModelList
             model={props.model}
             onPick={(id) => {
-              setFrozen(!!current()?.reasoning);
-              close();
+              leave();
               props.onPick(id);
+            }}
+            presets={{
+              presets: props.presets.presets,
+              preset: props.presets.preset,
+              onPreset: (p) => {
+                leave();
+                props.presets.onPreset(p);
+              },
             }}
           />
         );
