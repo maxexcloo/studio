@@ -45,8 +45,7 @@ const LABELS: Record<string, string> = {
   "plugins.cloud.url": "Media Gateway URL",
   "radiance.api-key-env": "API Key Variable",
   "radiance.text-api-key-env": "Text Server Key Variable",
-  "radiance.text-url": "Text Server Address",
-  "radiance.url": "Address",
+  "radiance.text-url": "Text Server URL",
   "server.public-url": "Public Address",
 };
 /** Group titles that say more than a block's key. */
@@ -135,7 +134,7 @@ type Held = {
 export function Placed(props: {
   held?: Held;
   section: string;
-  groupOf?: (key: string) => string;
+  groupOf?: (key: string) => string | undefined;
   /** The section's own groups by title, A–Z among the settings' groups. */
   own?: Record<string, () => JSX.Element>;
   /** Rows atop a group by its title, which shows even without settings. */
@@ -161,7 +160,7 @@ function Settings(props: {
   match: (s: PluginAppSetting) => boolean;
   section: string;
   /** Each setting's group, by default its plugin or block. */
-  groupOf?: (key: string) => string;
+  groupOf?: (key: string) => string | undefined;
   own?: Record<string, () => JSX.Element>;
   lead?: Record<string, () => JSX.Element>;
   trail?: Record<string, () => JSX.Element>;
