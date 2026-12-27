@@ -64,7 +64,7 @@ struct ProjectForm: View {
     NavigationStack {
       Form {
         if let failure { Section { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
-        Section("Name") { TextField("Name", text: $form.name, prompt: Text("Coastal Light")).labelsHidden() }
+        Section("Name") { TextField("Name", text: $form.name, prompt: Text("Coastal Light")).labelsHidden().accessibilityLabel("Name") }
         written("Brief", "brief", "What Dream should explore", $form.brief.description)
         written("Styles", "style", "soft haze, muted film tones", $form.brief.styles.text)
         written("Avoid", "avoid", "people, text", $form.brief.avoid.text)
@@ -215,7 +215,7 @@ private struct WrittenSection: View {
 
   var body: some View {
     Section {
-      TextField(title, text: $text, prompt: Text(prompt), axis: .vertical).labelsHidden().lineLimit(2...10)
+      TextField(title, text: $text, prompt: Text(prompt), axis: .vertical).labelsHidden().accessibilityLabel(title).lineLimit(2...10)
     } header: {
       HStack {
         Text(title)

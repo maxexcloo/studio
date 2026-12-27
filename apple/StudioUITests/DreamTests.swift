@@ -131,6 +131,61 @@ final class DreamTests: XCTestCase {
     }
   }
 
+  /// Keys judge, and what the buttons ask of Studio is taken.
+  func testActing() {
+    open()
+    #if os(iOS)
+      let first = title
+      for (key, back) in [("a", "z"), ("f", "z"), ("d", "z")] {
+        app.typeKey(key, modifierFlags: [])
+        _ = dealt(after: first)
+        app.typeKey(back, modifierFlags: [])
+        XCTAssert(shows(first), "\(back) undoes \(key)")
+      }
+    #endif
+    let steer = app.buttons["Steer Toward This"].firstMatch
+    if steer.frame.maxX > app.frame.maxX { slide(at: steer.frame.midY) }
+    steer.tap()
+    pause(2)
+    XCTAssertFalse(steer.isEnabled)
+    keep("steered")
+
+    pill("Suggestions")
+    let accepts = app.buttons.matching(identifier: "Accept")
+    XCTAssert(accepts.firstMatch.waitForExistence(timeout: 5))
+    accepts.firstMatch.tap()
+    pause(2)
+    XCTAssertFalse(app.staticTexts["Softer Light for Coastal Light"].exists)
+    keep("suggestion-accepted")
+    back()
+
+    pill("Projects")
+    app.buttons["New Project"].firstMatch.tap()
+    pause()
+    let name = "Quiet Streets \(Int(Date.now.timeIntervalSince1970) % 10000)"
+    for (field, text) in [("Name", name), ("Brief", "Empty streets after rain.")] {
+      let types = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+      let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", field, types)).firstMatch
+      box.tap()
+      box.typeText(text)
+    }
+    keep("new-project")
+    app.navigationBars["New Project"].buttons.element(boundBy: 1).tap()
+    pause(2)
+    XCTAssert(app.buttons[name].firstMatch.waitForExistence(timeout: 5) || app.staticTexts[name].exists)
+    keep("project-made")
+    back()
+
+    app.buttons["Dream Settings"].firstMatch.tap()
+    pause()
+    let draft = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Draft Videos First'")).firstMatch
+    let was = draft.value as? String
+    draft.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    pause(2)
+    XCTAssertNotEqual(draft.value as? String, was)
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+  }
+
   /// A gallery item becomes a project's source from its menu.
   func testAddingToAProject() {
     open()
@@ -207,11 +262,16 @@ final class DreamTests: XCTestCase {
   private func pill(_ name: String) {
     let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     for _ in 0..<3 where button.frame.maxX > app.frame.maxX {
-      let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: button.frame.midY))
-      strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -app.frame.width * 0.8, dy: 0)))
-      pause()
+      slide(at: button.frame.midY)
     }
     button.tap()
+    pause()
+  }
+
+  /// Scrolls the row of buttons at a height along.
+  private func slide(at y: Double) {
+    let from = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.9, dy: y))
+    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -app.frame.width * 0.8, dy: 0)))
     pause()
   }
 

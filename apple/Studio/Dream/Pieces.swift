@@ -182,7 +182,7 @@ private struct Asking: ViewModifier {
 
   private func page(_ ask: TextAsk) -> some View {
     NavigationStack {
-      Form { TextField(ask.label, text: $text, axis: .vertical).lineLimit(4...12).labelsHidden() }
+      Form { TextField(ask.label, text: $text, axis: .vertical).lineLimit(4...12).labelsHidden().accessibilityLabel(ask.label) }
         .formStyle(.grouped)
         .navigationTitle(ask.title)
         #if os(iOS)
