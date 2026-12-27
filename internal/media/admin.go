@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -92,12 +91,19 @@ func (f *Files) MeasureDimensions(ctx context.Context) {
 		sizes := map[int64][2]int{}
 		for _, item := range items {
 			after = item.ID
-			probed, err := probeMedia(ctx, filepath.Join(f.root, item.Path))
-			if err != nil || probed.width <= 0 || probed.height <= 0 {
+			var width, height int
+			if item.MIME == "image/jpeg" {
+				width, height, err = jpegSize(f.original(item))
+			} else {
+				var probed videoInfo
+				probed, err = probeMedia(ctx, f.original(item))
+				width, height = probed.width, probed.height
+			}
+			if err != nil || width <= 0 || height <= 0 {
 				slog.Warn("measure media dimensions", "id", item.ID, "error", err)
 				continue
 			}
-			sizes[item.ID] = [2]int{probed.width, probed.height}
+			sizes[item.ID] = [2]int{width, height}
 		}
 		if err := f.db.SetMediaDimensions(ctx, sizes); err != nil {
 			if ctx.Err() == nil {
