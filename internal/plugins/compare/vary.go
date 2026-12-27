@@ -65,7 +65,7 @@ func (v variation) variants(provider func(kind, model string) store.Provider) ([
 				variant.Settings.LoRAs = nil
 			}
 		case "strength":
-			if json.Unmarshal(raw, &number) != nil || number < 0 || number > 2 {
+			if json.Unmarshal(raw, &number) != nil || number < -16 || number > 16 {
 				return nil, errInput
 			}
 			variant.Settings.LoRAs = withStrength(variant.Settings.LoRAs, v.LoRA, number)
