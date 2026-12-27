@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -62,6 +63,37 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 	if c, _, _ = change([]string{"other"}, nil); c.Prompt != "" {
 		t.Fatalf("a change needs an editing model or the image's own: %+v", c)
+	}
+}
+
+// Revisiting a liked image has its prompt rewritten as a new scene, so Dream doesn't repeat it.
+func TestARevisitIsWrittenAsAFreshScene(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A brass lantern swings from a tram at noon."}`)
+	s.Taste = tasted(s.Store, nil)
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a brass lantern in fog','maker',0,'star')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var c card
+	var draft writing
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}.existing()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Source != "revisit" || draft.source != "a brass lantern in fog" {
+		t.Fatalf("the liked image should be revisited: %+v %+v", c, draft)
+	}
+	s.writeChange(ctx, a, &c, draft)
+	if c.Prompt != "A brass lantern swings from a tram at noon." || !strings.Contains((*sent)[0], "genuinely different scene") || !strings.Contains((*sent)[0], "place: ") {
+		t.Fatalf("the writer should move the prompt to a new scene: %q, sent %v", c.Prompt, *sent)
 	}
 }
 

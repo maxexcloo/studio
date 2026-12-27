@@ -140,9 +140,8 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
 	}
 	if !strings.Contains(r.system, "loras or suggest_loras") ||
-		!strings.Contains(r.system, "split them into sequential generate calls") ||
-		!strings.Contains(r.system, "call taste first") {
-		t.Fatalf("the assistant was not told to batch generate calls, read taste first, and call LoRA tools only before generate: %q", r.system)
+		!strings.Contains(r.system, "split them into sequential generate calls") {
+		t.Fatalf("the assistant was not told to batch generate calls and call LoRA tools only before generate: %q", r.system)
 	}
 }
 
@@ -601,8 +600,8 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	}
 }
 
-// Chat mentions Civitai and Reddit in its system instruction only while those plugins are on.
-func TestChatInstructionMentionsCivitaiAndRedditOnlyWhenEnabled(t *testing.T) {
+// Chat mentions a plugin's tools in its system instruction only while that plugin is on.
+func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	check := func(enabled ...string) string {
 		s := &service{Services: plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}}
@@ -611,6 +610,10 @@ func TestChatInstructionMentionsCivitaiAndRedditOnlyWhenEnabled(t *testing.T) {
 	none := strings.ToLower(check())
 	if strings.Contains(none, "civitai") || strings.Contains(none, "reddit") {
 		t.Fatalf("disabled plugins were mentioned in instruction: %q", none)
+	}
+	// Taste's tool isn't offered while Taste is off.
+	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
+		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
 	}
 	onlyCivitai := check("civitai")
 	if !strings.Contains(onlyCivitai, "civitai_look") || !strings.Contains(onlyCivitai, "civitai_install") || strings.Contains(strings.ToLower(onlyCivitai), "reddit") {

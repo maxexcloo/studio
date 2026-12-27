@@ -3,6 +3,7 @@ package taste
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -231,13 +232,23 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("words")...)
 		avoidCues = append(avoidCues, steering.Dislikes.IDs("tags")...)
 	}
+	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	var recent []string
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		recent, err = store.RecentPrompts(ctx, tx, a.ID)
+		return err
+	}); err != nil {
+		return promptIdeas{}, err
+	}
+	scenes := prompts.Scenes(rng, 4, recent, func(v string) bool {
+		return slices.ContainsFunc(avoidCues, func(e string) bool { return taste.Mentions(v, e) })
+	})
 	data, _ := json.Marshal(map[string]any{"startingPrompt": in.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
 		{Role: "system", Content: ideasInstruction(kind, len(references), in.Offered) +
 			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
-			strings.Join(prompts.Cues(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), 4,
-				filterAxis(prompts.Settings, avoidCues), filterAxis(prompts.Actions, avoidCues),
+			strings.Join(prompts.SceneCues(rng, scenes,
 				filterAxis(prompts.Lighting, avoidCues), filterAxis(prompts.Compositions, avoidCues)), "\n")},
 		{Role: "user", Content: string(data)},
 	}

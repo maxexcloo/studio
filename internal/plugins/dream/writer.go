@@ -98,8 +98,8 @@ type writing struct {
 	subjects, disliked, motifs, captions []string
 	projectIdeas                         []string
 	sources                              []string
-	// change is a change card's template instruction, applied to its source prompt; mode is remake, edit or
-	// recreate.
+	// change is a change card's template instruction or a revisit's new scene, applied to its source
+	// prompt; mode is remake, edit, recreate or revisit.
 	change, source, mode string
 	// shots are a series' changes, one for each shot, each applied to its source prompt.
 	shots []string
@@ -181,7 +181,7 @@ func (b builder) history(w *writing) error {
 			return err
 		}
 	}
-	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project')
+	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, recentIdeas); err != nil {
 		return err
 	}
@@ -404,7 +404,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Compose it as "+l.Framing+".")
 	}
 	if l.Action != "" {
-		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
+		idea = append(idea, "Catch the subject "+l.Action+", unless the subject or what they avoid rules that out; then choose another action as specific.")
 	}
 	if l.Expression != "" || l.Gaze != "" {
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
@@ -416,7 +416,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Use "+l.Palette+", where the medium allows.")
 	}
 	if l.Subject != "" {
-		idea = append(idea, "Make the subject "+l.Subject+", in a way their taste would enjoy.")
+		idea = append(idea, "Make the subject "+l.Subject+".")
 	}
 	switch {
 	case l.Person == "":
@@ -428,7 +428,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", in place of the basis's person's face, hair and build, unless what they avoid rules that out.")
 	}
 	if l.Setting != "" {
-		idea = append(idea, "Set it in "+l.Setting+", or somewhere as specific, unless the subject or brief rules that out.")
+		idea = append(idea, "Set it in "+l.Setting+", unless the subject, the brief or what they avoid rules that out; then choose another place as specific.")
 	}
 	if l.Mood != "" {
 		idea = append(idea, "Give it a "+l.Mood+" mood.")
@@ -647,6 +647,8 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	case "remake":
 		opening = "You fix the prompt of an image the " + w.kind + " model " + w.model + " drew badly, so it draws it well this time. "
 		carried = "The model makes the image again from your prompt."
+	case "revisit":
+		carried = "The model makes a new image from your prompt, so nothing of the old scene need stay."
 	}
 	shape := `{"prompt": "<the prompt>"}`
 	if len(w.offered) > 0 {

@@ -674,8 +674,13 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	var cues string
 	if strings.TrimSpace(input.Change) == "" {
 		what = "Take each in its own creative direction."
+		rng := seeded()
+		scenes, err := s.scenes(ctx, a.ID, rng, n)
+		if err != nil {
+			return assistantDraft{}, err
+		}
 		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
-			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
+			strings.Join(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
 	steering, err := s.taste(ctx, a.ID, "writing")
