@@ -21,7 +21,8 @@ struct SearchElsewhere: View {
 
   var body: some View {
     let found = found
-    Group {
+    // A stack rather than a group, whose tasks would start again as its content comes and goes.
+    VStack(spacing: 0) {
       if !found.isEmpty {
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -37,9 +38,6 @@ struct SearchElsewhere: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Elsewhere in Studio")
-      } else {
-        // Something to hang the reading on until anything is found.
-        Color.clear.frame(height: 0)
       }
     }
     .task {
@@ -52,7 +50,9 @@ struct SearchElsewhere: View {
     }
     .task(id: search) {
       guard session.has(plugin: "chat") else { return }
-      if let page = try? await session.send(API.getChatConversations(q: search)), !Task.isCancelled { chats = page.items }
+      let page = try? await session.send(API.getChatConversations(q: search))
+      // Without an answer, the last search's chats go rather than stand for this one's.
+      if !Task.isCancelled { chats = page?.items ?? [] }
     }
   }
 
