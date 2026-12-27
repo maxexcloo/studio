@@ -5,6 +5,7 @@ import { createEffect, Loading, onSettled } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { recall, remember } from "../lib/entry";
+import { leftAt, onLeave } from "../lib/left";
 import { follow } from "../lib/link";
 import { onScrollFrame } from "../lib/scroll-frame";
 import { scrollsOnStatusTap } from "../lib/status-tap";
@@ -76,7 +77,8 @@ export function Layer(props: LayerProps) {
     () => props.place?.() ?? "",
     (place) => {
       const key = `scroll:${props.label}:${place}`;
-      const target = recall<number>(key) ?? 0;
+      const target = recall<number>(key) ?? leftAt<number>(key) ?? 0;
+      const forget = onLeave(key, () => scroller()?.scrollTop || undefined);
       let frame = 0,
         tries = 90,
         stop = () => {};
@@ -94,6 +96,7 @@ export function Layer(props: LayerProps) {
       return () => {
         cancelAnimationFrame(frame);
         stop();
+        forget();
         for (const type of ["touchstart", "wheel"]) removeEventListener(type, taken);
       };
     },

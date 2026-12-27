@@ -248,6 +248,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   return (
     <SidebarList
       label="Iterate"
+      place="iterate:list"
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ["sets"] })}
       search={
         <SearchField
