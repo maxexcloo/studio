@@ -194,6 +194,13 @@ func (q *Queue) Resume() error {
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(q.ctx)
 	}
+	ids := make([]int64, len(jobs))
+	for i, job := range jobs {
+		ids[i] = job.ID
+	}
+	if err := q.files.KeepParts(ids); err != nil {
+		slog.Warn("remove settled jobs' parts", "error", err)
+	}
 	// Runs already at Radiance take their models before waiting jobs ask for them; queued jobs follow affinity.
 	var active, queued []store.Job
 	for _, job := range jobs {
@@ -908,6 +915,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err != nil {
 		return err
 	}
+	defer q.dropParts(active)
 	// One Studio's stop cut resumes as it was, keeping its charge.
 	provider := q.providers[job.Route()]
 	var batch *media.Batch
@@ -1034,13 +1042,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.mu.Unlock()
 		store.JobDone.Publish(q.hub.Publish, job.AccountID, job)
 		if kept != nil {
-			q.wg.Go(func() {
-				ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
-				defer cancel()
-				if err := kept(ctx); err != nil {
-					slog.Warn("delete a saved result from the generator", "job", job.ID, "error", err)
-				}
-			})
+			q.dropRemote(job.ID, kept)
 		}
 		q.succeeded(job.Model)
 		q.settled(job)
@@ -1153,6 +1155,8 @@ func jobReason(err error, response *radiance.HTTPError) string {
 		return held.Error()
 	}
 	switch {
+	case errors.Is(err, media.ErrParts):
+		return media.ErrParts.Error()
 	case errors.Is(err, media.ErrJoin):
 		return media.ErrJoin.Error()
 	case errors.Is(err, ErrUnknownModel):
@@ -1224,6 +1228,17 @@ func responseReason(response *radiance.HTTPError) string {
 func hasErr[T error](err error) bool {
 	_, ok := errors.AsType[T](err)
 	return ok
+}
+
+// dropRemote has drop delete the generator's copy of what Studio has kept of a job.
+func (q *Queue) dropRemote(job int64, drop func(context.Context) error) {
+	q.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+		defer cancel()
+		if err := drop(ctx); err != nil {
+			slog.Warn("delete a saved result from the generator", "job", job, "error", err)
+		}
+	})
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {

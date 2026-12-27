@@ -311,6 +311,43 @@ test("Select All downloads every matching item as one ZIP, loaded or not @shared
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Export\.zip$/);
 });
 
+test("A selection's open menu stays as a new result pushes one of its items off the loaded page @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A pushed pebble");
+  await generate(request, { prompt, count: 3 });
+  await onePage(page);
+  await open(page, "/images");
+  await searchMedia(page, prompt);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "All", exact: true }).click();
+  const recreate = bar.getByRole("button", { name: "Recreate", exact: true });
+  await recreate.click();
+  const menu = page.getByRole("menu", { name: "Recreate", exact: true });
+  await expect(menu).toBeVisible();
+  // The item pushed off is read again, which is held here while the menu is looked at.
+  let answer!: () => void, asked!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const reading = new Promise<void>((resolve) => (asked = resolve));
+  await page.route(/\/api\/media\?id=/, async (route) => {
+    asked();
+    await held;
+    await route.fallback();
+  });
+  const [added] = (await generate(request, { prompt })).results;
+  await reading;
+  await expect(tile(page, added!)).toBeAttached();
+  await expect(menu).toBeVisible();
+  const read = page.waitForResponse(/\/api\/media\?id=/);
+  answer();
+  await read;
+  await expect(menu).toBeVisible();
+  await expect(bar).toContainText("3 Selected");
+});
+
 test("Account's Export Gallery downloads the whole gallery as one ZIP", async ({
   page,
   request,

@@ -10,12 +10,12 @@ import {
   Trash2,
   X,
 } from "lucide";
-import { For, onCleanup, Show } from "solid-js";
+import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { chatAbout } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
-import { useItems } from "../../queries/media";
+import { useShownItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -59,11 +59,16 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const ids = [...selection(props.kind)].filter((id) => !have.has(id));
     return ids.length <= 100 ? ids : [];
   };
-  const read = useItems(beyond);
-  const picked = () =>
-    [...props.items, ...(read.isSuccess ? (read.data ?? []) : [])].filter((m) =>
-      selection(props.kind).has(m.id),
+  const read = useShownItems(beyond);
+  // A new result can push a chosen item off the loaded pages; it stays picked while it is read again,
+  // so what acts on it, and any menu open from there, stays too.
+  const picked = createMemo<StoreMedia[]>((was = []) => {
+    const now = [...props.items, ...(read.data ?? [])];
+    const have = new Set<number>();
+    return [...now, ...was].filter(
+      (m) => selection(props.kind).has(m.id) && !have.has(m.id) && have.add(m.id),
     );
+  });
   const loaded = () => picked().length === selection(props.kind).size;
   const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {

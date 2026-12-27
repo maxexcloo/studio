@@ -1,4 +1,12 @@
-import { createSignal, getOwner, isDisposed, runWithOwner } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  getOwner,
+  isDisposed,
+  type Owner,
+  runWithOwner,
+  untrack,
+} from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
@@ -10,6 +18,14 @@ type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
 type Actions = ReturnType<typeof import("./actions").useItemActions>;
 type ScreenRows = import("./actions").ScreenRows;
 type Key = keyof Loaded["menus"];
+
+/**
+ * Sets hooks up in a component already mounted, in a memo of their own. Run straight in its owner,
+ * one that reads data due a refresh would mark the component stale, and its next update would build
+ * it again, closing its menus.
+ */
+const mountIn = <T,>(owner: Owner | null, hooks: () => T) =>
+  untrack(runWithOwner(owner, () => createMemo(() => untrack(hooks))));
 
 const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
 /** How long an item shows before its suggestions are asked for, so paging past one asks nothing. */
@@ -34,7 +50,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     import("./item-menus").then(
       (mod) => {
         if (owner && isDisposed(owner)) return;
-        const menus = runWithOwner(owner, () => mod.useItemMenus(options, jobs));
+        const menus = mountIn(owner, () => mod.useItemMenus(options, jobs));
         setLoaded(() => menus);
         if (shown) menus.prepare(shown);
         if (wanting) menus.want(...wanting);
@@ -113,7 +129,7 @@ export function useItemContext(options: Options) {
     import("./actions").then(
       (mod) => {
         if (owner && isDisposed(owner)) return;
-        setLoaded(() => runWithOwner(owner, () => mod.useItemActions(options)));
+        setLoaded(() => mountIn(owner, () => mod.useItemActions(options)));
       },
       () => (started = false),
     );

@@ -123,6 +123,13 @@ func names(stack []lora) []string {
 	return out
 }
 
+// unanimated is SQL for whether the image whose ID is in column was never animated: no clip still
+// kept was made from it, and no Dream card that stands animates it. ?1 is the account.
+func unanimated(column string) string {
+	return `(NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=` + column + ` OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=` + column + `)))
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.source='animate' AND c.status NOT IN ('withdrawn','failed') AND r.value=` + column + `))`
+}
+
 // likedBases are the account's liked items of a kind that can start new work (an accepted result is
 // not one), drawn from a pool of starred and Dream-liked history: generated here with a prompt,
 // not hidden or deleted, not used by `source` within the last week (an animation, ever — and never
@@ -156,7 +163,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
-		AND (?2!='animate' OR NOT EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id))))
+		AND (?2!='animate' OR `+unanimated("m.id")+`)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
 		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame') AND (d.parent_id=m.id OR EXISTS(SELECT 1 FROM job_references jr WHERE jr.job_id=d.job_id AND jr.media_id=m.id)))
 				OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))) ASC,

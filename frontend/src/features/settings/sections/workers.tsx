@@ -103,7 +103,7 @@ export default function Workers() {
                   label={KINDS[s().id] ?? s().id}
                   hint={
                     <Stats
-                      layout="inline"
+                      layout="row"
                       stats={[
                         ["Running", s().running ? String(s().running) : undefined],
                         ["Waiting", s().queued ? String(s().queued) : undefined],

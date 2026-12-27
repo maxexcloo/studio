@@ -163,7 +163,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
+		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
 		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.shots},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
 		Tasks:   tasks,

@@ -30,14 +30,12 @@ type LayerProps = {
   covered?: boolean;
   /** A bar under the header, such as a phone's notice. */
   notice?: JSX.Element;
-  /** What it shows starts on the header's row on a wide screen (`HEADER_ROW`), its toolbar left of Close. */
-  level?: boolean;
   children: JSX.Element;
 };
 
 /**
- * Lifts a part of a `level` layer that starts with its toolbar onto the header's row, which the native
- * app's layer has none of.
+ * Lifts what a layer shows, which starts with its title or toolbar, onto the header's row on a wide
+ * screen, left of Close. The native app's layer has no such row.
  */
 export const HEADER_ROW =
   !inApp &&
@@ -150,9 +148,8 @@ export function Layer(props: LayerProps) {
             <header
               class={[
                 "layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4",
-                // Over the toolbar beneath, whose presses it lets through.
+                // Over the title or toolbar beneath, whose presses it lets through.
                 !inApp &&
-                  props.level &&
                   "lg:pointer-events-none lg:relative lg:z-(--layer-dock) lg:[&_button]:pointer-events-auto",
                 // Its notices still show here, over a page already named by the app's bar.
                 inApp && "md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-1",

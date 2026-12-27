@@ -26,9 +26,6 @@ function compactDay(t: number) {
   return day === "Today" || day === "Yesterday" ? day : day.replace(/^[A-Za-z]+,\s*/, "");
 }
 
-/** Text that moves to the next line whole. */
-const unbroken = (text: string) => text.replace(/\s/g, "\u00a0");
-
 // Audio's size is its picture's, which says nothing about it; default steps and sizes stay in Details.
 const meta = (m: StoreMedia, model: string, listed?: Model) => {
   const defaultSteps = listed?.capabilities.defaultSteps ?? listed?.capabilities.fixedSteps;
@@ -43,14 +40,13 @@ const meta = (m: StoreMedia, model: string, listed?: Model) => {
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)
-    .map(unbroken)
     .join(" · ");
 };
 
 /**
- * The header's title and wrapping metadata line: the item's title (else its time), then its model
- * and active LoRAs leading before origin, non-default steps/size, duration and time so models and
- * LoRAs stay visible on phones.
+ * The header's title and one fainter line, cut short where it doesn't fit: the item's title (else
+ * its time), then its model and active LoRAs, so both stay visible on phones, before origin,
+ * non-default steps and size, duration and time.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const me = useMe();
@@ -67,7 +63,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
     [
       ...mediaLoraNames(it(), loraTitle),
       meta(it(), model().name ?? model().id, model().listed),
-      it().title || it().kind === "audio" ? unbroken(time()) : "",
+      it().title || it().kind === "audio" ? time() : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -76,7 +72,7 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
       <span class="block truncate font-medium">
         {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
-      <span class="line-clamp-2 text-xs leading-snug wrap-break-word opacity-60 tabular-nums">
+      <span class="block truncate text-xs leading-snug opacity-60 tabular-nums">
         <Show when={model().id} fallback={rest()}>
           <NameOrId name={model().name} id={model().id} />
           {rest() ? ` · ${rest()}` : ""}

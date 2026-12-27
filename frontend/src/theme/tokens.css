@@ -247,8 +247,8 @@
   --dock-floor: var(--page-inset);
   --dock-bottom: max(var(--dock-floor), max(0px, calc(env(safe-area-inset-bottom) - var(--kb))));
   --dock-clear: calc(4.5rem + var(--dock-bottom));
-  /* Chat's and Create's composers alike, wide enough for chips and actions on one line. */
-  --composer-width: 56rem;
+  /* Chat's and Create's composers alike, wide enough for chips, short model names and actions on one line. */
+  --composer-width: 58rem;
 
   --backdrop: rgb(0 0 0 / 0.5);
   --blur-surface: 12px;

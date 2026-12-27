@@ -412,6 +412,47 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   await expect(page.getByRole("toolbar").getByRole("button", { name: "Accept" })).toBeHidden();
 });
 
+test("Discards stay as the next page of them is read @shared", async ({ page, request }) => {
+  const prompt = unique("A paged reed");
+  const { results } = await generate(request, { prompt, count: 2 });
+  const discard = (id: number) => ({
+    choice: "pass",
+    decidedAt: 1,
+    hidden: false,
+    key: `past-${id}`,
+    kind: "image",
+    mediaId: id,
+    prompt,
+    reason: "similar",
+  });
+  // The second page waits for the first one's tile, then its item is held.
+  let more!: () => void, answer!: () => void;
+  const wanted = new Promise<void>((resolve) => (more = resolve));
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/plugins/dream/past?*", async (route) => {
+    const next = new URL(route.request().url()).searchParams.has("cursor");
+    if (next) await wanted;
+    await route.fulfill({
+      json: { nextCursor: next ? "" : "2", results: [discard(results[next ? 1 : 0]!)] },
+    });
+  });
+  await page.route(/\/api\/media\?id=\d+&id=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/dream-settings/discards");
+  const tile = (id: number) => page.getByRole("dialog").locator(`a[data-id="${id}"]`);
+  await expect(tile(results[0]!)).toBeVisible();
+  await tile(results[0]!).evaluate((el) => el.setAttribute("data-kept", ""));
+  const reading = page.waitForRequest(/\/api\/media\?id=\d+&id=/);
+  more();
+  await reading;
+  await expect(page.locator("a[data-kept]")).toBeVisible();
+  answer();
+  await expect(tile(results[1]!)).toBeVisible();
+  await expect(page.locator("a[data-kept]")).toBeVisible();
+});
+
 test("A failed suggestions request stays in the card's Animate menu", async ({ page, request }) => {
   await page.route("**/api/plugins/chat/next-steps/*", (route) =>
     route.fulfill({ status: 404, json: { error: "Chat record not found" } }),

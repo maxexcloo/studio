@@ -206,7 +206,7 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
         : fallbackModel
           ? `Runs on ${fallbackModel}`
           : !canInstall && m
-            ? "Not Served Here"
+            ? (props.mine.works(m.type, [m.baseModel ?? ""]) ?? "Won't Run Here")
             : "";
       return {
         // Civitai's API leaves out the models only its own generator runs.

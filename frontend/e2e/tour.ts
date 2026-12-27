@@ -44,6 +44,18 @@ export async function isolateTourScreen(page: Page, name: string, lastMedia: num
     await page.route("**/api/admin/cards", (route) =>
       route.fulfill({ json: [{ card: 0, freeBytes: 10 * 2 ** 30, totalBytes: 24 * 2 ** 30 }] }),
     );
+  // Recent Prompts is off by default, which would leave its list empty.
+  if (name === "composer-recent") {
+    const record = { field: "prompt", kind: "image", model: "", uses: 1 };
+    await page.route(/\/api\/prompts\?/, (route) =>
+      route.fulfill({
+        json: [
+          { ...record, id: 1, prompt: "A pinned kestrel", pinned: true, updatedAt: Date.now() },
+          { ...record, id: 2, prompt: "A wren at dusk", pinned: false, updatedAt: Date.now() },
+        ],
+      }),
+    );
+  }
   if (name === "iterate" || name === "character-pictures") return;
   await page.route(/\/api\/media(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") return route.continue();

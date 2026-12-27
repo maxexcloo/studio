@@ -18,7 +18,7 @@ test("Pulling the gallery down reads its items again", async ({ page, request })
   await read;
 });
 
-test("A tile puts its LoRAs under its model, and the viewer's date stays on one line", async ({
+test("A tile puts its LoRAs under its model, and the viewer's details stay on one line", async ({
   page,
   request,
 }) => {
@@ -48,8 +48,14 @@ test("A tile puts its LoRAs under its model, and the viewer's date stays on one 
   expect((await lora.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
   await open(page, `/images/${id}`);
   await viewerReady(page);
-  // A line only breaks between words, so the time and its day are one.
-  const header = page.locator("[data-viewer] header[data-chrome]").first();
-  await expect(header).toContainText("Harbour Ink (0.8)");
-  expect(await header.textContent()).toMatch(/\d:\d\d(\u00a0[ap]m)?,\u00a0Today/i);
+  // However much it holds, the line under the title cuts short rather than wrapping.
+  const line = page
+    .locator("[data-viewer] header[data-chrome]")
+    .first()
+    .getByText(/Harbour Ink \(0\.8\)/);
+  await expect(line).toBeVisible();
+  const lines = await line.evaluate(
+    (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+  );
+  expect(Math.round(lines)).toBe(1);
 });
