@@ -5,7 +5,6 @@ import { createSignal, createStore, snapshot } from "solid-js";
 import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
 import type { ChatRecreation, StoreMedia, StoreRecipe, StoreSettings } from "../../api/types.gen";
-import { accountKey } from "../../lib/account";
 import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
@@ -18,6 +17,7 @@ import {
   usualPixels,
   type VideoMode,
 } from "./profile";
+import { readSaved, shareDrafts } from "./saved-draft";
 
 /** A seed picked at random, in the range every model takes. */
 export const randomSeed = () => Math.floor(Math.random() * 4e9);
@@ -123,18 +123,20 @@ export const composerKind = (jobKind: string): Kind | undefined => {
   return kind === "image" || kind === "video" || kind === "audio" ? kind : undefined;
 };
 
-const saved = JSON.parse(localStorage.getItem(accountKey("draft")) ?? "null") as
-  | ({ kind: Kind } & Partial<Record<Kind, Draft>>)
-  | null;
+const filled = (kind: Kind, saved?: Draft): Draft => ({ ...fresh(kind), ...saved });
+const saved = readSaved();
 export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind, Draft>>({
-  kind: composerKind(saved?.kind ?? "") ?? "image",
-  image: { ...fresh("image"), ...saved?.image },
-  video: { ...fresh("video"), ...saved?.video },
-  audio: { ...fresh("audio"), ...saved?.audio },
+  kind: composerKind(saved.kind ?? "") ?? "image",
+  image: filled("image", saved.image),
+  video: filled("video", saved.video),
+  audio: filled("audio", saved.audio),
 });
-const save = () => localStorage.setItem(accountKey("draft"), JSON.stringify(snapshot(composer)));
-addEventListener("pagehide", save);
-document.addEventListener("visibilitychange", () => document.hidden && save());
+const save = shareDrafts(composer, filled, (theirs) => {
+  setComposer((c) => {
+    Object.assign(c, theirs);
+  });
+  setRevision((r) => r + 1);
+});
 let timer = 0;
 /** Saves shortly after the draft stops changing, off the typing path. */
 const saveSoon = () => {
@@ -340,7 +342,7 @@ export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: Media
 }
 
 /** A fresh draft of a kind with a run's recorded settings, LoRAs and references. */
-const settled = (kind: Kind, p: StoreSettings): Draft => ({
+export const settled = (kind: Kind, p: StoreSettings): Draft => ({
   ...fresh(kind),
   negative: p.negative ?? "",
   size: p.size ?? "",
