@@ -25,6 +25,7 @@ export const MOVED: Record<string, string> = {
   "/settings/metadata": "/administration/upkeep",
   "/settings/performance": "/administration/performance",
   "/settings/plugins": "/administration/plugins",
+  "/settings/prompt-rules": "/dream-settings/taste",
   "/settings/projects": "/dream-settings/projects",
   "/settings/studio-defaults": "/administration/generation",
   "/settings/studio-models": "/administration/generation",

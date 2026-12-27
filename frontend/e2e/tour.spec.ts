@@ -439,7 +439,7 @@ const SCREENS: Screen[] = [
       await settings("account")(c);
     },
   ],
-  ...["appearance", "connections", "dream", "models", "notifications", "prompt-rules", "stats"].map(
+  ...["appearance", "connections", "dream", "models", "notifications", "stats"].map(
     (id): Screen => [`settings-${id}`, settings(id)],
   ),
   ...["projects", "suggestions", "taste"].map((id): Screen => [
