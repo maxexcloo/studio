@@ -87,8 +87,17 @@ public final class StudioClient: Sendable {
     result.httpMethod = request.method
     // A write may convert an upload or start a model before it answers.
     result.timeoutInterval = request.method == "GET" ? 60 : 300
-    if let token { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    // A picture elsewhere, such as Civitai's own, never learns the session.
+    if let token, let url = result.url, holds(url) { result.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     return result
+  }
+
+  /// Whether an address is this Studio's own: the same scheme, host and port.
+  public func holds(_ url: URL) -> Bool {
+    func origin(_ url: URL) -> [String?] {
+      [url.scheme?.lowercased(), url.host()?.lowercased(), (url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)).description]
+    }
+    return origin(url) == origin(server.url)
   }
 
   /// Sends a request, reporting how much of an upload has gone, from 0 to 1. Cancelling its task stops
@@ -114,7 +123,7 @@ public final class StudioClient: Sendable {
       upload = form
       prepared.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
     }
-    let transfer = Transfer(progress: progress)
+    let transfer = Transfer(progress: progress, roams: prepared.url.map { !holds($0) } ?? false)
     let data = try await answered(prepared) { [session, prepared, upload] in
       if let upload { return try await session.upload(for: prepared, fromFile: upload, delegate: transfer) }
       return try await session.data(for: prepared, delegate: transfer)
@@ -193,9 +202,12 @@ public final class StudioClient: Sendable {
 /// Reports an upload's progress and keeps the token from following a redirect to another server.
 private final class Transfer: NSObject, URLSessionTaskDelegate {
   private let progress: (@Sendable (Double) -> Void)?
+  /// Whether the request carries no token, so it may follow a site to its picture host.
+  private let roams: Bool
 
-  init(progress: (@Sendable (Double) -> Void)? = nil) {
+  init(progress: (@Sendable (Double) -> Void)? = nil, roams: Bool = false) {
     self.progress = progress
+    self.roams = roams
   }
 
   func urlSession(
@@ -209,7 +221,7 @@ private final class Transfer: NSObject, URLSessionTaskDelegate {
     _: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest
   ) async -> URLRequest? {
     let from = task.originalRequest?.url, to = request.url
-    return from?.scheme == to?.scheme && from?.host() == to?.host() && from?.port == to?.port ? request : nil
+    return roams && to?.scheme == "https" || from?.scheme == to?.scheme && from?.host() == to?.host() && from?.port == to?.port ? request : nil
   }
 }
 

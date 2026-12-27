@@ -258,7 +258,7 @@
   }
 
   /// Keeps the grid beside the sidebar, where showing a tile the arrow keys reach would slide it under.
-  private final class UprightClip: NSClipView {
+  final class UprightClip: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
       var bounds = super.constrainBoundsRect(proposed)
       bounds.origin.x = -contentInsets.left

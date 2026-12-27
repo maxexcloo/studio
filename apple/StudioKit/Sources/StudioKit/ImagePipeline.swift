@@ -20,7 +20,12 @@ public struct ImageRequest: Hashable, Sendable {
 
   /// `pixels` is the space it shows in, which it covers, or fits inside unless `fill`.
   public init(_ source: StudioRequest<Data>, pixels: CGSize, fill: Bool = true) {
-    address = source.address
+    self.init(address: source.address, pixels: pixels, fill: fill)
+  }
+
+  /// A picture by its address, on Studio or elsewhere.
+  public init(address: String, pixels: CGSize, fill: Bool = true) {
+    self.address = address
     // Close sizes share a copy, so resizing a window doesn't decode everything at every step.
     func step(_ length: CGFloat) -> CGFloat { max(1, (length / 64).rounded(.up)) * 64 }
     self.pixels = CGSize(width: step(pixels.width), height: step(pixels.height))
