@@ -53,7 +53,7 @@ private struct ThreadView: View {
 
   var body: some View {
     messages
-      .overlay { placeholder }
+      .overlay { Placeholder(thread: thread) }
       .overlay(alignment: .bottom) { NewestPill(thread: thread, scroll: scroll).padding(.bottom, 10) }
       .safeAreaBar(edge: .bottom, spacing: 0) {
         MessageBox(thread: thread, box: thread.box, sent: { scroll.follow() })
@@ -79,7 +79,7 @@ private struct ThreadView: View {
         store.current = thread
       }
       .onDisappear { thread.close() }
-      .onChange(of: thread.rows.isEmpty, initial: true) { jump() }
+      .onChange(of: thread.empty, initial: true) { jump() }
   }
 
   private var messages: some View {
@@ -91,7 +91,7 @@ private struct ThreadView: View {
 
   /// Opens at the message a search matched, which shows itself for a moment.
   private func jump() {
-    guard !thread.rows.isEmpty, let jump = store.jump, jump.chat == thread.id else { return }
+    guard !thread.empty, let jump = store.jump, jump.chat == thread.id else { return }
     store.jump = nil
     let place = thread.place(of: jump.message) ?? jump.message
     Task {
@@ -102,18 +102,24 @@ private struct ThreadView: View {
       withAnimation(.easeOut(duration: 1)) { scroll.flash = nil }
     }
   }
+}
 
-  @ViewBuilder private var placeholder: some View {
+/// What shows while the thread has no messages.
+private struct Placeholder: View {
+  @Environment(ChatStore.self) private var store
+  let thread: ChatThread
+
+  var body: some View {
     switch thread.state {
-    case .loading where thread.rows.isEmpty: ProgressView("Loading Chat")
+    case .loading where thread.empty: ProgressView("Loading Chat")
     case .failed(let message): LoadFailure(message: message) { await thread.load() }
     case .missing: ContentUnavailableView("Chat Not Found", systemImage: "bubble.left.and.exclamationmark.bubble.right")
     default:
-      if let problem = store.modelProblem, thread.rows.isEmpty {
+      if let problem = store.modelProblem, thread.empty {
         LoadFailure(message: problem) { await store.readModels() }
       } else if store.modelsRead, store.models.isEmpty {
         ContentUnavailableView("No Text Models", systemImage: "bubble.left.and.bubble.right")
-      } else if thread.rows.isEmpty, !thread.running {
+      } else if thread.empty, !thread.running {
         ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right")
       }
     }
@@ -190,17 +196,27 @@ private struct ThreadBar: ViewModifier {
       #endif
       .toolbar {
         ToolbarItemGroup(placement: .primaryAction) {
-          if let chat = thread.conversation {
+          if let chat = thread.about {
             if beside { PinButton(chat: chat) }
             if !thread.results.isEmpty { ChatGalleryButton(chat: chat, results: thread.results.count) }
             if beside { Menu("Share", systemImage: "square.and.arrow.up") { ChatSharing(chat: chat) } }
-            Menu("Chat Actions", systemImage: "ellipsis") { ChatMenu(chat: chat, pins: !beside, shares: !beside) }
+            Menu("Chat Actions", systemImage: "ellipsis") { ThreadMenu(thread: thread, beside: beside) }
           }
           if !beside, !thread.isNew {
             Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
           }
         }
       }
+  }
+}
+
+/// Its menu, which a reply's start and end change on their own.
+private struct ThreadMenu: View {
+  let thread: ChatThread
+  let beside: Bool
+
+  var body: some View {
+    if let chat = thread.conversation { ChatMenu(chat: chat, pins: !beside, shares: !beside) }
   }
 }
 

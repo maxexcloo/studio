@@ -24,7 +24,7 @@ struct MessageBox: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      if box.text.isEmpty, !thread.running, !thread.kept, let next = thread.conversation?.next, !next.isEmpty { suggestions(next) }
+      Suggestions(thread: thread, box: box) { focused = true }
       VStack(alignment: .leading, spacing: 6) {
         let attached = box.readable
         if !attached.isEmpty {
@@ -72,21 +72,6 @@ struct MessageBox: View {
       + [.text, .json, .xml, .yaml, .sourceCode, .commaSeparatedText, .tabSeparatedText, .log]
   }
 
-  private func suggestions(_ next: [String]) -> some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) {
-        ForEach(next, id: \.self) { line in
-          Button(line) {
-            box.pick(line)
-            focused = true
-          }
-          .buttonStyle(.glass).lineLimit(1)
-        }
-      }
-    }
-    .scrollIndicators(.hidden).scrollClipDisabled()
-  }
-
   private var controls: some View {
     HStack(spacing: 4) {
       Menu("Attach Files", systemImage: "plus") {
@@ -114,9 +99,7 @@ struct MessageBox: View {
       }
       Spacer(minLength: 4)
       modelChip
-      if thread.running {
-        Button("Stop", systemImage: "stop.fill") { thread.stop() }.controlIcon()
-      }
+      StopButton(thread: thread)
       Button("Send", systemImage: "arrow.up") { send() }
         .labelStyle(.iconOnly).fontWeight(.semibold).prominent().buttonBorderShape(.circle)
         .disabled(!box.ready).accessibilityIdentifier("send")
@@ -133,7 +116,7 @@ struct MessageBox: View {
       }
       .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 36).contentShape(.rect)
     }
-    .buttonStyle(.plain).disabled(thread.running)
+    .buttonStyle(.plain).modifier(HeldByReply(thread: thread))
     .accessibilityLabel("Model").accessibilityValue(preset?.name ?? thread.model?.name ?? "")
   }
 
@@ -296,4 +279,42 @@ struct CharacterFace: View {
     }
     .frame(width: side, height: side).clipShape(.circle).overlay { Circle().strokeBorder(.background, lineWidth: 1) }
   }
+}
+
+/// What the assistant offers to be asked next.
+private struct Suggestions: View {
+  let thread: ChatThread
+  let box: ChatBox
+  let picked: () -> Void
+
+  var body: some View {
+    if !thread.locked, let next = thread.conversation?.next, !next.isEmpty, box.text.isEmpty {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          ForEach(next, id: \.self) { line in
+            Button(line) {
+              box.pick(line)
+              picked()
+            }
+            .buttonStyle(.glass).lineLimit(1)
+          }
+        }
+      }
+      .scrollIndicators(.hidden).scrollClipDisabled()
+    }
+  }
+}
+
+private struct StopButton: View {
+  let thread: ChatThread
+
+  var body: some View {
+    if thread.running { Button("Stop", systemImage: "stop.fill") { thread.stop() }.controlIcon() }
+  }
+}
+
+private struct HeldByReply: ViewModifier {
+  let thread: ChatThread
+
+  func body(content: Content) -> some View { content.disabled(thread.running) }
 }

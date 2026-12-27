@@ -119,13 +119,17 @@ final class ThreadColumn: NSObject {
   private var pass = 0
   private var more = false
 
-  private struct Row {
+  private final class Row {
     let place: Int
     let row: ChatRow?
     var height: Double
     /// Measured, rather than a guess from its length.
     var known: Bool
     var y = 0.0
+
+    init(place: Int, row: ChatRow?, height: Double, known: Bool) {
+      (self.place, self.row, self.height, self.known) = (place, row, height, known)
+    }
   }
 
   private final class Host {

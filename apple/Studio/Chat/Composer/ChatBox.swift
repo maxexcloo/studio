@@ -278,7 +278,7 @@ final class ChatBox {
   var setup: ChatSetup {
     get {
       let model = thread?.model?.id ?? ""
-      if let chat = thread?.conversation {
+      if let chat = thread?.about {
         return ChatSetup(
           model: model, thinking: chat.thinking ?? "", instructions: chat.instructions ?? "", variety: chat.variety ?? "", servers: chat.servers)
       }
@@ -308,7 +308,7 @@ final class ChatBox {
 
   /// The characters the chat keeps in everything it makes.
   var kept: [Int] {
-    get { thread?.conversation?.characters ?? characters }
+    get { thread?.about?.characters ?? characters }
     set {
       guard let chat = thread?.conversation else { return characters = newValue }
       store.change(chat, ChatConversationEditInput(characters: newValue)) { $0.characters = newValue }

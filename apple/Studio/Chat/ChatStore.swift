@@ -47,6 +47,7 @@ final class ChatStore {
   @ObservationIgnored let unsent: UnsentText
   @ObservationIgnored unowned let session: Session
   @ObservationIgnored private var fallback = ""
+  @ObservationIgnored let pace = Pace()
   @ObservationIgnored private var threads: [String: ChatThread] = [:]
   @ObservationIgnored private var recent: [String] = []
   /// Addresses made since the app opened, which Studio may not be able to show again.
@@ -316,10 +317,13 @@ final class ChatStore {
   }
 
   private func receive(_ event: StudioEvent) {
-    list.receive(event)
     work.receive(event)
     for thread in threads.values { thread.receive(event) }
     if let current, threads[current.id] !== current { current.receive(event) }
+    switch event {
+    case .chatDelta, .chatThinking, .chatMessage: break
+    default: pace { [list] in list.receive(event) }
+    }
     switch event {
     case .chatConversationDeleted(let removed): threads[removed.id] = nil
     case .chatTurn(let turn) where turn.status != "running":
@@ -345,6 +349,33 @@ final class ChatStore {
   }
 }
 
+/// Makes changes that much of the screen watches one at a time, some frames apart. A reply's end changes the
+/// messages, the box, the toolbar and the list, which together take longer than a frame to draw.
+final class Pace {
+  private var waiting: [() -> Void] = []
+  private var going = false
+
+  func callAsFunction(_ change: @escaping () -> Void) {
+    waiting.append(change)
+    guard !going else { return }
+    going = true
+    Task {
+      while !waiting.isEmpty {
+  // Many at once would leave the last one long behind.
+        if waiting.count > 8 {
+          let all = waiting
+          waiting = []
+          for change in all { change() }
+        } else {
+          waiting.removeFirst()()
+        }
+        try? await Task.sleep(for: .milliseconds(25))
+      }
+      going = false
+    }
+  }
+}
+
 /// Text typed and not yet sent, by chat ("new" for one not started): kept on this device at once, and
 /// on the account as soon as it takes it.
 final class UnsentText {
@@ -358,6 +389,7 @@ final class UnsentText {
   }
 
   static let key = "chat.unsent"
+  private static let disk = DispatchQueue(label: "chat.unsent")
 
   /// Text the account has yet to take, which is newer than the account's own.
   subscript(chat: String) -> String? { waiting[chat] }
@@ -396,7 +428,10 @@ final class UnsentText {
     store()
   }
 
-  private func store() { UserDefaults.standard.set(waiting, forKey: Self.key) }
+  /// Writes off the main thread, in order, as every letter typed does this.
+  private func store() {
+    Self.disk.async { [waiting] in UserDefaults.standard.set(waiting, forKey: Self.key) }
+  }
 }
 
 /// A saved setup to start a chat from: the account's own, or one offered to everyone.

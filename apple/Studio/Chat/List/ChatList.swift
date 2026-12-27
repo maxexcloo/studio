@@ -33,9 +33,22 @@ final class ChatList {
     var plain: Bool { self == Query() }
   }
 
-  struct Group: Identifiable {
+  struct Group: Identifiable, Equatable {
     let id: String
-    var chats: [ChatConversation]
+    var chats: [Entry]
+  }
+
+  /// A chat's row, which changes by itself so that the list is compared only as chats come, go or move.
+  @Observable
+  final class Entry: Identifiable, Equatable {
+    let id: String
+    fileprivate(set) var chat: ChatConversation
+    /// It changed since it was last read on any of the account's devices.
+    fileprivate(set) var unread = false
+
+    init(_ chat: ChatConversation) { (id, self.chat) = (chat.id, chat) }
+
+    nonisolated static func == (a: Entry, b: Entry) -> Bool { a === b }
   }
 
   enum State: Equatable {
@@ -47,9 +60,10 @@ final class ChatList {
   private(set) var groups: [Group] = []
   private(set) var facets: ChatConversationFacets?
   private(set) var state = State.loading
-  private(set) var chats: [ChatConversation] = []
+  @ObservationIgnored private(set) var chats: [ChatConversation] = []
+  @ObservationIgnored private var entries: [String: Entry] = [:]
   /// Read marks made here that the account's own have yet to catch up with.
-  private var marks: [String: Int] = [:]
+  @ObservationIgnored private var marks: [String: Int] = [:]
 
   @ObservationIgnored private unowned let session: Session
   @ObservationIgnored private var after = ""
@@ -128,28 +142,40 @@ final class ChatList {
   /// Gathers the chats under Pinned, then by when they last changed where that is the order.
   func show(_ next: [ChatConversation]) {
     chats = next
+    for chat in next {
+      if let entry = entries[chat.id] { if entry.chat != chat { entry.chat = chat } } else { entries[chat.id] = Entry(chat) }
+    }
+    if entries.count > next.count {
+      let ids = Set(next.map(\.id))
+      entries = entries.filter { ids.contains($0.key) }
+    }
+    remark()
     let calendar = Calendar.current
     let today = calendar.startOfDay(for: .now)
     func start(_ days: Int) -> Int { Int((calendar.date(byAdding: .day, value: -days, to: today) ?? today).timeIntervalSince1970 * 1000) }
     let starts = [("Today", start(0)), ("Yesterday", start(1)), ("Previous 7 Days", start(7))]
     var groups: [Group] = []
     func add(_ chat: ChatConversation, to id: String) {
-      if let at = groups.firstIndex(where: { $0.id == id }) { groups[at].chats.append(chat) } else { groups.append(Group(id: id, chats: [chat])) }
+      guard let entry = entries[chat.id] else { return }
+      if let at = groups.firstIndex(where: { $0.id == id }) { groups[at].chats.append(entry) } else { groups.append(Group(id: id, chats: [entry])) }
     }
     for chat in next where chat.pinned == true { add(chat, to: "Pinned") }
     for chat in next where chat.pinned != true {
       add(chat, to: query.sort == .active ? starts.first { chat.updatedAt >= $0.1 }?.0 ?? "Earlier" : "")
     }
-    self.groups = groups
+    if groups != self.groups { self.groups = groups }
   }
 
   func remove(_ ids: [String]) { show(chats.filter { !ids.contains($0.id) }) }
 
-  /// Whether a chat changed since it was last read on any of the account's devices.
-  func unread(_ chat: ChatConversation) -> Bool {
+  /// Notes which chats changed since they were last read.
+  func remark() {
     let preferences = session.catalogue.preferences
-    let since = [preferences?.chatRead[chat.id]?.at ?? preferences?.chatReadFrom, marks[chat.id]].compactMap(\.self).max()
-    return since.map { chat.updatedAt > $0 } ?? false
+    for entry in entries.values {
+      let since = [preferences?.chatRead[entry.id]?.at ?? preferences?.chatReadFrom, marks[entry.id]].compactMap(\.self).max()
+      let unread = since.map { entry.chat.updatedAt > $0 } ?? false
+      if unread != entry.unread { entry.unread = unread }
+    }
   }
 
   func markRead(_ chat: ChatConversation, message: Int) {
@@ -157,6 +183,7 @@ final class ChatList {
     let read = preferences.chatRead[chat.id]
     guard read?.at != chat.updatedAt || read?.message != message, marks[chat.id] ?? 0 < chat.updatedAt || read == nil else { return }
     marks[chat.id] = chat.updatedAt
+    remark()
     let change = StorePreferencesInput(
       chatRead: [chat.id: StoreChatReadInput(at: chat.updatedAt, message: message)],
       chatReadFrom: preferences.chatReadFrom == nil ? Int(Date.now.timeIntervalSince1970 * 1000) : nil)

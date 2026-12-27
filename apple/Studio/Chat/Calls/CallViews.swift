@@ -331,7 +331,7 @@ private struct MadeCard: View {
         Button("Edit & Run", systemImage: "slider.horizontal.2.square") { editing = true }
       }
       .labelStyle(.iconOnly).buttonStyle(MessageButton())
-      .disabled(running || thread?.running == true || thread?.kept == true)
+      .disabled(running).modifier(Locks())
     }
   }
 

@@ -23,12 +23,20 @@ final class ChatThread {
 
   /// "new" until Studio makes the chat for its first message.
   private(set) var id: String
-  private(set) var conversation: ChatConversation?
+  private(set) var conversation: ChatConversation? { didSet { settle() } }
+  /// A reply is on its way, as the box and what follows the messages show it.
+  private(set) var running = false
+  /// The chat as its title and menu show it, without what each reply changes.
+  private(set) var about: ChatConversation?
+  private var replying: Bool { conversation?.status == "running" }
+  /// Nothing in it can change now: a reply is being written, or Studio can't be reached.
+  private(set) var locked = false
   private(set) var state: State
-  private(set) var rows: [ChatRow] = []
+  private(set) var rows: [ChatRow] = [] { didSet { if rows.isEmpty != empty { empty = rows.isEmpty } } }
+  private(set) var empty = true
   private(set) var queued: [ChatMessage] = []
   /// Shown from this device while Studio can't be reached, to read and not to change.
-  private(set) var kept = false
+  private(set) var kept = false { didSet { settle() } }
   /// The items the chat has made, oldest first, as the viewer steps through them.
   private(set) var results: [Int] = []
   /// Replies that came since the chat was last read: the first, and how many.
@@ -85,9 +93,18 @@ final class ChatThread {
   var isNew: Bool { id == "new" }
   /// Where a message, or the first shown after it, is drawn.
   func place(of message: Int) -> Int? { rows.first { $0.id >= message }?.place }
-  var running: Bool { conversation?.status == "running" }
-  var title: String { conversation?.title ?? (isNew ? "New Chat" : "") }
-  var model: ChatModel? { store.model(for: conversation) }
+  var title: String { about?.title ?? (isNew ? "New Chat" : "") }
+  var model: ChatModel? { store.model(for: about) }
+
+  /// Much of the screen watches these, so each is set only as it changes, and in a frame of its own.
+  private func settle() {
+    store.pace { [self] in if running != replying { running = replying } }
+    store.pace { [self] in if (replying || kept) != locked { locked = replying || kept } }
+    guard var about = conversation else { return }
+    (about.updatedAt, about.status, about.waiting, about.unsent) = (0, "", nil, nil)
+    (about.turn, about.preview, about.next, about.error) = (nil, nil, [], nil)
+    if self.about == nil { self.about = about } else { store.pace { [self] in if about != self.about { self.about = about } } }
+  }
 
   // MARK: Reading
 
@@ -189,7 +206,7 @@ final class ChatThread {
         let settles = settling
         let reading = await reader.read(
           ThreadReader.Source(
-            messages: messages, running: running, contextFrom: conversation?.contextFrom, runs: runs, thoughts: thoughts, names: names))
+            messages: messages, running: replying, contextFrom: conversation?.contextFrom, runs: runs, thoughts: thoughts, names: names))
         for job in reading.jobs { _ = store.work.job(job) }
         if queued != reading.queued { queued = reading.queued }
         // The saved message takes the place of the words streamed for it in the same frame.
