@@ -82,6 +82,8 @@ type Access struct {
 	AllModels bool            `json:"allModels"`
 	Models    []string        `json:"models"`
 	Features  map[string]bool `json:"features"`
+	// Off are the features the account's group allows that the person turned off for themselves.
+	Off []string `json:"off,omitempty"`
 }
 
 func (a Account) AllowsModel(model string) bool {
@@ -120,8 +122,13 @@ func scanAccount(row scanner) (Account, error) {
 	admin := a.Role == Administrator
 	a.Access.AllModels = admin || (all != nil && *all)
 	for key := range features {
-		a.Access.Features[key] = (admin || group[key]) && !narrowed[key]
+		allowed := admin || group[key]
+		a.Access.Features[key] = allowed && !narrowed[key]
+		if allowed && narrowed[key] {
+			a.Access.Off = append(a.Access.Off, key)
+		}
 	}
+	slices.Sort(a.Access.Off)
 	return a, nil
 }
 

@@ -181,16 +181,25 @@ export default function Users() {
                 a.id === me.data?.id
                   ? [settings(a)]
                   : [
-                      {
-                        label: "Group",
-                        icon: <Icon of={UsersIcon} />,
-                        items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
-                          label: g.name,
-                          checked: a.groupId === g.id,
-                          onSelect: () =>
-                            change.mutate({ op: "update", id: a.id, account: { groupId: g.id } }),
-                        })),
-                      },
+                      // An administrator has everything, whatever the group.
+                      ...(a.role === "administrator"
+                        ? []
+                        : [
+                            {
+                              label: "Group",
+                              icon: <Icon of={UsersIcon} />,
+                              items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
+                                label: g.name,
+                                checked: a.groupId === g.id,
+                                onSelect: () =>
+                                  change.mutate({
+                                    op: "update",
+                                    id: a.id,
+                                    account: { groupId: g.id },
+                                  }),
+                              })),
+                            },
+                          ]),
                       {
                         label: a.role === "administrator" ? "Make User" : "Make Administrator",
                         icon: <Icon of={Shield} />,

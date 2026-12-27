@@ -223,6 +223,7 @@ export const useSetUncensored = () => {
           access: {
             ...me.access,
             features: { ...me.access.features, uncensoredModels: on },
+            off: on ? [] : ["uncensoredModels"],
           },
         })).rollBack,
     ),
