@@ -1,7 +1,460 @@
+import StudioKit
 import SwiftUI
 
+/// The work waiting, running and failed, with files on their way and how Studio's services are.
 struct ActivityView: View {
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var stopping: Stopping?
+
+  private var queue: Queue { session.queue }
+
   var body: some View {
-    NavigationStack { Unbuilt(title: "Activity", symbol: "list.bullet.rectangle") }
+    NavigationStack {
+      List {
+        notices
+        if !queue.downloads.isEmpty {
+          Section("Downloads") { ForEach(queue.downloads, id: \.id) { DownloadRow(file: $0) } }
+        }
+        ForEach(queue.sections) { QueueSectionView(section: $0, stopping: $stopping) }
+        if queue.loaded { ServicesSection() }
+      }
+      #if os(iOS)
+        .listStyle(.insetGrouped)
+      #endif
+      .animation(.snappy, value: queue.sections)
+      .overlay { placeholder }
+      .refreshable { queue.refresh() }
+      .task {
+        while !Task.isCancelled {
+          await queue.readServices()
+          try? await Task.sleep(for: .seconds(10))
+        }
+      }
+      .navigationTitle("Activity")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        #if os(iOS)
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+          }
+        #endif
+        ToolbarItemGroup(placement: .primaryAction) {
+          if queue.state?.paused == true {
+            Button("Resume", systemImage: "play.fill") { queue.pause(false) }.help("Start Waiting Work Again")
+          } else {
+            Button("Pause", systemImage: "pause.fill") { queue.pause(true) }.help("Hold Waiting Work")
+          }
+          Button("Stop All", systemImage: "stop.fill") { stopping = .all }
+            .disabled(!session.administrator && queue.running == nil && queue.waiting == 0)
+            .help("Stop All")
+        }
+      }
+      .navigationDestination(for: Int.self) { JobView(id: $0) }
+      .confirmationDialog(stopping?.title ?? "", isPresented: $stopping.presence(), titleVisibility: .visible, presenting: stopping) { stop in
+        Button(stop.title, role: .destructive) { stop.run(on: queue) }
+      } message: { stop in
+        Text(stop.message(for: session))
+      }
+    }
+    #if os(macOS)
+      .frame(minWidth: 380, minHeight: 320)
+    #endif
+  }
+
+  @ViewBuilder private var notices: some View {
+    if session.offline {
+      Label("Offline. Activity updates when you reconnect.", systemImage: "icloud.slash").foregroundStyle(.secondary)
+    }
+    if queue.state?.paused == true {
+      HStack {
+        Label("Paused. Resume to start waiting work.", systemImage: "pause.fill")
+        Spacer()
+        Button("Resume") { queue.pause(false) }.buttonStyle(.bordered)
+      }
+    }
+    if queue.state?.held == true {
+      Label("Paused by an administrator.", systemImage: "pause.fill").foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private var placeholder: some View {
+    if queue.isEmpty {
+      if queue.loaded {
+        ContentUnavailableView("No Activity", systemImage: "checkmark.circle", description: Text("Work shows here while it runs."))
+          .allowsHitTesting(false)
+      } else if let problem = queue.problem {
+        LoadFailure(message: problem) { queue.refresh() }
+      } else {
+        ProgressView()
+      }
+    }
+  }
+}
+
+/// What a person is asked about before it stops.
+enum Stopping {
+  case all, run(Int), waiting(Int)
+
+  var title: String {
+    switch self {
+    case .all: "Stop All Generations"
+    case .run: "Stop Run"
+    case .waiting: "Stop Waiting"
+    }
+  }
+
+  func message(for session: Session) -> String {
+    switch self {
+    case .all:
+      (session.administrator ? "Stops waiting and running generations for every account" : "Stops your waiting and running generations")
+        + (session.has(plugin: "dream") ? ", including Dream's" : "") + ". Results already saving are kept."
+    case .run: "This run's waiting and running generations stop. Results already saving are kept."
+    case .waiting: "This run's waiting generations won't start. What's running carries on."
+    }
+  }
+
+  func run(on queue: Queue) {
+    switch self {
+    case .all: queue.stopAll()
+    case .run(let group): queue.stop(group: group)
+    case .waiting(let group): queue.stopWaiting(group: group)
+    }
+  }
+}
+
+// MARK: Sections
+
+private struct QueueSectionView: View {
+  @Environment(Session.self) private var session
+  let section: QueueSection
+  @Binding var stopping: Stopping?
+
+  var body: some View {
+    Section {
+      ForEach(section.runs) { run in
+        if run.total > 1 {
+          RunRows(section: section, run: run, stopping: $stopping)
+        } else {
+          JobRow(entry: run.jobs[0], section: section, run: nil)
+        }
+      }
+      .onMove(perform: moving)
+    } header: {
+      HStack {
+        Text(section.title)
+        Spacer()
+        if section.part == .failed {
+          let groups = section.runs.map(\.group)
+          if section.runs.contains(where: { $0.jobs.contains { $0.job.retryable } }) {
+            Button("Retry All") { session.queue.retryFailed(groups) }
+          }
+          Button("Clear All") { session.queue.clearFailed(groups) }.padding(.leading, 8)
+        }
+      }
+      .font(.subheadline)
+      .textCase(nil)
+    }
+  }
+
+  private var moving: ((IndexSet, Int) -> Void)? {
+    section.part == .waiting && section.runs.count > 1 ? { move(from: $0, to: $1) } : nil
+  }
+
+  private func move(from: IndexSet, to: Int) {
+    let moving = from.flatMap { section.runs[$0].jobs.map(\.id) }
+    if to < section.runs.count {
+      session.queue.move(moving, before: section.runs[to].jobs.map(\.id))
+    } else if let last = section.runs.last {
+      session.queue.move(moving, after: last.jobs.map(\.id))
+    }
+  }
+}
+
+/// A run of several jobs, which opens to show each.
+private struct RunRows: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  let section: QueueSection
+  let run: QueueRun
+  @Binding var stopping: Stopping?
+  @State private var open = true
+
+  var body: some View {
+    DisclosureGroup(isExpanded: $open) {
+      ForEach(run.jobs) { JobRow(entry: $0, section: section, run: run) }
+        .onMove(perform: moving)
+    } label: {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(run.title).font(.subheadline.weight(.medium)).lineLimit(2)
+            Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+          }
+          Spacer(minLength: 0)
+          if run.first.origin != "dream" {
+            if section.part == .waiting {
+              Button(run.held ? "Resume Run" : "Pause Run", systemImage: run.held ? "play.fill" : "pause.fill") {
+                session.queue.pause(group: run.group, !run.held)
+              }
+              .help(run.held ? "Resume Run" : "Pause Run")
+            }
+            if section.part != .failed {
+              Button("Stop Run", systemImage: "stop.fill") { stopping = .run(run.group) }.help("Stop Run")
+            }
+          }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        if !run.heldModels.isEmpty { held }
+      }
+      .contextMenu { menu }
+    }
+  }
+
+  private var detail: String {
+    let model = run.comparison ? "" : session.catalogue.model(run.first.model)?.name ?? ""
+    return [model, "\(run.done) of \(run.total) Done", run.held ? "Paused" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+
+  private var held: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      ForEach(run.heldModels, id: \.model) { held in
+        Text("\(session.catalogue.model(held.model)?.name ?? "A model") failed twice, so the rest wait.")
+          .font(.caption)
+          .foregroundStyle(.red)
+      }
+      HStack {
+        Button("Try Again") { session.queue.retryHeld(group: run.group, switching: false) }
+        Button("Switch Model") { session.queue.retryHeld(group: run.group, switching: true) }
+      }
+      .buttonStyle(.bordered)
+      .controlSize(.small)
+    }
+  }
+
+  @ViewBuilder private var menu: some View {
+    if let origin = run.first.origin(in: session) {
+      Button(origin.title, systemImage: "arrow.up.forward") { router.follow(origin.route) }
+    }
+    if section.part == .waiting {
+      if section.runs.count > 1 {
+        Button("Move to Front", systemImage: "arrow.up.to.line") {
+          session.queue.move(run.jobs.map(\.id), before: section.runs[0].jobs.map(\.id))
+        }
+        Button("Move to Back", systemImage: "arrow.down.to.line") {
+          session.queue.move(run.jobs.map(\.id), after: section.runs.last?.jobs.map(\.id) ?? [])
+        }
+      }
+      SpeedMenu(job: run.first)
+      Button("Stop Waiting", systemImage: "stop", role: .destructive) { stopping = .waiting(run.group) }
+    }
+    if section.part == .failed {
+      Button("Retry Failed", systemImage: "arrow.clockwise") { session.queue.retryFailed([run.group]) }
+        .disabled(!run.jobs.contains { $0.job.retryable })
+      Button("Clear Failed", systemImage: "xmark") { session.queue.clearFailed([run.group]) }
+    }
+  }
+
+  private var moving: ((IndexSet, Int) -> Void)? {
+    section.part == .waiting && run.jobs.count > 1 ? { move(from: $0, to: $1) } : nil
+  }
+
+  private func move(from: IndexSet, to: Int) {
+    let moving = from.map { run.jobs[$0].id }
+    if to < run.jobs.count {
+      session.queue.move(moving, before: [run.jobs[to].id])
+    } else if let last = run.jobs.last {
+      session.queue.move(moving, after: [last.id])
+    }
+  }
+}
+
+/// How waiting images share the GPUs, where their model runs both ways.
+struct SpeedMenu: View {
+  @Environment(Session.self) private var session
+  let job: StoreJob
+
+  var body: some View {
+    if job.status == "queued", job.kind == "image", session.catalogue.model(job.model)?.twoWays == true {
+      Picker(
+        "Speed", systemImage: "gauge.with.dots.needle.67percent",
+        selection: Binding { job.speed ?? "automatic" } set: { session.queue.speed(group: job.groupId, $0) }
+      ) {
+        Text("Automatic").tag("automatic")
+        Text("Full Speed").tag("full-speed")
+        Text("Side by Side").tag("side-by-side")
+      }
+      .pickerStyle(.menu)
+    }
+  }
+}
+
+extension StoreJob {
+  /// Where it was asked for: its chat, comparison, Dream project or Iterate trail.
+  func origin(in session: Session) -> (title: String, route: Route)? {
+    guard let ref = originRef, !ref.isEmpty else { return nil }
+    if ref.hasPrefix("trail:") { return ("Open Iterate", .trail(ref)) }
+    let found: (String, Route)? =
+      switch origin {
+      case "chat": ("Open Chat", .chat(ref))
+      case "compare": Int(ref).map { ("Open Comparison", .comparison($0)) }
+      case "dream": Int(ref).map { ("Open Project", .dreamProject($0)) }
+      default: nil
+      }
+    return found.flatMap { session.offers($0.1) ? $0 : nil }
+  }
+}
+
+// MARK: Services
+
+/// Whether Studio can make things now, and each service's own state for administrators.
+private struct ServicesSection: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  private var active: [HttpapiServiceDiagnostic] {
+    let order = ["images", "videos", "cloud", "text"]
+    return session.queue.services.filter { $0.state != "disabled" }
+      .sorted { order.firstIndex(of: $0.id) ?? 9 < order.firstIndex(of: $1.id) ?? 9 }
+  }
+
+  var body: some View {
+    Section {
+      if session.administrator {
+        ForEach(active, id: \.id) { service in
+          Button {
+            router.sheet = nil
+            router.open(.web(.workers))
+          } label: {
+            row(names[service.id] ?? service.id, state(service), colour(service))
+          }
+          .buttonStyle(.plain)
+          .accessibilityHint("Opens Workers")
+        }
+      } else if !active.isEmpty {
+        row("Studio", overall.0, overall.1)
+      }
+    } header: {
+      if !active.isEmpty { Text("Services").font(.subheadline).textCase(nil) }
+    }
+  }
+
+  private var names: [String: String] { ["images": "Images", "videos": "Videos", "cloud": "Cloud", "text": "Text"] }
+
+  private func row(_ name: String, _ state: String, _ colour: Color) -> some View {
+    LabeledContent {
+      Text(state)
+    } label: {
+      Label { Text(name) } icon: { Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(colour) }
+    }
+  }
+
+  private func state(_ service: HttpapiServiceDiagnostic) -> String {
+    let serving = service.state == "ready" || service.state == "configured"
+    let word =
+      if service.paused == true { "Paused" } else if serving && service.running + service.queued > 0 { "Busy" } else if serving
+        && service.loading > 0
+      { "Loading" } else {
+        switch service.state {
+        case "configured", "ready": "Idle"
+        case "failed": "Failed"
+        case "offline": "Offline"
+        case "unavailable": "Stopped"
+        default: service.state.capitalized
+        }
+      }
+    return service.queued > 0 ? "\(word) · \(service.queued) Waiting" : word
+  }
+
+  private func colour(_ service: HttpapiServiceDiagnostic) -> Color {
+    if service.paused == true { return .orange }
+    return switch service.state {
+    case "configured", "ready": .green
+    case "failed", "offline": .red
+    default: .gray
+    }
+  }
+
+  private var overall: (String, Color) {
+    if active.contains(where: { $0.state == "failed" || $0.state == "offline" }) { return ("Unavailable", .red) }
+    if active.allSatisfy({ $0.paused == true }) { return ("Paused", .orange) }
+    if active.contains(where: { $0.running + $0.queued > 0 }) { return ("Busy", .green) }
+    return (active.contains { $0.loading > 0 } ? "Loading" : "Ready", .green)
+  }
+}
+
+// MARK: Downloads
+
+/// A file coming onto Radiance's disks, or moving between them.
+private struct DownloadRow: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+  @Environment(\.openURL) private var openURL
+  let file: LibraryTitledDownload
+
+  private var moving: Bool { ["queued", "downloading", "copied", "checking"].contains(file.state) }
+  private var stopped: Bool { file.state == "cancelled" && file.from == nil }
+  private var share: Double { Double(file.received) / Double(max(1, file.total ?? 1)) }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Text(file.title ?? (file.name as NSString).deletingPathExtension).font(.subheadline).lineLimit(1)
+          Spacer()
+          Text(state).font(.caption).monospacedDigit().foregroundStyle(file.state == "failed" ? .red : .secondary)
+        }
+        if file.state != "done" { ProgressView(value: min(1, share)) }
+        Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+      }
+      Group {
+        if moving {
+          Button("Stop", systemImage: "stop.fill") { session.queue.stopDownload(file.id) }
+        } else {
+          if file.state == "done" {
+            if file.from == nil {
+              Button("Review", systemImage: "checkmark.seal") {
+                router.sheet = nil
+                router.open(.web(file.directory == "models" ? .models : .loras))
+              }
+            }
+          } else {
+            if let page = file.page.flatMap(URL.init) { Button("Open Source Page", systemImage: "safari") { openURL(page) } }
+            Button(stopped ? "Resume" : "Retry", systemImage: stopped ? "play.fill" : "arrow.clockwise") { session.queue.again(file) }
+          }
+          Button(stopped ? "Discard" : "Clear", systemImage: stopped ? "trash" : "xmark") { session.queue.stopDownload(file.id) }
+        }
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+    }
+  }
+
+  private var state: String {
+    if file.reconnecting == true { return "Reconnecting" }
+    return switch file.state {
+    case "downloading": share.formatted(.percent.precision(.fractionLength(0)))
+    case "checking": "Checking"
+    case "copied": "Finishing"
+    case "cancelled": "Stopped"
+    case "done": "Done"
+    case "failed": "Failed"
+    case "queued": "Waiting"
+    default: file.state.capitalized
+    }
+  }
+
+  private var detail: String {
+    if file.state == "failed" { return file.from == nil ? "Couldn't download this." : "Couldn't move this." }
+    var parts = ["\(file.received.formatted(.byteCount(style: .file))) of \((file.total ?? 0).formatted(.byteCount(style: .file)))"]
+    if file.state == "downloading", let rate = file.rate, rate > 0 {
+      parts.append("\(rate.formatted(.byteCount(style: .file)))/s")
+      if let total = file.total { parts.append("\(about(Double(total - file.received) / Double(rate))) Left") }
+    }
+    if file.from != nil, let to = file.modelDir { parts.append("To \(to)") }
+    return parts.joined(separator: " · ")
   }
 }

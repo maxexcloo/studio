@@ -99,6 +99,14 @@ enum Sheet: Identifiable, Hashable {
   case report(Int)
 
   var id: Self { self }
+
+  /// Whether the Mac shows it in a window of its own.
+  var hasWindow: Bool {
+    switch self {
+    case .composer, .activity: true
+    default: false
+    }
+  }
 }
 
 /// What a new chat opens holding.
@@ -125,5 +133,8 @@ enum ComposerStart: Hashable {
 /// One of Studio's own web pages, shown inside the app.
 enum WebPage: String, Hashable {
   case administration = "/administration"
+  case loras = "/administration/loras"
+  case models = "/administration/models"
   case setup = "/setup"
+  case workers = "/administration/workers"
 }
