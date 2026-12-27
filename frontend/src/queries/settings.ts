@@ -17,6 +17,7 @@ import {
   settingsQueries,
 } from "../data/core";
 import { adopt } from "../lib/account";
+import { appPath } from "../lib/link";
 import { disablePush } from "../pwa/push";
 import { optimistic, queryClient, shared } from "./client";
 
@@ -25,9 +26,6 @@ type Me = StudioResponse<"GET /api/me">;
 const SIGN_IN = "sign-in";
 /** Where this tab was before single sign-on, which returns to the app's root. */
 export const DESTINATION = "studio-sign-in-destination";
-/** A path in this app, so a link cannot send anyone elsewhere. */
-export const appPath = (p: string | undefined) =>
-  p !== undefined && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : undefined;
 const returnToDestination = () => {
   const to = appPath(sessionStorage.getItem(DESTINATION) ?? undefined);
   sessionStorage.removeItem(DESTINATION);
