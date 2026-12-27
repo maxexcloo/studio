@@ -24,6 +24,7 @@ import { NothingYet } from "../gallery/nothing-yet";
 import { useSettingChoices } from "../settings/sections/config-choices";
 import { DefaultRows } from "../settings/sections/default-rows";
 import { Placed } from "../settings/sections/plugins";
+import { confirmRestart, movesTo } from "../shell/restart";
 import { Step, type StepProps } from "./step";
 
 const SIGN_IN: Record<string, [name: string, hint: string]> = {
@@ -179,19 +180,29 @@ export function AccountStep(props: StepProps) {
   return (
     <Step
       title="Your Account"
-      hint="You administer this Studio. Personalise your display name or adjust how people reach and sign in to Studio — every setting can change later in Administration."
+      hint="You administer this Studio. Adjust how people reach and sign in to it — every setting can change later in Administration."
       direction={props.direction}
       action="Continue"
       onAction={props.next}
     >
       <Group title="Administrator">
-        <EditableRow
-          label="Display Name"
-          hint="Shown across Studio and in shared work."
-          value={me.data?.name ?? ""}
-          pending={rename.isPending}
-          onSave={saveName}
-        />
+        {/* Someone who signs in with a password is shown by their username. */}
+        <Show
+          when={!me.data?.password}
+          fallback={
+            <Row label="Username" hint="You sign in with it. Change it later in Settings.">
+              <span class="text-sm text-muted">{me.data?.name}</span>
+            </Row>
+          }
+        >
+          <EditableRow
+            label="Display Name"
+            hint="Shown across Studio and in shared work. Change it later from Administration › Upkeep › Set Up Studio."
+            value={me.data?.name ?? ""}
+            pending={rename.isPending}
+            onSave={saveName}
+          />
+        </Show>
         <Row label="Access" hint="Full access to Studio's settings, models, plugins and accounts.">
           <span class="text-sm text-muted">Administrator</span>
         </Row>
@@ -366,12 +377,17 @@ export function PluginsStep(props: StepProps) {
   const apply = useApplySettings();
   const waiting = () => !!settings.data?.some((s) => s.restart);
   const hasAgentSettings = () => !!settings.data?.some((s) => s.key.startsWith("agent."));
-  const next = async () => {
-    if (!waiting()) return props.next();
+  const restart = async () => {
     await apply.mutate();
     props.next();
     // The pages and events of the plugins that now run load with the page.
     setTimeout(() => location.reload());
+  };
+  const next = () => {
+    if (!waiting()) return props.next();
+    const go = () => void restart().catch(reportError);
+    if (movesTo(settings.data)) confirmRestart(settings.data, go);
+    else go();
   };
   return (
     <Step
@@ -381,7 +397,7 @@ export function PluginsStep(props: StepProps) {
       back={props.back}
       action={waiting() ? "Restart & Continue" : "Continue"}
       pending={apply.isPending}
-      onAction={() => void next().catch(reportError)}
+      onAction={next}
       onSkip={waiting() ? props.next : undefined}
     >
       <Placed section="plugins" />

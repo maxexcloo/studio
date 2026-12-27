@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
@@ -93,6 +94,11 @@ func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin
 		name, _ := value.(string)
 		if !config.ValidEnvName(name) {
 			return nil, plugin.Refuse(http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable(key))
+		}
+	}
+	if text, _ := value.(string); key == "server.public-url" && text != "" {
+		if value, ok = origin(text); !ok {
+			return nil, plugin.Refuse(http.StatusBadRequest, "Give the whole address and nothing after it, such as https://studio.example.org")
 		}
 	}
 	candidateStored := maps.Clone(stored)
@@ -322,12 +328,56 @@ func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account stor
 }
 
 // restart restarts Studio for an administrator, applying changed settings.
-func (a API) restart(_ context.Context, account store.Account, _ plugin.None) (plugin.None, error) {
+func (a API) restart(ctx context.Context, account store.Account, _ plugin.None) (plugin.None, error) {
 	if err := administrators(account); err != nil {
+		return plugin.None{}, err
+	}
+	if err := a.starts(ctx); err != nil {
 		return plugin.None{}, err
 	}
 	go a.Settings.Restart()
 	return plugin.None{}, nil
+}
+
+// starts refuses a restart that Studio wouldn't come back from, saying what its settings lack.
+func (a API) starts(ctx context.Context) error {
+	s := a.Settings
+	stored, err := a.DB.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	// studio.yaml as it is now, which may have been edited since Studio read it.
+	file, err := config.Read(s.File.Path())
+	var cfg config.Config
+	if err == nil {
+		cfg, err = file.Resolve(s.List, stored)
+	}
+	if err == nil && s.Check != nil {
+		err = s.Check(cfg, "")
+	}
+	// A plugin whose key is unset waits for it rather than stopping Studio.
+	if _, waits := errors.AsType[*plugin.EnvError](err); err == nil || waits {
+		return nil
+	}
+	return plugin.Refuse(http.StatusConflict, "Studio can't restart until this is set right: "+err.Error())
+}
+
+// origin is an address as browsers name it in their requests, which must match Studio's own.
+func origin(address string) (string, bool) {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" {
+		return "", false
+	}
+	host := strings.ToLower(u.Host)
+	switch u.Scheme {
+	case "http":
+		host = strings.TrimSuffix(host, ":80")
+	case "https":
+		host = strings.TrimSuffix(host, ":443")
+	default:
+		return "", false
+	}
+	return u.Scheme + "://" + strings.TrimSuffix(host, ":"), true
 }
 
 func indexSetting(list []config.Setting, key string) int {
