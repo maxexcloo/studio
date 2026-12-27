@@ -11,6 +11,9 @@ final class Session {
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 
+  /// Iterate's sessions, and the steps being made in them.
+  @ObservationIgnored private(set) lazy var iterate = IterateStore(session: self)
+
   @ObservationIgnored private(set) lazy var library = Library(session: self)
   @ObservationIgnored private(set) lazy var maker = CharacterMaker(session: self)
   /// The chats, and what every chat draws on.
@@ -26,7 +29,9 @@ final class Session {
   /// What went wrong with something the person asked for, shown once.
   var problem: String?
   /// What the person's last action began, shown for a moment over any screen.
-  var notice: String?
+  var notice: String? { didSet { noticed += 1 } }
+  /// Counts notices, as the same words can come twice.
+  private(set) var noticed = 0
 
   @ObservationIgnored var ended: () -> Void = {}
   @ObservationIgnored private var listeners: [UUID: (StudioEvent) -> Void] = [:]

@@ -1,3 +1,4 @@
+import StudioKit
 import SwiftUI
 
 /// What stands in for a screen that couldn't load.
@@ -67,12 +68,20 @@ func copy(_ text: String) {
 }
 
 extension View {
-  /// A screen's main button, whose white text reads on the accent in light and dark: the dark accent is too bright under it.
-  @ViewBuilder func prominent(glass: Bool = true) -> some View {
+  /// A screen's main button, in the account's accent.
+  func prominent(glass: Bool = true) -> some View { modifier(Prominent(glass: glass)) }
+}
+
+private struct Prominent: ViewModifier {
+  let glass: Bool
+  @AppStorage("appearance.accent") private var accent = "studio"
+
+  func body(content: Content) -> some View {
+    let fill = StoreAccent(rawValue: accent).fill
     if glass {
-      buttonStyle(.glassProminent).tint(Color(.accentFill))
+      content.buttonStyle(.glassProminent).tint(fill)
     } else {
-      buttonStyle(.borderedProminent).tint(Color(.accentFill))
+      content.buttonStyle(.borderedProminent).tint(fill)
     }
   }
 }

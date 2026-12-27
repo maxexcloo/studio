@@ -104,19 +104,12 @@ enum Sheet: Identifiable, Hashable {
   case collections([Int])
   case notes(Int)
   case report(Int)
+  case comparison(CompareStart)
   case character(CharacterStart)
   /// A LoRA's strengths, compared.
   case strengths(String)
 
   var id: Self { self }
-
-  /// Whether the Mac shows it in a window of its own.
-  var hasWindow: Bool {
-    switch self {
-    case .composer, .activity: true
-    default: false
-    }
-  }
 }
 
 /// What a new chat opens holding.

@@ -332,6 +332,206 @@ final class StudioTests: XCTestCase {
     keep("notification-opened")
   }
 
+  /// Saves and applies a recipe and a stack of LoRAs, swaps an earlier draft back and runs again.
+  func testKeepingChoices() {
+    open()
+    create("A tram crossing a bridge")
+    app.descendants(matching: .any)["model"].firstMatch.tap()
+    app.buttons["Save as Recipe"].firstMatch.tap()
+    app.alerts.buttons["Save"].firstMatch.tap()
+    let recipe = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fixture' AND NOT label CONTAINS 'Ready'")).firstMatch
+    XCTAssert(app.staticTexts["Recipes"].waitForExistence(timeout: 5))
+    keep("recipe")
+    recipe.tap()
+    pause()
+    keep("recipe-applied")
+    reach("Add LoRA…").tap()
+    pause(2)
+    keep("loras")
+    let adapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'adapter'"))
+    if !adapter.firstMatch.isSelected { adapter.element(boundBy: adapter.count - 1).tap() }
+    app.buttons["Save Stack"].firstMatch.tap()
+    app.alerts.buttons["Save"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Stacks"].waitForExistence(timeout: 5))
+    keep("stack")
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    keep("stack-added")
+    app.buttons["generate"].firstMatch.tap()
+    if app.staticTexts["Prompt enhanced"].waitForExistence(timeout: 5) { app.buttons["generate"].firstMatch.tap() }
+    pause(1)
+    keep("run-again")
+    if app.buttons["Run Again"].firstMatch.exists {
+      app.buttons["Run Again"].firstMatch.tap()
+      XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch.waitForExistence(timeout: 5))
+    }
+    if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
+    // Its words must differ from the draft's for the draft to be kept.
+    app.collectionViews["gallery"].cells.matching(NSPredicate(format: "NOT label CONTAINS[c] 'deterministic'")).firstMatch.tap()
+    app.buttons["Recreate"].firstMatch.tap()
+    pause(2)
+    app.buttons["Recent"].firstMatch.tap()
+    XCTAssert(app.staticTexts["Earlier Drafts"].waitForExistence(timeout: 5))
+    keep("earlier")
+    app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'deterministic'")).firstMatch.tap()
+    pause()
+    keep("earlier-back")
+    XCTAssert((app.descendants(matching: .any)["prompt"].firstMatch.value as? String ?? "").contains("deterministic"))
+  }
+
+  /// Brings a reference in from Photos, then from Files.
+  func testBringingReferences() {
+    open()
+    create("A tram crossing a bridge")
+    // Going to a picker and back puts the keyboard away.
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.buttons["Add Image to Edit"].firstMatch.tap()
+    pause(2)
+    keep("reference")
+    app.staticTexts["Photos"].firstMatch.tap()
+    pause(4)
+    keep("reference-photos")
+    app.images.matching(NSPredicate(format: "identifier CONTAINS 'PXG'")).firstMatch.tap()
+    XCTAssert(app.buttons["Change Image to Edit"].firstMatch.waitForExistence(timeout: 15))
+    pause(2)
+    keep("reference-brought")
+    app.buttons["Change Image to Edit"].firstMatch.tap()
+    app.buttons["Files"].firstMatch.tap()
+    pause(4)
+    keep("reference-files")
+    app.buttons["Browse"].firstMatch.tap()
+    pause(2)
+    app.cells.matching(NSPredicate(format: "label CONTAINS[c] 'tram-reference'")).firstMatch.tap()
+    pause(4)
+    keep("reference-file-brought")
+    XCTAssert(app.buttons["generate"].firstMatch.isEnabled)
+  }
+
+  /// Makes a video, then speech.
+  func testMakingVideoAndAudio() {
+    open()
+    for kind in ["Video", "Audio"] {
+      create("fixture:wait A tram crosses a bridge", as: kind)
+      keep("create-" + kind.lowercased())
+      if kind == "Audio" {
+        let style = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Style' OR placeholderValue BEGINSWITH 'Genre'")).firstMatch
+        style.tap()
+        style.typeText("slow piano")
+      }
+      pause()
+      keep("create-" + kind.lowercased() + "-lower")
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      app.buttons["generate"].firstMatch.tap()
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
+      pause(3)
+      if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() }
+    }
+    keep("made-video-audio")
+  }
+
+  /// Drags a waiting run above another.
+  func testReordering() async throws {
+    open()
+    try await make("fixture:wait First")
+    for name in ["Second", "Third", "Fourth"] { try await make("fixture:wait \(name)") }
+    pause(2)
+    app.buttons["Activity"].firstMatch.tap()
+    let second = app.staticTexts["fixture:wait Second"].firstMatch
+    let fourth = app.staticTexts["fixture:wait Fourth"].firstMatch
+    XCTAssert(fourth.waitForExistence(timeout: 5))
+    XCTAssertLessThan(second.frame.minY, fourth.frame.minY)
+    keep("queue")
+    fourth.press(forDuration: 0.45, thenDragTo: second, withVelocity: .slow, thenHoldForDuration: 0.5)
+    pause(2)
+    keep("queue-moved")
+    XCTAssertLessThan(fourth.frame.minY, second.frame.minY)
+    app.buttons["Stop All"].firstMatch.tap()
+    app.buttons["Stop All Generations"].firstMatch.tap()
+    XCTAssert(second.waitForNonExistence(timeout: 10))
+  }
+
+  /// Keeps Create beside iPad's gallery through two runs, while an item opens and closes.
+  func testCreatePanel() {
+    open()
+    let gallery = app.collectionViews["gallery"]
+    create("A tram crossing a bridge")
+    keep("panel")
+    XCTAssert(gallery.cells.firstMatch.isHittable)
+    for _ in 0..<2 {
+      app.buttons["generate"].firstMatch.tap()
+      let making = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Making'")).firstMatch
+      if !making.waitForExistence(timeout: 4) {
+        app.buttons["generate"].firstMatch.tap()
+        XCTAssert(making.waitForExistence(timeout: 5))
+      }
+      pause(3)
+    }
+    keep("panel-ran")
+    gallery.cells.element(boundBy: 1).tap()
+    pause(2)
+    keep("panel-viewer")
+    app.buttons["BackButton"].firstMatch.tap()
+    pause()
+    app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'xmark'} OR identifier == 'xmark'")).firstMatch.tap()
+    pause()
+    XCTAssertFalse(app.buttons["generate"].exists)
+    keep("panel-closed")
+  }
+
+  /// Create opens on its first tap, however soon after launch it comes.
+  func testCreateOpensAtOnce() {
+    open()
+    var lost: [Int] = []
+    for round in 0..<8 {
+      app.terminate()
+      app.launch()
+      XCTAssert(app.buttons["Create"].firstMatch.waitForExistence(timeout: 10))
+      if round % 2 == 1 { pause(1.5) }
+      app.buttons["Create"].firstMatch.tap()
+      if !app.descendants(matching: .any)["prompt"].firstMatch.waitForExistence(timeout: 4) { lost.append(round) }
+    }
+    XCTAssertEqual(lost, [])
+  }
+
+  /// Takes the draft to a comparison.
+  func testComparingFromCreate() {
+    open()
+    create("A tram crossing a bridge")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    reach("Compare…").tap()
+    pause(3)
+    keep("compare-from-create")
+    XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'tram' OR label CONTAINS 'tram'")).firstMatch.exists)
+  }
+
+  /// Opens Create afresh with a prompt.
+  private func create(_ prompt: String, as kind: String = "Image") {
+    app.buttons["Create"].firstMatch.tap()
+    let field = app.descendants(matching: .any)["prompt"].firstMatch
+    XCTAssert(field.waitForExistence(timeout: 5))
+    app.segmentedControls.buttons[kind].firstMatch.tap()
+    if app.buttons["Clear"].firstMatch.isEnabled { app.buttons["Clear"].firstMatch.tap() }
+    field.tap()
+    field.typeText(prompt)
+    pause()
+  }
+
+  /// Scrolls the composer until a button shows.
+  private func reach(_ button: String) -> XCUIElement {
+    let found = app.buttons[button].firstMatch
+    for _ in 0..<4 where !found.isHittable { app.swipeUp() }
+    return found
+  }
+
   private func make(_ prompt: String, run: String = UUID().uuidString) async throws {
     var request = URLRequest(url: URL(string: Self.server + "/api/jobs")!)
     request.httpMethod = "POST"

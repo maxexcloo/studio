@@ -7,19 +7,6 @@ struct Shell: View {
   @Environment(Router.self) private var router
   @Environment(\.scenePhase) private var phase
 
-  #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-  #endif
-
-  /// The Mac's Create and Activity have windows and iPad's Create a panel, so they never show as sheets.
-  private var sheet: Binding<Sheet?> {
-    #if os(macOS)
-      Binding { router.sheet?.hasWindow == true ? nil : router.sheet } set: { router.sheet = $0 }
-    #else
-      Binding { if sizeClass != .compact, case .composer = router.sheet { nil } else { router.sheet } } set: { router.sheet = $0 }
-    #endif
-  }
-
   var body: some View {
     @Bindable var router = router
     TabView(selection: $router.place) {
@@ -30,11 +17,20 @@ struct Shell: View {
       }
     }
     .tabViewStyle(.sidebarAdaptable)
+    #if MEASURE
+      // `-meter-comparison 3` or `-meter-trail <session>` opens the screen to measure.
+      .task {
+        let defaults = UserDefaults.standard
+        let comparison = defaults.integer(forKey: "meter-comparison")
+        if comparison > 0 { router.open(.comparison(comparison)) }
+        if let trail = defaults.string(forKey: "meter-trail") { router.open(.trail(trail)) }
+      }
+    #endif
     .createAccessory(shown: !router.full)
     .onStudioEvents(session.account.events, signedOut: { session.ended() }) { session.receive($0) }
     .onOpenURL { session.follow($0) }
     .onChange(of: phase, initial: true) { if phase == .active { session.notifications.seen() } }
-    .sheet(item: sheet) { sheet in
+    .sheet(item: $router.sheet) { sheet in
       SheetView(sheet: sheet)
         .readableSheet()
         .environment(session)
@@ -62,16 +58,18 @@ struct Shell: View {
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-      content.onChange(of: router.sheet, initial: true) {
-        switch router.sheet {
-        case .activity: openWindow(id: "activity")
-        case .composer(let start):
-          // Create alone brings back the draft as it was left.
-          if start != .blank { router.composing = (UUID(), start) }
-          openWindow(id: "create")
-        default: return
+      content.onAppear {
+        router.elsewhere = { sheet in
+          switch sheet {
+          case .activity: openWindow(id: "activity")
+          case .composer(let start):
+            // Create alone brings back the draft as it was left.
+            if start != .blank { router.composing = (UUID(), start) }
+            openWindow(id: "create")
+          default: return false
+          }
+          return true
         }
-        router.sheet = nil
       }
     }
   }
@@ -90,19 +88,26 @@ struct Shell: View {
         .inspector(isPresented: $router.creating) {
           ComposerView(start: router.composing.start) { router.creating = false }
             .id(router.composing.id)
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
             .inspectorColumnWidth(min: 340, ideal: 390, max: 520)
         }
-        .onChange(of: router.sheet) {
-          guard sizeClass != .compact, case .composer(let start) = router.sheet else { return }
-          if start != .blank { router.composing = (UUID(), start) }
-          router.sheet = nil
-          router.creating = true
-        }
-        .onChange(of: sizeClass) {
-          // A window made narrow has no room beside it, so Create carries on as a sheet.
-          guard sizeClass == .compact, router.creating else { return }
-          router.creating = false
-          router.sheet = .composer(.blank)
+        .onChange(of: sizeClass, initial: true) {
+          guard sizeClass != .compact else {
+            router.elsewhere = nil
+            // A window made narrow has no room beside it, so Create carries on as a sheet.
+            if router.creating {
+              router.creating = false
+              router.sheet = .composer(.blank)
+            }
+            return
+          }
+          router.elsewhere = { sheet in
+            guard case .composer(let start) = sheet else { return false }
+            if start != .blank { router.composing = (UUID(), start) }
+            router.creating = true
+            return true
+          }
         }
     }
   }
@@ -124,7 +129,7 @@ struct NoticeBanner: View {
         .controlSize(.large)
         .accessibilityHint("Opens Activity")
         .transition(.move(edge: .top).combined(with: .opacity))
-        .task(id: notice) {
+        .task(id: session.noticed) {
           AccessibilityNotification.Announcement(notice).post()
           guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
           session.notice = nil
@@ -133,7 +138,7 @@ struct NoticeBanner: View {
     }
     .padding(.top, 8)
     .animation(.snappy, value: session.notice)
-    .sensoryFeedback(.success, trigger: session.notice) { $1 != nil }
+    .sensoryFeedback(.success, trigger: session.noticed) { _, _ in session.notice != nil }
   }
 }
 
@@ -186,6 +191,7 @@ private struct SheetView: View {
     case .collections(let ids): CollectionPicker(ids: ids)
     case .notes(let id): NotesEditor(id: id)
     case .report(let id): ReportView(id: id)
+    case .comparison(let start): CompareSetup(start: start)
     case .character(let start): CharacterWizard(start: start)
     case .strengths(let id): StrengthTest(id: id)
     }
