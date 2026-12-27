@@ -25,12 +25,27 @@ final class AppModel {
       open(StudioAccount(saved))
     } else {
       phase = .signedOut(notice: nil)
+      #if DEBUG
+        // `-connect <address>` opens a single-user Studio, for trying the app without typing.
+        if let server = UserDefaults.standard.string(forKey: "connect").flatMap(StudioServer.init) {
+          do { try await signIn(to: server, with: .thisComputer) } catch { phase = .signedOut(notice: "\(error)") }
+        }
+      #endif
     }
   }
 
   func signIn(to server: StudioServer, with credentials: Credentials) async throws {
     let saved = try await StudioClient(server: server).signIn(credentials)
-    try await SessionStore().save(saved)
+    do {
+      try await SessionStore().save(saved)
+    } catch let error as NSError {
+      // A Mac build signed without a team has no Keychain of its own, so a debug one forgets on quitting.
+      #if DEBUG && os(macOS)
+        guard error.code == Int(errSecMissingEntitlement) else { throw error }
+      #else
+        throw error
+      #endif
+    }
     address = server.url.absoluteString
     UserDefaults.standard.set(address, forKey: "server")
     open(StudioAccount(saved))

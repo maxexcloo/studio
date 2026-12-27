@@ -37,6 +37,9 @@ struct GalleryView: View {
         .onDisappear { if selection != nil { router.immersed = false } }
       #endif
       .toolbar { toolbar(list) }
+      #if os(macOS)
+        .toolbar(removing: query.similar.isEmpty && query.ids.isEmpty ? .title : nil)
+      #endif
       .searchable(text: $search, prompt: "Search \(query.kind.title)")
       #if os(iOS)
         .searchToolbarBehavior(.minimize)
@@ -172,7 +175,9 @@ struct GalleryView: View {
     } label: {
       HStack(spacing: 4) {
         Text(title).font(.headline)
-        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+        #if os(iOS)
+          Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+        #endif
       }
       .foregroundStyle(.primary)
     }
