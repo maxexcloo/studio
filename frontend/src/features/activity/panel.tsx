@@ -260,7 +260,7 @@ export default function QueuePanel(props: { close: () => void }) {
                             <Button
                               variant="ghost"
                               size="sm"
-                              class="gap-1 px-1.5 text-xs"
+                              class="gap-1.5 px-1.5 text-xs"
                               onClick={() => retry.mutate(undefined)}
                             >
                               <Icon of={RotateCw} class="size-3.5" />
@@ -270,7 +270,7 @@ export default function QueuePanel(props: { close: () => void }) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            class="gap-1 px-1.5 text-xs"
+                            class="gap-1.5 px-1.5 text-xs"
                             onClick={() =>
                               confirmAction({
                                 title: "Clear Failed",
