@@ -132,7 +132,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"collect, uncollect, rename_collection and delete_collection: the collection's name."},
 "name":{"type":"string","description":"rename_collection and rename_view: the new name."},
 "view":{"type":"string","description":"save_view, rename_view and delete_view: the view's name; saving replaces a view of that name."},
-"filters":{"type":"object","description":"save_view: search's filter arguments to keep."},
+"filters":{"type":"object","description":"save_view: search's filter arguments to keep, without set, from or until."},
 "set":{"type":"integer","minimum":1,"description":"set: the result set."},
 "pinned":{"type":"boolean","description":"set: pin or unpin the set."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
@@ -417,6 +417,9 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 		}
 		ms := day.UnixMilli()
 		*target = &ms
+	}
+	if filter.Collection != "" && !slices.ContainsFunc(collections, func(c store.Collection) bool { return c.ID == filter.Collection }) {
+		return filter, invalid("the collection " + args.View + " was saved in is deleted")
 	}
 	if !filter.Valid(s.enabled("compare")) {
 		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
@@ -854,6 +857,16 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	filter, err := s.filter(search, views, collections)
 	if err != nil {
 		return nil, err
+	}
+	// The gallery opens on one of these at a time.
+	opens := 0
+	for _, on := range []bool{filter.Collection != "", filter.Review != "", filter.Imported, filter.Uploads} {
+		if on {
+			opens++
+		}
+	}
+	if search.Set > 0 || search.From != "" || search.Until != "" || filter.Review != "" && filter.Review != "archived" || opens > 1 {
+		return nil, invalid("save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads")
 	}
 	if view.Filters, err = json.Marshal(filter); err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ import {
   clearFilters,
   FACETS,
   narrowedWithEntry,
+  setTransient,
   SORTS,
   transient,
   viewIsOrigin,
@@ -140,9 +141,14 @@ export const activeCount = (c: Choices) =>
 export const narrowed = (kind: Kind) =>
   !!activeCount(choices(kind)) || !!choices(kind).q.trim() || narrowedWithEntry(kind);
 
-/** The current filters, sort and Imported or Uploads view in a saved view's stored form. */
+/** The current view, filters and sort in a saved view's stored form; Review, a deck, is never saved. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
+  collection: c.view.startsWith("collection:") ? c.view.slice(11) : undefined,
+  review: c.view === "archived" ? "archived" : undefined,
+  chats: c.view === "chats" || undefined,
+  comparisons: c.view === "comparisons" || undefined,
+  folded: c.view === "runs" || undefined,
   q: c.q || undefined,
   verdict: c.view === "liked" ? "star" : c.view === "disliked" ? "hide" : c.rating || undefined,
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
@@ -162,15 +168,23 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   minDuration: kind === "video" ? span(c.length).min : undefined,
   maxDuration: kind === "video" ? span(c.length).max : undefined,
 });
-/** Applies a saved view's filters and sort to the gallery. */
+/** The gallery view a saved view opens on; Dream, Liked and the like are stored as filters of All. */
+const viewOf = (f: StoreGalleryFilterInput) => {
+  if (f.collection) return `collection:${f.collection}`;
+  if (f.review === "archived") return "archived";
+  if (f.chats) return "chats";
+  if (f.comparisons) return "comparisons";
+  if (f.folded) return "runs";
+  return f.uploads ? "uploads" : f.imported ? "imported" : "all";
+};
+/** Applies a saved view's own view, filters and sort to the gallery. */
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
-  const uploads = !!f.uploads;
-  const imported = !!f.imported;
+  setTransient(kind, {});
   choose(kind, { view: "all" });
   clearFilters(kind);
   choose(kind, {
-    view: uploads ? "uploads" : imported ? "imported" : "all",
+    view: viewOf(f),
     saved: view.id,
     sort: SORTS.flat().find((s) => s.value === f.sort)?.value ?? "newest",
     q: f.q ?? "",

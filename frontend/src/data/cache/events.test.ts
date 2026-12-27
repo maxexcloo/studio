@@ -356,12 +356,14 @@ test("media changes refresh gallery facets once they settle", () => {
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {
   const client = seed([{}, { collection: "a" }, { collection: "b" }], pages([[media(1)]]));
   client.setQueryData(keys.collections, []);
+  client.setQueryData(keys.views, []);
   send(client, {
     payload: { count: 1, id: "a", name: "A" },
     type: "gallery.collection.saved",
   });
   const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
   expect(stale(keys.collections)).toBe(true);
+  expect(stale(keys.views)).toBe(true);
   expect(stale(keys.media({ collection: "a" }))).toBe(true);
   expect(stale(keys.media({ collection: "b" }))).toBe(false);
   expect(stale(keys.media({}))).toBe(false);

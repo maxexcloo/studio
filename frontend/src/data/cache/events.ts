@@ -190,9 +190,11 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "gallery.collection.saved":
     case "gallery.collection.deleted": {
-      // Counts and names live in the list; a changed membership changes that collection's media.
+      // Counts and names live in the list; a changed membership changes that collection's media, and
+      // the counts of the views saved in it.
       const { id } = event.payload;
       invalidate(client, { queryKey: keys.collections });
+      invalidate(client, { queryKey: keys.views });
       invalidate(client, {
         predicate: ({ queryKey }) =>
           queryKey[0] === keys.mediaLists[0] &&
