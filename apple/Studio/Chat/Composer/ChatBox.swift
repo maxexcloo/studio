@@ -169,6 +169,36 @@ final class ChatBox {
     }
   }
 
+  /// Attaches the pictures and files copied.
+  func paste() {
+    var found: [() throws -> URL] = []
+    #if os(iOS)
+      let board = UIPasteboard.general
+      for (at, provider) in board.itemProviders.enumerated() {
+        // Asking the clipboard for the data itself is what brings up Allow Paste.
+        // Only a file has a name; words without one belong in the message.
+        let kinds = [UTType.image, .pdf] + (provider.suggestedName == nil ? [] : [.text, .json, .xml, .yaml])
+        guard let type = kinds.lazy.compactMap({ kind in
+          provider.registeredContentTypes(conformingTo: kind).first { $0.preferredFilenameExtension != nil }
+        }).first, let data = board.data(forPasteboardType: type.identifier, inItemSet: IndexSet(integer: at))?.first
+        else { continue }
+        let name = "\(provider.suggestedName ?? "Pasted").\(type.preferredFilenameExtension ?? "png")"
+        found.append { try BroughtFile(data, name: name.replacing("/", with: "-")).url }
+      }
+    #else
+      let board = NSPasteboard.general
+      if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+        found = files.map { file in { file } }
+      } else if let tiff = NSImage(pasteboard: board)?.tiffRepresentation,
+        let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+      {
+        found = [{ try BroughtFile(data, name: "Pasted.png").url }]
+      }
+    #endif
+    if found.isEmpty { session.notice = "The Clipboard Has No Image or File" }
+    for file in found { Task { await session.perform { await attach(try file()) } } }
+  }
+
   func attach(_ dropped: [ChatDrop]) {
     for one in dropped {
       switch one {
@@ -332,6 +362,16 @@ private nonisolated struct PickedFile: Transferable {
 
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(importedContentType: .image) { Self(url: try BroughtFile(copying: $0.file).url) }
+  }
+}
+
+/// What pasting on a chat attaches. Words are the message's own.
+nonisolated struct ChatPaste: Transferable {
+  let file: URL
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(importedContentType: .image) { Self(file: try BroughtFile(copying: $0.file).url) }
+    FileRepresentation(importedContentType: .pdf) { Self(file: try BroughtFile(copying: $0.file).url) }
   }
 }
 

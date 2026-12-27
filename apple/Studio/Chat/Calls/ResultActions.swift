@@ -1,6 +1,11 @@
 import StudioKit
 import SwiftUI
 
+extension ItemMenuRows {
+  /// What a chat leaves out of an item's menu: itself, and New Character…, whose own here can keep them in the chat.
+  static let inChat: Set<String> = ["Chat About This", "New Character…"]
+}
+
 /// What can be done with one of a card's results, in view beneath them; everything else is under More.
 struct ResultActions<Rows: View>: View {
   @Environment(ChatStore.self) private var store
@@ -74,7 +79,7 @@ private struct ItemActions<Rows: View>: View {
 
   private var more: some View {
     Menu("More", systemImage: "ellipsis") {
-      ItemMenu(item: item, delete: { sheets.deletingItem = item.id }) { rows } making: { NewCharacterButton(item: item) }
+      ItemMenu(item: item, delete: { sheets.deletingItem = item.id }, without: ItemMenuRows.inChat) { rows } making: { NewCharacterButton(item: item) }
     }
     .labelStyle(.iconOnly)
     .buttonStyle(MessageButton())

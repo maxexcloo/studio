@@ -59,8 +59,11 @@ private struct SaidView: View {
         HStack(spacing: 0) {
           if let versions = message.versions { VersionSteps(versions: versions) }
           if message.content?.isEmpty == false { CopyButton { message.content ?? "" } }
-          Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
-            .labelStyle(.iconOnly).buttonStyle(MessageButton()).modifier(Locks())
+          Group {
+            Button("Retry", systemImage: "arrow.clockwise") { Task { await thread?.regenerate(message: message.id) } }
+            Button("Edit", systemImage: "pencil") { thread?.editing = message.id }
+          }
+          .labelStyle(.iconOnly).buttonStyle(MessageButton()).modifier(Locks())
           Menu("Message Menu", systemImage: "ellipsis") { SaidMenu(message: message) }
             .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(MessageButton()).fixedSize()
         }
@@ -278,10 +281,46 @@ struct ThoughtView: View {
       .buttonStyle(.plain)
       .accessibilityValue(open ? "Expanded" : "Collapsed")
       if open {
-        Text(text).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).padding(.leading, 12)
+        Unfolded(text: { text }, follows: seconds == nil) { Text(text).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled) }
+          .padding(.leading, 12)
           .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) }
       }
     }
+  }
+}
+
+/// Long words opened in a chat, which scroll by themselves past a part of the screen, with Copy in their corner.
+struct Unfolded<Content: View>: View {
+  /// What Copy takes.
+  let text: () -> String
+  /// Keeps to the end as words come, until scrolled up.
+  var follows = false
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    AtMost(height: 320) {
+      ScrollView {
+        content.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 40)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .defaultScrollAnchor(follows ? .bottom : .top)
+    }
+    .frame(minHeight: 36, alignment: .top)
+    .overlay(alignment: .topTrailing) { CopyButton(text: text) }
+  }
+}
+
+/// As tall as its view asks to be, up to a limit.
+private struct AtMost: Layout {
+  let height: Double
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let size = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+    return CGSize(width: size.width, height: min(size.height, height))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }
 
@@ -296,7 +335,7 @@ private struct ReplyFooter: View {
 
   var body: some View {
     FlowLayout(spacing: 0) {
-      if let name = reply.message.stats.flatMap({ store.model($0.model)?.name }) {
+      if let name = reply.message.stats.flatMap({ store.model($0.model)?.name ?? session.catalogue.model($0.model)?.name }) {
         Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160).fixedSize().padding(.trailing, 8).frame(minHeight: 36)
       }
       CopyButton { thread?.words(ofTurn: reply.message.turn) ?? "" }
@@ -348,6 +387,7 @@ extension ChatStats {
       parts.append("\(speed.formatted(.number.precision(.fractionLength(speed < 10 ? 1 : 0)))) tok/s")
     }
     if let firstTokenMs, firstTokenMs > 0 { parts.append("\(took(firstTokenMs)) to first") }
+    if let firstAnswerMs, firstAnswerMs > 0 { parts.append("\(took(firstAnswerMs)) to answer") }
     if durationMs > 0 { parts.append(took(durationMs)) }
     return parts.joined(separator: " · ")
   }

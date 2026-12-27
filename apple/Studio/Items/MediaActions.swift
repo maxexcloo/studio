@@ -169,6 +169,8 @@ struct ItemMenu<Opening: View, Making: View>: View {
 
   let item: StoreMedia
   var delete: () -> Void
+  /// The titles of rows the screen leaves out.
+  var without: Set<String> = []
   /// The screen's own rows, such as Select and Iterate's Continue From Here.
   @ViewBuilder var opening: Opening
   @ViewBuilder var making: Making
@@ -177,11 +179,15 @@ struct ItemMenu<Opening: View, Making: View>: View {
     let rows = ItemMenuRows(item: item, session: session, delete: delete)
     Section { opening }
     Section {
-      MenuRows(rows: rows.making)
+      MenuRows(rows: kept(rows.making))
       making
     }
-    MenuGroups(groups: Array(rows.groups.dropFirst()))
+    MenuGroups(groups: rows.groups.dropFirst().map { MenuGroup(rows: kept($0.rows)) })
   }
+}
+
+extension ItemMenu {
+  private func kept(_ rows: [MenuRow]) -> [MenuRow] { without.isEmpty ? rows : rows.filter { !without.contains($0.title) } }
 }
 
 extension ItemMenu where Opening == EmptyView, Making == EmptyView {
