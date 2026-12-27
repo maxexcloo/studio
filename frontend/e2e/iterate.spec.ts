@@ -327,7 +327,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await row(page, name).dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.getByText(`Iterate: ${name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Session: ${name}`, { exact: true })).toBeVisible();
   await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
@@ -427,7 +427,7 @@ test("Another browser follows the trail a step was just added to @shared", async
 
 test("A picture's Animate menu says why Animate couldn't run @shared", async ({ page }) => {
   // The reply names a failure per item only when Radiance's writer fails, which the fake doesn't.
-  // Both paths fail alike: Review Prompt, a shared preference other specs may change, picks one.
+  // Both paths fail alike: Check Prompt, a shared preference other specs may change, picks one.
   await page.route(/\/api\/plugins\/chat\/animate(\/prompts)?$/, (route) =>
     route.fulfill({ json: { prompts: [{ id: 1, error: "The motion writer failed" }], jobs: [] } }),
   );
@@ -456,8 +456,8 @@ test("A clip animated from a step's Animate menu shows in that step", async ({ p
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`)).toHaveCount(1);
   await animate(page, step);
-  // Review Prompt, a shared preference, may hold the motion prompt for Run.
-  const review = page.getByRole("dialog", { name: "Review Prompt" });
+  // Check Prompt, a shared preference, may hold the motion prompt for Run.
+  const review = page.getByRole("dialog", { name: "Check Prompt" });
   const clip = step.getByRole("link", { name: /\(Video\)$/ });
   await expect(review.or(clip)).toBeVisible();
   if (await review.isVisible())

@@ -25,10 +25,7 @@ export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (view: () => DeckView) =>
   useQuery(() => ({
     ...dreamQueries.cards(view()),
-    select: (r) =>
-      view().status === "discarded"
-        ? (r.cards ?? [])
-        : (r.cards ?? []).filter((c) => c.status === "ready"),
+    select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
 /** What the deck's ready cards differ by, for its Filters. */
 export const useDeckFacets = (view: () => DeckView) =>

@@ -38,7 +38,7 @@ import { useIsUnread } from "./unread";
 
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
- * thread header (which counts the chat's results): Select, its Project row from `useProjectMenu`,
+ * thread header (which counts the chat's results): Select, its Dream Project row from `useProjectMenu`,
  * organising, its link, export, public link and gallery, then Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(

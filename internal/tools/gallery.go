@@ -141,7 +141,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
 "upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
 			Description: "Update gallery items (ratings, upscale choice, issue reports, viewed/review state, titles, notes, video frames/edits), join videos into one, and manage collections, saved views, or result sets."},
-		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
+		"review": {Title: "Look at Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
 		"delete_media": {Title: "Delete Media", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteMedia, InputSchema: plugin.Schema(galleryIDs, `"ids"`),

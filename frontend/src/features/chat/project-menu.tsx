@@ -8,7 +8,7 @@ import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 
 /**
- * Each chat's Project row: the project whose brief its replies keep to, chosen from the account's
+ * Each chat's Dream Project row: the project whose brief its replies keep to, chosen from the account's
  * projects, then a row that opens it. Nothing while Dream is off or there is no project.
  */
 export function useProjectMenu(): (chat: string) => MenuItem[] {
@@ -25,14 +25,14 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
       ? chats.data.find((c) => c.chatId === chat)?.projectId
       : undefined;
     const row = choice(
-      "Project",
+      "Dream Project",
       <Icon of={FolderKanban} />,
       [{ label: "None", value: 0 }, ...list.map((p) => ({ label: p.name, value: p.id }))],
       current ?? 0,
       (project) => attach.mutate({ chat, project: project || undefined }),
     );
     const open = {
-      label: "Open Project",
+      label: "Open Dream Project",
       icon: <Icon of={ArrowUpRight} />,
       onSelect: () => navigate(`/dream-settings/projects?project=${current}`),
     };

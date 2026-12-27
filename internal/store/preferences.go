@@ -69,7 +69,7 @@ type Preferences struct {
 	SeenVideos *int64 `json:"seenVideos,omitempty"`
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
-	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
+	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes, to check it before it runs."`
 	// TileActions, TileBadges, TileCaptions and TileDifferences are how gallery tiles show their
 	// menu and buttons, their badges, their captions and what sets them apart from their run; unset
 	// takes the gallery's default.

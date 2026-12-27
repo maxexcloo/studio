@@ -56,7 +56,7 @@ export function DreamDeck() {
   let showing: DreamCard[] = [];
   let order = "";
   const shown = createMemo(() => {
-    const nextOrder = `${prefs.status}:${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
+    const nextOrder = `${prefs.sort}:${prefs.sort === "mixed" ? prefs.seed : ""}`;
     if (nextOrder !== order) {
       showing = [];
       order = nextOrder;

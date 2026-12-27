@@ -92,7 +92,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       .filter(Boolean);
     return lines.length > 1 ? lines : [text.trim()];
   };
-  // The assistant writes the change; with Review Prompt on, or for a video, its
+  // The assistant writes the change; with Check Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
@@ -129,7 +129,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     });
   };
   // An edit the assistant writes runs on the Edit menu's model, keeping the image, or a clip's on a
-  // video model that takes it; with Review Prompt on, its proposal opens for review first.
+  // video model that takes it; with Check Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk, now = false) => {
     const model = writer();
     const generationModel = m.kind === "video" ? clipEditor(m) : choices.editModel(m);

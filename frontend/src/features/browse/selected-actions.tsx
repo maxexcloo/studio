@@ -26,7 +26,7 @@ export function SelectedActions(props: {
   /** Add to Collection's rows for all of them together. */
   collections: () => MenuItem[];
   hides: () => Hideable[];
-  /** Add to Project's row, none while Dream is off. */
+  /** Add to Dream Project's row, none while Dream is off. */
   project: MenuItem[];
   onDone: () => void;
 }) {

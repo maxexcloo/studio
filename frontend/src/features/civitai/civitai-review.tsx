@@ -121,7 +121,6 @@ export function CivitaiReview(props: {
         <Recipe
           item={c.item}
           mine={props.mine}
-          handoff={props.handoff}
           onModel={(id, version, name) => {
             close();
             props.onModel(id, version, name);

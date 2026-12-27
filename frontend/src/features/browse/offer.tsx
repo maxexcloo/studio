@@ -39,7 +39,7 @@ export type Offer = {
   first: ExternalAction[];
   /** Extra making actions moved to ⋯ when the bar's four-button budget is full. */
   overflow?: ExternalAction[];
-  /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Project in a tile's menu. */
+  /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Dream Project in a tile's menu. */
   imports?: ExternalAction[];
   /** Listings it opens, such as a model's More Images: a part of their own after the first. */
   more?: ExternalAction[];
@@ -55,7 +55,7 @@ export type Offer = {
   feeds?: MenuItem[];
   hides: Hideable[];
   usePrompt?: () => void;
-  /** Add to Project's row, none while Dream is off. */
+  /** Add to Dream Project's row, none while Dream is off. */
   project?: MenuItem[];
   /** Where it leads: the creator's or place's listing, then its page on the site. */
   goTo: MenuItem[];

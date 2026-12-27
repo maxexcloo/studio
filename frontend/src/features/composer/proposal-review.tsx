@@ -266,7 +266,7 @@ function ReviewStrip() {
         fallback={
           <div class="flex items-center gap-1.5 text-xs text-muted">
             <Spinner class="size-3.5" />
-            <span class="min-w-0 flex-1 truncate">Reviewing prompt…</span>
+            <span class="min-w-0 flex-1 truncate">Checking prompt…</span>
             <Button
               variant="ghost"
               size="sm"
@@ -282,7 +282,7 @@ function ReviewStrip() {
       >
         <div
           role="group"
-          aria-label="Prompt Review"
+          aria-label="Prompt Suggestions"
           class="flex flex-wrap items-center gap-1.5 text-xs text-muted"
         >
           <For each={loras()} keyed={(l) => l.name}>

@@ -7,7 +7,7 @@ import type { useReviewFirst } from "../viewer/change";
 
 /** The box that has the assistant's prompt shown before it runs, in every menu whose actions write one. */
 export const reviewRow = (review: ReturnType<typeof useReviewFirst>): MenuItem => ({
-  label: "Review Prompt First",
+  label: "Check Prompt First",
   icon: <Icon of={ScanText} />,
   checked: review.first(),
   toggle: true,

@@ -11,7 +11,6 @@ export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 31));
 /** What the deck shows, remembered across visits: images, no filters, mixed. */
 export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
   kind: "image",
-  status: "",
   aspect: "",
   family: "",
   format: "",
@@ -26,11 +25,9 @@ export const [prefs, savePrefs] = persisted<DeckView>("dream:deck", {
 // First visit or upgrade from an older saved state: persist one seed and keep Dream on Images or Videos.
 if (!prefs.seed) savePrefs({ seed: randomSeed() });
 if (!prefs.kind) savePrefs({ kind: "image" });
-if (prefs.status === undefined) savePrefs({ status: "" });
 
 /** The deck's filters, all off. */
 export const NO_FILTERS = {
-  status: "",
   aspect: "",
   family: "",
   format: "",
@@ -43,9 +40,8 @@ export const NO_FILTERS = {
 
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>
-  [p.status, p.aspect, p.family, p.format, p.length, p.lora, p.source, p.model, p.project].filter(
-    Boolean,
-  ).length;
+  [p.aspect, p.family, p.format, p.length, p.lora, p.source, p.model, p.project].filter(Boolean)
+    .length;
 
 const mediaMatchesAspect = (w: number, h: number, aspect: string) => {
   if (w <= 0 || h <= 0) return false;
@@ -68,7 +64,7 @@ const mediaMatchesLength = (kind: string, duration: number, length: string) => {
 export const fits = (card: DreamCard) => {
   const media = (card.jobs ?? []).flatMap((j) => j.media ?? []);
   return (
-    (prefs.status === "discarded" ? card.status === "decided" : card.status === "ready") &&
+    card.status === "ready" &&
     (!prefs.kind || card.kind === prefs.kind) &&
     (!prefs.format || card.format === prefs.format) &&
     (!prefs.source || card.sourceGroup === prefs.source) &&

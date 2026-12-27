@@ -92,7 +92,7 @@ export const FillProgress = () => (
         <Progress label="Details Read" value={(100 * done()) / rows.list.length} />
       </div>
       <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        Review Details
+        Check Details
       </Button>
     </div>
   </Show>

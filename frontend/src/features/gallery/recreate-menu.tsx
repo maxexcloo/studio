@@ -71,9 +71,9 @@ export function useRecreateSettings() {
 }
 
 /**
- * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
+ * An item's Recreate menu: Count and Check Prompt First; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (More Like This, and Run Again with Same
- * Seed, each on any model, and Run With Recipe) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
+ * Seed, each on any model, and Run With Recipe) and the composer's (Compare Seeds, Recreate in Composer, Recreate With AI, Use LoRAs
  * in Composer).
  */
 export function useRecreateMenu(ctx: {
@@ -220,7 +220,7 @@ export function useRecreateMenu(ctx: {
       ...(hasPlugin(me, "compare") && m.kind === "image"
         ? [
             {
-              label: "Compare in Composer",
+              label: "Compare Seeds",
               description: "Compares it on three seeds.",
               icon: icon(Blend),
               disabled: !m.prompt,
