@@ -383,6 +383,9 @@ extension RandomAccessCollection {
       column?.tile()
     }
 
+    // macOS counts the app's sidebar again here, which would start the blur under the toolbar partway across.
+    override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
+
     @objc private func slid() {
       let change = offset - last
       last = offset
