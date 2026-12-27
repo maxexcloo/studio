@@ -1,8 +1,10 @@
 package gallery
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -27,7 +29,20 @@ func (s *Service) Described(ctx context.Context, account int64, filter store.Gal
 	if err != nil || len(ids) == 0 {
 		return nil, false, err
 	}
-	query, err := s.queries.get(text, func() ([]float32, error) { return s.embedText(ctx, text) })
+	reads, err := s.readsPictures(ctx, account, ids, vectors)
+	if errors.Is(err, radiance.ErrHeld) {
+		return nil, true, nil
+	}
+	if err != nil || !reads {
+		return nil, false, err
+	}
+	query, err := s.queries.get(text, func() ([]float32, error) {
+		read, err := s.embedTexts(ctx, []string{text})
+		if err != nil {
+			return nil, err
+		}
+		return read[0], nil
+	})
 	if errors.Is(err, radiance.ErrHeld) {
 		return nil, true, nil
 	}
@@ -53,6 +68,62 @@ func (s *Service) Described(ctx context.Context, account int64, filter store.Gal
 	return rank(query, ids, vectors, keep, maxDescribed, stands(query, vectors)), false, nil
 }
 
+// knownItems is how many items' own words test whether the model reads text and pictures alike.
+const knownItems = 12
+
+// readsPictures reports whether the embedding model puts text and pictures in one space, as only then
+// can a search find by meaning: the captions (or prompts) of most of a spread of an account's items
+// must land nearer their own item than nine tenths of the rest. By chance one in ten would. It is
+// asked once per account, and taken as no while too few items have words.
+func (s *Service) readsPictures(ctx context.Context, account int64, ids []int64, vectors [][]float32) (bool, error) {
+	if reads, ok := s.reads.Load(account); ok {
+		return reads.(bool), nil
+	}
+	at := map[int64]int{}
+	var spread []int64
+	for i := 0; i < len(ids); i += max(1, len(ids)/(4*knownItems)) {
+		at[ids[i]] = i
+		spread = append(spread, ids[i])
+	}
+	items, err := s.db.Gallery(ctx, account, store.GalleryFilter{IDs: spread, Chosen: true}, nil, len(spread))
+	if err != nil {
+		return false, err
+	}
+	var texts []string
+	var own []int
+	for _, item := range items {
+		if text := strings.TrimSpace(cmp.Or(item.Caption, item.Prompt)); text != "" && len(texts) < knownItems {
+			texts, own = append(texts, radiance.Truncate(text, 300)), append(own, at[item.ID])
+		}
+	}
+	if len(texts) < knownItems {
+		return false, nil
+	}
+	read, err := s.embedTexts(ctx, texts)
+	if err != nil {
+		return false, err
+	}
+	right := 0
+	for i, text := range read {
+		if len(vectors[own[i]]) != len(text) {
+			continue
+		}
+		mine, nearer := dot(vectors[own[i]], text), 0
+		for _, vector := range vectors {
+			if len(vector) == len(text) && dot(vector, text) > mine {
+				nearer++
+			}
+		}
+		if nearer*10 < len(vectors) {
+			right++
+		}
+	}
+	reads := right*2 > knownItems
+	slog.Info("Search by meaning tested the embedding model", "model", s.embedding, "right", right, "of", knownItems, "works", reads)
+	s.reads.Store(account, reads)
+	return reads, nil
+}
+
 // stands reports whether a score stands out from how alike the account's items are to query. A model
 // scores even unrelated pictures well above zero, by an amount that is its own, so no fixed score
 // would do. The spread is that of the lower half, which a gallery full of matches doesn't widen, and
@@ -73,19 +144,23 @@ func stands(query []float32, vectors [][]float32) func(float32) bool {
 	return func(score float32) bool { return score > least }
 }
 
-// embedText is a search's unit vector.
-func (s *Service) embedText(ctx context.Context, text string) ([]float32, error) {
+// embedTexts are the texts' unit vectors.
+func (s *Service) embedTexts(ctx context.Context, texts []string) ([][]float32, error) {
 	var vectors [][]float64
 	err := s.background.Now(ctx, s.embedding, func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		vectors, err = s.radiance.Embed(ctx, s.embedding, []string{text})
+		vectors, err = s.radiance.Embed(ctx, s.embedding, texts)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return unit(vectors[0]), nil
+	out := make([][]float32, len(vectors))
+	for i, vector := range vectors {
+		out[i] = unit(vector)
+	}
+	return out, nil
 }
 
 // queryCache keeps the vectors of the latest searches.

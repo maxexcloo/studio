@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -15,15 +16,33 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// reader embeds every search as the same vector, counting them.
+// reader embeds a desert's caption as its picture, if it reads pictures, and any other text as rain,
+// counting the searches.
 type reader struct {
 	Radiance
+	blind bool
 	asked int
 }
 
-func (r *reader) Embed(context.Context, string, []string) ([][]float64, error) {
-	r.asked++
-	return [][]float64{{1, 0}}, nil
+func (r *reader) Embed(_ context.Context, _ string, texts []string) ([][]float64, error) {
+	out := make([][]float64, len(texts))
+	for i, text := range texts {
+		out[i] = []float64{1, 0, 0}
+		var n int
+		if _, err := fmt.Sscanf(text, "Desert %d", &n); err == nil && !r.blind {
+			out[i] = desert(n)
+		}
+	}
+	if len(texts) == 1 {
+		r.asked++
+	}
+	return out, nil
+}
+
+// desert is the nth picture of a desert, each a little different.
+func desert(n int) []float64 {
+	at := float64(n) * 0.03
+	return []float64{0.1 + float64(n%4)*0.02, math.Cos(at), math.Sin(at)}
 }
 
 // A search by meaning lists what its words don't find, closest first, within the other filters and
@@ -58,13 +77,13 @@ func TestSearchFindsByMeaning(t *testing.T) {
 		}
 		return item.ID
 	}
-	add("Rain on a window", "image", 1, 0)
-	near := add("Umbrellas", "image", 0.6, 0.8)
-	nearer := add("Wet road", "image", 0.8, 0.6)
-	add("Storm", "video", 0.9, 0.43)
+	add("Rain on a window", "image", 1, 0, 0)
+	near := add("Umbrellas", "image", 0.6, 0.8, 0)
+	nearer := add("Wet road", "image", 0.8, 0.6, 0)
+	add("Storm", "video", 0.9, 0.43, 0)
 	// Most of a gallery has nothing to do with a search, though the model scores it above zero.
-	for i := range 12 {
-		add(fmt.Sprintf("Desert %d", i), "image", 0.1+float32(i%4)*0.02, 0.99)
+	for i := range 40 {
+		add(fmt.Sprintf("Desert %d", i), "image", unit(desert(i))...)
 	}
 
 	filter := store.GalleryFilter{Kind: "image", Search: "rain"}
@@ -79,5 +98,10 @@ func TestSearchFindsByMeaning(t *testing.T) {
 	}
 	if model.asked != 1 {
 		t.Fatalf("read the same search %d times", model.asked)
+	}
+	// A model that puts text and pictures apart leaves only the words' matches.
+	s = New(db, nil, &reader{blind: true}, background, hub, config.Models{Embedding: "embedder"}, config.Background{Embeddings: true}, nil)
+	if found, pending, err := s.Described(ctx, a.ID, filter); err != nil || pending || len(found) != 0 {
+		t.Fatalf("with a model blind to pictures: %v %v %v", found, pending, err)
 	}
 }

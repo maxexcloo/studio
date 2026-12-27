@@ -62,6 +62,8 @@ type Service struct {
 	ready      chan struct{}
 	vectors    *vectorCache
 	queries    queryCache
+	// reads holds, by account, whether the embedding model proved to read text and pictures alike.
+	reads sync.Map
 	// reported is when a pass last told administrators what is left; unreported marks work since.
 	mu         sync.Mutex
 	reported   time.Time
