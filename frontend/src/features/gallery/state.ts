@@ -22,7 +22,7 @@ export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
 export type Facet = "model" | "family" | "lora" | "aspect" | "size" | "origin" | "tag";
 export const FACETS: Facet[] = ["model", "family", "lora", "aspect", "size", "origin", "tag"];
-export type Sort = "newest" | "oldest" | "starred" | "shuffle";
+export type Sort = "newest" | "oldest" | "starred" | "best" | "shuffle";
 export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long" | "extended";
 
@@ -31,7 +31,7 @@ export type Choices = Record<Facet, string[]> & {
   view: string;
   q: string;
   sort: Sort;
-  /** Fixes the order of the Shuffle sort until one is picked again. */
+  /** Fixes the order of Shuffle and Best First until a sort is picked again. */
   seed: string;
   date: DateRange;
   rating: "" | "star" | "neutral" | "hide";
@@ -255,13 +255,14 @@ export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) 
   if (to.view === "all") clearFilters(kind);
 }
 
-// Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
+// Time first, then Best First, Liked First and Shuffle together; the time pair keeps its direction order.
 export const SORTS: SortChoice<Sort>[][] = [
   [
     { value: "newest", label: "Newest First" },
     { value: "oldest", label: "Oldest First" },
   ],
   [
+    { value: "best", label: "Best First" },
     { value: "starred", label: "Liked First" },
     { value: "shuffle", label: "Shuffle" },
   ],

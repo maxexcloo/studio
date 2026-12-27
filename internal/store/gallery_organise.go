@@ -606,6 +606,8 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 type GalleryCounts struct {
 	All      int `json:"all"`
 	Archived int `json:"archived"`
+	// Best reports whether Best First can rank the account's items, which the route fills in.
+	Best bool `json:"best"`
 	// Chats is how many tiles the Chats view lists: one per chat.
 	Chats   int `json:"chats"`
 	Civitai int `json:"civitai"`

@@ -18,6 +18,8 @@ export type PickerFilter = {
   /** Fixes Shuffle's order until a sort is picked again. */
   seed: string;
 };
+// Best First is for looking through results, not finding one to use.
+const PICKER_SORTS = SORTS.map((g) => g.filter((s) => s.value !== "best"));
 export const fresh: PickerFilter = {
   source: "gallery",
   kind: "image",
@@ -142,7 +144,7 @@ export function PickerBar(props: {
         sort={
           <Show when={media()}>
             <SortMenu
-              groups={SORTS}
+              groups={PICKER_SORTS}
               value={props.filters.sort}
               fallback={fresh.sort}
               onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}

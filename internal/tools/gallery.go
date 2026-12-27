@@ -70,6 +70,11 @@ func (s services) searchSchema() json.RawMessage {
 	if s.enabled("compare") {
 		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
 	}
+	sorts, bestDesc := `"newest","oldest","liked","shuffle"`, ""
+	if s.Gallery.FindsSimilar() {
+		sorts += `,"best"`
+		bestDesc = " best puts what looks most like the user's likes and least like their dislikes first, once they have rated enough."
+	}
 	return plugin.Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
 "kind":{"enum":["image","video","audio"],"description":"Only images, videos or audio."},
@@ -93,7 +98,7 @@ func (s services) searchSchema() json.RawMessage {
 "days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
 "min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
 "max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
-"sort":{"enum":["newest","oldest","liked","shuffle"],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed."},
+"sort":{"enum":[`+sorts+`],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed.`+bestDesc+`"},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},

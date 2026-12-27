@@ -27,7 +27,9 @@ var migrations, _ = fs.Sub(embedded, "migrations")
 type Store struct {
 	read, write *sql.DB
 	shuffles    *recent[[]int64]
-	facets      *recent[revised[GalleryFacets]]
+	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
+	RankBest func(ctx context.Context, account int64, ids []int64) ([]int64, error)
+	facets   *recent[revised[GalleryFacets]]
 	// names counts rebuilds of library_names, which facets group by.
 	names atomic.Int64
 	// samples holds how requests ran until KeepSamples writes them.

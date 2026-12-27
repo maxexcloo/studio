@@ -2,8 +2,8 @@ package store
 
 import "slices"
 
-// GallerySorts are the gallery orders a filter may ask for; shuffle uses Seed.
-var GallerySorts = []string{"", "newest", "oldest", "starred", "shuffle"}
+// GallerySorts are the gallery orders a filter may ask for; shuffle needs Seed, and best keeps its order for one.
+var GallerySorts = []string{"", "newest", "oldest", "starred", "best", "shuffle"}
 
 // Valid reports whether a filter names known values within their limits. The comparison filter
 // needs the Compare plugin, so compare says whether it is enabled.

@@ -236,6 +236,29 @@ func (s *Store) RetryDescriptions(ctx context.Context) error {
 	return err
 }
 
+// Rated lists an account's liked and disliked items that have a vector.
+func (s *Store) Rated(ctx context.Context, account int64) (liked, disliked []int64, err error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id, verdict = 'star' FROM media
+		WHERE account_id = ? AND verdict <> 'neutral' AND embedded = 1 AND hidden = 0 AND (deleted_at IS NOT NULL) = 0`, account)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var like bool
+		if err := rows.Scan(&id, &like); err != nil {
+			return nil, nil, err
+		}
+		if like {
+			liked = append(liked, id)
+		} else {
+			disliked = append(disliked, id)
+		}
+	}
+	return liked, disliked, rows.Err()
+}
+
 // VisibleIDs is the set of an account's items that are not hidden.
 func (s *Store) VisibleIDs(ctx context.Context, account int64) (map[int64]bool, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE account_id = ? AND "+visibleMedia, account)

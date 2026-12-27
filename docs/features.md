@@ -72,7 +72,7 @@ The viewer's **Details** panel shows an item's full version family from original
 ## Decide Between Options
 
 - **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
-- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs.
+- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs. Sort by **Best First** to start with what looks most like your likes and least like your dislikes, with an occasional wildcard; nothing is hidden. It appears once an embedding model is set and you have liked and disliked at least ten items each.
 - **Differences:** toggle in the gallery's View menu to show a short label on each tile describing what sets it apart from the rest of its run.
 
 ## Ask for It in Chat

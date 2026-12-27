@@ -158,6 +158,7 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
     { similar: "9" },
     { "min-duration": "6.5", "max-duration": "11" },
     { seed: "s", sort: "shuffle" },
+    { seed: "s", sort: "best" },
   ];
   const pile: MediaFilter = { "comparison-id": "42" };
   vi.useFakeTimers();
