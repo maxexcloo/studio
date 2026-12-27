@@ -143,7 +143,15 @@ func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool
 	var account Account
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
+		var deleted bool
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM deleted_accounts WHERE subject_hash=?)", TokenHash(subject)).Scan(&deleted)
+		if err != nil {
+			return err
+		}
+		if deleted {
+			return sql.ErrNoRows
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
 			VALUES (?,?,CASE WHEN ? THEN 'administrator' ELSE 'user' END,(SELECT group_id FROM account_defaults))
 			ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject WHERE accounts.deleted=0 AND accounts.disabled=0
 			RETURNING id`, subject, name, subject == "local").Scan(&id)
