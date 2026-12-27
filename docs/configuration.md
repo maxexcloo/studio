@@ -144,6 +144,12 @@ Smoke Test and MediaBench (for image and video models) work out of the box. For 
 | ----------------------- | ------- | --- | ------------------------------------------------------------------------- |
 | `library.adapter-paths` | —       | No  | Map of adapter ID to LoRA file path, for adapters Radiance does not list. |
 
+### Safety
+
+| Setting             | Default | App | Purpose                                                                                                                                                                           |
+| ------------------- | ------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `safety.words-file` | —       | No  | File changing the words of the check that refuses sexual work plainly naming someone under 18, relative to `studio.yaml` ([Words Studio Refuses](setup.md#words-studio-refuses)). |
+
 ## Plugins
 
 Every plugin has a `plugins.<name>.enabled` switch (editable in Administration › Plugins). A plugin enabled by default stays off if a plugin it depends on (`Needs`) is turned off.

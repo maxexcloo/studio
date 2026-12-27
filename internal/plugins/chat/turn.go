@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -736,6 +737,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
+	asked, err := withhold(records)
+	if err != nil {
+		return nil, err
+	}
 	steering, err := s.tasteSeeded(ctx, account, "chats", seededFor("taste:"+c.ID))
 	if err != nil {
 		return nil, err
@@ -846,6 +851,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return nil, err
 		}
 		for _, m := range steered {
+			if asked = m.Content; safety.Refused(asked) {
+				return nil, safety.ErrRefused
+			}
 			if model.Capabilities.ImageInput {
 				if m.ChatMessage.Images, err = s.ImageURLs(ctx, account, m.Images); err != nil {
 					return nil, err
@@ -1017,11 +1025,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-			asked := ctx
+			replying := ctx
 			if c.Thinking != "" && model.Capabilities.Reasoning {
-				asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+				replying = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 			}
-			asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+			replying = radiance.WithMaxTokens(radiance.WithThinking(replying, func(text string) {
 				reasoned = true
 				piece()
 				thinking.add(text)
@@ -1049,12 +1057,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						}
 					}
 				})
-				reply, err = s.chat(asked, c.Model, history, offered, write)
+				reply, err = s.chat(replying, c.Model, history, offered, write)
 				close(done)
 				slow.Wait()
 				s.wait(account, c.ID, "")
 			} else {
-				reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
+				reply, err = s.localReply(replying, account, c, open, held, history, offered, write, &begun)
 				open = open || err == nil
 			}
 			thinking.close()
@@ -1238,7 +1246,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result = map[string]string{"error": errScenes.Error()}
 				} else if unwritten != nil {
 					result = map[string]string{"error": unwritten.Error()}
-				} else if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
+				} else if result, err = s.callTool(ctx, a, c, asked, name, tool, args); err != nil {
 					return nil, err
 				}
 			}
@@ -1393,4 +1401,22 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
+}
+
+// withhold is the person's latest message, or safety.ErrRefused when Studio refuses it; earlier
+// ones it refused are kept from the model.
+func withhold(records []Message) (asked string, err error) {
+	refused := false
+	for i, m := range records {
+		if m.Role != "user" {
+			continue
+		}
+		if asked, refused = m.Content, safety.Refused(m.Content); refused {
+			records[i].Content = "(Studio refused this message.)"
+		}
+	}
+	if refused {
+		return "", safety.ErrRefused
+	}
+	return asked, nil
 }

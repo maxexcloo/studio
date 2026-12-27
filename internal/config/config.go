@@ -11,6 +11,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/maxexcloo/studio/internal/safety"
 )
 
 // Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
@@ -36,6 +39,7 @@ type Config struct {
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside the window, captions and Dream reviews may also load the vision model in place of idle ones."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Administration › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds none."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, templates and guides."`
+	Safety     Safety            `yaml:"safety" doc:"The check that refuses sexual work plainly naming someone under 18; nothing turns it off."`
 	Updates    Updates           `yaml:"updates" doc:"How standalone binaries check for and install new releases; ignored in containers."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Dream, Push, Shares and Taste run unless turned off, the rest once enabled."`
 }
@@ -137,6 +141,10 @@ type Benchmarks struct {
 
 type Library struct {
 	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
+type Safety struct {
+	WordsFile string `yaml:"words-file" doc:"Optional file changing the check's words, relative to this one; see docs/setup.md." example:"safety.yaml"`
 }
 
 type Updates struct {
@@ -346,6 +354,10 @@ func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, edi
 	if err := checkBounds(settings, tree); err != nil {
 		return c, err
 	}
+	// Beside studio.yaml, wherever Studio starts.
+	if words := c.Safety.WordsFile; words != "" && f.Path() != "" && !filepath.IsAbs(words) {
+		c.Safety.WordsFile = filepath.Join(filepath.Dir(f.Path()), words)
+	}
 	return c, c.validate(editingKey)
 }
 
@@ -458,6 +470,9 @@ func (c *Config) validate(editingKey string) error {
 	}
 	if c.Server.PublicURL == "" {
 		c.Server.PublicURL = "http://localhost:" + strconv.Itoa(c.Server.Port)
+	}
+	if _, err := safety.Read(c.Safety.WordsFile); err != nil {
+		return fmt.Errorf("safety.words-file: %w", err)
 	}
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
