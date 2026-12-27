@@ -36,9 +36,11 @@ struct ActivityView: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close", systemImage: "xmark", role: .close) { dismiss() }
-        }
+        #if os(iOS)
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+          }
+        #endif
         ToolbarItemGroup(placement: .primaryAction) {
           if queue.state?.paused == true {
             Button("Resume", systemImage: "play.fill") { queue.pause(false) }.help("Start Waiting Work Again")
@@ -58,7 +60,7 @@ struct ActivityView: View {
       }
     }
     #if os(macOS)
-      .frame(width: 560, height: 640)
+      .frame(minWidth: 380, minHeight: 320)
     #endif
   }
 
@@ -329,7 +331,7 @@ private struct ServicesSection: View {
           } label: {
             row(names[service.id] ?? service.id, state(service), colour(service))
           }
-          .foregroundStyle(.primary)
+          .buttonStyle(.plain)
           .accessibilityHint("Opens Workers")
         }
       } else if !active.isEmpty {
