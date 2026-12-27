@@ -348,9 +348,8 @@ export default function Reddit() {
               posts={posts()}
               scope={`${path()} ${spot().show}`}
               active={!viewing() && !linked() && !reading()}
-              hasMore={!!listing.hasNextPage && !dry()}
+              pages={{ more: listing, paused: !!listing.hasNextPage && dry() }}
               reddit={reddit}
-              onLow={more}
               onUndoReady={(run) => setReviewUndo(() => run)}
               onZoom={(p) => openPost(p)}
               onLeave={() => setReviewing(false)}

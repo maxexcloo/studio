@@ -4,9 +4,9 @@ import type { CivitaiItem } from "../../api/types.gen";
 import { ago, duration } from "../../lib/format";
 import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
-import { Empty, LoadingState } from "../../ui/empty";
 import { hideQuiet, unhide, type Hides } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
+import type { ReviewPages } from "../browse/review-pages";
 import type { Handoff } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
 import { civitaiPromptOf, mediaOffer } from "./civitai-menu";
@@ -22,12 +22,11 @@ export function CivitaiReview(props: {
   items: CivitaiItem[];
   scope: string;
   active: boolean;
-  hasMore: boolean;
+  pages: ReviewPages;
   mine: Mine;
   handoff: Handoff;
   saved: Saved;
   hides: Hides;
-  onLow: () => void;
   onUndoReady: (run?: () => void) => void;
   onZoom: (item: CivitaiItem) => void;
   onModel: (id: number, version: number, name: string) => void;
@@ -73,8 +72,7 @@ export function CivitaiReview(props: {
       items={cards()}
       scope={props.scope}
       active={props.active}
-      empty={props.hasMore ? <LoadingState label="Loading Review" /> : <Empty>All Caught Up</Empty>}
-      onLow={props.onLow}
+      pages={props.pages}
       onTop={(c) => setTop(c?.item)}
       onUndoReady={props.onUndoReady}
       onZoom={(c) => props.onZoom(c.item)}
