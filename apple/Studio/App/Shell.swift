@@ -38,6 +38,9 @@ struct Shell: View {
     }
     #if os(macOS)
       .modifier(OwnWindows())
+      #if MEASURE
+        .onAppear { MeterTour.start(session) }
+      #endif
     #else
       .modifier(CreatePanel())
     #endif

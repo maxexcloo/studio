@@ -513,6 +513,76 @@ final class StudioTests: XCTestCase {
     XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'tram' OR label CONTAINS 'tram'")).firstMatch.exists)
   }
 
+  /// Reports a fault and runs the item again.
+  func testReporting() {
+    open()
+    app.collectionViews["gallery"].cells.element(boundBy: 2).press(forDuration: 1)
+    app.buttons["Report…"].firstMatch.tap()
+    let hands = app.buttons["Hands"].firstMatch
+    XCTAssert(hands.waitForExistence(timeout: 5))
+    pause()
+    hands.tap()
+    keep("report")
+    app.buttons["Fix & Run Again"].firstMatch.tap()
+    XCTAssert(app.buttons["Reported. Running Again"].waitForExistence(timeout: 5))
+    keep("reported")
+  }
+
+  /// Create and the viewer at the largest text size, with every control still named and reachable.
+  func testLargeText() throws {
+    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    open()
+    keep("large-gallery")
+    create("A tram crossing a bridge")
+    keep("large-create")
+    app.buttons["Recent"].firstMatch.tap()
+    pause()
+    app.navigationBars.buttons.firstMatch.tap()
+    pause()
+    app.swipeUp()
+    pause()
+    keep("large-create-lower")
+    app.swipeUp()
+    pause()
+    keep("large-create-foot")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Activity"].firstMatch.tap()
+    pause()
+    keep("large-activity")
+    app.buttons["Close"].firstMatch.tap()
+    app.collectionViews["gallery"].cells.element(boundBy: 0).tap()
+    pause(2)
+    keep("large-viewer")
+  }
+
+  /// Runs the system's accessibility audit over the main screens.
+  func testAudit() throws {
+    open()
+    func audit(_ screen: String) {
+      do {
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .elementDetection, .trait]) { issue in
+          print("measured AUDIT \(screen): \(issue.compactDescription) — \(issue.element?.debugDescription.prefix(160) ?? "")".replacing("\n", with: " "))
+          return true
+        }
+      } catch { print("measured AUDIT \(screen) failed: \(error)") }
+    }
+    audit("gallery")
+    app.buttons["Create"].firstMatch.tap()
+    pause(2)
+    audit("create")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.buttons["Activity"].firstMatch.tap()
+    pause(2)
+    audit("activity")
+    app.buttons["Close"].firstMatch.tap()
+    pause()
+    app.collectionViews["gallery"].cells.element(boundBy: 0).tap()
+    pause(2)
+    audit("viewer")
+  }
+
   /// Opens Create afresh with a prompt.
   private func create(_ prompt: String, as kind: String = "Image") {
     app.buttons["Create"].firstMatch.tap()
