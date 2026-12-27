@@ -112,13 +112,19 @@ struct ViewerView: View {
       } message: {
         Text("This can't be undone.")
       }
-      .focusedSceneValue(\.item, item.map { OpenedItem(item: $0) { deleting = true } })
+      .focusedSceneValue(\.item, item.map { OpenedItem(item: $0, details: { details.toggle() }) { deleting = true } })
       .focusable()
       .focusEffectDisabled()
       .onKeyPress(.leftArrow) { step(-1) }
       .onKeyPress(.rightArrow) { step(1) }
       .onKeyPress("f") { rate(.star) }
       .onKeyPress("x") { rate(.hide) }
+      .onKeyPress("a") { act(.accept) { session.dream.accept([$0.id]) } }
+      .onKeyPress("c") {
+        withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+        return .handled
+      }
+      .onKeyPress("e") { act(.edit) { router.sheet = .change([$0.id], .edit) } }
       .onKeyPress("i") {
         details.toggle()
         return .handled
@@ -184,6 +190,12 @@ struct ViewerView: View {
   private func step(_ by: Int) -> KeyPress.Result {
     guard let current, let index = list.index(of: current), list.items.indices.contains(index + by) else { return .ignored }
     self.current = list.items[index + by].id
+    return .handled
+  }
+
+  private func act(_ action: ItemAction, _ run: (StoreMedia) -> Void) -> KeyPress.Result {
+    guard let item, action.suits(item, in: session) else { return .ignored }
+    run(item)
     return .handled
   }
 

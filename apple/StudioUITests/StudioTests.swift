@@ -428,14 +428,16 @@ final class StudioTests: XCTestCase {
     // The sheet stands over half of iPhone's screen, so it scrolls from its own words.
     let words = app.staticTexts["Prompt"].firstMatch
     let list = words.exists ? words : app.staticTexts["Generation"].firstMatch
+    let run = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Show Run'")).firstMatch
     for name in ["details-middle", "details-origin", "details-file"] {
       let from = list.exists && list.isHittable ? list.coordinate(withNormalizedOffset: .zero) : app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8))
       from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -320)))
       pause()
       keep(name)
-      if app.buttons["Show Run"].firstMatch.exists { break }
+      if run.exists { break }
     }
-    app.buttons["Show Run"].firstMatch.tap()
+    write(app, "details")
+    run.tap()
     pause(2)
     keep("details-run")
     XCTAssert(app.collectionViews["gallery"].waitForExistence(timeout: 5))
@@ -472,7 +474,15 @@ final class StudioTests: XCTestCase {
     if start.exists { start.tap(); pause() }
     keep("shortcuts", of: shortcuts)
     write(shortcuts, "shortcuts")
-    shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label == 'Studio' OR label BEGINSWITH 'Studio,'")).firstMatch.tap()
+    // An app's own actions are under All Shortcuts until it is used from the Library.
+    let own = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label == 'Studio' OR label BEGINSWITH 'Studio,'")).firstMatch
+    if !own.exists {
+      shortcuts.buttons["All Shortcuts"].firstMatch.tap()
+      pause(2)
+      keep("shortcuts-all", of: shortcuts)
+      write(shortcuts, "shortcuts-all")
+    }
+    own.tap()
     pause(2)
     keep("shortcuts-studio", of: shortcuts)
     write(shortcuts, "shortcuts-studio")

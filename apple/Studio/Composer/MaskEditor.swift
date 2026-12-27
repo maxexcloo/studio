@@ -6,6 +6,10 @@ import SwiftUI
 struct MaskEditor: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
+  #if os(iOS)
+    @Environment(\.preferredPencilDoubleTapAction) private var doubleTap
+    @Environment(\.preferredPencilSqueezeAction) private var squeeze
+  #endif
   let composer: Composer
   let id: Int
 
@@ -69,6 +73,11 @@ struct MaskEditor: View {
         Button("Done", role: .confirm) { finish() }.disabled(marks.isEmpty)
       }
     }
+    #if os(iOS)
+      // Pencil's own shortcuts change tool, unless they are turned off in Settings.
+      .onPencilDoubleTap { _ in if doubleTap != .ignore { erases.toggle() } }
+      .onPencilSqueeze { if case .ended = $0, squeeze != .ignore { erases.toggle() } }
+    #endif
     .task { await load() }
   }
 
