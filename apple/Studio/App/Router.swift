@@ -12,8 +12,11 @@ final class Router {
     set { paths[place] = newValue }
   }
 
-  /// Whether an item fills the screen, with its own actions where Create would be.
-  var full: Bool { if case .item = self[place].last { true } else { false } }
+  /// Set by a screen that fills the display while it does, such as Dream's Full Screen.
+  var immersed = false
+
+  /// Whether something fills the screen, with its own actions where Create would be.
+  var full: Bool { if immersed { true } else if case .item = self[place].last { true } else { false } }
 
   /// Opens a route on top of where the person is, so going back returns there.
   func open(_ route: Route) {

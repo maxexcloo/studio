@@ -53,7 +53,7 @@ enum Route: Hashable {
   case gallery(GalleryQuery)
   case item(ItemRoute)
   case dream, dreamProject(Int), taste
-  case chats, chat(String)
+  case chats, chat(String), newChat(ChatStart)
   case browse, civitai, reddit(path: String)
   case library, libraryItem(kind: String, id: String)
   case iterate, trail(String)
@@ -68,7 +68,7 @@ enum Route: Hashable {
     switch self {
     case .dream, .dreamProject: "dream"
     case .taste: "taste"
-    case .chats, .chat: "chat"
+    case .chats, .chat, .newChat: "chat"
     case .civitai: "civitai"
     case .reddit: "reddit"
     case .comparisons, .comparison: "compare"
@@ -81,7 +81,7 @@ enum Route: Hashable {
   var place: Place {
     switch self {
     case .dream, .dreamProject, .taste: .dream
-    case .chats, .chat: .chat
+    case .chats, .chat, .newChat: .chat
     case .browse, .civitai, .reddit: .browse
     case .library, .libraryItem: .library
     default: .gallery
@@ -100,10 +100,25 @@ enum Sheet: Identifiable, Hashable {
   var id: Self { self }
 }
 
-/// What the composer opens with: nothing, or an item to work from.
+/// What a new chat opens holding.
+struct ChatStart: Hashable {
+  var text = ""
+  var pictures: [Int] = []
+  /// A small text file, by its name.
+  var file: (name: String, text: String)?
+  /// Sends at once rather than waiting to be read.
+  var sends = false
+
+  private var key: [String] { [text, file?.name ?? "", file?.text ?? "", sends ? "sends" : ""] + pictures.map(String.init) }
+  static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+  func hash(into hasher: inout Hasher) { hasher.combine(key) }
+}
+
+/// What the composer opens with: the draft as it was, a draft made elsewhere, or an item to work from.
 enum ComposerStart: Hashable {
   case blank
-  case animate(Int), edit(Int), recreate(Int), upscale(Int)
+  case draft(GalleryQuery.Kind, Draft)
+  case animate(Int), edit(Int), recreate(Int), reference(Int)
 }
 
 /// One of Studio's own web pages, shown inside the app.

@@ -2,15 +2,18 @@ import StudioKit
 import SwiftUI
 
 /// What an item is and how it was made.
-struct DetailsView: View {
+struct DetailsView<Leading: View>: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
   let item: StoreMedia
+  /// Sections of the screen's own, above the item's.
+  @ViewBuilder var leading: Leading
 
   @State private var versions: [StoreMedia] = []
 
   var body: some View {
     List {
+      leading
       if !item.prompt.isEmpty {
         Section(item.kind == "audio" ? "Lyrics & Style" : "Prompt") {
           Text(item.prompt).textSelection(.enabled)
@@ -119,3 +122,8 @@ struct DetailsView: View {
     #endif
   }
 }
+
+extension DetailsView where Leading == EmptyView {
+  init(item: StoreMedia) { self.init(item: item) {} }
+}
+
