@@ -249,7 +249,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Add Word…"].firstMatch.tap()
     pause()
     app.typeText("fog banks")
-    app.buttons["Add"].allElementsBoundByIndex.last?.tap()
+    app.buttons.matching(identifier: "Add").allElementsBoundByIndex.last?.tap()
     pause()
     keep("taste-adding")
     app.buttons["Done"].firstMatch.tap()
@@ -265,7 +265,7 @@ final class DreamTests: XCTestCase {
     app.buttons["Add Word…"].firstMatch.tap()
     pause()
     app.typeText("natural skin")
-    app.buttons["Add"].allElementsBoundByIndex.last?.tap()
+    app.buttons.matching(identifier: "Add").allElementsBoundByIndex.last?.tap()
     let rule = app.buttons.matching(NSPredicate(format: "label CONTAINS 'natural skin'")).firstMatch
     XCTAssert(rule.waitForExistence(timeout: 5))
     keep("rules")

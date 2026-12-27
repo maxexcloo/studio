@@ -137,7 +137,8 @@ struct CardStack<Face: View>: View {
   }
 
   private var cards: [Dealt] {
-    let showing = entries.prefix(Deck.depth).enumerated().map { Dealt(entry: $1, depth: $0) }
+    // The deepest card is hidden, and is drawn once a throw is over rather than during it.
+    let showing = entries.prefix(motion.leaving.isEmpty ? Deck.depth : Deck.depth - 1).enumerated().map { Dealt(entry: $1, depth: $0) }
     let ids = Set(showing.map(\.id))
     let leaving = motion.leaving.filter { !ids.contains($0.id) }
     return showing + leaving.enumerated().map { Dealt(entry: $1, depth: $0 - leaving.count) }
