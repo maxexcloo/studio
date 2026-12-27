@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var characterInstruction = prompts.Lines(`Write a reusable character description from the words, pictures, or both (where they disagree, the words win).`,
+var characterInstruction = prompts.Lines(`Write a character: a reusable description from the words, pictures, or both (where they disagree, the words win).`,
 	`"appearance" is one concrete 30 to 70 word line naming lasting physical traits (apparent age, build, skin, facial features, eyes, hair, marks) and usual clothing/accessories; leave out pose, expression, setting, lighting, camera and style.`,
 	`State apparent age accurately as shown or described. "name" is the given name or a fitting invented first name; never identify real people.`,
 	prompts.Data("the words and any description of a picture"), prompts.JSON(`{"name": "<name>", "appearance": "<appearance>"}`))
