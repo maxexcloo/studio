@@ -11,6 +11,9 @@ final class Session {
   /// The models, LoRAs, templates and choices that making something draws on.
   @ObservationIgnored private(set) lazy var catalogue = Catalogue(session: self)
 
+  /// The chats, and what every chat draws on.
+  @ObservationIgnored private(set) lazy var chat = ChatStore(session: self)
+
   private(set) var me: HttpapiMe?
   private(set) var offline = false
   /// What went wrong with something the person asked for, shown once.
@@ -46,11 +49,13 @@ final class Session {
   func start() {
     refreshAccount()
     catalogue.start()
+    if has(plugin: "chat") { chat.start() }
   }
 
   func stop() {
     refreshing?.cancel()
     catalogue.stop()
+    chat.stop()
     listeners = [:]
     UserDefaults.standard.removeObject(forKey: "me")
   }
@@ -95,6 +100,7 @@ final class Session {
       guard let me = try? await send(API.getMe()), !Task.isCancelled else { return }
       self.me = me
       UserDefaults.standard.set(try? JSONEncoder().encode(me), forKey: "me")
+      if has(plugin: "chat") { chat.start() }
       if !places.contains(router.place) { router.place = .gallery }
     }
   }

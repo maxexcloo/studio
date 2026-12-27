@@ -1,0 +1,253 @@
+import StudioKit
+import SwiftUI
+
+/// The chats, searchable, with their menus.
+struct ChatListView: View {
+  @Environment(Session.self) private var session
+  @Environment(ChatStore.self) private var store
+  @Environment(Router.self) private var router
+  @Environment(\.chatsBeside) private var beside
+  @Environment(\.chatOpener) private var open
+
+  @State private var search = ""
+  @State private var selection: Set<String>?
+  @State private var deleting: [ChatConversation]?
+  @State private var settings = false
+  @FocusState private var searching: Bool
+
+  var body: some View {
+    let list = store.list
+    List {
+      ForEach(list.groups) { group in
+        Section {
+          ForEach(group.chats, id: \.id) { row($0) }
+        } header: {
+          if !group.id.isEmpty { Text(group.id) }
+        }
+      }
+    }
+    #if os(iOS)
+      .listStyle(.plain)
+    #else
+      .listStyle(.sidebar)
+    #endif
+    .accessibilityIdentifier("chats")
+    .overlay { placeholder(list) }
+    .navigationTitle("Chat")
+    .searchable(text: $search, prompt: "Search Chats")
+    .searchFocused($searching)
+    .refreshable { await list.reload() }
+    .toolbar { toolbar(list) }
+    .background {
+      Button("Search Chats") { searching = true }.keyboardShortcut("k").hidden()
+    }
+    .task(id: search) {
+      guard search != list.query.search, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+      list.query.search = search
+    }
+    .task(id: list.query) { await list.load() }
+    .modifier(DeletesChats(chats: $deleting) { failed in
+      guard selection != nil else { return }
+      selection = failed.isEmpty ? nil : Set(failed.map(\.id))
+    })
+    .sheet(isPresented: $settings) {
+      NavigationStack {
+        ChatSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settings = false } } }
+      }
+      .environment(session).environment(store)
+    }
+  }
+
+  private func row(_ chat: ChatConversation) -> some View {
+    let running = chat.status == "running"
+    return Button { press(chat) } label: {
+      ChatListRow(chat: chat, unread: store.list.unread(chat), selected: selection.map { $0.contains(chat.id) }).equatable()
+    }
+    .buttonStyle(.plain)
+    .listRowBackground(beside && selection == nil && store.current?.id == chat.id ? Rectangle().fill(.tint.opacity(0.15)) : nil)
+    .onAppear { store.list.reached(chat.id) }
+    .contextMenu {
+      if selection == nil {
+        Button("Select", systemImage: "checkmark.circle") { selection = [chat.id] }
+        ChatMenu(chat: chat, pins: true)
+      }
+    }
+    .swipeActions(edge: .leading) {
+      PinButton(chat: chat).tint(.orange)
+    }
+    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+      if !running { Button("Delete", systemImage: "trash", role: .destructive) { deleting = [chat] } }
+    }
+  }
+
+  private func press(_ chat: ChatConversation) {
+    if selection != nil {
+      if selection!.remove(chat.id) == nil { selection!.insert(chat.id) }
+      return
+    }
+    store.jump = chat.match.map { (chat.id, $0.messageId) }
+    open?(.chat(chat.id))
+  }
+
+  @ViewBuilder private func placeholder(_ list: ChatList) -> some View {
+    if list.chats.isEmpty {
+      switch list.state {
+      case .loading: ProgressView()
+      case .failed(let message): LoadFailure(message: message) { await list.reload() }
+      case .ready:
+        if list.query.search.isEmpty, list.query.filters == 0 {
+          ContentUnavailableView("No Chats", systemImage: "bubble.left.and.bubble.right")
+        } else {
+          ContentUnavailableView {
+            Label("No Matches", systemImage: "magnifyingglass")
+          } actions: {
+            Button("Clear Search & Filters") {
+              search = ""
+              list.query = ChatList.Query(sort: list.query.sort)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @ToolbarContentBuilder private func toolbar(_ list: ChatList) -> some ToolbarContent {
+    if let selection {
+      let chosen = list.chats.filter { selection.contains($0.id) }
+      ToolbarItem(placement: .cancellationAction) { Button("Done") { self.selection = nil } }
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button("Select All", systemImage: "checklist") { self.selection = Set(list.chats.map(\.id)) }
+        Button("Delete", systemImage: "trash", role: .destructive) { deleting = chosen }
+          .disabled(chosen.isEmpty || chosen.contains { $0.status == "running" })
+      }
+    } else {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Menu("View", systemImage: "line.3.horizontal.decrease") { options(list) }.badge(list.query.filters)
+        Button("New Chat", systemImage: "square.and.pencil") { open?(.newChat(ChatStart())) }
+          .keyboardShortcut("o", modifiers: [.command, .shift])
+      }
+    }
+  }
+
+  @ViewBuilder private func options(_ list: ChatList) -> some View {
+    @Bindable var list = list
+    Picker("Sort", systemImage: "arrow.up.arrow.down", selection: $list.query.sort) {
+      ForEach(ChatList.Sort.allCases) { Text($0.title) }
+    }
+    .pickerStyle(.menu)
+    Section {
+      if list.facets?.hasMedia == true || list.query.media { Toggle("Has Media", systemImage: "photo", isOn: $list.query.media) }
+      if list.facets?.hasPinned == true || list.query.pinned { Toggle("Pinned", systemImage: "pin", isOn: $list.query.pinned) }
+      let used = store.models.filter { !$0.member && (list.facets?.models.contains($0.id) == true || $0.id == list.query.model) }
+      if used.count > 1 || !list.query.model.isEmpty {
+        Picker("Model", systemImage: "cpu", selection: $list.query.model) {
+          Text("Any").tag("")
+          ForEach(used) { Text($0.name).tag($0.id) }
+        }
+        .pickerStyle(.menu)
+      }
+    }
+    Section {
+      Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.chats.isEmpty)
+      Button("Chat Settings…", systemImage: "gear") { settings = true }
+    }
+  }
+}
+
+/// A chat's newest picture, title, last line or the line a search matched, and when it changed.
+private struct ChatListRow: View, Equatable {
+  let chat: ChatConversation
+  let unread: Bool
+  let selected: Bool?
+
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.chat == b.chat && a.unread == b.unread && a.selected == b.selected }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ZStack {
+        if let cover = chat.cover {
+          MediaImage(id: cover, size: CGSize(width: 44, height: 44))
+        } else {
+          Rectangle().fill(.quaternary).overlay { Image(systemName: "bubble.left").foregroundStyle(.secondary) }
+        }
+      }
+      .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10)).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          Text(chat.title).fontWeight(unread ? .semibold : .medium).lineLimit(1)
+          if unread { Circle().fill(.tint).frame(width: 8, height: 8).accessibilityLabel("Unread") }
+          Spacer(minLength: 0)
+          Text(when).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+        }
+        if chat.status == "running" {
+          Text(chat.waiting?.isEmpty == false ? chat.waiting! : "Replying…").font(.subheadline).lineLimit(1)
+        } else {
+          Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+      }
+      if let selected {
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      }
+    }
+    .padding(.vertical, 2)
+    .contentShape(.rect)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(selected == true ? [.isButton, .isSelected] : .isButton)
+  }
+
+  private var when: String {
+    let date = Date(timeIntervalSince1970: Double(chat.updatedAt) / 1000)
+    let calendar = Calendar.current
+    if calendar.isDateInToday(date) || calendar.isDateInYesterday(date) { return date.formatted(date: .omitted, time: .shortened) }
+    return date.formatted(calendar.isDate(date, equalTo: .now, toGranularity: .year) ? .dateTime.day().month() : .dateTime.day().month().year())
+  }
+
+  /// The first line with words, without its Markdown.
+  private var line: String {
+    (chat.match?.line ?? chat.preview ?? "").split(separator: "\n").lazy
+      .map { $0.drop { "#>*- \t".contains($0) }.filter { !"*`".contains($0) }.trimmingCharacters(in: .whitespaces) }
+      .first { !$0.isEmpty } ?? ""
+  }
+}
+
+struct PinButton: View {
+  @Environment(ChatStore.self) private var store
+  let chat: ChatConversation
+
+  var body: some View {
+    let pinned = chat.pinned == true
+    Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
+      store.change(chat, ChatConversationEditInput(pinned: !pinned)) { $0.pinned = !pinned }
+    }
+  }
+}
+
+/// Asks before deleting chats, and tells which couldn't be.
+struct DeletesChats: ViewModifier {
+  @Environment(ChatStore.self) private var store
+  @Environment(Router.self) private var router
+  @Binding var chats: [ChatConversation]?
+  var done: ([ChatConversation]) -> Void = { _ in }
+
+  func body(content: Content) -> some View {
+    content.confirmationDialog(
+      chats?.count == 1 ? "Delete \(chats?[0].title ?? "")" : "Delete \(chats?.count ?? 0) Chats",
+      isPresented: $chats.presence(), titleVisibility: .visible, presenting: chats
+    ) { chats in
+      Button("Delete", role: .destructive) {
+        // One open now leaves the screen with it.
+        router[.chat].removeAll { route in chats.contains { route == .chat($0.id) } }
+        if chats.contains(where: { $0.id == store.current?.id }) {
+          store.current = nil
+          if case .newChat = router[.chat].first { router[.chat] = [] }
+        }
+        Task { done(await store.delete(chats)) }
+      }
+    } message: { chats in
+      Text(
+        chats.count == 1
+          ? "The chat and its messages are deleted. Results it made stay in your gallery."
+          : "The chats and their messages are deleted. Results they made stay in your gallery.")
+    }
+  }
+}

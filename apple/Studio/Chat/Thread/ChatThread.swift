@@ -1,0 +1,395 @@
+import Foundation
+import Observation
+import StudioKit
+
+/// A reply as it is written, apart from the messages before it so its words never touch their rows.
+@Observable
+final class StreamingReply {
+  fileprivate(set) var blocks: [MarkdownBlock] = []
+  fileprivate(set) var thinking = ""
+  /// How long it thought, once its words began.
+  fileprivate(set) var seconds: Int?
+
+  var isEmpty: Bool { blocks.isEmpty && thinking.isEmpty }
+}
+
+/// One chat: its messages as rows, the reply being written, and what a person does in it.
+@Observable
+final class ChatThread {
+  enum State: Equatable {
+    case loading, ready, missing
+    case failed(String)
+  }
+
+  /// "new" until Studio makes the chat for its first message.
+  private(set) var id: String
+  private(set) var conversation: ChatConversation?
+  private(set) var state: State
+  private(set) var rows: [ChatRow] = []
+  private(set) var queued: [ChatMessage] = []
+  /// Shown from this device while Studio can't be reached, to read and not to change.
+  private(set) var kept = false
+  /// The items the chat has made, oldest first, as the viewer steps through them.
+  private(set) var results: [Int] = []
+  /// Replies that came since the chat was last read: the first, and how many.
+  private(set) var unread: (first: Int, count: Int)?
+  /// The message whose text is being changed.
+  var editing: Int?
+
+  let reply = StreamingReply()
+  let box: ChatBox
+  @ObservationIgnored unowned let store: ChatStore
+  private var session: Session { store.session }
+
+  @ObservationIgnored private(set) var messages: [ChatMessage] = []
+  @ObservationIgnored private let reader = ThreadReader()
+  @ObservationIgnored private var runs: [String: StoreGallerySet] = [:]
+  @ObservationIgnored private var thoughts: [Int: ChatReply.Thought] = [:]
+  @ObservationIgnored private var names = CallNames()
+  @ObservationIgnored private var draft = (text: "", thinking: "", turn: "", began: Date.now)
+  @ObservationIgnored private var building: Task<Void, Never>?
+  @ObservationIgnored private var stale = false
+  @ObservationIgnored private var streaming: Task<Void, Never>?
+  @ObservationIgnored private var grown = false
+  /// The words of the reply shown last have a saved message on its way to take their place.
+  @ObservationIgnored private var settling = false
+  @ObservationIgnored private var loading: Task<Void, Never>?
+  /// What came while the messages were being read, to go over them again.
+  @ObservationIgnored private var missed: [StudioEvent]?
+  @ObservationIgnored private var readTo: Int?
+  @ObservationIgnored private var opened = false
+  @ObservationIgnored private var resultsTask: Task<Void, Never>?
+
+  init(id: String, store: ChatStore) {
+    self.id = id
+    self.store = store
+    state = .loading
+    box = ChatBox(store: store)
+    box.thread = self
+  }
+
+  /// A chat not yet started, holding what it was opened with.
+  init(_ start: ChatStart, store: ChatStore) {
+    id = "new"
+    self.store = store
+    state = .ready
+    box = ChatBox(store: store)
+    box.thread = self
+    box.begin(start)
+  }
+
+  var isNew: Bool { id == "new" }
+  var running: Bool { conversation?.status == "running" }
+  var title: String { conversation?.title ?? (isNew ? "New Chat" : "") }
+  var model: ChatModel? { store.model(for: conversation) }
+
+  // MARK: Reading
+
+  func load() async {
+    guard !isNew else { return }
+    if loading == nil {
+      loading = Task {
+        await read()
+        loading = nil
+      }
+    }
+    await loading?.value
+  }
+
+  private func read() async {
+    let id = id
+    if state != .ready, let copy = await session.account.cache.chat(id), state != .ready {
+      show(copy, messages: copy.messages)
+      kept = true
+    }
+    missed = []
+    do {
+      let first = try await session.send(API.getChatConversations(id: id))
+      var all = first.messages
+      var after = first.nextAfter
+      while after != 0 {
+        let page = try await session.send(API.getChatConversations(id: id, after: String(after)))
+        all += page.messages
+        after = page.nextAfter
+      }
+      kept = false
+      if let draft = first.draft, draft.turn == first.conversation.turn {
+        self.draft = (draft.text, draft.thinking, draft.turn, .now)
+        grow()
+      }
+      show(first, messages: all)
+      let events = missed ?? []
+      missed = nil
+      for event in events { receive(event) }
+      keep()
+      readResults()
+    } catch is CancellationError {
+      missed = nil
+    } catch StudioError.refused(404, _, _) {
+      missed = nil
+      state = .missing
+    } catch {
+      missed = nil
+      if state != .ready { state = .failed(error.localizedDescription) }
+    }
+  }
+
+  private func show(_ page: ChatThreadPage, messages: [ChatMessage]) {
+    conversation = page.conversation
+    self.messages = messages
+    box.offer(page.conversation.unsent)
+    build()
+  }
+
+  /// The chat as this device keeps it, to open without a connection.
+  private func keep() {
+    guard let conversation, !isNew, !kept else { return }
+    let (cache, messages) = (session.account.cache, messages)
+    Task { await cache.save(conversation, messages: messages) }
+  }
+
+  /// What the chat has made, and each reply's run in the gallery.
+  private func readResults() {
+    resultsTask?.cancel()
+    let id = id
+    resultsTask = Task {
+      async let made = session.send(API.getMedia(ids: "true", origin: ["chat"], originRef: id))
+      async let sets = session.send(API.getSets(origin: ["chat"], originRef: id))
+      if let made = try? await made, !Task.isCancelled { results = made.ids.sorted() }
+      if let sets = try? await sets, !Task.isCancelled {
+        let next = Dictionary(
+          sets.items.compactMap { set in set.run.map { (String($0.dropFirst(id.count + 1)), set) } }, uniquingKeysWith: { first, _ in first })
+        if next != runs {
+          runs = next
+          build()
+        }
+      }
+    }
+  }
+
+  func use(_ names: CallNames) {
+    guard names != self.names else { return }
+    self.names = names
+    if !messages.isEmpty { build() }
+  }
+
+  /// Reads the messages into rows off the main actor, one pass at a time.
+  private func build() {
+    stale = true
+    guard building == nil else { return }
+    building = Task {
+      while stale {
+        stale = false
+        let settles = settling
+        let reading = await reader.read(
+          ThreadReader.Source(
+            messages: messages, running: running, contextFrom: conversation?.contextFrom, runs: runs, thoughts: thoughts, names: names))
+        for job in reading.jobs { _ = store.work.job(job) }
+        if rows != reading.rows { rows = reading.rows }
+        if queued != reading.queued { queued = reading.queued }
+        // The saved message takes the place of the words streamed for it in the same frame.
+        if settles {
+          settling = false
+          clearReply()
+          if !draft.text.isEmpty || !draft.thinking.isEmpty { grow() }
+        }
+        if state != .ready { state = .ready }
+        markRead()
+      }
+      building = nil
+    }
+  }
+
+  // MARK: Streaming
+
+  private func stream(_ part: WritableKeyPath<(text: String, thinking: String, turn: String, began: Date), String>, _ text: ChatStreamedText) {
+    if draft.turn != text.turn { draft = ("", "", text.turn, .now) }
+    draft[keyPath: part] += text.text
+    grow()
+  }
+
+  /// Shows the reply so far; words that come while it is read wait for the next pass.
+  private func grow() {
+    grown = true
+    guard streaming == nil, !settling else { return }
+    streaming = Task {
+      while grown, !settling {
+        grown = false
+        let draft = draft
+        let blocks = await reader.grow(draft.text, turn: draft.turn)
+        guard !settling, self.draft.turn == draft.turn, self.draft.text.hasPrefix(draft.text) else { continue }
+        if reply.blocks != blocks { reply.blocks = blocks }
+        if reply.thinking != draft.thinking { reply.thinking = draft.thinking }
+        if !draft.text.isEmpty, !draft.thinking.isEmpty, reply.seconds == nil { reply.seconds = Self.seconds(since: draft.began) }
+      }
+      streaming = nil
+    }
+  }
+
+  private static func seconds(since began: Date) -> Int { max(1, Int(Date.now.timeIntervalSince(began).rounded())) }
+
+  private func clearReply() {
+    if !reply.blocks.isEmpty { reply.blocks = [] }
+    if !reply.thinking.isEmpty { reply.thinking = "" }
+    if reply.seconds != nil { reply.seconds = nil }
+  }
+
+  private func endDraft() {
+    draft = ("", "", draft.turn, .now)
+    settling = true
+  }
+
+  // MARK: Read marks
+
+  /// The person looks at the chat: it is read as far as it goes, after noting what came since.
+  func open() {
+    guard !isNew else { return }
+    opened = true
+    readTo = session.catalogue.preferences?.chatRead[id]?.message
+    markRead()
+  }
+
+  func close() { opened = false }
+
+  func dismissUnread() {
+    readTo = nil
+    if unread != nil { unread = nil }
+  }
+
+  private func markRead() {
+    guard opened, !kept, let conversation, state == .ready else { return }
+    if let readTo {
+      let fresh = messages.filter { $0.role == "assistant" && $0.content?.isEmpty == false && $0.id > readTo }
+      let next = fresh.first.map { (first: $0.id, count: fresh.count) }
+      if next?.first != unread?.first || next?.count != unread?.count { unread = next }
+    }
+    store.list.markRead(conversation, message: messages.last?.id ?? 0)
+  }
+
+  // MARK: Events
+
+  func receive(_ event: StudioEvent) {
+    missed?.append(event)
+    switch event {
+    case .chatDelta(let text) where text.conversationId == id: stream(\.text, text)
+    case .chatThinking(let text) where text.conversationId == id: stream(\.thinking, text)
+    case .chatMessage(let new) where new.conversationId == id: receive(new.message)
+    case .chatConversationChanged(let changed) where changed.id == id:
+      conversation = changed
+      build()
+    case .chatTurn(let turn) where turn.conversationId == id:
+      if turn.status != "running" { endDraft() }
+      if conversation?.turn == turn.turn {
+        conversation?.status = turn.status
+        conversation?.error = turn.error
+      }
+      build()
+      if turn.status != "running" {
+        keep()
+        readResults()
+      }
+    case .chatMessagesDeleted(let removed) where removed.conversationId == id:
+      messages.removeAll { removed.ids.contains($0.id) }
+      build()
+      keep()
+    case .chatMessagesRemoved(let removed) where removed.conversationId == id:
+      messages.removeAll { $0.id > removed.after && ($0.queue ?? "").isEmpty }
+      build()
+    case .chatConversationDeleted(let removed) where removed.id == id: state = .missing
+    case .characterDeleted(let removed): conversation?.characters.removeAll { $0 == removed.id }
+    case .reset: Task { await load() }
+    default: break
+    }
+  }
+
+  private func receive(_ message: ChatMessage) {
+    if message.role == "assistant" {
+      if !draft.thinking.isEmpty {
+        thoughts[message.id] = ChatReply.Thought(text: draft.thinking, seconds: reply.seconds ?? Self.seconds(since: draft.began))
+      }
+      endDraft()
+    }
+    if let at = messages.firstIndex(where: { $0.id == message.id }) { messages[at] = message } else { messages.append(message) }
+    build()
+  }
+
+  // MARK: Doing
+
+  /// The newest message the person sent, for ↑ to edit.
+  var lastSaid: ChatMessage? { messages.last { $0.role == "user" && ($0.queue ?? "").isEmpty } }
+  var lastReply: String? { messages.last { $0.role == "assistant" && $0.content?.isEmpty == false }?.content }
+
+  /// A whole reply's words, over every message of its turn.
+  func words(ofTurn turn: String) -> String {
+    messages.filter { $0.turn == turn && $0.role == "assistant" }.compactMap(\.content).filter { !$0.isEmpty }.joined(separator: "\n\n")
+  }
+
+  func stop() { act { API.postChatConversationsStop(id: $0) } }
+
+  func regenerate(message: Int? = nil, on model: String? = nil, carryingOn: Bool = false) async {
+    await answer(
+      API.postChatConversationsRegenerate(
+        id: id, body: ChatRegenerateRequestInput(continue: carryingOn ? true : nil, messageId: message, model: model ?? self.model?.id)))
+  }
+
+  func show(version: Int) async { await answer(API.postChatConversationsMessagesVersion(id: id, messageId: version)) }
+  func steer(_ message: ChatMessage) async { await answer(API.postChatConversationsMessagesSteer(id: id, messageId: message.id)) }
+
+  func delete(_ message: ChatMessage) {
+    let id = id
+    act { _ in API.deleteChatConversationsMessages(id: id, messageId: message.id) }
+  }
+
+  func edit(_ message: ChatMessage, to text: String) async -> Bool {
+    await answer(
+      API.putChatConversationsMessages(
+        id: id, messageId: message.id,
+        body: ChatEditedMessageInput(content: text, files: message.files.map(\.id), images: message.images, model: model?.id)))
+  }
+
+  /// Copies the chat up to a message into a new one, whose ID it returns.
+  func fork(at message: Int) async -> String? {
+    var made: String?
+    await session.perform {
+      made = try await session.send(API.postChatConversationsFork(id: id, body: ChatForkRequestInput(messageId: message))).id
+    }
+    return made
+  }
+
+  func allow(_ call: ChatCall, always: Bool) async -> Bool {
+    await answer(API.postChatConversationsCallsAllow(id: id, callId: call.id, body: ChatAllowRequestInput(always: always)))
+  }
+
+  /// Runs a call again as the person's own, with any arguments they changed.
+  func run(_ call: ChatCall, with arguments: JSONValue? = nil) async throws {
+    let answer = try await session.send(
+      API.postChatConversationsCallsRun(id: id, callId: call.id, body: ChatRunRequestInput(arguments: arguments)))
+    receive(.chatConversationChanged(answer))
+  }
+
+  /// Sends words of the app's own, such as Don't Allow.
+  func say(_ text: String) async -> Bool {
+    await answer(API.postChatConversationsMessages(id: id, body: ChatNewMessageInput(content: text)))
+  }
+
+  func send(_ message: ChatNewMessageInput) async throws {
+    receive(.chatConversationChanged(try await session.send(API.postChatConversationsMessages(id: id, body: message))))
+  }
+
+  /// Takes the chat Studio made for the first message, keeping everything on screen as it is.
+  func adopt(_ made: ChatConversation) {
+    id = made.id
+    conversation = made
+    store.keep(self, as: made.id)
+    opened = true
+  }
+
+  @discardableResult
+  private func answer(_ request: StudioRequest<ChatConversation>) async -> Bool {
+    await session.perform { receive(.chatConversationChanged(try await session.send(request))) }
+  }
+
+  private func act(_ request: @escaping (String) -> StudioRequest<Nothing>) {
+    Task { await session.perform { _ = try await session.send(request(id)) } }
+  }
+}
