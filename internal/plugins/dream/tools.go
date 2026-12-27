@@ -49,6 +49,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "avoid":{"type":"string","description":"What to keep out."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Preferred LoRAs, best first."}},"required":["description"]},
 "constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
+"recipes":{"type":"array","items":{"type":"string"},"description":"Saved recipes the project's ideas run on, by name from recipes."},
 "models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
 "aspects":{"type":"array","items":{"enum":` + string(aspects) + `},"description":"Allowed shapes."},
 "resolutions":{"type":"object","additionalProperties":false,"description":"Allowed sizes as WIDTHxHEIGHT for each kind.","properties":{

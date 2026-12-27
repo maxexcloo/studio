@@ -35,8 +35,10 @@ type span struct {
 
 // constraints are the request settings a project's cards keep to: a list allows only its values
 // and an empty one any; NoLoRAs runs without LoRAs. A clip's length is
-// limited in seconds, as Radiance requests have no frames field.
+// limited in seconds, as Radiance requests have no frames field. Recipes names the saved recipes
+// the project's own ideas run on, within its other limits.
 type constraints struct {
+	Recipes     []string        `json:"recipes,omitempty"`
 	Models      []string        `json:"models,omitempty"`
 	Aspects     []string        `json:"aspects,omitempty"`
 	Resolutions sizes           `json:"resolutions,omitzero"`
@@ -178,7 +180,7 @@ func (f *projectInput) valid() bool {
 	}
 	return f.Name != "" && utf8.RuneCountInString(f.Name) <= 100 && f.Brief.Description != "" &&
 		len(f.Brief.Description) <= maxDescription && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
-		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
+		validNames(f.Brief.LoRAs, 256) && validNames(c.Recipes, 240) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
 		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(projectAspects, v) }) &&
 		len(f.AnimationTheme) <= 2048 && len(f.Cast.Characters) <= 20

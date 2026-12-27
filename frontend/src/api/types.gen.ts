@@ -3629,9 +3629,9 @@ export type DreamCloseProject = { "archived": boolean; "id": number; "name": str
 
 export type DreamCloudStatus = { "held": boolean; "resetsAt"?: string; "today": number; };
 
-export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
+export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "recipes"?: Array<string>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
 
-export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "resolutions"?: DreamSizesInput; "transparent"?: boolean | null; };
+export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "recipes"?: Array<string> | null; "resolutions"?: DreamSizesInput; "transparent"?: boolean | null; };
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 

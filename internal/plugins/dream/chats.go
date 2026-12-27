@@ -148,6 +148,7 @@ func (s *service) brief(ctx context.Context, account int64, chat string) (string
 		lines = append(lines, "To show a named person, pass their name as the generation's character.")
 	}
 	add("Preferred LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))
+	add("Recipes to run it on, by name", strings.Join(p.Constraints.Recipes, ", "))
 	add("Use only these models", strings.Join(p.Constraints.Models, ", "))
 	add("Use only these shapes", strings.Join(p.Constraints.Aspects, ", "))
 	add("Use only these image sizes", strings.Join(p.Constraints.Resolutions.Image, ", "))
