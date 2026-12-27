@@ -30,6 +30,29 @@ type signInAnswer struct {
 	State string `json:"-" query:"state"`
 }
 
+// appChallenge is the PKCE proof the native app starts single sign-on with.
+type appChallenge struct {
+	Challenge string `json:"-" query:"code_challenge"`
+	Method    string `json:"-" query:"code_challenge_method"`
+}
+
+// appToken is the native app's session token.
+type appToken struct {
+	Token string `json:"token"`
+}
+
+// token signs the native app in.
+func (a API) token(w http.ResponseWriter, r *http.Request) {
+	var body auth.TokenRequest
+	if !plugin.Decode(w, r, &body) {
+		return
+	}
+	token, err := a.Auth.Token(r, body)
+	if plugin.Respond(w, signInError(err), "") {
+		plugin.JSON(w, http.StatusOK, appToken{token})
+	}
+}
+
 type credentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -86,7 +109,7 @@ func signInError(err error) error {
 		return plugin.Refuse(http.StatusUnauthorized, err.Error())
 	case errors.Is(err, auth.ErrTooManyTries):
 		return plugin.Refuse(http.StatusTooManyRequests, err.Error())
-	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
+	case errors.Is(err, auth.ErrCode), errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
 		return plugin.ToolError{Message: err.Error()}
 	case errors.Is(err, store.ErrSetUp), errors.Is(err, store.ErrUsernameTaken):
 		return plugin.Refuse(http.StatusConflict, err.Error())
