@@ -85,7 +85,7 @@ type GridProps = {
   /** Opens an item in place of its own viewer address, as a list the gallery holds back does. */
   onOpen?: (m: StoreMedia) => void;
   /** Accepts an item held back from the gallery: Accept takes Dislike's place on its tile and joins its menu. */
-  onAccept?: (m: StoreMedia) => void;
+  onAccept?: (m: StoreMedia) => unknown;
   /** The folded run or chat dealt out in place, by its tile's item. */
   pile?: number;
   /** A dealt-out pile's last tile loaded, and what loads its next page once that tile is drawn. */
@@ -512,7 +512,11 @@ export function Grid(props: GridProps) {
                 reason={props.reasons?.get(t().item.id)}
                 badge={differs().get(t().item.id)?.badge}
                 line={lineOf(t().item.id, t().box.width)}
-                onStar={rating.star}
+                onStar={(m) =>
+                  props.onAccept
+                    ? void Promise.resolve(props.onAccept(m)).then(() => rating.star(m))
+                    : rating.star(m)
+                }
                 onHide={rating.hide}
                 onAccept={props.onAccept}
                 open={props.pile === t().item.id}

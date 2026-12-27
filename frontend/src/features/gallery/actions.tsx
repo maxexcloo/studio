@@ -168,7 +168,7 @@ export function useItemActions(options: Options = {}) {
           return menus.upscale(m);
         },
       },
-      // Like then Dislike stay a pair, out of A–Z.
+      // Like then Dislike stay a pair, out of A–Z. Discards replace Dislike with Accept, and Like accepts too.
       {
         id: "like",
         group: "rate",
@@ -176,16 +176,7 @@ export function useItemActions(options: Options = {}) {
         icon: icon(LIKE),
         hint: options.keys ? keyHint(RATING_KEYS.like) : undefined,
         disabled: rating.held(m),
-        onSelect: () => star(m),
-      },
-      {
-        id: "dislike",
-        group: "rate",
-        label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
-        icon: icon(DISLIKE),
-        hint: options.keys ? keyHint(RATING_KEYS.dislike) : undefined,
-        disabled: rating.held(m),
-        onSelect: () => hide(m),
+        onSelect: () => (accept ? void Promise.resolve(accept()).then(() => star(m)) : star(m)),
       },
       ...(accept
         ? [
@@ -195,65 +186,82 @@ export function useItemActions(options: Options = {}) {
               label: "Accept",
               icon: icon(Check),
               hint: options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.accept.keys) : undefined,
-              onSelect: accept,
+              onSelect: () => void accept(),
             },
           ]
-        : []),
-      {
-        id: "collection",
-        group: "discover",
-        label: "Add to Collection",
-        icon: icon(FolderPlus),
-        get items() {
-          return collections({ ids: [m.id] });
-        },
-      },
-      ...toProject(galleryToAdd([m])).map((row) => ({
-        ...row,
-        id: "project",
-        group: "discover" as const,
-      })),
-      ...(hasPlugin(me, "chat")
+        : [
+            {
+              id: "dislike",
+              group: "rate" as const,
+              label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
+              icon: icon(DISLIKE),
+              hint: options.keys ? keyHint(RATING_KEYS.dislike) : undefined,
+              disabled: rating.held(m),
+              onSelect: () => hide(m),
+            },
+          ]),
+      // Organising, chatting and sharing only apply once a discarded item has been accepted.
+      ...(!accept
         ? [
             {
-              id: "chat",
+              id: "collection",
               group: "discover" as const,
-              label: "Chat About This",
-              icon: icon(MessageSquare),
-              onSelect: () => {
-                chatAbout([m]);
-                navigate("/chat");
+              label: "Add to Collection",
+              icon: icon(FolderPlus),
+              get items() {
+                return collections({ ids: [m.id] });
               },
             },
-          ]
-        : []),
-      ...(m.kind === "image"
-        ? [
-            {
-              id: "character",
+            ...toProject(galleryToAdd([m])).map((row) => ({
+              ...row,
+              id: "project",
               group: "discover" as const,
-              label: "New Character…",
-              icon: icon(UserRoundPlus),
-              onSelect: () =>
-                openCharacter({
-                  source: m.id,
-                  onSaved: (c) =>
-                    void toast.success(`Created ${c.name}`, {
-                      action: options.onCharacter?.(c) ?? {
-                        label: "Open",
-                        onClick: () =>
-                          navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
-                      },
-                    }),
-                }),
-            },
+            })),
+            ...(hasPlugin(me, "chat")
+              ? [
+                  {
+                    id: "chat",
+                    group: "discover" as const,
+                    label: "Chat About This",
+                    icon: icon(MessageSquare),
+                    onSelect: () => {
+                      chatAbout([m]);
+                      navigate("/chat");
+                    },
+                  },
+                ]
+              : []),
+            ...(m.kind === "image"
+              ? [
+                  {
+                    id: "character",
+                    group: "discover" as const,
+                    label: "New Character…",
+                    icon: icon(UserRoundPlus),
+                    onSelect: () =>
+                      openCharacter({
+                        source: m.id,
+                        onSaved: (c) =>
+                          void toast.success(`Created ${c.name}`, {
+                            action: options.onCharacter?.(c) ?? {
+                              label: "Open",
+                              onClick: () =>
+                                navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
+                            },
+                          }),
+                      }),
+                  },
+                ]
+              : []),
+            // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
+            ...menus
+              .discover(m)
+              .map((d, i) => ({ id: `discover-${i}`, ...d, group: "discover" as const })),
           ]
         : []),
-      // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
-      ...menus
-        .discover(m)
-        .map((d, i) => ({ id: `discover-${i}`, ...d, group: "discover" as const })),
-      ...copies.map((c) => ({ ...c, group: "share" as const })),
+      ...copies
+        .filter((c) => !accept || c.id !== "copy-link")
+        .map((c) => ({ ...c, group: "share" as const })),
       ...(m.kind === "video"
         ? [
             {
@@ -274,7 +282,7 @@ export function useItemActions(options: Options = {}) {
         icon: icon(Download),
         onSelect: () => void download(m),
       },
-      ...(share
+      ...(!accept && share
         ? [
             {
               id: "share",
@@ -286,7 +294,7 @@ export function useItemActions(options: Options = {}) {
           ]
         : []),
       // Revoke Links undoes Copy Link, so it stays in its section.
-      ...(revoke ? [{ ...revoke, group: "share" as const }] : []),
+      ...(!accept && revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
         group: "record",
@@ -294,13 +302,17 @@ export function useItemActions(options: Options = {}) {
         icon: icon(Flag),
         onSelect: () => openReport(m),
       },
-      {
-        id: "rename",
-        group: "record",
-        label: "Title & Notes…",
-        icon: icon(PenLine),
-        onSelect: () => openRename(m),
-      },
+      ...(!accept
+        ? [
+            {
+              id: "rename",
+              group: "record" as const,
+              label: "Title & Notes…",
+              icon: icon(PenLine),
+              onSelect: () => openRename(m),
+            },
+          ]
+        : []),
       {
         id: "delete",
         group: "delete",

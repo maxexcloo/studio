@@ -375,6 +375,16 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const bar = page.getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Dislike", exact: true })).toBeHidden();
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Dislike", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Undo Dislike", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Add to Collection", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("menuitem", { name: "Title & Notes…", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Report…", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const tops = await bar
     .getByRole("button")
     .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));

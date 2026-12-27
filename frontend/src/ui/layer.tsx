@@ -125,7 +125,7 @@ export function Layer(props: LayerProps) {
             class="layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-safe:animate-[rise_var(--duration-open)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
             <header
-              class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"
+              class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-12 md:border-0 md:px-4"
               ref={tapToTop(scroller)}
             >
               <NoticeSlot class="flex-1 px-2">
@@ -137,7 +137,7 @@ export function Layer(props: LayerProps) {
                 <Icon of={X} />
               </Button>
             </header>
-            <div class="flex min-h-0 flex-1">{props.children}</div>
+            <div class="flex min-h-0 flex-1 md:pb-3">{props.children}</div>
           </Dialog.Content>
         </div>
       </Dialog.Portal>

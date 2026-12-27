@@ -164,7 +164,7 @@ export type Options = {
   /** Called as an action takes the item to the composer. */
   onCompose?: () => void;
   /** Accepts an item the page a viewer opened over holds back, as Dream does its discards; none for any other. */
-  accept?: (m: StoreMedia) => (() => void) | undefined;
+  accept?: (m: StoreMedia) => (() => unknown) | undefined;
 };
 
 /** The generation requests an item's actions make. */

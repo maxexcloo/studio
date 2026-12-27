@@ -52,7 +52,7 @@ export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
  * holds them back from the gallery, as Dream does its discards.
  */
 export const [acceptable, setAcceptable] = createSignal<
-  { ids: number[]; accept: (id: number) => void } | undefined
+  { ids: number[]; accept: (id: number) => unknown } | undefined
 >(undefined, { ownedWrite: true });
 
 /** What a tile knew of the item it opened, which the viewer shows until the item's record arrives. */
@@ -77,7 +77,7 @@ export function useOpenViewer() {
     const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
     return viewerPath(m, gallery ? undefined : { from: at, ids });
   };
-  const open = (m: Item, ids?: number[], accept?: (id: number) => void) => {
+  const open = (m: Item, ids?: number[], accept?: (id: number) => unknown) => {
     if (!within()) setAcceptable(ids && accept && { ids, accept });
     navigate(href(m, ids), { replace: within(), scroll: false });
   };
