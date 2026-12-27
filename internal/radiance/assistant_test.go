@@ -25,7 +25,7 @@ func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
 			}
 			return "seen", nil
 		}}
-	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || !a.CloudOut() {
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || !a.CloudOut(t.Context()) {
 		t.Fatalf("an out text model should rest: %v %v", ok, err)
 	}
 	if reply, ok, err := a.AskVision(t.Context(), nil); !ok || err != nil || reply != "seen" {
@@ -65,7 +65,7 @@ func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 		t.Fatalf("a limit without a reset should rest cloudRest, rested %v", rest)
 	}
 	failure = &remote.Error{Status: 401}
-	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err == nil || a.CloudOut() {
+	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err == nil || a.CloudOut(t.Context()) {
 		t.Fatalf("a rejected key should fail without resting: %v %v", ok, err)
 	}
 }
@@ -142,15 +142,15 @@ func TestCloudAskOutOfItsCallersTimeRestsNothing(t *testing.T) {
 	}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
 	defer cancel()
-	if _, ok, err := a.AskCloud(ctx, nil); ok || err == nil || a.CloudOut() {
-		t.Fatalf("a caller out of time should rest nothing: %v %v out=%v", ok, err, a.CloudOut())
+	if _, ok, err := a.AskCloud(ctx, nil); ok || err == nil || a.CloudOut(t.Context()) {
+		t.Fatalf("a caller out of time should rest nothing: %v %v out=%v", ok, err, a.CloudOut(t.Context()))
 	}
 }
 
 // A cloud model configured without a chat gateway falls back cleanly instead of panicking.
 func TestCloudModelWithoutGatewayFallsBack(t *testing.T) {
 	a := &Assistant{Model: "cloud/text"}
-	if !a.CloudOut() {
+	if !a.CloudOut(t.Context()) {
 		t.Fatal("CloudOut should be true without CloudChat")
 	}
 	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil {
@@ -158,5 +158,53 @@ func TestCloudModelWithoutGatewayFallsBack(t *testing.T) {
 	}
 	if a.ReadsImages(t.Context(), nil) {
 		t.Fatal("ReadsImages should be false without CloudChat")
+	}
+}
+
+// An account's uncensored model goes first, reads images only where it can, leaves Radiance to
+// whoever is here, and gives way to the usual model when it fails.
+func TestPreferredModelGoesFirst(t *testing.T) {
+	t.Parallel()
+	usual, open, local := Model{ID: "cloud/text"}, Model{ID: "cloud/text-uncensored"}, Model{ID: "local", State: "resident"}
+	usual.Capabilities.ImageInput, local.Capabilities.Chat = true, true
+	var fail error
+	here := false
+	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{usual, open}, nil },
+		Unattended: func(context.Context) bool { return !here },
+		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+			if model == open.ID && fail != nil {
+				return "", fail
+			}
+			return model, nil
+		}}
+	ask := func(ctx context.Context, want string, wantOK bool) {
+		t.Helper()
+		if got, ok, err := a.AskCloud(ctx, nil); got != want || ok != wantOK || err != nil {
+			t.Errorf("asked %q %v %v, want %q %v", got, ok, err, want, wantOK)
+		}
+	}
+	ask(t.Context(), "cloud/text", true)
+	cloud := WithPreferred(t.Context(), open)
+	ask(cloud, open.ID, true)
+	if got, _, _ := a.AskVision(cloud, nil); got != "cloud/text" {
+		t.Errorf("a model that can't read images was shown one: %q", got)
+	}
+	radiance := WithBackground(WithPreferred(t.Context(), local))
+	ask(radiance, "", false)
+	if got, ok := a.Local(radiance, []Model{local}, "", false); !ok || got != "local" {
+		t.Errorf("nobody is here, yet %q %v writes", got, ok)
+	}
+	here = true
+	ask(radiance, "cloud/text", true)
+	// A failure that isn't an outage gives way once; an outage rests the model.
+	fail = &remote.Error{Status: 400}
+	ask(cloud, "cloud/text", true)
+	if a.Preferred(cloud).ID != open.ID {
+		t.Error("a refused request rested the model")
+	}
+	fail = &remote.Error{Status: 503}
+	ask(cloud, "cloud/text", true)
+	if got := a.Preferred(cloud).ID; got != "" {
+		t.Errorf("an out model is still preferred: %q", got)
 	}
 }

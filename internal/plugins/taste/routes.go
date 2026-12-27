@@ -248,7 +248,12 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if cloud {
-			return s.Cloud.Chat(ctx, in.Model, messages)
+			reply, err := s.Cloud.Chat(ctx, in.Model, messages)
+			if !s.UncensoredOut(ctx, a, in.Model, err) {
+				return reply, err
+			}
+			models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
+			return s.assistantReply(ctx, models, messages)
 		}
 		// A local model answers without reasoning first and in a JSON object where its card offers
 		// them; one the catalogue can't list now answers as it is.

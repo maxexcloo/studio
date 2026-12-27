@@ -1105,7 +1105,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		mctx := radiance.WithTemperature(ctx, motionTemperature)
 		if seeing {
 			looking, cancel := context.WithTimeout(mctx, writerWait/2)
-			reply, ok, err := s.seeingReply(looking, models, brief, messages)
+			reply, ok, err := s.seeingReply(s.PreferUncensored(looking, a), models, brief, messages)
 			cancel()
 			if err == nil && ok {
 				return reply, nil
@@ -1366,17 +1366,20 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 
 func (s *service) replyWithTemperature(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage, temp float64) (string, error) {
 	ctx = radiance.WithJob(ctx, "dream")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithTemperature(radiance.WithMaxTokens(radiance.WithBackground(ctx), writerTokens), temp)
 	// When unattended and an away model is set, let it write first so Dream saves cloud spend and
 	// matches writesRun's local batching; fall back to WriterModel if it fails or is unavailable.
-	if awayModel, away := s.awayWriter(ctx); away && awayModel != "" {
+	// The account's uncensored writer goes first too, unless WriterModel is one itself.
+	first, away := s.awayWriter(ctx)
+	prefers := s.Assistant != nil && s.Assistant.Preferred(ctx).ID != "" && !strings.HasSuffix(s.WriterModel, "-uncensored")
+	if away && first != "" || prefers {
 		reply, err := s.assistantReply(ctx, models, messages)
 		if err == nil {
 			return reply, nil
 		}
 		if !errors.Is(err, errNoWriter) {
-			slog.Warn("Dream's away model failed; trying writer model", "model", awayModel, "error", err)
+			slog.Warn("Dream's first writer failed; trying writer model", "model", first, "error", err)
 		}
 	}
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
