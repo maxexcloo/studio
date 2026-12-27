@@ -212,7 +212,7 @@ private struct LibraryFilterView: View {
         .contextMenu { LibraryItemMenu(row: row) }
     }
 
-    private var tint: Color { StoreAccent(rawValue: accent).color }
+    private var tint: Color { StoreAccent(rawValue: accent).fill }
 
     private var uses: some View {
       HStack(spacing: 14) {

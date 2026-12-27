@@ -3,6 +3,7 @@ import SwiftUI
 
 /// LoRAs kept together under a name, and those the person often likes together.
 struct StacksView: View {
+  @AppStorage("appearance.accent") private var accent = "studio"
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
 
@@ -110,7 +111,7 @@ struct StacksView: View {
         .buttonStyle(.light)
         .foregroundStyle(stack.liked > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.red))
     }
-    .swipeActions { change(stack).tint(stack.liked > 0 ? .accentColor : .red) }
+    .swipeActions { change(stack).tint(stack.liked > 0 ? StoreAccent(rawValue: accent).fill : .red) }
     .contextMenu {
       Button("Use in Composer", systemImage: "sparkles") { router.sheet = .composer(library.draft(stack.loras)) }
       change(stack)
