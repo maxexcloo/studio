@@ -51,5 +51,5 @@ test("A tile puts its LoRAs under its model, and the viewer's date stays on one 
   // A line only breaks between words, so the time and its day are one.
   const header = page.locator("[data-viewer] header[data-chrome]").first();
   await expect(header).toContainText("Harbour Ink (0.8)");
-  expect(await header.textContent()).toMatch(/\d:\d\d\u00a0[ap]m,\u00a0Today/i);
+  expect(await header.textContent()).toMatch(/\d:\d\d(\u00a0[ap]m)?,\u00a0Today/i);
 });

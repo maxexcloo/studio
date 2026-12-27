@@ -66,7 +66,7 @@ test("A dialog's top edge stays put as the keyboard opens, unless it wouldn't fi
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openChat(page, await createChat(request, "Still dialog"));
-  await page.getByRole("button", { name: "Chat Actions", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Rename…");
   const dialog = page.getByRole("dialog", { name: /^Rename/ });
   const field = dialog.getByRole("textbox");
