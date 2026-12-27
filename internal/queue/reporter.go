@@ -304,12 +304,17 @@ const (
 	HoldLimit = 15 * time.Minute
 )
 
-// WaitingForMemory is a request held while its model waits for room to load.
-const WaitingForMemory = "Waiting for Memory"
+// WaitingForCard and WaitingForMemory are a request held while its model waits for room to load, on
+// a graphics card or in the machine's memory.
+const (
+	WaitingForCard   = "Waiting for a Graphics Card"
+	WaitingForMemory = "Waiting for Memory"
+)
 
 // LoadFailLimit is how many times in one hold Studio may find the model's load failed before the
 // run fails with it: Radiance tries a failed load again every 15 seconds while a request waits,
-// unloading the other models each time, so the request is withdrawn rather than left to wait.
+// unloading the other models each time, so the request is withdrawn rather than left to wait. One
+// withdrawn for memory is sent again later (rest), then withdrawn at the first failed load.
 const LoadFailLimit = 4
 
 // HeldError is a run Studio stopped once Radiance had held it HoldLimit for why, or, with Failed,
@@ -330,7 +335,7 @@ func (e HeldError) Error() string {
 // empty, and returns HeldError once the run has been held HoldLimit without a break. Waiting for
 // memory while another of Studio's requests runs doesn't count, as that request frees it.
 func (r *Reporter) hold(why string) error {
-	counts := why != "" && (why != WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
+	counts := why != "" && (why != WaitingForCard && why != WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
 	switch {
@@ -368,10 +373,31 @@ func (r *Reporter) holdFor(why, failure string) error {
 	case failure != "":
 		r.failedLoads++
 	}
-	if r.failedLoads >= LoadFailLimit {
+	if failure != "" && r.failedLoads >= LoadFailLimit {
 		return HeldError{Why: failure, Failed: true}
 	}
 	return nil
+}
+
+// rest waits delay before a request whose model found no memory (cause) is sent again, showing so
+// on its job. Other models' waiting work may start meanwhile, but no more of this model's, which
+// would only fail the same load.
+func (r *Reporter) rest(ctx context.Context, cause error, delay time.Duration) error {
+	why := WaitingForCard
+	if hostMemory(cause) {
+		why = WaitingForMemory
+	}
+	_ = r.hold(why)
+	q := r.queue
+	resting := func(on bool) {
+		q.mu.Lock()
+		r.run.resting = on
+		q.mu.Unlock()
+	}
+	resting(true)
+	defer resting(false)
+	q.wg.Go(q.releaseNext)
+	return wait(ctx, delay)
 }
 
 // checkHold asks reason why Radiance holds the run at most every HoldPoll, then holds it for that.

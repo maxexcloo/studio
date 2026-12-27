@@ -1,24 +1,44 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"log/slog"
+	"math"
 	"time"
 )
 
-// Dream makes its Radiance cards of a kind in runs on one model, as each model switch costs about
-// 25 s of load: an image takes seconds and a clip 20 minutes or more, so images run longer.
+// Dream makes its Radiance cards of a kind in runs on one model, long enough that loading it takes
+// at most a third as long as making them, between shortestRun and longestRun cards. Until Radiance
+// has loaded the model, or Studio has timed enough of its jobs, a load is taken as usualLoad, an
+// image as usualImage and a clip as usualVideo.
 const (
-	imageRun = 8
-	videoRun = 2
+	shortestRun = 2
+	longestRun  = 16
+	usualLoad   = 25 * time.Second
+	usualImage  = 10 * time.Second
+	usualVideo  = 20 * time.Minute
 )
 
-// runLength is how many cards of a kind make a run.
-func runLength(kind string) int {
+// runLength is how many cards of a kind make a run on a model that takes load to load and each to
+// make one, zero for unknown.
+func runLength(kind string, load, each time.Duration) int {
+	usual := usualImage
 	if kind == "video" {
-		return videoRun
+		usual = usualVideo
 	}
-	return imageRun
+	n := math.Ceil(3 * float64(cmp.Or(load, usualLoad)) / float64(cmp.Or(each, usual)))
+	return int(min(max(n, shortestRun), longestRun))
+}
+
+// runLength is how many cards of a kind make a run on model, as measured.
+func (s *service) runLength(ctx context.Context, kind, model string) int {
+	each, err := s.Store.TypicalTime(ctx, model)
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("read how long a Dream model takes", "model", model, "error", err)
+	}
+	return runLength(kind, s.Queue.LoadTime(model), time.Duration(each*float64(time.Millisecond)))
 }
 
 // writePhaseLimit bounds how long Dream writes a run of cards before making what it wrote, so a
@@ -62,21 +82,33 @@ func (s *service) endPhase(account int64) {
 	}
 }
 
-// run is Dream's latest Radiance cards of one kind in a row: their kind, the newest one's model
-// and how many.
+// run is Dream's latest Radiance cards of one kind in a row: their kind, the newest one's model,
+// how many, and how many make a whole run on that model.
 type run struct {
-	kind, model string
-	length      int
+	kind, model   string
+	length, whole int
 }
 
-// continues reports whether the run is of kind and hasn't made a whole run's cards.
-func (r run) continues(kind string) bool { return r.kind == kind && r.length%runLength(kind) != 0 }
+// continues reports whether the run is of kind and hasn't made a whole run's cards. One as long as
+// readRun looks back has.
+func (r run) continues(kind string) bool {
+	return r.kind == kind && r.length < runLimit && r.whole > 0 && r.length%r.whole != 0
+}
 
-// runLimit bounds how far back readRun looks, as a whole number of either kind's runs.
-const runLimit = 8 * imageRun
+// keepRun has m stay on an unfinished run's model.
+func (s *service) keepRun(ctx context.Context, tx *sql.Tx, account int64, kind string, m *mix) error {
+	r, err := s.readRun(ctx, tx, account)
+	if err == nil && r.continues(kind) {
+		m.keep = r.model
+	}
+	return err
+}
+
+// runLimit bounds how far back readRun looks.
+const runLimit = 64
 
 // readRun reads the run of Dream's latest Radiance cards, newest first by their latest job.
-func readRun(ctx context.Context, tx *sql.Tx, account int64) (run, error) {
+func (s *service) readRun(ctx context.Context, tx *sql.Tx, account int64) (run, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.kind,j.model,max(j.id) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
 		JOIN jobs j ON j.id=d.job_id WHERE c.account_id=? AND j.provider='radiance' GROUP BY c.id ORDER BY 3 DESC LIMIT ?`, account, runLimit)
 	if err != nil {
@@ -98,5 +130,9 @@ func readRun(ctx context.Context, tx *sql.Tx, account int64) (run, error) {
 		}
 		r.length++
 	}
-	return r, rows.Err()
+	if err := rows.Err(); err != nil || r.length == 0 {
+		return r, err
+	}
+	r.whole = s.runLength(ctx, r.kind, r.model)
+	return r, nil
 }

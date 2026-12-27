@@ -3,6 +3,7 @@ package queue
 import (
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -56,6 +57,45 @@ func TestAReasonChangesForALongQueueAtOnce(t *testing.T) {
 	for _, job := range waiting {
 		if job.Waiting != "Waiting for Cool to finish" || lines[job.ID] != job.Line {
 			t.Fatalf("job %d shows %q at %d in line, want %d", job.ID, job.Waiting, lines[job.ID], job.Line)
+		}
+	}
+}
+
+// How long the run ahead has left is sent as it changes, but only the reason is written.
+func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.admit("warm", "")
+	running := f.next()
+	job := f.admit("cold", "")
+	var shown atomic.Value
+	f.q.hub.Observe(store.QueueMoved.Name(), func(_ int64, jobs any) {
+		for _, moved := range jobs.([]store.Job) {
+			if moved.ID == job.ID {
+				shown.Store(moved.Waiting)
+			}
+		}
+	})
+	var updated int64
+	for i, c := range []struct {
+		progress int
+		want     string
+	}{{40, "Waiting for Warm to finish, about 3 min"}, {80, "Waiting for Warm to finish, under a minute"}} {
+		r := f.q.activeRun(running)
+		r.mu.Lock()
+		r.sent, r.job.Progress = time.Now().Add(-2*time.Minute), c.progress
+		r.mu.Unlock()
+		f.q.releaseNext()
+		if got := shown.Load(); got != c.want {
+			t.Fatalf("at %d%% the job was sent %q, want %q", c.progress, got, c.want)
+		}
+		kept, err := f.q.db.Job(t.Context(), f.account.ID, job.ID)
+		if err != nil || kept.Waiting != "Waiting for Warm to finish" || i > 0 && kept.UpdatedAt != updated {
+			t.Fatalf("the database keeps %q, updated at %d after %d: %v", kept.Waiting, kept.UpdatedAt, updated, err)
+		}
+		updated = kept.UpdatedAt
+		listed := []store.Job{kept}
+		if f.q.Annotate(t.Context(), listed); listed[0].Waiting != c.want {
+			t.Fatalf("listed as %q, want %q", listed[0].Waiting, c.want)
 		}
 	}
 }

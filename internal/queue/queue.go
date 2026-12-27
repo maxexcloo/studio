@@ -99,6 +99,9 @@ type Queue struct {
 	// turns is when a model of each account's last took a turn.
 	turns    map[int64]time.Time
 	deferred map[int64]deferral
+	// runWaits are the jobs last found waiting for another model's run, whose time left Annotate
+	// adds to the reason the database keeps.
+	runWaits map[int64]runWait
 	// stopped counts how often each Dream job gave way after Radiance started it (yieldDream).
 	stopped map[int64]int
 	wg      sync.WaitGroup
@@ -119,7 +122,10 @@ type run struct {
 	// paced, dream, own, model and member (the pool member it runs on, place) are the job's as it
 	// launched, readable under q.mu alone; paced clears once Radiance has finished the request,
 	// while Studio still saves its results.
-	paced      bool
+	paced bool
+	// resting, guarded by q.mu, says the run waits to be sent again once its model may find memory
+	// (Reporter.rest), so other models' work needn't wait for it.
+	resting    bool
 	dream      bool
 	own        bool
 	model      string
@@ -175,7 +181,7 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
@@ -408,7 +414,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 			switch {
 			case h.soon:
 			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWaits([]store.Job{job}, why+q.finishesIn(h.model))
+				q.showWait(job, why, h.model)
 			default:
 				q.showWaits([]store.Job{job}, why)
 			}
@@ -447,6 +453,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, string) {
 			delete(q.stopped, job.ID)
 		}
 		delete(q.deferred, job.ID)
+		delete(q.runWaits, job.ID)
 		delete(q.active, job.ID)
 		close(active.done)
 		q.wakeTextLocked()
@@ -796,7 +803,7 @@ func (q *Queue) otherModelBusy(job store.Job) bool {
 // only someone's own work when own is set, or empty for none; q.mu is held.
 func (q *Queue) otherModel(job store.Job, own bool) string {
 	for _, other := range q.active {
-		if other.paced && other.model != job.Model && (!own || other.own) {
+		if other.paced && !other.resting && other.model != job.Model && (!own || other.own) {
 			return other.model
 		}
 	}

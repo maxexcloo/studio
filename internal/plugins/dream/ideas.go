@@ -273,6 +273,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 				return err
 			}
+			if err = s.keepRun(ctx, tx, a.ID, kind, &b.mix); err != nil {
+				return err
+			}
 			b.mix.lean = lean
 			b.learnt.poor = func(model string) bool { return b.mix.judged["model:"+model].poor() }
 			if err = s.steerByQuality(ctx, tx, a.ID, &b.mix); err != nil {

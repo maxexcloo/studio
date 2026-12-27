@@ -102,7 +102,7 @@ func (s *service) waitForMemory(ctx context.Context, account int64, c Conversati
 	if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
 		return err
 	}
-	s.wait(account, c.ID, queue.WaitingForMemory)
+	s.wait(account, c.ID, queue.WaitingForCard)
 	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "error", err)
 	select {
 	case <-ctx.Done():
