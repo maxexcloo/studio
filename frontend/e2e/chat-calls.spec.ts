@@ -79,12 +79,9 @@ test("A run still going stops from its card in Chat, and a picture shows no rati
   await openChat(page, { id, title });
   const prompt = `fixture:slow ${unique("A heron at dusk")}`;
   await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
-  await log(page)
-    .getByRole("toolbar", { name: "Run Actions" })
-    .getByRole("button", { name: "Stop", exact: true })
-    .click();
+  await log(page).getByRole("button", { name: "Stop", exact: true }).click();
   await expect(log(page).getByText("Stopped", { exact: true })).toBeVisible();
-  await expect(log(page).getByRole("toolbar", { name: "Run Actions" })).toHaveCount(0);
+  await expect(log(page).getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
 
   await say(
     page,
