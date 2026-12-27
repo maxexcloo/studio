@@ -86,7 +86,6 @@ extension View {
   fileprivate func createAccessory(shown: Bool) -> some View {
     #if os(iOS)
       tabViewBottomAccessory(isEnabled: shown) { CreateBar() }
-        .tabBarMinimizeBehavior(.onScrollDown)
     #else
       self
     #endif
