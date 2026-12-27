@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -1098,7 +1097,9 @@ func userJobError(err error) string {
 		return media.ErrJoin.Error()
 	case Refusal(err):
 		return err.Error()
-	// Both satisfy net.Error, or come wrapped in one, so they go before lost connections.
+	// These satisfy net.Error, or come wrapped in one, so they go before lost connections.
+	case radiance.FileError(err):
+		return "Studio could not access the media file"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
@@ -1106,7 +1107,7 @@ func userJobError(err error) string {
 	case hasErr[*url.Error](err), hasErr[net.Error](err), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
 		return "Studio could not reach the generator — try again in a moment"
-	case hasErr[*os.PathError](err), hasErr[*os.LinkError](err), hasErr[*os.SyscallError](err), hasErr[*fs.PathError](err):
+	case hasErr[*os.SyscallError](err):
 		return "Studio could not access the media file"
 	case hasErr[*exec.Error](err), hasErr[*exec.ExitError](err):
 		return "Studio could not process the media file"

@@ -235,7 +235,6 @@ func (r *Reporter) Resubmit() (bool, error) {
 
 // Save stores a result, a PNG with its prompt and settings written into it as other tools read them.
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
-	r.run.hear()
 	r.run.mu.Lock()
 	job := r.run.job
 	r.run.mu.Unlock()
@@ -258,7 +257,12 @@ func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 			return r.queue.db.LibraryName(ctx, kind, id)
 		}))
 	}
-	return r.batch.Add(ctx, input)
+	// A download that keeps dropping isn't word from the generator, so the deadline still ends it.
+	if err := r.batch.Add(ctx, input); err != nil {
+		return err
+	}
+	r.run.hear()
+	return nil
 }
 
 // HoldPoll is how often Studio asks Radiance why it holds a request it hasn't started; HoldLimit is

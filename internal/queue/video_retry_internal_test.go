@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,6 +31,9 @@ type videoFleet struct {
 	// refuse answers a model's request with a status and error, and fail ends its video with one.
 	refuse func(model string) (int, string)
 	fail   func(model string) string
+	// download, when set, serves a finished video's nth download itself when it returns true.
+	download  func(w http.ResponseWriter, n int) bool
+	downloads int
 }
 
 func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +60,10 @@ func (v *videoFleet) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = fmt.Fprintf(w, `{"id":"video-%s","status":"queued"}`, text(request["model"]))
 	case strings.HasSuffix(path, "/content"):
+		v.downloads++
+		if v.download != nil && v.download(w, v.downloads) {
+			return
+		}
 		http.ServeFile(w, r, "../radiancefake/testdata/video.mp4")
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/videos/video-"):
 		if v.fail != nil {
@@ -217,6 +225,57 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 			delete(sent, "model")
 			if got, _ := json.Marshal(sent); string(got) != `{"loras":["bark:0.8"],"prompt":"a gum tree","seconds":2,"seed":7,"target":{"aspect_ratio":"16:9"}}` {
 				t.Errorf("the switched job sent %s", got)
+			}
+		})
+	}
+}
+
+// A finished video whose download drops is downloaded again, not made again; one Studio's own
+// storage can't keep fails and says so.
+func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		download  func(t *testing.T) func(http.ResponseWriter, int) bool
+		downloads int
+		results   int
+		error     string
+	}{
+		"a dropped connection": {func(*testing.T) func(http.ResponseWriter, int) bool {
+			return func(w http.ResponseWriter, n int) bool {
+				if n > 1 {
+					return false
+				}
+				w.Header().Set("Content-Length", "1000")
+				_, _ = io.WriteString(w, "cut short")
+				return true
+			}
+		}, 2, 1, ""},
+		"a storage error": {func(t *testing.T) func(http.ResponseWriter, int) bool {
+			dirs := filepath.Join(filepath.Dir(t.TempDir()), "*", "studio", ".staging-*")
+			return func(http.ResponseWriter, int) bool {
+				staging, _ := filepath.Glob(dirs)
+				for _, dir := range staging {
+					_ = os.RemoveAll(dir)
+				}
+				return false
+			}
+		}, 1, 0, "Studio could not access the media file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fleet := &videoFleet{download: test.download(t)}
+			q, a := newVideoQueue(t, fleet)
+			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			end, results := last(t, q, a, job)
+			fleet.mu.Lock()
+			downloads := fleet.downloads
+			fleet.mu.Unlock()
+			if renders := len(fleet.models()); renders != 1 || downloads != test.downloads || results != test.results || end.Error != test.error {
+				t.Fatalf("%d renders, %d downloads, %d results and error %q, want 1, %d, %d and %q",
+					renders, downloads, results, end.Error, test.downloads, test.results, test.error)
 			}
 		})
 	}

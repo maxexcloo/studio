@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -288,9 +290,17 @@ func Temporary(err error) bool {
 	return Lost(err)
 }
 
+// FileError reports Studio's own storage failing. It isn't a lost connection, though the system
+// error inside it satisfies net.Error.
+func FileError(err error) bool {
+	_, path := errors.AsType[*fs.PathError](err)
+	_, link := errors.AsType[*os.LinkError](err)
+	return path || link
+}
+
 // Lost reports a connection that failed or dropped, as while Radiance restarts.
 func Lost(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || FileError(err) {
 		return false
 	}
 	_, network := errors.AsType[net.Error](err)
