@@ -260,7 +260,8 @@ export function JobRow(props: {
         <Show
           when={failed()}
           fallback={
-            <div class="flex shrink-0 items-center">
+            // A phone's grip has room of its own around it, so the name takes the gaps beside it.
+            <div class="flex shrink-0 items-center max-md:-mr-1 max-md:-ml-3">
               <Show when={desktop()}>
                 <MoveButtons label="Job" move={props.move} />
               </Show>
