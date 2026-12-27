@@ -67,19 +67,24 @@ export function RunGroup(props: {
     [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
       .filter(Boolean)
       .join(" · ");
-  const gpuMode = () => {
+  const gpuModes = () => {
     const active = props.entry.jobs.filter((j) => j.status === "running" || j.status === "queued");
-    const modes = [
+    return [
       ...new Set(
         active
           .map((j) => speedLabel(j, !!models.data?.find((m) => m.id === j.model)?.twoWays))
           .filter(Boolean),
       ),
     ];
-    return modes.length === 1 ? modes[0] : undefined;
   };
+  // A run whose jobs share GPUs in different ways says so on each of them instead.
+  const mixed = () => gpuModes().length > 1;
   const state = () =>
-    [`${props.entry.done} of ${props.entry.total} Done`, gpuMode(), held() && "Paused"]
+    [
+      `${props.entry.done} of ${props.entry.total} Done`,
+      !mixed() && gpuModes()[0],
+      held() && "Paused",
+    ]
       .filter(Boolean)
       .join(" · ");
   const title = (linked: boolean) => (
@@ -287,6 +292,7 @@ export function RunGroup(props: {
                 job={job()}
                 ctx={props.ctx}
                 run={props.entry}
+                mixed={mixed()}
                 drag={canReorderChildren() ? childReorder.drag(String(job().id)) : undefined}
                 move={childMove(job().id)}
               />

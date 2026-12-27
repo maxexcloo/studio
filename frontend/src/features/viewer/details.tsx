@@ -197,7 +197,7 @@ function Body(props: { item: StoreMedia }) {
             >
               {(t) => (
                 <Chip size="sm" onClick={() => searchTag(t)}>
-                  {t}
+                  <span class="truncate">{t}</span>
                 </Chip>
               )}
             </TagList>

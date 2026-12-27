@@ -29,6 +29,7 @@ import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
 import { keptSeed } from "./recreate-menu";
 import { selectAll } from "./select-all";
 import {
+  animateDefault,
   animateItems,
   editItems,
   recreateItems,
@@ -140,6 +141,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 undefined,
                 picked().every((m) => m.kind === "video"),
               ),
+              ...animateDefault(sel()),
               items: animateItems(sel()),
             },
             ...(props.kind === "image" || picked().every((m) => m.kind === "video")

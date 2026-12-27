@@ -80,6 +80,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       animate: Object.assign(animate(), {
         canCompose: (m: StoreMedia) => loaded()?.menus.animate.canCompose(m) ?? false,
         inComposer: (m: StoreMedia) => loaded()?.menus.animate.inComposer(m) ?? start(),
+        canRunAll: (m: StoreMedia) => loaded()?.menus.animate.canRunAll(m) ?? false,
+        runAll: (batch: Batch) => loaded()?.menus.animate.runAll(batch) ?? start(),
       }),
       // Edit in Composer, once the menus have loaded.
       edit: Object.assign(menu("edit"), {

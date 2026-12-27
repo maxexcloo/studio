@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, isPhone, open, test } from "./fixtures";
+import { expect, isPhone, open, test, unique, upload } from "./fixtures";
+import { openModel, openSource, browser } from "./helpers-browse";
+import { chatWithReply, log, openChat } from "./helpers-chat";
 
 test.use({ serviceWorkers: "block" });
 
@@ -30,6 +32,28 @@ async function expectContained(page: Page, box: Locator) {
   expect(metrics.overflow).toBeLessThanOrEqual(2);
   expect(metrics.left).toBeGreaterThanOrEqual(-1);
   expect(metrics.right).toBeLessThanOrEqual(metrics.vw + 1);
+}
+
+/** Asserts that no text in `box` is cut off without an ellipsis to say so. */
+async function expectLegible(box: Locator) {
+  const cut = await box.evaluate((root) =>
+    [root, ...root.querySelectorAll<HTMLElement>("*")]
+      .filter((el) => {
+        if (![...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+          return false;
+        // What only a screen reader reads is a pixel wide.
+        if (el.clientWidth <= 1 || !el.checkVisibility({ visibilityProperty: true })) return false;
+        const style = getComputedStyle(el);
+        return (
+          /hidden|clip/.test(style.overflowX) &&
+          el.scrollWidth > el.clientWidth + 1 &&
+          style.textOverflow !== "ellipsis" &&
+          style.webkitLineClamp === "none"
+        );
+      })
+      .map((el) => el.textContent!.trim().slice(0, 60)),
+  );
+  expect(cut).toEqual([]);
 }
 
 /** Asserts every visible button inside `container` stays within `bounds` with no horizontal clipping. */
@@ -274,4 +298,95 @@ test("Dream video comparison side-picker stays clear of video controls and Dream
   await expect(sheet.getByText(aiNote)).toBeVisible();
   await expectContained(page, sheet);
   await expectButtonsInside(sheet, sheet);
+});
+
+test("A comparison holds unbroken titles, prompts and side labels without overflowing", async ({
+  page,
+  request,
+}) => {
+  const mediaIds = [
+    await upload(request, "Stress Dawn.png", [200, 120, 60]),
+    await upload(request, "Stress Dusk.png", [60, 80, 140]),
+  ];
+  const made = await request.post("/api/plugins/compare/comparisons", {
+    data: { title: unique("Stress Pair"), mediaIds },
+  });
+  const { id } = (await made.json()) as { id: number };
+  await page.route(`**/api/plugins/compare/comparisons/${id}`, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.title = UNBROKEN_TITLE;
+    json.prompt = `A lighthouse in storm light ${UNBROKEN_URL}`;
+    json.variants[0].label = `${UNBROKEN_TITLE}_A`;
+    json.variants[1].label = "Very Long Photorealistic Cinema Model Display Name v4.5 Turbo";
+    await route.fulfill({ response: res, json });
+  });
+  await open(page, `/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  await expect(
+    comparison.getByRole("heading", { name: UNBROKEN_TITLE, exact: true, level: 1 }),
+  ).toBeVisible();
+  await expectContained(page, comparison);
+  await expectLegible(comparison);
+});
+
+test("A chat holds an unbroken title, message and link without overflowing", async ({
+  page,
+  request,
+}) => {
+  const chat = await chatWithReply(
+    request,
+    UNBROKEN_TITLE,
+    `${UNBROKEN_FILE} is at ${UNBROKEN_URL} with \`${UNBROKEN_FILE}\``,
+  );
+  await openChat(page, chat);
+  await expect(log(page).getByText(UNBROKEN_FILE).first()).toBeVisible();
+  // The pane, as a message's actions reach past the log into its padding.
+  await expectContained(
+    page,
+    page
+      .locator(".pane")
+      .filter({ has: log(page) })
+      .last(),
+  );
+  await expectLegible(log(page));
+});
+
+test("A Civitai model's Details hold a long name, tags and trigger words without overflowing", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/civitai/models/7", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.name = UNBROKEN_TITLE;
+    json.creator = { ...json.creator, username: "a_painter_with_an_extremely_long_unbroken_name" };
+    json.tags = [UNBROKEN_FILE, "a tag of several quite ordinary words", "ink"];
+    for (const version of json.modelVersions) version.trainedWords = [UNBROKEN_FILE, "inkwash"];
+    await route.fulfill({ response: res, json });
+  });
+  const details = await openModel(page);
+  await expect(details.getByText(UNBROKEN_TITLE, { exact: true }).first()).toBeVisible();
+  await expectContained(page, details);
+  await expectLegible(details);
+});
+
+test("Reddit's posts hold unbroken titles, authors and flair without overflowing", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const post of json.items ?? [])
+      Object.assign(post, {
+        author: "a_heron_watcher_with_an_extremely_long_unbroken_name",
+        flair: "Original Content From a Very Long Weekend Away",
+        title: `${UNBROKEN_TITLE} ${UNBROKEN_URL}`,
+      });
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Reddit");
+  const post = browser(page).locator("[data-post=heron1]");
+  await expect(post).toContainText(UNBROKEN_TITLE);
+  await expectContained(page, post);
+  await expectLegible(post);
 });

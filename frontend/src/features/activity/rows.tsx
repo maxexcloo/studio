@@ -119,6 +119,8 @@ export function JobRow(props: {
   job: StoreJob;
   ctx: RowContext;
   run?: Entry;
+  /** Whether the run's jobs share GPUs in different ways, so each says its own. */
+  mixed?: boolean;
   drag?: Drag;
   move?: MoveActions;
 }) {
@@ -181,7 +183,7 @@ export function JobRow(props: {
       !props.run && !reason() && name(),
       reason(),
       waitIn(),
-      !props.run && gpuMode(),
+      (!props.run || props.mixed) && gpuMode(),
       queued() && (held() || stuck()) && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       ...(usual() || (brief() && reason()) ? [] : asker()),
