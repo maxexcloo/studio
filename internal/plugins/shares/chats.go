@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -310,9 +311,31 @@ func (s *service) publicChat(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// showChat writes a chat's page, a small part of the web app that reads the chat through its link.
+// gonePage is what any link that opens nothing shows, the same whatever the cause, so it tells
+// nothing of what was there.
+const gonePage = `<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>This Link No Longer Works · Studio</title>
+<meta name="referrer" content="no-referrer">
+</head>
+<body><main><h1>This Link No Longer Works</h1>
+<p>Ask whoever sent it for a new one.</p>
+</main></body></html>`
+
+// showChat writes a chat's page, a small part of the web app that reads the chat through its link,
+// or says the link opens nothing.
 func (s *service) showChat(w http.ResponseWriter, r *http.Request, token string) {
 	title, err := s.chatTitle(r.Context(), token)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, gonePage)
+		return
+	}
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
