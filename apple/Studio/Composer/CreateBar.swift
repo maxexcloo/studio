@@ -17,3 +17,15 @@ struct CreateBar: View {
     .foregroundStyle(.tint)
   }
 }
+
+/// Create over the corner of a wider screen.
+struct CreateButton: View {
+  @Environment(Router.self) private var router
+
+  var body: some View {
+    Button("Create", systemImage: "sparkles") { router.sheet = .composer(.blank) }
+      .fontWeight(.medium)
+      .buttonStyle(.glassProminent)
+      .controlSize(.extraLarge)
+  }
+}
