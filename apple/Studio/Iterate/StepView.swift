@@ -170,9 +170,9 @@ private struct Tiles: Layout {
 private struct StepButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.subheadline)
+      .font(.footnote)
       .lineLimit(1)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 10)
       .frame(minHeight: 32)
       .background(.quaternary, in: .capsule)
       .contentShape(.rect)

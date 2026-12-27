@@ -26,6 +26,9 @@ ENABLE_HARDENED_RUNTIME = YES
 ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES
 ENABLE_USER_SELECTED_FILES = readwrite
 
+// Apple allows these only to a signed app, so until there is a team they are for the simulator alone.
+CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Config/App.entitlements
+
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Studio

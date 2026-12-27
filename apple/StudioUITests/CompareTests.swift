@@ -171,6 +171,11 @@ final class CompareTests: XCTestCase {
     app.buttons["Replace"].firstMatch.tap()
     pause(); pause(); pause(); pause()
     keep("storyboard-written")
+    app.buttons["Chat About This"].firstMatch.tap()
+    pause(); pause()
+    keep("storyboard-chat")
+    back()
+    XCTAssert(add.waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
     pause()
     keep("storyboards")
@@ -274,7 +279,7 @@ final class CompareTests: XCTestCase {
     }
   }
 
-  private func back() { app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Back', 'Comparisons'}")).firstMatch.tap() }
+  private func back() { app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Back', 'Comparisons', 'Harbour Morning'}")).firstMatch.tap() }
 
   private func open(_ place: String) {
     app.launchArguments = ["-connect", ProcessInfo.processInfo.environment["SERVER"] ?? "http://127.0.0.1:8799"]

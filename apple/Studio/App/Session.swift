@@ -13,8 +13,14 @@ final class Session {
 
   /// Iterate's sessions, and the steps being made in them.
   @ObservationIgnored private(set) lazy var iterate = IterateStore(session: self)
+
+  /// The chats, and what every chat draws on.
+  @ObservationIgnored private(set) lazy var chat = ChatStore(session: self)
+
   @ObservationIgnored private(set) lazy var composer = Composer(session: self)
   @ObservationIgnored private(set) lazy var queue = Queue(session: self)
+
+  @ObservationIgnored private(set) lazy var notifications = Notifications(session: self)
 
   private(set) var me: HttpapiMe?
   private(set) var offline = false
@@ -53,6 +59,7 @@ final class Session {
   func start() {
     refreshAccount()
     catalogue.start()
+    if has(plugin: "chat") { chat.start() }
     queue.start()
     queue.refresh()
   }
@@ -60,6 +67,7 @@ final class Session {
   func stop() {
     refreshing?.cancel()
     catalogue.stop()
+    chat.stop()
     queue.stop()
     listeners = [:]
     UserDefaults.standard.removeObject(forKey: "me")
@@ -113,7 +121,9 @@ final class Session {
       guard let me = try? await send(API.getMe()), !Task.isCancelled else { return }
       self.me = me
       UserDefaults.standard.set(try? JSONEncoder().encode(me), forKey: "me")
+      if has(plugin: "chat") { chat.start() }
       if !places.contains(router.place) { router.place = .gallery }
+      await notifications.refresh()
     }
   }
 
