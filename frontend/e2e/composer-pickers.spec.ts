@@ -119,13 +119,14 @@ test("Stacks saves the LoRAs that are on, and puts a saved or often liked stack 
   await expect(naming).toBeHidden();
   // On a phone a stack applied shows in place of the choices, which hold the menu.
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
-  const openStacks = async () => {
-    if (!(await picker.isVisible())) await chip(page, "LoRAs").click();
-    await expect(picker).toBeVisible();
-    const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
-    if (await adding.isVisible()) await adding.click();
-    await stacks.click();
-  };
+  const adding = picker.getByRole("button", { name: "Add LoRAs", exact: true });
+  // Naming a stack may close the picker, which can still be sliding away.
+  const openStacks = () =>
+    expect(async () => {
+      if (!(await picker.isVisible())) await chip(page, "LoRAs").click({ timeout: 1000 });
+      if (await adding.isVisible()) await adding.click({ timeout: 1000 });
+      await stacks.click({ timeout: 1000 });
+    }).toPass();
   await openStacks();
   await page.getByRole("menuitem", { name: /^Ink Wash \+ Soft Light/ }).click();
   await expect(stack.getByRole("listitem")).toHaveCount(2);
