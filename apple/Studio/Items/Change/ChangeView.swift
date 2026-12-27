@@ -424,7 +424,7 @@ private struct RunSection: View {
       .buttonStyle(.plain)
       .disabled(!runs)
       if !changing.others.isEmpty {
-        Menu("On…") {
+        Menu("Model…") {
           ForEach(changing.others) { model in
             Button {
               run(model)

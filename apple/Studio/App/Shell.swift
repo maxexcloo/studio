@@ -35,6 +35,7 @@ struct Shell: View {
             .tabPlacement(.sidebarOnly)
           }
         }
+        .defaultVisibility(.hidden, for: .tabBar)
       }
     }
     .tabViewStyle(.sidebarAdaptable)
