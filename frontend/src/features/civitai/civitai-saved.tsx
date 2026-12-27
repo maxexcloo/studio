@@ -8,7 +8,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Pending } from "../browse/pending";
 import { BrowseSort } from "../browse/sort";
 import type { Saved } from "./civitai-lists";
-import { reactions, setView, view } from "./civitai-options";
+import { reactions, setView, TABS, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 
 /** A saved thing with what Civitai says of it now. */
@@ -39,8 +39,9 @@ const SORTS: { value: SavedSorting; label: string }[][] = [
  * narrowed to a collection or a search of names, creators, prompts, tags and notes.
  */
 export function useSavedEntries(saved: Saved, on: () => boolean) {
+  const collection = () => saved.lists().find((l) => l.id === view.list);
   const inList = (b: { lists: number[] | null }) =>
-    !view.list || !saved.lists().some((l) => l.id === view.list) || !!b.lists?.includes(view.list);
+    !collection() || !!b.lists?.includes(collection()!.id);
   // By ID, so saving another changes the request's order no more than it must.
   const ids = (list: { id: number }[] | undefined) =>
     (list ?? []).map((b) => b.id).sort((a, b) => a - b);
@@ -133,7 +134,13 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
         : media.isSuccess
           ? mediaIds().length - media.data.length
           : 0,
-    empty: () => (onModels() ? !modelIds().length : !mediaIds().length),
+    /** Why nothing shows: nothing is saved here at all, no match for the search, or none of the tab's kind. */
+    empty: () => {
+      if (![...(saved.all()?.models ?? []), ...(saved.all()?.media ?? [])].some(inList))
+        return collection() ? "Empty Collection" : "No Liked Items";
+      if (view.q.trim()) return "No Matches";
+      return `No ${TABS.find((t) => t.value === view.tab)!.label}`;
+    },
   };
 }
 export type SavedEntries = ReturnType<typeof useSavedEntries>;
@@ -161,7 +168,7 @@ export function SavedTab(props: {
         <Show when={!props.entries.pending()} fallback={<LoadingState label="Loading Liked" />}>
           <Show
             when={props.entries.entries().length}
-            fallback={<Empty>{props.entries.empty() ? "No Liked Items" : "No Matches"}</Empty>}
+            fallback={<Empty>{props.entries.empty()}</Empty>}
           >
             {props.children()}
           </Show>

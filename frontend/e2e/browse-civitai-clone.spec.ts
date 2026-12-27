@@ -8,7 +8,7 @@ import {
   showTab,
 } from "./helpers-browse";
 
-test("Clone installs the LoRA an image needs and queues it once that lands @shared", async ({
+test("Clone installs the LoRA an image needs and starts it once that lands @shared", async ({
   page,
 }) => {
   await civitaiPictures(page);
@@ -43,7 +43,7 @@ test("Clone installs the LoRA an image needs and queues it once that lands @shar
   const asked = page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith("/api/plugins/civitai/runs"),
   );
-  await clone.getByRole("button", { name: "Queue When Ready", exact: true }).click();
+  await clone.getByRole("button", { name: "Generate When Ready", exact: true }).click();
   expect((await asked).postDataJSON()).toMatchObject({
     kind: "image",
     loras: [{ version: 70, strength: 0.8 }],
@@ -52,5 +52,5 @@ test("Clone installs the LoRA an image needs and queues it once that lands @shar
     request: { prompt: "a heron in ink wash" },
   });
   await expect(clone).toBeHidden();
-  await expect(page.getByText("Queues once its LoRA installs").first()).toBeVisible();
+  await expect(page.getByText("Starts once its LoRA installs").first()).toBeVisible();
 });

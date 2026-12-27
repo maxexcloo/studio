@@ -5,7 +5,9 @@ import {
   civitaiViewer,
   openSource,
   placeAction,
+  places,
   searchBox,
+  showPlace,
   showTab,
 } from "./helpers-browse";
 
@@ -108,4 +110,36 @@ test("A followed Civitai creator opens from the places' Following, which lists t
   await expect
     .poll(async () => (await (await page.request.get("/api/plugins/civitai/follows")).json()).items)
     .not.toContain(creator);
+});
+
+test("Civitai's Following says when nobody is followed @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await page.route("**/api/plugins/civitai/follows", (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+  await openSource(page, "Civitai");
+  await showPlace(page, "Following");
+  await expect(browser(page).getByText("Nobody Followed", { exact: true })).toBeVisible();
+});
+
+test("A new Civitai collection says it is empty, whatever else is liked @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
+  const create = async (name: string) => {
+    await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
+  await tile.first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "More in Like", exact: true }).click();
+  await create(unique("Herons"));
+  await places(page).click();
+  await create(unique("Egrets"));
+  await expect(browser(page).getByText("Empty Collection", { exact: true })).toBeVisible();
 });
