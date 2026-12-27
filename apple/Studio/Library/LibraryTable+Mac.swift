@@ -26,7 +26,13 @@
       private var lines: [Line] = []
       private var revision = -1
 
-      init(_ table: LibraryTable) { self.table = table }
+      // Made once, as a button given a new one draws its symbol again.
+      private var tint: NSColor
+
+      init(_ table: LibraryTable) {
+        self.table = table
+        tint = NSColor(table.tint)
+      }
 
       func make() -> NSScrollView {
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
@@ -52,6 +58,7 @@
 
       func update(to table: LibraryTable) {
         let changed = table.list.revision != revision
+        if table.tint != self.table.tint { tint = NSColor(table.tint) }
         self.table = table
         guard changed else { return refill() }
         revision = table.list.revision
@@ -78,7 +85,7 @@
       private func fill(_ cell: RowCell, _ row: LibraryRow) {
         let session = table.session
         let liked = table.ratings[row.id]
-        cell.show(row, tint: NSColor(table.tint), images: session.account.images)
+        cell.show(row, tint: tint, images: session.account.images)
         cell.like.isHidden = !row.rates(in: session)
         cell.like.set(liked == true ? "hand.thumbsup.fill" : "hand.thumbsup", liked == true ? "Undo Like" : "Like") {
           session.library.rate(row.id, true)
@@ -132,6 +139,11 @@
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { asked(row(at: convert(event.locationInWindow, from: nil))) }
+
+    override func viewDidChangeBackingProperties() {
+      super.viewDidChangeBackingProperties()
+      ImagePipeline.screen = window?.screen?.colorSpace?.cgColorSpace ?? ImagePipeline.screen
+    }
   }
 
   private final class HeadingCell: NSView {
@@ -213,7 +225,7 @@
       line.stringValue = row.line
       marks.stringValue = row.marks
       marks.textColor = row.alert == nil ? .secondaryLabelColor : .systemOrange
-      for button in [like, use, test] { button.contentTintColor = tint }
+      for button in [like, use, test] where button.contentTintColor !== tint { button.contentTintColor = tint }
       pictured = row.group == .loras
       cover.isHidden = !pictured
       picture(row.cover, images)

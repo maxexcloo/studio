@@ -15,17 +15,22 @@
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.make() }
     func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.update(to: self) }
 
-    final class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionViewDelegate {
+    final class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionViewDelegate, NSCollectionViewPrefetching {
       private var grid: CharacterGrid
       private let view = CardsView()
       private var shown: [StoreCharacter] = []
+      private var tint: NSColor
+      private var ahead: [IndexPath: Task<Void, Never>] = [:]
 
-      init(_ grid: CharacterGrid) { self.grid = grid }
+      init(_ grid: CharacterGrid) {
+        self.grid = grid
+        tint = NSColor(grid.tint)
+      }
 
       func make() -> NSScrollView {
         view.collectionViewLayout = CardsLayout()
         view.backgroundColors = [.clear]
-        (view.dataSource, view.delegate) = (self, self)
+        (view.dataSource, view.delegate, view.prefetchDataSource) = (self, self, self)
         view.register(CardItem.self, forItemWithIdentifier: CardItem.id)
         view.tapped = { [weak self] in self?.character($0).map { self?.grid.tap($0) } }
         view.asked = { [weak self] path in
@@ -40,6 +45,7 @@
       }
 
       func update(to grid: CharacterGrid) {
+        if grid.tint != self.grid.tint { tint = NSColor(grid.tint) }
         self.grid = grid
         if shown != grid.characters {
           shown = grid.characters
@@ -57,7 +63,7 @@
 
       private func fill(_ item: CardItem, _ path: IndexPath) {
         guard let character = character(path) else { return }
-        item.show(character, chosen: character.id == grid.chosen, tint: NSColor(grid.tint), images: grid.session.account.images) {
+        item.show(character, chosen: character.id == grid.chosen, tint: tint, images: grid.session.account.images) {
           [weak self] in self?.grid.tap(character)
         }
       }
@@ -69,6 +75,21 @@
         if let item = item as? CardItem { fill(item, path) }
         return item
       }
+
+      func collectionView(_ view: NSCollectionView, prefetchItemsAt paths: [IndexPath]) {
+        guard let first = paths.first else { return }
+        let scale = view.window?.backingScaleFactor ?? 2
+        let requests = paths.compactMap(character).compactMap { CardView.request($0, scale) }
+        let images = grid.session.account.images
+        ahead[first] = Task { [weak self] in
+          await images.prefetch(requests)
+          self?.ahead[first] = nil
+        }
+      }
+
+      func collectionView(_ view: NSCollectionView, cancelPrefetchingForItemsAt paths: [IndexPath]) {
+        for path in paths { ahead.removeValue(forKey: path)?.cancel() }
+      }
     }
   }
 
@@ -79,6 +100,11 @@
     override func mouseUp(with event: NSEvent) {
       super.mouseUp(with: event)
       if let path = indexPathForItem(at: convert(event.locationInWindow, from: nil)) { tapped(path) }
+    }
+
+    override func viewDidChangeBackingProperties() {
+      super.viewDidChangeBackingProperties()
+      ImagePipeline.screen = window?.screen?.colorSpace?.cgColorSpace ?? ImagePipeline.screen
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -155,6 +181,11 @@
     override var isFlipped: Bool { true }
     override func accessibilityPerformPress() -> Bool { press(); return true }
 
+    static func request(_ character: StoreCharacter, _ scale: CGFloat) -> ImageRequest? {
+      let width = 240 * scale
+      return character.portrait.map { ImageRequest(media: $0, .thumb, pixels: CGSize(width: width, height: width * 4 / 3)) }
+    }
+
     func show(_ character: StoreCharacter, chosen: Bool, tint: NSColor, images: ImagePipeline) {
       name.stringValue = character.name
       about.stringValue = character.appearance
@@ -163,9 +194,7 @@
       setAccessibilityLabel("\(character.name), \(character.appearance)")
       setAccessibilitySelected(chosen)
       setAccessibilityHelp(chosen ? "Edits the character." : "Chooses the character.")
-      let scale = window?.backingScaleFactor ?? 2
-      let width = 240 * scale
-      let request = character.portrait.map { ImageRequest(media: $0, .thumb, pixels: CGSize(width: width, height: width * 4 / 3)) }
+      let request = Self.request(character, window?.backingScaleFactor ?? 2)
       symbol.isHidden = request != nil
       guard request != shown || request == nil else { return }
       loading?.cancel()
