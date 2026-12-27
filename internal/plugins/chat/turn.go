@@ -820,6 +820,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
 	called, nudged, blank, continued := false, false, false, false
+	// streamed is whether the reply under way has shown any text or reasoning.
+	streamed := false
 	// A resumed turn may already have run tools since the last user message; don't nudge it to run them again.
 	for i := len(records) - 1; i >= 0 && records[i].Role != "user"; i-- {
 		if len(records[i].Calls) > 0 {
@@ -999,6 +1001,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		var written strings.Builder
 		var begun atomic.Bool
 		for attempt := 0; ; attempt++ {
+			// What the last attempt streamed leaves the open thread as this one starts.
+			if streamed {
+				draftDropped.Publish(s.Publish, account, droppedDraft{c.ID})
+			}
 			deltas := batchDeltas(func(text string) {
 				s.stream(account, c, replyStreamed, text)
 			})
@@ -1061,6 +1067,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			deltas.close()
 			// Dropped before the reply is saved, so a thread never reads it beside its saved message.
 			s.mu.Lock()
+			streamed = s.drafts[c.ID] != nil
 			delete(s.drafts, c.ID)
 			s.mu.Unlock()
 			stats = &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}

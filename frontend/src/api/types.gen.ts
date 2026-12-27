@@ -3242,6 +3242,7 @@ export interface StudioEventMap {
   "chat.conversation.changed": ChatConversation;
   "chat.conversation.deleted": StoreRemoved;
   "chat.delta": ChatStreamedText;
+  "chat.draft.dropped": ChatDroppedDraft;
   "chat.message": ChatThreadMessage;
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
@@ -3332,6 +3333,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.conversation.changed",
   "chat.conversation.deleted",
   "chat.delta",
+  "chat.draft.dropped",
   "chat.message",
   "chat.messages.deleted",
   "chat.messages.removed",
@@ -3490,6 +3492,8 @@ export type ChatConversationPage = { "facets"?: ChatConversationFacets; "items":
 export type ChatDeletedMessages = { "conversationId": string; "ids": Array<number> | null; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
+
+export type ChatDroppedDraft = { "conversationId": string; };
 
 export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
