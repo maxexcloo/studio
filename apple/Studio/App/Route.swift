@@ -99,6 +99,14 @@ enum Sheet: Identifiable, Hashable {
   case comparison(CompareStart)
 
   var id: Self { self }
+
+  /// Whether the Mac shows it in a window of its own.
+  var hasWindow: Bool {
+    switch self {
+    case .composer, .activity: true
+    default: false
+    }
+  }
 }
 
 /// What a new chat opens holding.

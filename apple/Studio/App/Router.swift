@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// Where each place is, and what is open over it.
@@ -6,6 +7,8 @@ final class Router {
   var place = Place.gallery
   var paths: [Place: [Route]] = [:]
   var sheet: Sheet?
+  /// What the Mac's Create window works from, new each time something opens it.
+  var composing = (id: UUID(), start: ComposerStart.blank)
 
   subscript(place: Place) -> [Route] {
     get { paths[place] ?? [] }

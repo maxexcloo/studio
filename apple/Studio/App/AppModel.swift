@@ -29,6 +29,12 @@ final class AppModel {
         // `-connect <address>` opens a single-user Studio, for trying the app without typing.
         if let server = UserDefaults.standard.string(forKey: "connect").flatMap(StudioServer.init) {
           do { try await signIn(to: server, with: .thisComputer) } catch { phase = .signedOut(notice: "\(error)") }
+          // `-show create` opens a sheet, where nothing can press a button.
+          switch UserDefaults.standard.string(forKey: "show") {
+          case "create": session?.router.sheet = .composer(.blank)
+          case "activity": session?.router.sheet = .activity
+          default: break
+          }
         }
       #endif
     }
