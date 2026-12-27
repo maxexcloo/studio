@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -98,11 +99,29 @@ const recentSubjects = 12
 
 // varietyAxes are what Studio draws for a chat's prompts at its Variety: High adds medium and palette.
 func varietyAxes(variety string) []prompts.Axis {
-	axes := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions, prompts.Moods}
+	axes := []prompts.Axis{prompts.Lighting, prompts.Compositions, prompts.Moods}
 	if variety == "high" {
 		axes = append(axes, prompts.Media, prompts.Palettes)
 	}
 	return axes
+}
+
+// scenes draws a place and activity for each of n pictures, apart from the account's latest work
+// and what Taste avoids.
+func (s *service) scenes(ctx context.Context, account int64, rng *rand.Rand, n int) ([]prompts.Scene, error) {
+	var steering taste.Steering
+	var recent []string
+	var err error
+	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
+		if steering, err = s.Taste.Steering(ctx, account, "writing"); err != nil {
+			return nil, err
+		}
+	}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		recent, err = store.RecentPrompts(ctx, tx, account)
+		return err
+	})
+	return steering.Scenes(rng, n, recent), err
 }
 
 // varied is the chat's Variety for its writer and, unless it is low, what changes with each reply:
@@ -118,8 +137,12 @@ func (s *service) varied(ctx context.Context, account int64, c Conversation) (te
 	if c.Variety == "high" {
 		n = 12
 	}
-	choices = "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
-		strings.Join(prompts.Cues(rng, n, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
+	scenes, err := s.scenes(ctx, account, rng, n)
+	if err != nil {
+		return "", "", err
+	}
+	choices = "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, set in that line's place with that line's activity; past the last line, use places and activities no other prompt has. A place or activity they asked for or set earlier always wins over a drawn one, and skip any other choice that clashes with it.\n" +
+		strings.Join(prompts.SceneCues(rng, scenes, varietyAxes(c.Variety)...), "\n") + "\n" + prompts.Examples(rng, 2)
 	var titles []string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT title FROM media WHERE account_id=? AND deleted_at IS NULL AND title!=''

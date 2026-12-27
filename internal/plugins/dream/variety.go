@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // shared are an axis's values as options of equal share, but twice the share for each of heavier.
@@ -50,14 +51,12 @@ var baseMedia = mediaOptions(8)
 
 // lists are what a new image idea draws its look from, by the part they fill.
 var lists = map[string][]option[string]{
-	"action":     shared(prompts.Actions),
 	"framing":    shared(prompts.Compositions),
 	"expression": shared(prompts.Expressions),
 	"gaze":       shared(prompts.Gazes),
 	"lighting":   shared(prompts.Lighting),
 	"mood":       shared(prompts.Moods),
 	"palette":    shared(prompts.Palettes),
-	"setting":    shared(prompts.Settings),
 	"medium":     shared(prompts.Media, "a photograph"),
 	"subject":    shared(prompts.Subjects),
 	"twist": {
@@ -91,11 +90,13 @@ type look struct {
 	Person string `json:"person,omitempty"`
 }
 
-// varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
-// how many judged ideas an option's like rate reads.
+// varietyHistory is how many of Dream's latest ideas a new one balances against, judgedIdeas how
+// many judged ideas an option's like rate reads, and sceneHistory how many of its latest cards a new
+// scene is drawn apart from.
 const (
 	varietyHistory  = 20
 	judgedIdeas     = 200
+	sceneHistory    = 200
 	paletteShare    = .5
 	expressionShare = .4
 	moodShare       = .5
@@ -163,7 +164,7 @@ func mediumPool(liked []taste.Liked, steering []string) []option[string] {
 
 // drawLook draws a new idea's look from the lists, in each the option furthest below its
 // share of Dream's latest ideas and never the last idea's, leaving out any matching avoid, so
-// ideas don't settle into one look: a composition always; an action, setting and lighting unless a
+// ideas don't settle into one look: a composition always; a scene (newScene) and lighting unless a
 // project's brief sets its own; expression and gaze optionally when the action does not already fix
 // the face; and medium, mood, palette, subject and twist only where open.
 func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject, exploratory bool, liked []taste.Liked, steering, avoid []string, rng *rand.Rand) (look, error) {
@@ -188,8 +189,11 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 	}
 	draw("framing", &l.Framing)
 	if !brief {
-		draw("action", &l.Action)
-		draw("setting", &l.Setting)
+		scene, sceneErr := newScene(ctx, tx, account, avoid, rng)
+		if sceneErr != nil {
+			return l, sceneErr
+		}
+		l.Action, l.Setting = scene.Activity, scene.Place
 		draw("lighting", &l.Lighting)
 	}
 	if !actionFixesFace(l.Action) && rng.Float64() < expressionShare {
@@ -213,6 +217,25 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subje
 		draw("twist", &l.Twist)
 	}
 	return l, err
+}
+
+// newScene draws a place and activity unlike those of the account's latest work and Dream's latest
+// cards, leaving out what avoid names. What they liked has no say in it.
+func newScene(ctx context.Context, tx *sql.Tx, account int64, avoid []string, rng *rand.Rand) (prompts.Scene, error) {
+	recent, err := store.RecentPrompts(ctx, tx, account)
+	if err != nil {
+		return prompts.Scene{}, err
+	}
+	// Cards whose jobs aren't queued yet count too, by the scene each was given and by its prompt.
+	for _, part := range []string{"prompt", "inputs->>'setting'", "inputs->>'action'"} {
+		cards, err := column(ctx, tx, `SELECT `+part+` FROM dream_cards WHERE account_id=? AND status!='withdrawn'
+			AND `+part+` IS NOT NULL ORDER BY id DESC LIMIT ?`, account, sceneHistory)
+		if err != nil {
+			return prompts.Scene{}, err
+		}
+		recent = append(recent, cards...)
+	}
+	return prompts.Scenes(rng, 1, recent, func(v string) bool { return excluded(v, avoid) })[0], nil
 }
 
 // drawOption is the option of one part of the look (key) furthest below its share of the latest

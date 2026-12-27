@@ -404,7 +404,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Compose it as "+l.Framing+".")
 	}
 	if l.Action != "" {
-		idea = append(idea, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
+		idea = append(idea, "Catch the subject "+l.Action+", unless the subject or what they avoid rules that out; then choose another action as specific.")
 	}
 	if l.Expression != "" || l.Gaze != "" {
 		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
@@ -416,7 +416,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Use "+l.Palette+", where the medium allows.")
 	}
 	if l.Subject != "" {
-		idea = append(idea, "Make the subject "+l.Subject+", in a way their taste would enjoy.")
+		idea = append(idea, "Make the subject "+l.Subject+".")
 	}
 	switch {
 	case l.Person == "":
@@ -428,7 +428,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		idea = append(idea, "Where the idea shows a person, cast them as "+l.Person+", in place of the basis's person's face, hair and build, unless what they avoid rules that out.")
 	}
 	if l.Setting != "" {
-		idea = append(idea, "Set it in "+l.Setting+", or somewhere as specific, unless the subject or brief rules that out.")
+		idea = append(idea, "Set it in "+l.Setting+", unless the subject, the brief or what they avoid rules that out; then choose another place as specific.")
 	}
 	if l.Mood != "" {
 		idea = append(idea, "Give it a "+l.Mood+" mood.")

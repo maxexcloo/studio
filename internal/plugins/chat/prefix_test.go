@@ -58,4 +58,7 @@ func TestChatTurnsShareTheirPrefix(t *testing.T) {
 	if one == "" || two == "" || one == two || strings.Contains(second[0].Content, drawn) {
 		t.Fatalf("the replies should each draw their own choices: %q then %q", one, two)
 	}
+	if !strings.Contains(one, "; activity: ") || !strings.Contains(one, "A place or activity they asked for or set earlier always wins over a drawn one") {
+		t.Fatalf("each line should draw a place and activity that give way to the person's own: %q", one)
+	}
 }

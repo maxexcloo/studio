@@ -1159,8 +1159,12 @@ func (b builder) existing() (card, error) {
 		return card{}, err
 	}
 	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
-	change := "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the setting, action, light and framing with these, choosing another as specific where one clashes with the subject. " +
-		strings.TrimPrefix(prompts.Cues(b.rng, 1, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
+	scene, err := newScene(b.ctx, b.tx, b.account.ID, b.steering.Avoided(), b.rng)
+	if err != nil {
+		return card{}, err
+	}
+	change := "Keep the subject, their look, and the medium and style, and move them into a genuinely different scene: replace the place, activity, light and framing with these, choosing another as specific where one clashes with the subject. " +
+		strings.TrimPrefix(prompts.SceneCues(b.rng, []prompts.Scene{scene}, prompts.Lighting, prompts.Compositions)[0], "1. ") + "."
 	if p != nil {
 		c.ProjectID = &p.ID
 		change += " Stay within its project's brief: " + radiance.Line(strings.Join(p.Brief.lines(), " "), 1000)

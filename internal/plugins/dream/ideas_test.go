@@ -92,7 +92,7 @@ func TestARevisitIsWrittenAsAFreshScene(t *testing.T) {
 		t.Fatalf("the liked image should be revisited: %+v %+v", c, draft)
 	}
 	s.writeChange(ctx, a, &c, draft)
-	if c.Prompt != "A brass lantern swings from a tram at noon." || !strings.Contains((*sent)[0], "genuinely different scene") || !strings.Contains((*sent)[0], "setting: ") {
+	if c.Prompt != "A brass lantern swings from a tram at noon." || !strings.Contains((*sent)[0], "genuinely different scene") || !strings.Contains((*sent)[0], "place: ") {
 		t.Fatalf("the writer should move the prompt to a new scene: %q, sent %v", c.Prompt, *sent)
 	}
 }
