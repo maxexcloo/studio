@@ -658,6 +658,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// liveNote sets what Studio adds after the person's latest message apart from their words.
+const liveNote = "\n\nFrom Studio, not the person:"
+
 // lastRound tells a model that calls tools that the last round offers none, so it answers rather
 // than saying it has no tool.
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
@@ -746,7 +749,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
 		keeps = keptHolds
 	}
-	varied, err := s.varied(ctx, account, c)
+	varied, subjects, err := s.varied(ctx, account, c)
 	if err != nil {
 		return nil, err
 	}
@@ -762,12 +765,13 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	// Keep the system prompt deterministic across turns so Radiance and cloud prefix caches hit,
-	// with live job status last.
-	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied + work}
+	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
+	// what changes between turns follows the person's latest message instead (live).
+	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
+	live := subjects + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content = own + noTools + steering
+		system.Content, live = own+noTools+steering, ""
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
@@ -801,10 +805,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if last := len(records) - 1; last >= 0 && records[last].Role == "assistant" && len(records[last].Calls) == 0 && strings.TrimSpace(records[last].Content) != "" {
 		records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 	}
-	found := map[string]bool{}
+	// Found tools are offered after the rest in the order they were found, so each one leaves the
+	// tools before it as they were.
+	var found []string
 	for _, m := range records {
 		for _, call := range m.Calls {
-			found[call.Function.Name] = true
+			found = discovered(found, call.Function.Name)
 		}
 	}
 	countedStart := -1
@@ -852,17 +858,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if deferBuiltins && !coreTools[name] {
 					searchable[name] = tool
 					deferredBuiltins = append(deferredBuiltins, name)
-					if !found[name] {
-						continue
-					}
+					continue
 				}
-				schema := tool.Schema(a.Role == store.Administrator)
-				if name == "generate" {
-					schema = chatSchema(schema)
-				}
-				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
-					Name: name, Description: tool.Description, Parameters: schema,
-				}})
+				offered = append(offered, offeredTool(name, tool, a))
 			}
 			offered = append(offered, standingDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition)
 			// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
@@ -873,12 +871,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
 				searchable[name] = outside[name]
-				if manyOutside && !found[name] {
-					continue
+				if !manyOutside {
+					offered = append(offered, offeredTool(name, outside[name], a))
 				}
-				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
-					Name: name, Description: outside[name].Description, Parameters: outside[name].InputSchema,
-				}})
+			}
+			for _, name := range found {
+				_, theirs := outside[name]
+				if tool, ok := searchable[name]; ok && (!theirs || manyOutside) {
+					offered = append(offered, offeredTool(name, tool, a))
+				}
 			}
 		}
 		// Each round sends what fits the model's context, from the newest messages back.
@@ -887,12 +888,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if len(deferredBuiltins) > 0 {
 				history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(deferredBuiltins, ", ") + "."
 			}
+			now := live
 			if start > 0 && summary != "" {
-				history[0].Content += earlier + summary
+				now = earlier + summary + now
 			}
 			if model.Capabilities.Tools && len(offered) == 0 {
-				history[0].Content += lastRound
+				now += lastRound
 			}
+			latest := 0
 			// A call a stop or restart cut short has no saved result, so the model hears it didn't finish.
 			var unanswered []string
 			answer := func() {
@@ -911,12 +914,22 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if m.Role == "assistant" && m.Content == "" && len(m.Calls) == 0 {
 					continue
 				}
+				// A nudge or a tool's pictures, which have no ID, are not the person's words.
+				if m.Role == "user" && m.ID != 0 {
+					latest = len(history)
+				}
 				history = append(history, m.ChatMessage)
 				for _, call := range m.Calls {
 					unanswered = append(unanswered, call.ID)
 				}
 			}
 			answer()
+			if now != "" {
+				if latest > 0 {
+					now = liveNote + now
+				}
+				history[latest].Content += now
+			}
 			return history
 		}
 		held := time.Now()
@@ -1129,7 +1142,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if unclear(call.Function.Arguments) {
 				result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
 			} else if name == findTool {
-				result = findTools(searchable, call.Function.Arguments, found)
+				result = findTools(searchable, call.Function.Arguments, &found)
 			} else if name == planTool {
 				result = planned(call.Function.Arguments)
 			} else if name == askTool {
