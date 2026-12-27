@@ -1,6 +1,7 @@
 import { untrack } from "solid-js";
 
-import { SHORTCUTS, useShortcuts } from "../lib/shortcuts";
+import { SHORTCUTS } from "../lib/shortcut-keys";
+import { useShortcuts } from "../lib/shortcuts";
 
 type Keys = {
   accept: () => void;

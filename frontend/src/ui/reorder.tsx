@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, GripVertical } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { reorder } from "../lib/drag";
+import { reorder } from "../lib/reorder";
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";

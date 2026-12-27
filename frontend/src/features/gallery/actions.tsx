@@ -22,7 +22,8 @@ import { chatAbout } from "../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
-import { keyHint, RATING_KEYS, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { noop } from "../../queries/client";
 import { useDelete, useRating } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";

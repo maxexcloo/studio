@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
-import { contrast, differences, lineOf } from "./differences.ts";
+import { contrast } from "./contrast.ts";
+import { differences, lineOf } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {

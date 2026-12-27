@@ -6,7 +6,7 @@ import { shortDate } from "../../lib/format";
 import { useMarkReviewed } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import type { FilterFacet } from "../../ui/filter-popup";
+import type { FilterFacet } from "../../ui/filter-facets";
 import { BulkButton } from "./selection";
 
 /** A record no administrator has reviewed yet; what has no record has nothing to review. */

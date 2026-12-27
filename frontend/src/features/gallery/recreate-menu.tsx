@@ -2,7 +2,8 @@ import { Blend, Film, Hash, Image, Layers, NotebookText, PenLine, Repeat2, Shuff
 import { createSignal } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
-import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { keyHint } from "../../lib/shortcuts";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";

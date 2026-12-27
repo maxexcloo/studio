@@ -4,7 +4,7 @@ import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js"
 
 import { departs, returnsWith } from "../../lib/back";
 import { attached } from "../../lib/ref";
-import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -218,13 +218,13 @@ function Shell(props: { children: JSX.Element }) {
   navigator.serviceWorker?.addEventListener("message", tapped);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", tapped));
   useShortcuts("Studio", () => [
-    { ...SHORTCUTS.Studio.help, run: openShortcuts },
+    { ...STUDIO_KEYS.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),
       label: TABS[p].label,
       run: () => navigate(`/${p}`, { scroll: false }),
     })),
-    { ...SHORTCUTS.Studio.composer, run: () => navigate("/create") },
+    { ...STUDIO_KEYS.composer, run: () => navigate("/create") },
   ]);
   return (
     <>

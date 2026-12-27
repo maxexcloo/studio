@@ -20,6 +20,7 @@ import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty, readyOf } from "./deck-empty";
 import { takeCard, undoLast } from "./deck-head";
+import { prefs } from "./deck-prefs";
 import { Details, ReviewDetails } from "./details";
 import { useDeckMenus } from "./menus";
 import {
@@ -30,7 +31,6 @@ import {
   lastJudged,
   memberReasonsOf,
   membersOf,
-  prefs,
   pushJudged,
   revive,
   revivedShown,

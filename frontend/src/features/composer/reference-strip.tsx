@@ -2,7 +2,7 @@ import { Eye, Trash2, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { reorder } from "../../lib/drag";
+import { reorder } from "../../lib/reorder";
 import { touchOnly } from "../../lib/viewport";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";

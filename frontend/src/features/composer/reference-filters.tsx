@@ -3,7 +3,8 @@ import { Show } from "solid-js";
 
 import { useFacets } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
+import { type FilterFacet, FilterFacets } from "../../ui/filter-facets";
+import { FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
