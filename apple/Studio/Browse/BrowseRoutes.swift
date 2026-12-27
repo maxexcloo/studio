@@ -47,8 +47,6 @@ struct SitePicker: View {
       Picker("Site", selection: $site) { ForEach(session.sites) { Text($0.title) } }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .frame(maxWidth: 480)
-        .padding(.horizontal, 12)
     }
   }
 }

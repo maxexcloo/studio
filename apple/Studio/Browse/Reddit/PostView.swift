@@ -25,7 +25,8 @@ struct PostView: View {
           .inlineTitle()
           .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-              Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+              Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+            .accessibilityAddTraits(liked ? .isSelected : [])
                 .tint(liked ? .green : nil)
               Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
               Menu("More", systemImage: "ellipsis") { FindMenu(find: find) }

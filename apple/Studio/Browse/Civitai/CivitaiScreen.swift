@@ -4,6 +4,7 @@ import SwiftUI
 /// Civitai's models, images and videos, with its searches, sorts and filters, and what the account keeps of it.
 struct CivitaiScreen: View {
   @Environment(Session.self) private var session
+  @Environment(\.toolsInHeader) private var toolsInHeader
   private let root: Bool
 
   @State private var query: CivitaiQuery
@@ -47,7 +48,7 @@ struct CivitaiScreen: View {
     .onSubmit(of: .search) { submit() }
     .task(id: search) {
       let wanted = search.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard wanted != query.search, CivitaiLink(wanted) == nil else { return }
+      guard wanted != query.search, !wanted.hasPrefix("http") else { return }
       // Civitai's own search waits for typing to rest; what Studio has read is searched at once.
       let wait = wanted.isEmpty ? 0 : query.tab == .models && query.listed ? 600 : 200
       guard (try? await Task.sleep(for: .milliseconds(wait))) != nil else { return }
@@ -57,7 +58,6 @@ struct CivitaiScreen: View {
     .task { browse.start(.civitai) }
     .refreshable { await list.reload() }
     .onChange(of: query) {
-      if query.search != search.trimmingCharacters(in: .whitespacesAndNewlines) { search = query.search }
       if root { UserDefaults.standard.set(try? JSONEncoder().encode(query), forKey: Self.kept) }
     }
     .sheet(isPresented: $filtering) { CivitaiFilters(query: $query).environment(session) }
@@ -99,13 +99,12 @@ struct CivitaiScreen: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if root { SitePicker() }
       if !isIDs {
-        Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .frame(maxWidth: 480)
-          .padding(.horizontal, 12)
+        ListingHeader(root: root) {
+          Picker("Kind", selection: tab) { ForEach(CivitaiQuery.Tab.allCases) { Text($0.title) } }
+        } tools: {
+          tools
+        }
       }
       if hasOwn { PlaceActions { own } }
       let chips = chips
@@ -178,6 +177,7 @@ struct CivitaiScreen: View {
         } actions: {
           if query.listed, query.filters > 0 || !query.search.isEmpty {
             Button("Clear Search & Filters") {
+              search = ""
               query.clearFilters()
               query.search = ""
             }
@@ -208,18 +208,23 @@ struct CivitaiScreen: View {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        if query.listed {
-          Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(query.filters)
-        }
-        if !isIDs { Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts } }
-        if query.media, !query.liked {
-          Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
-        }
+        if !toolsInHeader { tools }
         Menu("View", systemImage: "ellipsis") {
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }
         }
       }
+    }
+  }
+
+  /// What is done to a listing most.
+  @ViewBuilder private var tools: some View {
+    if query.listed {
+      Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(query.filters)
+    }
+    if !isIDs { Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts } }
+    if query.media, !query.liked {
+      Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.civitai(query)))) }
     }
   }
 

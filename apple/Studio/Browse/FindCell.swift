@@ -77,7 +77,8 @@ struct FindCell: View {
         Spacer(minLength: 0)
       }
       HStack(spacing: 16) {
-        Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+        Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+            .accessibilityAddTraits(liked ? .isSelected : [])
           .tint(liked ? .green : nil)
         Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
         Spacer()
@@ -235,6 +236,44 @@ private struct FindSelectionActions: View {
     }
     let failed = await browse.importEach(things.filter { browse.imported($0.find, $0.index) == nil })
     selection = failed.isEmpty ? nil : Set(failed.map(\.find.id))
+  }
+}
+
+extension EnvironmentValues {
+  /// Whether a listing's tools sit in a row above it, as on iPad, whose tabs leave its toolbar little room.
+  var toolsInHeader: Bool {
+    #if os(iOS)
+      horizontalSizeClass == .regular
+    #else
+      false
+    #endif
+  }
+}
+
+/// A listing's kinds, and beside them on iPad its tools.
+struct ListingHeader<Kinds: View, Tools: View>: View {
+  @Environment(\.toolsInHeader) private var beside
+  let root: Bool
+  @ViewBuilder let kinds: Kinds
+  @ViewBuilder let tools: Tools
+
+  var body: some View {
+    if beside {
+      HStack(spacing: 10) {
+        if root { SitePicker().frame(maxWidth: 220) }
+        kinds.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
+        Spacer(minLength: 0)
+        HStack(spacing: 8) { tools }.buttonStyle(.bordered).menuStyle(.button).buttonBorderShape(.capsule).fixedSize()
+      }
+      .padding(.horizontal, 12)
+    } else {
+      Group {
+        if root { SitePicker() }
+        kinds.pickerStyle(.segmented).labelsHidden()
+      }
+      .frame(maxWidth: 480)
+      .padding(.horizontal, 12)
+    }
   }
 }
 

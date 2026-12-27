@@ -35,6 +35,13 @@ struct FindViewer: View {
     _current = State(initialValue: .init(find: id, index: index))
   }
 
+  /// A Mac's toolbar has room for every action; elsewhere they are in a bar under the picture.
+  #if os(macOS)
+    private static let toolbars = true
+  #else
+    private static let toolbars = false
+  #endif
+
   private var browse: BrowseStore { session.browse }
   private var list: FindList { browse.list(query) }
   private var leaf: FindLeaf? { current.flatMap(leaf) }
@@ -75,10 +82,10 @@ struct FindViewer: View {
     .background(chrome ? AnyShapeStyle(.background) : AnyShapeStyle(.black))
     .ignoresSafeArea()
     .overlay(alignment: .bottom) {
-      if chrome, !details {
+      if chrome, !raised {
         VStack(spacing: 10) {
           caption
-          if sizeClass == .compact, let leaf { FindBar { actions(leaf) }.padding(.horizontal, 12) }
+          if !Self.toolbars, let leaf { FindBar { actions(leaf) }.padding(.horizontal, 12) }
         }
         .padding(.bottom, 8)
         .transition(.opacity)
@@ -180,7 +187,7 @@ struct FindViewer: View {
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let leaf {
-      if sizeClass != .compact { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
+      if Self.toolbars { ToolbarItemGroup(placement: .primaryAction) { actions(leaf) } }
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Details", systemImage: "info.circle") { details.toggle() }
         Menu("More", systemImage: "ellipsis") { FindMenu(find: leaf.find, index: leaf.index) }.accessibilityIdentifier("find-more")
@@ -191,7 +198,8 @@ struct FindViewer: View {
   @ViewBuilder private func actions(_ leaf: FindLeaf) -> some View {
     let find = leaf.find
     let liked = browse.liked(find)
-    Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+    Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+            .accessibilityAddTraits(liked ? .isSelected : [])
       .tint(liked ? .green : nil)
       .sensoryFeedback(.selection, trigger: liked)
     Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }

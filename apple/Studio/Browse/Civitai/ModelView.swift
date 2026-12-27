@@ -50,7 +50,8 @@ struct ModelView: View {
         ToolbarItemGroup(placement: .primaryAction) {
           let find = Find.model(model)
           let liked = browse.liked(find)
-          Button(liked ? "Unlike" : "Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+          Button("Like", systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup") { browse.toggleLike([find]) }
+            .accessibilityAddTraits(liked ? .isSelected : [])
             .tint(liked ? .green : nil)
           Button("Dislike", systemImage: "hand.thumbsdown") { browse.toggleHidden([find]) }
           Button("Recreate…", systemImage: "arrow.clockwise") { Task { await browse.recreate(find) } }
@@ -108,11 +109,11 @@ struct ModelView: View {
           }
         }
         .font(.subheadline)
+        if let version { VersionRows(model: model, version: version, asked: $asked) }
         if let creator = model.creator?.username, !creator.isEmpty {
           FactLink(name: "Creator", value: creator) { browse.more(from: creator, like: .model(model)) }
         }
       }
-      if let version { Section("Version") { VersionRows(model: model, version: version, asked: $asked) } }
       if let about { Section("About") { LongText(text: about) } }
       if let version, !version.trainedWords.isEmpty {
         Section("Trigger Words") {
@@ -237,8 +238,6 @@ private struct VersionRows: View {
         Label(old == nil ? "Install" : "Update", systemImage: "arrow.down.circle.fill").frame(maxWidth: .infinity)
       }
       .buttonStyle(.borderedProminent)
-      .listRowBackground(Color.clear)
-      .listRowInsets(EdgeInsets())
       if let old { Text("Updating replaces \(old.name).").font(.footnote).foregroundStyle(.secondary) }
     } else if version.earlyAccess == true {
       Text("Early Access").foregroundStyle(.secondary)

@@ -4,6 +4,7 @@ import SwiftUI
 /// Reddit's places, feeds and searches, and the posts the account liked.
 struct RedditScreen: View {
   @Environment(Session.self) private var session
+  @Environment(\.toolsInHeader) private var toolsInHeader
   private let root: Bool
   private let opens: String?
 
@@ -179,16 +180,15 @@ struct RedditScreen: View {
 
   private func header(_ list: FindList) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      if root { SitePicker() }
       if case .post = query.source {} else {
-        Picker("Kind", selection: Binding { query.kind } set: { kind in
-          reddit.choices.kind = kind
-          change { $0.kind = kind }
-        }) { ForEach(RedditQuery.Kind.allCases) { Text($0.title) } }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .frame(maxWidth: 560)
-          .padding(.horizontal, 12)
+        ListingHeader(root: root) {
+          Picker("Kind", selection: Binding { query.kind } set: { kind in
+            reddit.choices.kind = kind
+            change { $0.kind = kind }
+          }) { ForEach(RedditQuery.Kind.allCases) { Text($0.title) } }
+        } tools: {
+          tools
+        }
       }
       if hasOwn { PlaceActions { own } }
       if query.source == .listing, !query.listing.search.isEmpty {
@@ -279,11 +279,7 @@ struct RedditScreen: View {
         Menu { places } label: { PlacesLabel(title: title) }.accessibilityIdentifier("places")
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(reddit.choices.filters)
-        Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts }
-        if query.kind != .posts, !query.liked {
-          Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
-        }
+        if !toolsInHeader { tools }
         Menu("View", systemImage: "ellipsis") {
           Button("Select", systemImage: "checkmark.circle") { selection = [] }.disabled(list.items.isEmpty)
           Section { FindArrangementMenu() }
@@ -291,6 +287,15 @@ struct RedditScreen: View {
         }
         .accessibilityIdentifier("view-menu")
       }
+    }
+  }
+
+  /// What is done to a listing most.
+  @ViewBuilder private var tools: some View {
+    Button("Filters", systemImage: "line.3.horizontal.decrease") { filtering = true }.badge(reddit.choices.filters)
+    Menu("Sort", systemImage: "arrow.up.arrow.down") { sorts }
+    if query.kind != .posts, !query.liked {
+      Button("Review", systemImage: "rectangle.stack") { session.router.open(.find(.review(.reddit(query)))) }
     }
   }
 
