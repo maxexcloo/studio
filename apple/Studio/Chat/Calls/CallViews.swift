@@ -48,10 +48,11 @@ struct CallFold<Content: View>: View {
   var badge = ""
   @ViewBuilder let content: Content
   @SwiftUI.State private var open = false
+  @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(spacing: 7) {
           mark.frame(width: 16)
           Text(title).layoutPriority(1)

@@ -68,7 +68,8 @@ nonisolated enum Maths {
       switch name {
       case "frac", "dfrac", "tfrac", "cfrac":
         guard let over = argument(), let under = argument() else { return nil }
-        return Self.held(over) + "⁄" + Self.held(under)
+        let (above, below) = (Self.held(over), Self.held(under))
+        return above + (above.last == ")" || below.first == "(" ? " / " : "⁄") + below
       case "sqrt":
         var root = "√"
         if rest.first == "[" {

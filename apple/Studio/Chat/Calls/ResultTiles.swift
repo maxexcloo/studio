@@ -33,9 +33,14 @@ struct ResultTile: View {
         .contextMenu {
           ItemMenu(item: media, delete: { sheets.deletingItem = media.id }) {} making: { NewCharacterButton(item: media) }
         }
+        .focusable()
+        .onKeyPress(keys: [.return, .space]) { _ in
+          open()
+          return .handled
+        }
         .onKeyPress("f") { rate(media, .star) }
         .onKeyPress("d") { rate(media, .hide) }
-        .draggable(MediaFile(item: media, client: session.account.client))
+        .onDrag { MediaFile(item: media, client: session.account.client).provider }
     } else {
       Button(action: open) {
         MediaImage(id: item.id, size: size)

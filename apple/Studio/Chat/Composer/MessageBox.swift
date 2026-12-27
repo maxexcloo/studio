@@ -44,10 +44,6 @@ struct MessageBox: View {
       .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
     .disabled(thread.kept)
-    .dropDestination(for: URL.self) { urls, _ in
-      box.attach(files: urls)
-      return !urls.isEmpty
-    }
     .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
     .onChange(of: photos) {
       box.attach(photos: photos)
@@ -135,13 +131,15 @@ struct MessageBox: View {
       Text(box.setup.instructions.isEmpty ? "None" : CallWords.clip(box.setup.instructions.replacing("\n", with: " · "), 60))
       Image(systemName: "text.quote")
     }
-    Picker("Variety", systemImage: "dice", selection: $box.setup.variety) {
+    // A picker makes a choice of each line; a toggle keeps the second under the first.
+    Menu("Variety", systemImage: "dice") {
       ForEach(ChatVariety.allCases) { variety in
-        Text(variety.title)
-        Text(variety.about)
+        Toggle(isOn: Binding { box.setup.variety == variety.rawValue } set: { _ in box.setup.variety = variety.rawValue }) {
+          Text(variety.title)
+          Text(variety.about)
+        }
       }
     }
-    .pickerStyle(.menu)
     if !store.servers.isEmpty {
       Menu("Tools", systemImage: "powerplug") {
         ForEach(store.servers, id: \.id) { server in

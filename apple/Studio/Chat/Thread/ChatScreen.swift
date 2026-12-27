@@ -68,6 +68,12 @@ private struct ThreadView: View {
           .padding(.bottom, 8)
           .frame(maxWidth: .infinity)
       }
+      // Dropped anywhere on the chat: files, and pictures from Studio itself or another app.
+      .dropDestination(for: ChatDrop.self) { dropped, _ in
+        guard !thread.kept else { return false }
+        thread.box.attach(dropped)
+        return !dropped.isEmpty
+      }
       .modifier(ThreadBar(thread: thread))
       .modifier(ThreadDialogs(thread: thread, sheets: sheets))
       .environment(sheets)

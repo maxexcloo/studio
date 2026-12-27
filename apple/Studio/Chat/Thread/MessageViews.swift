@@ -262,10 +262,11 @@ struct ThoughtView: View {
   let text: String
   let seconds: Int?
   @State private var open = false
+  @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+      Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(spacing: 5) {
           Text(seconds.map { "Thought for \($0) s" } ?? "Thinking…")
           Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
