@@ -1,13 +1,24 @@
 import { useNavigate } from "@solidjs/router";
-import { BookmarkX, ListVideo, Plus } from "lucide";
+import { BookmarkX, FolderPlus, ListVideo, Plus } from "lucide";
+import { createSignal } from "solid-js";
 
-import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
+import type {
+  HttpapiCollectionMediaFormInput,
+  StoreCollection,
+  StoreMedia,
+} from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { noop } from "../../queries/client";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
+import {
+  markHolding,
+  useAddToCollection,
+  useCollections,
+  useCollectionsHolding,
+  useRemoveFromCollection,
+} from "../../queries/views";
 import { askText, chooseModels, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -247,19 +258,49 @@ export function useCompareSelected() {
 }
 
 /**
- * The collections to add the media to, then a new one; given the selection's kind, Remove From
- * Collection in a collection's view.
+ * Add to Collection, whose rows are the collections, with a box after those holding every item, then
+ * a new one; given the selection's kind, Remove From Collection in a collection's view. Items chosen
+ * by a query, or too many to ask about at once, show no boxes.
  */
 export function useCollectionItems() {
+  /** The items to tick by: up to the hundred one request takes. */
+  const named = ({ ids }: HttpapiCollectionMediaFormInput) => (ids && ids.length <= 100 ? ids : []);
   const addTo = useAddToCollection(),
     removeFrom = useRemoveFromCollection(),
     collections = useCollections();
-  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
-    ...[...(collections.isSuccess ? (collections.data ?? []) : [])].sort(byName).map((c) => ({
-      label: c.name,
-      hint: String(c.count),
-      onSelect: () => void addTo.mutate({ collection: c.id, media }).catch(noop),
-    })),
+  // One hook serves a whole listing's menus, so it reads what the open one asks about.
+  const [asked, setAsked] = createSignal<number[]>([], { ownedWrite: true });
+  const holding = useCollectionsHolding(asked);
+  const holds = (ids: number[], id: string) =>
+    asked().join() === ids.join() && holding.isSuccess && !!holding.data?.includes(id);
+  const toggle = (c: StoreCollection, ids: number[], kind?: Kind): void => {
+    const media = { ids };
+    const on = holds(ids, c.id);
+    const change = (add: boolean) => {
+      markHolding(ids, c.id, add);
+      return (add ? addTo : removeFrom).mutate({ collection: c.id, media });
+    };
+    const undoMark = () => markHolding(ids, c.id, on);
+    if (!on) return void change(true).catch(undoMark);
+    void change(false).then(() => {
+      if (kind && choices(kind).view === `collection:${c.id}`) setSelection(kind, []);
+      undoable(`Removed from ${c.name}`, () => void change(true).catch(noop));
+    }, undoMark);
+  };
+  const rows = (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem[] => [
+    ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
+      .sort(byName)
+      .map((c): MenuItem => {
+        const ids = named(media);
+        const add = (): void => void addTo.mutate({ collection: c.id, media }).catch(noop);
+        const press = (): void => (ids.length ? toggle(c, ids, kind) : add());
+        return {
+          label: c.name,
+          hint: String(c.count),
+          ...(ids.length > 0 && { checked: holds(ids, c.id), toggle: true }),
+          onSelect: press,
+        };
+      }),
     {
       divider: true,
       label: "New Collection…",
@@ -301,4 +342,12 @@ export function useCollectionItems() {
         ]
       : []),
   ];
+  return (media: HttpapiCollectionMediaFormInput, kind?: Kind): MenuItem => ({
+    label: "Add to Collection",
+    icon: <Icon of={FolderPlus} />,
+    onOpen: () => setAsked(named(media)),
+    get items() {
+      return rows(media, kind);
+    },
+  });
 }

@@ -54,10 +54,9 @@ export function useSaved() {
     toggle,
     list,
     liked,
-    /** Like's rows for one item or several. */
+    /** Add to Collection's rows for one item or several. */
     rows: (refs: Ref[]) =>
       collectionRows({
-        liked: { on: liked(refs), toggle: () => toggle(refs) },
         collections: lists().map((l) => {
           const on = refs.every((r) => of(r)?.lists?.includes(l.id));
           return {

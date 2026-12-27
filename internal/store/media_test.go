@@ -285,6 +285,12 @@ func TestAnUpscaledCopyStandsForItsItem(t *testing.T) {
 	if c, err := db.ChangeCollectionMedia(ctx, owner, "c", []int64{copied, item, other}, true); err != nil || c.Count != 2 {
 		t.Fatalf("collected %+v: %v", c, err)
 	}
+	if held, err := db.CollectionsHolding(ctx, owner, []int64{copied, item, other}); err != nil || len(held) != 1 {
+		t.Fatalf("the copy's collections: %v, %v", held, err)
+	}
+	if c, err := db.ChangeCollectionMedia(ctx, owner, "c", []int64{copied}, false); err != nil || c.Count != 1 {
+		t.Fatalf("taken out %+v: %v", c, err)
+	}
 }
 
 func selectionStore(t *testing.T) (*Store, int64) {

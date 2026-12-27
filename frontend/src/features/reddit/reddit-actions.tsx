@@ -176,10 +176,9 @@ export function useReddit() {
       refuse: taken(collections().map((name) => ({ name }))),
       run: (list) => save(posts, list),
     });
-  /** Like's rows for one post or several. */
-  const likeItems = (posts: RedditPost[]) =>
+  /** Add to Collection's rows for one post or several. */
+  const collectionItems = (posts: RedditPost[]) =>
     collectionRows({
-      liked: { on: liked(posts), toggle: () => toggleLike(posts) },
       collections: collections()
         .slice(1)
         .map((name) => ({
@@ -481,7 +480,8 @@ export function useReddit() {
           : []),
       ],
       liked: saved().has(p.id),
-      collections: likeItems([p]),
+      like: () => toggleLike([p]),
+      collections: collectionItems([p]),
       follows: followable(p).map((m) => ({
         name: memberLabel(m),
         following: follows(m),
@@ -539,6 +539,7 @@ export function useReddit() {
     hideOf,
     hides,
     bookmarks,
+    collectionItems,
     collections,
     feedItems,
     feeds,
@@ -549,7 +550,6 @@ export function useReddit() {
     importOne,
     importPosts,
     liked,
-    likeItems,
     likePost,
     unlikePost,
     link,

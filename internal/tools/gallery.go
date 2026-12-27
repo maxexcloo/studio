@@ -119,7 +119,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, meaning (what fits the query without its words, closest first), and the saved view and collection names."},
 		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
+"action":{"enum":["get","versions","export"],"description":"get: items with links and the collections each is in; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
 "everything":{"type":"boolean","description":"export: every item the user hasn't disliked, instead of ids."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action needs them but export with everything."}`, `"action"`),
@@ -543,6 +543,10 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
 			return nil, invalid("show original or upscale")
 		}
+		collections, err := s.Store.Collections(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
 			switch {
@@ -557,7 +561,19 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 					item, err = s.Store.Media(ctx, a.ID, *item.ParentID)
 				}
 			}
-			return plugin.MediaLinks(item), err
+			if err != nil {
+				return nil, err
+			}
+			held, err := s.Store.CollectionsHolding(ctx, a.ID, []int64{item.ID})
+			names := []string{}
+			for _, c := range collections {
+				if slices.Contains(held, c.ID) {
+					names = append(names, c.Name)
+				}
+			}
+			out := plugin.MediaLinks(item)
+			out["collections"] = names
+			return out, err
 		})
 	}
 	return nil, plugin.Choose([]string{"get", "versions", "export"})

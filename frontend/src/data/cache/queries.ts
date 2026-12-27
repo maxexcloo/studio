@@ -101,6 +101,13 @@ export const queries = {
       queryFn: () => api.request("GET /api/gallery/collections"),
       queryKey: keys.collections,
     }),
+  /** The collections holding every one of these items; its key goes stale with the collections'. */
+  collectionsHolding: (ids: number[]) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/gallery/collections/holding", { query: { id: ids.map(String) } }),
+      queryKey: [...keys.collections, "holding", ...ids],
+    }),
   deployment: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/settings/deployment"),

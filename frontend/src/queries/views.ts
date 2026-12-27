@@ -14,6 +14,16 @@ import { requestsOf } from "./media";
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
 
+/** The IDs of the collections holding every one of `ids`, asked only while there are some. */
+export const useCollectionsHolding = (ids: () => number[]) =>
+  useQuery(() => ({ ...queries.collectionsHolding(ids()), enabled: ids().length > 0 }));
+/** Shows a collection as holding the items or not at once, until the server's answer lists it. */
+export const markHolding = (ids: number[], collection: string, on: boolean) =>
+  void queryClient.setQueryData<string[] | null>(
+    queries.collectionsHolding(ids).queryKey,
+    (list) => list && (on ? [...list, collection] : list.filter((id) => id !== collection)),
+  );
+
 export const useSaveView = () =>
   useMutation(() => ({
     mutationFn: ({
