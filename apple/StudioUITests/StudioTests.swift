@@ -64,7 +64,7 @@ final class StudioTests: XCTestCase {
       // iPad keeps the field open, with only its text to clear.
       app.buttons["Clear text"].firstMatch.tap()
       pause()
-      app.buttons["Hide keyboard"].firstMatch.tap()
+      app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] {'hide keyboard', 'dismiss'}")).firstMatch.tap()
     }
     pause()
 
@@ -309,8 +309,9 @@ final class StudioTests: XCTestCase {
   /// The run being made on the Lock Screen, and Studio's widgets.
   func testOutsideTheApp() async throws {
     open()
-    try await make("fixture:wait A lantern on the water")
-    pause(8)
+    // One after another, so something is still being made while the rest is looked at.
+    for number in 1...4 { try await make("fixture:steps A lantern on the water, \(number)") }
+    pause(6)
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCUIDevice.shared.press(.home)
     pause(3)
@@ -400,16 +401,64 @@ final class StudioTests: XCTestCase {
     pause(3)
     keep("spotlight-actions", of: home)
     field.buttons.firstMatch.tap()
-    field.typeText(String(title.prefix(18)))
-    pause(4)
+    // The web's suggestions repeat what was typed, so only a longer name is an item's.
+    let words = title.split(separator: " ").suffix(4).joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+    field.typeText(words)
+    pause(5)
     keep("spotlight-item", of: home)
     write(search, "spotlight")
-    // The web's suggestions repeat what was typed, so the item is the last to hold its name.
-    let found = search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", String(title.prefix(18))))
-    found.element(boundBy: found.count - 1).tap()
-    pause(5)
+    search.cells.matching(NSPredicate(format: "label CONTAINS[c] %@ AND NOT identifier CONTAINS 'Suggestion'", words)).firstMatch.tap()
+    XCTAssert(app.wait(for: .runningForeground, timeout: 10))
+    pause(3)
     keep("spotlight-opened", of: XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 15))
+  }
+
+  /// Reads where an item came from in its Details, and follows it there and back.
+  func testDetails() async throws {
+    let run = "details-\(UUID().uuidString)"
+    try await make("Rowboats moored side by side", run: run)
+    open()
+    pause(3)
+    app.collectionViews["gallery"].cells.element(boundBy: 0).tap()
+    XCTAssert(app.buttons["Details"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["Details"].firstMatch.tap()
+    pause(2)
+    keep("details-top")
+    // The sheet stands over half of iPhone's screen, so it scrolls from its own words.
+    let words = app.staticTexts["Prompt"].firstMatch
+    let list = words.exists ? words : app.staticTexts["Generation"].firstMatch
+    for name in ["details-middle", "details-origin", "details-file"] {
+      let from = list.exists && list.isHittable ? list.coordinate(withNormalizedOffset: .zero) : app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8))
+      from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -320)))
+      pause()
+      keep(name)
+      if app.buttons["Show Run"].firstMatch.exists { break }
+    }
+    app.buttons["Show Run"].firstMatch.tap()
+    pause(2)
+    keep("details-run")
+    XCTAssert(app.collectionViews["gallery"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    pause(2)
+    keep("details-back")
+  }
+
+  /// Goes to a day of the gallery, and leaves it.
+  func testDates() {
+    open()
+    app.buttons["Sort & Size"].firstMatch.tap()
+    app.buttons["Go to Date…"].firstMatch.tap()
+    let day = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Monday'")).firstMatch
+    XCTAssert(day.waitForExistence(timeout: 5))
+    keep("dates")
+    day.tap()
+    let leave = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave '")).firstMatch
+    XCTAssert(leave.waitForExistence(timeout: 5))
+    XCTAssert(app.collectionViews["gallery"].cells.firstMatch.waitForExistence(timeout: 5))
+    keep("date-open")
+    leave.tap()
+    XCTAssert(leave.waitForNonExistence(timeout: 5))
   }
 
   /// Runs Studio's actions from Shortcuts, which need the account but not the app open.
@@ -418,6 +467,7 @@ final class StudioTests: XCTestCase {
     let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
     shortcuts.launch()
     pause(3)
+    if shortcuts.buttons["BackButton"].exists { shortcuts.buttons["BackButton"].firstMatch.tap(); pause() }
     let start = shortcuts.buttons["Continue"].firstMatch
     if start.exists { start.tap(); pause() }
     keep("shortcuts", of: shortcuts)
@@ -662,10 +712,12 @@ final class StudioTests: XCTestCase {
 
   /// Brings a picture in from the clipboard, keeps a view under a name, and changes what tiles say.
   func testImportingAndViews() {
-    UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 240)).image { context in
+    let picture = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 240)).pngData { context in
       UIColor.systemTeal.setFill()
       context.fill(CGRect(x: 0, y: 0, width: 320, height: 240))
     }
+    // Held ready-made: a picture encoded only when asked for can't be while the test waits.
+    UIPasteboard.general.setData(picture, forPasteboardType: "public.png")
     open()
     let strip = app.descendants(matching: .any)["gallery-views"].firstMatch
     func reachStrip(_ name: String) -> XCUIElement {
