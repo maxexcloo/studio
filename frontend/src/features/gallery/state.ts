@@ -165,6 +165,18 @@ export type Transient = {
   similar?: { id: number; title: string };
   /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
   jump?: { day: string; from: number; until: number };
+  /** Review deals only this run or thread; what leaving it puts back. */
+  review?: Under;
+};
+/** The gallery as it was beneath a Review narrowed to one run or chat. */
+type Under = {
+  view: string;
+  /** Review's own filters and sort, which the narrowed Review starts afresh. */
+  choices: Choices;
+  transient: Transient;
+  floor?: number;
+  arrived: boolean;
+  before?: Choices;
 };
 const hasNarrowing = (t: Transient) => !!(t.set || t.ids || t.thread || t.similar);
 const transients = perKind(() => createSignal<Transient>({}));
@@ -176,17 +188,29 @@ export const arrived = (kind: Kind) => arrivals[kind][0]() && narrowedWithEntry(
 /** Drops a narrowing made from elsewhere, putting back the choices it cleared. */
 export function unnarrow(kind: Kind) {
   const was = before[kind];
-  setTransient(kind, {});
-  if (was) stores[kind][1](was);
+  const { review } = transient(kind);
+  setTransient(kind, review?.transient ?? {});
+  if (!review) {
+    if (was) stores[kind][1](was);
+    return;
+  }
+  stores[kind][1]({ view: review.view });
+  arrivals[kind][1](review.arrived);
+  before[kind] = review.before;
+  floors[kind] = review.floor;
 }
 export const transient = (kind: Kind) => transients[kind][0]();
 /** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
 export const setTransient = (kind: Kind, t: Transient) => {
   const kept = Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient;
+  const { review } = transient(kind);
   if (!hasNarrowing(kept)) {
+    delete kept.review;
     delete before[kind];
     arrivals[kind][1](false);
   }
+  // However a narrowed Review is left, Review's own filters come back.
+  if (review && !kept.review) reviews[kind][1](review.choices);
   transients[kind][1](kept);
 };
 /** Whether a narrowing holds a place in history (`memory.ts`). */
@@ -204,6 +228,9 @@ export const riding = new Set<Kind>();
 const ride = (kind: Kind, steps: 0 | 1) => {
   if (narrowedWithEntry(kind)) return;
   before[kind] = { ...stores[kind][0] };
+  share(kind, steps);
+};
+const share = (kind: Kind, steps: 0 | 1) => {
   arrivals[kind][1](true);
   if (ios) return;
   riding.add(kind);
@@ -216,6 +243,36 @@ const ride = (kind: Kind, steps: 0 | 1) => {
 export function openNarrowed(navigate: (to: string) => void, kind: Kind, narrowing: () => void) {
   if (location.pathname !== GALLERIES[kind]) ride(kind, 1);
   narrowing();
+  navigate(GALLERIES[kind]);
+}
+/**
+ * Narrows Review to the run or thread in `t`, at its default filters. `steps` is as `ride`'s when it
+ * comes with a navigation; made on the gallery itself it takes an entry of its own. Either way Back
+ * puts the gallery and Review back as they were.
+ */
+function narrowReview(kind: Kind, t: Transient, steps?: 0 | 1) {
+  const now = transient(kind);
+  const under: Under = now.review ?? {
+    view: stores[kind][0].view,
+    choices: { ...reviews[kind][0] },
+    transient: now,
+    floor: floors[kind],
+    arrived: arrivals[kind][0](),
+    before: before[kind],
+  };
+  // Picking another run within a narrowed Review keeps its entry.
+  if (steps !== undefined || !now.review) {
+    before[kind] = { ...stores[kind][0], view: under.view };
+    if (steps === undefined) arrivals[kind][1](false);
+    else share(kind, steps);
+  }
+  stores[kind][1]({ view: "review" });
+  reviews[kind][1](reviewing());
+  setTransient(kind, { ...t, review: steps === undefined ? under : { ...under } });
+}
+/** Opens Review on one run's or chat's results. */
+export function openReview(navigate: (to: string) => void, kind: Kind, t: Transient) {
+  narrowReview(kind, t, location.pathname === GALLERIES[kind] ? undefined : 1);
   navigate(GALLERIES[kind]);
 }
 /** Shows the items that look most like `m`, closest first, until the chip is removed. */
@@ -248,6 +305,8 @@ export function narrow(kind: Kind, t: Transient) {
 export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
   const to = linkTarget(search, (view) => hasView(view, kind, plugin));
   if (!to) return;
+  if (to.view === "review" && hasNarrowing(to.narrowing))
+    return narrowReview(kind, to.narrowing, 0);
   // The link's navigation has landed, and its entry is the narrowing's.
   if (Object.keys(to.narrowing).length) ride(kind, 0);
   setTransient(kind, to.narrowing);

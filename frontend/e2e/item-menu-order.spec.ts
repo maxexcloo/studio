@@ -26,6 +26,7 @@ test("An item's menu lists the same rows in one order in the gallery, Chat, Iter
     "Like",
     "Dislike",
     "Add to Collection",
+    "Review Run",
     "Similar",
     "Download",
     "Report…",

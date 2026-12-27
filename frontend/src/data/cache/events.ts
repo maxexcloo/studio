@@ -127,27 +127,31 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       refreshSummaries(client);
       invalidate(client, { queryKey: keys.sets });
       break;
+    case "gallery.unviewed":
     case "gallery.viewed": {
       const marked = new Set(event.payload.ids ?? []);
       if (!marked.size) break;
+      const viewed = event.type === "gallery.viewed";
+      const [from, to] = viewed ? ["pending", "reviewed"] : ["reviewed", "pending"];
       const now = Date.now();
       for (const id of marked) {
         const existing = client.getQueryData<StoreMedia>(keys.item(id));
         if (existing)
           upsertOwnMedia(client, {
             ...existing,
-            viewedAt: existing.viewedAt ?? now,
-            review: existing.review === "pending" ? "reviewed" : existing.review,
+            viewedAt: viewed ? (existing.viewedAt ?? now) : undefined,
+            review: existing.review === from ? to : existing.review,
           });
       }
       for (const { queryKey } of queriesUnder(client, keys.mediaLists)) {
         const filter = queryKey[1] as MediaFilter | undefined;
         if (filter?.review === "pending" || filter?.viewed === "false") {
-          patch<Pages<StoreMedia>>(client, queryKey, (pages) => {
-            let next = pages;
-            for (const id of marked) next = remove(next, id);
-            return next;
-          });
+          if (viewed)
+            patch<Pages<StoreMedia>>(client, queryKey, (pages) => {
+              let next = pages;
+              for (const id of marked) next = remove(next, id);
+              return next;
+            });
           refreshSoon(client, queryKey, true);
         }
       }
