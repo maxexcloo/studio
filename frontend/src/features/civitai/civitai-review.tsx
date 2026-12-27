@@ -42,6 +42,7 @@ export function CivitaiReview(props: {
   const post = useCivitaiPost(() => top()?.postId);
   const enrich = (item: CivitaiItem) =>
     item.id === top()?.id && quiet() ? withFile(item, ready(file)?.metadata) : item;
+  props.handoff.watch(() => top() && enrich(top()!));
 
   const cards = createMemo((): CivitaiCard[] =>
     props.items.map((item) => ({
