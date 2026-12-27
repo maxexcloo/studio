@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type {
   ChatAnimateInputInput,
   JSONValue,
+  StoreCharacter,
   StoreJob,
   StoreJobInputInput,
   StoreMedia,
@@ -158,6 +159,8 @@ export type Options = {
   frameAt?: () => number | undefined;
   /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
   keys?: "gallery" | "viewer";
+  /** What a character just made from the item offers, in place of opening it. */
+  onCharacter?: (c: StoreCharacter) => { label: string; onClick: () => void } | undefined;
   /** Called as an action takes the item to the composer. */
   onCompose?: () => void;
   /** Accepts an item the page a viewer opened over holds back, as Dream does its discards; none for any other. */

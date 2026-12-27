@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -115,7 +116,7 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	}
 	// A conversation nobody chose a model for answers on the text default.
 	var err error
-	if c.Model, err = s.writer(ctx, a, in.Model); err != nil {
+	if c.Model, err = s.textModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
 	if _, err := s.model(ctx, a, c.Model); err != nil {
@@ -192,6 +193,8 @@ type conversationEdit struct {
 	Pinned       *bool   `json:"pinned,omitempty"`
 	// Servers replaces the outside MCP servers the chat may call; an empty list drops them all.
 	Servers *[]string `json:"servers,omitempty"`
+	// Characters replaces the saved characters the chat keeps; an empty list keeps none.
+	Characters *[]int64 `json:"characters,omitempty"`
 }
 
 func (s *service) editConversation(ctx context.Context, a store.Account, in conversationEdit) (Conversation, error) {
@@ -210,7 +213,8 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 		in.Instructions != nil && len(*in.Instructions) > store.MaxChatInstructions ||
 		in.Thinking != nil && !slices.Contains([]string{"", "off", "low", "medium", "high"}, *in.Thinking) ||
 		in.Variety != nil && !slices.Contains([]string{"", "low", "high"}, *in.Variety) ||
-		in.Servers != nil && len(*in.Servers) > maxServers {
+		in.Servers != nil && len(*in.Servers) > maxServers ||
+		in.Characters != nil && len(*in.Characters) > queue.MaxReferences {
 		return c, errInput
 	}
 	// Renaming keeps a model that has since gone.
@@ -225,6 +229,11 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 		servers = new(string(raw))
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if in.Characters != nil {
+			if err := setCharacters(ctx, tx, a.ID, in.ID, *in.Characters); err != nil {
+				return err
+			}
+		}
 		var err error
 		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=coalesce(?1,title),
 			title=coalesce(?1,title),model=coalesce(?2,model),updated_at=CASE WHEN ?8 THEN ?3 ELSE updated_at END,
@@ -324,7 +333,7 @@ func (s *service) fork(ctx context.Context, a store.Account, in forkRequest) (Co
 	}
 	const suffix = " (fork)"
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
-		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers}
+		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, in.MessageID).Scan(&f.Turn)
@@ -336,6 +345,9 @@ func (s *service) fork(ctx context.Context, a store.Account, in forkRequest) (Co
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking,variety,servers)
 			SELECT ?,?,?,?,?,'',?,?,0,?,?,?,servers FROM chat_conversations WHERE id=?`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking, f.Variety, c.ID); err != nil {
+			return err
+		}
+		if err = setCharacters(ctx, tx, a.ID, f.ID, f.Characters); err != nil {
 			return err
 		}
 		// The fork copies the branch the thread shows, as one branch.

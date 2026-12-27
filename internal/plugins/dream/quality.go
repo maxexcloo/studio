@@ -26,9 +26,9 @@ const (
 	qualityDays = 30
 	// A model's marks count once qualityAfter of its images are checked.
 	qualityAfter = 10
-	// A model averaging qualityFair or more keeps its whole weight; below that it loses a quarter
-	// of it a mark, down to qualityFloor.
-	qualityFair  = 8.0
+	// A model averaging the middle checked model's marks or more keeps its whole weight; below that
+	// it loses a quarter of it a mark, down to qualityFloor. The vision model marks every model within
+	// a narrow band, so a fixed mark would only penalise those checked most.
 	qualityFloor = .25
 	// A report's finding needs findingAfter images on each side, findingGap marks apart.
 	findingAfter = 8
@@ -341,7 +341,7 @@ func readChecked(ctx context.Context, tx *sql.Tx, account int64) ([]checked, err
 }
 
 // qualityWeights is what each model keeps of its weight in Dream's mix for the account's marks:
-// all of it at qualityFair or with too few images checked.
+// all of it from the median of the models checked enough, or with too few images checked.
 func qualityWeights(items []checked) map[string]float64 {
 	sums, counts := map[string]float64{}, map[string]int{}
 	for _, c := range items {
@@ -349,10 +349,20 @@ func qualityWeights(items []checked) map[string]float64 {
 		counts[c.model]++
 	}
 	weights := map[string]float64{}
+	var averages []float64
 	for model, n := range counts {
 		if n >= qualityAfter {
-			weights[model] = min(1, max(qualityFloor, 1-(qualityFair-sums[model]/float64(n))/4))
+			weights[model] = sums[model] / float64(n)
+			averages = append(averages, weights[model])
 		}
+	}
+	if len(averages) == 0 {
+		return weights
+	}
+	slices.Sort(averages)
+	median := (averages[(len(averages)-1)/2] + averages[len(averages)/2]) / 2
+	for model, average := range weights {
+		weights[model] = min(1, max(qualityFloor, 1-(median-average)/4))
 	}
 	return weights
 }

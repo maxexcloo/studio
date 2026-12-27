@@ -36,6 +36,8 @@ Every run shows live previews and an estimated wait. **Activity** lists everythi
 
 Save reusable people in **Settings › Characters** with their name, appearance description and up to six reference cards: **Face**, **Full Body**, **Turnaround** (front, side and back), **Three-Quarter**, **Expressions** and **Scene**. Adding a character to a composer draft fills in their appearance words and the two cards that hold them best (**Face**, then **Turnaround** or **Full Body**); **⋯** on the chosen character adds any other card.
 
+**Characters** in Chat's message box keeps up to four of them in that chat: every image and video it then generates starts from their appearance and takes their pictures where the model accepts references, until you take them off or ask for something without them. **New Character…** in a chat result's **⋯** saves the person shown, and **Keep in Chat** adds them to the chat.
+
 The **Character Wizard** guides you through creating or updating a character in three steps:
 
 1. **Start:** pick a gallery picture, upload a photo type a short description or press **Randomise** for a varied one.
@@ -70,7 +72,7 @@ The viewer's **Details** panel shows an item's full version family from original
 ## Decide Between Options
 
 - **Compare:** run one prompt across multiple LoRA strengths, models, prompts, resolutions or seeds, or several prompts against several models in one matrix. **Scout First** makes two images on each model, then waits: keep the models worth more, drop the rest and **Run Remaining**. Mix LoRAs and compare against none at all, view results in a grid or under a split divider, and pick a winner (which likes it so Taste learns from your choice). You can also select existing gallery items and compare them directly.
-- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs.
+- **Review:** deals your gallery's unrated results one card at a time so you can quickly like, dislike or skip, with filter chips and a `⋯` menu offering **Mark Older Viewed** (older than the current card, 1 day, 7 days or 30 days) and **Mark All Viewed** to clear unviewed backlogs. **Review Run** and **Review Chat**, in the menus of results, replies and chats, deal just that run or chat; **Mark Rest Viewed** there clears what is left once you have kept your favourites, **Undo** brings it back, and Back returns to where you were.
 - **Differences:** toggle in the gallery's View menu to show a short label on each tile describing what sets it apart from the rest of its run.
 
 ## Ask for It in Chat
@@ -82,6 +84,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 - **Tool Calls:** inspect what each tool call ran, edit its arguments or open it in the composer to run again.
 - **Steer:** send a message while a reply is streaming to redirect it immediately or queue it for the next turn.
 - **Versions & Forking:** edit a message or regenerate a reply (even on a different model) while keeping both versions, or fork a chat to explore another branch.
+- **Uncensored Writing:** accounts allowed uncensored models can turn this on in Settings › Account to have Studio's own writing (prompts, suggestions, titles, and Dream's and Taste's ideas) try an uncensored text model first, falling back to the usual one when none is ready. A chat or tool call stays on the model chosen for it.
 - **Memory & Instructions:** Chat remembers preferences you ask it to keep across conversations. Each chat can also carry standing instructions and a variety level. **Save as Preset…** in its settings keeps its model, thinking, instructions, variety and MCP servers under a name to pick from the model picker. Administrators can offer a preset to everyone and manage those in Administration › Assistant; a preset marked uncensored shows only to accounts allowed uncensored models.
 - **Projects:** attach a chat to a Dream project so its replies follow that project's brief.
 - **Outside MCP Tools:** with the `mcp` plugin enabled, add external Streamable HTTP MCP servers in **Settings › Chat**, choose which tools each server exposes, tick defaults for new chats, and (as an administrator) offer shared servers to everyone. Chat asks for your approval before calling any outside tool that may modify data unless you always allow that tool.
@@ -146,6 +149,7 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 | An Iterate step            | A new branch, a video, and everything any picture offers                                        |
 | A comparison               | The composer to change its setup, Iterate from any side, or the same comparison again           |
 | A chat                     | Its results in the gallery, the Dream project it follows, a tool call opened in the composer    |
+| A character                | The composer, or a new chat that keeps them                                                     |
 | A Dream card               | The same Animate, Edit, Recreate and Upscale menus, Chat, or more in its direction              |
 | A Dream project            | Its chats, its results in the gallery and its cards in Dream                                    |
 | A Civitai or Reddit find   | The gallery, the composer, Library (LoRAs) or a Dream project                                   |

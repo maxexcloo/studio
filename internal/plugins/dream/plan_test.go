@@ -29,7 +29,8 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 	}
 	models := []string{"krea", "moss", "noct", "flux"}
 	catalogue := map[string][]string{"krea": {"ink", "film", "glow"}, "moss": {"film", "grain"}, "noct": {}, "flux": {"ink", "pastel"}}
-	// What the person judged so far: explore ideas keep a third as often as taste ideas.
+	// What the person judged so far: explore ideas keep a third as often as taste ideas, and no model
+	// has enough passes to count as poor.
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "CREATE TABLE taste_notes(id INTEGER PRIMARY KEY,account_id INTEGER,text TEXT,created_at INTEGER)"); err != nil {
 			return err
@@ -37,7 +38,7 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 		if _, err := tx.ExecContext(ctx, "CREATE TABLE taste_profiles(account_id INTEGER PRIMARY KEY,value TEXT)"); err != nil {
 			return err
 		}
-		for i := range 60 {
+		for i := range 36 {
 			source, kept := "taste", i%5 < 3
 			if i%2 == 0 {
 				source, kept = "explore", i%5 == 0

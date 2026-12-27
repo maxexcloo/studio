@@ -101,6 +101,17 @@ export default {
     "account.changed": (_, client) => accessChanged(client),
     "group.changed": (_, client) => accessChanged(client),
     "group.default": (_, client) => accessChanged(client),
+    // A deleted character leaves every chat that kept it.
+    "character.deleted": ({ id }, client) => {
+      for (const query of client.getQueryCache().findAll({ queryKey: chatKeys.threads }))
+        patchThread(client, query.queryKey[3] as string, (thread) => ({
+          ...thread,
+          conversation: {
+            ...thread.conversation,
+            characters: thread.conversation.characters?.filter((kept) => kept !== id),
+          },
+        }));
+    },
     "chat.conversation.changed": (conversation, client) => {
       // The list leaves out chats with nothing said yet.
       const listed = conversation.preview || conversation.cover;

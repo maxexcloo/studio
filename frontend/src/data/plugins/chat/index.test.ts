@@ -224,3 +224,20 @@ test("a trail step waits for its event, and a gap in the events leaves it unknow
   await client.invalidateQueries();
   await vi.waitFor(() => expect(lost.at(-1)?.error?.message).toMatch(/lost touch/));
 });
+
+test("a deleted character leaves the open threads that kept it", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  client.setQueryData<Thread>(chatKeys.conversation("c1"), {
+    conversation: { ...conversation, characters: [3, 5] },
+    messages: [],
+    draft: null,
+    nextAfter: 0,
+  });
+  registry.handle(client, { payload: { id: 5 }, type: "character.deleted" } as Parameters<
+    typeof registry.handle
+  >[1]);
+  expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.conversation.characters).toEqual(
+    [3],
+  );
+});

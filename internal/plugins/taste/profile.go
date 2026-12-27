@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -187,9 +186,23 @@ func addCast(ctx context.Context, tx *sql.Tx, account int64, sketch string) erro
 	if err != nil || len(cast) >= taste.CastSize {
 		return err
 	}
-	cast = append(slices.Clone(cast), radiance.Line(sketch, maxSketch))
+	cast = append(slices.Clone(cast), shortened(sketch))
 	_, err = editPreferences(ctx, tx, account, preferenceEdit{Cast: &cast})
 	return err
+}
+
+// shortened is a sketch cut to maxSketch at the end of a word.
+func shortened(sketch string) string {
+	sketch = strings.Join(strings.Fields(sketch), " ")
+	runes := []rune(sketch)
+	if len(runes) <= maxSketch {
+		return sketch
+	}
+	cut := string(runes[:maxSketch])
+	if i := strings.LastIndex(cut, " "); i > 0 && runes[maxSketch] != ' ' {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:-")
 }
 
 type profile struct {
@@ -251,6 +264,7 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	for _, band := range store.GallerySizes {
 		out.Resolutions = append(out.Resolutions, resolution{band.ID, band.Label})
 	}
+	out.Asks = slices.DeleteFunc(out.Asks, func(a Ask) bool { return !a.visual() })
 	out.Learnt, err = s.explanation(ctx, account)
 	return out, err
 }
@@ -424,9 +438,11 @@ func (s *service) steering(ctx context.Context, account int64, area string) (tas
 		return out, nil
 	}
 	out.Likes, out.Dislikes = likes, rest
+	// Asking for variety explores further, but only what a picture can show is written into prompts.
 	out.Explore = slices.ContainsFunc(slices.Concat([]string{p.Likes.Text}, p.Likes.IDs("words"), phrasesOf(asks, want)), func(text string) bool {
 		return slices.ContainsFunc(variety, func(word string) bool { return taste.Mentions(text, word) })
 	})
+	asks = slices.DeleteFunc(asks, func(a Ask) bool { return !a.visual() })
 	samples, _, err := s.samples(ctx, account)
 	if err != nil {
 		return out, err

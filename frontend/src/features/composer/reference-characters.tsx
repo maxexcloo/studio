@@ -34,11 +34,10 @@ export function CharacterGrid(props: {
   q: string;
   picked: (c: StoreCharacter) => boolean;
   onPick: (c: StoreCharacter, add: boolean) => void;
-  /** The slots' pictures, and whether they take no more. */
-  refs: number[];
-  full: boolean;
-  /** Adds one picture of a character, or takes it back. */
-  onPicture: (id: number) => void;
+  /** No more can be picked. */
+  most?: boolean;
+  /** Where each picture is chosen too: those in the slots, whether they take no more, and adding one or taking it back. */
+  pictures?: { refs: number[]; full: boolean; onPick: (id: number) => void };
 }) {
   const shown = () => props.characters.filter((c) => matches(`${c.name} ${c.appearance}`, props.q));
   return (
@@ -65,8 +64,9 @@ export function CharacterGrid(props: {
               type="button"
               aria-label={c().name}
               aria-pressed={props.picked(c()) ? "true" : "false"}
+              disabled={props.most && !props.picked(c())}
               onClick={() => props.onPick(c(), !props.picked(c()))}
-              class="grid size-full cursor-pointer place-items-center text-muted no-callout outline-none"
+              class="grid size-full cursor-pointer place-items-center text-muted no-callout outline-none disabled:cursor-default disabled:opacity-40"
             >
               <Show when={picturesOf(c())[0]} fallback={<Icon of={UserRound} class="size-6" />}>
                 {(id) => (
@@ -84,7 +84,7 @@ export function CharacterGrid(props: {
                 <Ring />
               </Show>
             </button>
-            <Show when={props.picked(c())}>
+            <Show when={props.picked(c()) && props.pictures}>
               <Menu
                 label={`${c().name} Pictures`}
                 trigger={(t) => (
@@ -104,13 +104,13 @@ export function CharacterGrid(props: {
                   ROLES.flatMap(({ role, label }) => {
                     const id = c()[role];
                     if (!id) return [];
-                    const checked = props.refs.includes(id);
+                    const checked = props.pictures!.refs.includes(id);
                     return {
                       label,
                       toggle: true,
                       checked,
-                      disabled: props.full && !checked,
-                      onSelect: () => props.onPicture(id),
+                      disabled: props.pictures!.full && !checked,
+                      onSelect: () => props.pictures!.onPick(id),
                     };
                   })
                 }

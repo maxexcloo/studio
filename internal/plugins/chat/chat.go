@@ -258,9 +258,13 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries, run naming,
 // prompt rewrites and scene fan-out) instead of spending a frontier conversation model's tokens:
+// takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
 // keeps a local conversation model (already resident), else prefers a free idle resident Radiance
 // chat model, else the configured assistant model, falling back to conversationModel.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) string {
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
+		return own
+	}
 	if !radiance.CloudModel(conversationModel) {
 		return conversationModel
 	}
@@ -280,7 +284,7 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	}
 	if s.Assistant != nil {
 		model, _ := s.Assistant.For(radiance.WithBackground(ctx))
-		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut()) {
+		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.model(ctx, a, model); err == nil {
 				return model
 			}
@@ -339,6 +343,8 @@ type textModels struct {
 	Data []any `json:"data"`
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	Default string `json:"default"`
+	// Uncensored is the one a writer uses in its place with Uncensored Writing on; empty when none fits or Default is one.
+	Uncensored string `json:"uncensored"`
 	// Vision says Inspect Image has a model to read images with.
 	Vision bool `json:"vision"`
 }
@@ -396,7 +402,14 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 				"reasoning": m.Capabilities.Reasoning}})
 	}
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
-	out.Default, _ = s.writer(ctx, a, "")
+	out.Default, _ = s.textModel(ctx, a, "")
+	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
+	if err != nil {
+		return textModels{}, err
+	}
+	if !s.localUncensored(ctx, out.Default) {
+		out.Uncensored = uncensored.ID
+	}
 	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
 	return out, nil
 }

@@ -135,9 +135,10 @@ func (s *service) suggest(ctx context.Context, a store.Account, _ plugin.None) (
 	}
 	defer s.batching.Delete(a.ID)
 	var pending, today int
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		pending, today, err = proposalCounts(ctx, tx, a.ID)
+	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
+		if err = dropStale(ctx, tx, a.ID); err == nil {
+			pending, today, err = proposalCounts(ctx, tx, a.ID)
+		}
 		return err
 	})
 	if err != nil {
@@ -463,7 +464,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_projects p
-			WHERE p.account_id=? AND NOT p.archived ORDER BY p.id`, a.ID)
+			WHERE p.account_id=? ORDER BY p.id`, a.ID)
 		if err != nil {
 			return err
 		}
@@ -474,8 +475,11 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				rows.Close()
 				return err
 			}
-			projects = append(projects, p)
+			// An archived project is a theme they have had, so it isn't suggested as new.
 			names = append(names, strings.ToLower(p.Name))
+			if !p.Archived {
+				projects = append(projects, p)
+			}
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
@@ -743,13 +747,20 @@ func unlikeClause(taken []string) string {
 const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
 
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
-// checked by check (radiance.Write).
+// checked by check (radiance.Write). What the account never wants is ruled out of every draft.
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return *new(T), errNoWriter
 	}
+	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
+	if err != nil {
+		return *new(T), err
+	}
+	if never := prompts.Never(steering.Phrases()); never != "" {
+		instruction = never + "\n" + instruction
+	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
-	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err

@@ -222,12 +222,12 @@ export function useItemActions(options: Options = {}) {
               onSelect: () =>
                 openCharacter({
                   source: m.id,
-                  onSaved: ({ name }) =>
-                    void toast.success(`Created ${name}`, {
-                      action: {
+                  onSaved: (c) =>
+                    void toast.success(`Created ${c.name}`, {
+                      action: options.onCharacter?.(c) ?? {
                         label: "Open",
                         onClick: () =>
-                          navigate(`/settings/characters?q=${encodeURIComponent(name)}`),
+                          navigate(`/settings/characters?q=${encodeURIComponent(c.name)}`),
                       },
                     }),
                 }),

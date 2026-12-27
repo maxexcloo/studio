@@ -105,7 +105,11 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	work, cancel := context.WithCancelCause(s.Context)
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
-		result, err := s.callTool(work, a, c, name, tool, assistantArguments(name, args))
+		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
+		var result any
+		if err == nil {
+			result, err = s.callTool(work, a, c, name, tool, args)
+		}
 		if err == nil {
 			err = s.save(work, a.ID, c, &saved, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
 		}

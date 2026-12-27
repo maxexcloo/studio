@@ -65,8 +65,8 @@ export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolea
 
 /**
  * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and
- * `set` for one of its runs) the plain list narrowed until the chip is removed, `?view=` a view the
- * gallery `has`.
+ * `set` for one of its runs) the plain list, or Review with `view=review`, narrowed until the chip is
+ * removed, `?view=` a view the gallery `has`.
  */
 export function linkTarget(
   search: string,
@@ -80,7 +80,10 @@ export function linkTarget(
   if (ref) {
     const thread = { origin: q.getAll("origin"), ref, title: q.get("title") || undefined };
     const set = Number(q.get("set"));
-    return { view: "all", narrowing: set ? { thread, set: { id: set, title: "" } } : { thread } };
+    return {
+      view: view === "review" && has(view) ? view : "all",
+      narrowing: set ? { thread, set: { id: set, title: "" } } : { thread },
+    };
   }
   if (view && has(view)) return { view, narrowing: {} };
 }

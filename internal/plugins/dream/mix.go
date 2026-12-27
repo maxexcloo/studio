@@ -21,8 +21,12 @@ const (
 	// spreadFloor is the least weight a model or LoRA keeps however much of the latest images it made.
 	spreadFloor = .2
 	// Dream passes over a model liked less than poorRate of at least poorAfter judged results.
-	poorAfter = 20
+	poorAfter = 8
 	poorRate  = .3
+	// What comparisons taught of a model multiplies its weight by scoreFloor to scoreCeiling, so one
+	// often compared can't crowd out models liked more.
+	scoreFloor   = .25
+	scoreCeiling = 3.0
 	// lastClipWeight is the weight left to the model of Dream's last clip, so consecutive clips change model.
 	lastClipWeight = .25
 	runDays        = 30
@@ -92,14 +96,14 @@ func (s *service) readLeaning(ctx context.Context, account int64) (leaning, erro
 }
 
 // readMix reads the mix for an account's kind. Judged results are the person's own likes and
-// dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design, and a pass as too
-// similar or a glitch says nothing of taste.
+// dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design. A
+// pass as too similar or a glitch, theirs or Dream's own, counts against the model and LoRAs that keep making them.
 func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, error) {
 	m := mix{judged: map[string]tally{}, used: map[string]int{}, runs: map[string]int{}, inDeck: map[string]bool{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
-		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND c.decided_by='you' AND dm.choice IN ('like','pass')
-		AND c.source NOT IN ('comparison','series') AND c.pass_reason IN ('','taste','skip')
+		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND dm.choice IN ('like','pass')
+		AND c.source NOT IN ('comparison','series') AND (c.decided_by='you' OR c.pass_reason IN ('similar','glitch'))
 		ORDER BY c.decided_at DESC,c.id DESC LIMIT ?3`, account, kind, judgedResults)
 	if err != nil {
 		return m, err
@@ -258,7 +262,7 @@ func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) s
 		return m.keep
 	}
 	return drawn(rng, models, func(model string) float64 {
-		w := m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
+		w := m.weight("model:"+model) * min(max(scoreFloor, 1+scores["model:"+model]), scoreCeiling)
 		if model == m.last {
 			w *= lastClipWeight
 		}

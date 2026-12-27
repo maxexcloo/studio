@@ -70,10 +70,11 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 		written = strings.ToValidUTF8(written[len(written)-30000:], "")
 	}
 	model := c.Model
-	if a, aerr := s.Store.EnabledAccount(ctx, account); aerr == nil {
+	a, aerr := s.Store.EnabledAccount(ctx, account)
+	if aerr == nil {
 		model = s.choreModel(ctx, a, c.Model)
 	}
-	reply, err := s.write(ctx, model, summaryInstruction, written)
+	reply, err := s.write(ctx, a, model, summaryInstruction, written)
 	reply = strings.TrimSpace(reply)
 	if err != nil || reply == "" {
 		if ctx.Err() == nil {

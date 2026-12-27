@@ -82,10 +82,13 @@ export function PageStack() {
     () => [page(), location.pathname] as const,
     () => refetchVisible(queryClient),
   );
-  // Settings and Administration cover the pages, so a link straight to one mounts no page beneath it.
+  // Settings, Dream's lists and Administration cover the pages, so a link straight to one mounts no
+  // page beneath it.
   createEffect(
     () =>
-      /^\/(settings|administration|library)(\/|$)/.test(location.pathname) ? undefined : page(),
+      /^\/(settings|administration|dream-settings|library)(\/|$)/.test(location.pathname)
+        ? undefined
+        : page(),
     (p) => {
       if (!p || untrack(visited).includes(p)) return;
       const visit = () => setVisited((v) => (v.includes(p) ? v : [...v, p]));
