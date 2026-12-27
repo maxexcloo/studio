@@ -128,8 +128,8 @@ final class LibraryTests: XCTestCase {
         app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch.tap()
       } else {
         let file = app.cells.matching(NSPredicate(format: "label CONTAINS 'walk'")).firstMatch
-        if !file.exists { last("Browse").tap() }
-        let here = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
+        if !file.exists, app.buttons["Browse"].exists { last("Browse").tap() }
+        let here = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
         if !file.waitForExistence(timeout: 3), here.exists { here.tap() }
         XCTAssert(file.waitForExistence(timeout: 5))
         file.tap()
@@ -148,7 +148,8 @@ final class LibraryTests: XCTestCase {
     XCTAssertFalse(app.navigationBars["Characters"].exists)
     back()
     choose("Otis")
-    tap("Taste Cast")
+    // In it already where the walk has been before.
+    if !app.buttons["In Taste Cast"].exists { tap("Taste Cast") }
     XCTAssert(app.buttons["In Taste Cast"].waitForExistence(timeout: 5))
     choose("June")
     confirm("Delete") {
@@ -158,6 +159,43 @@ final class LibraryTests: XCTestCase {
     }
     pause(2)
     XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'June'")).firstMatch.exists)
+  }
+
+  /// A picture dragged from Files beside Studio, for an iPad set to Windowed Apps.
+  func testDragging() throws {
+    let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+    settings.launch()
+    let page = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Multitasking'")).firstMatch
+    guard page.waitForExistence(timeout: 10) else { throw XCTSkip("Only an iPad shows two apps") }
+    page.tap()
+    pause()
+    keep("drag-settings")
+    settings.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Windowed'")).firstMatch.tap()
+    pause()
+    settings.terminate()
+    open("Library")
+    tap("Characters")
+    tap("New Character")
+    pause()
+    let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+    files.activate()
+    pause(3)
+    keep("drag-files")
+    let window = files.windows.firstMatch
+    let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -4, dy: -4))
+    corner.press(forDuration: 0.3, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.6)))
+    pause(2)
+    keep("drag-beside")
+    let file = files.cells.matching(NSPredicate(format: "label CONTAINS 'walk'")).firstMatch
+    if !file.exists { files.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch.tap() }
+    XCTAssert(file.waitForExistence(timeout: 5))
+    let target = app.buttons["Upload Picture"].firstMatch
+    file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(
+      forDuration: 1.2, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow,
+      thenHoldForDuration: 1)
+    keep("drag-dropped")
+    XCTAssert(app.buttons["Remove Picture"].firstMatch.waitForExistence(timeout: 15))
+    keep("drag-uploaded")
   }
 
   /// A collection and a stack deleted, the stack brought back, and an item's link made and revoked.
