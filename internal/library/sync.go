@@ -19,6 +19,7 @@ func (l library) syncModels(ctx context.Context) {
 		slog.Warn("Studio could not read Radiance's fleet file to drop records of removed models", "error", err)
 		return
 	}
+	l.loaded.CompareAndSwap(nil, f.Version)
 	l.pruneModels(ctx, f)
 }
 

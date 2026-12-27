@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ func (a API) connections(_ context.Context, account store.Account, _ plugin.None
 }
 
 type connectionHealthQuery struct {
-	ID string `query:"id"`
+	ID string `json:"-" query:"id"`
 }
 
 // connectionsHealth asks every connection (or one named by id), at once, whether it answers.
@@ -67,6 +68,9 @@ func (a API) connectionsHealth(ctx context.Context, account store.Account, in co
 	list := a.connectionList()
 	if in.ID != "" {
 		list = slices.DeleteFunc(list, func(c connection) bool { return c.ID != in.ID })
+		if len(list) == 0 {
+			return connectionsHealth{}, plugin.Refuse(http.StatusNotFound, "Connection not found")
+		}
 	}
 	health := make([]connectionHealth, len(list))
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

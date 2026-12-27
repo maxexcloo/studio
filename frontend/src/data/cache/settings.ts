@@ -37,7 +37,7 @@ export const settingsQueries = {
       queryKey: settingsKeys.connections,
       select: (r) => r.data ?? [],
     }),
-  /** Whether each connection answers, asked afresh at each visit and by Test. */
+  /** Whether each connection answers, asked afresh by Set Up Studio. */
   connectionHealth: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/admin/connections/health"),

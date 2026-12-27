@@ -78,6 +78,11 @@ func TestConnections(t *testing.T) {
 	}) {
 		t.Fatalf("answering services read %+v", up.Data)
 	}
+	id := listed.Data[0].ID
+	if one := apitest.ReadJSON[health](t, apitest.Request(t, f, "GET", "/api/admin/connections/health?id="+id, "", nil, 200)); len(one.Data) != 1 || one.Data[0].ID != id {
+		t.Fatalf("testing %s alone read %+v", id, one.Data)
+	}
+	apitest.Request(t, f, "GET", "/api/admin/connections/health?id=gone", "", nil, 404).Body.Close()
 	down.Store(true)
 	for _, c := range read().Data {
 		if c.Healthy || c.Detail == "" {

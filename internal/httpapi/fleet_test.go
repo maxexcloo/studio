@@ -289,3 +289,48 @@ func TestMoveModelToAnotherDisk(t *testing.T) {
 		t.Fatalf("listing: %+v", listing)
 	}
 }
+
+// A fleet file changed without Radiance loading it reads as stale until a reload takes: a rename
+// Radiance refused to follow, or an edit made outside Studio.
+func TestFleetIsStaleUntilRadianceLoadsIt(t *testing.T) {
+	t.Parallel()
+	fleet := &radiancefake.Fleet{}
+	rad := httptest.NewServer(radiancefake.WithFleet(fleet))
+	t.Cleanup(rad.Close)
+	models := t.TempDir()
+	file := filepath.Join(models, "radiance.yaml")
+	text := "models:\n  fixture-video:\n    model: " + models + "/video.rad\n"
+	for name, text := range map[string]string{"radiance.yaml": text, "video.rad": "weights"} {
+		if err := os.WriteFile(filepath.Join(models, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client, err := agent.Start(t.Context(), agent.Config{Directories: map[string][]string{"loras": {t.TempDir()}, "models": {models}},
+		Fleet: file, MaxBytes: agent.MaxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+		func(s *plugin.Services) { s.Agent = client })
+	want := func(when string, stale bool) {
+		t.Helper()
+		if got := apitest.ReadJSON[struct{ Stale bool }](t, apitest.Request(t, f, "GET", "/api/library/fleet", "", nil, 200)).Stale; got != stale {
+			t.Fatalf("%s: stale = %v", when, got)
+		}
+	}
+	want("at first", false)
+
+	fleet.Refuse("model 'fixture-video' is busy")
+	apitest.Request(t, f, "PATCH", "/api/library/files/models/video.rad", `{"name":"renamed.rad"}`, nil, 200).Body.Close()
+	want("after a rename Radiance didn't follow", true)
+	apitest.Request(t, f, "POST", "/api/library/radiance/reload", "", nil, 400).Body.Close()
+	want("after a refused reload", true)
+	fleet.Refuse("")
+	apitest.Request(t, f, "POST", "/api/library/radiance/reload", "", nil, 204).Body.Close()
+	want("after a reload", false)
+
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want("after an edit outside Studio", true)
+}

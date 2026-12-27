@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/solid-query";
-import { ExternalLink } from "lucide";
+import { Circle, CircleCheck, CircleX, ExternalLink } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { api } from "../../../api/client";
 import type { HttpapiConnectionHealth } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
+import { testConnections } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { EnvCallout } from "../../../ui/env-callout";
@@ -14,70 +14,41 @@ import { Toolbar } from "../../../ui/toolbar";
 import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
 
+/** Test's mark: a shape and a word as well as a colour. */
+const STATES = {
+  bad: { icon: CircleX, label: "Failed", tone: "text-danger" },
+  good: { icon: CircleCheck, label: "Working", tone: "text-success" },
+  unchecked: { icon: Circle, label: "Not Tested", tone: "text-muted" },
+};
+
 /**
  * Administration › Connections: each outside service Studio and its running plugins reach, by
- * name, with what uses it, its key's variable, on-demand Test / Test All with status indicators,
- * and the cloud's credit while Cloud runs.
+ * name, with what uses it, its key's variable, whether it worked when last tested, the settings that
+ * say how to reach it, and the cloud's credit while Cloud runs.
  */
 export default function Connections() {
   const me = useMe();
   const list = useQuery(() => settingsQueries.connections());
   const [results, setResults] = createSignal<Record<string, HttpapiConnectionHealth>>({});
-  const [testing, setTesting] = createSignal<ReadonlySet<string>>(new Set());
+  const [testing, setTesting] = createSignal<readonly string[]>([]);
   const [testingAll, setTestingAll] = createSignal(false);
   const named = (name: string) => (list.data ?? []).filter((c) => c.name === name);
 
-  const testOne = (id: string) => {
-    setTesting((s) => new Set([...s, id]));
-    void api
-      .request("GET /api/admin/connections/health", { query: { id } })
-      .then(
-        (res) => {
-          const hit = (res.data ?? []).find((x) => x.id === id);
-          if (hit) setResults((r) => ({ ...r, [id]: hit }));
-        },
-        (err: Error) => {
-          setResults((r) => ({ ...r, [id]: { id, healthy: false, detail: err.message } }));
-        },
-      )
-      .finally(() =>
-        setTesting((s) => {
-          const next = new Set(s);
-          next.delete(id);
-          return next;
-        }),
-      );
+  // Tests one connection, or every one; a request that fails itself marks what it asked about.
+  const test = async (id?: string) => {
+    const ids = id ? [id] : (list.data ?? []).map((c) => c.id);
+    setTesting((t) => [...t, ...ids]);
+    const found = await testConnections(id).catch((error: Error) =>
+      ids.map((id) => ({ id, healthy: false, detail: error.message })),
+    );
+    setResults((r) => ({ ...r, ...Object.fromEntries(found.map((h) => [h.id, h])) }));
+    // One id goes for each test that asked, as Test All may overlap one already under way.
+    setTesting((t) => ids.reduce((left, id) => left.toSpliced(left.indexOf(id), 1), [...t]));
   };
-
-  const testAll = () => {
-    const ids = (list.data ?? []).map((c) => c.id);
-    if (!ids.length) return;
+  const testAll = async () => {
     setTestingAll(true);
-    setTesting(new Set(ids));
-    void api
-      .request("GET /api/admin/connections/health")
-      .then(
-        (res) => {
-          const next: Record<string, HttpapiConnectionHealth> = {};
-          for (const h of res.data ?? []) next[h.id] = h;
-          setResults((r) => ({ ...r, ...next }));
-        },
-        (err: Error) => {
-          const next: Record<string, HttpapiConnectionHealth> = {};
-          for (const id of ids) next[id] = { id, healthy: false, detail: err.message };
-          setResults((r) => ({ ...r, ...next }));
-        },
-      )
-      .finally(() => {
-        setTesting(new Set<string>());
-        setTestingAll(false);
-      });
-  };
-
-  const dotClass = (id: string) => {
-    const h = results()[id];
-    if (!h) return "bg-muted/50";
-    return h.healthy ? "bg-success" : "bg-danger";
+    await test();
+    setTestingAll(false);
   };
 
   // Each service's rows: what uses it, its key and its address where no setting holds it, and Test.
@@ -85,7 +56,8 @@ export default function Connections() {
     <For each={named(name)} keyed={(c) => c.id}>
       {(c) => {
         const result = () => results()[c().id];
-        const busy = () => testing().has(c().id);
+        const busy = () => testing().includes(c().id);
+        const state = () => STATES[result() ? (result()!.healthy ? "good" : "bad") : "unchecked"];
         return (
           <Row
             label={c().uses}
@@ -115,12 +87,14 @@ export default function Connections() {
             <Button
               size="sm"
               variant="secondary"
-              aria-label={`Test ${c().name} ${c().uses}`}
+              aria-label={`Test ${c().name} ${c().uses}, ${state().label}`}
+              title={state().label}
               pending={busy()}
-              disabled={busy()}
-              onClick={() => testOne(c().id)}
+              onClick={() => void test(c().id)}
             >
-              <span aria-hidden="true" class={["size-2 shrink-0 rounded-full", dotClass(c().id)]} />
+              <Show when={!busy()}>
+                <Icon of={state().icon} class={["shrink-0", state().tone]} />
+              </Show>
               Test
             </Button>
           </Row>
@@ -152,8 +126,8 @@ export default function Connections() {
             size="sm"
             variant="secondary"
             pending={testingAll()}
-            disabled={testingAll() || !(list.data?.length ?? 0)}
-            onClick={testAll}
+            disabled={!list.data?.length}
+            onClick={() => void testAll()}
           >
             Test All
           </Button>

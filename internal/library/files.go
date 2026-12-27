@@ -396,9 +396,10 @@ func (l library) renameFile(ctx context.Context, a store.Account, in renameForm)
 		}
 	}
 	l.fileRemoved(ctx, folderFile{in.Directory, in.ModelDir, in.File})
-	// The agent repointed the model's fleet entries, which Radiance reads again.
+	// The agent repointed the model's fleet entries, which Radiance reads again; where it can't yet,
+	// the fleet reads as stale until it has.
 	if in.Directory == "models" {
-		if err := l.Radiance.Reload(context.WithoutCancel(ctx)); err != nil {
+		if err := l.reload(context.WithoutCancel(ctx)); err != nil {
 			slog.Error("Radiance did not reload its fleet file after a model file moved", "error", err)
 		}
 		l.fleetChanged(ctx)

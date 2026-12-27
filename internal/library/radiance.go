@@ -29,6 +29,8 @@ type fleetModel struct {
 type fleetFile struct {
 	Version string       `json:"version"`
 	Models  []fleetModel `json:"models"`
+	// Stale says the file changed since Radiance last loaded it, so it needs a reload.
+	Stale bool `json:"stale"`
 }
 
 // fleetChange is an edit to one fleet entry, its route's, at the file version the editor read.
@@ -77,11 +79,30 @@ func (l library) reloadRadiance(ctx context.Context, a store.Account, _ plugin.N
 	if err := administrator(a); err != nil {
 		return plugin.None{}, err
 	}
-	if err := l.Radiance.Reload(ctx); err != nil {
+	if err := l.reload(ctx); err != nil {
 		return plugin.None{}, plugin.UpstreamError(err)
 	}
 	l.fleetChanged(ctx)
 	return plugin.None{}, nil
+}
+
+// reload has Radiance re-read its fleet file and remembers the version it read.
+func (l library) reload(ctx context.Context) error {
+	var version string
+	if l.Agent != nil {
+		if f, err := l.Agent.Fleet(ctx); err != nil {
+			slog.Warn("Studio could not read Radiance's fleet file before a reload", "error", err)
+		} else {
+			version = f.Version
+		}
+	}
+	if err := l.Radiance.Reload(ctx); err != nil {
+		return err
+	}
+	if version != "" {
+		l.loaded.Store(version)
+	}
+	return nil
 }
 
 // fleetConfig reads the full text of Radiance's fleet file (radiance.yaml) and its version.
@@ -118,6 +139,7 @@ func (l library) saveFleetConfig(ctx context.Context, a store.Account, change fl
 		}
 		return agent.FleetConfig{}, plugin.UpstreamError(err)
 	}
+	l.loaded.Store(saved.Version)
 	l.syncModels(ctx)
 	l.fleetChanged(ctx)
 	return saved, nil
@@ -145,7 +167,9 @@ func (l library) withStates(ctx context.Context, f agent.Fleet) fleetFile {
 			states[m.ID], problems[m.ID] = m.State, radiance.LoadFailure(m.ErrorCode)
 		}
 	}
-	out := fleetFile{Version: f.Version, Models: make([]fleetModel, 0, len(f.Models))}
+	// The first version Studio sees is taken as the one Radiance started with.
+	l.loaded.CompareAndSwap(nil, f.Version)
+	out := fleetFile{Version: f.Version, Models: make([]fleetModel, 0, len(f.Models)), Stale: l.loaded.Load() != f.Version}
 	for _, m := range f.Models {
 		out.Models = append(out.Models, fleetModel{FleetModel: m, State: states[m.Name], Problem: problems[m.Name]})
 	}
@@ -221,6 +245,7 @@ func (l library) applyFleet(ctx context.Context, preview func(context.Context) (
 		}
 		return agent.Fleet{}, true, err
 	}
+	l.loaded.Store(f.Version)
 	l.pruneModels(ctx, f)
 	l.fleetChanged(ctx)
 	return f, false, nil

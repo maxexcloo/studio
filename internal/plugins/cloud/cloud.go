@@ -67,7 +67,7 @@ type provider struct {
 type settings struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for cloud images and videos." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the media gateway API key." example:"STUDIO_CLOUD_API_KEY"`
-	Hosts      []string         `yaml:"media-hosts" doc:"Extra hostnames Studio may download cloud media from." example:"[media.example.org]" app:"true"`
+	Hosts      []string         `yaml:"media-hosts" doc:"Extra hostnames Studio may download cloud media from. Grok's are always allowed." example:"[media.example.org]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional provider credit balance endpoints (DeepSeek or Refuseless)."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider billing and usage dashboards."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional Grok weekly quota check via CLIProxyAPI."`

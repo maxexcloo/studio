@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -59,6 +60,8 @@ type library struct {
 	// hub is Hugging Face's API, which New's search reads.
 	hub *remote.Client
 	bg  *bgTasks
+	// loaded is the version of the fleet file Radiance runs with, as far as Studio knows.
+	loaded *atomic.Value
 }
 
 func (l library) goTask(fn func()) {
@@ -86,7 +89,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub, bg: &bgTasks{}}
+	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, hub: hub, bg: &bgTasks{}, loaded: &atomic.Value{}}
 	shared := &plugin.Library{Export: l.export}
 	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
