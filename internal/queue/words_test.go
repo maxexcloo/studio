@@ -65,6 +65,7 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 	}{
 		"prompt":           {store.Job{Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
 		"cloud":            {store.Job{Kind: "image", Provider: store.ProviderCloud, Request: []byte(`{"prompt":"a teen, wearing lingerie"}`)}, "", true},
+		"instructions":     {store.Job{Request: []byte(`{"prompt":"wearing lingerie","instructions":"sung by a teen"}`)}, "", true},
 		"source's prompt":  {store.Job{Request: []byte(lingerie), Action: "edit", ParentID: young}, "", true},
 		"source's caption": {store.Job{Request: []byte(lingerie), Action: "animate", ParentID: captioned}, "", true},
 		"message":          {store.Job{Request: []byte(lingerie)}, "make it a teen", true},

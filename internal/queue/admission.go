@@ -338,13 +338,15 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	return job, nil
 }
 
-// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt, the
-// prompt and caption of what it is made straight from, and the message that asked for it.
+// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt and
+// an audio job's instructions (a song's style or how a voice sounds), the prompt and caption of what
+// it is made straight from, and the message that asked for it.
 func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	var prompt string
+	var prompt, instructions string
 	_ = json.Unmarshal(params["prompt"], &prompt)
+	_ = json.Unmarshal(params["instructions"], &instructions)
 	asked, _ := ctx.Value(askedKey{}).([]string)
-	texts := append([]string{prompt}, asked...)
+	texts := append([]string{prompt, instructions}, asked...)
 	var sources []int64
 	// A picture made again or varied from its words alone isn't made from its parent.
 	if job.ParentID != nil && (job.Kind == "upscale" || job.Action == "animate" || job.Action == "edit" || job.Action == "extend") {

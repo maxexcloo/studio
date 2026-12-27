@@ -149,7 +149,7 @@ Studio runs in single-user mode with no sign-in, with local usernames and passwo
 
 ## Safety
 
-Studio refuses a job only when its words hold both a plainly sexual term and someone plainly under 18: a stated age, or a word that means a child or teenager. Neither alone is ever refused, whatever the model or LoRA. It reads the job's prompt as sent, the prompt and caption of the pictures or clips it is made straight from and, for Chat and MCP, the message that asked for it, when the job is queued and again as it starts. A refusal is final: nothing retries it, switches its model or rewrites it. A chat message that is refused itself reaches no model. The words are in [a file a server can add to](setup.md#words-studio-refuses).
+Studio refuses a job only when its words hold both a plainly sexual term and someone plainly under 18: a stated age, or a word that means a child or teenager. Neither alone is ever refused, whatever the model or LoRA. It reads the job's prompt as sent (and an audio job's instructions), the prompt and caption of the pictures or clips it is made straight from and, for Chat and MCP, the message that asked for it, when the job is queued and again as it starts. A refusal is final: nothing retries it, switches its model or rewrites it. A chat message that is refused itself reaches no model. The words are in [a file a server can add to](setup.md#words-studio-refuses).
 
 ## How the Parts Work Together
 
