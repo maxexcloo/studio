@@ -130,7 +130,7 @@ func (s *service) home(a accountState, kind string) store.Provider {
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
-	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
+	a := accountState{Paused: true, Status: paused, cloud: s.cloudAllowed(account)}
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,resumes_at,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.ResumesAt, &a.Version, &saved)

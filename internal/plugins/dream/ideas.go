@@ -596,7 +596,7 @@ func (b builder) idea() (card, error) {
 	}
 	exploring := turn(b.count, share)
 	if !exploring && b.count%2 == 0 {
-		p, err := enabledProject(b.ctx, b.tx, b.account.ID)
+		p, err := enabledProject(b.ctx, b.tx, b.account.ID, b.models)
 		if err != nil {
 			return card{}, err
 		}
