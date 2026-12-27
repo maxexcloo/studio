@@ -189,7 +189,8 @@ type described struct {
 	dir     string
 }
 
-func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.Handler, vision string, assistant *radiance.Assistant) described {
+// describedStudio starts a Studio that describes its gallery, once it has run any setup statements.
+func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.Handler, vision string, assistant *radiance.Assistant, setup ...string) described {
 	t.Helper()
 	upstream := httptest.NewServer(radianceHandler)
 	t.Cleanup(upstream.Close)
@@ -217,13 +218,16 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 		assistant = &radiance.Assistant{}
 	}
 	service := gallery.New(db, files, client, background, hub, config.Models{Vision: vision, Embedding: radiancefake.EmbedModel}, apitest.SwitchesOn, assistant)
-	done := make(chan struct{})
-	go func() { service.Run(ctx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Gallery: service, Queue: jobs, Radiance: client, PublicURL: "http://localhost"}.Handler())
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db, Files: files}
 	apitest.Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	for _, statement := range setup {
+		apitest.Exec(t, f, statement)
+	}
+	done := make(chan struct{})
+	go func() { service.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
 	return described{f, service, hub, dir}
 }
 
@@ -250,11 +254,11 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 			}
 		}
 		fake.ServeHTTP(w, r)
-	}), radiancefake.ChatModel, nil)
+	}), radiancefake.ChatModel, nil,
+		// Work waits while a job runs, then starts when it ends.
+		"INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
 	f := d.Fixture
 	events := apitest.Stream(t, f, "")
-	// Work waits while a job runs, then starts when it ends.
-	apitest.Exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
 	now := time.Now().UnixMilli()
 	items := apitest.AddItems(t, f, []apitest.FixtureItem{
 		{Kind: "image", Prompt: "Gum trees", Params: "{}", Width: 64, Height: 64, Created: now},
