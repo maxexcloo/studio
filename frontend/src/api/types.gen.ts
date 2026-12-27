@@ -3499,7 +3499,7 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string> | null; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string> | null; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
+export type DreamDeckFacets = { "aspects": Array<string> | null; "families"?: Array<string>; "familyNames"?: Record<string, string>; "formats": Array<string> | null; "lengths": Array<string> | null; "loras": Array<string> | null; "modelNames"?: Record<string, string>; "models": Array<string> | null; "projects": Array<number> | null; "setAside"?: number; "sources": Array<string> | null; };
 
 export type DreamDeleted = { "deleted": number; };
 
