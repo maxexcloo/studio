@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
+import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { play, releaseVideo } from "../../lib/play";
 import { attached } from "../../lib/ref";
@@ -7,7 +8,7 @@ import { watchSeen } from "../../lib/seen";
 import { saveSound, sound } from "../../lib/sound";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { VideoControls } from "../../ui/video-controls";
-import { clipUrl } from "./clip-ahead";
+import { clipUrl, dropClip, pinClip } from "./clip-ahead";
 
 /** Controls over media, which show as `on` says or while the media holds focus. */
 export const revealed = (on: boolean) =>
@@ -36,9 +37,14 @@ export function Clip(props: {
   const on = createMemo(() => props.active && seen());
   const load = useLoading();
   createEffect(
+    () => props.media.id,
+    (id) => pinClip(id),
+  );
+  createEffect(
     () => clipUrl(props.media),
     (src, was) => {
       const at = video.currentTime;
+      if (was) setFramed(false);
       video.src = src;
       video.currentTime = at;
       if (was && untrack(on)) play(video);
@@ -67,6 +73,20 @@ export function Clip(props: {
         loop
         playsinline
         onPlaying={() => setFramed(true)}
+        onTimeUpdate={() => {
+          if (!untrack(framed) && video.currentTime > 0) setFramed(true);
+        }}
+        onCanPlay={() => {
+          // WebKit can silently drop an initial play() called before metadata arrives.
+          if (untrack(on) && !untrack(framed) && video.paused) play(video);
+        }}
+        onError={() => {
+          // Fall back from an evicted or unreadable preloaded blob URL to the server URL.
+          if (!video.src.startsWith("blob:")) return;
+          dropClip(props.media.id);
+          video.src = fileUrl(props.media);
+          if (untrack(on)) play(video);
+        }}
         // Clear until its first frame plays, showing the card's still: WebKit can paint a blank frame first.
         class={[
           "absolute inset-0 size-full",

@@ -8,12 +8,31 @@ const aheadLimit = () => (desktop() ? undefined : 2);
 // A clip that takes longer (ms) to load shows a slow connection, which then loads only the next one ahead.
 const SLOW = 4000;
 const held = new Map<number, string>();
+const pinned = new Map<number, number>();
 let wanted: StoreMedia[] = [],
   loading = false,
   slow = false;
 
 /** Where a clip plays from: the copy loaded ahead, else Studio. */
 export const clipUrl = (m: Pick<StoreMedia, "id">) => held.get(m.id) ?? fileUrl(m);
+
+/** Keeps a clip's blob URL alive while a card has it mounted. */
+export function pinClip(id: number) {
+  pinned.set(id, (pinned.get(id) ?? 0) + 1);
+  return () => {
+    const left = (pinned.get(id) ?? 1) - 1;
+    if (left > 0) pinned.set(id, left);
+    else pinned.delete(id);
+  };
+}
+
+/** Drops a broken preloaded blob URL so playback can fall back to the server file URL. */
+export function dropClip(id: number) {
+  const url = held.get(id);
+  if (!url) return;
+  URL.revokeObjectURL(url);
+  held.delete(id);
+}
 
 /**
  * Loads the clips coming up, one after another behind whatever plays, in place of those asked for
@@ -38,7 +57,7 @@ export async function loadAhead(clips: StoreMedia[]) {
     const max = keepLimit();
     for (const [old, url] of held) {
       if (held.size <= max) break;
-      if (wanted.some((c) => c.id === old)) continue;
+      if (wanted.some((c) => c.id === old) || pinned.has(old)) continue;
       URL.revokeObjectURL(url);
       held.delete(old);
     }

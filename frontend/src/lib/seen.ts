@@ -5,7 +5,8 @@
 const COVERS =
   ".pswp, [role=dialog]:not([inert], [inert] *), [role=alertdialog]:not([inert], [inert] *)";
 
-type Watch = { inView: boolean; seen: boolean; change: (seen: boolean) => void };
+type Listener = (seen: boolean) => void;
+type Watch = { inView: boolean; seen: boolean; listeners: Set<Listener> };
 const watched = new Map<Element, Watch>();
 let frame = 0;
 
@@ -24,7 +25,7 @@ function check() {
       );
     if (seen === w.seen) continue;
     w.seen = seen;
-    w.change(seen);
+    for (const change of w.listeners) change(seen);
   }
 }
 const later = () => (frame ||= requestAnimationFrame(check));
@@ -46,18 +47,29 @@ const inert = new MutationObserver(later);
 /**
  * Calls `change` as the element leaves sight and comes back: scrolled half out of view, covered by
  * a viewer, dialog, sheet or another page, or its tab hidden. It counts as seen until found
- * otherwise. Returns what stops watching.
+ * otherwise. Multiple callers may watch the same element. Returns what stops watching.
  */
-export function watchSeen(el: Element, change: (seen: boolean) => void) {
+export function watchSeen(el: Element, change: Listener) {
   if (!watched.size) {
     document.addEventListener("visibilitychange", check);
     layers.observe(document.body, { childList: true });
     inert.observe(document.body, { subtree: true, attributeFilter: ["inert", "data-hidden"] });
   }
-  watched.set(el, { inView: true, seen: true, change });
-  views.observe(el);
-  later();
+  let entry = watched.get(el);
+  if (entry) {
+    entry.listeners.add(change);
+    if (!entry.seen) change(false);
+  } else {
+    entry = { inView: true, seen: true, listeners: new Set([change]) };
+    watched.set(el, entry);
+    views.observe(el);
+    later();
+  }
   return () => {
+    const current = watched.get(el);
+    if (!current) return;
+    current.listeners.delete(change);
+    if (current.listeners.size > 0) return;
     views.unobserve(el);
     watched.delete(el);
     if (watched.size) return;
